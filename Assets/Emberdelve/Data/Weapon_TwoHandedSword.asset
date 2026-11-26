@@ -45,7 +45,7 @@ MonoBehaviour:
     recoveryScale: 1
     activeScale: 1
     comboWindow: 0.392
-  - patternIndex: 5
+  - patternIndex: 0
     damageMultiplier: 1.1
     windupScale: 1
     recoveryScale: 1

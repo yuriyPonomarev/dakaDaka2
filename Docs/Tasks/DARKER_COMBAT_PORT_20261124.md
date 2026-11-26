@@ -663,3 +663,18 @@ Evidence: mirror run `Logs/runs/20261126-010315-584` (shoulder girdle, both seco
 the handle-line fix): Visual 216/0, Hands 92/0, NetCombat 396/0; EditMode 1683 with 10 failures, all among the 12 known ones
 (the 26 dungeon failures of the two earlier runs are gone; the other session's dungeon work changed in between). The
 handle-line fix was compiled and rendered on the mirror (batch render, miss 0.0 cm).
+
+### Pass 7d: two-handed chain = thrust, swing to the left, swing to the right (user, 26 Nov, uncommitted)
+
+User: "make the two-handed combo: thrust, swing to the left, swing to the right".
+- Chain of `Weapon_TwoHandedSword`: `great_thrust` (3), `great_slash_rl` (1), `great_slash_lr` (0). The third step is OUR OWN
+  choice at the user's request, not the reference (its third attack cuts down to the left, seen in the recording of 25 Nov).
+  `great_slash_lr` takes attack 3's reference timing (0.757 / 0.233 / 0.727); `great_cut_3` stays in the list outside the chain.
+  Written by the builder (`Emberdelve/Data/Apply Dark and Darker Combat Timing`, working Editor, Play stopped): only
+  `Pattern_GreatSlashLR` and `Weapon_TwoHandedSword` changed.
+- Motion: the swing to the right is the mirror of the swing to the left, but drawn back to the off side the hands stay lower and
+  further out (`BothHandsRaisedOffSide` / `BothHandsHighOffSide`): at the mirrored point the main forearm lay across the camera
+  for the whole 0.76 s wind-up (seen in the first render).
+Evidence: mirror run `Logs/runs/20261126-151447-343` (before the off-side constants): CombatFlow 615/0, SweptMelee 1066/0,
+CombatData 22/0, Visual 216/0, Hands 92/0. The constants were compiled and rendered on the mirror; second hand worst miss 0.1 cm
+over the chain. Stills: `Logs/review/combo/two-swing-right.png`, `Logs/review/avatar/bot-two-handed.png`. No motion proof.

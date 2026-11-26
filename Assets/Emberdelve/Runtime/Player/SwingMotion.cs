@@ -237,6 +237,7 @@ namespace Emberdelve.Player
             BothHandsThrustBack = new Vector3(0.30f, -0.42f, 0.22f);
         public static readonly Vector3 BothHandsRaised = new Vector3(0.26f, 0.00f, 0.34f), BothHandsHigh = new Vector3(0.33f, 0.08f, 0.29f),
             BothHandsEnd = new Vector3(-0.24f, -0.06f, 0.42f);
+        public static readonly Vector3 BothHandsRaisedOffSide = new Vector3(-0.13f, -0.10f, 0.46f), BothHandsHighOffSide = new Vector3(-0.19f, -0.04f, 0.42f);
         /// <summary>The point a thrust aims at lies this far ahead; it is aimed this far below the eye line while drawn back and in the strike.</summary>
         public const float BothHandsAimAt = 2.2f, BothHandsDropDrawn = 0.60f, BothHandsDropStrike = 0.15f;
 
@@ -257,8 +258,11 @@ namespace Emberdelve.Player
 
             float side = travel.x > 0.3f ? -1f : 1f;                    // a cut from the off side is the mirror image
             float falling = Mathf.Clamp01(-travel.y * 1.4f);            // 0 = level, 1 = steeply down
-            Vector3 raised = new Vector3(BothHandsRaised.x * side, BothHandsRaised.y + 0.08f * falling, BothHandsRaised.z);
-            Vector3 high = new Vector3(BothHandsHigh.x * side, BothHandsHigh.y + 0.08f * falling, BothHandsHigh.z);
+            // Drawn back to the off side the main arm reaches across the body: the hands stay lower and further out there, or
+            // that forearm lies across the camera for the whole wind-up (seen in the first render of the swing to the right).
+            Vector3 raisedAt = side > 0f ? BothHandsRaised : BothHandsRaisedOffSide, highAt = side > 0f ? BothHandsHigh : BothHandsHighOffSide;
+            Vector3 raised = new Vector3(raisedAt.x, raisedAt.y + 0.08f * falling, raisedAt.z);
+            Vector3 high = new Vector3(highAt.x, highAt.y + 0.08f * falling, highAt.z);
             Vector3 end = new Vector3(BothHandsEnd.x * side, BothHandsEnd.y - 0.30f * falling, BothHandsEnd.z);
             float yaw, tilt;
             if (winding)
