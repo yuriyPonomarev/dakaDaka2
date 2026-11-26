@@ -15,6 +15,7 @@ namespace Emberdelve.Items
             public Sprite icon;
             public WearPart[] worn = Array.Empty<WearPart>();
             public WearSkin skin;
+            public WearCloth cloth;
         }
         [Serializable] public sealed class WearPart
         {
@@ -35,6 +36,31 @@ namespace Emberdelve.Items
             public Vector3 localPosition;
             public Vector3 localEuler;
             public Vector3 localScale = Vector3.one;
+        }
+        /// <summary>
+        /// A free-hanging sheet (cloak) skinned to a grid of simulated points; presentation only, see WornClothSimulation.
+        /// Mesh vertices and <see cref="rest"/> are in the anchor bone's local space. Mesh bone 0 is the anchor itself (rigid
+        /// parts such as a clasp), bones 1.. are the grid points row by row; row 0 is pinned to the anchor.
+        /// </summary>
+        [Serializable] public sealed class WearCloth
+        {
+            public string anchorBone;
+            public Mesh mesh;
+            public Material[] materials = Array.Empty<Material>();
+            public int columns, rows;
+            public Vector3[] rest = Array.Empty<Vector3>();
+            /// <summary>Anchor-local direction pointing away from the wearer's back; the sheet is kept on that side.</summary>
+            public Vector3 back = Vector3.back;
+            /// <summary>Clearance of a point from a collider surface, per row (covers the modelled fold depth).</summary>
+            public float[] rowClearance = Array.Empty<float>();
+            public ClothCapsule[] colliders = Array.Empty<ClothCapsule>();
+        }
+        /// <summary>Body capsule between two rig bones; each end is stored in its own bone's local space.</summary>
+        [Serializable] public struct ClothCapsule
+        {
+            public string boneA, boneB;
+            public Vector3 localA, localB;
+            public float radius;
         }
         public Entry[] entries = Array.Empty<Entry>();
         private static ItemVisualCatalog _loaded;

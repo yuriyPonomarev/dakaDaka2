@@ -44,6 +44,20 @@ MonoBehaviour:
     weight: 1
     maxCopies: 1
     affixRarity: 0
+  - item: {fileID: 11400000, guid: 0b7d3c743a6524e47b4af694443d563c, type: 2}
+    minAmount: 1
+    maxAmount: 1
+    weight: 1
+    maxCopies: 1
+    affixRarity: 0
+  - item: {fileID: 11400000, guid: e38338bd18de399468a52a3a8927302d, type: 2}
+    minAmount: 1
+    maxAmount: 1
+    weight: 1
+    maxCopies: 1
+    affixRarity: 0
   affixCatalog: []
+  rarityLadder: []
   maxRolls: 3
   guaranteeFirstEntry: 1
+  nothingWeight: 0

@@ -3,3 +3,4 @@
 
 # The recorded-bank manifest hashes this reproducible generator; keep checkout bytes stable.
 Tools/Audio/BuildRecordedFoley.py text eol=lf
+Assets/DakaDakaCryptDemo/CryptMiniMap_Generated.asset filter=lfs diff=lfs merge=lfs -text

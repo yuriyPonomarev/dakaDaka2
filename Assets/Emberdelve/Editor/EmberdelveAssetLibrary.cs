@@ -110,6 +110,7 @@ namespace Emberdelve.EditorTools
             BuildItemCatalog();
             BuildLootTables();
             ApplySwordFamilyLoot();
+            ApplyArmorLoot();
             ApplyLootRarityProfiles();
             BuildJewelerLoot();
             BuildEnemies();
@@ -1432,11 +1433,17 @@ namespace Emberdelve.EditorTools
                 (Cuirass, AffixRarity.Uncommon),
                 (FangBlade, AffixRarity.Uncommon),
                 (ArmingSwordItem, AffixRarity.Uncommon),
-                (EmberMantle, AffixRarity.Uncommon));
+                (EmberMantle, AffixRarity.Uncommon),
+                (ArmorKettleHat, AffixRarity.Uncommon),
+                (ArmorPaddedLeggings, AffixRarity.Uncommon),
+                (ArmorGambeson, AffixRarity.Uncommon));
             ApplyTableProfile(SealedLoot, Affixes,
                 (ShieldItem, AffixRarity.Rare),
                 (TwoHandedSwordItem, AffixRarity.Rare),
-                (EmberMantle, AffixRarity.Rare));
+                (EmberMantle, AffixRarity.Rare),
+                (ArmorBarbute, AffixRarity.Rare),
+                (ArmorPlateLegs, AffixRarity.Rare),
+                (ArmorHauberk, AffixRarity.Rare));
 
             AssetDatabase.SaveAssets();
 
@@ -2744,6 +2751,33 @@ namespace Emberdelve.EditorTools
         {
             EnsureEntry(EmberLoot, ArmingSwordItem, 2);
             EnsureEntry(SealedLoot, TwoHandedSwordItem, 2);
+            AssetDatabase.SaveAssets();
+        }
+
+        /// <summary>The eight helmets, leg and body pieces of 26 November 2026 (item data: EmberdelveMeshyArmor.Specs).</summary>
+        public static ItemData ArmorLeatherCap, ArmorKettleHat, ArmorBarbute, ArmorClothTrousers, ArmorPaddedLeggings, ArmorPlateLegs, ArmorGambeson, ArmorHauberk;
+
+        /// <summary>
+        /// Appends the armor set to the chest tables, after every older entry (EnsureEntry), so existing indices stay put; the
+        /// added weight does change every seeded roll on these tables (golden rows re-recorded, Docs/Tasks/MESHY_ARMOR_20261126.md).
+        /// Tiers follow the chests: Supply (Common) the light cap and trousers, Ember (Uncommon) kettle hat, padded leggings and
+        /// gambeson, Sealed (Rare) barbute, plate legs and hauberk. Rarity is assigned in ApplyLootRarityProfiles.
+        /// </summary>
+        private static void ApplyArmorLoot()
+        {
+            var items = EmberdelveMeshyArmor.EnsureItems();
+            ItemData Find(string id) { foreach (var i in items) if (i != null && i.itemId == id) return i; return null; }
+            ArmorLeatherCap = Find("leather_cap"); ArmorKettleHat = Find("kettle_hat"); ArmorBarbute = Find("barbute");
+            ArmorClothTrousers = Find("cloth_trousers"); ArmorPaddedLeggings = Find("padded_leggings"); ArmorPlateLegs = Find("plate_legs");
+            ArmorGambeson = Find("padded_gambeson"); ArmorHauberk = Find("mail_hauberk");
+            EnsureEntry(SupplyLoot, ArmorLeatherCap, 1);
+            EnsureEntry(SupplyLoot, ArmorClothTrousers, 1);
+            EnsureEntry(EmberLoot, ArmorKettleHat, 2);
+            EnsureEntry(EmberLoot, ArmorPaddedLeggings, 2);
+            EnsureEntry(EmberLoot, ArmorGambeson, 2);
+            EnsureEntry(SealedLoot, ArmorBarbute, 2);
+            EnsureEntry(SealedLoot, ArmorPlateLegs, 2);
+            EnsureEntry(SealedLoot, ArmorHauberk, 2);
             AssetDatabase.SaveAssets();
         }
 

@@ -833,7 +833,7 @@ namespace Emberdelve.Player
         {
             if (_visual != null)
             {
-                Destroy(_visual.gameObject);
+                if (Application.isPlaying) Destroy(_visual.gameObject); else DestroyImmediate(_visual.gameObject); // edit-mode rigs (fixtures)
                 _visual = null;
             }
 

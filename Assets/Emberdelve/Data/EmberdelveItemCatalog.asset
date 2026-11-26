@@ -37,6 +37,14 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 0f02157398f10934ea4d3f8d8b7df3a4, type: 2}
   - {fileID: 11400000, guid: 536563c9a262125428aa53218e3de2f6, type: 2}
   - {fileID: 11400000, guid: 192faa0db82142ce8f742b7f8792bced, type: 2}
+  - {fileID: 11400000, guid: 0b7d3c743a6524e47b4af694443d563c, type: 2}
+  - {fileID: 11400000, guid: ab46789d38d89db4d8bf8c816b2bef6b, type: 2}
+  - {fileID: 11400000, guid: cc70bfd2b08d5724e8e9fd52dbcb986b, type: 2}
+  - {fileID: 11400000, guid: e38338bd18de399468a52a3a8927302d, type: 2}
+  - {fileID: 11400000, guid: ea067f986ade8f847930aaf80b10f4e2, type: 2}
+  - {fileID: 11400000, guid: e270d39f8af63e445be12cadf58a39a6, type: 2}
+  - {fileID: 11400000, guid: 82e6ae409242cf649ab0f87814d77e10, type: 2}
+  - {fileID: 11400000, guid: 03effe355b1f7f64d9dac1f1c77d0f46, type: 2}
   affixes:
   - {fileID: 11400000, guid: bde103bf544903d44ba67efe9563e3b1, type: 2}
   - {fileID: 11400000, guid: 20de4a56a742eff4d8d71828dbf14903, type: 2}

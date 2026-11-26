@@ -953,6 +953,8 @@ namespace Emberdelve.Flow
                 spawned.WireRig();
                 spawned.Equipment?.Clear(); spawned.Inventory?.Clear();
                 if (!TryJoinCore(spawned, party, false, selectedClass, floor, true, out reason)) return false;
+                Debug.Log($"[Emberdelve][Bots] outfit id={spawned.PlayerId} class={selectedClass.classId}: "
+                    + BotOutfitter.Apply(spawned, Session != null ? Session.RaidSeed : 0UL));
                 spawned.SetInputEnabled(false);
                 if (spawned.Movement != null) spawned.Movement.ExternalDriven = true;
                 var melee = spawned.GetComponent<MeleeCombat>(); if (melee != null) melee.RemoteDriven = true;

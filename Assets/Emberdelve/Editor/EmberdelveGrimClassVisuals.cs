@@ -14,6 +14,61 @@ namespace Emberdelve.EditorTools
         const string Folder="Assets/Emberdelve/Resources/Emberdelve/PlayerVisuals";
         const string Art="Assets/Emberdelve/Art/Models/GrimPlayers";
         static string current;
+        /// <summary>
+        /// User decision, 26 November 2026: for now every player, remote player and rival shows the plain Human body (as under the
+        /// worn armor previews) - the class's built-in helm/hood, cuirass, tabard, shoulders, bracers, greaves, belt, pouches and
+        /// quiver are not built. Only the boots stay, because the body mesh has its feet cut away under them. Set true to restore.
+        /// </summary>
+        public const bool ClassArmor = false;
+        /// <summary>Bare body: skin starts on the neck, well above the shoulders (1.49 m left a ragged line across the shoulders).</summary>
+        public const float BareNeckline = 1.565f;
+        const string BareBootsItem = "footpad_boots";
+
+        /// <summary>
+        /// Bare body footwear: the Footpad Boots item's fitted pieces stand in for the class boot shells (the body mesh has no feet).
+        /// Named BootL/BootR so a worn Feet item still hides them (EquippedArmorView.Replaces). Idempotent.
+        /// </summary>
+        public static int ApplyBareBoots(GameObject root)
+        {
+            var animator = root.GetComponentInChildren<Animator>(true);
+            var catalog = AssetDatabase.LoadAssetAtPath<Emberdelve.Items.ItemVisualCatalog>("Assets/Emberdelve/Resources/Emberdelve/ItemVisualCatalog.asset");
+            if (animator == null || catalog == null || !catalog.TryGet(BareBootsItem, out var entry) || entry.worn == null || entry.worn.Length == 0)
+                throw new Exception("Bare boots need the human animator and the " + BareBootsItem + " catalog entry");
+            foreach (var old in root.GetComponentsInChildren<MeshRenderer>(true).Where(r => r.name.StartsWith("Boot", StringComparison.Ordinal)).Select(r => r.gameObject).ToList())
+                Object.DestroyImmediate(old);
+            int made = 0;
+            foreach (var part in entry.worn)
+            {
+                var bone = animator.GetBoneTransform(part.bone);
+                if (bone == null || part.mesh == null) continue;
+                string side = part.bone.ToString().StartsWith("Left", StringComparison.Ordinal) ? "L" : "R";
+                var go = new GameObject("Boot" + side + "_" + made, typeof(MeshFilter), typeof(MeshRenderer));
+                go.transform.SetParent(bone, false);
+                go.transform.localPosition = part.localPosition; go.transform.localRotation = Quaternion.Euler(part.localEuler); go.transform.localScale = part.localScale;
+                go.GetComponent<MeshFilter>().sharedMesh = part.mesh;
+                go.GetComponent<MeshRenderer>().sharedMaterials = part.materials;
+                made++;
+            }
+            return made;
+        }
+
+        /// <summary>Re-splits an existing class body mesh into clothing / skin / dark at the given neckline (same rule as Build).</summary>
+        public static void ResplitBody(SkinnedMeshRenderer body, float neckline)
+        {
+            var mesh = body.sharedMesh; var verts = mesh.vertices; var weights = mesh.boneWeights;
+            var all = new List<int>(); for (int i = 0; i < mesh.subMeshCount; i++) all.AddRange(mesh.GetTriangles(i));
+            var groups = new[] { new List<int>(), new List<int>(), new List<int>() };
+            for (int i = 0; i < all.Count; i += 3)
+            {
+                int vi = all[i]; string bone = body.bones[EmberdelveFirstPersonArms.DominantBone(weights[vi])].name.ToLowerInvariant();
+                bool faceSkin = body.transform.TransformPoint(verts[vi]).y > neckline;
+                int group = faceSkin || bone.Contains("hand") || bone.Contains("wrist") || bone.Contains("metacarpal") || bone.Contains("finger") || bone.Contains("thumb") || bone.Contains("head") ? 1 : 0;
+                if (bone.StartsWith("eye.")) group = 2;
+                groups[group].AddRange(new[] { all[i], all[i + 1], all[i + 2] });
+            }
+            mesh.subMeshCount = 3; for (int i = 0; i < 3; i++) mesh.SetTriangles(groups[i], i);
+            mesh.UploadMeshData(false); EditorUtility.SetDirty(mesh);
+        }
         static Material steel, leather, cloth, dark, trim, tabard;
         public static void BuildAndPackage()
         {
@@ -76,7 +131,7 @@ namespace Emberdelve.EditorTools
                 {
                     int vi=triangles[i];var weightedBone=body.bones[EmberdelveFirstPersonArms.DominantBone(weights[vi])];string bone=weightedBone.name.ToLowerInvariant();
                     if(bone.Contains("foot")||bone.Contains("toe")) continue;
-                    bool faceSkin=body.transform.TransformPoint(verts[vi]).y>1.49f;
+                    bool faceSkin=body.transform.TransformPoint(verts[vi]).y>(ClassArmor?1.49f:BareNeckline);
                     int group=faceSkin||bone.Contains("hand")||bone.Contains("wrist")||bone.Contains("metacarpal")||bone.Contains("finger")||bone.Contains("thumb")||bone.Contains("head")?1:(bone.Contains("foot")||bone.Contains("toe")?2:0);
                     if(bone.StartsWith("eye.")) group=2;
                     groups[group].AddRange(new[]{triangles[i],triangles[i+1],triangles[i+2]});
@@ -137,11 +192,15 @@ namespace Emberdelve.EditorTools
                         Plate("Fletching"+i,chest,a+new Vector3(.045f,.19f,0),new Vector3(.025f,.07f,.008f),cloth);
                     }
                 }
-                if (warrior) EmberdelveArmourDetail.Apply(root);
+                if (warrior && ClassArmor) EmberdelveArmourDetail.Apply(root);
+                if (!ClassArmor) ApplyBareBoots(root);
                 SmoothShells();
                 animator.Play("Idle",0,0);animator.Update(0);
-                var face=root.GetComponentsInChildren<MeshRenderer>().First(r=>r.name==(warrior?"VisorSlit":"FaceWrap"));
-                if(face.bounds.center.z<head.position.z)throw new Exception("Headwear faces away from live rig");
+                if(ClassArmor)
+                {
+                    var face=root.GetComponentsInChildren<MeshRenderer>().First(r=>r.name==(warrior?"VisorSlit":"FaceWrap"));
+                    if(face.bounds.center.z<head.position.z)throw new Exception("Headwear faces away from live rig");
+                }
                 var prefab=PrefabUtility.SaveAsPrefabAsset(root,Folder+"/"+className+".prefab");
                 var data=AssetDatabase.LoadAssetAtPath<CharacterClassData>("Assets/Emberdelve/Data/Class_"+className+".asset");data.characterVisual=prefab;EditorUtility.SetDirty(data);
                 if(root.GetComponentsInChildren<Collider>().Length!=0)throw new Exception("Cosmetic collider");
@@ -178,6 +237,7 @@ namespace Emberdelve.EditorTools
         }
         static void Shell(string name,Transform bone,Vector3 origin,Quaternion rotation,float[] y,float[] x,float[] z,Material material,int sides,bool hood=false,float offset=0)
         {
+            if(!ClassArmor)return;
             var vertices=new List<Vector3>();var uv=new List<Vector2>();var tris=new List<int>();
             for(int row=0;row<y.Length;row++)for(int i=0;i<=sides;i++)
             {

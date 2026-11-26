@@ -26,6 +26,9 @@ namespace Emberdelve.EditorTools
         /// <summary>Targeted cosmetic migration; other equipment and catalog entries stay intact.</summary>
         public static void CreateCuirassAssets() => CreateAssets(true);
 
+        /// <summary>Targeted rebuild of the two cloaks only (flowing cloth).</summary>
+        public static void CreateCloakAssets() => EmberdelveFlowingCloaks.CreateCloakAssets();
+
         static void CreateAssets(bool cuirassOnly)
         {
             EmberdelveVisualSetup.EnsureFolder(Art);
@@ -64,11 +67,11 @@ namespace Emberdelve.EditorTools
                 {
                     BuildItem("graspwrap_gloves", Gloves, entries);
                     BuildItem("footpad_boots", Boots, entries);
-                    BuildItem("ashen_cloak", ()=>Cloak(false), entries);
-                    BuildItem("emberthread_mantle", ()=>Cloak(true), entries);
                 }
                 catalog.entries = entries.ToArray(); EditorUtility.SetDirty(catalog);
                 AssetDatabase.SaveAssets();
+                // The cloaks are simulated cloth with their own builder; it reads the wool and trim surfaces written above.
+                if (!cuirassOnly) EmberdelveFlowingCloaks.CreateCloakAssets();
                 Debug.Log("[ItemArmorModels] PASS " + (cuirassOnly ? "targeted steel cuirass" : "five original item models") + " with fitted wearable parts");
             }
             finally { Object.DestroyImmediate(mannequin); rig = null; }
@@ -383,51 +386,6 @@ namespace Emberdelve.EditorTools
                 Part(left?"LeftCalf":"RightCalf",calfBone,shaft,LeatherPalette,show);
             }
         }
-        static void Cloak(bool ornate)
-        {
-            float top=Bone(HumanBodyBones.Neck).position.y-.025f;
-            float length=ornate?1.02f:1.14f;
-            var g=new Geometry(); const int rows=22,cols=28;
-            Vector3 Cloth(float u,float t)
-            {
-                float width=Mathf.Lerp(.22f,ornate?.43f:.38f,t);
-                float hem=.028f*Mathf.Sin(u*15f)+.009f*Mathf.Sin(u*31f);
-                float fold=(.012f+.025f*t)*Mathf.Sin(u*21f+.35f*Mathf.Sin(t*5f));
-                return new Vector3(u*width,top-length*t+hem*Mathf.Pow(t,8),-.17f-.10f*t+fold-.035f*(1-u*u));
-            }
-            g.Grid(rows,cols,(r,c)=>Cloth(c/(float)cols*2-1,r/(float)rows),0,false,true);
-            foreach(float side in new[]{-1f,1f})
-            {
-                var hem=new List<Vector3>();for(int i=0;i<=rows;i++)hem.Add(Cloth(side,i/(float)rows));g.Tube(hem,.004f,1,6);
-                if(ornate)for(int i=1;i<rows;i++)
-                {
-                    Vector3 a=Cloth(side*.93f,(i-.2f)/rows),b=Cloth(side*.88f,(i+.2f)/rows);
-                    g.Tube(new[]{a,b},.0017f,2,5);
-                }
-            }
-            var bottom=new List<Vector3>();for(int i=0;i<=cols;i++)bottom.Add(Cloth(i/(float)cols*2-1,1));g.Tube(bottom,.004f,1,6);
-            // Shoulder capelet wraps toward a circular clasp at the sternum, leaving the front body open.
-            for(int side=-1;side<=1;side+=2)
-            {
-                var controls=new[]{new Vector3(side*.20f,top-.04f,-.17f),new Vector3(side*.205f,top-.025f,-.07f),new Vector3(side*.16f,top-.045f,.045f),new Vector3(side*.025f,top-.075f,.15f)};
-                var line=new List<Vector3>();
-                for(int i=0;i<=24;i++)
-                {
-                    float t=i/24f;
-                    // Cubic Bezier removes angular shoulder spikes; narrow rounded ends meet the clasp.
-                    Vector3 p=Mathf.Pow(1-t,3)*controls[0]+3*(1-t)*(1-t)*t*controls[1]+3*(1-t)*t*t*controls[2]+t*t*t*controls[3];
-                    line.Add(p);
-                }
-                g.SoftRibbon(line,Vector3.right,.038f,0);
-                var outer=new List<Vector3>();
-                for(int i=0;i<line.Count;i++)outer.Add(line[i]+Vector3.right*(side*.034f*Mathf.Sin(Mathf.PI*(.1f+.8f*i/(line.Count-1f)))));
-                g.Tube(outer,.0028f,1,6);
-            }
-            g.Ellipsoid(new Vector3(0,top-.075f,.157f),new Vector3(.032f,.027f,.008f),2,16,8);
-            g.Ellipsoid(new Vector3(0,top-.075f,.165f),new Vector3(.014f,.014f,.005f),1,12,6);
-            Part("DrapedCloth",HumanBodyBones.Chest,g,new[]{ornate?ember:ash,edge,metal,thread},Matrix4x4.identity);
-        }
-
         static Mesh SaveMesh(Mesh mesh,string name)
         {
             mesh.name=name;string path=Art+"/"+name+".asset";

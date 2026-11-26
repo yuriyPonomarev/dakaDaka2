@@ -67,6 +67,7 @@ namespace Emberdelve.Player
                     !_catalog.TryGet(itemId, out var entry)) continue;
                 var view = new SlotView { itemId = itemId };
                 AddSkin(entry.skin, view);
+                AddCloth(entry.cloth, view);
                 foreach (var part in entry.worn ?? Array.Empty<ItemVisualCatalog.WearPart>())
                 {
                     if (part == null || part.mesh == null || (int)part.bone < (int)HumanBodyBones.Hips || (int)part.bone >= (int)HumanBodyBones.LastBone) continue;
@@ -136,6 +137,15 @@ namespace Emberdelve.Player
             skin.motionVectorGenerationMode = source.motionVectorGenerationMode;
             view.parts.Add(obj);
         }
+        /// <summary>A free-hanging sheet (cloak) with its own secondary motion; its objects are owned by the slot like any other part.</summary>
+        private void AddCloth(ItemVisualCatalog.WearCloth definition, SlotView view)
+        {
+            if (_handsOnly || definition == null || definition.mesh == null) return;
+            SkinnedMeshRenderer body = null;
+            foreach (var original in _originalTransforms)
+                if (original != null && original.TryGetComponent(out body) && body.sharedMesh != null) break; else body = null;
+            WornClothSimulation.Attach(definition, _animator, transform, body, view.itemId, view.parts);
+        }
         private static bool TrySkinBones(SkinnedMeshRenderer source, string[] names, out Transform[] mapped)
         {
             mapped = new Transform[names.Length];
@@ -155,7 +165,7 @@ namespace Emberdelve.Player
             switch (slot)
             {
                 case EquipmentSlot.Head: return Prefix(name, "GreatHelm", "Visor", "Nasal", "Vent", "Hood", "FaceWrap");
-                case EquipmentSlot.Chest: return Prefix(name, "Cuirass", "Shoulder", "Tabard", "Fauld", "Cowl");
+                case EquipmentSlot.Chest: return Prefix(name, "Cuirass", "Shoulder", "Tabard", "Fauld", "Cowl", "Belt", "Buckle");
                 case EquipmentSlot.Legs: return Prefix(name, "Trouser", "LegArmor");
                 case EquipmentSlot.Hands: return Prefix(name, "Bracer", "Gauntlet", "Glove");
                 case EquipmentSlot.Feet: return Prefix(name, "Boot", "Greave");

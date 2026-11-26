@@ -68,6 +68,7 @@ namespace Emberdelve.Combat.Tests
             try
             {
                 NetRole.ResetToOffline(); RunContext.ResetHandoff(); DungeonModulePlanSession.Reset();
+                CombatRegistry.ResetForRun(); // ids (and bot patrol starts, PlayerId % points) must not depend on earlier fixtures
                 RunContext.SelectRoyaleMode(mode); RunContext.SetNextRaidSeed(seed);
                 EditorSceneManager.OpenScene("Assets/Emberdelve/Scenes/Emberdelve_ModularCrypts.unity", OpenSceneMode.Single);
                 var director = Object.FindFirstObjectByType<RunDirector>(FindObjectsInactive.Include);
@@ -286,11 +287,17 @@ namespace Emberdelve.Combat.Tests
                         for (int step = 0; step < 160 && !bot.IsInFloorTransit; step++)
                         { brain.Step(.02f); Physics.SyncTransforms(); }
                         Assert.True(bot.IsInFloorTransit, "Normal brain must request the portal transition");
-                        Assert.True(slot.Group.SlotUsed(slot.Slot));
+                        // The bot enters through one slot of this group: the one it stands nearest once the destination seat is
+                        // reserved (its patrol may carry it to a neighbouring slot first, depending on its id and kit speed).
+                        var slots = slot.Group.GetComponentsInChildren<DescentPortalSlot>(true);
+                        var used = System.Array.FindAll(slots, s => slot.Group.SlotUsed(s.Slot));
+                        Assert.That(used.Length, Is.EqualTo(1), "Exactly one slot of the group is consumed");
                         Assert.That(slot.Group.RemainingSlots, Is.EqualTo((int)mode - 1));
+                        var usedBy = (HashSet<int>)typeof(DescentPortalGroup).GetField("_usedBy", Private).GetValue(slot.Group);
+                        Assert.True(usedBy.Contains(bot.PlayerId), "The consumed slot is this bot's");
                         brain.Step(.02f);
                         Assert.That(slot.Group.RemainingSlots, Is.EqualTo((int)mode - 1), "Held actor cannot consume again");
-                        Assert.False(slot.Group.TryEnter(bot, slot.Slot, out _));
+                        foreach (var other in slots) Assert.False(slot.Group.TryEnter(bot, other.Slot, out _), "No second slot for the held bot");
                         Assert.That(LoadoutSnapshot.Capture(bot.Inventory, bot.Equipment).ToJson(), Is.EqualTo(carriedKit));
                         bool Prepare(int floor, out string why)
                         {

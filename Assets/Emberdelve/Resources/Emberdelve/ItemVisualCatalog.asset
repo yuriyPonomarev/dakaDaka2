@@ -55,6 +55,16 @@ MonoBehaviour:
       localPosition: {x: 0, y: 0, z: 0}
       localEuler: {x: 0, y: 0, z: 0}
       localScale: {x: 1, y: 1, z: 1}
+    cloth:
+      anchorBone: 
+      mesh: {fileID: 0}
+      materials: []
+      columns: 0
+      rows: 0
+      rest: []
+      back: {x: 0, y: 0, z: -1}
+      rowClearance: []
+      colliders: []
   - itemId: graspwrap_gloves
     worldPrefab: {fileID: 6089477697825381892, guid: c55189586cf6d104a92743cddb810f5f, type: 3}
     icon: {fileID: 21300000, guid: fcb8423fac9503047be0f7c85f2a1ad9, type: 3}
@@ -232,6 +242,16 @@ MonoBehaviour:
       localPosition: {x: 0, y: 0, z: 0}
       localEuler: {x: 0, y: 0, z: 0}
       localScale: {x: 1, y: 1, z: 1}
+    cloth:
+      anchorBone: 
+      mesh: {fileID: 0}
+      materials: []
+      columns: 0
+      rows: 0
+      rest: []
+      back: {x: 0, y: 0, z: -1}
+      rowClearance: []
+      colliders: []
   - itemId: footpad_boots
     worldPrefab: {fileID: 8630390124759087777, guid: 2845649e988f4b9479b84bb18a0f8058, type: 3}
     icon: {fileID: 21300000, guid: d4c3dab882b1aca4981bb66878596fc9, type: 3}
@@ -284,20 +304,225 @@ MonoBehaviour:
       localPosition: {x: 0, y: 0, z: 0}
       localEuler: {x: 0, y: 0, z: 0}
       localScale: {x: 1, y: 1, z: 1}
+    cloth:
+      anchorBone: 
+      mesh: {fileID: 0}
+      materials: []
+      columns: 0
+      rows: 0
+      rest: []
+      back: {x: 0, y: 0, z: -1}
+      rowClearance: []
+      colliders: []
   - itemId: ashen_cloak
     worldPrefab: {fileID: 7756900975383004191, guid: c6e29c41772d6c84983333ba64176d04, type: 3}
     icon: {fileID: 21300000, guid: bb6fb4fef9b625649bde67cbd3270517, type: 3}
-    worn:
-    - bone: 8
-      mesh: {fileID: 4300000, guid: 28618e1e5eb5a1544987ba622745effa, type: 2}
+    worn: []
+    skin:
+      rendererName: 
+      mesh: {fileID: 0}
+      boneNames: []
+      materials: []
+      localPosition: {x: 0, y: 0, z: 0}
+      localEuler: {x: 0, y: 0, z: 0}
+      localScale: {x: 1, y: 1, z: 1}
+    cloth:
+      anchorBone: spine01
+      mesh: {fileID: 4300000, guid: 0b236063aa0c8e8449b8e3c22221a48c, type: 2}
       materials:
       - {fileID: 2100000, guid: 69b5159547f3d2a48a3b26edfa1906e3, type: 2}
       - {fileID: 2100000, guid: d75f700ee0d8c1d43ab306efe7c8b9e1, type: 2}
       - {fileID: 2100000, guid: d51ffe3ace5a4a24ab27a7503f645463, type: 2}
-      - {fileID: 2100000, guid: e16c36633d0d9ff4f936468ea3eafd3a, type: 2}
-      localPosition: {x: 0, y: 0, z: 0}
-      localEuler: {x: 0, y: 0, z: 0}
-      localScale: {x: 1, y: 1, z: 1}
+      columns: 8
+      rows: 10
+      rest:
+      - {x: -0.22000003, y: 0.12690493, z: -0.068418615}
+      - {x: -0.15714289, y: 0.1411297, z: -0.09813609}
+      - {x: -0.09428574, y: 0.150613, z: -0.11794771}
+      - {x: -0.031428605, y: 0.15535457, z: -0.12785372}
+      - {x: 0.03142854, y: 0.1553546, z: -0.12785368}
+      - {x: 0.09428568, y: 0.15061307, z: -0.1179478}
+      - {x: 0.15714283, y: 0.14112973, z: -0.09813615}
+      - {x: 0.21999997, y: 0.12690489, z: -0.06841868}
+      - {x: -0.2377778, y: 0.00032307583, z: -0.067595474}
+      - {x: -0.1698413, y: 0.0138476025, z: -0.09102184}
+      - {x: -0.101904795, y: 0.022863938, z: -0.10663934}
+      - {x: -0.033968285, y: 0.027372021, z: -0.11444807}
+      - {x: 0.033968225, y: 0.027372021, z: -0.114448085}
+      - {x: 0.10190472, y: 0.022863964, z: -0.10663941}
+      - {x: 0.16984124, y: 0.0138476025, z: -0.09102199}
+      - {x: 0.23777774, y: 0.00032309818, z: -0.067595676}
+      - {x: -0.25555554, y: -0.12797008, z: -0.072584234}
+      - {x: -0.1825397, y: -0.113618866, z: -0.08453307}
+      - {x: -0.10952383, y: -0.10405142, z: -0.09249907}
+      - {x: -0.03650796, y: -0.09926766, z: -0.09648207}
+      - {x: 0.03650791, y: -0.09926766, z: -0.09648207}
+      - {x: 0.10952377, y: -0.104051396, z: -0.09249914}
+      - {x: 0.18253964, y: -0.11361891, z: -0.08453316}
+      - {x: 0.25555554, y: -0.12797008, z: -0.0725844}
+      - {x: -0.27333334, y: -0.25042507, z: -0.05774586}
+      - {x: -0.19523811, y: -0.23637587, z: -0.062050566}
+      - {x: -0.11714288, y: -0.22700962, z: -0.06492048}
+      - {x: -0.03904764, y: -0.22232667, z: -0.06635537}
+      - {x: 0.039047603, y: -0.22232667, z: -0.06635537}
+      - {x: 0.11714285, y: -0.22700965, z: -0.0649205}
+      - {x: 0.19523808, y: -0.23637587, z: -0.062050693}
+      - {x: 0.27333334, y: -0.2504251, z: -0.05774597}
+      - {x: -0.2911111, y: -0.36879352, z: -0.029028717}
+      - {x: -0.20793653, y: -0.3570479, z: -0.03248704}
+      - {x: -0.12476191, y: -0.34921739, z: -0.034792636}
+      - {x: -0.04158732, y: -0.34530228, z: -0.035945404}
+      - {x: 0.04158729, y: -0.34530228, z: -0.035945404}
+      - {x: 0.12476191, y: -0.34921739, z: -0.034792695}
+      - {x: 0.2079365, y: -0.3570479, z: -0.032487188}
+      - {x: 0.2911111, y: -0.36879346, z: -0.029028866}
+      - {x: -0.30888885, y: -0.48706907, z: 0.000004321337}
+      - {x: -0.22063491, y: -0.47767255, z: -0.0027623775}
+      - {x: -0.13238095, y: -0.4714081, z: -0.0046068435}
+      - {x: -0.044126984, y: -0.468276, z: -0.005529091}
+      - {x: 0.044126984, y: -0.46827605, z: -0.0055290763}
+      - {x: 0.13238095, y: -0.47140816, z: -0.0046068435}
+      - {x: 0.22063494, y: -0.47767255, z: -0.0027624818}
+      - {x: 0.3088889, y: -0.48706904, z: 0.0000041574244}
+      - {x: -0.32666662, y: -0.60534453, z: 0.02903733}
+      - {x: -0.23333335, y: -0.5982971, z: 0.026962314}
+      - {x: -0.14000002, y: -0.59359884, z: 0.02557892}
+      - {x: -0.046666656, y: -0.59124964, z: 0.024887208}
+      - {x: 0.046666678, y: -0.59124964, z: 0.024887208}
+      - {x: 0.13999999, y: -0.59359884, z: 0.02557883}
+      - {x: 0.23333332, y: -0.5982971, z: 0.02696218}
+      - {x: 0.32666668, y: -0.6053445, z: 0.029037151}
+      - {x: -0.3444444, y: -0.72361994, z: 0.05807043}
+      - {x: -0.24603175, y: -0.7189218, z: 0.056687035}
+      - {x: -0.14761905, y: -0.71578956, z: 0.055764772}
+      - {x: -0.049206343, y: -0.7142235, z: 0.05530367}
+      - {x: 0.049206365, y: -0.7142235, z: 0.05530367}
+      - {x: 0.14761905, y: -0.7157896, z: 0.055764683}
+      - {x: 0.24603178, y: -0.71892184, z: 0.056686915}
+      - {x: 0.3444445, y: -0.72362, z: 0.05807022}
+      - {x: -0.3622222, y: -0.84189534, z: 0.087103434}
+      - {x: -0.25873014, y: -0.8395463, z: 0.08641172}
+      - {x: -0.15523806, y: -0.83798015, z: 0.08595059}
+      - {x: -0.051746007, y: -0.83719707, z: 0.08571995}
+      - {x: 0.05174606, y: -0.83719707, z: 0.08571995}
+      - {x: 0.15523812, y: -0.83798015, z: 0.08595053}
+      - {x: 0.2587302, y: -0.83954644, z: 0.08641166}
+      - {x: 0.36222225, y: -0.8418954, z: 0.087103195}
+      - {x: -0.37999997, y: -0.9601709, z: 0.116136506}
+      - {x: -0.27142856, y: -0.960171, z: 0.11613648}
+      - {x: -0.16285712, y: -0.96017087, z: 0.11613636}
+      - {x: -0.054285686, y: -0.960171, z: 0.11613642}
+      - {x: 0.054285746, y: -0.960171, z: 0.11613642}
+      - {x: 0.16285717, y: -0.960171, z: 0.11613639}
+      - {x: 0.2714286, y: -0.96017087, z: 0.11613627}
+      - {x: 0.38000003, y: -0.960171, z: 0.11613633}
+      back: {x: -0.0000002635698, y: -0.28245187, z: -0.95928144}
+      rowClearance:
+      - 0.012
+      - 0.022773663
+      - 0.031555556
+      - 0.035333335
+      - 0.03911111
+      - 0.04288889
+      - 0.04666667
+      - 0.050444447
+      - 0.054222226
+      - 0.058000002
+      colliders:
+      - boneA: root
+        boneB: root
+        localA: {x: -0.08696137, y: 0.071350925, z: 0.08600877}
+        localB: {x: 0.08696179, y: 0.071350925, z: 0.08600825}
+        radius: 0.12510477
+      - boneA: spine05
+        boneB: spine05
+        localA: {x: -0.049008917, y: -0.000076822005, z: 0.012678301}
+        localB: {x: 0.048549075, y: -0.000076821074, z: 0.012678293}
+        radius: 0.13790242
+      - boneA: spine04
+        boneB: spine04
+        localA: {x: -0.03785015, y: 0.014604839, z: 0.058897533}
+        localB: {x: 0.037669815, y: 0.014604842, z: 0.058897533}
+        radius: 0.12784587
+      - boneA: spine03
+        boneB: spine03
+        localA: {x: -0.037797485, y: 0.020739924, z: 0.060784265}
+        localB: {x: 0.037797507, y: 0.020739924, z: 0.060784265}
+        radius: 0.12237281
+      - boneA: spine02
+        boneB: spine02
+        localA: {x: -0.04941849, y: 0.045674317, z: 0.068845056}
+        localB: {x: 0.049418855, y: 0.045674354, z: 0.06884505}
+        radius: 0.13150284
+      - boneA: spine01
+        boneB: spine01
+        localA: {x: -0.070762925, y: 0.02837447, z: 0.07595928}
+        localB: {x: 0.07076313, y: 0.028374467, z: 0.07595922}
+        radius: 0.14057088
+      - boneA: spine01
+        boneB: spine01
+        localA: {x: -0.089370355, y: 0.110299766, z: 0.03557847}
+        localB: {x: 0.08937022, y: 0.110299796, z: 0.035578415}
+        radius: 0.12385002
+      - boneA: upperleg01.L
+        boneB: lowerleg01.L
+        localA: {x: 0.005661842, y: 0.0028281987, z: -0.01656996}
+        localB: {x: 0.007499814, y: -0.0019851346, z: -0.015950855}
+        radius: 0.11756897
+      - boneA: lowerleg01.L
+        boneB: foot.L
+        localA: {x: -0.0037443922, y: 0.00006138535, z: 0.019470524}
+        localB: {x: -0.0047612432, y: -0.017263766, z: 0.0085099945}
+        radius: 0.085311346
+      - boneA: foot.L
+        boneB: toe1-1.L
+        localA: {x: -0.033753175, y: 0.010329595, z: 0.012561816}
+        localB: {x: -0.03206231, y: 0.008890344, z: 0.017226374}
+        radius: 0.07344186
+      - boneA: upperarm01.L
+        boneB: lowerarm01.L
+        localA: {x: -0.013852674, y: 0.0012620171, z: -0.0005719233}
+        localB: {x: -0.0137888305, y: -0.00013267547, z: 0.0019145352}
+        radius: 0.08696769
+      - boneA: lowerarm01.L
+        boneB: wrist.L
+        localA: {x: 0.00058140064, y: 0.000011709753, z: 0.0015148442}
+        localB: {x: 0.0005120486, y: 0.0002080825, z: 0.0015255513}
+        radius: 0.057
+      - boneA: upperleg01.R
+        boneB: lowerleg01.R
+        localA: {x: -0.0051644593, y: 0.0032198385, z: -0.018441485}
+        localB: {x: -0.007216794, y: -0.0021952663, z: -0.017894953}
+        radius: 0.11664736
+      - boneA: lowerleg01.R
+        boneB: foot.R
+        localA: {x: 0.004098428, y: 0.00006500015, z: 0.018814055}
+        localB: {x: 0.0050764405, y: -0.016687047, z: 0.008157326}
+        radius: 0.086051136
+      - boneA: foot.R
+        boneB: toe1-1.R
+        localA: {x: 0.033791665, y: 0.010347538, z: 0.012600549}
+        localB: {x: 0.032096885, y: 0.008900336, z: 0.017271116}
+        radius: 0.07376209
+      - boneA: upperarm01.R
+        boneB: lowerarm01.R
+        localA: {x: 0.0138527565, y: 0.0012619196, z: -0.0005719292}
+        localB: {x: 0.013789004, y: -0.00013275877, z: 0.0019144707}
+        radius: 0.0869676
+      - boneA: lowerarm01.R
+        boneB: wrist.R
+        localA: {x: -0.0006197643, y: 0.00001275819, z: 0.0016722272}
+        localB: {x: -0.0005436006, y: 0.00023195098, z: 0.0016828974}
+        radius: 0.057
+      - boneA: neck01
+        boneB: head
+        localA: {x: -8.583814e-10, y: -0.00000009057765, z: 0.000000010083407}
+        localB: {x: 0.0000000041909516, y: 0.07992797, z: 0.0032819666}
+        radius: 0.105
+  - itemId: emberthread_mantle
+    worldPrefab: {fileID: 76586277395401579, guid: eb2dd2af5ad9a014f84d035f0a9a90c1, type: 3}
+    icon: {fileID: 21300000, guid: 185021c36b8d7f14d87b4e983a23f3ee, type: 3}
+    worn: []
     skin:
       rendererName: 
       mesh: {fileID: 0}
@@ -306,28 +531,199 @@ MonoBehaviour:
       localPosition: {x: 0, y: 0, z: 0}
       localEuler: {x: 0, y: 0, z: 0}
       localScale: {x: 1, y: 1, z: 1}
-  - itemId: emberthread_mantle
-    worldPrefab: {fileID: 76586277395401579, guid: eb2dd2af5ad9a014f84d035f0a9a90c1, type: 3}
-    icon: {fileID: 21300000, guid: 185021c36b8d7f14d87b4e983a23f3ee, type: 3}
-    worn:
-    - bone: 8
-      mesh: {fileID: 4300000, guid: ad653eb3867281b469b737bd82b682c8, type: 2}
+    cloth:
+      anchorBone: spine01
+      mesh: {fileID: 4300000, guid: 577d28bbe3db05d4ab3eee0594b5a3d1, type: 2}
       materials:
       - {fileID: 2100000, guid: 1077eec61463d6240918192e2662369b, type: 2}
       - {fileID: 2100000, guid: d75f700ee0d8c1d43ab306efe7c8b9e1, type: 2}
       - {fileID: 2100000, guid: d51ffe3ace5a4a24ab27a7503f645463, type: 2}
-      - {fileID: 2100000, guid: e16c36633d0d9ff4f936468ea3eafd3a, type: 2}
-      localPosition: {x: 0, y: 0, z: 0}
-      localEuler: {x: 0, y: 0, z: 0}
-      localScale: {x: 1, y: 1, z: 1}
-    skin:
-      rendererName: 
-      mesh: {fileID: 0}
-      boneNames: []
-      materials: []
-      localPosition: {x: 0, y: 0, z: 0}
-      localEuler: {x: 0, y: 0, z: 0}
-      localScale: {x: 1, y: 1, z: 1}
+      columns: 8
+      rows: 10
+      rest:
+      - {x: -0.22000003, y: 0.12690493, z: -0.068418615}
+      - {x: -0.15714289, y: 0.1411297, z: -0.09813609}
+      - {x: -0.09428574, y: 0.150613, z: -0.11794771}
+      - {x: -0.031428605, y: 0.15535457, z: -0.12785372}
+      - {x: 0.03142854, y: 0.1553546, z: -0.12785368}
+      - {x: 0.09428568, y: 0.15061307, z: -0.1179478}
+      - {x: 0.15714283, y: 0.14112973, z: -0.09813615}
+      - {x: 0.21999997, y: 0.12690489, z: -0.06841868}
+      - {x: -0.24333337, y: 0.013112744, z: -0.07136122}
+      - {x: -0.17380956, y: 0.026637256, z: -0.09478755}
+      - {x: -0.10428575, y: 0.035653748, z: -0.110405125}
+      - {x: -0.03476194, y: 0.04016173, z: -0.11821383}
+      - {x: 0.034761872, y: 0.04016173, z: -0.11821385}
+      - {x: 0.10428569, y: 0.035653684, z: -0.110405184}
+      - {x: 0.1738095, y: 0.0266372, z: -0.09478763}
+      - {x: 0.24333331, y: 0.01311272, z: -0.07136137}
+      - {x: -0.2666667, y: -0.102390654, z: -0.08011573}
+      - {x: -0.19047622, y: -0.088039316, z: -0.0920646}
+      - {x: -0.11428575, y: -0.07847195, z: -0.10003054}
+      - {x: -0.03809528, y: -0.07368828, z: -0.10401356}
+      - {x: 0.038095206, y: -0.073688276, z: -0.10401356}
+      - {x: 0.11428569, y: -0.07847194, z: -0.100030586}
+      - {x: 0.1904762, y: -0.0880393, z: -0.09206471}
+      - {x: 0.26666665, y: -0.10239062, z: -0.08011586}
+      - {x: -0.29, y: -0.21205597, z: -0.06904304}
+      - {x: -0.20714287, y: -0.19800675, z: -0.073347785}
+      - {x: -0.12428573, y: -0.18864052, z: -0.076217666}
+      - {x: -0.041428592, y: -0.18395747, z: -0.077652596}
+      - {x: 0.041428555, y: -0.18395747, z: -0.077652596}
+      - {x: 0.1242857, y: -0.18864052, z: -0.07621772}
+      - {x: 0.20714284, y: -0.19800672, z: -0.07334786}
+      - {x: 0.29, y: -0.21205595, z: -0.06904319}
+      - {x: -0.31333333, y: -0.31763476, z: -0.044091616}
+      - {x: -0.22380953, y: -0.305889, z: -0.047549985}
+      - {x: -0.13428575, y: -0.29805863, z: -0.04985556}
+      - {x: -0.044761922, y: -0.29414332, z: -0.05100838}
+      - {x: 0.044761892, y: -0.29414332, z: -0.05100838}
+      - {x: 0.13428569, y: -0.29805866, z: -0.049855612}
+      - {x: 0.22380953, y: -0.30588904, z: -0.04755012}
+      - {x: 0.31333333, y: -0.31763467, z: -0.04409178}
+      - {x: -0.33666667, y: -0.42312044, z: -0.01882434}
+      - {x: -0.24047622, y: -0.41372386, z: -0.021591054}
+      - {x: -0.14428574, y: -0.40745956, z: -0.023435505}
+      - {x: -0.048095245, y: -0.4043273, z: -0.024357785}
+      - {x: 0.048095237, y: -0.4043273, z: -0.024357814}
+      - {x: 0.14428571, y: -0.40745956, z: -0.023435595}
+      - {x: 0.24047619, y: -0.41372383, z: -0.021591218}
+      - {x: 0.33666667, y: -0.4231204, z: -0.018824534}
+      - {x: -0.36, y: -0.5286062, z: 0.006442965}
+      - {x: -0.25714287, y: -0.52155864, z: 0.0043678884}
+      - {x: -0.15428573, y: -0.5168604, z: 0.002984554}
+      - {x: -0.051428575, y: -0.5145114, z: 0.0022928717}
+      - {x: 0.051428575, y: -0.5145114, z: 0.002292842}
+      - {x: 0.15428573, y: -0.5168605, z: 0.00298442}
+      - {x: 0.25714287, y: -0.52155876, z: 0.0043677543}
+      - {x: 0.36, y: -0.5286061, z: 0.006442697}
+      - {x: -0.3833333, y: -0.6340919, z: 0.03171027}
+      - {x: -0.27380952, y: -0.6293936, z: 0.030326921}
+      - {x: -0.16428573, y: -0.6262615, z: 0.029404644}
+      - {x: -0.054761905, y: -0.62469536, z: 0.028943513}
+      - {x: 0.054761913, y: -0.6246954, z: 0.028943468}
+      - {x: 0.1642857, y: -0.6262614, z: 0.029404465}
+      - {x: 0.27380958, y: -0.6293937, z: 0.030326713}
+      - {x: 0.3833334, y: -0.6340919, z: 0.031710062}
+      - {x: -0.40666664, y: -0.7395776, z: 0.056977518}
+      - {x: -0.29047617, y: -0.73722845, z: 0.056285895}
+      - {x: -0.1742857, y: -0.73566234, z: 0.055824704}
+      - {x: -0.058095224, y: -0.7348793, z: 0.055594094}
+      - {x: 0.058095254, y: -0.7348793, z: 0.055594094}
+      - {x: 0.17428572, y: -0.73566234, z: 0.055824585}
+      - {x: 0.29047623, y: -0.7372285, z: 0.056285657}
+      - {x: 0.4066667, y: -0.7395776, z: 0.05697728}
+      - {x: -0.42999998, y: -0.8450632, z: 0.08224482}
+      - {x: -0.30714285, y: -0.8450632, z: 0.08224479}
+      - {x: -0.18428569, y: -0.8450632, z: 0.08224476}
+      - {x: -0.06142855, y: -0.84506327, z: 0.08224461}
+      - {x: 0.061428603, y: -0.8450634, z: 0.08224464}
+      - {x: 0.18428575, y: -0.84506327, z: 0.08224464}
+      - {x: 0.3071429, y: -0.84506327, z: 0.08224458}
+      - {x: 0.43000004, y: -0.84506327, z: 0.08224458}
+      back: {x: -0.0000002635698, y: -0.28245187, z: -0.95928144}
+      rowClearance:
+      - 0.012
+      - 0.022773663
+      - 0.031555556
+      - 0.035333335
+      - 0.03911111
+      - 0.04288889
+      - 0.04666667
+      - 0.050444447
+      - 0.054222226
+      - 0.058000002
+      colliders:
+      - boneA: root
+        boneB: root
+        localA: {x: -0.08696137, y: 0.071350925, z: 0.08600877}
+        localB: {x: 0.08696179, y: 0.071350925, z: 0.08600825}
+        radius: 0.12510477
+      - boneA: spine05
+        boneB: spine05
+        localA: {x: -0.049008917, y: -0.000076822005, z: 0.012678301}
+        localB: {x: 0.048549075, y: -0.000076821074, z: 0.012678293}
+        radius: 0.13790242
+      - boneA: spine04
+        boneB: spine04
+        localA: {x: -0.03785015, y: 0.014604839, z: 0.058897533}
+        localB: {x: 0.037669815, y: 0.014604842, z: 0.058897533}
+        radius: 0.12784587
+      - boneA: spine03
+        boneB: spine03
+        localA: {x: -0.037797485, y: 0.020739924, z: 0.060784265}
+        localB: {x: 0.037797507, y: 0.020739924, z: 0.060784265}
+        radius: 0.12237281
+      - boneA: spine02
+        boneB: spine02
+        localA: {x: -0.04941849, y: 0.045674317, z: 0.068845056}
+        localB: {x: 0.049418855, y: 0.045674354, z: 0.06884505}
+        radius: 0.13150284
+      - boneA: spine01
+        boneB: spine01
+        localA: {x: -0.070762925, y: 0.02837447, z: 0.07595928}
+        localB: {x: 0.07076313, y: 0.028374467, z: 0.07595922}
+        radius: 0.14057088
+      - boneA: spine01
+        boneB: spine01
+        localA: {x: -0.089370355, y: 0.110299766, z: 0.03557847}
+        localB: {x: 0.08937022, y: 0.110299796, z: 0.035578415}
+        radius: 0.12385002
+      - boneA: upperleg01.L
+        boneB: lowerleg01.L
+        localA: {x: 0.005661842, y: 0.0028281987, z: -0.01656996}
+        localB: {x: 0.007499814, y: -0.0019851346, z: -0.015950855}
+        radius: 0.11756897
+      - boneA: lowerleg01.L
+        boneB: foot.L
+        localA: {x: -0.0037443922, y: 0.00006138535, z: 0.019470524}
+        localB: {x: -0.0047612432, y: -0.017263766, z: 0.0085099945}
+        radius: 0.085311346
+      - boneA: foot.L
+        boneB: toe1-1.L
+        localA: {x: -0.033753175, y: 0.010329595, z: 0.012561816}
+        localB: {x: -0.03206231, y: 0.008890344, z: 0.017226374}
+        radius: 0.07344186
+      - boneA: upperarm01.L
+        boneB: lowerarm01.L
+        localA: {x: -0.013852674, y: 0.0012620171, z: -0.0005719233}
+        localB: {x: -0.0137888305, y: -0.00013267547, z: 0.0019145352}
+        radius: 0.08696769
+      - boneA: lowerarm01.L
+        boneB: wrist.L
+        localA: {x: 0.00058140064, y: 0.000011709753, z: 0.0015148442}
+        localB: {x: 0.0005120486, y: 0.0002080825, z: 0.0015255513}
+        radius: 0.057
+      - boneA: upperleg01.R
+        boneB: lowerleg01.R
+        localA: {x: -0.0051644593, y: 0.0032198385, z: -0.018441485}
+        localB: {x: -0.007216794, y: -0.0021952663, z: -0.017894953}
+        radius: 0.11664736
+      - boneA: lowerleg01.R
+        boneB: foot.R
+        localA: {x: 0.004098428, y: 0.00006500015, z: 0.018814055}
+        localB: {x: 0.0050764405, y: -0.016687047, z: 0.008157326}
+        radius: 0.086051136
+      - boneA: foot.R
+        boneB: toe1-1.R
+        localA: {x: 0.033791665, y: 0.010347538, z: 0.012600549}
+        localB: {x: 0.032096885, y: 0.008900336, z: 0.017271116}
+        radius: 0.07376209
+      - boneA: upperarm01.R
+        boneB: lowerarm01.R
+        localA: {x: 0.0138527565, y: 0.0012619196, z: -0.0005719292}
+        localB: {x: 0.013789004, y: -0.00013275877, z: 0.0019144707}
+        radius: 0.0869676
+      - boneA: lowerarm01.R
+        boneB: wrist.R
+        localA: {x: -0.0006197643, y: 0.00001275819, z: 0.0016722272}
+        localB: {x: -0.0005436006, y: 0.00023195098, z: 0.0016828974}
+        radius: 0.057
+      - boneA: neck01
+        boneB: head
+        localA: {x: -8.583814e-10, y: -0.00000009057765, z: 0.000000010083407}
+        localB: {x: 0.0000000041909516, y: 0.07992797, z: 0.0032819666}
+        radius: 0.105
   - itemId: pitch_torch
     worldPrefab: {fileID: 1890061694783572249, guid: 69a4567ba4f20a84d8c549d1f9031768, type: 3}
     icon: {fileID: 21300000, guid: cbce16ffa5eb6c44ab1e4b2cbc54d075, type: 3}
@@ -340,9 +736,19 @@ MonoBehaviour:
       localPosition: {x: 0, y: 0, z: 0}
       localEuler: {x: 0, y: 0, z: 0}
       localScale: {x: 1, y: 1, z: 1}
+    cloth:
+      anchorBone: 
+      mesh: {fileID: 0}
+      materials: []
+      columns: 0
+      rows: 0
+      rest: []
+      back: {x: 0, y: 0, z: -1}
+      rowClearance: []
+      colliders: []
   - itemId: arming_sword
     worldPrefab: {fileID: 4483083382178540499, guid: e17b37eb0373d85408780ec25f0e11dc, type: 3}
-    icon: {fileID: 0}
+    icon: {fileID: 21300000, guid: fefed2f507dcd4040952f3287a9c8e6b, type: 3}
     worn: []
     skin:
       rendererName: 
@@ -352,9 +758,19 @@ MonoBehaviour:
       localPosition: {x: 0, y: 0, z: 0}
       localEuler: {x: 0, y: 0, z: 0}
       localScale: {x: 1, y: 1, z: 1}
+    cloth:
+      anchorBone: 
+      mesh: {fileID: 0}
+      materials: []
+      columns: 0
+      rows: 0
+      rest: []
+      back: {x: 0, y: 0, z: -1}
+      rowClearance: []
+      colliders: []
   - itemId: arrow_bundle
     worldPrefab: {fileID: 8298435022256618641, guid: e7887dd9cd610e14a99f7d52d6941a33, type: 3}
-    icon: {fileID: 0}
+    icon: {fileID: 21300000, guid: 976748a1e81f56e41bee39eb2dcc81e6, type: 3}
     worn: []
     skin:
       rendererName: 
@@ -364,9 +780,19 @@ MonoBehaviour:
       localPosition: {x: 0, y: 0, z: 0}
       localEuler: {x: 0, y: 0, z: 0}
       localScale: {x: 1, y: 1, z: 1}
+    cloth:
+      anchorBone: 
+      mesh: {fileID: 0}
+      materials: []
+      columns: 0
+      rows: 0
+      rest: []
+      back: {x: 0, y: 0, z: -1}
+      rowClearance: []
+      colliders: []
   - itemId: ashen_relic
     worldPrefab: {fileID: 6051534008260130315, guid: fc332759835e8384e858575504d72a1b, type: 3}
-    icon: {fileID: 0}
+    icon: {fileID: 21300000, guid: 576d2b17bdd37b64da189448fa42cd1a, type: 3}
     worn: []
     skin:
       rendererName: 
@@ -376,9 +802,19 @@ MonoBehaviour:
       localPosition: {x: 0, y: 0, z: 0}
       localEuler: {x: 0, y: 0, z: 0}
       localScale: {x: 1, y: 1, z: 1}
+    cloth:
+      anchorBone: 
+      mesh: {fileID: 0}
+      materials: []
+      columns: 0
+      rows: 0
+      rest: []
+      back: {x: 0, y: 0, z: -1}
+      rowClearance: []
+      colliders: []
   - itemId: ashen_short_sword
     worldPrefab: {fileID: 6986864419842546384, guid: ee6e0106fd1dde94cbefdda825ab77e4, type: 3}
-    icon: {fileID: 0}
+    icon: {fileID: 21300000, guid: 39de1d532bebfa04698e0600f7991839, type: 3}
     worn: []
     skin:
       rendererName: 
@@ -388,9 +824,19 @@ MonoBehaviour:
       localPosition: {x: 0, y: 0, z: 0}
       localEuler: {x: 0, y: 0, z: 0}
       localScale: {x: 1, y: 1, z: 1}
+    cloth:
+      anchorBone: 
+      mesh: {fileID: 0}
+      materials: []
+      columns: 0
+      rows: 0
+      rest: []
+      back: {x: 0, y: 0, z: -1}
+      rowClearance: []
+      colliders: []
   - itemId: bolt_bundle
     worldPrefab: {fileID: 4956335233832213665, guid: 0c94a981c17afbb4ba23278b1a3d804e, type: 3}
-    icon: {fileID: 0}
+    icon: {fileID: 21300000, guid: ca95558544eecd248a5a9afa988ccddc, type: 3}
     worn: []
     skin:
       rendererName: 
@@ -400,9 +846,19 @@ MonoBehaviour:
       localPosition: {x: 0, y: 0, z: 0}
       localEuler: {x: 0, y: 0, z: 0}
       localScale: {x: 1, y: 1, z: 1}
+    cloth:
+      anchorBone: 
+      mesh: {fileID: 0}
+      materials: []
+      columns: 0
+      rows: 0
+      rest: []
+      back: {x: 0, y: 0, z: -1}
+      rowClearance: []
+      colliders: []
   - itemId: cinder_band_ring
     worldPrefab: {fileID: 18553312130604412, guid: ae388b0285940354a852609fc967f9b0, type: 3}
-    icon: {fileID: 0}
+    icon: {fileID: 21300000, guid: 77a49e034636f5049819e31e0e05a6c3, type: 3}
     worn: []
     skin:
       rendererName: 
@@ -412,9 +868,19 @@ MonoBehaviour:
       localPosition: {x: 0, y: 0, z: 0}
       localEuler: {x: 0, y: 0, z: 0}
       localScale: {x: 1, y: 1, z: 1}
+    cloth:
+      anchorBone: 
+      mesh: {fileID: 0}
+      materials: []
+      columns: 0
+      rows: 0
+      rest: []
+      back: {x: 0, y: 0, z: -1}
+      rowClearance: []
+      colliders: []
   - itemId: ember_coin
     worldPrefab: {fileID: 8652401926974097823, guid: d90a72e108f3fa84cb1cb2b067d12f00, type: 3}
-    icon: {fileID: 0}
+    icon: {fileID: 21300000, guid: 039c1b1a3ef5aa9479e0113a00837682, type: 3}
     worn: []
     skin:
       rendererName: 
@@ -424,9 +890,19 @@ MonoBehaviour:
       localPosition: {x: 0, y: 0, z: 0}
       localEuler: {x: 0, y: 0, z: 0}
       localScale: {x: 1, y: 1, z: 1}
+    cloth:
+      anchorBone: 
+      mesh: {fileID: 0}
+      materials: []
+      columns: 0
+      rows: 0
+      rest: []
+      back: {x: 0, y: 0, z: -1}
+      rowClearance: []
+      colliders: []
   - itemId: ember_crossbow
     worldPrefab: {fileID: 2605601708299319102, guid: 2a8493661ba4d454db05cbfac19f1704, type: 3}
-    icon: {fileID: 0}
+    icon: {fileID: 21300000, guid: 05fdc5367c124774d9e0319be83fca6f, type: 3}
     worn: []
     skin:
       rendererName: 
@@ -436,9 +912,19 @@ MonoBehaviour:
       localPosition: {x: 0, y: 0, z: 0}
       localEuler: {x: 0, y: 0, z: 0}
       localScale: {x: 1, y: 1, z: 1}
+    cloth:
+      anchorBone: 
+      mesh: {fileID: 0}
+      materials: []
+      columns: 0
+      rows: 0
+      rest: []
+      back: {x: 0, y: 0, z: -1}
+      rowClearance: []
+      colliders: []
   - itemId: ember_fang_blade
     worldPrefab: {fileID: 8752679376660084515, guid: 615a2868e05790a4f9281aee13c2e955, type: 3}
-    icon: {fileID: 0}
+    icon: {fileID: 21300000, guid: dc11f0a120c6c7c4f9481ebe2e1a0ec5, type: 3}
     worn: []
     skin:
       rendererName: 
@@ -448,9 +934,19 @@ MonoBehaviour:
       localPosition: {x: 0, y: 0, z: 0}
       localEuler: {x: 0, y: 0, z: 0}
       localScale: {x: 1, y: 1, z: 1}
+    cloth:
+      anchorBone: 
+      mesh: {fileID: 0}
+      materials: []
+      columns: 0
+      rows: 0
+      rest: []
+      back: {x: 0, y: 0, z: -1}
+      rowClearance: []
+      colliders: []
   - itemId: emberbead_necklace
     worldPrefab: {fileID: 4639912357655353777, guid: 86a1d38aa7bc9684f9e8987897c7e22c, type: 3}
-    icon: {fileID: 0}
+    icon: {fileID: 21300000, guid: 2ffa5ce0c6b68334ab025188f85ee720, type: 3}
     worn: []
     skin:
       rendererName: 
@@ -460,9 +956,19 @@ MonoBehaviour:
       localPosition: {x: 0, y: 0, z: 0}
       localEuler: {x: 0, y: 0, z: 0}
       localScale: {x: 1, y: 1, z: 1}
+    cloth:
+      anchorBone: 
+      mesh: {fileID: 0}
+      materials: []
+      columns: 0
+      rows: 0
+      rest: []
+      back: {x: 0, y: 0, z: -1}
+      rowClearance: []
+      colliders: []
   - itemId: emberbulwark_shield
     worldPrefab: {fileID: 3519809949811467079, guid: dddb81dd945e4f849996770bb1d0eae8, type: 3}
-    icon: {fileID: 0}
+    icon: {fileID: 21300000, guid: 3d1d0767d87671840a4378e2525096fb, type: 3}
     worn: []
     skin:
       rendererName: 
@@ -472,9 +978,19 @@ MonoBehaviour:
       localPosition: {x: 0, y: 0, z: 0}
       localEuler: {x: 0, y: 0, z: 0}
       localScale: {x: 1, y: 1, z: 1}
+    cloth:
+      anchorBone: 
+      mesh: {fileID: 0}
+      materials: []
+      columns: 0
+      rows: 0
+      rest: []
+      back: {x: 0, y: 0, z: -1}
+      rowClearance: []
+      colliders: []
   - itemId: hollow_bow
     worldPrefab: {fileID: 6370570761747310088, guid: de86b1c59d95fd24d8c55a713f69f6d1, type: 3}
-    icon: {fileID: 0}
+    icon: {fileID: 21300000, guid: 542459c01aaf2934e8bcac3477a33311, type: 3}
     worn: []
     skin:
       rendererName: 
@@ -484,9 +1000,19 @@ MonoBehaviour:
       localPosition: {x: 0, y: 0, z: 0}
       localEuler: {x: 0, y: 0, z: 0}
       localScale: {x: 1, y: 1, z: 1}
+    cloth:
+      anchorBone: 
+      mesh: {fileID: 0}
+      materials: []
+      columns: 0
+      rows: 0
+      rest: []
+      back: {x: 0, y: 0, z: -1}
+      rowClearance: []
+      colliders: []
   - itemId: recovered_arrow
     worldPrefab: {fileID: 995496443538066745, guid: 6043f61877938754fb92c347aabdfbd8, type: 3}
-    icon: {fileID: 0}
+    icon: {fileID: 21300000, guid: a0d1a16e973ee154c950f2b2a42a3b8a, type: 3}
     worn: []
     skin:
       rendererName: 
@@ -496,9 +1022,19 @@ MonoBehaviour:
       localPosition: {x: 0, y: 0, z: 0}
       localEuler: {x: 0, y: 0, z: 0}
       localScale: {x: 1, y: 1, z: 1}
+    cloth:
+      anchorBone: 
+      mesh: {fileID: 0}
+      materials: []
+      columns: 0
+      rows: 0
+      rest: []
+      back: {x: 0, y: 0, z: -1}
+      rowClearance: []
+      colliders: []
   - itemId: recovered_bolt
     worldPrefab: {fileID: 1201802236390114134, guid: c44a5a51855271444a253ddaee276812, type: 3}
-    icon: {fileID: 0}
+    icon: {fileID: 21300000, guid: 73bb4f5ec39223244a358133ace1543c, type: 3}
     worn: []
     skin:
       rendererName: 
@@ -508,9 +1044,19 @@ MonoBehaviour:
       localPosition: {x: 0, y: 0, z: 0}
       localEuler: {x: 0, y: 0, z: 0}
       localScale: {x: 1, y: 1, z: 1}
+    cloth:
+      anchorBone: 
+      mesh: {fileID: 0}
+      materials: []
+      columns: 0
+      rows: 0
+      rest: []
+      back: {x: 0, y: 0, z: -1}
+      rowClearance: []
+      colliders: []
   - itemId: two_handed_sword
     worldPrefab: {fileID: 1402926954536864405, guid: ad90a1441593c9344ba069701ca251bb, type: 3}
-    icon: {fileID: 0}
+    icon: {fileID: 21300000, guid: 8a3061fc22f064341a032a5b945302e3, type: 3}
     worn: []
     skin:
       rendererName: 
@@ -520,3 +1066,1125 @@ MonoBehaviour:
       localPosition: {x: 0, y: 0, z: 0}
       localEuler: {x: 0, y: 0, z: 0}
       localScale: {x: 1, y: 1, z: 1}
+    cloth:
+      anchorBone: 
+      mesh: {fileID: 0}
+      materials: []
+      columns: 0
+      rows: 0
+      rest: []
+      back: {x: 0, y: 0, z: -1}
+      rowClearance: []
+      colliders: []
+  - itemId: leather_cap
+    worldPrefab: {fileID: 2001264375842453288, guid: 1df5928bfa095b643812417e3eab16b6, type: 3}
+    icon: {fileID: 21300000, guid: 4f8e2a0a35cf300498abdd4298831411, type: 3}
+    worn:
+    - bone: 10
+      mesh: {fileID: 4300000, guid: 3794d01f72ae2de4d871a2833ba8bc16, type: 2}
+      materials:
+      - {fileID: 2100000, guid: ffbb808d140beba4baeadaa0a685f085, type: 2}
+      - {fileID: 2100000, guid: d75f700ee0d8c1d43ab306efe7c8b9e1, type: 2}
+      - {fileID: 2100000, guid: e16c36633d0d9ff4f936468ea3eafd3a, type: 2}
+      - {fileID: 2100000, guid: d51ffe3ace5a4a24ab27a7503f645463, type: 2}
+      - {fileID: 2100000, guid: dc884bbe25611d3428128713773fcbab, type: 2}
+      localPosition: {x: 0, y: 0, z: 0}
+      localEuler: {x: 0, y: 0, z: 0}
+      localScale: {x: 1, y: 1, z: 1}
+    skin:
+      rendererName: 
+      mesh: {fileID: 0}
+      boneNames: []
+      materials: []
+      localPosition: {x: 0, y: 0, z: 0}
+      localEuler: {x: 0, y: 0, z: 0}
+      localScale: {x: 1, y: 1, z: 1}
+    cloth:
+      anchorBone: 
+      mesh: {fileID: 0}
+      materials: []
+      columns: 0
+      rows: 0
+      rest: []
+      back: {x: 0, y: 0, z: -1}
+      rowClearance: []
+      colliders: []
+  - itemId: kettle_hat
+    worldPrefab: {fileID: 4089554981020885619, guid: 4f9c2eacc0eaa2c46b8dcf2056ab8380, type: 3}
+    icon: {fileID: 21300000, guid: be250a841ace7c14cbd3277ea810169a, type: 3}
+    worn:
+    - bone: 10
+      mesh: {fileID: 4300000, guid: 3acad587a7c06914c99d15425f11d421, type: 2}
+      materials:
+      - {fileID: 2100000, guid: ac8c6139c1f47d840bfc92dbdd9c5f88, type: 2}
+      - {fileID: 2100000, guid: 1c59b2e46fbb8964a8a24edecc37c6b1, type: 2}
+      - {fileID: 2100000, guid: d75f700ee0d8c1d43ab306efe7c8b9e1, type: 2}
+      - {fileID: 2100000, guid: d51ffe3ace5a4a24ab27a7503f645463, type: 2}
+      localPosition: {x: 0, y: 0, z: 0}
+      localEuler: {x: 0, y: 0, z: 0}
+      localScale: {x: 1, y: 1, z: 1}
+    skin:
+      rendererName: 
+      mesh: {fileID: 0}
+      boneNames: []
+      materials: []
+      localPosition: {x: 0, y: 0, z: 0}
+      localEuler: {x: 0, y: 0, z: 0}
+      localScale: {x: 1, y: 1, z: 1}
+    cloth:
+      anchorBone: 
+      mesh: {fileID: 0}
+      materials: []
+      columns: 0
+      rows: 0
+      rest: []
+      back: {x: 0, y: 0, z: -1}
+      rowClearance: []
+      colliders: []
+  - itemId: barbute
+    worldPrefab: {fileID: 2590886537090806769, guid: 2ae92060d5251624797d6d9495361702, type: 3}
+    icon: {fileID: 21300000, guid: de9db6c54ea4956439a5ca0e3dee9e51, type: 3}
+    worn:
+    - bone: 10
+      mesh: {fileID: 4300000, guid: 16f39a07535d1714291e0624e69d8fee, type: 2}
+      materials:
+      - {fileID: 2100000, guid: 320fbf81132ad8f43b3bad54977374cf, type: 2}
+      - {fileID: 2100000, guid: 1c59b2e46fbb8964a8a24edecc37c6b1, type: 2}
+      - {fileID: 2100000, guid: dc884bbe25611d3428128713773fcbab, type: 2}
+      localPosition: {x: 0, y: 0, z: 0}
+      localEuler: {x: 0, y: 0, z: 0}
+      localScale: {x: 1, y: 1, z: 1}
+    skin:
+      rendererName: 
+      mesh: {fileID: 0}
+      boneNames: []
+      materials: []
+      localPosition: {x: 0, y: 0, z: 0}
+      localEuler: {x: 0, y: 0, z: 0}
+      localScale: {x: 1, y: 1, z: 1}
+    cloth:
+      anchorBone: 
+      mesh: {fileID: 0}
+      materials: []
+      columns: 0
+      rows: 0
+      rest: []
+      back: {x: 0, y: 0, z: -1}
+      rowClearance: []
+      colliders: []
+  - itemId: cloth_trousers
+    worldPrefab: {fileID: 4832007608119208854, guid: 17fad08623967364db83dd229ab037a9, type: 3}
+    icon: {fileID: 21300000, guid: fcca46472c69ba64c8eca23add29f7fc, type: 3}
+    worn: []
+    skin:
+      rendererName: HumanBody
+      mesh: {fileID: 4300000, guid: e08e6524b7db1fa44981bf4aca62abcd, type: 2}
+      boneNames:
+      - root
+      - pelvis.L
+      - upperleg01.L
+      - upperleg02.L
+      - lowerleg01.L
+      - lowerleg02.L
+      - foot.L
+      - toe1-1.L
+      - toe1-2.L
+      - toe2-1.L
+      - toe2-2.L
+      - toe2-3.L
+      - toe3-1.L
+      - toe3-2.L
+      - toe3-3.L
+      - toe4-1.L
+      - toe4-2.L
+      - toe4-3.L
+      - toe5-1.L
+      - toe5-2.L
+      - toe5-3.L
+      - pelvis.R
+      - upperleg01.R
+      - upperleg02.R
+      - lowerleg01.R
+      - lowerleg02.R
+      - foot.R
+      - toe1-1.R
+      - toe1-2.R
+      - toe2-1.R
+      - toe2-2.R
+      - toe2-3.R
+      - toe3-1.R
+      - toe3-2.R
+      - toe3-3.R
+      - toe4-1.R
+      - toe4-2.R
+      - toe4-3.R
+      - toe5-1.R
+      - toe5-2.R
+      - toe5-3.R
+      - spine05
+      - spine04
+      - spine03
+      - spine02
+      - breast.L
+      - breast.R
+      - spine01
+      - clavicle.L
+      - shoulder01.L
+      - upperarm01.L
+      - upperarm02.L
+      - lowerarm01.L
+      - lowerarm02.L
+      - wrist.L
+      - finger1-1.L
+      - finger1-2.L
+      - finger1-3.L
+      - metacarpal1.L
+      - finger2-1.L
+      - finger2-2.L
+      - finger2-3.L
+      - metacarpal2.L
+      - finger3-1.L
+      - finger3-2.L
+      - finger3-3.L
+      - metacarpal3.L
+      - finger4-1.L
+      - finger4-2.L
+      - finger4-3.L
+      - metacarpal4.L
+      - finger5-1.L
+      - finger5-2.L
+      - finger5-3.L
+      - clavicle.R
+      - shoulder01.R
+      - upperarm01.R
+      - upperarm02.R
+      - lowerarm01.R
+      - lowerarm02.R
+      - wrist.R
+      - finger1-1.R
+      - finger1-2.R
+      - finger1-3.R
+      - metacarpal1.R
+      - finger2-1.R
+      - finger2-2.R
+      - finger2-3.R
+      - metacarpal2.R
+      - finger3-1.R
+      - finger3-2.R
+      - finger3-3.R
+      - metacarpal3.R
+      - finger4-1.R
+      - finger4-2.R
+      - finger4-3.R
+      - metacarpal4.R
+      - finger5-1.R
+      - finger5-2.R
+      - finger5-3.R
+      - neck01
+      - neck02
+      - neck03
+      - head
+      - jaw
+      - special04
+      - oris02
+      - oris01
+      - oris06.L
+      - oris07.L
+      - oris06.R
+      - oris07.R
+      - tongue00
+      - tongue01
+      - tongue02
+      - tongue03
+      - tongue04
+      - tongue07.L
+      - tongue07.R
+      - tongue06.L
+      - tongue06.R
+      - tongue05.L
+      - tongue05.R
+      - levator02.L
+      - levator03.L
+      - levator04.L
+      - levator05.L
+      - levator02.R
+      - levator03.R
+      - levator04.R
+      - levator05.R
+      - special01
+      - oris04.L
+      - oris03.L
+      - oris04.R
+      - oris03.R
+      - oris06
+      - oris05
+      - special03
+      - levator06.L
+      - levator06.R
+      - special06.L
+      - special05.L
+      - eye.L
+      - orbicularis03.L
+      - orbicularis04.L
+      - special06.R
+      - special05.R
+      - eye.R
+      - orbicularis03.R
+      - orbicularis04.R
+      - temporalis01.L
+      - oculi02.L
+      - oculi01.L
+      - temporalis01.R
+      - oculi02.R
+      - oculi01.R
+      - temporalis02.L
+      - risorius02.L
+      - risorius03.L
+      - temporalis02.R
+      - risorius02.R
+      - risorius03.R
+      materials:
+      - {fileID: 2100000, guid: deb8789279f71434c961c2acecc7e9a1, type: 2}
+      - {fileID: 2100000, guid: c21a8269a4c97c3468d6503619525f3a, type: 2}
+      - {fileID: 2100000, guid: e16c36633d0d9ff4f936468ea3eafd3a, type: 2}
+      localPosition: {x: 0, y: 0, z: 0}
+      localEuler: {x: 0, y: 0, z: 0}
+      localScale: {x: 1, y: 1, z: 1}
+    cloth:
+      anchorBone: 
+      mesh: {fileID: 0}
+      materials: []
+      columns: 0
+      rows: 0
+      rest: []
+      back: {x: 0, y: 0, z: -1}
+      rowClearance: []
+      colliders: []
+  - itemId: padded_leggings
+    worldPrefab: {fileID: 3631202101012495458, guid: 5a8b8ece347e0cd4fba4caee4db84008, type: 3}
+    icon: {fileID: 21300000, guid: 83a0ba010c007e54c8ee93d40e895d27, type: 3}
+    worn: []
+    skin:
+      rendererName: HumanBody
+      mesh: {fileID: 4300000, guid: 037757a02a7d68f46bc1c4741ca1e8b5, type: 2}
+      boneNames:
+      - root
+      - pelvis.L
+      - upperleg01.L
+      - upperleg02.L
+      - lowerleg01.L
+      - lowerleg02.L
+      - foot.L
+      - toe1-1.L
+      - toe1-2.L
+      - toe2-1.L
+      - toe2-2.L
+      - toe2-3.L
+      - toe3-1.L
+      - toe3-2.L
+      - toe3-3.L
+      - toe4-1.L
+      - toe4-2.L
+      - toe4-3.L
+      - toe5-1.L
+      - toe5-2.L
+      - toe5-3.L
+      - pelvis.R
+      - upperleg01.R
+      - upperleg02.R
+      - lowerleg01.R
+      - lowerleg02.R
+      - foot.R
+      - toe1-1.R
+      - toe1-2.R
+      - toe2-1.R
+      - toe2-2.R
+      - toe2-3.R
+      - toe3-1.R
+      - toe3-2.R
+      - toe3-3.R
+      - toe4-1.R
+      - toe4-2.R
+      - toe4-3.R
+      - toe5-1.R
+      - toe5-2.R
+      - toe5-3.R
+      - spine05
+      - spine04
+      - spine03
+      - spine02
+      - breast.L
+      - breast.R
+      - spine01
+      - clavicle.L
+      - shoulder01.L
+      - upperarm01.L
+      - upperarm02.L
+      - lowerarm01.L
+      - lowerarm02.L
+      - wrist.L
+      - finger1-1.L
+      - finger1-2.L
+      - finger1-3.L
+      - metacarpal1.L
+      - finger2-1.L
+      - finger2-2.L
+      - finger2-3.L
+      - metacarpal2.L
+      - finger3-1.L
+      - finger3-2.L
+      - finger3-3.L
+      - metacarpal3.L
+      - finger4-1.L
+      - finger4-2.L
+      - finger4-3.L
+      - metacarpal4.L
+      - finger5-1.L
+      - finger5-2.L
+      - finger5-3.L
+      - clavicle.R
+      - shoulder01.R
+      - upperarm01.R
+      - upperarm02.R
+      - lowerarm01.R
+      - lowerarm02.R
+      - wrist.R
+      - finger1-1.R
+      - finger1-2.R
+      - finger1-3.R
+      - metacarpal1.R
+      - finger2-1.R
+      - finger2-2.R
+      - finger2-3.R
+      - metacarpal2.R
+      - finger3-1.R
+      - finger3-2.R
+      - finger3-3.R
+      - metacarpal3.R
+      - finger4-1.R
+      - finger4-2.R
+      - finger4-3.R
+      - metacarpal4.R
+      - finger5-1.R
+      - finger5-2.R
+      - finger5-3.R
+      - neck01
+      - neck02
+      - neck03
+      - head
+      - jaw
+      - special04
+      - oris02
+      - oris01
+      - oris06.L
+      - oris07.L
+      - oris06.R
+      - oris07.R
+      - tongue00
+      - tongue01
+      - tongue02
+      - tongue03
+      - tongue04
+      - tongue07.L
+      - tongue07.R
+      - tongue06.L
+      - tongue06.R
+      - tongue05.L
+      - tongue05.R
+      - levator02.L
+      - levator03.L
+      - levator04.L
+      - levator05.L
+      - levator02.R
+      - levator03.R
+      - levator04.R
+      - levator05.R
+      - special01
+      - oris04.L
+      - oris03.L
+      - oris04.R
+      - oris03.R
+      - oris06
+      - oris05
+      - special03
+      - levator06.L
+      - levator06.R
+      - special06.L
+      - special05.L
+      - eye.L
+      - orbicularis03.L
+      - orbicularis04.L
+      - special06.R
+      - special05.R
+      - eye.R
+      - orbicularis03.R
+      - orbicularis04.R
+      - temporalis01.L
+      - oculi02.L
+      - oculi01.L
+      - temporalis01.R
+      - oculi02.R
+      - oculi01.R
+      - temporalis02.L
+      - risorius02.L
+      - risorius03.L
+      - temporalis02.R
+      - risorius02.R
+      - risorius03.R
+      materials:
+      - {fileID: 2100000, guid: 155ad73541276734ea34756ba0623e86, type: 2}
+      - {fileID: 2100000, guid: 986e80825154ff1468a973c965313837, type: 2}
+      - {fileID: 2100000, guid: d75f700ee0d8c1d43ab306efe7c8b9e1, type: 2}
+      - {fileID: 2100000, guid: e16c36633d0d9ff4f936468ea3eafd3a, type: 2}
+      localPosition: {x: 0, y: 0, z: 0}
+      localEuler: {x: 0, y: 0, z: 0}
+      localScale: {x: 1, y: 1, z: 1}
+    cloth:
+      anchorBone: 
+      mesh: {fileID: 0}
+      materials: []
+      columns: 0
+      rows: 0
+      rest: []
+      back: {x: 0, y: 0, z: -1}
+      rowClearance: []
+      colliders: []
+  - itemId: plate_legs
+    worldPrefab: {fileID: 3637207102320934177, guid: 206bde93b33c47d46a2b5127987aebfc, type: 3}
+    icon: {fileID: 21300000, guid: 4ed5338b972e2ea48a184039243d67d0, type: 3}
+    worn: []
+    skin:
+      rendererName: HumanBody
+      mesh: {fileID: 4300000, guid: 54cea01d5a1f96c47b17d03bc523c946, type: 2}
+      boneNames:
+      - root
+      - pelvis.L
+      - upperleg01.L
+      - upperleg02.L
+      - lowerleg01.L
+      - lowerleg02.L
+      - foot.L
+      - toe1-1.L
+      - toe1-2.L
+      - toe2-1.L
+      - toe2-2.L
+      - toe2-3.L
+      - toe3-1.L
+      - toe3-2.L
+      - toe3-3.L
+      - toe4-1.L
+      - toe4-2.L
+      - toe4-3.L
+      - toe5-1.L
+      - toe5-2.L
+      - toe5-3.L
+      - pelvis.R
+      - upperleg01.R
+      - upperleg02.R
+      - lowerleg01.R
+      - lowerleg02.R
+      - foot.R
+      - toe1-1.R
+      - toe1-2.R
+      - toe2-1.R
+      - toe2-2.R
+      - toe2-3.R
+      - toe3-1.R
+      - toe3-2.R
+      - toe3-3.R
+      - toe4-1.R
+      - toe4-2.R
+      - toe4-3.R
+      - toe5-1.R
+      - toe5-2.R
+      - toe5-3.R
+      - spine05
+      - spine04
+      - spine03
+      - spine02
+      - breast.L
+      - breast.R
+      - spine01
+      - clavicle.L
+      - shoulder01.L
+      - upperarm01.L
+      - upperarm02.L
+      - lowerarm01.L
+      - lowerarm02.L
+      - wrist.L
+      - finger1-1.L
+      - finger1-2.L
+      - finger1-3.L
+      - metacarpal1.L
+      - finger2-1.L
+      - finger2-2.L
+      - finger2-3.L
+      - metacarpal2.L
+      - finger3-1.L
+      - finger3-2.L
+      - finger3-3.L
+      - metacarpal3.L
+      - finger4-1.L
+      - finger4-2.L
+      - finger4-3.L
+      - metacarpal4.L
+      - finger5-1.L
+      - finger5-2.L
+      - finger5-3.L
+      - clavicle.R
+      - shoulder01.R
+      - upperarm01.R
+      - upperarm02.R
+      - lowerarm01.R
+      - lowerarm02.R
+      - wrist.R
+      - finger1-1.R
+      - finger1-2.R
+      - finger1-3.R
+      - metacarpal1.R
+      - finger2-1.R
+      - finger2-2.R
+      - finger2-3.R
+      - metacarpal2.R
+      - finger3-1.R
+      - finger3-2.R
+      - finger3-3.R
+      - metacarpal3.R
+      - finger4-1.R
+      - finger4-2.R
+      - finger4-3.R
+      - metacarpal4.R
+      - finger5-1.R
+      - finger5-2.R
+      - finger5-3.R
+      - neck01
+      - neck02
+      - neck03
+      - head
+      - jaw
+      - special04
+      - oris02
+      - oris01
+      - oris06.L
+      - oris07.L
+      - oris06.R
+      - oris07.R
+      - tongue00
+      - tongue01
+      - tongue02
+      - tongue03
+      - tongue04
+      - tongue07.L
+      - tongue07.R
+      - tongue06.L
+      - tongue06.R
+      - tongue05.L
+      - tongue05.R
+      - levator02.L
+      - levator03.L
+      - levator04.L
+      - levator05.L
+      - levator02.R
+      - levator03.R
+      - levator04.R
+      - levator05.R
+      - special01
+      - oris04.L
+      - oris03.L
+      - oris04.R
+      - oris03.R
+      - oris06
+      - oris05
+      - special03
+      - levator06.L
+      - levator06.R
+      - special06.L
+      - special05.L
+      - eye.L
+      - orbicularis03.L
+      - orbicularis04.L
+      - special06.R
+      - special05.R
+      - eye.R
+      - orbicularis03.R
+      - orbicularis04.R
+      - temporalis01.L
+      - oculi02.L
+      - oculi01.L
+      - temporalis01.R
+      - oculi02.R
+      - oculi01.R
+      - temporalis02.L
+      - risorius02.L
+      - risorius03.L
+      - temporalis02.R
+      - risorius02.R
+      - risorius03.R
+      materials:
+      - {fileID: 2100000, guid: 097641d75f3c48a449bfe2656c405f60, type: 2}
+      - {fileID: 2100000, guid: 320fbf81132ad8f43b3bad54977374cf, type: 2}
+      - {fileID: 2100000, guid: 1c59b2e46fbb8964a8a24edecc37c6b1, type: 2}
+      - {fileID: 2100000, guid: d75f700ee0d8c1d43ab306efe7c8b9e1, type: 2}
+      - {fileID: 2100000, guid: d51ffe3ace5a4a24ab27a7503f645463, type: 2}
+      localPosition: {x: 0, y: 0, z: 0}
+      localEuler: {x: 0, y: 0, z: 0}
+      localScale: {x: 1, y: 1, z: 1}
+    cloth:
+      anchorBone: 
+      mesh: {fileID: 0}
+      materials: []
+      columns: 0
+      rows: 0
+      rest: []
+      back: {x: 0, y: 0, z: -1}
+      rowClearance: []
+      colliders: []
+  - itemId: padded_gambeson
+    worldPrefab: {fileID: 2066833909044367739, guid: e296f21237546ba428a3f28993a376bd, type: 3}
+    icon: {fileID: 21300000, guid: a9f5461cf7d16854ba07cc30799a4d88, type: 3}
+    worn: []
+    skin:
+      rendererName: HumanBody
+      mesh: {fileID: 4300000, guid: 1240b575b26c39b4b9a9e12a7871cf29, type: 2}
+      boneNames:
+      - root
+      - pelvis.L
+      - upperleg01.L
+      - upperleg02.L
+      - lowerleg01.L
+      - lowerleg02.L
+      - foot.L
+      - toe1-1.L
+      - toe1-2.L
+      - toe2-1.L
+      - toe2-2.L
+      - toe2-3.L
+      - toe3-1.L
+      - toe3-2.L
+      - toe3-3.L
+      - toe4-1.L
+      - toe4-2.L
+      - toe4-3.L
+      - toe5-1.L
+      - toe5-2.L
+      - toe5-3.L
+      - pelvis.R
+      - upperleg01.R
+      - upperleg02.R
+      - lowerleg01.R
+      - lowerleg02.R
+      - foot.R
+      - toe1-1.R
+      - toe1-2.R
+      - toe2-1.R
+      - toe2-2.R
+      - toe2-3.R
+      - toe3-1.R
+      - toe3-2.R
+      - toe3-3.R
+      - toe4-1.R
+      - toe4-2.R
+      - toe4-3.R
+      - toe5-1.R
+      - toe5-2.R
+      - toe5-3.R
+      - spine05
+      - spine04
+      - spine03
+      - spine02
+      - breast.L
+      - breast.R
+      - spine01
+      - clavicle.L
+      - shoulder01.L
+      - upperarm01.L
+      - upperarm02.L
+      - lowerarm01.L
+      - lowerarm02.L
+      - wrist.L
+      - finger1-1.L
+      - finger1-2.L
+      - finger1-3.L
+      - metacarpal1.L
+      - finger2-1.L
+      - finger2-2.L
+      - finger2-3.L
+      - metacarpal2.L
+      - finger3-1.L
+      - finger3-2.L
+      - finger3-3.L
+      - metacarpal3.L
+      - finger4-1.L
+      - finger4-2.L
+      - finger4-3.L
+      - metacarpal4.L
+      - finger5-1.L
+      - finger5-2.L
+      - finger5-3.L
+      - clavicle.R
+      - shoulder01.R
+      - upperarm01.R
+      - upperarm02.R
+      - lowerarm01.R
+      - lowerarm02.R
+      - wrist.R
+      - finger1-1.R
+      - finger1-2.R
+      - finger1-3.R
+      - metacarpal1.R
+      - finger2-1.R
+      - finger2-2.R
+      - finger2-3.R
+      - metacarpal2.R
+      - finger3-1.R
+      - finger3-2.R
+      - finger3-3.R
+      - metacarpal3.R
+      - finger4-1.R
+      - finger4-2.R
+      - finger4-3.R
+      - metacarpal4.R
+      - finger5-1.R
+      - finger5-2.R
+      - finger5-3.R
+      - neck01
+      - neck02
+      - neck03
+      - head
+      - jaw
+      - special04
+      - oris02
+      - oris01
+      - oris06.L
+      - oris07.L
+      - oris06.R
+      - oris07.R
+      - tongue00
+      - tongue01
+      - tongue02
+      - tongue03
+      - tongue04
+      - tongue07.L
+      - tongue07.R
+      - tongue06.L
+      - tongue06.R
+      - tongue05.L
+      - tongue05.R
+      - levator02.L
+      - levator03.L
+      - levator04.L
+      - levator05.L
+      - levator02.R
+      - levator03.R
+      - levator04.R
+      - levator05.R
+      - special01
+      - oris04.L
+      - oris03.L
+      - oris04.R
+      - oris03.R
+      - oris06
+      - oris05
+      - special03
+      - levator06.L
+      - levator06.R
+      - special06.L
+      - special05.L
+      - eye.L
+      - orbicularis03.L
+      - orbicularis04.L
+      - special06.R
+      - special05.R
+      - eye.R
+      - orbicularis03.R
+      - orbicularis04.R
+      - temporalis01.L
+      - oculi02.L
+      - oculi01.L
+      - temporalis01.R
+      - oculi02.R
+      - oculi01.R
+      - temporalis02.L
+      - risorius02.L
+      - risorius03.L
+      - temporalis02.R
+      - risorius02.R
+      - risorius03.R
+      materials:
+      - {fileID: 2100000, guid: d261019b80a471d4c934141c907261af, type: 2}
+      - {fileID: 2100000, guid: d9a01e6f53172904a999b9fb4efd7abc, type: 2}
+      - {fileID: 2100000, guid: d75f700ee0d8c1d43ab306efe7c8b9e1, type: 2}
+      - {fileID: 2100000, guid: e16c36633d0d9ff4f936468ea3eafd3a, type: 2}
+      - {fileID: 2100000, guid: 8a35a9f6122e97d40b6338b573e86ee4, type: 2}
+      - {fileID: 2100000, guid: d51ffe3ace5a4a24ab27a7503f645463, type: 2}
+      - {fileID: 2100000, guid: dc884bbe25611d3428128713773fcbab, type: 2}
+      localPosition: {x: 0, y: 0, z: 0}
+      localEuler: {x: 0, y: 0, z: 0}
+      localScale: {x: 1, y: 1, z: 1}
+    cloth:
+      anchorBone: 
+      mesh: {fileID: 0}
+      materials: []
+      columns: 0
+      rows: 0
+      rest: []
+      back: {x: 0, y: 0, z: -1}
+      rowClearance: []
+      colliders: []
+  - itemId: mail_hauberk
+    worldPrefab: {fileID: 601619181993630767, guid: f9c5c1cf3d84dbe47bf554dfa1eec578, type: 3}
+    icon: {fileID: 21300000, guid: b43953ee46f0c3f48ad24387a0d50950, type: 3}
+    worn: []
+    skin:
+      rendererName: HumanBody
+      mesh: {fileID: 4300000, guid: b53d66abe05e5ca4c831668d6bae3a82, type: 2}
+      boneNames:
+      - root
+      - pelvis.L
+      - upperleg01.L
+      - upperleg02.L
+      - lowerleg01.L
+      - lowerleg02.L
+      - foot.L
+      - toe1-1.L
+      - toe1-2.L
+      - toe2-1.L
+      - toe2-2.L
+      - toe2-3.L
+      - toe3-1.L
+      - toe3-2.L
+      - toe3-3.L
+      - toe4-1.L
+      - toe4-2.L
+      - toe4-3.L
+      - toe5-1.L
+      - toe5-2.L
+      - toe5-3.L
+      - pelvis.R
+      - upperleg01.R
+      - upperleg02.R
+      - lowerleg01.R
+      - lowerleg02.R
+      - foot.R
+      - toe1-1.R
+      - toe1-2.R
+      - toe2-1.R
+      - toe2-2.R
+      - toe2-3.R
+      - toe3-1.R
+      - toe3-2.R
+      - toe3-3.R
+      - toe4-1.R
+      - toe4-2.R
+      - toe4-3.R
+      - toe5-1.R
+      - toe5-2.R
+      - toe5-3.R
+      - spine05
+      - spine04
+      - spine03
+      - spine02
+      - breast.L
+      - breast.R
+      - spine01
+      - clavicle.L
+      - shoulder01.L
+      - upperarm01.L
+      - upperarm02.L
+      - lowerarm01.L
+      - lowerarm02.L
+      - wrist.L
+      - finger1-1.L
+      - finger1-2.L
+      - finger1-3.L
+      - metacarpal1.L
+      - finger2-1.L
+      - finger2-2.L
+      - finger2-3.L
+      - metacarpal2.L
+      - finger3-1.L
+      - finger3-2.L
+      - finger3-3.L
+      - metacarpal3.L
+      - finger4-1.L
+      - finger4-2.L
+      - finger4-3.L
+      - metacarpal4.L
+      - finger5-1.L
+      - finger5-2.L
+      - finger5-3.L
+      - clavicle.R
+      - shoulder01.R
+      - upperarm01.R
+      - upperarm02.R
+      - lowerarm01.R
+      - lowerarm02.R
+      - wrist.R
+      - finger1-1.R
+      - finger1-2.R
+      - finger1-3.R
+      - metacarpal1.R
+      - finger2-1.R
+      - finger2-2.R
+      - finger2-3.R
+      - metacarpal2.R
+      - finger3-1.R
+      - finger3-2.R
+      - finger3-3.R
+      - metacarpal3.R
+      - finger4-1.R
+      - finger4-2.R
+      - finger4-3.R
+      - metacarpal4.R
+      - finger5-1.R
+      - finger5-2.R
+      - finger5-3.R
+      - neck01
+      - neck02
+      - neck03
+      - head
+      - jaw
+      - special04
+      - oris02
+      - oris01
+      - oris06.L
+      - oris07.L
+      - oris06.R
+      - oris07.R
+      - tongue00
+      - tongue01
+      - tongue02
+      - tongue03
+      - tongue04
+      - tongue07.L
+      - tongue07.R
+      - tongue06.L
+      - tongue06.R
+      - tongue05.L
+      - tongue05.R
+      - levator02.L
+      - levator03.L
+      - levator04.L
+      - levator05.L
+      - levator02.R
+      - levator03.R
+      - levator04.R
+      - levator05.R
+      - special01
+      - oris04.L
+      - oris03.L
+      - oris04.R
+      - oris03.R
+      - oris06
+      - oris05
+      - special03
+      - levator06.L
+      - levator06.R
+      - special06.L
+      - special05.L
+      - eye.L
+      - orbicularis03.L
+      - orbicularis04.L
+      - special06.R
+      - special05.R
+      - eye.R
+      - orbicularis03.R
+      - orbicularis04.R
+      - temporalis01.L
+      - oculi02.L
+      - oculi01.L
+      - temporalis01.R
+      - oculi02.R
+      - oculi01.R
+      - temporalis02.L
+      - risorius02.L
+      - risorius03.L
+      - temporalis02.R
+      - risorius02.R
+      - risorius03.R
+      materials:
+      - {fileID: 2100000, guid: efecab5b3b71ef14aa78da2ae2f216a1, type: 2}
+      - {fileID: 2100000, guid: ffbb808d140beba4baeadaa0a685f085, type: 2}
+      - {fileID: 2100000, guid: d75f700ee0d8c1d43ab306efe7c8b9e1, type: 2}
+      - {fileID: 2100000, guid: d51ffe3ace5a4a24ab27a7503f645463, type: 2}
+      - {fileID: 2100000, guid: 097641d75f3c48a449bfe2656c405f60, type: 2}
+      - {fileID: 2100000, guid: dc884bbe25611d3428128713773fcbab, type: 2}
+      localPosition: {x: 0, y: 0, z: 0}
+      localEuler: {x: 0, y: 0, z: 0}
+      localScale: {x: 1, y: 1, z: 1}
+    cloth:
+      anchorBone: 
+      mesh: {fileID: 0}
+      materials: []
+      columns: 0
+      rows: 0
+      rest: []
+      back: {x: 0, y: 0, z: -1}
+      rowClearance: []
+      colliders: []
+  - itemId: blood_draught
+    worldPrefab: {fileID: 0}
+    icon: {fileID: 21300000, guid: 7e2c82d7ed909c743898db32c1cd1d30, type: 3}
+    worn: []
+    skin:
+      rendererName: 
+      mesh: {fileID: 0}
+      boneNames: []
+      materials: []
+      localPosition: {x: 0, y: 0, z: 0}
+      localEuler: {x: 0, y: 0, z: 0}
+      localScale: {x: 1, y: 1, z: 1}
+    cloth:
+      anchorBone: 
+      mesh: {fileID: 0}
+      materials: []
+      columns: 0
+      rows: 0
+      rest: []
+      back: {x: 0, y: 0, z: -1}
+      rowClearance: []
+      colliders: []
+  - itemId: smoldering_tonic
+    worldPrefab: {fileID: 0}
+    icon: {fileID: 21300000, guid: 04eeb61f898f6614f973ee411631ef58, type: 3}
+    worn: []
+    skin:
+      rendererName: 
+      mesh: {fileID: 0}
+      boneNames: []
+      materials: []
+      localPosition: {x: 0, y: 0, z: 0}
+      localEuler: {x: 0, y: 0, z: 0}
+      localScale: {x: 1, y: 1, z: 1}
+    cloth:
+      anchorBone: 
+      mesh: {fileID: 0}
+      materials: []
+      columns: 0
+      rows: 0
+      rest: []
+      back: {x: 0, y: 0, z: -1}
+      rowClearance: []
+      colliders: []
+  - itemId: linen_bandage
+    worldPrefab: {fileID: 0}
+    icon: {fileID: 21300000, guid: f53ab6ae4ae0e5c43966b3926f657768, type: 3}
+    worn: []
+    skin:
+      rendererName: 
+      mesh: {fileID: 0}
+      boneNames: []
+      materials: []
+      localPosition: {x: 0, y: 0, z: 0}
+      localEuler: {x: 0, y: 0, z: 0}
+      localScale: {x: 1, y: 1, z: 1}
+    cloth:
+      anchorBone: 
+      mesh: {fileID: 0}
+      materials: []
+      columns: 0
+      rows: 0
+      rest: []
+      back: {x: 0, y: 0, z: -1}
+      rowClearance: []
+      colliders: []
