@@ -45,6 +45,10 @@ namespace Emberdelve.Player
         public string[] spareModels = new string[0];
         [Tooltip("The first-person arms (Humanoid rig, arms-only skinned mesh, Animator with the seven viewmodel states).")]
         public GameObject armsPrefab;
+        [Tooltip("Generated crossbow model fitted over the procedural crossbow's guard parts (cosmetic only); null keeps the blockout look.")]
+        public GameObject crossbowModel;
+        [Tooltip("Where the fitted model's prod tips are, in the crossbow root frame: the procedural string runs from here to the nut.")]
+        public Vector3 crossbowStringTip = new Vector3(.215f, 0f, -.025f);
 
         public Entry Find(string weaponId)
         {

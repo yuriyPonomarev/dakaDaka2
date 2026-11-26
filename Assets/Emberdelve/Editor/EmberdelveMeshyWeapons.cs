@@ -147,6 +147,127 @@ namespace Emberdelve.EditorTools
             Debug.Log("[Emberdelve][MeshyWeapons] review captured: " + files.Count + " frames");
         }
 
+        // ------------------------------------------------------------------ crossbow
+
+        public const string CrossbowFittedMesh = Root + "/Crossbow/Crossbow_Fitted.asset";
+        public const string CrossbowPrefab = "Assets/Emberdelve/Prefabs/Visual/Weapons/WV_meshy_crossbow.prefab";
+        /// <summary>
+        /// Model metres -> crossbow root metres. 0.70 puts the prod span (0.77 m) on the authoritative limb box (0.52 m) and keeps the
+        /// stock short enough to stay in front of the first-person camera.
+        /// </summary>
+        public const float CrossbowScale = .70f;
+        /// <summary>Where the model's modelled string meets the stock (model metres, measured on this download): the string is cut out.</summary>
+        static readonly Vector3 CrossbowNut = new Vector3(-.045f, .02f, 0f);
+        /// <summary>The +Z prod tip knob the modelled string is tied to (model metres, measured on this download).</summary>
+        static readonly Vector3 CrossbowNock = new Vector3(.139f, .010f, .357f);
+
+        /// <summary>
+        /// Fits the generated crossbow over the procedural one (WeaponVisualBuilder), which stays the authority's shape:
+        /// - the modelled string is removed (every connected piece lying along the two lines from the prod tips to the nut; the tip knobs
+        ///   stay), because the game draws its own string that the reload pulls back to the cocked nock;
+        /// - the model is turned into the crossbow root frame (+Z muzzle, X across the prod, Y up), scaled by <see cref="CrossbowScale"/>,
+        ///   with the prod tips on the string's rest line (z -0.025, y 0);
+        /// - the prefab gets the model's material and no collider; the set records the prefab and the prod tip for the string.
+        /// Idempotent. Menu: Emberdelve/Visual/Build Meshy Crossbow.
+        /// </summary>
+        [MenuItem("Emberdelve/Visual/Build Meshy Crossbow")]
+        public static string BuildCrossbow()
+        {
+            var source = AssetDatabase.LoadAllAssetsAtPath(CrossbowModel);
+            Mesh raw = null; float unit = 1f;
+            foreach (var asset in source) if (asset is Mesh m) raw = m;
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(CrossbowModel);
+            if (raw == null || model == null) throw new InvalidOperationException("Crossbow model missing: " + CrossbowModel);
+            var filter = model.GetComponentInChildren<MeshFilter>(true);
+            if (filter != null) unit = filter.transform.lossyScale.x;
+
+            Vector3[] v = raw.vertices; Vector3[] n = raw.normals; Vector2[] uv = raw.uv; int[] t = raw.triangles;
+            for (int i = 0; i < v.Length; i++) v[i] *= unit;
+
+            // Connected pieces (vertices welded by position).
+            var weld = new System.Collections.Generic.Dictionary<Vector3Int, int>(); var id = new int[v.Length];
+            for (int i = 0; i < v.Length; i++)
+            {
+                var k = new Vector3Int(Mathf.RoundToInt(v[i].x * 1e5f), Mathf.RoundToInt(v[i].y * 1e5f), Mathf.RoundToInt(v[i].z * 1e5f));
+                if (!weld.TryGetValue(k, out id[i])) { id[i] = weld.Count; weld[k] = id[i]; }
+            }
+            var parent = new int[weld.Count]; for (int i = 0; i < parent.Length; i++) parent[i] = i;
+            int Find(int x) { while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; }
+            for (int i = 0; i < t.Length; i += 3) { int a = Find(id[t[i]]); parent[Find(id[t[i + 1]])] = a; parent[Find(id[t[i + 2]])] = a; }
+            var bounds = new System.Collections.Generic.Dictionary<int, Bounds>();
+            for (int i = 0; i < t.Length; i++)
+            {
+                int r = Find(id[t[i]]);
+                if (bounds.TryGetValue(r, out var b)) { b.Encapsulate(v[t[i]]); bounds[r] = b; } else bounds[r] = new Bounds(v[t[i]], Vector3.zero);
+            }
+
+            Vector3 tip = CrossbowNock;
+
+            // String pieces: centred on a tip-to-nut line seen from above (within 12 mm), between 15 % and 95 % of the way to the tip.
+            var cut = new System.Collections.Generic.HashSet<int>();
+            foreach (var pair in bounds)
+            {
+                Vector3 c = pair.Value.center;
+                Vector3 end = new Vector3(tip.x, tip.y, Mathf.Sign(c.z == 0f ? 1f : c.z) * tip.z);
+                Vector3 axis = end - CrossbowNut;
+                float along = Vector3.Dot(c - CrossbowNut, axis) / axis.sqrMagnitude;
+                Vector3 miss = c - (CrossbowNut + axis * along); miss.y = 0f;
+                if (along > .15f && along < .95f && miss.magnitude < .012f && pair.Value.size.x < .3f) cut.Add(pair.Key);
+            }
+
+            // Into the crossbow root frame: model +X (front) -> +Z, model Z (across) -> -X, prod tips on (+-x, 0, -0.025).
+            Quaternion turn = Quaternion.Euler(0f, -90f, 0f);
+            Vector3 pivot = new Vector3(tip.x, tip.y, 0f);
+            Vector3 place = new Vector3(0f, 0f, -.025f);
+            var keep = new System.Collections.Generic.List<int>(); var remap = new int[v.Length];
+            for (int i = 0; i < remap.Length; i++) remap[i] = -1;
+            var verts = new System.Collections.Generic.List<Vector3>(); var norms = new System.Collections.Generic.List<Vector3>(); var uvs = new System.Collections.Generic.List<Vector2>();
+            int removed = 0;
+            for (int i = 0; i < t.Length; i += 3)
+            {
+                if (cut.Contains(Find(id[t[i]]))) { removed++; continue; }
+                for (int k = 0; k < 3; k++)
+                {
+                    int s = t[i + k];
+                    if (remap[s] < 0)
+                    {
+                        remap[s] = verts.Count;
+                        verts.Add(turn * ((v[s] - pivot) * CrossbowScale) + place);
+                        norms.Add(n != null && n.Length == v.Length ? turn * n[s] : Vector3.up);
+                        uvs.Add(uv != null && uv.Length == v.Length ? uv[s] : Vector2.zero);
+                    }
+                    keep.Add(remap[s]);
+                }
+            }
+            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(CrossbowFittedMesh);
+            bool create = mesh == null;
+            if (create) mesh = new Mesh();
+            mesh.Clear(); mesh.name = "Crossbow_Fitted";
+            mesh.indexFormat = verts.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
+            mesh.SetVertices(verts); mesh.SetNormals(norms); mesh.SetUVs(0, uvs); mesh.SetTriangles(keep, 0);
+            mesh.RecalculateBounds(); mesh.RecalculateTangents(); mesh.UploadMeshData(false);
+            if (create) AssetDatabase.CreateAsset(mesh, CrossbowFittedMesh); else EditorUtility.SetDirty(mesh);
+
+            var go = new GameObject("Crossbow_Model", typeof(MeshFilter), typeof(MeshRenderer));
+            try
+            {
+                go.GetComponent<MeshFilter>().sharedMesh = mesh;
+                go.GetComponent<MeshRenderer>().sharedMaterial = MaterialFor(CrossbowModel);
+                PrefabUtility.SaveAsPrefabAsset(go, CrossbowPrefab);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(go); }
+
+            Vector3 stringTip = turn * ((new Vector3(tip.x, tip.y, -tip.z) - pivot) * CrossbowScale) + place; // the +X tip
+            var set = Emberdelve.Player.WeaponViewModelSet.Load();
+            set.crossbowModel = AssetDatabase.LoadAssetAtPath<GameObject>(CrossbowPrefab);
+            set.crossbowStringTip = new Vector3(Mathf.Abs(stringTip.x), stringTip.y, stringTip.z);
+            EditorUtility.SetDirty(set);
+            AssetDatabase.SaveAssets();
+            var fitted = mesh.bounds;
+            return "crossbow fitted: cut " + cut.Count + " string pieces (" + removed + " of " + t.Length / 3 + " triangles), tip " + set.crossbowStringTip.ToString("F3")
+                + ", bounds " + fitted.min.ToString("F3") + ".." + fitted.max.ToString("F3");
+        }
+
         /// <summary>Assigns the weapon's material to every slot of every renderer of an unpacked instance of its model.</summary>
         public static void ApplyMaterial(string modelPath, GameObject instance)
         {

@@ -43,8 +43,9 @@ MonoBehaviour:
     sourceId: original_pitch_torch
   unmapped:
   - weaponId: ember_crossbow
-    reason: 'ranged: needs draw / reload arm animation (not in the Quaternius libraries);
-      keeps the blockout crossbow and shows no arms'
+    reason: 'ranged: keeps the procedural crossbow (guard parts, string, reload);
+      its look is the generated model fitted over it (WeaponViewModelSet.crossbowModel,
+      EmberdelveMeshyWeapons.BuildCrossbow)'
   - weaponId: hollow_bow
     reason: 'ranged: needs draw arm animation (not in the Quaternius libraries);
       keeps the blockout bow and shows no arms'
@@ -62,3 +63,5 @@ MonoBehaviour:
   - long_sword
   - antique_estoc
   armsPrefab: {fileID: 8264778687440001090, guid: da5cc9dcce9efe64085712e6b3530495, type: 3}
+  crossbowModel: {fileID: 4371734327675430864, guid: f50d14900de0d3941847bcd23415e5b8, type: 3}
+  crossbowStringTip: {x: 0.24989998, y: 0, z: -0.025000015}

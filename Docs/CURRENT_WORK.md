@@ -15,6 +15,8 @@ Follow-ups 26 Nov (UNCOMMITTED): wall relief (`DungeonWallRelief`, stronger surf
 
 ## Meshy player weapons (25 Nov, committed, awaiting in-game review)
 
+Crossbow (26 Nov, committed, awaiting in-game review): the generated crossbow is fitted over the procedural one (guard boxes, string, reload unchanged), in first person and on bodies; the left hand moved under the prod mount. Run `Logs/runs/20261126-161104-903`: Hands, Visual pass, EditMode 9 baseline failures (one old crossbow-hand failure fixed). Stills `Logs/acceptance/crossbow-20261126/`. Not seen in Play. Details in the weapon report.
+
 Meshy MCP connected to Claude Code (user scope). [MESHY_WEAPONS_20261125](Tasks/MESHY_WEAPONS_20261125.md): short sword, rapier and two-handed sword now use generated Meshy models (URP PBR); the rapier retry has an open slot at the fuller, accepted by the user; crossbow imported, not integrated. 111 credits, balance 869. First-person stills only; no motion or Play review yet.
 
 ## Armor set, inventory icons, flowing cloaks, standard bodies, random bot kits (26 Nov, committed, awaiting in-game review)

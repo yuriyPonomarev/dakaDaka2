@@ -26,6 +26,8 @@ namespace Emberdelve.Player
         private Transform _arrow;
         private Transform _string;
         private Transform _stringLeft, _stringRight;
+        /// <summary>The +X prod tip the crossbow string hangs from (the fitted model's tip when one dresses the crossbow).</summary>
+        private Vector3 _stringTip = new Vector3(.215f, 0f, -.025f);
         private bool _isRanged;
         private bool _crossbow;
         private bool _bowGuard;
@@ -578,8 +580,8 @@ namespace Emberdelve.Player
             float p = float.IsNaN(progress) || float.IsInfinity(progress) ? 0f : Mathf.Clamp01(progress);
             float pull = loaded ? 1f : reloading ? Mathf.SmoothStep(0f, 1f, (p - .2f) / .3f) : 0f;
             Vector3 nock = new Vector3(0f, .05f * pull, Mathf.Lerp(-.025f, -.22f, pull));
-            PoseString(_stringLeft, new Vector3(-.215f, 0f, -.025f), nock);
-            PoseString(_stringRight, new Vector3(.215f, 0f, -.025f), nock);
+            PoseString(_stringLeft, new Vector3(-_stringTip.x, _stringTip.y, _stringTip.z), nock);
+            PoseString(_stringRight, _stringTip, nock);
             if (_arrow != null)
             {
                 bool seating = reloading && p >= .5f;
@@ -587,6 +589,16 @@ namespace Emberdelve.Player
                 float seat = loaded ? 1f : Mathf.SmoothStep(0f, 1f, (p - .5f) / .25f);
                 _arrow.localPosition = Vector3.Lerp(new Vector3(0f, .12f, -.06f), new Vector3(0f, .05f, -.22f + _arrow.localScale.z * .5f), seat);
             }
+        }
+
+        /// <summary>Hangs the crossbow string from these prod tips (mirrored across X) and lays it at rest; cosmetic, the string is not armor.</summary>
+        public void SetCrossbowStringTip(Vector3 tip)
+        {
+            if (!_crossbow) return;
+            _stringTip = new Vector3(Mathf.Abs(tip.x), tip.y, tip.z);
+            Vector3 rest = new Vector3(0f, 0f, -.025f);
+            PoseString(_stringLeft, new Vector3(-_stringTip.x, _stringTip.y, _stringTip.z), rest);
+            PoseString(_stringRight, _stringTip, rest);
         }
 
         private static void PoseString(Transform segment, Vector3 tip, Vector3 nock)
@@ -699,6 +711,7 @@ namespace Emberdelve.Player
             WeaponVisualRig rig = root.AddComponent<WeaponVisualRig>();
             rig.TwoHandedGuard = weapon.twoHanded;
             rig.Configure(muzzle, arrow, bowString, ranged, ranged && weapon.weaponId == "ember_crossbow", weapon.CanBowGuard);
+            if (ranged && weapon.weaponId == "ember_crossbow") CrossbowAppearance.UseModel(root.transform, rig);
 
             if (!ranged)
             {

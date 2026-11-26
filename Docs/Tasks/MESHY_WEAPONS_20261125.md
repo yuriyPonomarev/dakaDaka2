@@ -52,6 +52,44 @@ Edit-mode render: no game audio, no enemy, no Play recording. During the short s
 ## Open
 
 1. Rapier: the retry's see-through slot at the fuller (`meshy_rapier_v2_side.png`) was accepted by the user. If it reads badly in play, a new reference with a solid blade without a fuller costs 9 + 15 credits.
-2. Crossbow fitting pass: strip the modelled string, fit stock and prod to the authoritative `CrossbowGuardPose` parts, keep the procedural string and muzzle.
+2. Crossbow fitting pass: done 26 Nov (section below).
 3. User in-game review of the short sword and two-handed sword (first person and observer).
 4. Bow: separate riser mesh plus a limb rig for the procedural draw.
+
+
+## Crossbow integrated (26 November 2026)
+
+User request: "подключи арбалет".
+
+**What stays authoritative.** The procedural crossbow still defines everything gameplay uses:
+- the `CrossbowGuardPose` boxes (the server's guard sweep);
+- the string and its reload pull;
+- the bolt and the muzzle.
+
+**Fitting.** `EmberdelveMeshyWeapons.BuildCrossbow` (menu Emberdelve/Visual/Build Meshy Crossbow) fits the generated model over it:
+- It cuts out the modelled string: 33 connected pieces, 901 of 8,000 triangles, along the two lines from the prod tip knobs to the nut. The tip knobs stay.
+- It turns the model into the crossbow root frame (+Z muzzle) at scale 0.70. The prod span (0.50 m) then matches the limb box (0.52 m).
+- It puts the prod tips on the string's rest line (x +-0.25, z -0.025).
+- It saves `Crossbow/Crossbow_Fitted.asset` and `Prefabs/Visual/Weapons/WV_meshy_crossbow.prefab`, and fills the new `WeaponViewModelSet.crossbowModel` and `crossbowStringTip` fields.
+
+**Runtime.** `CrossbowAppearance.UseModel`, called from `WeaponVisualBuilder.Build`, works the same in first person and on bodies:
+- it shows the model;
+- it stops rendering the stock, prod, prod centre, trigger and blockout fittings (their boxes stay);
+- it keeps the pistol grip, adding a small leather mount that closes the 2 cm gap to the stock;
+- it hangs the string from the model's prod tips (`WeaponVisualRig.SetCrossbowStringTip`).
+
+**Our choice: proportions.** The model's stock runs back toward the shoulder. The blockout stock ran forward of the prod, so the visible stock no longer matches the stock guard box (the prod does).
+
+**Left hand.** `FirstPersonArmsDriver.CrossbowSupportGrip` moved from z 0.24 to (0, -0.06, 0.09), under the prod mount; the old point held air in front of the shorter model.
+
+**Tests.** `CrossbowHands_*` now checks that exactly one crossbow body is drawn (the model when the set has one). The crossbow's unmapped reason was updated.
+
+**Evidence.**
+- Stills: `Logs/acceptance/crossbow-20261126/` (`sheet.png`: model vs guard boxes, first person at rest / reload / loaded / guard; `bodies.png`).
+- EditMode in the working Editor: Crossbow filter 20/20.
+- Mirror run `Logs/runs/20261126-161104-903`:
+  - Hands 92/0, Visual 216/0;
+  - EditMode 1684 tests, 9 failures, all baseline;
+  - `CrossbowHands_*(True)` (left palm 0.0816 > 0.08 since 25 Nov) now passes.
+
+**Not checked:** Play, network observers, motion.

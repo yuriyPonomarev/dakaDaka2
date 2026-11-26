@@ -490,8 +490,18 @@ namespace Emberdelve.Tests.Visual
                         "resting support wrist approaches from below the stock, keeping the forearm out of the sightline");
                 Assert.That(Vector3.Distance(before, visual.transform.position), Is.LessThan(.0001f));
                 Assert.That(Quaternion.Angle(rotation, visual.transform.rotation), Is.LessThan(.001f));
+                // Exactly one crossbow body is drawn: the fitted model when the set has one (its stock box then hides), else the blockout.
                 Renderer stock = visual.transform.Find("Crossbow_Stock").GetComponent<Renderer>();
-                Assert.IsTrue(stock.enabled && stock.gameObject.activeInHierarchy, "the sole procedural weapon stays visible");
+                Transform fitted = visual.transform.Find("Crossbow_Model");
+                bool dressed = WeaponViewModelSet.Load() != null && WeaponViewModelSet.Load().crossbowModel != null;
+                Assert.That(fitted != null, Is.EqualTo(dressed), "the fitted model is shown exactly when the set has one");
+                if (dressed)
+                {
+                    Assert.IsTrue(fitted.GetComponentInChildren<Renderer>().enabled && fitted.gameObject.activeInHierarchy, "the fitted crossbow is visible");
+                    Assert.IsFalse(stock.enabled, "the blockout stock under the fitted model is not drawn twice");
+                    Assert.IsTrue(visual.transform.Find("Crossbow_Grip").GetComponent<Renderer>().enabled, "the held grip stays visible");
+                }
+                else Assert.IsTrue(stock.enabled && stock.gameObject.activeInHierarchy, "the sole procedural weapon stays visible");
                 if (raised)
                 {
                     CrossbowGuardShape shape = CrossbowGuardPose.Resolve(scene.Camera.transform.position,

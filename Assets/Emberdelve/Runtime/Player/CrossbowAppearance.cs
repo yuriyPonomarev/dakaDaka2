@@ -48,6 +48,43 @@ namespace Emberdelve.Player
                 }
         }
 
+        /// <summary>Parts the fitted model replaces on screen. Their boxes stay (the guard and the hands use them); only their renderers hide.</summary>
+        private static readonly string[] Covered = { "Crossbow_Stock", "Crossbow_Limb", "Crossbow_Limb_Center", "Crossbow_Trigger", "BoltRailLeft", "BoltRailRight", "LatchPlate", "TillerPin" };
+
+        /// <summary>
+        /// Shows the generated crossbow (WeaponViewModelSet.crossbowModel, fitted in the editor by EmberdelveMeshyWeapons.BuildCrossbow)
+        /// over the procedural one: the stock, prod, trigger and their fittings stop rendering (the model has its own trigger lever), the
+        /// pistol grip, string, bolt and muzzle stay, and the string hangs from the model's prod tips. Cosmetic only: no part, guard box or grip point moves.
+        /// Returns false (and changes nothing) when no fitted model is set.
+        /// </summary>
+        public static bool UseModel(Transform model, WeaponVisualRig rig)
+        {
+            var set = WeaponViewModelSet.Load();
+            if (model == null || set == null || set.crossbowModel == null) return false;
+            var stock = model.Find("Crossbow_Stock");
+            var stockRenderer = stock != null ? stock.GetComponent<Renderer>() : null;
+            var dressed = Instantiate(set.crossbowModel, model, false);
+            dressed.name = "Crossbow_Model";
+            foreach (var t in dressed.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = model.gameObject.layer;
+            foreach (var r in dressed.GetComponentsInChildren<Renderer>(true))
+                if (stockRenderer != null) { r.shadowCastingMode = stockRenderer.shadowCastingMode; r.receiveShadows = stockRenderer.receiveShadows; }
+            foreach (var collider in dressed.GetComponentsInChildren<Collider>(true))
+                if (Application.isPlaying) Destroy(collider); else DestroyImmediate(collider);
+            for (int i = 0; i < model.childCount; i++)
+            {
+                var child = model.GetChild(i);
+                if (System.Array.IndexOf(Covered, child.name) < 0) continue;
+                var renderer = child.GetComponent<Renderer>();
+                if (renderer != null) renderer.enabled = false;
+            }
+            // The fitted stock sits about 2 cm above the pistol grip box: a leather-wrapped mount closes the gap (cosmetic, no guard surface).
+            var grip = model.Find("Crossbow_Grip");
+            var gripRenderer = grip != null ? grip.GetComponent<Renderer>() : null;
+            if (gripRenderer != null) Detail(model, "GripMount", new Vector3(0f, -.04f, -.006f), new Vector3(.048f, .04f, .07f), gripRenderer.sharedMaterial);
+            if (rig != null) rig.SetCrossbowStringTip(set.crossbowStringTip);
+            return true;
+        }
+
         private static void Detail(Transform model, string name, Vector3 position, Vector3 size, Material material)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);

@@ -73,7 +73,7 @@ namespace Emberdelve.EditorTools
 
         public static readonly string[][] Unmapped =
         {
-            new[] { "ember_crossbow", "ranged: needs draw / reload arm animation (not in the Quaternius libraries); keeps the blockout crossbow and shows no arms" },
+            new[] { "ember_crossbow", "ranged: keeps the procedural crossbow (guard parts, string, reload); its look is the generated model fitted over it (WeaponViewModelSet.crossbowModel, EmberdelveMeshyWeapons.BuildCrossbow)" },
             new[] { "hollow_bow", "ranged: needs draw arm animation (not in the Quaternius libraries); keeps the blockout bow and shows no arms" },
             new[] { "bone_bow", "enemy only: the skeleton archer holds the procedural recurve bow (EnemyBowRig / BowPresentation), no view model" },
             new[] { "unarmed_fists", "bare hands: no model; the first-person arms show empty hands and the swing is the fist punch" },

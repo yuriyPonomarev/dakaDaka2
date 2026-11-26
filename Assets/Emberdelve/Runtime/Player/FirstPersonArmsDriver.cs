@@ -1170,7 +1170,8 @@ namespace Emberdelve.Player
         }
 
         public static readonly Vector3 CrossbowRightGrip = new Vector3(0f, -.15f, -.01f);
-        public static readonly Vector3 CrossbowSupportGrip = new Vector3(0f, -.07f, .24f);
+        /// <summary>Left palm under the fitted model's prod mount (26 Nov 2026; was z .24 under the longer blockout stock).</summary>
+        public static readonly Vector3 CrossbowSupportGrip = new Vector3(0f, -.06f, .09f);
 
         /// <summary>Original-authored support/string pull/bolt seating motion; no gameplay clock or ammunition changes.</summary>
         public static Vector3 CrossbowLeftGrip(bool reloading, float progress)
