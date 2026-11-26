@@ -1,0 +1,211 @@
+{
+  "provider": "Meshy (connected account of the project owner; Meshy terms govern use of generations)",
+  "created": "2026-11-25",
+  "purpose": "Player weapon replacements: ashen_short_sword, ember_rapier, two_handed_sword, ember_crossbow",
+  "status": "3D generated; short sword, rapier (retry) and two-handed sword integrated; crossbow pending integration",
+  "assets": [
+    {
+      "asset": "ShortSword",
+      "weapon_id": "ashen_short_sword",
+      "reference": {
+        "task_type": "text-to-image",
+        "task_id": "01a21373-960c-7082-9e0b-7aaa291fa171",
+        "model": "nano-banana-pro",
+        "aspect_ratio": "16:9",
+        "credits": 9,
+        "file": "ShortSword/01a21373-960c-7082-9e0b-7aaa291fa171/reference.png",
+        "prompt": "A single medieval short sword, broad straight double-edged blade with a central fuller tapering to a sturdy point, simple straight iron crossguard, leather-wrapped grip, round wheel pommel. Worn darkened steel with nicks along the edges, faint ash-grey patina. Realistic grim medieval style, full weapon shown flat from the side, horizontal, centered, neutral diffuse light, plain grey background, no scabbard, no hands, no text."
+      },
+      "model": {
+        "task_type": "image-to-3d",
+        "task_id": "01a21376-2635-73c1-a493-b107a9682eba",
+        "input_task_id": "01a21373-960c-7082-9e0b-7aaa291fa171",
+        "settings": {
+          "model_type": "smart-topology",
+          "ai_model": "meshy-t2.5",
+          "target_polycount": 8000,
+          "texture_model": "meshy-7",
+          "enable_pbr": true,
+          "texture_resolution": "2k",
+          "target_formats": [
+            "fbx",
+            "glb"
+          ],
+          "downloaded": "fbx"
+        },
+        "credits": 15,
+        "measured_triangles": 8275,
+        "files_sha256": {
+          "ShortSword/01a21376-2635-73c1-a493-b107a9682eba/ShortSword.fbx": "30fea618701d78cd535d6569190547b55b1f87af9ced7c5709f0a85e05d1c9a9",
+          "ShortSword/01a21376-2635-73c1-a493-b107a9682eba/ShortSword_textures/base_color.png": "ed256393d8e620e4960a0eeec83a45ed3748d25458fe2578243696b0a252dcca",
+          "ShortSword/01a21376-2635-73c1-a493-b107a9682eba/ShortSword_textures/metallic.png": "50f4811efa86e608522b806a3006299eba1cfbbfcfec30cf52139b05090e291b",
+          "ShortSword/01a21376-2635-73c1-a493-b107a9682eba/ShortSword_textures/normal.png": "59b7764f59ef6f3688b5017f48eefd2fed7a458cb097f27a00117278bf20fff7",
+          "ShortSword/01a21376-2635-73c1-a493-b107a9682eba/ShortSword_textures/roughness.png": "ced276fe3dde848e37d6a9c8a042ae0ea4c5e5a8a3add1bb9816d28affd1f76e"
+        },
+        "unity_copy": "Assets/Emberdelve/Art/Models/AI/Meshy/PlayerWeapons/ShortSword/"
+      },
+      "status": "integrated: ashen_short_sword (spec meshy_short_sword)"
+    },
+    {
+      "asset": "Rapier",
+      "weapon_id": "ember_rapier",
+      "reference": {
+        "task_type": "text-to-image",
+        "task_id": "01a21373-9807-77e5-acc3-2ca6f7e48d71",
+        "model": "nano-banana-pro",
+        "aspect_ratio": "16:9",
+        "credits": 9,
+        "file": "Rapier/01a21373-9807-77e5-acc3-2ca6f7e48d71/reference.png",
+        "prompt": "A single late-medieval rapier, long slender stiff thrusting blade, swept hilt with side rings and a knuckle guard of dark blackened iron, wire-wrapped grip, pear-shaped pommel, small warm bronze accents. Realistic grim medieval style, full weapon shown flat from the side, horizontal, centered, neutral diffuse light, plain grey background, no scabbard, no hands, no text."
+      },
+      "model": {
+        "task_type": "image-to-3d",
+        "task_id": "01a21376-2bab-7491-8f71-56a877080dbd",
+        "input_task_id": "01a21373-9807-77e5-acc3-2ca6f7e48d71",
+        "settings": {
+          "model_type": "smart-topology",
+          "ai_model": "meshy-t2.5",
+          "target_polycount": 12000,
+          "texture_model": "meshy-7",
+          "enable_pbr": true,
+          "texture_resolution": "2k",
+          "target_formats": [
+            "fbx",
+            "glb"
+          ],
+          "downloaded": "fbx"
+        },
+        "credits": 15,
+        "measured_triangles": 12379,
+        "files_sha256": {
+          "Rapier/01a21376-2bab-7491-8f71-56a877080dbd/Rapier.fbx": "e33f9d23d866311444adac2654d275dc0a0388d5818b6d17181e411fe5434503",
+          "Rapier/01a21376-2bab-7491-8f71-56a877080dbd/Rapier_textures/base_color.png": "0439c1eac09e942d5dfb38ba9566f02dab812a162dfc99a611249c9c3f9e840c",
+          "Rapier/01a21376-2bab-7491-8f71-56a877080dbd/Rapier_textures/metallic.png": "331d8906f705130bb7dab75cb5d831ac5761519d6c82a2b66f93485f4e902391",
+          "Rapier/01a21376-2bab-7491-8f71-56a877080dbd/Rapier_textures/normal.png": "67a9ddec3304bb7355f47a3cb5f388d7e536ae0beaddb770378280ae10f1f450",
+          "Rapier/01a21376-2bab-7491-8f71-56a877080dbd/Rapier_textures/roughness.png": "5594807d94331f9ab57161a92e028d87ce37b3b8fe2ec04a0d408bc1b80634c3"
+        },
+        "unity_copy": "Assets/Emberdelve/Art/Models/AI/Meshy/PlayerWeapons/Rapier/"
+      },
+      "status": "integrated: ember_rapier (spec meshy_rapier) uses the retry 01a21395-6c8c-771e-973e-2ac5aa5cbe58; known defect accepted by the user on 2026-11-25: open see-through slot at the fuller near the guard. First generation rejected (split blade near the tip), kept as source only.",
+      "model_retry": {
+        "task_type": "image-to-3d",
+        "task_id": "01a21395-6c8c-771e-973e-2ac5aa5cbe58",
+        "input_task_id": "01a21373-9807-77e5-acc3-2ca6f7e48d71",
+        "settings": {
+          "model_type": "smart-topology",
+          "ai_model": "meshy-t2.5",
+          "target_polycount": 20000,
+          "texture_model": "meshy-7",
+          "enable_pbr": true,
+          "texture_resolution": "2k",
+          "target_formats": [
+            "fbx",
+            "glb"
+          ],
+          "downloaded": "fbx"
+        },
+        "credits": 15,
+        "measured_triangles": 20310,
+        "files_sha256": {
+          "Rapier/01a21395-6c8c-771e-973e-2ac5aa5cbe58/Rapier.fbx": "b1a04c649c849b63c3c3c8d2cb4c3374c8805756a2d815226d6c41bb280ff88a",
+          "Rapier/01a21395-6c8c-771e-973e-2ac5aa5cbe58/Rapier_textures/base_color.png": "99c5ac877ce56a75a05def197ab8ec91b7eab9d6b5137481dfdb7aa517a78be7",
+          "Rapier/01a21395-6c8c-771e-973e-2ac5aa5cbe58/Rapier_textures/metallic.png": "67d808233e922c67452fb87b3292b0945990bad826b01c175252185e6079d67d",
+          "Rapier/01a21395-6c8c-771e-973e-2ac5aa5cbe58/Rapier_textures/normal.png": "d917f40d18a532344c89ae34362cce0446c592cd4c1769d1b781bac1ecce20b8",
+          "Rapier/01a21395-6c8c-771e-973e-2ac5aa5cbe58/Rapier_textures/roughness.png": "00c4b5830ea37dc02bc560cd7775ba4cfc3bb7b143a919630286aaab98474713"
+        },
+        "note": "user-approved retry; replaces the first rapier in the Unity copy (same asset path and GUID); first download kept here"
+      }
+    },
+    {
+      "asset": "TwoHandedSword",
+      "weapon_id": "two_handed_sword",
+      "reference": {
+        "task_type": "text-to-image",
+        "task_id": "01a21373-99b2-767e-9c6d-2ceff234463e",
+        "model": "nano-banana-pro",
+        "aspect_ratio": "16:9",
+        "credits": 9,
+        "file": "TwoHandedSword/01a21373-99b2-767e-9c6d-2ceff234463e/reference.png",
+        "prompt": "A single medieval two-handed longsword, long straight blade with a fuller, wide straight crossguard with slightly flared ends, long two-hand leather grip, faceted scent-stopper pommel. Battle-worn steel, darkened iron fittings. Realistic grim medieval style, full weapon shown flat from the side, horizontal, centered, neutral diffuse light, plain grey background, no scabbard, no hands, no text."
+      },
+      "model": {
+        "task_type": "image-to-3d",
+        "task_id": "01a21376-2fd2-73fc-9cda-ee1be1026eb3",
+        "input_task_id": "01a21373-99b2-767e-9c6d-2ceff234463e",
+        "settings": {
+          "model_type": "smart-topology",
+          "ai_model": "meshy-t2.5",
+          "target_polycount": 8000,
+          "texture_model": "meshy-7",
+          "enable_pbr": true,
+          "texture_resolution": "2k",
+          "target_formats": [
+            "fbx",
+            "glb"
+          ],
+          "downloaded": "fbx"
+        },
+        "credits": 15,
+        "measured_triangles": 8252,
+        "files_sha256": {
+          "TwoHandedSword/01a21376-2fd2-73fc-9cda-ee1be1026eb3/TwoHandedSword.fbx": "c668ed95d7294996aa78b6bc650a4d929b4f7ffac034c40ed01f1d5ca04315e9",
+          "TwoHandedSword/01a21376-2fd2-73fc-9cda-ee1be1026eb3/TwoHandedSword_textures/base_color.png": "a425d1fe70413a89326b6c48afccbb31a2fcc61b32dc92dd62738f0a7242d2af",
+          "TwoHandedSword/01a21376-2fd2-73fc-9cda-ee1be1026eb3/TwoHandedSword_textures/metallic.png": "415058484c4453e1050fdd2583f5e6d27445f865597ff953a7aa3be282ed8d43",
+          "TwoHandedSword/01a21376-2fd2-73fc-9cda-ee1be1026eb3/TwoHandedSword_textures/normal.png": "313b25a53ef649eb9fc881781f8f18803e443bd352a555ca01754d7460bdbbaa",
+          "TwoHandedSword/01a21376-2fd2-73fc-9cda-ee1be1026eb3/TwoHandedSword_textures/roughness.png": "813269aa902f9fc8ce29ffde4b21d8266d0887d3428e61f4989df625d09c0549"
+        },
+        "unity_copy": "Assets/Emberdelve/Art/Models/AI/Meshy/PlayerWeapons/TwoHandedSword/"
+      },
+      "status": "integrated: two_handed_sword (spec meshy_two_handed_sword)"
+    },
+    {
+      "asset": "Crossbow",
+      "weapon_id": "ember_crossbow",
+      "reference": {
+        "task_type": "text-to-image",
+        "task_id": "01a21373-9b9c-76c4-ac29-9f12903fba4b",
+        "model": "nano-banana-pro",
+        "aspect_ratio": "4:3",
+        "credits": 9,
+        "file": "Crossbow/01a21373-9b9c-76c4-ac29-9f12903fba4b/reference.png",
+        "prompt": "A single medieval crossbow, dark oak stock with iron reinforcements, steel prow (bow arms) lashed to the front, a simple stirrup at the front, a straight trigger lever under the stock, string at rest, no bolt loaded. Worn realistic grim medieval style, three-quarter side view of the whole object, centered, neutral diffuse light, plain grey background, no hands, no text, no scenery."
+      },
+      "model": {
+        "task_type": "image-to-3d",
+        "task_id": "01a21376-3426-710f-ae1b-1a24e615c605",
+        "input_task_id": "01a21373-9b9c-76c4-ac29-9f12903fba4b",
+        "settings": {
+          "model_type": "smart-topology",
+          "ai_model": "meshy-t2.5",
+          "target_polycount": 8000,
+          "texture_model": "meshy-7",
+          "enable_pbr": true,
+          "texture_resolution": "2k",
+          "target_formats": [
+            "fbx",
+            "glb"
+          ],
+          "downloaded": "fbx"
+        },
+        "credits": 15,
+        "measured_triangles": 8000,
+        "files_sha256": {
+          "Crossbow/01a21376-3426-710f-ae1b-1a24e615c605/Crossbow.fbx": "ffb48af084bff451ec0bebeb67ef120ca3dae24e1349552dc3ce36a7f1fb8621",
+          "Crossbow/01a21376-3426-710f-ae1b-1a24e615c605/Crossbow_textures/base_color.png": "3d81e7135d30a9cb623fc9d7a52e2db350bbee7262d920deb481a6af3733b0a1",
+          "Crossbow/01a21376-3426-710f-ae1b-1a24e615c605/Crossbow_textures/metallic.png": "8fb7eb5b010d1a9f83b9dc24a7381d008929105721facb6d674a1d152b4f7fca",
+          "Crossbow/01a21376-3426-710f-ae1b-1a24e615c605/Crossbow_textures/normal.png": "4aa03efe410b5e0c6a15397c02ea7acf8c8c02531b5636bad11186a86415b556",
+          "Crossbow/01a21376-3426-710f-ae1b-1a24e615c605/Crossbow_textures/roughness.png": "eaf658a1028f57ec1e702843de5b7adf647121df9780ba31145c278acd6c29c7"
+        },
+        "unity_copy": "Assets/Emberdelve/Art/Models/AI/Meshy/PlayerWeapons/Crossbow/"
+      },
+      "status": "imported only: not integrated (procedural crossbow rig, guard parts and animated string need a fitting pass; generated string is modelled cocked)"
+    }
+  ],
+  "spend": {
+    "reference_images": 36,
+    "models": 75,
+    "total": 111,
+    "balance_after": 869
+  },
+  "terms": "Generated with the project owner's Meshy account; use is governed by that account's Meshy terms. Not represented as CC0."
+}

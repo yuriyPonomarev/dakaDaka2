@@ -52,18 +52,23 @@ namespace Emberdelve.EditorTools
             new Spec { Id = "hatchet", Shape = Shape.Head, Length = 0.3f, GripFraction = 0.18f, Role = "axe", BaseColor = new Color(1.1f, 1.0f, 0.95f) },
             new Spec { Id = "knights_sword", Shape = Shape.Blade, Length = 0.95f, Role = "arming sword", ModelPath = EmberdelveOpenGameArtImport.KnightsSwordModel },
             new Spec { Id = "long_sword", Shape = Shape.Blade, Length = 1.25f, Role = "two-handed sword", ModelPath = EmberdelveOpenGameArtImport.LongswordModel },
+            // Meshy player weapons (25 Nov 2026, EmberdelveMeshyWeapons). The two-hander keeps the old long_sword length: the authoritative
+            // two-handed block box (GuardBladePose) ends at that drawn tip (FirstPersonSwingTests.TwoHandedGuard_*).
+            new Spec { Id = "meshy_short_sword", Shape = Shape.Blade, Length = 0.62f, Role = "short sword", ModelPath = EmberdelveMeshyWeapons.ShortSwordModel },
+            new Spec { Id = "meshy_rapier", Shape = Shape.Blade, Length = 1.0f, Role = "rapier", ModelPath = EmberdelveMeshyWeapons.RapierModel },
+            new Spec { Id = "meshy_two_handed_sword", Shape = Shape.Blade, Length = 1.25f, Role = "two-handed sword", ModelPath = EmberdelveMeshyWeapons.TwoHandedSwordModel },
             new Spec { Id = "kite_shield", Shape = Shape.Shield, Length = 0.8f, Role = "shield", BaseColor = new Color(1f, 1f, 1f), BodyColor = new Color(0.62f, 0.52f, 0.48f) },
         };
 
-        /// <summary>WeaponData.weaponId -> Poly Haven model. Anything not here must be in <see cref="Unmapped"/> (the test checks every WeaponData asset).</summary>
+        /// <summary>WeaponData.weaponId -> model spec. Anything not here must be in <see cref="Unmapped"/> (the test checks every WeaponData asset).</summary>
         public static readonly string[][] Mapping =
         {
-            new[] { "ashen_short_sword", "antique_estoc" },
-            new[] { "ember_rapier", "antique_estoc" },
+            new[] { "ashen_short_sword", "meshy_short_sword" },
+            new[] { "ember_rapier", "meshy_rapier" },   // retry 01a21395: open slot at the fuller near the guard, accepted by the user
             new[] { "warden_maul", "sledgehammer_01" },
             new[] { "emberbulwark_shield", "kite_shield" },
             new[] { "arming_sword", "knights_sword" },
-            new[] { "two_handed_sword", "long_sword" },
+            new[] { "two_handed_sword", "meshy_two_handed_sword" },
         };
 
         public static readonly string[][] Unmapped =
@@ -76,7 +81,7 @@ namespace Emberdelve.EditorTools
         };
 
         /// <summary>Imported weapon models no WeaponData uses (kept for later weapons; the war hammer is the Warrior enemy's weapon).</summary>
-        public static readonly string[] Spare = { "ornate_medieval_mace", "ornate_war_hammer" };
+        public static readonly string[] Spare = { "ornate_medieval_mace", "ornate_war_hammer", "long_sword", "antique_estoc" };
 
         public static Spec Find(string id)
         {
@@ -97,6 +102,7 @@ namespace Emberdelve.EditorTools
         {
             StringBuilder report = new StringBuilder();
             EmberdelveOpenGameArtImport.EnsureConfigured();
+            EmberdelveMeshyWeapons.EnsureMaterials();
             EmberdelveVisualSetup.EnsureFolder(PrefabFolder);
             for (int i = 0; i < Specs.Length; i++)
             {
@@ -169,6 +175,7 @@ namespace Emberdelve.EditorTools
         /// <summary>U5B: replaces every renderer's materials by the project URP/Lit ones of the model (looked up by the source material's name).</summary>
         private static void ApplyProjectMaterials(Spec spec, GameObject source)
         {
+            if (EmberdelveMeshyWeapons.IsMeshyWeapon(spec.ModelPath)) { EmberdelveMeshyWeapons.ApplyMaterial(spec.ModelPath, source); return; }
             Renderer[] renderers = source.GetComponentsInChildren<Renderer>(true);
             for (int r = 0; r < renderers.Length; r++)
             {

@@ -385,16 +385,17 @@ namespace Emberdelve.Player
         }
 
         /// <summary>
-        /// How far (prefab units, along the blade) the model is slid down through the grip so the fist sits right under the cross-guard
-        /// instead of mid-handle. Measured from each model's mesh: the guard is at ~0.17 for the short sword, rapier and two-hander,
-        /// and the handle runs from about -0.157 to the guard, so the hold point becomes about 0.06 below the guard.
+        /// How far (prefab units, along the blade) the model is slid down through the grip so the fist sits where it belongs on the handle.
+        /// Measured from each model's mesh (Meshy models, 25 Nov 2026). Short sword: pommel to -0.024, handle to 0.076, guard above;
+        /// the fist (about 0.09 wide) is centred on the handle at 0.026. Rapier: handle -0.053..0.085 under the quillon block, centre 0.016.
+        /// Two-hander: handle -0.13..0.18; the main hand stays 0.10 up, just under the guard, so the second hand also lands on the handle.
         /// </summary>
         public static float GuardHoldShift(string weaponId)
         {
             switch (weaponId)
             {
-                case "ashen_short_sword":
-                case "ember_rapier": return 0.11f;
+                case "ashen_short_sword": return 0.026f;
+                case "ember_rapier": return 0.016f;
                 case "two_handed_sword": return 0.10f;
                 default: return 0f;
             }
