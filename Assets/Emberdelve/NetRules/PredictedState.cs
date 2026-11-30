@@ -20,6 +20,15 @@ namespace Emberdelve.Net.Rules
         public float CapsuleHeight;
         public bool Crouched;
 
+        /// <summary>A dash in progress: seconds left, speed (m/s) and flat direction. Zero when not dashing. The server sends it
+        /// in the Ack so a client that replays from the Ack replays the dash too instead of walking and snapping back.</summary>
+        public float DashRemaining;
+        public float DashSpeed;
+        public float DashDirX;
+        public float DashDirZ;
+
+        public bool IsDashing => DashRemaining > 0f;
+
         /// <summary>Straight-line distance between the two positions (NaN when either is not finite).</summary>
         public float DistanceTo(in PredictedState other)
         {
@@ -32,7 +41,9 @@ namespace Emberdelve.Net.Rules
         public bool IsFinite =>
             MoveInputFrame.IsFinite(X) && MoveInputFrame.IsFinite(Y) && MoveInputFrame.IsFinite(Z) &&
             MoveInputFrame.IsFinite(VerticalVelocity) && MoveInputFrame.IsFinite(PlanarVx) && MoveInputFrame.IsFinite(PlanarVz) &&
-            MoveInputFrame.IsFinite(JumpCooldown) && MoveInputFrame.IsFinite(CapsuleHeight);
+            MoveInputFrame.IsFinite(JumpCooldown) && MoveInputFrame.IsFinite(CapsuleHeight) &&
+            MoveInputFrame.IsFinite(DashRemaining) && MoveInputFrame.IsFinite(DashSpeed) &&
+            MoveInputFrame.IsFinite(DashDirX) && MoveInputFrame.IsFinite(DashDirZ);
     }
 
     /// <summary>One predicted frame: the input the client stepped (as the server sees it) and the state it ended in.</summary>

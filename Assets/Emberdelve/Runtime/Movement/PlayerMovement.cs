@@ -371,7 +371,7 @@ namespace Emberdelve.Movement
             _predictionClass = null;
         }
 
-        /// <summary>The state the next <see cref="Step"/> depends on, plus the position (see <see cref="PredictedState"/>). Dash state is not part of it (the dash is offline-only until U3B).</summary>
+        /// <summary>The state the next <see cref="Step"/> depends on, plus the position (see <see cref="PredictedState"/>), including a dash in progress.</summary>
         public void CapturePredictionState(out PredictedState state)
         {
             Vector3 p = transform.position;
@@ -385,7 +385,11 @@ namespace Emberdelve.Movement
                 PlanarVz = _stepVelocity.y,
                 JumpCooldown = _jumpCooldown,
                 CapsuleHeight = _currentHeight,
-                Crouched = _crouched
+                Crouched = _crouched,
+                DashRemaining = _dashTimeRemaining > 0f ? _dashTimeRemaining : 0f,
+                DashSpeed = _dashTimeRemaining > 0f ? _dashSpeed : 0f,
+                DashDirX = _dashTimeRemaining > 0f ? _dashDirection.x : 0f,
+                DashDirZ = _dashTimeRemaining > 0f ? _dashDirection.z : 0f
             };
         }
 
@@ -396,6 +400,18 @@ namespace Emberdelve.Movement
             _stepVelocity = new Vector2(state.PlanarVx, state.PlanarVz);
             _jumpCooldown = state.JumpCooldown;
             _crouched = state.Crouched;
+            // A dash in progress is restored with its time, speed and direction. The authority activation id stays as it is: a
+            // replayed dash on a client has none, so it reports nothing when it ends (only the server's own dash reports).
+            if (state.IsDashing && state.DashSpeed > 0f)
+            {
+                _dashTimeRemaining = state.DashRemaining;
+                _dashSpeed = state.DashSpeed;
+                _dashDirection = new Vector3(state.DashDirX, 0f, state.DashDirZ);
+                if (_dashDirection.sqrMagnitude > 0.0001f) _dashDirection.Normalize();
+                if (_dashDurationHint < state.DashRemaining) _dashDurationHint = state.DashRemaining;
+                _dashBlocked = false;
+            }
+            else _dashTimeRemaining = 0f;
             if (controller != null && state.CapsuleHeight > 0f)
             {
                 _currentHeight = state.CapsuleHeight;

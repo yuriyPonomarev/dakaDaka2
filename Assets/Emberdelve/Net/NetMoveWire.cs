@@ -116,6 +116,13 @@ namespace Emberdelve.Net
         public byte StateFlags;
 
         public const byte FlagCrouched = 1 << 0;
+        /// <summary>A dash is in progress; its four numbers follow the flags.</summary>
+        public const byte FlagDashing = 1 << 1;
+
+        public float DashRemaining;
+        public float DashSpeed;
+        public float DashDirX;
+        public float DashDirZ;
 
         public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
         {
@@ -131,6 +138,14 @@ namespace Emberdelve.Net
             serializer.SerializeValue(ref JumpCooldown);
             serializer.SerializeValue(ref CapsuleHeight);
             serializer.SerializeValue(ref StateFlags);
+            // Only a dashing player pays for the dash numbers; the flags were read first, so both sides agree.
+            if ((StateFlags & FlagDashing) != 0)
+            {
+                serializer.SerializeValue(ref DashRemaining);
+                serializer.SerializeValue(ref DashSpeed);
+                serializer.SerializeValue(ref DashDirX);
+                serializer.SerializeValue(ref DashDirZ);
+            }
         }
 
         public static MoveAckWire From(uint seq, uint serverTick, in PredictedState state, uint generation = 0)
@@ -148,7 +163,11 @@ namespace Emberdelve.Net
                 PlanarVz = state.PlanarVz,
                 JumpCooldown = state.JumpCooldown,
                 CapsuleHeight = state.CapsuleHeight,
-                StateFlags = (byte)(state.Crouched ? FlagCrouched : 0)
+                StateFlags = (byte)((state.Crouched ? FlagCrouched : 0) | (state.IsDashing ? FlagDashing : 0)),
+                DashRemaining = state.IsDashing ? state.DashRemaining : 0f,
+                DashSpeed = state.IsDashing ? state.DashSpeed : 0f,
+                DashDirX = state.IsDashing ? state.DashDirX : 0f,
+                DashDirZ = state.IsDashing ? state.DashDirZ : 0f
             };
         }
 
@@ -164,7 +183,11 @@ namespace Emberdelve.Net
                 PlanarVz = PlanarVz,
                 JumpCooldown = JumpCooldown,
                 CapsuleHeight = CapsuleHeight,
-                Crouched = (StateFlags & FlagCrouched) != 0
+                Crouched = (StateFlags & FlagCrouched) != 0,
+                DashRemaining = (StateFlags & FlagDashing) != 0 ? DashRemaining : 0f,
+                DashSpeed = (StateFlags & FlagDashing) != 0 ? DashSpeed : 0f,
+                DashDirX = (StateFlags & FlagDashing) != 0 ? DashDirX : 0f,
+                DashDirZ = (StateFlags & FlagDashing) != 0 ? DashDirZ : 0f
             };
         }
     }
