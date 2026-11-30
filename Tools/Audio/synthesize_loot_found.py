@@ -1,14 +1,15 @@
 """Loot search 'item found' cues, one per rarity tier (LootFound<Tier>_01..02.wav), original synthesis.
 
 Owner request (30 Nov 2026, second pass; third pass: winds instead of plucked strings; fourth pass: shorter
-tails so finds in a row do not pile up; fifth pass: strings back, new tunes for the first three tiers, middle-length tails): the find sounds climb in ceremony with rarity. Tiers follow the item colours:
+tails so finds in a row do not pile up; fifth pass: strings back, middle-length tails;
+sixth pass: common a near-silent touch, uncommon one pluck, rare two plucks; epic and above unchanged): the find sounds climb in ceremony with rarity. Tiers follow the item colours:
 common (white, poor shares it), uncommon (green), rare (blue), epic (purple), legendary (orange), unique (red).
 
 Every tier keeps the key of D (the dungeon music is in D minor) and adds to the one below it, so a better find is heard
 before it is read:
-  Plain      a soft open fifth rolled on the strings (harp doubled an octave down by a lute) with a wooden touch
-  Uncommon   three plucked notes climbing to the major third, a faint glockenspiel answer
-  Rare       a short plucked tune up the scale over a rolled D major chord, glockenspiel answering the top note
+  Plain      (common and poor) a dull, muffled default touch, almost unnoticeable
+  Uncommon   one plucked string (a harp doubled an octave down by a lute)
+  Rare       two plucks rising a fifth, the second left ringing
   Epic       a modal harp run with celesta, a sung chord swelling under it
   Legendary  a timpani stroke, a brass D major chord swelling in, a rising glockenspiel run and choir
   Unique     a deep double stroke, brass moving Bb -> D major (a heroic cadence), full choir, cymbal swell and a cascade
@@ -27,7 +28,7 @@ from sfx_dsp import (RATE, SFX, bell_eq, brass, celesta, choir, compress, finish
 
 TIERS = ('Plain', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Unique')
 PEAKS = (.42, .52, .62, .72, .82, .9)
-TARGET_RMS = (.055, .08, .105, .135, .16, .185)
+TARGET_RMS = (.02, .07, .095, .135, .16, .185)   # common is meant to be barely there
 
 
 def wood_touch(rng, seconds=.08):
@@ -44,43 +45,27 @@ def strings(f, seconds, rng, gain=1.0, body=.35, brightness=.6, decay=.996):
     return gain * (harp + body * lute)
 
 
-def rolled(chord, seconds, rng, gap=.022, gain=1.0, **kw):
-    """A chord plucked low to high, a few tens of milliseconds apart."""
-    out = np.zeros(int((seconds + gap * len(chord)) * RATE))
-    for i, n in enumerate(chord):
-        place(out, strings(note(n), seconds, rng, gain * (.8 + .2 * i / max(1, len(chord) - 1)), **kw), gap * i)
-    return out
-
-
 def plain(rng, v):
-    # A soft open fifth rolled on the strings, low to high.
-    out = np.zeros(int(.6 * RATE))
-    place(out, .3 * wood_touch(rng), 0)
-    place(out, rolled(['D4', 'A4'] if v == 0 else ['A3', 'E4'], .5, rng, gap=.03, brightness=.4, decay=.994), .004)
-    return out
+    # Common and poor: a dull, muffled default touch, almost unnoticeable (an item set down on cloth).
+    t = t_axis(.16)
+    thud = lowpass(rng.normal(0, 1, len(t)), 420) * np.exp(-t / .022)
+    body = np.sin(2 * np.pi * (135 if v == 0 else 150) * t) * np.exp(-t / .035)
+    return .8 * thud / (np.max(np.abs(thud)) + 1e-9) + .5 * body
 
 
 def uncommon(rng, v):
-    # Three notes climbing to the major third, the last one left ringing.
-    out = np.zeros(int(1.15 * RATE))
-    run = ['A4', 'D5', 'F#5'] if v == 0 else ['D4', 'F#4', 'A4']
-    place(out, .25 * wood_touch(rng), 0)
-    for i, n in enumerate(run):
-        place(out, (.7 + .15 * i) * strings(note(n), .45 + .2 * i, rng, brightness=.5, body=.3), .07 * i)
-    place(out, .18 * glock(note('F#6' if v == 0 else 'A6'), .5, rng, .8), .16)
+    # One pluck.
+    out = np.zeros(int(.9 * RATE))
+    place(out, strings(note('A4' if v == 0 else 'D5'), .8, rng, brightness=.55, body=.3), 0)
     return out
 
 
 def rare(rng, v):
-    # A short tune up the scale (D E F# A) over a rolled D major chord, a glockenspiel answering the top note.
-    out = np.zeros(int(1.45 * RATE))
-    place(out, .55 * rolled(['D3', 'A3', 'F#4'] if v == 0 else ['A2', 'E3', 'C#4'], 1.0, rng, gap=.03, brightness=.45, body=.4), 0)
-    tune = ['D5', 'E5', 'F#5', 'A5'] if v == 0 else ['A4', 'B4', 'C#5', 'E5']
-    for i, n in enumerate(tune):
-        last = i == len(tune) - 1
-        place(out, (.6 + .1 * i) * strings(note(n), .95 if last else .35, rng, brightness=.65, body=.25), .085 * i)
-    place(out, .3 * glock(note('A6' if v == 0 else 'E6'), .7, rng, 1.0), .26)
-    place(out, .15 * glock(note('D7' if v == 0 else 'A6'), .6, rng, .9), .33)
+    # Two plucks, rising a fifth; the second rings on.
+    out = np.zeros(int(1.2 * RATE))
+    a, b = ('D5', 'A5') if v == 0 else ('A4', 'E5')
+    place(out, .8 * strings(note(a), .5, rng, brightness=.6, body=.3), 0)
+    place(out, strings(note(b), 1.0, rng, brightness=.65, body=.3), .13)
     return out
 
 
@@ -178,7 +163,7 @@ def shimmer(x, seconds, seed):
 
 # Per tier: chorus mix, hall seconds, hall wet, shimmer gain, warmth dB, air dB. More space and glow as rarity rises.
 # Owner, 30 Nov 2026: finds in a row must not pile into a cacophony, so the rooms are short below epic.
-POLISH = [(.3, .5, .24, 0., 2.5, 2.5), (.35, .7, .28, 0., 2.5, 3.), (.4, .9, .32, 0., 2.5, 3.),
+POLISH = [(0., .2, .06, 0., 0., -6.), (.35, .7, .28, 0., 2.5, 3.), (.4, .9, .32, 0., 2.5, 3.),
           (.45, 1.4, .38, .1, 2.5, 3.), (.4, 1.9, .42, .12, 3., 3.5), (.4, 2.4, .48, .14, 3., 3.5)]
 
 
