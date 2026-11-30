@@ -177,3 +177,35 @@ World-space unless stated. Read the bodies before use.
     5715 cells, every post, chest and the exit reachable (the 1.2 m barricade gaps in the prison tunnel, on the
     torture bridge and in the corridors pass). Stills `Logs/acceptance/crypt-minimap/detail/`. Remaining dark
     corners read as mood; the torture rooms are the darkest.
+- Committed 7698c2e7a (detail pass).
+- Owner (30 Nov): random map "like the network game", docking and door rules. Owner choices: 3 x 3 grid (9 of the
+  10 modules per run), doors closed at the start, monsters never open them.
+  - Pattern taken from the network raid (`DungeonModulePlanner`: seeded xorshift, spanning tree from the start plus
+    ~28% loops, modules turned by quarter turns to fit the needed sockets, start/exit roles, doors via
+    `DungeonDoorInteractable`), adapted to the reference socket convention (two doorways per side at +-8 m).
+  - Modules are baked once into prefabs `Assets/DakaDakaCryptDemo/MiniMapModules/<id>.prefab` with a
+    `MiniMapModuleData` passport (usable doorways, lamps, haze, monster posts, chests, start/exit).
+  - Usable doorways are measured, not hand-written: each module is first built with all 8 doorways open; a doorway
+    counts if a 0.3 m body capsule passes from the wall 2.25 m into the room and the landing 2.5 m in joins the
+    room's main entry-plane floor on the module's own nav grid. Result: Cemetery E- E+ N- N+, Corridors E+ N+ W-,
+    Pyramid all 8, Library S- S+ E- E+, Chapel all 8, Vault S+ W-, PitHall E- E+ N- N+ W- W+, Torture E- E+ N+ W- W+,
+    Prison S- E-, Urns S+ E- W-. Unusable doorways are built as plain wall.
+  - Docking rules (`MiniMapPlanner`): start (Cemetery) and exit (Vault) always on the map, the others fill the
+    remaining cells at random; random quarter turn each; neighbours can link only through a doorway usable on both
+    sides at the same spot; random spanning tree from the start, then loops at 30%; exit at least 3 links from the
+    start (2 if no plan is found); up to 4000 attempts.
+  - Door rules (`MiniMapRules`, editable on the assembler): on a linked edge each shared doorway is a door 60% /
+    open archway 25% / rubble 15%, and every linked edge keeps at least one door or archway; on an unlinked edge
+    rubble 40% / bricked 60%; a usable doorway without a partner (rim or neighbour has none) rubble 30% / bricked
+    70%. Doors: low-poly plank door with iron straps (`MiniMapPlugs.cs`), the raid's `DungeonDoorInteractable`
+    with a new `ForbidEnemyOpening()` flag (monsters' AllowsEnemyOpening is false). Passable doorways get a warm
+    fill lamp on both sides.
+  - Runtime: `MiniMapAssembler` (execution order -11000) plans, places, fills doorways, bakes the 96 x 96 nav,
+    builds the run layout (start, exit, reachable chests) and hands it to `RunDirector.SetRuntimeLayout` before the
+    run starts, raises the monsters, moves the exit portal and feeds the lamp streamer. Seed 0 = a new map each run.
+  - Evidence: editor seeds 1-3 all connected, exit 3-4 links from the start, every monster post and chest reachable
+    (stills `Logs/acceptance/crypt-minimap/random/`). Mirror Play (run 20261130-103913-076 sync, random seed
+    1401124773): map assembled, 9 doors closed with monster opening off, 22 monsters raised, player at the start, no
+    console errors; the player opened a door through the game's interaction (blocker off, prompt "Close door";
+    `play-door-open.png`). Not checked: a monster stopping at a closed door in play, walking the whole map,
+    extraction, seams of turned modules from all sides.

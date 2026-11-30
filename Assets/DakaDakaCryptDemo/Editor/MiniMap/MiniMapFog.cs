@@ -13,7 +13,17 @@ namespace DakaDaka.CryptDemo.EditorTools
         /// stone), soft where they meet the floor. The bank's density sets how many puffs and how opaque they are.
         /// The demo shader's analytic fog banks are no longer fed (their code stays for the older experiments).
         /// </summary>
+        /// <summary>The puff material, made once per build by <see cref="MiniFogParticles"/>.</summary>
+        private static Material miniFogMat;
+
         private static void MiniFogParticles(Transform parent, IEnumerable<MiniModule> modules, Object container)
+        {
+            if (miniFogMat == null) miniFogMat = MiniFogMaterial(container);
+            var mat = miniFogMat;
+            MiniFogBanks(parent, modules, mat);
+        }
+
+        private static Material MiniFogMaterial(Object container)
         {
             // 32 px puff: a soft disc broken by lumpy noise, point-filtered for chunky pixels
             const int px = 32;
@@ -50,7 +60,11 @@ namespace DakaDaka.CryptDemo.EditorTools
             mat.EnableKeyword("_SOFTPARTICLES_ON");
             mat.renderQueue = (int)RenderQueue.Transparent;
             AssetDatabase.AddObjectToAsset(mat, container);
+            return mat;
+        }
 
+        private static void MiniFogBanks(Transform parent, IEnumerable<MiniModule> modules, Material mat)
+        {
             var root = new GameObject("Fog (particles)");
             root.transform.SetParent(parent, false);
             int n = 0;
@@ -60,7 +74,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                     // the bank's centre sits on its floor: puffs fill the upper half of its ellipsoid
                     var go = new GameObject(m.id + " fog " + (++n));
                     go.transform.SetParent(root.transform, false);
-                    go.transform.position = f.centre + Vector3.up * (f.radii.y * 0.38f);
+                    go.transform.localPosition = f.centre + Vector3.up * (f.radii.y * 0.38f);
                     var ps = go.AddComponent<ParticleSystem>();
                     ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
                     float area = f.radii.x * f.radii.z;

@@ -295,10 +295,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                     Vector3 sc = m.c + a * along;
                     if (st == Socket.Open)
                     {
-                        // a dim warm fill just inside every open doorway, so the way on reads from across the room
-                        Vector3 lp = a * along + n * (WallInner - 1.4f) + up * 2.3f;
-                        m.Lamp(lp, new Vector3(0.95f, 0.6f, 0.28f), 0.75f, 3.3f + side + k * 0.7f,
-                            new Vector3(-WallInner, -0.5f, -WallInner), new Vector3(WallInner, m.wallHeight, WallInner));
+                        // (the dim warm doorway fill is added by MiniMapAssembler, only where the doorway stays passable)
                         // threshold slab through the wall: 2 m x 0.5 m at the entry plane
                         Vector3 t0 = sc + n * WallInner - a * DoorHalf, t1 = sc + n * ModuleHalf + a * DoorHalf;
                         Tile(g, t0, t0 + a * DoorHalf * 2f, t1, t1 - a * DoorHalf * 2f, up, Pick(Trim), 0.03f, 0.015f);

@@ -35,6 +35,8 @@ namespace Emberdelve.Interaction
         [SerializeField] private Transform leverHandle;
         [SerializeField] private BoxCollider secretRoomVolume;
         [SerializeField, Min(.05f)] private float swingDuration = .43f;
+        [Tooltip("Monsters never open this door (the crypt mini-map's rule); players still can.")]
+        [SerializeField] private bool enemiesMayNotOpen;
         private bool _open;
         private bool _replicatedStateKnown;
         private int _boundFloor;
@@ -45,7 +47,10 @@ namespace Emberdelve.Interaction
         public bool BlockerEnabled => blocker != null && blocker.enabled;
         public Collider BlockerCollider => blocker;
         public bool IsSecret => secret;
-        public bool AllowsEnemyOpening => !secret;
+        public bool AllowsEnemyOpening => !secret && !enemiesMayNotOpen;
+
+        /// <summary>Keeps monsters from opening this door; players are unaffected.</summary>
+        public void ForbidEnemyOpening() => enemiesMayNotOpen = true;
         public string PromptText => secret ? (_open ? "Activated" : "Pull lever") : (_open ? "Close door" : "Open door");
         public bool RequiresHold => false;
         public float HoldDuration => 0f;

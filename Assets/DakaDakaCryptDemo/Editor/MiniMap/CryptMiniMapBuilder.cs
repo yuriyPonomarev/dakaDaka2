@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using Emberdelve.AI;
 using Emberdelve.Combat;
 using Emberdelve.Core;
@@ -18,61 +19,54 @@ using UnityEngine.SceneManagement;
 namespace DakaDaka.CryptDemo.EditorTools
 {
     /// <summary>
-    /// The crypt mini-map: six 32 m modules in a 3 x 2 grid (south row: Cemetery (start), Corridors, Low Pyramid;
-    /// north row: Library, Chapel, Vault (boss, exit portal)) in the Processional Crypt study look, wired to the raid's
-    /// offline game like the demo scenes. Module footprint, wall height and the socket convention follow the decoded
-    /// reference (see MiniMapFrame.cs); the arrangement and which doorways are open or collapsed are our own plan.
+    /// The random crypt mini-map (owner, 30 Nov: "modules shuffled at random like the network game", a 3 x 3 grid,
+    /// doors closed at the start and never opened by monsters).
+    ///
+    /// The builder bakes every module ONCE, at the origin, into its own prefab (Assets/DakaDakaCryptDemo/MiniMapModules)
+    /// with a <see cref="MiniMapModuleData"/> passport, and bakes the three doorway fillers (bricked, rubble, door).
+    /// Which of a module's eight doorways can be used is not hand-written: each module is first built with all eight
+    /// open, and a socket counts as usable only if a body fits through the doorway and 2.5 m into the room and the
+    /// landing joins the room's main floor on the module's own navigation grid. Unusable sockets are then built as
+    /// plain wall. The scene holds the raid's offline game and a <see cref="MiniMapAssembler"/>, which plans, places,
+    /// fills the doorways, bakes navigation and raises the monsters when the run starts (seed 0: new map every run).
     /// </summary>
     public static partial class CryptDemoBuilder
     {
         public const string MiniScenePath = Root + "/CryptMiniMap.unity";
         public const string MiniGeneratedPath = Root + "/CryptMiniMap_Generated.asset";
-        // 30 Nov: grown from 3 x 2 to 5 x 2 with the east wing (pit hall, prison tower, torture rooms, urn chamber)
-        private const int MiniCols = 5, MiniRows = 2;
-        /// <summary>The giant skull turns to watch the player (off: the owner asked to keep it still for now).</summary>
-        private static readonly bool SkullGaze = false;
-        private static readonly Vector3 MiniOrigin = new Vector3(-48f, 0f, -16f);
+        public const string MiniModulesFolder = Root + "/MiniMapModules";
 
         /// <summary>Study props harvested once per build, shared by every module.</summary>
         private static Kit miniKit;
+        private static UnityEngine.Object miniContainer;
 
-        private static readonly (string id, int col, int row, Action<MiniModule> build)[] MiniPlan =
+        private static readonly (string id, MiniMapModuleData.Role role, Action<MiniModule> build)[] MiniCatalog =
         {
-            ("Cemetery", 0, 0, MM_Cemetery), ("Corridors", 1, 0, MM_Corridors), ("Pyramid", 2, 0, MM_Pyramid),
-            ("Library", 0, 1, MM_Library), ("Chapel", 1, 1, MM_Chapel), ("Vault", 2, 1, MM_Vault),
-            ("PitHall", 3, 0, MM_PitHall), ("Torture", 4, 0, MM_Torture),
-            ("Prison", 3, 1, MM_Prison), ("Urns", 4, 1, MM_Urns)
+            ("Cemetery", MiniMapModuleData.Role.Start, MM_Cemetery), ("Corridors", MiniMapModuleData.Role.Normal, MM_Corridors),
+            ("Pyramid", MiniMapModuleData.Role.Normal, MM_Pyramid), ("Library", MiniMapModuleData.Role.Normal, MM_Library),
+            ("Chapel", MiniMapModuleData.Role.Normal, MM_Chapel), ("Vault", MiniMapModuleData.Role.Exit, MM_Vault),
+            ("PitHall", MiniMapModuleData.Role.Normal, MM_PitHall), ("Torture", MiniMapModuleData.Role.Normal, MM_Torture),
+            ("Prison", MiniMapModuleData.Role.Normal, MM_Prison), ("Urns", MiniMapModuleData.Role.Normal, MM_Urns)
         };
 
-        /// <summary>
-        /// Shared edges: module a's side (E or N) against module b; state of socket k0 (-8 m along) and k1 (+8 m).
-        /// Both modules use the same along axis on a shared edge, so the socket indices match.
-        /// </summary>
-        private static readonly (string a, int side, string b, Socket k0, Socket k1)[] MiniEdges =
+        private static void PersistGenerated(UnityEngine.Object o)
         {
-            ("Cemetery", 1, "Corridors", Socket.Open, Socket.Collapsed),
-            ("Corridors", 1, "Pyramid", Socket.Open, Socket.Open),
-            ("Library", 1, "Chapel", Socket.Collapsed, Socket.Open),
-            ("Chapel", 1, "Vault", Socket.Open, Socket.Collapsed),
-            ("Cemetery", 2, "Library", Socket.Open, Socket.Collapsed),
-            ("Corridors", 2, "Chapel", Socket.Collapsed, Socket.Open),
-            ("Pyramid", 2, "Vault", Socket.Collapsed, Socket.Open),
-            // east wing: one way in from the stepped altar, then a loop pit hall -> prison -> urns -> torture -> pit hall
-            ("Pyramid", 1, "PitHall", Socket.Open, Socket.Wall),
-            ("PitHall", 2, "Prison", Socket.Open, Socket.Collapsed),
-            ("PitHall", 1, "Torture", Socket.Collapsed, Socket.Open),
-            ("Prison", 1, "Urns", Socket.Open, Socket.Wall),
-            ("Torture", 2, "Urns", Socket.Wall, Socket.Open)
-        };
+            if (o != null && miniContainer != null && !AssetDatabase.Contains(o)) AssetDatabase.AddObjectToAsset(o, miniContainer);
+        }
+
+        private static void PersistAllGenerated()
+        {
+            foreach (UnityEngine.Object o in generated) PersistGenerated(o);
+            generated.Clear();
+        }
 
         [MenuItem("DakaDaka/Crypt Demo/Build Mini Map")]
         public static void BuildMiniMapMenu() { Debug.Log(BuildMiniMap(false)); }
 
-        public static string BuildMiniMap(bool keepOpen)
+        public static string BuildMiniMap(bool keepOpen, int previewSeed = 1)
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return "Leave Play mode first.";
             if (Shader.Find("DakaDaka/Crypt Demo/Faceted Surface") == null) return "The demo shader is not imported yet.";
-            int gridWidth = MiniCols * 32, gridHeight = MiniRows * 32;
             Scene previous = SceneManager.GetActiveScene();
             Scene old = SceneManager.GetSceneByPath(MiniScenePath);
             if (old.IsValid() && old.isLoaded)
@@ -86,6 +80,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             rng = new System.Random(20261130);
             generated = new List<UnityEngine.Object>();
             solids = new List<Solid>();
+            miniFogMat = null;
             var report = new System.Text.StringBuilder();
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
             SceneManager.SetActiveScene(scene);
@@ -97,23 +92,23 @@ namespace DakaDaka.CryptDemo.EditorTools
                 var servitor = AssetDatabase.LoadAssetAtPath<EnemyData>(Data + "/Enemy_HollowServitor.asset");
                 if (config == null || warrior == null || servitor == null) return "Raid data assets are missing.";
 
-                var layout = ScriptableObject.CreateInstance<DungeonLayoutData>();
-                layout.name = "CryptMiniMap_Layout";
-                layout.levelName = "Crypt Mini Map";
-                layout.gridWidth = gridWidth; layout.gridHeight = gridHeight; layout.cellSize = 1;
-                layout.origin = MiniOrigin;
-
+                // generated assets: everything a prefab references must be an asset before the prefab is saved
                 if (AssetDatabase.LoadMainAssetAtPath(MiniGeneratedPath) != null) AssetDatabase.DeleteAsset(MiniGeneratedPath);
+                if (!AssetDatabase.IsValidFolder(MiniModulesFolder)) AssetDatabase.CreateFolder(Root, "MiniMapModules");
                 stoneMat = MakeMaterial("CryptMiniMap_Stone", AssetDatabase.LoadAssetAtPath<Texture>(Study + "/ProcessionalStandard.png"), 0.40f);
                 castMat = MakeMaterial("CryptMiniMap_Cast", AssetDatabase.LoadAssetAtPath<Texture>(Study + "/Cast/CastPalette.png"), 0.40f);
                 handsMat = MakeMaterial("CryptMiniMap_Hands", AssetDatabase.LoadAssetAtPath<Texture>(Study + "/ProcessionalStandard.png"), 0.145f);
                 var portalMat = new Material(Shader.Find("Universal Render Pipeline/Unlit")) { name = "CryptMiniMap_Portal" };
                 portalMat.SetColor("_BaseColor", new Color(0.35f, 0.85f, 0.95f, 1f));
-                UnityEngine.Object container = stoneMat;
                 AssetDatabase.CreateAsset(stoneMat, MiniGeneratedPath);
+                miniContainer = stoneMat;
                 AssetDatabase.AddObjectToAsset(castMat, stoneMat);
                 AssetDatabase.AddObjectToAsset(handsMat, stoneMat);
                 AssetDatabase.AddObjectToAsset(portalMat, stoneMat);
+                var layout = ScriptableObject.CreateInstance<DungeonLayoutData>();
+                layout.name = "CryptMiniMap_Layout";
+                layout.levelName = "Crypt";
+                layout.gridWidth = 96; layout.gridHeight = 96; layout.cellSize = 1; layout.origin = new Vector3(-16f, 0f, -16f);
                 AssetDatabase.AddObjectToAsset(layout, stoneMat);
                 GameObject enemyVisual = BuildSentryPrefab();
 
@@ -124,105 +119,20 @@ namespace DakaDaka.CryptDemo.EditorTools
                 RenderSettings.defaultReflectionMode = UnityEngine.Rendering.DefaultReflectionMode.Custom;
                 RenderSettings.reflectionIntensity = 0f;
 
-                // ---- modules: sockets, the module's own method, then its shell
                 miniKit = LoadKit();
-                var world = new GameObject("CryptMiniMap");
-                var modules = new Dictionary<string, MiniModule>();
-                foreach (var plan in MiniPlan)
-                {
-                    var root = new GameObject("Module_" + plan.id);
-                    root.transform.SetParent(world.transform, false);
-                    var props = new GameObject("Props");
-                    props.transform.SetParent(root.transform, false);
-                    modules[plan.id] = new MiniModule
-                    {
-                        id = plan.id,
-                        c = MiniOrigin + new Vector3(plan.col * 32f + 16f, 0f, plan.row * 32f + 16f),
-                        props = props.transform
-                    };
-                }
-                foreach (var e in MiniEdges)
-                {
-                    MiniModule a = modules[e.a], b = modules[e.b];
-                    int opposite = (e.side + 2) % 4;
-                    a.sockets[e.side * 2] = e.k0; a.sockets[e.side * 2 + 1] = e.k1;
-                    b.sockets[opposite * 2] = e.k0; b.sockets[opposite * 2 + 1] = e.k1;
-                }
+                PersistAllGenerated();
 
-                int totalTris = 0;
-                foreach (var plan in MiniPlan)
+                // ---- modules: probe the doorways, then bake the prefab
+                var baked = new List<MiniMapModuleData>();
+                for (int i = 0; i < MiniCatalog.Length; i++)
                 {
-                    MiniModule m = modules[plan.id];
-                    int solidsBefore = solids.Count;
-                    plan.build(m);
-                    MiniFogs(m);
-                    Shell(m);
-                    Mesh mesh = m.g.ToMesh("CryptMiniMap_" + m.id);
-                    generated.Add(mesh);
-                    Transform root = m.props.parent;
-                    Prop(root, "Architecture", mesh, stoneMat, Vector3.zero, Quaternion.identity);
-                    int tris = mesh.triangles.Length / 3;
-                    totalTris += tris;
-                    report.Append(" " + m.id + ": " + tris + " architecture triangles, " + (solids.Count - solidsBefore) + " colliders, "
-                        + m.lamps.Count + " lamps, " + m.posts.Count + " posts, " + m.chests.Count + " chests" + (tris > 130000 ? " OVER BUDGET" : "") + ".");
+                    int usable = ProbeSockets(i, config);
+                    MiniMapModuleData data = BakeModule(i, usable, out int tris);
+                    baked.Add(data);
+                    report.Append(" " + MiniCatalog[i].id + ": " + tris + " tris, doorways " + SocketList(usable) + (tris > 130000 ? " OVER BUDGET" : "") + ";");
                 }
-
-                // ---- the giant skull watching the player: built (CryptSkullGaze) but switched off by the owner for now
-                // (30 Nov, "давай пока не поворачивать череп"). Set SkullGaze = true to re-hang it on its crown pivot.
-                Transform skullProp = SkullGaze ? modules["Pyramid"].props.Find("Giant skull") : null;
-                if (skullProp != null)
-                {
-                    const float crown = 2.9f;
-                    var pivot = new GameObject("Giant skull (gaze pivot)");
-                    pivot.transform.SetParent(skullProp.parent, false);
-                    pivot.transform.SetPositionAndRotation(skullProp.position + Vector3.up * crown, skullProp.rotation);
-                    skullProp.SetParent(pivot.transform, true);
-                    skullProp.localPosition = new Vector3(0f, -crown, 0f);
-                    skullProp.localRotation = Quaternion.identity;
-                    pivot.AddComponent<CryptSkullGaze>();
-                }
-
-                // ---- colliders
-                int levelLayer = LayerMask.NameToLayer(GameConfig.LevelLayerName);
-                var collision = new GameObject("Collision");
-                collision.transform.SetParent(world.transform, false);
-                foreach (Solid s in solids)
-                {
-                    var go = new GameObject(s.name);
-                    go.transform.SetParent(collision.transform, false);
-                    go.transform.position = (s.min + s.max) / 2f;
-                    if (levelLayer >= 0) go.layer = levelLayer;
-                    go.AddComponent<BoxCollider>().size = s.max - s.min;
-                }
-                Physics.SyncTransforms();
-
-                // ---- start and exit
-                MiniModule startModule = modules["Cemetery"], exitModule = modules["Vault"];
-                Vector3 start = float.IsNaN(startModule.start.x) ? startModule.c + Vector3.up * 0.1f : startModule.start;
-                Vector3 exit = float.IsNaN(exitModule.exit.x) ? exitModule.c : exitModule.exit;
-                Vector2Int startCell = layout.CellFromWorld(start), exitCell = layout.CellFromWorld(exit);
-                layout.playerStartCell = startCell;
-                layout.playerSpawns.Add(startCell);
-                layout.extractionCell = exitCell;
-
-                // ---- navigation
-                var grid = ScriptableObject.CreateInstance<NavGridData>();
-                grid.name = "CryptMiniMap_NavGrid";
-                grid.width = gridWidth; grid.height = gridHeight; grid.cellSize = 1f; grid.origin = MiniOrigin; grid.navPlaneHeight = 0f;
-                grid.mask = new string('.', grid.width * grid.height);
-                int levelMask = config.levelMask.value != 0 ? config.levelMask.value : LayerMask.GetMask(GameConfig.LevelLayerName);
-                NavGridSurface.Bake(grid, collision.transform, levelMask);
-                AssetDatabase.AddObjectToAsset(grid, container);
-                HashSet<VectorInt> reach = MiniReach(grid, start);
-                report.Append(" Nav: " + reach.Count + " cells reachable from the start;");
-                foreach (var plan in MiniPlan)
-                {
-                    int count = 0;
-                    foreach (VectorInt c in reach)
-                        if (c.x / 32 == plan.col && c.y / 32 == plan.row) count++;
-                    report.Append(" " + plan.id + " " + count + ";");
-                }
-                report.Append(" exit " + (reach.Contains(grid.CellFromWorld(exit)) ? "reachable" : "NOT REACHABLE") + ".");
+                BuildPlugPrefabs();
+                PersistAllGenerated();
 
                 // ---- the raid's managers and player
                 var master = new GameObject("Game_Master");
@@ -231,8 +141,10 @@ namespace DakaDaka.CryptDemo.EditorTools
                 master.AddComponent<HudController>();
                 master.AddComponent<ResultScreenController>();
                 master.AddComponent<FeedbackDirector>();
-                PlayerRig rig = BuildPlayer(config, start, out Camera camera);
+                PlayerRig rig = BuildPlayer(config, new Vector3(0f, 0.1f, 0f), out Camera camera);
                 BuildFirstPerson(camera, rig);
+                var camData = UnityEngine.Rendering.Universal.CameraExtensions.GetUniversalAdditionalCameraData(camera);
+                if (camData != null) camData.requiresDepthTexture = true; // soft fog particles where they meet the floor
                 var director = master.AddComponent<RunDirector>();
                 SetRef(director, "config", config);
                 SetRef(director, "fallbackClass", warrior);
@@ -248,11 +160,9 @@ namespace DakaDaka.CryptDemo.EditorTools
                     so.ApplyModifiedPropertiesWithoutUndo();
                 }
 
-                // ---- exit portal: the raid's own extraction interactable on the vault's portal
+                // ---- exit portal: the raid's own extraction interactable; the assembler moves it to the vault's portal
                 var portal = GameObject.CreatePrimitive(PrimitiveType.Quad);
                 portal.name = "Gate_Portal";
-                portal.transform.SetParent(world.transform, false);
-                portal.transform.SetPositionAndRotation(exit + Vector3.up * 1.25f, Quaternion.Euler(0, exitModule.exitYaw, 0));
                 portal.transform.localScale = new Vector3(1.6f, 2.4f, 1f);
                 UnityEngine.Object.DestroyImmediate(portal.GetComponent<Collider>());
                 portal.GetComponent<MeshRenderer>().sharedMaterial = portalMat;
@@ -273,138 +183,254 @@ namespace DakaDaka.CryptDemo.EditorTools
                 SetRef(point, "glowLight", glow);
                 SetRef(point, "portalRenderer", portal.GetComponent<MeshRenderer>());
 
-                // ---- chests: the loot table and materials of the raid's first Ashen Halls chest
-                var raidLayout = AssetDatabase.LoadAssetAtPath<DungeonLayoutData>(Data + "/DungeonLayout_AshenHalls.asset");
-                ChestSpawnSpec template = raidLayout != null && raidLayout.chestSpawns != null && raidLayout.chestSpawns.Count > 0 ? raidLayout.chestSpawns[0] : null;
-                int seed = 401;
-                foreach (var plan in MiniPlan)
-                    foreach (Vector3 c in modules[plan.id].chests)
-                    {
-                        Vector2Int cell = layout.CellFromWorld(c);
-                        bool ok = grid.IsWalkable(cell.x, cell.y) && reach.Contains(new VectorInt(cell.x, cell.y));
-                        if (template == null) { report.Append(" no chest template;"); break; }
-                        layout.chestSpawns.Add(new ChestSpawnSpec { cell = cell, variant = template.variant, seed = seed++, lootTable = template.lootTable, bodyMaterial = template.bodyMaterial, lidMaterial = template.lidMaterial });
-                        if (!ok) report.Append(" chest " + plan.id + " " + cell + " NOT REACHABLE;");
-                    }
-
-                // ---- monsters
-                var knight = AssetDatabase.LoadAssetAtPath<EnemyData>(KnightDataPath);
-                var knightVisual = AssetDatabase.LoadAssetAtPath<GameObject>(KnightPrefabPath);
-                var enemies = new GameObject("Enemies");
-                foreach (var plan in MiniPlan)
-                    foreach (var post in modules[plan.id].posts)
-                    {
-                        bool isKnight = post.boss && knight != null && knightVisual != null;
-                        EnemyAgent agent = EnemyAgent.CreateForFloor(isKnight ? knight : servitor, grid, config, director,
-                            enemies.transform, post.p, isKnight ? knightVisual : enemyVisual, post.n);
-                        if (agent == null) { report.Append(" FAILED to create " + post.n + "."); continue; }
-                        agent.transform.rotation = Quaternion.Euler(0, post.yaw, 0);
-                        var tuning = new SerializedObject(agent);
-                        SerializedProperty tolerance = tuning.FindProperty("waypointTolerance");
-                        if (tolerance != null) { tolerance.floatValue = 0.25f; tuning.ApplyModifiedPropertiesWithoutUndo(); }
-                        if (agent.GetComponent<HealthComponent>() == null) agent.gameObject.AddComponent<HealthComponent>();
-                        VectorInt cell = grid.CellFromWorld(post.p);
-                        if (!grid.IsWalkable(cell.x, cell.y) || !reach.Contains(cell)) report.Append(" " + post.n + " " + cell + " NOT ON REACHABLE NAV.");
-                    }
-
-                // ---- lamps: all of them on the streamer, which hands the shader the nearest
+                // ---- lamps: the streamer hands the shader the nearest of the assembled map's lamps
                 var lampsGo = new GameObject("Lamps");
-                lampsGo.transform.SetParent(world.transform, false);
                 var lamps = lampsGo.AddComponent<CryptDemoLamps>();
                 var stream = lampsGo.AddComponent<CryptMiniMapLamps>();
-                var allLamps = new List<CryptDemoLamps.Lamp>();
-                var allPools = new List<CryptDemoLamps.Pool>();
-                var allShafts = new List<CryptDemoLamps.Shaft>();
-                var allFogs = new List<CryptDemoLamps.Fog>();
-                foreach (var plan in MiniPlan)
-                {
-                    allLamps.AddRange(modules[plan.id].lamps);
-                    allPools.AddRange(modules[plan.id].pools);
-                    allShafts.AddRange(modules[plan.id].shafts);
-                    allFogs.AddRange(modules[plan.id].fogs);
-                }
-                lamps.lamps = allLamps.ToArray();
-                FinishLamps(lampsGo, lamps);
-                stream.allLamps = allLamps.ToArray();
-                stream.allPools = allPools.ToArray();
-                stream.allShafts = allShafts.ToArray();
-                // fog is rendered by particles now (MiniFogParticles); the shader's analytic banks get none
-                stream.allFogs = new CryptDemoLamps.Fog[0];
-                MiniFogParticles(world.transform, modules.Values, container);
-                var camData = UnityEngine.Rendering.Universal.CameraExtensions.GetUniversalAdditionalCameraData(camera);
-                if (camData != null) camData.requiresDepthTexture = true; // soft fog particles where they meet the floor
-                stream.Select(start + Vector3.up * 1.6f);
 
-                foreach (UnityEngine.Object o in generated) AssetDatabase.AddObjectToAsset(o, container);
+                // ---- the assembler: chest loot and materials of the raid's first Ashen Halls chest
+                var raidLayout = AssetDatabase.LoadAssetAtPath<DungeonLayoutData>(Data + "/DungeonLayout_AshenHalls.asset");
+                var asm = new GameObject("MiniMap_Assembler").AddComponent<MiniMapAssembler>();
+                asm.modules = baked.ToArray();
+                asm.plugWall = AssetDatabase.LoadAssetAtPath<GameObject>(PlugWallPath);
+                asm.plugRubble = AssetDatabase.LoadAssetAtPath<GameObject>(PlugRubblePath);
+                asm.plugDoor = AssetDatabase.LoadAssetAtPath<GameObject>(PlugDoorPath);
+                asm.director = director;
+                asm.config = config;
+                asm.layoutTemplate = layout;
+                asm.chestTemplate = raidLayout != null && raidLayout.chestSpawns != null && raidLayout.chestSpawns.Count > 0 ? raidLayout.chestSpawns[0] : null;
+                asm.servitor = servitor;
+                asm.servitorVisual = enemyVisual;
+                asm.boss = AssetDatabase.LoadAssetAtPath<EnemyData>(KnightDataPath);
+                asm.bossVisual = AssetDatabase.LoadAssetAtPath<GameObject>(KnightPrefabPath);
+                asm.playerRig = rig.transform;
+                asm.exitPortal = portal.transform;
+                asm.lamps = lamps;
+                asm.stream = stream;
+
+                // ---- check a few seeds in the editor (plan, placement, doors, navigation), then keep the scene empty
+                foreach (int s in new[] { previewSeed, previewSeed + 1, previewSeed + 2 })
+                {
+                    report.Append("\n  " + asm.Assemble(s, false));
+                    asm.Clear();
+                }
+
                 EditorUtility.SetDirty(layout);
                 AssetDatabase.SaveAssets();
                 EditorSceneManager.SaveScene(scene, MiniScenePath);
-                report.Insert(0, "Built " + MiniScenePath + " (" + totalTris + " architecture triangles, " + solids.Count + " colliders, "
-                    + allLamps.Count + " lamps, " + layout.chestSpawns.Count + " chests).");
+                report.Insert(0, "Built " + MiniScenePath + " with " + baked.Count + " module prefabs.");
             }
             finally
             {
                 miniKit = null;
+                miniContainer = null;
                 if (previous.IsValid() && previous.isLoaded) SceneManager.SetActiveScene(previous);
             }
             if (!keepOpen && SceneManager.sceneCount > 1) EditorSceneManager.CloseScene(scene, true);
             return report.ToString();
         }
 
-        private static HashSet<VectorInt> MiniReach(NavGridData grid, Vector3 from)
+        private static string SocketList(int usable)
         {
-            VectorInt start = grid.CellFromWorld(from);
-            var seen = new HashSet<VectorInt>();
-            if (!grid.IsWalkable(start.x, start.y)) return seen;
-            seen.Add(start);
-            var queue = new Queue<VectorInt>();
-            queue.Enqueue(start);
-            while (queue.Count > 0)
+            string[] side = { "S", "E", "N", "W" };
+            var sb = new System.Text.StringBuilder();
+            for (int s = 0; s < 8; s++) if ((usable & (1 << s)) != 0) sb.Append(side[s / 2]).Append(s % 2 == 0 ? "-" : "+").Append(' ');
+            return sb.Length == 0 ? "none" : sb.ToString().TrimEnd();
+        }
+
+        private static MiniModule NewMiniModule(int index, Transform props, int openMask)
+        {
+            var m = new MiniModule { id = MiniCatalog[index].id, c = Vector3.zero, props = props };
+            for (int s = 0; s < 8; s++) m.sockets[s] = (openMask & (1 << s)) != 0 ? Socket.Open : Socket.Wall;
+            rng = new System.Random(20261130 + index * 7919); // the same module content in the probe and the bake
+            return m;
+        }
+
+        /// <summary>Builds a module with all eight doorways open and returns the bits of those a body can use.</summary>
+        private static int ProbeSockets(int index, GameConfig config)
+        {
+            int solidsBefore = solids.Count, generatedBefore = generated.Count;
+            var root = new GameObject("Probe_" + MiniCatalog[index].id);
+            var props = new GameObject("Props");
+            props.transform.SetParent(root.transform, false);
+            MiniModule m = NewMiniModule(index, props.transform, 0xFF);
+            MiniCatalog[index].build(m);
+            Shell(m);
+            int level = LayerMask.NameToLayer(GameConfig.LevelLayerName);
+            var collision = new GameObject("Collision");
+            collision.transform.SetParent(root.transform, false);
+            for (int i = solidsBefore; i < solids.Count; i++)
             {
-                VectorInt c = queue.Dequeue();
-                for (int dy = -1; dy <= 1; dy++)
-                    for (int dx = -1; dx <= 1; dx++)
-                    {
-                        if (dx == 0 && dy == 0) continue;
-                        var nx = new VectorInt(c.x + dx, c.y + dy);
-                        if (seen.Contains(nx) || !grid.CanTraverse(c.x, c.y, nx.x, nx.y)) continue;
-                        seen.Add(nx);
-                        queue.Enqueue(nx);
-                    }
+                var go = new GameObject(solids[i].name);
+                go.transform.SetParent(collision.transform, false);
+                go.transform.position = (solids[i].min + solids[i].max) * 0.5f;
+                go.layer = level;
+                go.AddComponent<BoxCollider>().size = solids[i].max - solids[i].min;
             }
-            return seen;
+            Physics.SyncTransforms();
+
+            int mask = config.levelMask.value != 0 ? config.levelMask.value : LayerMask.GetMask(GameConfig.LevelLayerName);
+            var grid = ScriptableObject.CreateInstance<NavGridData>();
+            grid.width = 32; grid.height = 32; grid.cellSize = 1f; grid.origin = new Vector3(-16f, 0f, -16f);
+            grid.mask = new string('.', 32 * 32);
+            NavGridSurface.Bake(grid, collision.transform, mask);
+            // the room's main floor: the largest joined set of cells on the entry plane
+            var label = new int[32 * 32];
+            int best = 0, bestSize = 0, next = 1;
+            for (int c0 = 0; c0 < label.Length; c0++)
+            {
+                if (label[c0] != 0 || !grid.IsWalkable(c0 % 32, c0 / 32)) continue;
+                int id = next++, size = 0;
+                var q = new Queue<int>(); q.Enqueue(c0); label[c0] = id;
+                while (q.Count > 0)
+                {
+                    int c = q.Dequeue(); int x = c % 32, y = c / 32;
+                    if (Mathf.Abs(grid.surfaceHeights[c]) < 0.3f) size++;
+                    for (int dy = -1; dy <= 1; dy++)
+                        for (int dx = -1; dx <= 1; dx++)
+                        {
+                            int nx = x + dx, ny = y + dy, n = ny * 32 + nx;
+                            if ((dx == 0 && dy == 0) || nx < 0 || ny < 0 || nx >= 32 || ny >= 32 || label[n] != 0 || !grid.CanTraverse(x, y, nx, ny)) continue;
+                            label[n] = id; q.Enqueue(n);
+                        }
+                }
+                if (size > bestSize) { bestSize = size; best = id; }
+            }
+            int usable = 0;
+            var hits = new Collider[16];
+            for (int s = 0; s < 8; s++)
+            {
+                Vector3 p = MiniModule.SocketLocal(s / 2, s % 2), outward = SideOut(s / 2);
+                bool clear = true;
+                for (float d = 0.25f; d <= 2.26f && clear; d += 0.25f)
+                {
+                    Vector3 f = p - outward * d;
+                    int n = Physics.OverlapCapsuleNonAlloc(f + Vector3.up * 0.45f, f + Vector3.up * 1.7f, 0.3f, hits, mask, QueryTriggerInteraction.Ignore);
+                    for (int h = 0; h < n; h++) if (hits[h].transform.IsChildOf(collision.transform)) clear = false;
+                }
+                Vector3 inner = p - outward * 2.5f;
+                int cx = Mathf.FloorToInt(inner.x + 16f), cz = Mathf.FloorToInt(inner.z + 16f);
+                bool joined = cx >= 0 && cz >= 0 && cx < 32 && cz < 32 && label[cz * 32 + cx] == best && grid.IsWalkable(cx, cz)
+                              && Mathf.Abs(grid.surfaceHeights[cz * 32 + cx]) < 0.3f;
+                if (clear && joined) usable |= 1 << s;
+            }
+
+            UnityEngine.Object.DestroyImmediate(root);
+            UnityEngine.Object.DestroyImmediate(grid);
+            solids.RemoveRange(solidsBefore, solids.Count - solidsBefore);
+            for (int i = generated.Count - 1; i >= generatedBefore; i--)
+            {
+                if (!AssetDatabase.Contains(generated[i])) UnityEngine.Object.DestroyImmediate(generated[i]);
+                generated.RemoveAt(i);
+            }
+            return usable;
+        }
+
+        /// <summary>Builds a module with only its usable doorways open and saves it as a prefab with its passport.</summary>
+        private static MiniMapModuleData BakeModule(int index, int usable, out int tris)
+        {
+            int solidsBefore = solids.Count;
+            var root = new GameObject(MiniCatalog[index].id);
+            var props = new GameObject("Props");
+            props.transform.SetParent(root.transform, false);
+            MiniModule m = NewMiniModule(index, props.transform, usable);
+            MiniCatalog[index].build(m);
+            MiniFogs(m);
+            Shell(m);
+            Mesh mesh = m.g.ToMesh("CryptMiniMap_" + m.id);
+            PersistGenerated(mesh);
+            tris = mesh.triangles.Length / 3;
+            var arch = Prop(root.transform, "Architecture", mesh, stoneMat, Vector3.zero, Quaternion.identity);
+            arch.transform.SetSiblingIndex(0);
+            int level = LayerMask.NameToLayer(GameConfig.LevelLayerName);
+            var collision = new GameObject("Collision");
+            collision.transform.SetParent(root.transform, false);
+            for (int i = solidsBefore; i < solids.Count; i++)
+            {
+                var go = new GameObject(solids[i].name);
+                go.transform.SetParent(collision.transform, false);
+                go.transform.localPosition = (solids[i].min + solids[i].max) * 0.5f;
+                go.layer = level;
+                go.AddComponent<BoxCollider>().size = solids[i].max - solids[i].min;
+            }
+            solids.RemoveRange(solidsBefore, solids.Count - solidsBefore);
+            if (miniFogMat == null) miniFogMat = MiniFogMaterial(miniContainer);
+            MiniFogBanks(root.transform, new[] { m }, miniFogMat);
+
+            var data = root.AddComponent<MiniMapModuleData>();
+            data.moduleId = m.id;
+            data.role = MiniCatalog[index].role;
+            data.usableSockets = usable;
+            data.wallHeight = m.wallHeight;
+            data.lamps = m.lamps.ToArray();
+            data.pools = m.pools.ToArray();
+            data.shafts = m.shafts.ToArray();
+            var posts = new List<MiniMapModuleData.Post>();
+            foreach (var p in m.posts) posts.Add(new MiniMapModuleData.Post { position = p.p, yaw = p.yaw, name = p.n, boss = p.boss });
+            data.posts = posts.ToArray();
+            data.chests = m.chests.ToArray();
+            data.hasStart = !float.IsNaN(m.start.x); if (data.hasStart) data.start = m.start;
+            data.hasExit = !float.IsNaN(m.exit.x); if (data.hasExit) { data.exit = m.exit; data.exitYaw = m.exitYaw; }
+
+            PersistAllGenerated();
+            string path = MiniModulesFolder + "/" + m.id + ".prefab";
+            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, path);
+            UnityEngine.Object.DestroyImmediate(root);
+            return prefab.GetComponent<MiniMapModuleData>();
         }
 
         /// <summary>
-        /// Still from the mini-map's own camera at a world position: the lamp streamer picks the lamps for that spot first.
+        /// Assembles the map for <paramref name="seed"/> in the editor (nothing saved), takes stills of the start room,
+        /// the exit room and the first door, and clears it again.
         /// </summary>
-        public static string MiniCapture(string outPath, int width, int height, Vector3 playerPos, float yaw, float pitch)
+        public static string MiniCaptureSeed(int seed, string outDir, int width = 960, int height = 540)
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return "Leave Play mode first.";
             Scene scene = SceneManager.GetSceneByPath(MiniScenePath);
             bool opened = false;
-            if (!scene.IsValid() || !scene.isLoaded)
+            if (!scene.IsValid() || !scene.isLoaded) { scene = EditorSceneManager.OpenScene(MiniScenePath, OpenSceneMode.Additive); opened = true; }
+            MiniMapAssembler asm = null;
+            CryptMiniMapLamps stream = null;
+            foreach (GameObject r in scene.GetRootGameObjects())
             {
-                scene = EditorSceneManager.OpenScene(MiniScenePath, OpenSceneMode.Additive);
-                opened = true;
+                if (asm == null) asm = r.GetComponentInChildren<MiniMapAssembler>();
+                if (stream == null) stream = r.GetComponentInChildren<CryptMiniMapLamps>();
             }
+            if (asm == null) return "No assembler in " + MiniScenePath;
+            var report = new System.Text.StringBuilder(asm.Assemble(seed, false));
             try
             {
-                foreach (GameObject root in scene.GetRootGameObjects())
+                foreach (var ps in asm.GetComponentsInChildren<ParticleSystem>()) ps.Simulate(20f, true, true, true);
+                MiniMapPlan plan = asm.Plan;
+                void Shot(string name, Vector3 pos, float yaw, float pitch)
                 {
-                    var stream = root.GetComponentInChildren<CryptMiniMapLamps>();
-                    if (stream != null) { stream.Select(playerPos + Vector3.up * 1.6f); break; }
+                    if (stream != null) stream.Select(pos + Vector3.up * 1.6f);
+                    report.Append("\n" + Capture(Path.Combine(outDir, name + ".png"), width, height, pos, yaw, pitch, MiniScenePath));
                 }
-                // particle fog does not run in edit mode: advance it so the still shows settled puffs
-                foreach (GameObject root in scene.GetRootGameObjects())
-                    foreach (var ps in root.GetComponentsInChildren<ParticleSystem>())
-                        if (ps.name.Contains(" fog ")) ps.Simulate(20f, true, true, true);
-                return Capture(outPath, width, height, playerPos, yaw, pitch, MiniScenePath);
+                if (plan != null)
+                {
+                    foreach (int cell in new[] { plan.startCell, plan.exitCell })
+                    {
+                        Vector3 c = plan.CellCentre(cell);
+                        Shot("seed" + seed + "-cell" + cell + "-" + asm.modules[plan.cellModule[cell]].moduleId, c + new Vector3(-9f, 0.1f, -9f), 45f, -5f);
+                    }
+                    int shots = 0;
+                    foreach (PlannedSocket s in plan.sockets)
+                    {
+                        if (s.fill != SocketFill.Door && s.fill != SocketFill.Open) continue;
+                        Vector3 eye = s.position + s.intoA * 3.5f + Vector3.up * 0.1f;
+                        float yaw = Mathf.Atan2(-s.intoA.x, -s.intoA.z) * Mathf.Rad2Deg;
+                        Shot("seed" + seed + "-" + s.fill + (shots + 1), eye, yaw, 0f);
+                        if (++shots >= 2) break;
+                    }
+                }
             }
             finally
             {
+                asm.Clear();
                 if (opened && scene.isLoaded) EditorSceneManager.CloseScene(scene, true);
             }
+            return report.ToString();
         }
     }
 }
