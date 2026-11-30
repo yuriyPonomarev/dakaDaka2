@@ -66,6 +66,16 @@ Page evidence: > License(s): CC0
 
 Chosen license: CC0-1.0. Page SHA256: `fff6133209fbbc65b661d23b3bbb7e831a291c52d49c026a67f12fb9447c5d3f`.
 
+## qubodup-squeakyrat
+
+Author: qubodup (Iwan Gabovitch).
+
+Source: [publisher page](https://opengameart.org/content/squeaky-rat). [Original archive](https://opengameart.org/sites/default/files/qubodupSqueakyRat.7z).
+
+Page evidence: > License(s): CC0
+
+Chosen license: CC0-1.0. Page SHA256: `de8b9c2b9f3a840407f361cdffa3286a56e2cf8e1f05e0736d55ef9531d46a9d`. Downloaded with the owner's approval on 30 November 2026. The author's notes say the Attack and Pain takes are isolation/fade/normalisation edits of a CC0 Freesound recording by Zabuhailo (sound 143125); only those two takes are used (the pitch-shifted Death take is not).
+
 ## vehicle-accessory
 
 Author: Vehicle.
@@ -100,4 +110,4 @@ Chosen license: CC0-1.0. Page SHA256: `d044afc4752fec66dfcb8a197d402dcd6af952425
 
 Tools/Audio/BuildRecordedFoley.py defines each take and edit. The runtime bank manifest maps every output to source filenames, source hashes, original time windows, final used sample bounds, gains, and any speed/reversal edit. No external recording is credited to this project.
 
-Stone and sand footsteps are Fantozzi recordings. Wood footsteps combine recorded footwear with recorded wood contact; they are not claimed to be a wood-floor field recording. SecretStone is a material Foley composition, not a recorded stone door. Nonphysical transition cues are designed arrangements of recorded materials. Human vocals are HaelDB performers without pitch/formant replacement.
+Stone and sand footsteps are Fantozzi recordings. Wood footsteps combine recorded footwear with recorded wood contact; they are not claimed to be a wood-floor field recording. SecretStone is a material Foley composition, not a recorded stone door. Nonphysical transition cues are designed arrangements of recorded materials. Human vocals are HaelDB performers without pitch/formant replacement. Rat squeaks are qubodup's isolated edits of a real rat recording, unchanged in pitch.

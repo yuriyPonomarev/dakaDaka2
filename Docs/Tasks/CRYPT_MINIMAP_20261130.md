@@ -244,3 +244,37 @@ World-space unless stated. Read the bodies before use.
   in-game stills `vignettes-ingame/RatNest.png`, `RatNest-far.png`, `Barricade_A/B/C.png`.
 - Limits: barricade spots in the modules are dark, so in game they read mostly by silhouette; small overlaps between
   straw blades and between stakes and furniture remain; not re-checked by a mirror Play run.
+
+### Barricade lights, live rats with a networked squeak (owner, 30 Nov)
+
+Request: "add light to the barricades, they are barely visible; animate the rats - when a player approaches they
+scatter in all directions and squeak, audible to all other players nearby".
+
+- Reference: the extracted reference has rats only as the druid's rat shape-shift (`ActorStatus/Buff/ShapeShift/Rat`,
+  Wwise `Druid_Shapeshift_Rat_*`); no ambient rat nest or critter scatter was found by name. The mechanic is an
+  original design.
+- Barricades (`DetBarricadeLights` in MiniMapDetail.cs): a lantern on a lashed pole at the -X end with its arm over the
+  attackers' side, and a pitch torch jammed into the last segment; lamps clipped to the barricade's surroundings.
+- Rats: `Tools/Art/Vignettes/rat.py` -> `Rat_Idle/RunA/RunB.fbx` (400 tris each, two gallop phases); the sleeping rat
+  was taken out of `RatNest.fbx` (2361 tris), the dead rat stays.
+- `Emberdelve.Level.RatNest` (runtime): 3-5 rats rest on the bedding (height sampled from the nest mesh at build time),
+  idle turns/sniffs; the authority (offline: local; networked: server) scatters them when a living player is within
+  3.2 m (|dy| < 1.8), refills after 75 s with nobody within 10 m. The scatter is a fixed-60 Hz function of
+  (seed, nest id, level geometry): seeded headings around the circle, 4.5 m/s +-20 %, wall probe and turn, no running
+  off ledges, RunA/RunB swap at 16 Hz with bob/roll, dive into a crack after 1.1-2.0 s.
+- Squeak: new `WorldSound.RatSqueak` (near 1 m, far 22 m), three clips from qubodup's CC0 "Squeaky Rat"
+  (two isolated takes of one real rat recording and a double squeak; the pitch-shifted take is not used), built by
+  `Tools/Audio/BuildRecordedFoley.py` (50 cues / 154 clips, `--verify` passed; the other 151 clips are byte-identical).
+  Source, page hash and archive hash in `SourceArt/Audio/RecordedFoley/{provenance.json,LICENSES.md}`.
+- Network: `Emberdelve.Net.NetRatNests` (added by NetBootstrap) sends each server decision to every client
+  (`ember.world.rats.event.v1`, id/epoch/scattered/seed) and a 1 s snapshot (`...state.v1`) for late joiners; clients
+  replay the same seeded scatter and play the squeak at the nest through their own WorldAudio, so only players within
+  earshot hear it. Clients send nothing.
+- Evidence: EditMode RatNestTests 6/6, RatNestWireTests 6/6, GameAudioTests 8/8, SpatialAudioTests 5/5 (working
+  editor). Map rebuilt: 18 nests, seeds 1-3 connected with every post and chest reachable. Edit-mode scatter of all
+  73 rats of seed 1 on the real map geometry: 60 ran > 1 m within 0.9 s, mean 2.33 m, 2 stayed < 0.3 m (against walls).
+  Stills: `Logs/acceptance/crypt-minimap/vignettes-ingame/Barricade_lit_1.png`, `_2.png`, `RatNest_rats0/1.png`,
+  `Logs/acceptance/crypt-minimap/rats-scatter/scatter_t0.25/0.50/0.90.png`.
+- Not verified: Play mode on the mirror (closing the mirror Editor for the sync was not permitted), the squeak heard
+  in game, and the network path in a real two-client session (the mini-map itself is still offline-only, so the
+  replicator is exercised only by its wire tests).

@@ -12,7 +12,8 @@ namespace Emberdelve.Feedback
         Lever, SecretStone, Portal, Extract, Fail,
         UiHover, UiClick, UiOpen, UiClose, UiError, ItemMove,
         Potion, Bandage, SkillDash, SkillCry, SkillShot, SkillBuff, ZoneWarning,
-        ArrowImpact, ShieldBreak, BluntSwing, BluntImpact, Stab
+        ArrowImpact, ShieldBreak, BluntSwing, BluntImpact, Stab,
+        RatSqueak
     }
 
     /// <summary>Audible reach and room send for one kind of world sound. Gains are amplitude, not decibels.</summary>
@@ -64,6 +65,7 @@ namespace Emberdelve.Feedback
                     return new AcousticProfile(1.3f, 32f, .25f);
                 case WorldSound.SecretStone: case WorldSound.Portal:
                     return new AcousticProfile(1.5f, 36f, .28f);
+                case WorldSound.RatSqueak: return new AcousticProfile(1f, 22f, .2f);
                 case WorldSound.SkillCry: return new AcousticProfile(1.5f, 44f, .3f);
                 default: return new AcousticProfile(1.2f, 28f, .22f);
             }

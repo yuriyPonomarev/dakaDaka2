@@ -1,7 +1,7 @@
 {
   "schema": "dakadaka.recorded-sfx/v1",
   "generator": "Tools/Audio/BuildRecordedFoley.py",
-  "generator_sha256": "c65de3396a632fdc32685957b27b47b903e9a2a3991f1167738672025b9f5d28",
+  "generator_sha256": "7816eeb237688c15db77c4520d00935c311c8f2953485f66739f54b29bcedbc7",
   "recipe_version": 1,
   "sample_rate": 48000,
   "channels": 1,
@@ -103,6 +103,16 @@
       "archive_sha256": "a420de6ffff453faa55d8ad6503ca3077e620fd805b45a7421460be6ebee47f3",
       "source_page_sha256": "d044afc4752fec66dfcb8a197d402dcd6af952425fca56b3cbc758a91e6d44d7",
       "license_evidence": "Usage: Creative Commons Zero",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    "qubodup-squeakyrat": {
+      "page": "https://opengameart.org/content/squeaky-rat",
+      "download": "https://opengameart.org/sites/default/files/qubodupSqueakyRat.7z",
+      "author": "qubodup",
+      "license": "CC0-1.0",
+      "archive_sha256": "966649ba0e136ec2d473623e15d11710b7fcc8f73a30897758453e8d43bb75a7",
+      "source_page_sha256": "de8b9c2b9f3a840407f361cdffa3286a56e2cf8e1f05e0736d55ef9531d46a9d",
+      "license_evidence": "License(s): CC0",
       "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     }
   },
@@ -9217,15 +9227,180 @@
           ]
         }
       ]
+    },
+    "RatSqueak": {
+      "category": "actor",
+      "description": "Recorded rat squeaks (qubodup isolations of one rat recording), unchanged pitch",
+      "target_rms": 0.08,
+      "peak_ceiling": 0.55,
+      "variants": [
+        {
+          "file": "RatSqueak_01.wav",
+          "sha256": "1ee84b9d9a0afb6e9d2a0180e1d30e2f39b12fb87c866bbee263a39426b86101",
+          "bytes": 16966,
+          "mix_gain": 0.297029178,
+          "metrics": {
+            "frames": 8461,
+            "seconds": 0.176271,
+            "peak_dbfs": -14.286,
+            "rms_dbfs": -22.114,
+            "mean": -0.000930063,
+            "first_sample": 0,
+            "last_sample": 0,
+            "max_sample_delta": 0.092651,
+            "nonzero_frames": 8087
+          },
+          "layers": [
+            {
+              "pack": "qubodup-squeakyrat",
+              "original": "qubodupSqueakyRat/qubodupSqueakyRatAttack.flac",
+              "window_seconds": [
+                0.0,
+                null
+              ],
+              "gain": 1.0,
+              "offset_seconds": 0.0,
+              "playback_rate": 1.0,
+              "reverse": false,
+              "source": "qubodup-squeakyrat/qubodupSqueakyRat/qubodupSqueakyRatAttack.flac",
+              "source_sha256": "0a3309b1b9c2b1fba02ee62d6bfbb457594f4baab3eaa05cbaf58aa4c2cdf448",
+              "decoded_sample_rate": 48000,
+              "used_source_frames": [
+                0,
+                8125
+              ],
+              "used_source_seconds": [
+                0.0,
+                0.169271
+              ],
+              "reference_gain": 0.679258125,
+              "source_peak_ceiling": 0.65
+            }
+          ]
+        },
+        {
+          "file": "RatSqueak_02.wav",
+          "sha256": "cc76a14fc2d73e0ba54f8e2ae189f985e080b5bca949363ec5c19f506a8834d2",
+          "bytes": 15228,
+          "mix_gain": 0.450956271,
+          "metrics": {
+            "frames": 7592,
+            "seconds": 0.158167,
+            "peak_dbfs": -10.659,
+            "rms_dbfs": -22.135,
+            "mean": 1.9721e-05,
+            "first_sample": 0,
+            "last_sample": 0,
+            "max_sample_delta": 0.152405,
+            "nonzero_frames": 7166
+          },
+          "layers": [
+            {
+              "pack": "qubodup-squeakyrat",
+              "original": "qubodupSqueakyRat/qubodupSqueakyRatPain.flac",
+              "window_seconds": [
+                0.0,
+                null
+              ],
+              "gain": 1.0,
+              "offset_seconds": 0.0,
+              "playback_rate": 1.0,
+              "reverse": false,
+              "source": "qubodup-squeakyrat/qubodupSqueakyRat/qubodupSqueakyRatPain.flac",
+              "source_sha256": "fdeeb112b90b1c5ea366692411bef33e49a60ab5d8b6d9bc6c458c5470e73201",
+              "decoded_sample_rate": 48000,
+              "used_source_frames": [
+                0,
+                7256
+              ],
+              "used_source_seconds": [
+                0.0,
+                0.151167
+              ],
+              "reference_gain": 0.677215113,
+              "source_peak_ceiling": 0.65
+            }
+          ]
+        },
+        {
+          "file": "RatSqueak_03.wav",
+          "sha256": "754957b706d0d10161b82dd53538a64fa47d754168a73afd0093a6436759be85",
+          "bytes": 27526,
+          "mix_gain": 0.375415933,
+          "metrics": {
+            "frames": 13741,
+            "seconds": 0.286271,
+            "peak_dbfs": -12.252,
+            "rms_dbfs": -22.046,
+            "mean": -0.000569991,
+            "first_sample": 0,
+            "last_sample": 0,
+            "max_sample_delta": 0.126892,
+            "nonzero_frames": 13377
+          },
+          "layers": [
+            {
+              "pack": "qubodup-squeakyrat",
+              "original": "qubodupSqueakyRat/qubodupSqueakyRatPain.flac",
+              "window_seconds": [
+                0.0,
+                null
+              ],
+              "gain": 1.0,
+              "offset_seconds": 0.0,
+              "playback_rate": 1.0,
+              "reverse": false,
+              "source": "qubodup-squeakyrat/qubodupSqueakyRat/qubodupSqueakyRatPain.flac",
+              "source_sha256": "fdeeb112b90b1c5ea366692411bef33e49a60ab5d8b6d9bc6c458c5470e73201",
+              "decoded_sample_rate": 48000,
+              "used_source_frames": [
+                0,
+                7256
+              ],
+              "used_source_seconds": [
+                0.0,
+                0.151167
+              ],
+              "reference_gain": 0.677215113,
+              "source_peak_ceiling": 0.65
+            },
+            {
+              "pack": "qubodup-squeakyrat",
+              "original": "qubodupSqueakyRat/qubodupSqueakyRatAttack.flac",
+              "window_seconds": [
+                0.0,
+                null
+              ],
+              "gain": 0.8,
+              "offset_seconds": 0.11,
+              "playback_rate": 1.0,
+              "reverse": false,
+              "source": "qubodup-squeakyrat/qubodupSqueakyRat/qubodupSqueakyRatAttack.flac",
+              "source_sha256": "0a3309b1b9c2b1fba02ee62d6bfbb457594f4baab3eaa05cbaf58aa4c2cdf448",
+              "decoded_sample_rate": 48000,
+              "used_source_frames": [
+                0,
+                8125
+              ],
+              "used_source_seconds": [
+                0.0,
+                0.169271
+              ],
+              "reference_gain": 0.679258125,
+              "source_peak_ceiling": 0.65
+            }
+          ]
+        }
+      ]
     }
   },
   "totals": {
-    "cue_families": 49,
-    "clips": 151,
-    "unique_hashes": 151,
-    "bytes": 9208732,
-    "seconds": 95.855083,
-    "selected_originals": 132,
-    "selected_original_bytes": 75274790
+    "cue_families": 50,
+    "clips": 154,
+    "unique_hashes": 154,
+    "bytes": 9268452,
+    "seconds": 96.475792,
+    "selected_originals": 134,
+    "selected_original_bytes": 75311490
   }
 }

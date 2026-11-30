@@ -15,7 +15,7 @@ Requirements: Python, NumPy (2.2.6 for this build), FFmpeg 7.1. Supply `--ffmpeg
 
 The default command rebuilds from committed originals in `SourceArt/Audio/RecordedFoley/`, without a network connection or the downloaded archives. `--verify` regenerates all outputs in memory and compares their hashes and the complete manifest without rewriting assets. The one-time `--import-from Logs/acceptance/natural-audio-20261122/sources` option copies only recipe-selected original files and license evidence from the already-extracted packs. It is not needed for ordinary rebuilds.
 
-Output: `Assets/Emberdelve/Resources/Emberdelve/Audio/Sfx/`. Existing filenames and Unity GUIDs are preserved: **49 cues / 151 clips**, six variants for Step, StepWood and StepDirt, two for each of the five Ui cues, three otherwise. Mono 48 kHz PCM16; existing import metadata remains PCM/Decompress On Load without normalization.
+Output: `Assets/Emberdelve/Resources/Emberdelve/Audio/Sfx/`. Existing filenames and Unity GUIDs are preserved: **50 cues / 154 clips** (RatSqueak added 30 Nov 2026 from qubodup's CC0 Squeaky Rat), six variants for Step, StepWood and StepDirt, two for each of the five Ui cues, three otherwise. Mono 48 kHz PCM16; existing import metadata remains PCM/Decompress On Load without normalization.
 
 ## Recordings and editing
 
@@ -30,6 +30,7 @@ Output: `Assets/Emberdelve/Resources/Emberdelve/Audio/Sfx/`. Existing filenames 
 | Metal, Parry, ShieldBreak, ArrowImpact | Real blade contacts, wooden contacts and recorded material crunch/chain |
 | Hurt, Death, EnemyHurt, EnemyDeath, SkillCry | Individual HaelDB male performer grunts and yells; unchanged pitch |
 | DoorCreak, DoorThud, ChestOpen, ChestClose | qubodup door recordings, with Vehicle lockbox operations for chests |
+| RatSqueak | qubodup's isolated takes of one real rat recording (Attack, Pain) and a quick double squeak of both; unchanged pitch |
 | Reload, DryFire, Lever | Recorded quiver handling, crossbow mechanism, latch and chain |
 | SecretStone | Real scrape/grit/chain arranged into a heavy moving mechanism; not a stone-door field recording |
 | Pickup, Coins, Potion, UI | Recorded leather, coins, keys, clay bottle uncorking and Wareya quaff; small dry material contacts for UI |

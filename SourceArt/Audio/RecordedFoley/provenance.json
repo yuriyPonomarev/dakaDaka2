@@ -90,6 +90,16 @@
       "source_page_sha256": "d044afc4752fec66dfcb8a197d402dcd6af952425fca56b3cbc758a91e6d44d7",
       "license_evidence": "Usage: Creative Commons Zero",
       "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    "qubodup-squeakyrat": {
+      "page": "https://opengameart.org/content/squeaky-rat",
+      "download": "https://opengameart.org/sites/default/files/qubodupSqueakyRat.7z",
+      "author": "qubodup",
+      "license": "CC0-1.0",
+      "archive_sha256": "966649ba0e136ec2d473623e15d11710b7fcc8f73a30897758453e8d43bb75a7",
+      "source_page_sha256": "de8b9c2b9f3a840407f361cdffa3286a56e2cf8e1f05e0736d55ef9531d46a9d",
+      "license_evidence": "License(s): CC0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     }
   },
   "files": {
@@ -304,6 +314,14 @@
     "qubodup-doors/qubodup-DoorSet/flac/qubodup-DoorOpen07.flac": {
       "sha256": "b105d475260a8e7b3d266d470f6bf8b8edc9b72481a59e9cf642b7d53ecac10c",
       "bytes": 314566
+    },
+    "qubodup-squeakyrat/qubodupSqueakyRat/qubodupSqueakyRatAttack.flac": {
+      "sha256": "0a3309b1b9c2b1fba02ee62d6bfbb457594f4baab3eaa05cbaf58aa4c2cdf448",
+      "bytes": 20333
+    },
+    "qubodup-squeakyrat/qubodupSqueakyRat/qubodupSqueakyRatPain.flac": {
+      "sha256": "fdeeb112b90b1c5ea366692411bef33e49a60ab5d8b6d9bc6c458c5470e73201",
+      "bytes": 16367
     },
     "vehicle-accessory/sfx/bottle-clay-uncork-01.wav": {
       "sha256": "97ee737089a5dc3e918b98ca3a0c1b8f43e83f71cb8911530cf378dca7efda2d",

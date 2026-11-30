@@ -54,6 +54,10 @@ def door(action, i, **kw):
     return layer("qubodup-doors", f"qubodup-DoorSet/flac/qubodup-Door{action}{i:02}.flac", **kw)
 
 
+def rat(take, **kw):
+    return layer("qubodup-squeakyrat", f"qubodupSqueakyRat/qubodupSqueakyRat{take}.flac", **kw)
+
+
 def step(surface, i, **kw):
     foot = "L" if i < 3 else "R"
     return layer("fantozzi", f"Fantozzi-footsteps/flac/Fantozzi-{surface}{foot}{i % 3 + 1}.flac", **kw)
@@ -176,8 +180,11 @@ def recipes():
         [hit(i + 5), foley("crunchy impacts", i + 3, gain=.25)] for i in range(3)])
     cue("Stab", "impact", "Recorded close bodily impact with a small blade contact", [
         [hit(i + 9), weapon("knife-sheathe", i + 1, gain=.25)] for i in range(3)])
-    assert len(result) == 49
-    assert sum(len(c["variants"]) for c in result.values()) == 151
+    # Rat nest scatter (30 Nov 2026): two isolated real rat squeaks and a quick double squeak of both.
+    cue("RatSqueak", "actor", "Recorded rat squeaks (qubodup isolations of one rat recording), unchanged pitch", [
+        [rat("Attack")], [rat("Pain")], [rat("Pain"), rat("Attack", gain=.8, offset=.11)]], (.08, .55))
+    assert len(result) == 50
+    assert sum(len(c["variants"]) for c in result.values()) == 154
     return result
 
 
@@ -403,11 +410,11 @@ def main():
                 preview.extend([pcm, np.zeros(19200, dtype="<i2")])
                 cursor += len(pcm) + 19200
         manifest["cues"][name] = record
-    manifest["totals"] = dict(cue_families=len(definitions), clips=151, unique_hashes=len(hashes),
+    manifest["totals"] = dict(cue_families=len(definitions), clips=154, unique_hashes=len(hashes),
                               bytes=total_bytes, seconds=round(total_frames / RATE, 6),
                               selected_originals=len(provenance["files"]),
                               selected_original_bytes=sum(f["bytes"] for f in provenance["files"].values()))
-    assert len(hashes) == 151, "Every variant should be a distinct edit/performance, not duplicate bytes"
+    assert len(hashes) == 154, "Every variant should be a distinct edit/performance, not duplicate bytes"
     if args.verify:
         if json.loads((OUT / "manifest.json").read_text(encoding="utf-8")) != manifest:
             raise ValueError("Manifest differs from current generator/toolchain; rebuild intentionally before verifying")

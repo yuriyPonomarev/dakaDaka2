@@ -1,5 +1,5 @@
 """Crypt mini-map RAT NEST (second version): low carrier mound buried in thin shredded cloth, straw, parchment,
-with a sleeping rat in the hollow, a dead rat on the rim, gnawed bones, candle stubs and droppings.
+with an empty straw-lined hollow (the sleeping rat is now the live model Rat_*.fbx), a dead rat on the rim, gnawed bones, candle stubs and droppings.
 
 Run headless:  powershell -File Tools/Art/AssetPipeline/Invoke-Blender.ps1 Tools/Art/Vignettes/rat_nest.py
 Writes:        Assets/DakaDakaCryptDemo/Models/Vignettes/RatNest.fbx, SourceArt/Original/Vignettes/RatNest.blend,
@@ -347,22 +347,12 @@ def polar_pt(rng, lo, hi, th=None):
     return th, Vector((e * math.cos(th), e * math.sin(th)))
 
 
-RAT_YAW = math.radians(-15)
 DEAD_C = [Vector((0, 0))]
 
 
 def rat_zone(pts, r=0.0):
-    """True if any point lies inside the sleeping rat's body ring / tail sector or the dead rat's footprint."""
+    """True if any point lies inside the dead rat's footprint (the sleeping rat is a separate live model now)."""
     for p in pts:
-        dx, dy = p.x - HC.x, p.y - HC.y
-        d = math.hypot(dx, dy)
-        if d < 0.092:
-            return True
-        if d < 0.128:
-            ang = math.degrees(math.atan2(dy, dx) - RAT_YAW)
-            ang = (ang + 180) % 360 - 180
-            if -108 < ang < 8:
-                return True
         if math.hypot(p.x - DEAD_C[0].x, p.y - DEAD_C[0].y) < 0.10:
             return True
     return False
@@ -655,96 +645,36 @@ def droppings(m, count):
     m.add(bm, DROP, 0, dark=False, tag="droppings")
 
 
+def cup_fill(m):
+    """Bedding in the middle of the hollow: matted straw blades radiating from the centre, a few cloth scraps on top."""
+    rng = m.rng
+    for k in range(18):
+        a = 2 * math.pi * k / 18 + rng.uniform(-0.2, 0.2)
+        rr = rng.uniform(0.0, 0.07)
+        p = Vector((HC.x + rr * math.cos(a), HC.y + rr * math.sin(a)))
+        xy = [p, p + Vector((math.cos(a + 0.6), math.sin(a + 0.6))) * rng.uniform(0.07, 0.11)]
+        pts, nrm = lay(xy, 0.004 + rng.uniform(0, 0.007), 0.3)
+        w = rng.uniform(0.0035, 0.0055)
+        bm = newbm()
+        prism(bm, pts, [w, 0.0], nrm, [rng.uniform(-0.6, 0.6)] * 2)
+        m.add(bm, STRAW, 0, once=True, hol=True)
+    for k in range(5):
+        a = rng.uniform(0, 2 * math.pi)
+        p = Vector((HC.x + rng.uniform(0, 0.05) * math.cos(a), HC.y + rng.uniform(0, 0.05) * math.sin(a)))
+        xy = path_xy(p, a + 1.0, rng.uniform(0.07, 0.10), 2, rng, meander=0.2)
+        if len(xy) < 3:
+            continue
+        pts, nrm = lay(xy, 0.007 + 0.0015 * k, 0.4)
+        w = rng.uniform(0.008, 0.012)
+        bm = newbm()
+        strip(bm, pts, [w, w * 1.05, w * 0.7], nrm, [rng.uniform(-0.4, 0.4)] * 3, jag1=(rng.uniform(-w, w), rng.uniform(-w, w)))
+        m.add(bm, CLOTH_LIGHT + CLOTH_DARK[:1], 0, once=True, hol=True)
+
+
 # ---------------------------------------------------------------- rats
 def rot_yaw(v, yaw):
     c, s = math.cos(yaw), math.sin(yaw)
     return Vector((v.x * c - v.y * s, v.x * s + v.y * c))
-
-
-def sleeping_rat(m):
-    """Adult rat curled on its belly in the hollow; the head leaves the curl and faces the camera side (-Y)."""
-    yaw = RAT_YAW
-    R, sq = 0.052, 0.92
-
-    def lw(x, y):
-        return HC + rot_yaw(Vector((x, y)), yaw)
-
-    def body_pt(a, rr=R):
-        return Vector((rr * math.cos(a), rr * math.sin(a)))
-
-    def tang(a):
-        return Vector((-math.sin(a), math.cos(a), 0.0))
-
-    zs = []
-    for k in range(14):
-        a = math.radians(5 + k * 18)
-        for rr in (R - 0.03, R, R + 0.03):
-            w = lw(rr * math.cos(a), rr * math.sin(a))
-            zs.append(hit(w.x, w.y)[0])
-    zb = max(zs) - 0.005
-    body = [(5, 0.023), (40, 0.031), (75, 0.034), (110, 0.033), (145, 0.030), (180, 0.027), (206, 0.0225), (221, 0.020)]
-    a0 = math.radians(body[0][0])
-    pole = body_pt(a0) - tang(a0).xy * 0.017
-    rings = [Vector((pole.x, pole.y, body[0][1] * sq * 0.9))]
-    for adeg, r in body:
-        a = math.radians(adeg)
-        p = body_pt(a)
-        rings.append(ring(Vector((p.x, p.y, r * sq)), tang(a), r, 6, sq=sq))
-    a_n = math.radians(221)
-    pn = body_pt(a_n)
-    t2 = tang(a_n).xy.normalized()
-    perp = Vector((-t2.y, t2.x))
-    for d, r in ((0.02, 0.025), (0.04, 0.021), (0.055, 0.0125)):
-        c = pn + t2 * d
-        rings.append(ring(Vector((c.x, c.y, r * sq + 0.011)), Vector((t2.x, t2.y, -0.12)), r, 6, sq=sq))
-    tc = pn + t2 * 0.067
-    rings.append(Vector((tc.x, tc.y, 0.020)))
-    bm = newbm()
-    loft(bm, rings)
-    M = tmat((HC.x, HC.y, zb), (0, 0, math.degrees(yaw)))
-    m.add(bm, FUR, 0, xf=M, hol=False, tag="rat")
-    # ears (round, pink-grey, upright)
-    for sgn in (-1, 1):
-        c = pn + t2 * 0.010 + perp * sgn * 0.019
-        ctr = Vector((c.x, c.y, 0.060))
-        nrm = (Vector((0, 0, 1)) * 0.85 + Vector((perp.x, perp.y, 0)) * sgn * 0.4).normalized()
-        up = (Vector((0, 0, 1)) - nrm * nrm.z).normalized()
-        sd = nrm.cross(up)
-        B = Matrix((sd, nrm, up)).transposed()
-        bm = newbm()
-        t = bmesh.new()
-        bmesh.ops.create_uvsphere(t, u_segments=6, v_segments=2, radius=1.0)
-        for v in t.verts:
-            v.co = Vector((v.co.x * 0.0165, v.co.y * 0.0042, v.co.z * 0.0185))
-        absorb(bm, t, Matrix.Translation(ctr) @ B.to_4x4())
-        m.add(bm, PINK, 6, xf=M, hol=False, tag="rat")
-    # small nose, paws
-    bm = newbm()
-    nc = pn + t2 * 0.0695
-    ball(bm, (nc.x, nc.y, 0.0215), (0.0042, 0.0042, 0.0038), 4, 2)
-    yawd = math.degrees(math.atan2(t2.y, t2.x))
-    for sgn in (-1, 1):
-        pp = pn + t2 * 0.022 + perp * sgn * 0.013
-        ball(bm, (pp.x, pp.y, 0.007), (0.009, 0.006, 0.0045), 4, 2, rot=(0, 0, yawd))
-    ph = body_pt(math.radians(42), R - 0.032)
-    ball(bm, (ph.x, ph.y, 0.007), (0.015, 0.0065, 0.005), 4, 2, rot=(0, 0, 42))
-    m.add(bm, PINK, 6, xf=M, hol=False, tag="rat")
-    # closed eye slit on the camera-facing side of the head
-    ec = pn + t2 * 0.032 - perp * 0.0215
-    bm = newbm()
-    cbox(bm, (ec.x, ec.y, 0.0325), (0.0095, 0.003, 0.0028), rot=(0, 0, yawd))
-    m.add(bm, [CREV], 0, xf=M, hol=False, dark=False, tag="rat")
-    # tail wraps round the outside from the rump
-    pts = []
-    for adeg, rr in ((-12, 0.058), (-30, 0.100), (-46, 0.112), (-62, 0.114), (-78, 0.110), (-92, 0.104)):
-        a = math.radians(adeg)
-        w = lw(rr * math.cos(a), rr * math.sin(a))
-        zt = max(hit(w.x, w.y)[0] - zb + 0.0055, 0.0055)
-        pts.append(Vector((rr * math.cos(a), rr * math.sin(a), zt)))
-    rad = [0.0068, 0.0062, 0.0055, 0.0048, 0.0036, 0.0022]
-    bm = newbm()
-    loft(bm, [ring(p, (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]), rad[i], 3) for i, p in enumerate(pts)])
-    m.add(bm, PINK, 6, xf=M, hol=False, tag="rat")
 
 
 def limb(bm, pts, radii):
@@ -815,9 +745,9 @@ def build_nest():
     straw_lying(m, 52)
     parchment(m, 5)
     straw_sticking(m, 24, 8)
-    sleeping_rat(m)
     dead_rat(m, -22, 0.8)
-    straw_cover(m, 70, 0.09, 0.24)
+    straw_cover(m, 70, 0.0, 0.24)
+    cup_fill(m)
     cloth_bits(m, 12)
     n_t = tufts(m, 44, 0.08)
     n_t += tufts(m, 10, 0.05)

@@ -707,6 +707,48 @@ namespace DakaDaka.CryptDemo.EditorTools
 
         private static Color32 dark3() { return C(30, 24, 20, 1); }
 
+        /// <summary>
+        /// The defenders' lights (owner, 30 Nov: the barricades were almost invisible): a lantern hung from a pole lashed
+        /// behind the -X end, its arm reaching over the attackers' side, and a pitch torch jammed into the top of the last
+        /// segment. Both stay inside the segments' collider footprint (z -0.45..0.45) except the lantern above head height.
+        /// Lamps are clipped to the barricade's surroundings (line +-1.5 m, -2.5..+3 m across), inside the module walls.
+        /// </summary>
+        private static void DetBarricadeLights(MiniModule m, KitXf x, float x0, float x1, float halfLine)
+        {
+            Vector3 lo = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue), hi = -lo;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 c = x.L(new Vector3((i & 1) == 0 ? -halfLine - 1.5f : halfLine + 1.5f, (i & 2) == 0 ? -0.3f : 3.6f, (i & 4) == 0 ? -2.5f : 3f));
+                lo = Vector3.Min(lo, c);
+                hi = Vector3.Max(hi, c);
+            }
+            lo.x = Mathf.Max(lo.x, -WallInner); lo.z = Mathf.Max(lo.z, -WallInner);
+            hi.x = Mathf.Min(hi.x, WallInner); hi.z = Mathf.Min(hi.z, WallInner);
+
+            // lantern pole: a rough post lashed behind the first segment, arm over the front
+            float px = x0 + 0.2f;
+            Color32 post = Shade(Pick(KitPlank), 0.85f);
+            KitLimb(x, new Vector3(px, 0f, -0.42f), new Vector3(px + 0.03f, 2.4f, -0.4f), 0.045f, 0.036f, post);
+            KitLimb(x, new Vector3(px + 0.03f, 2.28f, -0.44f), new Vector3(px + 0.03f, 2.22f, 0.4f), 0.028f, 0.024f, post);
+            KitLimb(x, new Vector3(px + 0.03f, 1.95f, -0.4f), new Vector3(px + 0.03f, 2.2f, -0.05f), 0.018f, 0.016f, post);   // brace
+            foreach (float y in new[] { 0.95f, 1.25f, 2.26f })
+                KitTube(x, new Vector3(px - 0.005f, y - 0.03f, -0.41f), new Vector3(px - 0.005f, y + 0.03f, -0.41f), 0.055f, 0.055f, 6, KitRope, false, false);
+            KitHangingLantern(m, x.L(px + 0.03f, 1.92f, 0.36f), x.L(px + 0.03f, 2.2f, 0.36f), lo, hi);
+            m.Pool(x.L(px + 0.03f, 1.75f, 0.4f), new Vector3(0.7f, 0.8f, 0.7f), 0.12f, KitSeed());
+
+            // pitch torch jammed into the last segment, leaning toward the attackers
+            float tx = x1 - 0.35f;
+            Vector3 ta = new Vector3(tx, 0.75f, -0.3f), tb = new Vector3(tx + 0.06f, 1.68f, -0.06f);
+            KitLimb(x, ta, tb, 0.026f, 0.03f, Pick(KitPlank));
+            Vector3 dn = (tb - ta).normalized;
+            KitTube(x, tb - dn * 0.12f, tb + dn * 0.03f, 0.042f, 0.058f, 6, KitPitch, true, true);
+            KitTube(x, tb - dn * 0.15f, tb - dn * 0.12f, 0.036f, 0.036f, 6, Shade(Iron, 1.1f), false, false);
+            KitFlame(m.g, x.P(tb + dn * 0.03f), 0.36f, 0.055f, false, 3, true);
+            float seed = KitSeed();
+            m.Lamp(x.L(tx + 0.1f, 2.0f, 0.35f), KitFireTint * 0.85f, 0.6f, seed, lo, hi);
+            m.Pool(x.L(tx + 0.08f, 1.85f, 0.1f), new Vector3(0.6f, 0.7f, 0.6f), 0.15f, seed);
+        }
+
         private static void DetBarricade(MiniModule m, Vector3 p, float yaw, float width)
         {
             var x = new KitXf(m, p, yaw);
@@ -725,6 +767,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                     DetPut(m, "Barricade_" + (char)('A' + (v + i) % 3), x.L(cx, 0f, 0f), yaw);
                     KitSolid(x, "Barricade" + i, new Vector3(cx - 0.6f, 0f, -0.45f), new Vector3(cx + 0.6f, 1.2f, 0.45f));
                 }
+                DetBarricadeLights(m, x, x0, x0 + n * 1.2f, width * 0.5f);
                 return;
             }
             float cur = x0;
@@ -901,9 +944,36 @@ namespace DakaDaka.CryptDemo.EditorTools
             DetFloorDebris(m, p + new Vector3(-1f, 0f, 0.5f), p + new Vector3(1f, 0f, 2.6f), 2f);
         }
 
+        /// <summary>Bedding height at a nest-local point: the mean of the upper half of the nest vertices within 6 cm.</summary>
+        private static float DetBeddingHeight(Vector3[] verts, Vector2 xz)
+        {
+            var ys = new List<float>();
+            foreach (Vector3 v in verts)
+                if ((new Vector2(v.x, v.z) - xz).sqrMagnitude < 0.06f * 0.06f) ys.Add(v.y);
+            if (ys.Count == 0) return 0f;
+            ys.Sort();
+            float sum = 0f;
+            int from = ys.Count / 2;
+            for (int i = from; i < ys.Count; i++) sum += ys[i];
+            return sum / (ys.Count - from);
+        }
+
         private static void DetRatNest(MiniModule m, Vector3 p)
         {
-            if (DetPut(m, "RatNest", p, R(0f, 360f))) return;
+            Mesh nest = DetModel("RatNest");
+            if (nest != null)
+            {
+                // live rats (owner, 30 Nov): they rest on the bedding and scatter, squeaking, when a player comes near
+                GameObject go = m.Put("RatNest", nest, p, R(0f, 360f));
+                Mesh idle = DetModel("Rat_Idle"), runA = DetModel("Rat_RunA"), runB = DetModel("Rat_RunB");
+                if (go != null && idle != null && runA != null && runB != null)
+                {
+                    Vector3[] verts = nest.vertices;
+                    go.AddComponent<Emberdelve.Level.RatNest>().Configure(idle, runA, runB, stoneMat, rng.Next(3, 6), rng.Next(),
+                        xz => DetBeddingHeight(verts, xz));
+                }
+                return;
+            }
             Vector2[] mound = DetBlob(Vector2.zero, 0.4f, 0.36f, 8, 0.2f);
             DetFloorPoly(m, p, mound, 0.08f, 0.12f, C(58, 46, 34));
             for (int i = 0; i < 36; i++)
