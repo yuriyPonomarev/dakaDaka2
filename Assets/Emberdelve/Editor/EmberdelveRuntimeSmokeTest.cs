@@ -955,6 +955,10 @@ namespace Emberdelve.EditorTools
                     melee.SetRemoteGuard(true);
                     yield return WaitFrames(3);
                     Check(_rig.IsGuarding, "riposte real path: the server-side guard intent raised the rig's guard");
+                    // A raised guard only intercepts once it has been up for the guard-ready delay (162735fad, 0.15 s on the authority
+                    // clock); before that the rig reports no guard blade and no placement can reach one.
+                    yield return WaitUntil(() => _rig.IsGuardReady, 2f);
+                    Check(_rig.IsGuardReady, "riposte real path: the raised guard became ready to intercept");
 
                     // A monster picks one of its attacks at random (1894e3d82); try each so a vertical chop drawn by chance cannot
                     // void the fixture. The brain is disabled here, so the pinned attack is the one TryBeginAttack makes.
@@ -1049,12 +1053,14 @@ namespace Emberdelve.EditorTools
                 Vector3 right = Vector3.Cross(Vector3.up, forward);
                 float yaw = Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
                 List<HitShape> body = new List<HitShape>();
+                int noBlade = 0, bodyFirst = 0, wallFirst = 0, missed = 0; float nearestMiss = float.PositiveInfinity; string bladeSeen = "none";
                 // Search ordinary ground-level placements, not a teleported weapon/forged contact.
                 // Conservatively reject any sample touching the player's body before the blade.
                 for (int pitch = 10; pitch <= 65; pitch += 5)
                 {
                     _rig.Look.ApplyAimPose(yaw, pitch);
-                    if (!_rig.TryGetProjectileGuardBlade(out GuardBladeBox blade)) continue;
+                    if (!_rig.TryGetProjectileGuardBlade(out GuardBladeBox blade)) { noBlade++; continue; }
+                    if (pitch == 30) bladeSeen = $"centre {blade.Center - _rig.transform.position} (pitch 30)";
                     body.Clear(); _rig.CollectHitShapes(body);
                     for (int distanceStep = 0; distanceStep <= 8; distanceStep++)
                     for (int sideStep = -3; sideStep <= 3; sideStep++)
@@ -1071,11 +1077,17 @@ namespace Emberdelve.EditorTools
                             for (int j = 0; j < body.Count; j++)
                                 if (SwingGeometry.SweepDepth(start, end, body[j].A, body[j].B, body[j].Radius, pattern.sweepRadius, out _) >= 0f)
                                 { bodyContact = true; break; }
-                            if (bodyContact) break;
+                            if (bodyContact) { bodyFirst++; break; }
                             Vector3 delta = end - start;
                             if (Physics.SphereCast(start, pattern.sweepRadius, delta.normalized, out _, delta.magnitude,
-                                    _director.Config.levelMask, QueryTriggerInteraction.Ignore)) break;
-                            if (!blade.TrySweep(start, end, pattern.sweepRadius, out float contactDistance)) continue;
+                                    _director.Config.levelMask, QueryTriggerInteraction.Ignore)) { wallFirst++; break; }
+                            if (!blade.TrySweep(start, end, pattern.sweepRadius, out float contactDistance))
+                            {
+                                if (sample == samples) missed++;
+                                if (blade.TrySweep(start, end, pattern.sweepRadius + 0.5f, out _))
+                                    nearestMiss = Mathf.Min(nearestMiss, Vector3.Distance(Vector3.Lerp(start, end, 0.5f), blade.Center));
+                                continue;
+                            }
                             enemy.transform.SetPositionAndRotation(root, Quaternion.LookRotation(towardPlayer));
                             direction = towardPlayer;
                             diagnostic = $"pattern={pattern.patternId} pitch={pitch} enemy={root} blade={blade.Center} sample={sample}/{samples} entry={contactDistance:F3}";
@@ -1083,6 +1095,8 @@ namespace Emberdelve.EditorTools
                         }
                     }
                 }
+                diagnostic += $"; pattern {pattern.patternId} reach {length:F2} radius {pattern.sweepRadius:F2}: no blade {noBlade}, body first {bodyFirst}, wall first {wallFirst}," +
+                    $" swept past {missed}, nearest pass to the blade centre {nearestMiss:F2} m, blade {bladeSeen}";
                 return false;
             }
 
