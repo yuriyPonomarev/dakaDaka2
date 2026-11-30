@@ -674,6 +674,11 @@ namespace Emberdelve.AI
 
         // ---- guard and stagger --------------------------------------------------------------------------------------------
         private float _staggerUntil, _staggerImmuneUntil;
+        // Impact endurance drained by lighter hits since the last full pool, and when the last hit landed.
+        private float _enduranceSpent, _lastImpactAt = float.NegativeInfinity;
+
+        /// <summary>Impact endurance left before an accumulated stagger (the full pool when unused, 0 for a monster without one).</summary>
+        public float StaggerEnduranceLeft => data != null ? Mathf.Max(0f, data.staggerEndurance - _enduranceSpent) : 0f;
 
         /// <summary>True while a stagger holds this monster.</summary>
         public bool IsStaggered => _staggerUntil > 0f;
@@ -711,7 +716,19 @@ namespace Emberdelve.AI
         public bool TryStagger(float impactPower)
         {
             if (data == null || data.staggerImpactResist <= 0f || IsDead || IsDormant || IsWaking) return false;
-            if (float.IsNaN(impactPower) || impactPower < data.staggerImpactResist || Time.time < _staggerImmuneUntil) return false;
+            if (float.IsNaN(impactPower) || impactPower <= 0f || Time.time < _staggerImmuneUntil) return false;
+
+            // Lighter hits add up: each drains its impact power from the endurance pool, which refills after a quiet spell.
+            if (Time.time - _lastImpactAt >= data.staggerEnduranceRecoverSeconds) _enduranceSpent = 0f;
+            _lastImpactAt = Time.time;
+            bool heavy = impactPower >= data.staggerImpactResist;
+            if (!heavy)
+            {
+                if (data.staggerEndurance <= 0f) return false;
+                _enduranceSpent += impactPower;
+                if (_enduranceSpent < data.staggerEndurance) return false;
+            }
+            _enduranceSpent = 0f;
             _staggerUntil = Time.time + data.staggerSeconds;
             _staggerImmuneUntil = _staggerUntil + data.staggerImmunitySeconds;
             SetStunned(true);   // the brain holds and winds nothing up; a running swing ends because the weapon is not reported while stunned

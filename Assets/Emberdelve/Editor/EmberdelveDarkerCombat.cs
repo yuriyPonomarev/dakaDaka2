@@ -482,6 +482,8 @@ namespace Emberdelve.EditorTools
             if (enemy == null) return;
             enemy.blockReduction = blockReduction; enemy.blockArcDegrees = 100f; enemy.blockRange = 4f;
             enemy.staggerImpactResist = staggerResist; enemy.staggerSeconds = 0.6f; enemy.staggerImmunitySeconds = 2.5f;
+            // Reference MaxImpactEndurance 5 against ImpactResistance 3: the pool is 5/3 of the resist, rounded.
+            enemy.staggerEndurance = Mathf.Round(staggerResist * 5f / 3f); enemy.staggerEnduranceRecoverSeconds = 2f;
             EditorUtility.SetDirty(enemy);
         }
 

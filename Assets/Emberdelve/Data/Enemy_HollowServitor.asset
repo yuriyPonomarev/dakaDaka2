@@ -38,6 +38,8 @@ MonoBehaviour:
   staggerImpactResist: 12
   staggerSeconds: 0.6
   staggerImmunitySeconds: 2.5
+  staggerEndurance: 20
+  staggerEnduranceRecoverSeconds: 2
   dropTable: {fileID: 11400000, guid: d91d058dad8c6644dae7051f48c6caaf, type: 2}
   lootTable:
   - {fileID: 11400000, guid: a26d2da41162d874ab729a17979af148, type: 2}

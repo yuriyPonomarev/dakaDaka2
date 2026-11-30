@@ -42,6 +42,34 @@ namespace Emberdelve.Combat.Tests
         }
 
         [Test]
+        public void LighterHitsAddUpToAStaggerThroughTheEndurancePool()
+        {
+            EnemyAgent agent = Make(12f, out GameObject go, out EnemyData data);
+            data.staggerEndurance = 20f;
+            try
+            {
+                Assert.IsFalse(agent.TryStagger(10f), "the first short-sword cut drains the pool (10 of 20)");
+                Assert.AreEqual(10f, agent.StaggerEnduranceLeft, 1e-5f);
+                Assert.IsTrue(agent.TryStagger(10f), "the second empties it: the monster staggers");
+                Assert.IsTrue(agent.IsStaggered);
+                Assert.AreEqual(20f, agent.StaggerEnduranceLeft, 1e-5f, "a stagger refills the pool");
+                Assert.IsFalse(agent.TryStagger(10f), "no stun-lock through the pool either");
+            }
+            finally { Object.DestroyImmediate(go); Object.DestroyImmediate(data); }
+        }
+
+        [Test]
+        public void ShippedMonstersCarryAnEndurancePoolOfFiveThirdsTheirResist()
+        {
+            foreach (string name in new[] { "Enemy_HollowServitor", "Enemy_HollowBowman", "Enemy_AshenWarden", "Enemy_CinderWarden" })
+            {
+                var enemy = UnityEditor.AssetDatabase.LoadAssetAtPath<EnemyData>("Assets/Emberdelve/Data/" + name + ".asset");
+                Assert.IsNotNull(enemy, name);
+                Assert.AreEqual(Mathf.Round(enemy.staggerImpactResist * 5f / 3f), enemy.staggerEndurance, 1e-5f, name);
+            }
+        }
+
+        [Test]
         public void AMonsterWithoutAResistIsNeverStaggered_AndHasNoGuardWithoutAShield()
         {
             EnemyAgent agent = Make(0f, out GameObject go, out EnemyData data);

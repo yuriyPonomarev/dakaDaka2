@@ -89,6 +89,10 @@ namespace Emberdelve.Data
         [Range(0.1f, 3f)] public float staggerSeconds = 0.6f;
         [Tooltip("After a stagger the monster cannot be staggered again for this long (no stun-lock).")]
         [Range(0f, 10f)] public float staggerImmunitySeconds = 2.5f;
+        [Tooltip("Impact endurance: lighter hits in flesh drain their impact power from this pool, and an empty pool staggers too. Reference monsters carry MaxImpactEndurance 5 next to ImpactResistance 3; ours keeps that 5/3 ratio on our impact scale. 0 = only a single heavy blow staggers.")]
+        [Min(0f)] public float staggerEndurance = 0f;
+        [Tooltip("Seconds without a hit after which the endurance pool is full again (our choice: the reference recovery rule is not decoded).")]
+        [Range(0.1f, 10f)] public float staggerEnduranceRecoverSeconds = 2f;
 
         [Header("Loot")]
         [Tooltip("R4: what this enemy drops when it dies. A normal loot table rolled with the raid's seed and issuer, " +
