@@ -687,7 +687,7 @@ namespace Emberdelve.EditorTools
             Check(rare.b > rare.r + 0.3f && rare.b > rare.g + 0.2f, "Rare is blue");
             Check(epic.r > epic.g + 0.2f && epic.b > epic.g + 0.3f && epic.b > epic.r, "Epic is purple");
             Check(legendary.r > 0.9f && legendary.g > 0.4f && legendary.g < 0.7f && legendary.b < 0.3f, "Legendary is orange");
-            Check(unique.r > 0.9f && unique.g > 0.75f && unique.b < 0.4f && unique.g > legendary.g + 0.1f, "Unique is gold");
+            Check(unique.r > 0.8f && unique.g < 0.35f && unique.b < 0.35f && legendary.g > unique.g + 0.2f, "Unique is red (owner, 30 Nov 2026)");
 
             Color[] all = { poor, common, uncommon, rare, epic, legendary, unique };
             bool distinct = true;

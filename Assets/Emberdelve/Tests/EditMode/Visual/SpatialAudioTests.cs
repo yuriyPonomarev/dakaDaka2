@@ -62,7 +62,7 @@ namespace Emberdelve.Tests.Visual
             {
                 bool ui = cue == WorldSound.UiHover || cue == WorldSound.UiClick || cue == WorldSound.UiOpen ||
                     cue == WorldSound.UiClose || cue == WorldSound.UiError ||
-                    (cue >= WorldSound.LootFoundPlain && cue <= WorldSound.LootFoundLegendary);   // loot window finds
+                    (cue >= WorldSound.LootFoundPlain && cue <= WorldSound.LootFoundUnique);   // loot window finds
                 AcousticProfile profile = AcousticProfile.For(cue);
                 Assert.That(profile.IsSpatial, Is.EqualTo(!ui), cue.ToString());
                 if (ui)

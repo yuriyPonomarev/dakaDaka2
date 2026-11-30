@@ -85,7 +85,7 @@ namespace Emberdelve.UI
         public static readonly Color RareColor = new Color(0.38f, 0.6f, 1f, 1f);
         public static readonly Color EpicColor = new Color(0.7f, 0.45f, 0.95f, 1f);
         public static readonly Color LegendaryColor = new Color(1f, 0.58f, 0.15f, 1f);
-        public static readonly Color UniqueColor = new Color(1f, 0.84f, 0.25f, 1f);
+        public static readonly Color UniqueColor = new Color(0.92f, 0.2f, 0.18f, 1f);   // red: the top of the ladder above orange legendary
 
         public const int ShortUidLength = 8;
 

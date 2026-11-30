@@ -12,7 +12,7 @@ namespace Emberdelve.Feedback
         private static uint _random = 0x658ac193;
 
         public static int VariantCount(WorldSound cue) => cue == WorldSound.Step || cue == WorldSound.StepWood || cue == WorldSound.StepDirt
-            ? 6 : (cue >= WorldSound.UiHover && cue <= WorldSound.UiError) || (cue >= WorldSound.LootFoundPlain && cue <= WorldSound.LootFoundLegendary) ? 2 : 3;
+            ? 6 : (cue >= WorldSound.UiHover && cue <= WorldSound.UiError) || (cue >= WorldSound.LootFoundPlain && cue <= WorldSound.LootFoundUnique) ? 2 : 3;
 
         /// <summary>The cue for finding an item of this stored rarity while searching a container.</summary>
         public static WorldSound LootFoundCue(int rarity)
@@ -22,8 +22,8 @@ namespace Emberdelve.Feedback
                 case Emberdelve.Data.AffixRarity.Uncommon: return WorldSound.LootFoundUncommon;
                 case Emberdelve.Data.AffixRarity.Rare: return WorldSound.LootFoundRare;
                 case Emberdelve.Data.AffixRarity.Epic: return WorldSound.LootFoundEpic;
-                case Emberdelve.Data.AffixRarity.Legendary:
-                case Emberdelve.Data.AffixRarity.Unique: return WorldSound.LootFoundLegendary;
+                case Emberdelve.Data.AffixRarity.Legendary: return WorldSound.LootFoundLegendary;
+                case Emberdelve.Data.AffixRarity.Unique: return WorldSound.LootFoundUnique;
                 default: return WorldSound.LootFoundPlain;
             }
         }
