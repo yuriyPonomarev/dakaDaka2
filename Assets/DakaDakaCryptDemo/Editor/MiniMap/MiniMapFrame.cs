@@ -1,0 +1,337 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace DakaDaka.CryptDemo.EditorTools
+{
+    // ===================================================================================================================
+    // Mini-map frame: the module contract, the perimeter shell with its doorway sockets, and the ruin helpers.
+    //
+    // Reference (Docs/Tasks/CRYPT_MINIMAP_REFERENCE_20261130.md, decoded): a crypt module is 32 x 32 m
+    // (BP_DungeonModule BoxExtent 1600 x 1600 x 2500 cm), built on a 4 m kit grid with 6 m walls; 8 doorway sockets,
+    // two per side, 8 m either side of the side's middle, on the entry plane z = 0; the door piece is a 4 m x 0.5 m x 6 m
+    // wall with a 2 m x 2.7 m doorway. Each module's own wall stands in its outer 0.5 m (|x| or |z| 15.5..16), so two
+    // modules meet back to back and a doorway is 1 m deep. The 3 x 2 arrangement, which sockets are open or collapsed,
+    // and the round-arched doorway head are our own choices.
+    //
+    // MODULE CONTRACT (module files: MiniMap_<Module>.cs, one method each, `static void MM_<Module>(MiniModule m)`):
+    // - Local frame: origin at the module centre on the entry plane; +X east, +Z north, Y up. Interior is |x|,|z| < 15.5.
+    // - The builder builds the perimeter wall, doorway arches, reveals, thresholds, collapsed-doorway rubble and their
+    //   colliders AFTER the module method, using m.wallHeight / m.ruin / m.wallCap. Never build anything at |x| or |z| > 15.5.
+    // - Every OPEN socket needs walkable floor at y = 0 from the wall (15.5) at least 2.5 m inward, 3 m wide, centred on
+    //   the socket (m.SocketLanding gives the rectangle). Drops and stairs start inside that.
+    // - Floors, ceilings, stairs, props: all geometry goes into m.g (one mesh per module); harvested study props via m.Put.
+    //   Walkable surfaces need colliders (m.Solid); stairs as stepped boxes, risers <= 0.2 m, treads >= 0.3 m.
+    // - Monster navigation bakes one surface per 1 m cell, the LOWEST clear floor between y = -2 and +4.25; a cell may
+    //   only step 0.25 m to its neighbour unless a real stair joins them. Monster posts (m.Post) must stand on such floor.
+    //   Chests (m.Chest) spawn on y = 0 only. Player can go anywhere that has colliders.
+    // - Light: m.Lamp boxes stop at the module's own walls (light does not leak through stone); m.Pool, m.Shaft for haze.
+    // - Budget: <= 120k triangles per module including the shell (~35k with a paved floor). Report it from the build
+    //   log. A chamfered Box/Block costs 44 triangles, an unchamfered one (bevel 0) 12: use bevel 0 for small or far bits.
+    // ===================================================================================================================
+    public static partial class CryptDemoBuilder
+    {
+        private enum Socket { Wall, Open, Collapsed }
+
+        private const float ModuleHalf = 16f, WallInner = 15.5f, SocketOffset = 8f, DoorHalf = 1f, DoorSpring = 1.7f;
+
+        private sealed class MiniModule
+        {
+            public string id;
+            public Vector3 c;
+            public Geo g = new Geo();
+            public Transform props;
+            public readonly Socket[] sockets = new Socket[8];
+            /// <summary>Perimeter wall height above the entry plane.</summary>
+            public float wallHeight = 6f;
+            /// <summary>0..1: how broken the top of the perimeter wall is and how much fallen stone lies at its foot.</summary>
+            public float ruin = 0.35f;
+            /// <summary>Lay a cap course along the wall top (seen from galleries or where there is no ceiling).</summary>
+            public bool wallCap = true;
+            /// <summary>Lowest floor of the module (for the wall to reach down into pits): the wall runs from here up.</summary>
+            public float wallBottom = 0f;
+            /// <summary>Plinth course along the wall foot on the entry plane (turn off where a pit or gallery meets the wall).</summary>
+            public bool plinth = true;
+            /// <summary>Fallen stones heaped at the wall foot on the entry plane (turn off where the floor there is not at y = 0).</summary>
+            public bool footRubble = true;
+            public readonly List<CryptDemoLamps.Lamp> lamps = new List<CryptDemoLamps.Lamp>();
+            public readonly List<CryptDemoLamps.Pool> pools = new List<CryptDemoLamps.Pool>();
+            public readonly List<CryptDemoLamps.Shaft> shafts = new List<CryptDemoLamps.Shaft>();
+            public readonly List<(Vector3 p, float yaw, string n, bool boss)> posts = new List<(Vector3, float, string, bool)>();
+            public readonly List<Vector3> chests = new List<Vector3>();
+            /// <summary>Vault only: world foot of the exit portal (set with m.W) and the yaw its face looks along.</summary>
+            public Vector3 exit = new Vector3(float.NaN, 0, 0);
+            public float exitYaw;
+            /// <summary>Cemetery only: world player start (set with m.W, y = floor + 0.1).</summary>
+            public Vector3 start = new Vector3(float.NaN, 0, 0);
+
+            public Vector3 W(float x, float y, float z) { return c + new Vector3(x, y, z); }
+            public Vector3 W(Vector3 local) { return c + local; }
+            public void Solid(string name, Vector3 localA, Vector3 localB) { AddSolid(id + "_" + name, W(localA), W(localB)); }
+
+            public void Lamp(Vector3 local, Vector3 tint, float falloff, float flicker, Vector3 boxMin, Vector3 boxMax)
+            {
+                lamps.Add(new CryptDemoLamps.Lamp { position = W(local), tint = tint, falloff = falloff, flicker = flicker, boxMin = W(boxMin), boxMax = W(boxMax) });
+            }
+            public void Pool(Vector3 local, Vector3 radii, float strength, float flicker = 0f)
+            {
+                pools.Add(new CryptDemoLamps.Pool { centre = W(local), radii = radii, strength = strength, flicker = flicker });
+            }
+            public void Shaft(Vector3 local, Vector3 radii, Vector2 slope, float strength)
+            {
+                shafts.Add(new CryptDemoLamps.Shaft { centre = W(local), radii = radii, slope = slope, strength = strength });
+            }
+            /// <summary>A monster post. <paramref name="boss"/>: the Oathbroken Knight instead of a Hollow Servitor.</summary>
+            public void Post(Vector3 local, float yaw, string name, bool boss = false) { posts.Add((W(local), yaw, id + "_" + name, boss)); }
+            public void Chest(Vector3 local) { chests.Add(W(new Vector3(local.x, 0f, local.z))); }
+            /// <summary>Places a harvested study prop (castMat for the Warrior/Archer casts, stone otherwise).</summary>
+            public GameObject Put(string name, Mesh mesh, Vector3 local, float yaw, float scale = 1f, bool cast = false)
+            {
+                if (mesh == null) { Debug.LogWarning("[MiniMap] missing prop mesh for " + name); return null; }
+                return Prop(props, name, mesh, cast ? castMat : stoneMat, W(local), Quaternion.Euler(0, yaw, 0), scale);
+            }
+
+            public Socket At(int side, int k) { return sockets[side * 2 + k]; }
+            public bool IsOpen(int side, int k) { return sockets[side * 2 + k] == Socket.Open; }
+
+            /// <summary>Local centre of a socket on the boundary plane: side 0 S (-Z), 1 E (+X), 2 N (+Z), 3 W (-X); k 0 = -8 m along, 1 = +8 m.</summary>
+            public static Vector3 SocketLocal(int side, int k) { return SideOut(side) * ModuleHalf + SideAlong(side) * (k == 0 ? -SocketOffset : SocketOffset); }
+
+            /// <summary>Floor rectangle (local min x/z, max x/z) that must be walkable at y = 0 inside an open socket.</summary>
+            public static Rect SocketLanding(int side, int k)
+            {
+                Vector3 a = SocketLocal(side, k) - SideOut(side) * 0.5f, b = a - SideOut(side) * 2.5f;
+                Vector3 h = SideAlong(side) * 1.5f;
+                Vector3 p = a + h, q = b - h;
+                return Rect.MinMaxRect(Mathf.Min(p.x, q.x), Mathf.Min(p.z, q.z), Mathf.Max(p.x, q.x), Mathf.Max(p.z, q.z));
+            }
+        }
+
+        private static Vector3 SideOut(int side)
+        {
+            switch (side) { case 0: return Vector3.back; case 1: return Vector3.right; case 2: return Vector3.forward; default: return Vector3.left; }
+        }
+
+        private static Vector3 SideAlong(int side) { return (side == 0 || side == 2) ? Vector3.right : Vector3.forward; }
+
+        // ------------------------------------------------------------------ floors and ceilings for modules
+
+        /// <summary>
+        /// Paved floor over a local rectangle at height <paramref name="y"/> with its collider below. <paramref name="crack"/>
+        /// 0..1: share of slabs that are sunk, tilted or broken into chips (ruin).
+        /// </summary>
+        private static void MiniFloor(MiniModule m, float x0, float z0, float x1, float z1, float y, Color32[] pal, float crack = 0.15f, float tile = 1.0f, bool collider = true)
+        {
+            int nx = Mathf.Max(1, Mathf.RoundToInt((x1 - x0) / tile)), nz = Mathf.Max(1, Mathf.RoundToInt((z1 - z0) / tile));
+            float sx = (x1 - x0) / nx, sz = (z1 - z0) / nz;
+            for (int j = 0; j < nz; j++)
+            {
+                float off = (j % 2 == 1) ? sx * 0.5f : 0f;
+                for (int i = 0; i < nx; i++)
+                {
+                    float a0 = x0 + i * sx + (i == 0 ? 0f : off), a1 = Mathf.Min(x1, x0 + (i + 1) * sx + off);
+                    if (i == nx - 1) a1 = x1;
+                    float b0 = z0 + j * sz, b1 = b0 + sz;
+                    if (a1 - a0 < 0.05f) continue;
+                    bool broken = rng.NextDouble() < crack;
+                    float sink = broken ? R(0.015f, 0.06f) : 0f;
+                    float t0 = broken ? R(-0.03f, 0.03f) : 0f, t1 = broken ? R(-0.03f, 0.03f) : 0f;
+                    Color32 col = Pick(pal);
+                    if (broken) col = Shade(col, 0.82f);
+                    Vector3 P(float x, float z, float dy) { return m.W(x, y + dy, z); }
+                    Tile(m.g, P(a0, b0, -sink + t0), P(a1, b0, -sink + t1), P(a1, b1, -sink - t0), P(a0, b1, -sink - t1), Vector3.up, col,
+                        Mathf.Min(0.035f, 0.2f * Mathf.Min(a1 - a0, sz)), R(0.008f, 0.03f));
+                    if (broken && rng.NextDouble() < 0.25)
+                        Chips(m.g, m.W(a0, y, b0), m.W(a1, y, b1), 2, pal);
+                }
+            }
+            if (collider) m.Solid("Floor", new Vector3(x0, y - 0.4f, z0), new Vector3(x1, y, z1));
+        }
+
+        /// <summary>Flat ceiling of dressed stone facing down at height <paramref name="y"/>.</summary>
+        private static void MiniCeiling(MiniModule m, float x0, float z0, float x1, float z1, float y, float tile = 1.3f)
+        {
+            Skin(m.g, m.W(x0, y, z1), Vector3.right, Vector3.back, Vector3.down, x1 - x0, z1 - z0, tile, tile * 0.8f, Web);
+        }
+
+        // ------------------------------------------------------------------ ruin helpers
+
+        /// <summary>A rotated chamfered block (rubble, fallen ashlar, broken slab).</summary>
+        private static void Block(Geo g, Vector3 centre, Vector3 size, Quaternion q, Color32 col, float bevel = 0.03f)
+        {
+            Vector3 h = size * 0.5f;
+            Vector3 P(float x, float y, float z) { return centre + q * new Vector3(x * h.x, y * h.y, z * h.z); }
+            Hexa(g, new[] { P(-1, -1, -1), P(1, -1, -1), P(1, -1, 1), P(-1, -1, 1), P(-1, 1, -1), P(1, 1, -1), P(1, 1, 1), P(-1, 1, 1) }, col, bevel);
+        }
+
+        private static Quaternion Tumble(float maxTilt) { return Quaternion.Euler(R(-maxTilt, maxTilt), R(0f, 360f), R(-maxTilt, maxTilt)); }
+
+        /// <summary>
+        /// A heap of fallen stone on the floor at <paramref name="c"/> (world): a cone of tumbled blocks, larger at the
+        /// bottom. Visual only; add a collider for heaps taller than 0.25 m where they should block.
+        /// </summary>
+        private static void Rubble(Geo g, Vector3 c, float radius, float height, int stones, Color32[] pal)
+        {
+            for (int i = 0; i < stones; i++)
+            {
+                float t = (float)i / Mathf.Max(1, stones - 1);
+                float r = radius * Mathf.Sqrt((float)rng.NextDouble()) * (1f - 0.55f * t);
+                float ang = R(0f, Mathf.PI * 2f);
+                float s = Mathf.Lerp(0.55f, 0.2f, t) * R(0.7f, 1.25f) * Mathf.Clamp(radius / 1.2f, 0.5f, 1.4f);
+                float y = Mathf.Max(0f, height * (1f - r / Mathf.Max(0.01f, radius)) * Mathf.Lerp(0.2f, 1f, t)) - s * 0.15f;
+                Vector3 p = c + new Vector3(Mathf.Cos(ang) * r, y + s * 0.3f, Mathf.Sin(ang) * r);
+                Block(g, p, new Vector3(s * R(0.9f, 1.7f), s * R(0.5f, 0.9f), s * R(0.8f, 1.3f)), Tumble(28f), Shade(Pick(pal), R(0.82f, 1.05f)), 0.03f);
+            }
+        }
+
+        /// <summary>Small flat stone chips scattered over a world box at its min y. Visual only.</summary>
+        private static void Chips(Geo g, Vector3 min, Vector3 max, int count, Color32[] pal)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                float s = R(0.07f, 0.2f);
+                Vector3 p = new Vector3(R(min.x, max.x), min.y + s * 0.2f, R(min.z, max.z));
+                Block(g, p, new Vector3(s * R(1f, 1.8f), s * 0.45f, s), Tumble(12f), Shade(Pick(pal), R(0.78f, 1f)), 0f); // unchamfered: 12 triangles
+            }
+        }
+
+        /// <summary>Column drums lying on the floor from <paramref name="start"/> along <paramref name="dir"/> (world), scattered a little.</summary>
+        private static void FallenDrums(Geo g, Vector3 start, Vector3 dir, float radius, float drumLength, int drums, Color32[] pal)
+        {
+            dir.y = 0f; dir.Normalize();
+            Vector3 side = Vector3.Cross(Vector3.up, dir);
+            Vector3 p = start;
+            for (int i = 0; i < drums; i++)
+            {
+                Vector3 d = Quaternion.Euler(0, R(-14f, 14f), 0) * dir;
+                Vector3 a = p + side * R(-0.12f, 0.12f) + Vector3.up * radius, b = a + d * drumLength * R(0.85f, 1.05f);
+                Limb(g, a, b, radius, radius * R(0.95f, 1f), Pick(pal), 0.03f);
+                p += dir * (drumLength + R(0.05f, 0.35f));
+            }
+        }
+
+        /// <summary>Broken column stump (square-section shaft) with chips on its top and drums at its foot.</summary>
+        private static void BrokenShaft(Geo g, Vector3 baseWorld, float radius, float height, Color32[] pal)
+        {
+            Limb(g, baseWorld, baseWorld + Vector3.up * height, radius, radius * 0.94f, Pick(pal), 0.03f);
+            Block(g, baseWorld + Vector3.up * (height + 0.06f), new Vector3(radius * 1.4f, 0.14f, radius * 1.2f), Tumble(18f), Shade(Pick(pal), 0.9f));
+            Chips(g, baseWorld + new Vector3(-radius * 2.5f, 0, -radius * 2.5f), baseWorld + new Vector3(radius * 2.5f, 0, radius * 2.5f), 5, pal);
+        }
+
+        // ------------------------------------------------------------------ the perimeter shell
+
+        /// <summary>Perimeter wall of one module with its sockets. Runs after the module's own method.</summary>
+        private static void Shell(MiniModule m)
+        {
+            Geo g = m.g;
+            float bottom = Mathf.Min(0f, m.wallBottom);
+            for (int side = 0; side < 4; side++)
+            {
+                Vector3 n = SideOut(side), a = SideAlong(side), up = Vector3.up;
+                // o: inner wall face, start corner, on the entry plane. A pit below the entry plane gets a plain band.
+                Vector3 o = m.c + n * WallInner - a * WallInner;
+                if (bottom < -0.01f) Skin(g, o + up * bottom, a, up, -n, WallInner * 2f, -bottom, 1.1f, 0.55f, Ashlar);
+                var arches = new List<Arch>();
+                for (int k = 0; k < 2; k++)
+                    if (m.At(side, k) != Socket.Wall)
+                        arches.Add(new Arch(WallInner + (k == 0 ? -SocketOffset : SocketOffset), DoorHalf, DoorSpring));
+                Skin(g, o, a, up, -n, WallInner * 2f, m.wallHeight, 1.1f, 0.55f, Ashlar, arches.ToArray());
+
+                // plinth course along the foot of the wall (on the entry plane), interrupted at doorways; it stops
+                // 0.14 m short of the corners so the plinths of two sides never overlap
+                if (m.plinth)
+                {
+                    float u = 0.14f, full = WallInner * 2f - 0.14f;
+                    var gaps = new List<Vector2>();
+                    foreach (Arch ar in arches) gaps.Add(new Vector2(ar.uc - DoorHalf - 0.05f, ar.uc + DoorHalf + 0.05f));
+                    gaps.Add(new Vector2(full, full));
+                    foreach (Vector2 gap in gaps)
+                    {
+                        float end = Mathf.Min(gap.x, full);
+                        if (end - u > 0.2f)
+                        {
+                            Vector3 A = o + a * u, B = o + a * end - n * 0.14f;
+                            Box(g, Vector3.Min(A, B), Vector3.Max(A, B) + up * 0.3f, Pick(Trim), 0.03f);
+                        }
+                        u = Mathf.Max(u, gap.y);
+                    }
+                }
+
+                // colliders: wall spans between open doorways, the full wall where a doorway is collapsed
+                float s0 = -WallInner - 0.5f;
+                var cuts = new List<float>();
+                for (int k = 0; k < 2; k++) if (m.At(side, k) == Socket.Open) cuts.Add(k == 0 ? -SocketOffset : SocketOffset);
+                cuts.Add(WallInner + 0.5f + DoorHalf);
+                foreach (float cut in cuts)
+                {
+                    float s1 = cut - DoorHalf;
+                    if (s1 - s0 > 0.01f) AddSolid(m.id + "_Wall", m.c + n * WallInner + a * s0 + up * bottom, m.c + n * ModuleHalf + a * s1 + up * m.wallHeight);
+                    if (cut < WallInner)
+                    {
+                        // over the doorway: the wall above the arch head, and the threshold floor in the doorway
+                        AddSolid(m.id + "_Lintel", m.c + n * WallInner + a * (cut - DoorHalf) + up * (DoorSpring + DoorHalf), m.c + n * ModuleHalf + a * (cut + DoorHalf) + up * m.wallHeight);
+                        AddSolid(m.id + "_Threshold", m.c + n * WallInner + a * (cut - DoorHalf) + up * -0.4f, m.c + n * ModuleHalf + a * (cut + DoorHalf));
+                    }
+                    s0 = cut + DoorHalf;
+                }
+
+                for (int k = 0; k < 2; k++)
+                {
+                    Socket st = m.At(side, k);
+                    if (st == Socket.Wall) continue;
+                    float along = k == 0 ? -SocketOffset : SocketOffset;
+                    var arch = new Arch(WallInner + along, DoorHalf, DoorSpring);
+                    Ring(g, o, a, up, -n, arch, Trim, 0.34f, 0.06f, 9);
+                    Reveal(g, o, a, up, -n, arch, ModuleHalf - WallInner, Trim, true, 9);
+                    Vector3 sc = m.c + a * along;
+                    if (st == Socket.Open)
+                    {
+                        // threshold slab through the wall: 2 m x 0.5 m at the entry plane
+                        Vector3 t0 = sc + n * WallInner - a * DoorHalf, t1 = sc + n * ModuleHalf + a * DoorHalf;
+                        Tile(g, t0, t0 + a * DoorHalf * 2f, t1, t1 - a * DoorHalf * 2f, up, Pick(Trim), 0.03f, 0.015f);
+                    }
+                    else
+                    {
+                        // collapsed: the doorway is stopped with fallen masonry and a heap spills into the room
+                        for (float y = 0.12f; y < DoorSpring + DoorHalf - 0.1f; y += R(0.3f, 0.45f))
+                            for (float s = -DoorHalf + 0.18f; s < DoorHalf; s += R(0.35f, 0.55f))
+                            {
+                                float lim = y > DoorSpring ? Mathf.Sqrt(Mathf.Max(0f, DoorHalf * DoorHalf - (y - DoorSpring) * (y - DoorSpring))) - 0.15f : DoorHalf - 0.15f;
+                                if (Mathf.Abs(s) > lim) continue;
+                                Block(g, sc + n * R(15.62f, 15.85f) + a * s + up * y, new Vector3(R(0.3f, 0.5f), R(0.22f, 0.36f), R(0.3f, 0.42f)), Tumble(20f), Shade(Pick(Ashlar), R(0.75f, 0.95f)));
+                            }
+                        Rubble(g, sc + n * (WallInner - 0.9f), 1.7f, 1.5f, 30, Ashlar);
+                        AddSolid(m.id + "_Rubble", sc + n * (WallInner - 1.6f) - a * 1.4f, sc + n * WallInner + a * 1.4f + up * 0.9f);
+                    }
+                }
+
+                // wall top: a cap course, broken by the module's ruin share, and stones fallen at the foot
+                if (m.wallCap)
+                {
+                    // the south and north caps run over the corner squares, the east and west caps stop at them
+                    float top = m.wallHeight, reach = (side == 0 || side == 2) ? ModuleHalf : WallInner;
+                    for (float s = -reach; s < reach - 0.05f;)
+                    {
+                        float len = Mathf.Min(R(0.7f, 1.3f), reach - s);
+                        bool gone = rng.NextDouble() < m.ruin * 0.6f;
+                        if (!gone)
+                        {
+                            float h = 0.22f + (rng.NextDouble() < m.ruin ? R(0f, 0.5f) : 0f);
+                            Vector3 lo = m.c + n * WallInner + a * s + up * top, hi = m.c + n * ModuleHalf + a * (s + len) + up * (top + h);
+                            Box(g, Vector3.Min(lo, hi), Vector3.Max(lo, hi), Pick(Trim), 0.025f);
+                        }
+                        s += len;
+                    }
+                }
+                int fallen = m.footRubble ? Mathf.RoundToInt(m.ruin * 6f) : 0;
+                for (int i = 0; i < fallen; i++)
+                {
+                    float s = R(-WallInner + 1.5f, WallInner - 1.5f);
+                    bool nearDoor = false;
+                    for (int k = 0; k < 2; k++) if (Mathf.Abs(s - (k == 0 ? -SocketOffset : SocketOffset)) < 2.6f) nearDoor = true;
+                    if (nearDoor) continue;
+                    Rubble(g, m.c + n * (WallInner - R(0.5f, 1.1f)) + a * s, R(0.6f, 1.1f), R(0.25f, 0.55f), 12, Ashlar);
+                }
+            }
+        }
+    }
+}

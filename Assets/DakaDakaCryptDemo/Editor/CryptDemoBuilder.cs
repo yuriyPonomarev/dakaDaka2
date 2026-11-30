@@ -30,7 +30,7 @@ namespace DakaDaka.CryptDemo.EditorTools
     /// PlayerRig with its movement and combat, LocalCombatAuthority, EnemyAgent with the Hollow Servitor data and
     /// animator. Nothing here touches raid scenes, prefabs, data assets or build settings.
     /// </summary>
-    public static class CryptDemoBuilder
+    public static partial class CryptDemoBuilder
     {
         public const string Root = "Assets/DakaDakaCryptDemo";
         public const string ScenePath = Root + "/CryptDemo.unity";
@@ -43,6 +43,8 @@ namespace DakaDaka.CryptDemo.EditorTools
         private const string RaidProps = "Assets/Emberdelve/Art/Generated/PrimitiveProps";
         private const string Study = "Assets/DakaDakaCryptStudy";
         private const string Data = "Assets/Emberdelve/Data";
+        private const string KnightDataPath = "Assets/Emberdelve/Resources/Emberdelve/Developer/Enemy_OathbrokenKnight.asset";
+        private const string KnightPrefabPath = "Assets/Emberdelve/Art/Models/Original/OathbrokenKnight/OathbrokenKnight-AnimationStudy.prefab";
         private const ulong CaptureMask = 1UL << 21;
         private const float GY = 3.2f, TOP = 6.6f;
 
@@ -1604,10 +1606,18 @@ namespace DakaDaka.CryptDemo.EditorTools
                         (V3(-2.5f, GY, 18.5f), 180f, "Sentry_CrossHall"),
                         (V3(5.5f, GY, 7.5f), 0f, "Sentry_Gallery")
                     };
+                // Low-poly crypt only: the nave guard is the Oathbroken Knight (greatsword, eight Mixamo clips,
+                // attack windows and bone-following damage zones from Emberdelve/Art/Rebuild Oathbroken Knight
+                // Animation Study). The upper sentries stay Hollow Servitors.
+                var knight = AssetDatabase.LoadAssetAtPath<EnemyData>(KnightDataPath);
+                var knightVisual = AssetDatabase.LoadAssetAtPath<GameObject>(KnightPrefabPath);
                 foreach (var post in posts)
                 {
-                    EnemyAgent agent = EnemyAgent.CreateForFloor(servitor, grid, config, director, enemies.transform, post.p, enemyVisual, post.n);
-                    if (agent == null) { report.Append(" FAILED to create " + post.n + "."); continue; }
+                    bool isKnight = !courtyard && !raidLook && post.n == "Sentry_Nave" && knight != null && knightVisual != null;
+                    string agentName = isKnight ? "Knight_Nave" : post.n;
+                    EnemyAgent agent = EnemyAgent.CreateForFloor(isKnight ? knight : servitor, grid, config, director,
+                        enemies.transform, post.p, isKnight ? knightVisual : enemyVisual, agentName);
+                    if (agent == null) { report.Append(" FAILED to create " + agentName + "."); continue; }
                     agent.transform.rotation = Quaternion.Euler(0, post.yaw, 0);
                     // The raid walks 2 m cells and turns for the next waypoint 0.85 m early. On this 1 m grid that cuts
                     // every corner: in Play two sentries wedged against the fountain and a column and never moved again.
@@ -1617,7 +1627,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                     else report.Append(" waypointTolerance not found on EnemyAgent.");
                     if (agent.GetComponent<HealthComponent>() == null) agent.gameObject.AddComponent<HealthComponent>();
                     VectorInt cell = grid.CellFromWorld(post.p);
-                    report.Append(" " + post.n + " cell " + cell + (grid.IsWalkable(cell.x, cell.y) ? " walkable" : " NOT WALKABLE") + ".");
+                    report.Append(" " + agentName + " cell " + cell + (grid.IsWalkable(cell.x, cell.y) ? " walkable" : " NOT WALKABLE") + ".");
                 }
 
                 int tris = 0;
