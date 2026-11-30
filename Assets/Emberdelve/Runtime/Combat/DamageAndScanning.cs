@@ -75,11 +75,10 @@ namespace Emberdelve.Combat
         }
 
         /// <summary>
-        /// D1a swept melee damage. Same chain as <see cref="Resolve"/> (flat base bonus joins the weapon base,
-        /// then the instigator multiplier, then guard and armour in Finalize), with two differences: the pattern's
-        /// own damage multiplier applies, and the hit-location multiplier replaces the binary headshot factor.
-        /// <paramref name="locationMultiplier"/> comes from the authority's own location table and the volume the
-        /// sweep touched; a melee hit has no range falloff. DamageInfo.Headshot is true exactly for Head.
+        /// D1a swept melee damage, in the reference order: (base x pattern x combo step x impact zone + flat gear bonus) x the
+        /// instigator multiplier x the hit-location multiplier, then guard and armour in Finalize. The location multiplier
+        /// comes from the authority's own location table and the volume the sweep touched; a melee hit has no range falloff.
+        /// DamageInfo.Headshot is true exactly for Head.
         /// </summary>
         public static DamageInfo ResolveSwing(WeaponData weapon, SwingPatternData pattern, in AttackIntent intent,
             in HitCandidate hit, HitLocation location, float locationMultiplier, ICombatEntity target,
@@ -87,12 +86,16 @@ namespace Emberdelve.Combat
             float stepMultiplier = 1f, float zoneMultiplier = 1f, CombatFlowTuning tuning = null,
             bool guardBladeContact = false, bool guardShieldContact = false, bool guardWeaponContact = false)
         {
-            float amount = weapon.DamageAtRange(0f, weaponBaseDamageBonus);
+            // Reference order: (base x combo x impact zone + gear damage) x (1 + power), then x hit location (DND_PARITY.md,
+            // damage formula [V]). The flat gear bonus is added after the combo step and the zone, so a hilt hit or a
+            // finisher does not scale it.
+            float amount = weapon.DamageAtRange(0f);
             amount *= pattern != null ? Mathf.Max(0.05f, pattern.damageMultiplier) : 1f;
             amount *= Mathf.Max(0.05f, stepMultiplier);
+            amount *= Mathf.Max(0f, zoneMultiplier);
+            amount += WeaponData.SanitizeBaseDamageBonus(weaponBaseDamageBonus);
             amount *= Mathf.Max(0f, instigatorMultiplier);
             amount *= Mathf.Max(0f, locationMultiplier);
-            amount *= Mathf.Max(0f, zoneMultiplier);
 
             float impact = weapon.impactPower * (pattern != null ? Mathf.Max(0.01f, pattern.impactPowerScale) : 1f);
             // U3C: the height band is the committed trajectory's, from the pattern data and the tuning table (never from an intent).
