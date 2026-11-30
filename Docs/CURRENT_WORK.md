@@ -6,6 +6,10 @@ On 28 November, realistic low-poly became the project standard for models and an
 
 Character motion agents now start from the [external motion rules](AI-Pipeline/ASSET_STANDARDS.md#анимация-персонажей-из-внешних-источников). The [free KinemIQ walk trial on skeleton v4](Art/AI_CHARACTER_ANIMATION.md#проверенная-бесплатная-примерка-на-скелете-v4) includes a re-imported clip and a two-view preview.
 
+## Low-poly fire and light particles in the crypt scenes (30 Nov, committed, owner approved the recorded Play pass)
+
+Owner asked for light and fire particles in the low-poly style. `Assets/DakaDakaCryptDemo/CryptFireParticles.cs` finds every authored faceted flame at scene start and adds flame shards, ember cubes, dithered smoke and lit pixel dust (`CryptParticle.shader`, same shader lamps, shafts and mist); candles excluded, fires beyond 30 m off. No builder or scene changed. Recorded Play in CryptMiniMap on the mirror passed; video and details in [CRYPT_FIRE_PARTICLES_20261130](Tasks/CRYPT_FIRE_PARTICLES_20261130.md).
+
 ## Crypt mini-map, ten low-poly modules, the default map (30 Nov, committed, not run in Play)
 
 Owner picked six modules from the location references and asked for one mini-map: corridors, ruined chapel, dark library, royal vault, columbarium, stepped altar; more ruin, low-poly study look, every module with an upper and a lower level, props and light sources made in code (nothing from the high-poly raid art), a giant skull modelled in Blender, bluish particle fog. Scene `Assets/DakaDakaCryptDemo/CryptMiniMap.unity`, menu `DakaDaka/Crypt Demo/Build Mini Map`, code `Assets/DakaDakaCryptDemo/Editor/MiniMap/`. [Task report](Tasks/CRYPT_MINIMAP_20261130.md) · [decoded reference facts](Tasks/CRYPT_MINIMAP_REFERENCE_20261130.md). Working Editor build: 623k triangles, 1618 colliders, 188 lamps (streamed 24 at a time), 15 monster posts incl. the Oathbroken Knight boss, 7 chests, nav 3646 cells with every post, chest and the exit reachable; stills in `Logs/acceptance/crypt-minimap/`. Not verified: Play on the mirror (walking, fights, loot, extraction), fog motion, depth/joins camera sweeps.
