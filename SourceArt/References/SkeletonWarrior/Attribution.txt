@@ -1,0 +1,15 @@
+Геометрия костей основана на BodyParts3D 4.0.
+BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International.
+https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html
+https://creativecommons.org/licenses/by/4.0/
+
+Модель упрощена для игры, поставлена в A-позу и привязана к ригу.
+Добавлены броня, меч, щит и клип Attack_SwordShield.
+
+Unity
+1. Перенесите FBX и PNG в Assets.
+2. В настройках FBX выберите Rig → Animation Type → Generic.
+3. В разделе Animation включите Import Animation. Клип содержит замах,
+   удар и возврат в стойку. Его длительность — 2,5 секунды.
+4. Если текстура скелета не подхватилась, назначьте PNG в Base Map
+   материала DungeonSkeleton_Albedo. Оружие импортируется отдельными сетками.

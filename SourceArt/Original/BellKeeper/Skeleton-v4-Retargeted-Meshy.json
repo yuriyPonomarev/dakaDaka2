@@ -1,0 +1,458 @@
+{
+  "archive": "Meshy_AI_Skeleton_v4_Unarmed_20261129_animated_mixamo_60fps_All_animation.zip",
+  "archive_sha256": "360bafe813390ac8ffe512113251a82a7e2bab7a023d4a26e2291f91ec4c1965",
+  "source_fbx_sha256": "ccd360821d778e3131505933bacc70a43d9478a0e9c1b01c7fb2d9e908c74008",
+  "original_blend": "SourceArt/Original/BellKeeper/BellKeeper-anatomy-v4.blend",
+  "original_blend_sha256": "39e06d21b327c79ac57d58e31c7f376b1f6406a77feb29d3cbd98c508a8b721b",
+  "fps": 60,
+  "model": {
+    "vertices": 9570,
+    "triangles": 18460,
+    "bones": 50,
+    "bind_floor_m": -0.014746605903988463,
+    "animation_floor_m": 0.0,
+    "max_influences": 1
+  },
+  "donor_floor_m": 1.6235819084997605e-08,
+  "bindings": {
+    "Hips": "Hips",
+    "Spine": "Spine",
+    "Chest": "Spine2",
+    "Neck": "Neck",
+    "Head": "Head",
+    "Shoulder_L": "LeftShoulder",
+    "UpperArm_L": "LeftArm",
+    "LowerArm_L": "LeftForeArm",
+    "Hand_L": "LeftHand",
+    "UpperLeg_L": "LeftUpLeg",
+    "LowerLeg_L": "LeftLeg",
+    "Foot_L": "LeftFoot",
+    "Toes_L": "LeftToeBase",
+    "Shoulder_R": "RightShoulder",
+    "UpperArm_R": "RightArm",
+    "LowerArm_R": "RightForeArm",
+    "Hand_R": "RightHand",
+    "UpperLeg_R": "RightUpLeg",
+    "LowerLeg_R": "RightLeg",
+    "Foot_R": "RightFoot",
+    "Toes_R": "RightToeBase"
+  },
+  "left_fingers": [
+    "Thumb1_L",
+    "Thumb2_L",
+    "Middle1_L",
+    "Middle2_L",
+    "Middle3_L",
+    "Little1_L",
+    "Little2_L",
+    "Little3_L"
+  ],
+  "clips": {
+    "Archery_Aim_with_Lateral_Scan": {
+      "source_take": "Archery_Aim_with_Lateral_Scan",
+      "source_range": [
+        1,
+        301
+      ],
+      "frames": 301,
+      "duration_seconds": 5.0,
+      "travel_m": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "mesh_min_z_m": -0.0,
+      "mesh_lowest_point_peak_m": 0.0,
+      "max_ankle_goal_error_m": 0.0,
+      "archery": {
+        "min_palm_angle_from_floor_deg": 90.0,
+        "full_aim_frames": 121,
+        "max_full_aim_sight_error_deg": 0.0
+      }
+    },
+    "Archery_Shot_1": {
+      "source_take": "Archery_Shot_1",
+      "source_range": [
+        1,
+        61
+      ],
+      "frames": 61,
+      "duration_seconds": 1.0,
+      "travel_m": [
+        0.03451,
+        0.03822,
+        0.03515
+      ],
+      "mesh_min_z_m": -0.0,
+      "mesh_lowest_point_peak_m": 0.0,
+      "max_ankle_goal_error_m": 0.0,
+      "archery": {
+        "min_palm_angle_from_floor_deg": 90.0,
+        "full_aim_frames": 23,
+        "max_full_aim_sight_error_deg": 0.0
+      }
+    },
+    "Archery_Shot_2": {
+      "source_take": "Archery_Shot_2",
+      "source_range": [
+        1,
+        225
+      ],
+      "frames": 225,
+      "duration_seconds": 3.733333,
+      "travel_m": [
+        0.00015,
+        -5e-05,
+        4e-05
+      ],
+      "mesh_min_z_m": -0.0,
+      "mesh_lowest_point_peak_m": 0.0,
+      "max_ankle_goal_error_m": 0.0,
+      "archery": {
+        "min_palm_angle_from_floor_deg": 90.0,
+        "full_aim_frames": 225,
+        "max_full_aim_sight_error_deg": 0.0
+      }
+    },
+    "Archery_Shot": {
+      "source_take": "Archery_Shot",
+      "source_range": [
+        1,
+        301
+      ],
+      "frames": 301,
+      "duration_seconds": 5.0,
+      "travel_m": [
+        -0.0,
+        0.0,
+        -0.0
+      ],
+      "mesh_min_z_m": -0.0,
+      "mesh_lowest_point_peak_m": 0.0,
+      "max_ankle_goal_error_m": 0.0,
+      "archery": {
+        "min_palm_angle_from_floor_deg": 90.0,
+        "full_aim_frames": 107,
+        "max_full_aim_sight_error_deg": 0.0
+      }
+    },
+    "Charged_Slash": {
+      "source_take": "Charged_Slash",
+      "source_range": [
+        1,
+        133
+      ],
+      "frames": 133,
+      "duration_seconds": 2.2,
+      "travel_m": [
+        0.00066,
+        -0.00052,
+        -0.00266
+      ],
+      "mesh_min_z_m": -0.0,
+      "mesh_lowest_point_peak_m": 0.0,
+      "max_ankle_goal_error_m": 0.0
+    },
+    "Combat_Stance": {
+      "source_take": "Combat_Stance",
+      "source_range": [
+        1,
+        101
+      ],
+      "frames": 101,
+      "duration_seconds": 1.666667,
+      "travel_m": [
+        0.0,
+        -0.0,
+        2e-05
+      ],
+      "mesh_min_z_m": -0.0,
+      "mesh_lowest_point_peak_m": 0.0,
+      "max_ankle_goal_error_m": 0.0
+    },
+    "Dead": {
+      "source_take": "Dead",
+      "source_range": [
+        1,
+        179
+      ],
+      "frames": 179,
+      "duration_seconds": 2.966667,
+      "travel_m": [
+        0.16596,
+        -0.71851,
+        -0.57241
+      ],
+      "mesh_min_z_m": -0.0,
+      "mesh_lowest_point_peak_m": 0.070807,
+      "max_ankle_goal_error_m": 0.0
+    },
+    "Draw_and_Shoot_from_Back_1": {
+      "source_take": "Draw_and_Shoot_from_Back_1",
+      "source_range": [
+        1,
+        471
+      ],
+      "frames": 471,
+      "duration_seconds": 7.833333,
+      "travel_m": [
+        0.0,
+        0.0,
+        -0.0
+      ],
+      "mesh_min_z_m": -0.0,
+      "mesh_lowest_point_peak_m": 0.0,
+      "max_ankle_goal_error_m": 0.0,
+      "archery": {
+        "min_palm_angle_from_floor_deg": 90.0,
+        "full_aim_frames": 36,
+        "max_full_aim_sight_error_deg": 0.0
+      }
+    },
+    "Idle": {
+      "source_take": "Idle",
+      "source_range": [
+        1,
+        241
+      ],
+      "frames": 241,
+      "duration_seconds": 4.0,
+      "travel_m": [
+        -0.0,
+        0.0,
+        -0.0
+      ],
+      "mesh_min_z_m": -0.0,
+      "mesh_lowest_point_peak_m": 0.0,
+      "max_ankle_goal_error_m": 0.0
+    },
+    "Right_Hand_Sword_Slash": {
+      "source_take": "Right_Hand_Sword_Slash",
+      "source_range": [
+        1,
+        91
+      ],
+      "frames": 91,
+      "duration_seconds": 1.5,
+      "travel_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "mesh_min_z_m": -0.0,
+      "mesh_lowest_point_peak_m": 0.0,
+      "max_ankle_goal_error_m": 0.0
+    },
+    "Running": {
+      "source_take": "Running",
+      "source_range": [
+        1,
+        39
+      ],
+      "frames": 39,
+      "duration_seconds": 0.633333,
+      "travel_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "mesh_min_z_m": 0.0,
+      "mesh_lowest_point_peak_m": 0.157417,
+      "max_ankle_goal_error_m": 0.0
+    },
+    "Shield_Push_Left": {
+      "source_take": "Shield_Push_Left",
+      "source_range": [
+        1,
+        143
+      ],
+      "frames": 143,
+      "duration_seconds": 2.366667,
+      "travel_m": [
+        -0.00106,
+        0.00127,
+        -0.00343
+      ],
+      "mesh_min_z_m": -0.0,
+      "mesh_lowest_point_peak_m": 0.0,
+      "max_ankle_goal_error_m": 0.0
+    },
+    "Shot_and_Slow_Fall_Backward": {
+      "source_take": "Shot_and_Slow_Fall_Backward",
+      "source_range": [
+        1,
+        265
+      ],
+      "frames": 265,
+      "duration_seconds": 4.4,
+      "travel_m": [
+        -0.148,
+        1.01484,
+        -0.97664
+      ],
+      "mesh_min_z_m": -0.0,
+      "mesh_lowest_point_peak_m": 0.00599,
+      "max_ankle_goal_error_m": 0.0
+    },
+    "Slow_Orc_Walk": {
+      "source_take": "Slow_Orc_Walk",
+      "source_range": [
+        1,
+        331
+      ],
+      "frames": 331,
+      "duration_seconds": 5.5,
+      "travel_m": [
+        6e-05,
+        0.0,
+        0.0
+      ],
+      "mesh_min_z_m": -0.0,
+      "mesh_lowest_point_peak_m": 0.0,
+      "max_ankle_goal_error_m": 0.0
+    },
+    "Walk_Backward_with_Bow_1": {
+      "source_take": "Walk_Backward_with_Bow_1",
+      "source_range": [
+        1,
+        91
+      ],
+      "frames": 91,
+      "duration_seconds": 1.5,
+      "travel_m": [
+        0.0,
+        1.29987,
+        0.00061
+      ],
+      "mesh_min_z_m": -0.0,
+      "mesh_lowest_point_peak_m": 0.0,
+      "max_ankle_goal_error_m": 0.0
+    },
+    "Walk_Backward_with_Sword_Shield": {
+      "source_take": "Walk_Backward_with_Sword_Shield",
+      "source_range": [
+        1,
+        77
+      ],
+      "frames": 77,
+      "duration_seconds": 1.266667,
+      "travel_m": [
+        0.00071,
+        1.33426,
+        -0.00248
+      ],
+      "mesh_min_z_m": -0.0,
+      "mesh_lowest_point_peak_m": 0.0,
+      "max_ankle_goal_error_m": 0.0
+    },
+    "Walk_Forward_with_Bow_Aimed": {
+      "source_take": "Walk_Forward_with_Bow_Aimed",
+      "source_range": [
+        1,
+        73
+      ],
+      "frames": 73,
+      "duration_seconds": 1.2,
+      "travel_m": [
+        -0.0,
+        -0.0,
+        6e-05
+      ],
+      "mesh_min_z_m": -0.0,
+      "mesh_lowest_point_peak_m": 0.0,
+      "max_ankle_goal_error_m": 0.0,
+      "archery": {
+        "min_palm_angle_from_floor_deg": 90.0,
+        "full_aim_frames": 73,
+        "max_full_aim_sight_error_deg": 0.0
+      }
+    },
+    "Walking": {
+      "source_take": "Walking",
+      "source_range": [
+        1,
+        63
+      ],
+      "frames": 63,
+      "duration_seconds": 1.033333,
+      "travel_m": [
+        0.0,
+        -0.0,
+        -0.0
+      ],
+      "mesh_min_z_m": -0.0,
+      "mesh_lowest_point_peak_m": 0.032046,
+      "max_ankle_goal_error_m": 0.0
+    },
+    "Weapon_Combo_2": {
+      "source_take": "Weapon_Combo_2",
+      "source_range": [
+        1,
+        271
+      ],
+      "frames": 271,
+      "duration_seconds": 4.5,
+      "travel_m": [
+        0.00022,
+        -1.09115,
+        0.0007
+      ],
+      "mesh_min_z_m": -0.0,
+      "mesh_lowest_point_peak_m": 0.017954,
+      "max_ankle_goal_error_m": 0.0
+    },
+    "Weapon_Combo": {
+      "source_take": "Weapon_Combo",
+      "source_range": [
+        1,
+        221
+      ],
+      "frames": 221,
+      "duration_seconds": 3.666667,
+      "travel_m": [
+        0.0,
+        -1.35542,
+        -0.00062
+      ],
+      "mesh_min_z_m": -0.0,
+      "mesh_lowest_point_peak_m": 0.0,
+      "max_ankle_goal_error_m": 0.0
+    },
+    "Walk_Forward_with_Bow_1": {
+      "source_take": "Walk_Backward_with_Bow_1",
+      "source_range": [
+        1,
+        91
+      ],
+      "frames": 91,
+      "duration_seconds": 1.5,
+      "travel_m": [
+        -0.0,
+        -1.29987,
+        -0.00061
+      ],
+      "mesh_min_z_m": -0.0,
+      "mesh_lowest_point_peak_m": 0.0,
+      "max_ankle_goal_error_m": 0.0,
+      "reversed_from": "Walk_Backward_with_Bow_1"
+    },
+    "Walk_Forward_with_Sword_Shield": {
+      "source_take": "Walk_Backward_with_Sword_Shield",
+      "source_range": [
+        1,
+        77
+      ],
+      "frames": 77,
+      "duration_seconds": 1.266667,
+      "travel_m": [
+        -0.00071,
+        -1.33426,
+        0.00248
+      ],
+      "mesh_min_z_m": -0.0,
+      "mesh_lowest_point_peak_m": 0.0,
+      "max_ankle_goal_error_m": 0.0,
+      "reversed_from": "Walk_Backward_with_Sword_Shield"
+    }
+  }
+}

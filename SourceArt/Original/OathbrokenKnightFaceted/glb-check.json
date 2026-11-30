@@ -1,0 +1,64 @@
+{
+ "rigged": {
+  "file": "OathbrokenKnightFaceted_Rigged.glb",
+  "bytes": 1355996,
+  "mesh_objects": 283,
+  "triangles": 14488,
+  "with_color_attribute": 283,
+  "materials": [
+   "KF_Blade",
+   "KF_Bone",
+   "KF_Brass",
+   "KF_Emblem",
+   "KF_Leather",
+   "KF_RustIron",
+   "KF_Tabard",
+   "KF_Void"
+  ],
+  "bounds_min": [
+   -0.374,
+   -0.33,
+   0.0
+  ],
+  "bounds_max": [
+   0.4,
+   0.165,
+   1.786
+  ],
+  "height_m": 1.786,
+  "armature": true,
+  "actions": [
+   "ConceptPose"
+  ]
+ },
+ "posed": {
+  "file": "OathbrokenKnightFaceted_Posed.glb",
+  "bytes": 1287240,
+  "mesh_objects": 283,
+  "triangles": 14488,
+  "with_color_attribute": 283,
+  "materials": [
+   "KF_Blade",
+   "KF_Bone",
+   "KF_Brass",
+   "KF_Emblem",
+   "KF_Leather",
+   "KF_RustIron",
+   "KF_Tabard",
+   "KF_Void"
+  ],
+  "bounds_min": [
+   -0.374,
+   -0.33,
+   0.0
+  ],
+  "bounds_max": [
+   0.4,
+   0.165,
+   1.786
+  ],
+  "height_m": 1.786,
+  "armature": false,
+  "actions": []
+ }
+}
