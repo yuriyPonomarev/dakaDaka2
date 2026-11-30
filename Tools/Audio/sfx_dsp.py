@@ -187,13 +187,16 @@ def celesta(f, seconds, rng):
     return modal(f, seconds, CELESTA, rng)
 
 
-def harmonic_voice(f, seconds, weight_of_harmonic, rng, vibrato=(5.2, .004), voices=3, spread=.004, attack=.08, release=.4):
-    """Band-limited additive tone: weight_of_harmonic(k, freq_hz, t) -> amplitude per harmonic over time t."""
+def harmonic_voice(f, seconds, weight_of_harmonic, rng, vibrato=(5.2, .004), voices=3, spread=.004, attack=.08, release=.4,
+                   scoop_cents=0.0):
+    """Band-limited additive tone: weight_of_harmonic(k, freq_hz, t) -> amplitude per harmonic over time t.
+    scoop_cents: the note starts this far below and slides up into pitch within a few tens of milliseconds."""
     t = t_axis(seconds)
     out = np.zeros_like(t)
     for v in range(voices):
         det = 1 + spread * (v - (voices - 1) / 2)
         vib = 1 + vibrato[1] * np.sin(2 * np.pi * (vibrato[0] + .37 * v) * t + rng.uniform(0, 6.28))
+        if scoop_cents: vib = vib * 2 ** (-scoop_cents / 1200 * np.exp(-t / .035))
         phase0 = 2 * np.pi * np.cumsum(f * det * vib) / RATE
         k = 1
         while f * det * k < min(9000, RATE * .45):
@@ -286,24 +289,31 @@ def _breath(f, seconds, rng, chiff, level, centre_ratio=2.5):
     return noise / (np.max(np.abs(noise)) + 1e-9) * env * adsr(len(t), .01, min(.2, seconds * .4))
 
 
-def flute(f, seconds, rng, attack=.035, release=.25, breath=.1, voices=1):
+def accent_env(n, accent, decay=.08):
+    """An articulated note: it blooms at the start and settles to a lower sustain (accent 0 = flat)."""
+    return (1 - accent) + accent * np.exp(-np.arange(n) / RATE / decay)
+
+
+def flute(f, seconds, rng, attack=.035, release=.25, breath=.1, voices=1, scoop=0.0, accent=0.0):
     """A wooden flute: nearly pure, a few soft harmonics, breathy, with a quick chiff."""
     table = {1: 1.0, 2: .32, 3: .12, 4: .05, 5: .02}
 
     def w(k, fr, t):
         return table.get(k, 0.0)
-    tone = harmonic_voice(f, seconds, w, rng, vibrato=(5.0, .0035), voices=voices, spread=.003, attack=attack, release=min(release, seconds * .6))
-    tone /= np.max(np.abs(tone)) + 1e-9
+    tone = harmonic_voice(f, seconds, w, rng, vibrato=(5.0, .0035), voices=voices, spread=.003, attack=attack,
+                          release=min(release, seconds * .6), scoop_cents=scoop)
+    tone = tone / (np.max(np.abs(tone)) + 1e-9) * accent_env(len(tone), accent)
     return tone + _breath(f, seconds, rng, .5 * breath / .1, breath * .25)
 
 
-def clarinet(f, seconds, rng, attack=.04, release=.3, voices=1):
+def clarinet(f, seconds, rng, attack=.04, release=.3, voices=1, scoop=0.0, accent=0.0):
     """A clarinet: the odd harmonics lead (a hollow, woody tone), the even ones are faint, the top rolls off."""
     def w(k, fr, t):
         g = 1 / k ** .8 if k % 2 else .06 / k
         return g / (1 + (fr / 3200) ** 2)
-    tone = harmonic_voice(f, seconds, w, rng, vibrato=(4.6, .0015), voices=voices, spread=.003, attack=attack, release=min(release, seconds * .6))
-    tone /= np.max(np.abs(tone)) + 1e-9
+    tone = harmonic_voice(f, seconds, w, rng, vibrato=(4.6, .0015), voices=voices, spread=.003, attack=attack,
+                          release=min(release, seconds * .6), scoop_cents=scoop)
+    tone = tone / (np.max(np.abs(tone)) + 1e-9) * accent_env(len(tone), accent)
     return tone + _breath(f, seconds, rng, .25, .02, 3.0)
 
 

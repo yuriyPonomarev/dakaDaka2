@@ -562,7 +562,12 @@ namespace Emberdelve.Net
                     _rows.Add(new Row { Rect=image.rectTransform, Index=i, Item=item, Instance=instance });
                 }
             if (next != null) DrawSearching(next, nextAt, now, width, step, top);
-            if (foundCue.HasValue) WorldAudio.PlayLocal(foundCue.Value, 0.9f);
+            if (foundCue.HasValue)
+            {
+                // A new find cuts the ring of earlier finds of the same or a lower tier: a run of finds never piles up.
+                WorldSound cue = foundCue.Value;
+                LocalGameAudio.PlayChoking(cue, 0.9f, 1f, c => c >= WorldSound.LootFoundPlain && c <= cue, .12f);
+            }
             _previous.gameObject.SetActive(Pages>1); _next.gameObject.SetActive(Pages>1);
             _previous.interactable = _page>0; _next.interactable = _page+1<Pages;
             _pageLabel.text = Pages>1 ? (_page+1)+" / "+Pages : "";
