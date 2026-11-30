@@ -105,6 +105,7 @@ namespace Emberdelve.Combat
             public float EndTs;
             public bool Stopped;
             public float StopTs;
+            public int Strike;
             public int WallSample = -1;
             public Vector3 WallPoint;
             public Vector3 WallNormal;
@@ -765,6 +766,16 @@ namespace Emberdelve.Combat
                     float k = span <= 1e-6f ? 1f : Mathf.Clamp01((sampleTime - rec.LastTs) / span);
                     SwingFrame frame = new SwingFrame(Vector3.Lerp(rec.LastEye, eye, k),
                         Mathf.LerpAngle(rec.LastYaw, yaw, k), Mathf.Lerp(rec.LastPitch, pitch, k));
+
+                    // A two-stroke pattern: when the next strike begins, the first stroke's contacts are settled and
+                    // every target may be hit once more.
+                    int strike = pattern.StrikeAt(rec.NextSample / (float)rec.SampleCount);
+                    if (strike != rec.Strike)
+                    {
+                        ResolveAllPending(rec, sampleTime, rec.NextSample, frame.Eye);
+                        rec.Hit.Clear();
+                        rec.Strike = strike;
+                    }
 
                     ProcessSample(rec, rec.NextSample, sampleTime, frame);
                     rec.NextSample++;

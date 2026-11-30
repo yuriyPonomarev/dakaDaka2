@@ -88,6 +88,12 @@ namespace DakaDaka.TestKit
         public void ShowPanel(bool open) { panel = open; }
         public void TogglePanel() { panel = !panel; }
         public void ToggleFree() { free.SetActive(!free.Active); Say(free.Active ? "Свободный режим: вкл" : "Свободный режим: выкл"); }
+        /// <summary>Combat mode shows damage numbers only, and the monsters' red attack telegraph is hidden.</summary>
+        public void SetDamageNumbersOnly(bool on)
+        {
+            combat.NumbersOnly = on;
+            Emberdelve.AI.EnemyAgent.DrawAttackLine = !on;
+        }
         public void ToggleCombat() { combat.SetActive(!combat.Active); Say(combat.Active ? "Режим боя: вкл" : "Режим боя: выкл"); }
         public void ToggleDebug() { debug.SetActive(!debug.Active); Say(debug.Active ? "Режим отладки: вкл" : "Режим отладки: выкл"); }
         public void ToggleGod() { Say(free.ToggleHealth()); }

@@ -274,6 +274,24 @@ namespace Emberdelve.AI
         /// <summary>The swing pattern this monster's attack weapon swings (its first pattern), or null for a weapon without one.</summary>
         public SwingPatternData AttackPattern => AttackPatternAt(AttackVariantIndex);
 
+        /// <summary>The target is nearer than the pending attack may start from: pick, at random, one of the attacks
+        /// that may start at this distance. False when none can (the pending one is then made anyway).</summary>
+        private bool RepickForDistance(float distance)
+        {
+            WeaponData weapon = data != null ? data.attackWeapon : null;
+            if (weapon == null || _swingId != 0 || UsesCinderClub) return false;
+            var fitting = new System.Collections.Generic.List<int>(3);
+            foreach (int index in EnemyAttackChoice.UsableIndices(weapon))
+            {
+                SwingPatternData pattern = AttackPatternAt(index);
+                if (pattern != null && pattern.enemyStartDistance.x <= distance) fitting.Add(index);
+            }
+            if (fitting.Count == 0) return false;
+            if (_variantRandom == null) _variantRandom = new System.Random(unchecked(System.Environment.TickCount * 397 + _combatId * 7919));
+            _pendingVariant = fitting[_variantRandom.Next(fitting.Count)];
+            return true;
+        }
+
         /// <summary>Number of attacks this monster can choose between (the attack weapon's patterns; the Cinder Warden's club has one).</summary>
         public int AttackVariantCount
         {
@@ -450,6 +468,7 @@ namespace Emberdelve.AI
             _nav = new NavGridPathfinder(navGrid);
             _brain = new EnemyBrain(data, _nav, transform.position, config != null ? config.levelMask : Physics.DefaultRaycastLayers,
                 startsDormant: !UsesCinderClub);
+            _brain.AttackStartBand = () => AttackPattern != null ? AttackPattern.enemyStartDistance : Vector2.zero;
             _lookRotation = transform.rotation;
 
             // D1c4: the telegraph is the ground projection of the swing pattern (its yaw range at its effective reach). A weapon
@@ -502,7 +521,7 @@ namespace Emberdelve.AI
                 minYaw = -half; maxYaw = half;
                 return;
             }
-            if (!UsesCinderClub && variant == EnemyAttackPhase.OverheadVariant)
+            if (!UsesCinderClub && !data.IsOathbrokenKnight && variant == EnemyAttackPhase.OverheadVariant)
             {
                 float strip = OverheadStripHalfAngle(pattern, data.attackWeapon);
                 minYaw = -strip; maxYaw = strip;
@@ -672,11 +691,25 @@ namespace Emberdelve.AI
 
             PollSwing();
 
-            BrainOrder order = _brain.Tick(dt, Time.time, transform.position, transform.forward, target);
+            BrainOrder order = data.IsOathbrokenKnight && _swingId != 0
+                ? BrainOrder.Hold(transform.position)
+                : _brain.Tick(dt, Time.time, transform.position, transform.forward, target);
 
             // A new windup picks the attack it will deliver (authority side only; this component does not exist on pure clients).
             bool windingNow = _brain.IsWindingUp;
-            if (windingNow && !_wasWindingUp) PickAttackVariant();
+            if (windingNow && !_wasWindingUp)
+            {
+                PickAttackVariant();
+                // An attack whose lunge would carry the body through a target this near is swapped for one that may
+                // start here; the enemy never steps back for it (owner decision, 30 Nov).
+                SwingPatternData chosen = AttackPattern;
+                if (chosen != null && chosen.enemyStartDistance.x > 0f && target != null)
+                {
+                    Vector3 apart = target.CombatCenter - transform.position;
+                    apart.y = 0f;
+                    if (apart.magnitude < chosen.enemyStartDistance.x) RepickForDistance(apart.magnitude);
+                }
+            }
             _wasWindingUp = windingNow;
             if (_telegraph != null && _telegraphVariant != AttackVariantIndex && (windingNow || _swingId != 0)) ApplyTelegraph(AttackVariantIndex);
 
@@ -708,7 +741,7 @@ namespace Emberdelve.AI
 
         private void RotateTowards(Vector3 faceTowards, float dt)
         {
-            if (UsesCinderClub && (_swingLatched || IsWindingUp))
+            if ((UsesCinderClub || data.IsOathbrokenKnight) && (_swingLatched || IsWindingUp))
             {
                 TryGetAimPose(out _, out float yaw, out _);
                 Quaternion committed = Quaternion.Euler(0f, yaw, 0f);
@@ -878,8 +911,12 @@ namespace Emberdelve.AI
         /// (the very path the authority sweeps, from <see cref="BladeWarning"/>) is drawn in the world from the start of the windup until
         /// the active phase ends, so the direction of the blow (side, overhead, thrust) can be read before it lands.
         /// </summary>
+        /// <summary>Test seam: false hides the red attack telegraph ribbon of every monster (presentation only).</summary>
+        public static bool DrawAttackLine = true;
+
         private void UpdateAttackLine(bool show)
         {
+            show &= DrawAttackLine;
             if (!show)
             {
                 if (_attackLineShown) { _attackLine?.EndStroke(); _attackLineShown = false; }

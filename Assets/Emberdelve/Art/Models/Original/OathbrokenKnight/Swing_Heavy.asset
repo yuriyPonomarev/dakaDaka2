@@ -1,0 +1,107 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cb55b4f173a010344bfb125cbedb5e60, type: 3}
+  m_Name: Swing_Heavy
+  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Data.SwingPatternData
+  patternId: oathbroken_heavy
+  kind: 2
+  windupTime: 1.8520001
+  activeTime: 0.16799998
+  recoveryTime: 2.4
+  wallRecoilTime: 0.56
+  damageMultiplier: 1.55
+  impactPowerScale: 1.5
+  windupMoveMultiplier: 0.85
+  activeMoveMultiplier: 0.7
+  recoveryMoveMultiplier: 0.85
+  maxTargets: 4
+  strikeStarts: []
+  enemyStartDistance: {x: 0, y: 0}
+  reachScale: 1.0184773
+  reachInset: 1.3460295
+  sweepRadius: 0.105
+  contactWindow: 0.02
+  trailMaterial: {fileID: 0}
+  offSideStart: 0
+  restBase: {x: 0.032009702, y: -0.019638777, z: 0.5620612}
+  restYaw: -4.8724365
+  restPitch: -38.917336
+  restRoll: 14
+  keys:
+  - t: 0
+    basePos: {x: -0.07999883, y: 0.06549966, z: 1.1180996}
+    bladeYaw: -171.50317
+    bladePitch: -49.268475
+  - t: 0.0625
+    basePos: {x: -0.09050702, y: -0.0033369064, z: 1.140722}
+    bladeYaw: -169.4193
+    bladePitch: -54.473644
+  - t: 0.125
+    basePos: {x: -0.09899125, y: -0.07242644, z: 1.1627163}
+    bladeYaw: -165.46501
+    bladePitch: -60.228786
+  - t: 0.1875
+    basePos: {x: -0.10518388, y: -0.14369082, z: 1.1835058}
+    bladeYaw: -158.83344
+    bladePitch: -66.315414
+  - t: 0.25
+    basePos: {x: -0.108730756, y: -0.21734005, z: 1.201355}
+    bladeYaw: -147.46896
+    bladePitch: -72.565186
+  - t: 0.3125
+    basePos: {x: -0.11006002, y: -0.2939561, z: 1.2162881}
+    bladeYaw: -122.76171
+    bladePitch: -77.96681
+  - t: 0.375
+    basePos: {x: -0.109759964, y: -0.372644, z: 1.2284238}
+    bladeYaw: -79.841675
+    bladePitch: -79.019966
+  - t: 0.4375
+    basePos: {x: -0.10796598, y: -0.45079023, z: 1.2380943}
+    bladeYaw: -47.97485
+    bladePitch: -74.71394
+  - t: 0.5
+    basePos: {x: -0.103759475, y: -0.5299209, z: 1.245076}
+    bladeYaw: -31.821049
+    bladePitch: -67.990295
+  - t: 0.5625
+    basePos: {x: -0.098537475, y: -0.609983, z: 1.2478514}
+    bladeYaw: -23.105406
+    bladePitch: -60.5554
+  - t: 0.625
+    basePos: {x: -0.09454761, y: -0.6869883, z: 1.2456207}
+    bladeYaw: -17.881311
+    bladePitch: -53.254154
+  - t: 0.6875
+    basePos: {x: -0.092184134, y: -0.7595132, z: 1.2388248}
+    bladeYaw: -14.192163
+    bladePitch: -46.583824
+  - t: 0.75
+    basePos: {x: -0.08931772, y: -0.8302137, z: 1.2277501}
+    bladeYaw: -11.329145
+    bladePitch: -39.892513
+  - t: 0.8125
+    basePos: {x: -0.08465673, y: -0.89817923, z: 1.2131612}
+    bladeYaw: -9.031093
+    bladePitch: -32.287155
+  - t: 0.875
+    basePos: {x: -0.077270895, y: -0.9639544, z: 1.1948555}
+    bladeYaw: -6.765396
+    bladePitch: -22.824183
+  - t: 0.9375
+    basePos: {x: -0.06834376, y: -1.0262346, z: 1.171858}
+    bladeYaw: -4.570265
+    bladePitch: -12.966258
+  - t: 1
+    basePos: {x: -0.061288156, y: -1.0763652, z: 1.1485431}
+    bladeYaw: -2.852083
+    bladePitch: -4.844249

@@ -7,6 +7,9 @@ namespace Emberdelve.Data
     [CreateAssetMenu(menuName = "Emberdelve/06 Enemy", fileName = "EnemyData")]
     public class EnemyData : ScriptableObject
     {
+        public const string OathbrokenKnightId = "oathbroken_knight";
+        public bool IsOathbrokenKnight => enemyId == OathbrokenKnightId;
+
         public const string CinderWardenId = "cinder_warden";
         public const string CinderWardenVisual = "CinderWarden";
         public const float CinderWardenCenterHeight = 1.65f;
@@ -56,6 +59,9 @@ namespace Emberdelve.Data
         public float rangedFleeDistance = 3.5f;
 
         [Header("Movement")]
+        [Min(0f)] public float wakeDurationOverride;
+        [Min(0f)] public float meleeRetreatDistance;
+        [Min(0f)] public float meleeRetreatSpeed;
         public float patrolSpeed = 1.05f;
         public float chaseSpeed = 2.7f;
         public float patrolRadius = 7f;

@@ -1,4 +1,5 @@
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
+using Emberdelve.Data;
 using System;
 using System.Collections.Generic;
 using Emberdelve.Core;
@@ -139,6 +140,11 @@ namespace Emberdelve.UI
                         if (!enemy.isElite)
                             AddEntry(enemy.displayName + " (Rogue)", () => _spawner.SpawnEnemy(enemy, "Rogue"));
                     }
+                    const string knightPath = "Emberdelve/Developer/Enemy_OathbrokenKnight";
+                    var knight = Resources.Load<EnemyData>(knightPath);
+                    var knightVisual = Resources.Load<GameObject>(knightPath + "_Visual");
+                    if (knight != null && knightVisual != null)
+                        AddEntry(knight.displayName, () => _spawner.SpawnEnemy(knight, knightVisual));
                     break;
                 case Tab.Chests:
                     var variants = new HashSet<ChestVariant>();

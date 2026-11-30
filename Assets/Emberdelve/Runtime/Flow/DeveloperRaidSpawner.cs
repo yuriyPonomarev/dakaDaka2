@@ -20,11 +20,22 @@ namespace Emberdelve.Flow
 
         public string SpawnEnemy(EnemyData enemy, string appearance)
         {
-            if (!TryPlacement(new Vector3(1f, 2.45f, 1f), out var map, out var point, out var reason)) return reason;
             var visual = Resources.Load<GameObject>("Emberdelve/NetEnemyVisuals/EnemyVisual_" + appearance);
+            return SpawnEnemy(enemy, visual);
+        }
+
+        public string SpawnEnemy(EnemyData enemy, GameObject visual)
+        {
+            if (!TryPlacement(new Vector3(1f, 2.45f, 1f), out var map, out var point, out var reason)) return reason;
             var agent = EnemyAgent.CreateForFloor(enemy, map.RuntimeNavGrid, _director.Config, _director, map.transform,
                 point, visual, "Dev_Enemy_" + ++_serial);
             if (agent == null) return "Enemy could not be spawned.";
+            if (enemy.IsOathbrokenKnight)
+            {
+                Vector3 towardPlayer = Vector3.ProjectOnPlane(_director.Player.transform.position - point, Vector3.up);
+                if (towardPlayer.sqrMagnitude > .01f)
+                    agent.transform.rotation = Quaternion.LookRotation(towardPlayer);
+            }
             return "Spawned " + enemy.displayName + ".";
         }
 

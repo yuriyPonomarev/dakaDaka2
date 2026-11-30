@@ -117,8 +117,14 @@ namespace Emberdelve.Data
         [Range(0.1f, 1f)] public float activeMoveMultiplier = 0.70f;
         [Tooltip("Move-speed multiplier during the recovery (and the wall recoil).")]
         [Range(0.1f, 1f)] public float recoveryMoveMultiplier = 0.85f;
-        [Tooltip("Most distinct targets one swing can hit (cleave). Each target is still hit at most once.")]
+        [Tooltip("Most distinct targets one swing can hit (cleave). Each target is still hit at most once per strike.")]
         [Range(1, 8)] public int maxTargets = 4;
+        [Tooltip("Normalised ACTIVE times (ascending, strictly inside 0..1) where a further strike of the same swing begins. Each strike can hit a target once, so one entry makes a two-stroke attack in one animation. Empty = one strike.")]
+        public float[] strikeStarts = new float[0];
+
+        [Header("Enemy use")]
+        [Tooltip("Distance from the target (m) an ENEMY starts this attack from: x = nearest (closer, it steps back first), y = farthest (0 = the enemy's attack range). For attacks whose animation carries the body forward, so the lunge does not pass through the target.")]
+        public Vector2 enemyStartDistance = Vector2.zero;
 
         [Header("Geometry")]
         [Tooltip("Effective reach = (weapon.reach + weapon.hitSphereRadius) * reachScale, measured from the eye to the farthest point the swept segment can touch.")]
@@ -152,6 +158,19 @@ namespace Emberdelve.Data
         public SwingTiming TimingFor(float windupScale, float recoveryScale, float extraRecovery = 0f, float activeScale = 1f) =>
             new SwingTiming(windupTime * Mathf.Max(0.05f, windupScale), activeTime * Mathf.Max(0.05f, activeScale),
                 recoveryTime * Mathf.Max(0.05f, recoveryScale) + Mathf.Max(0f, extraRecovery), wallRecoilTime);
+
+        /// <summary>Strikes in one swing (1 + the number of strike starts).</summary>
+        public int StrikeCount => (strikeStarts?.Length ?? 0) + 1;
+
+        /// <summary>Which strike normalised ACTIVE time u belongs to (0 for the first).</summary>
+        public int StrikeAt(float u)
+        {
+            int strike = 0;
+            if (strikeStarts == null) return strike;
+            for (int i = 0; i < strikeStarts.Length; i++)
+                if (u >= strikeStarts[i]) strike = i + 1;
+            return strike;
+        }
 
         public float ActiveStart => windupTime;
         public float ActiveEnd => windupTime + activeTime;
@@ -264,6 +283,18 @@ namespace Emberdelve.Data
             }
 
             if (!(activeTime > 0f) || !(windupTime >= 0f) || !(recoveryTime >= 0f)) { problem = "bad phase durations"; return false; }
+            if (strikeStarts != null)
+            {
+                for (int i = 0; i < strikeStarts.Length; i++)
+                {
+                    float start = strikeStarts[i];
+                    if (!(start > 0f && start < 1f) || (i > 0 && !(start > strikeStarts[i - 1])))
+                    {
+                        problem = $"strike start {i} must be inside 0..1 and after the previous one";
+                        return false;
+                    }
+                }
+            }
             return true;
         }
 

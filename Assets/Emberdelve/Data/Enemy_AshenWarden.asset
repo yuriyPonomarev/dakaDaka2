@@ -17,12 +17,15 @@ MonoBehaviour:
   isElite: 1
   maxHealth: 160
   attackWeapon: {fileID: 11400000, guid: 2b64db3d0782c2b4ebdc8ab23cec65fe, type: 2}
-  attackRange: 1.95
+  attackRange: 1.9
   attackWindup: 0.85
   attackCooldown: 2.5
   attackTelegraphHeight: 0.7
-  attackTelegraphCone: 110.54
+  attackTelegraphCone: 112.08
   telegraphColor: {r: 1, g: 0.32, b: 0.18, a: 1}
+  rangedMinDistance: 6
+  rangedMaxDistance: 14
+  rangedFleeDistance: 3.5
   patrolSpeed: 1.15
   chaseSpeed: 3.1
   patrolRadius: 7

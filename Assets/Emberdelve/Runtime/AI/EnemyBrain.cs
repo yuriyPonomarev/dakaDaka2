@@ -68,10 +68,21 @@ namespace Emberdelve.AI
             BuildPatrolPoints();
         }
 
+        /// <summary>
+        /// Distance band (x = nearest, y = farthest; 0 = the enemy's own attack range) from which the attack the enemy
+        /// is about to make may start. A lunging attack that carries the body forward starts farther out. Read every
+        /// tick, because the attack variant can change between attacks.
+        /// </summary>
+        public System.Func<Vector2> AttackStartBand { get; set; }
+
+        private Vector2 StartBand => AttackStartBand != null ? AttackStartBand() : Vector2.zero;
+        private float AttackReach => StartBand.y > 0f ? StartBand.y : _data.attackRange;
+
         public EnemyState State => _state;
         public bool IsDormant => _state == EnemyState.Dormant || (_state == EnemyState.Stunned && _wakePendingAfterStun);
         public bool IsWaking => _state == EnemyState.Waking;
         public float WakeElapsed => _wakeElapsed;
+        private float WakeDuration => _data.wakeDurationOverride > 0f ? _data.wakeDurationOverride : WakeSeconds;
         public bool IsWindingUp => _windingUp;
         public bool IsStunned => _state == EnemyState.Stunned;
         public float WindupProgress => _windingUp ? 1f - Mathf.Clamp01(_windupLeft / Mathf.Max(0.05f, _data.attackWindup)) : 0f;
@@ -118,8 +129,9 @@ namespace Emberdelve.AI
 
             if (_state == EnemyState.Waking)
             {
-                _wakeElapsed = Mathf.Min(WakeSeconds, _wakeElapsed + Mathf.Max(0f, dt));
-                if (_wakeElapsed >= WakeSeconds) _state = EnemyState.Chase;
+                float duration = WakeDuration;
+                _wakeElapsed = Mathf.Min(duration, _wakeElapsed + Mathf.Max(0f, dt));
+                if (_wakeElapsed >= duration) _state = EnemyState.Chase;
                 // Even the completion tick cannot move or deal an immediate attack.
                 return BrainOrder.Hold(self);
             }
@@ -217,7 +229,7 @@ namespace Emberdelve.AI
 
             float distance = DistanceXZ(self, targetCenter);
 
-            if (distance <= _data.attackRange && visible && WithinMeleeHeight(self, targetCenter))
+            if (distance <= AttackReach && visible && WithinMeleeHeight(self, targetCenter))
             {
                 _state = EnemyState.Attack;
                 _windingUp = false;
@@ -233,7 +245,7 @@ namespace Emberdelve.AI
             }
 
             Vector3 destination = visible ? targetCenter : _lastKnownPosition;
-            float stopDistance = _data.attackRange * 0.75f;
+            float stopDistance = Mathf.Max(_data.attackRange * 0.75f, StartBand.x);
 
             if (distance <= stopDistance && WithinMeleeHeight(self, targetCenter))
             {
@@ -258,7 +270,7 @@ namespace Emberdelve.AI
 
             float distance = DistanceXZ(self, targetCenter);
 
-            if (!visible || distance > _data.attackRange * 1.35f || !WithinMeleeHeight(self, targetCenter))
+            if (!visible || distance > AttackReach * 1.35f || !WithinMeleeHeight(self, targetCenter))
             {
                 _state = EnemyState.Chase;
                 _windingUp = false;
@@ -275,11 +287,15 @@ namespace Emberdelve.AI
                     if (_windupLeft <= 0f) _windingUp = false;
                 }
 
+                if (!_windingUp && distance < _data.meleeRetreatDistance && _data.meleeRetreatSpeed > 0f &&
+                    TryRetreatPoint(self, self - targetCenter, 0.9f, out Vector3 retreat))
+                    return new BrainOrder(retreat, _data.meleeRetreatSpeed, false, targetCenter);
                 return faceOnly;
             }
 
             if (!_windingUp)
             {
+
                 _windingUp = true;
                 _windupLeft = Mathf.Max(0.05f, _data.attackWindup);
                 _attackConsumed = false;
@@ -325,7 +341,7 @@ namespace Emberdelve.AI
 
         private static readonly float[] RetreatAngles = { 0f, 35f, -35f, 70f, -70f, 110f, -110f };
 
-        private bool TryRetreatPoint(Vector3 self, Vector3 away, out Vector3 point)
+        private bool TryRetreatPoint(Vector3 self, Vector3 away, float step, out Vector3 point)
         {
             away.y = 0f;
             if (away.sqrMagnitude < 0.0001f) away = Vector3.back;
@@ -333,9 +349,9 @@ namespace Emberdelve.AI
             for (int i = 0; i < RetreatAngles.Length; i++)
             {
                 Vector3 direction = Quaternion.Euler(0f, RetreatAngles[i], 0f) * away;
-                Vector3 candidate = self + direction * ArcherRetreatStep;
+                Vector3 candidate = self + direction * step;
                 if (_nav != null && !_nav.IsWalkableWorld(candidate)) continue;
-                if (Physics.Raycast(self + Vector3.up * 0.6f, direction, ArcherRetreatStep + 0.4f, _levelMask, QueryTriggerInteraction.Ignore)) continue;
+                if (Physics.Raycast(self + Vector3.up * 0.6f, direction, step + 0.4f, _levelMask, QueryTriggerInteraction.Ignore)) continue;
                 point = candidate;
                 return true;
             }
@@ -375,7 +391,7 @@ namespace Emberdelve.AI
             if (visible && distance <= maxRange)
             {
                 bool tooClose = distance < _data.rangedFleeDistance;
-                bool canFlee = TryRetreatPoint(self, self - targetCenter, out Vector3 fleePoint);
+                bool canFlee = TryRetreatPoint(self, self - targetCenter, ArcherRetreatStep, out Vector3 fleePoint);
                 if (tooClose && canFlee) { if (_fleeSince < 0f) _fleeSince = now; }
                 else _fleeSince = -1f;
                 bool fledTooLong = _fleeSince >= 0f && now - _fleeSince > ArcherFleeBudget;

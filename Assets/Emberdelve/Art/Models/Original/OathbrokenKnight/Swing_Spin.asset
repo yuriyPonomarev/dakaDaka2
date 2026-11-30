@@ -1,0 +1,652 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cb55b4f173a010344bfb125cbedb5e60, type: 3}
+  m_Name: Swing_Spin
+  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Data.SwingPatternData
+  patternId: oathbroken_spin
+  kind: 1
+  windupTime: 0.4189334
+  activeTime: 1.6837335
+  recoveryTime: 1.2506666
+  wallRecoilTime: 0.56
+  damageMultiplier: 1.3
+  impactPowerScale: 1.25
+  windupMoveMultiplier: 0.85
+  activeMoveMultiplier: 0.7
+  recoveryMoveMultiplier: 0.85
+  maxTargets: 4
+  strikeStarts:
+  - 0.7450111
+  enemyStartDistance: {x: 2.05, y: 2.25}
+  reachScale: 1.171284
+  reachInset: 1.7364498
+  sweepRadius: 0.105
+  contactWindow: 0.02
+  trailMaterial: {fileID: 0}
+  offSideStart: 0
+  restBase: {x: 0.16644922, y: 0.04276073, z: 0.6843845}
+  restYaw: -10.586192
+  restPitch: -42.82466
+  restRoll: 14
+  keys:
+  - t: 0
+    basePos: {x: -0.47469014, y: 0.37406135, z: 1.2333163}
+    bladeYaw: -22.52878
+    bladePitch: -57.250763
+  - t: 0.0065789474
+    basePos: {x: -0.49518266, y: 0.3593986, z: 1.221192}
+    bladeYaw: -37.043488
+    bladePitch: -54.921215
+  - t: 0.013157895
+    basePos: {x: -0.514857, y: 0.3412602, z: 1.2069906}
+    bladeYaw: -50.457916
+    bladePitch: -50.187878
+  - t: 0.019736841
+    basePos: {x: -0.5324653, y: 0.3210473, z: 1.1910709}
+    bladeYaw: -61.434174
+    bladePitch: -43.636166
+  - t: 0.02631579
+    basePos: {x: -0.54761356, y: 0.30044746, z: 1.1739312}
+    bladeYaw: -70.08768
+    bladePitch: -36.120106
+  - t: 0.032894738
+    basePos: {x: -0.56075, y: 0.28115904, z: 1.1557952}
+    bladeYaw: -77.110016
+    bladePitch: -28.431625
+  - t: 0.039473683
+    basePos: {x: -0.5729879, y: 0.2645805, z: 1.1364505}
+    bladeYaw: -83.24719
+    bladePitch: -21.200638
+  - t: 0.04605263
+    basePos: {x: -0.58614916, y: 0.2487768, z: 1.1155432}
+    bladeYaw: -89.32898
+    bladePitch: -14.212197
+  - t: 0.05263158
+    basePos: {x: -0.5982087, y: 0.23163629, z: 1.0910125}
+    bladeYaw: -95.68103
+    bladePitch: -6.7004704
+  - t: 0.059210528
+    basePos: {x: -0.607703, y: 0.21378827, z: 1.0642705}
+    bladeYaw: -102.10498
+    bladePitch: 1.0117888
+  - t: 0.065789476
+    basePos: {x: -0.61429983, y: 0.1964202, z: 1.0369208}
+    bladeYaw: -108.47421
+    bladePitch: 8.464226
+  - t: 0.07236842
+    basePos: {x: -0.61879796, y: 0.18103576, z: 1.0102446}
+    bladeYaw: -114.67804
+    bladePitch: 15.127884
+  - t: 0.078947365
+    basePos: {x: -0.6229017, y: 0.16915059, z: 0.98490363}
+    bladeYaw: -120.56598
+    bladePitch: 20.46169
+  - t: 0.08552632
+    basePos: {x: -0.62938523, y: 0.16070175, z: 0.9584492}
+    bladeYaw: -126.416016
+    bladePitch: 24.114725
+  - t: 0.09210526
+    basePos: {x: -0.6367105, y: 0.15479779, z: 0.92824125}
+    bladeYaw: -132.87201
+    bladePitch: 26.410458
+  - t: 0.098684214
+    basePos: {x: -0.64319384, y: 0.15034056, z: 0.8949889}
+    bladeYaw: -139.77625
+    bladePitch: 27.743843
+  - t: 0.10526316
+    basePos: {x: -0.6477013, y: 0.14663732, z: 0.85994476}
+    bladeYaw: -146.86826
+    bladePitch: 28.451027
+  - t: 0.1118421
+    basePos: {x: -0.64974725, y: 0.14339161, z: 0.82475525}
+    bladeYaw: -153.81564
+    bladePitch: 28.830307
+  - t: 0.118421055
+    basePos: {x: -0.6495891, y: 0.14058757, z: 0.7911933}
+    bladeYaw: -160.24063
+    bladePitch: 29.16054
+  - t: 0.125
+    basePos: {x: -0.6494583, y: 0.13935804, z: 0.75692904}
+    bladeYaw: -165.8628
+    bladePitch: 29.251299
+  - t: 0.13157895
+    basePos: {x: -0.6492505, y: 0.14126146, z: 0.7209024}
+    bladeYaw: -170.86877
+    bladePitch: 28.598509
+  - t: 0.13815789
+    basePos: {x: -0.64742297, y: 0.14559102, z: 0.6839175}
+    bladeYaw: -175.51318
+    bladePitch: 27.507269
+  - t: 0.14473684
+    basePos: {x: -0.6428357, y: 0.15147948, z: 0.6469117}
+    bladeYaw: -180.0127
+    bladePitch: 26.292599
+  - t: 0.1513158
+    basePos: {x: -0.63475204, y: 0.15787959, z: 0.6110559}
+    bladeYaw: -184.54022
+    bladePitch: 25.273024
+  - t: 0.15789473
+    basePos: {x: -0.6228329, y: 0.16356969, z: 0.57758045}
+    bladeYaw: -189.2503
+    bladePitch: 24.7712
+  - t: 0.16447368
+    basePos: {x: -0.6081002, y: 0.16921973, z: 0.54426026}
+    bladeYaw: -194.2297
+    bladePitch: 24.899042
+  - t: 0.17105263
+    basePos: {x: -0.59095585, y: 0.1757716, z: 0.5123393}
+    bladeYaw: -199.30215
+    bladePitch: 25.360254
+  - t: 0.17763157
+    basePos: {x: -0.571401, y: 0.18268418, z: 0.48252273}
+    bladeYaw: -204.32028
+    bladePitch: 26.057846
+  - t: 0.18421052
+    basePos: {x: -0.5496274, y: 0.1895827, z: 0.45497847}
+    bladeYaw: -209.15799
+    bladePitch: 26.887737
+  - t: 0.19078948
+    basePos: {x: -0.5259538, y: 0.19619536, z: 0.42985272}
+    bladeYaw: -213.70813
+    bladePitch: 27.74116
+  - t: 0.19736843
+    basePos: {x: -0.5008594, y: 0.20233274, z: 0.40728605}
+    bladeYaw: -217.88132
+    bladePitch: 28.516792
+  - t: 0.20394737
+    basePos: {x: -0.47505295, y: 0.20875025, z: 0.3841015}
+    bladeYaw: -221.66397
+    bladePitch: 29.25226
+  - t: 0.21052632
+    basePos: {x: -0.44853497, y: 0.21508348, z: 0.3623556}
+    bladeYaw: -225.1593
+    bladePitch: 30.104586
+  - t: 0.21710527
+    basePos: {x: -0.4216766, y: 0.2213955, z: 0.34325147}
+    bladeYaw: -228.42444
+    bladePitch: 30.99464
+  - t: 0.2236842
+    basePos: {x: -0.39465356, y: 0.22768235, z: 0.3271587}
+    bladeYaw: -231.56268
+    bladePitch: 31.841215
+  - t: 0.23026316
+    basePos: {x: -0.36730155, y: 0.23381877, z: 0.31430805}
+    bladeYaw: -234.71808
+    bladePitch: 32.556004
+  - t: 0.23684211
+    basePos: {x: -0.33919296, y: 0.23971581, z: 0.3048699}
+    bladeYaw: -238.05063
+    bladePitch: 33.036896
+  - t: 0.24342105
+    basePos: {x: -0.31039113, y: 0.2455287, z: 0.29703546}
+    bladeYaw: -241.64142
+    bladePitch: 33.309822
+  - t: 0.25
+    basePos: {x: -0.28180295, y: 0.24989247, z: 0.29271924}
+    bladeYaw: -245.5246
+    bladePitch: 33.554165
+  - t: 0.25657895
+    basePos: {x: -0.25241715, y: 0.25326586, z: 0.2917211}
+    bladeYaw: -249.80579
+    bladePitch: 33.677643
+  - t: 0.2631579
+    basePos: {x: -0.22174016, y: 0.2566445, z: 0.29339397}
+    bladeYaw: -254.45117
+    bladePitch: 33.590874
+  - t: 0.26973686
+    basePos: {x: -0.18983135, y: 0.2612455, z: 0.29711962}
+    bladeYaw: -259.303
+    bladePitch: 33.216637
+  - t: 0.27631578
+    basePos: {x: -0.15704882, y: 0.2683686, z: 0.30222464}
+    bladeYaw: -264.12976
+    bladePitch: 32.482494
+  - t: 0.28289473
+    basePos: {x: -0.12304169, y: 0.27834606, z: 0.30760956}
+    bladeYaw: -268.96585
+    bladePitch: 31.264761
+  - t: 0.28947368
+    basePos: {x: -0.08903894, y: 0.28940034, z: 0.31564522}
+    bladeYaw: -274.12994
+    bladePitch: 29.535637
+  - t: 0.29605263
+    basePos: {x: -0.056308277, y: 0.30185115, z: 0.32622087}
+    bladeYaw: -279.32904
+    bladePitch: 27.496977
+  - t: 0.3026316
+    basePos: {x: -0.025582202, y: 0.31607056, z: 0.33860755}
+    bladeYaw: -284.29053
+    bladePitch: 25.357973
+  - t: 0.30921054
+    basePos: {x: 0.0027282983, y: 0.33239317, z: 0.35196173}
+    bladeYaw: -288.76434
+    bladePitch: 23.320786
+  - t: 0.31578946
+    basePos: {x: 0.02849083, y: 0.35118365, z: 0.36539733}
+    bladeYaw: -292.4983
+    bladePitch: 21.563871
+  - t: 0.3223684
+    basePos: {x: 0.052670594, y: 0.3736323, z: 0.37792766}
+    bladeYaw: -295.37442
+    bladePitch: 20.034698
+  - t: 0.32894737
+    basePos: {x: 0.07531079, y: 0.40194166, z: 0.3909198}
+    bladeYaw: -297.81723
+    bladePitch: 18.357115
+  - t: 0.33552632
+    basePos: {x: 0.09688214, y: 0.4333111, z: 0.40627658}
+    bladeYaw: -300.15732
+    bladePitch: 16.565575
+  - t: 0.34210527
+    basePos: {x: 0.11747262, y: 0.46424186, z: 0.4248625}
+    bladeYaw: -302.5858
+    bladePitch: 14.749194
+  - t: 0.34868422
+    basePos: {x: 0.1366927, y: 0.49116135, z: 0.44623435}
+    bladeYaw: -305.11575
+    bladePitch: 13.017216
+  - t: 0.35526314
+    basePos: {x: 0.15402023, y: 0.5108218, z: 0.4688493}
+    bladeYaw: -307.58194
+    bladePitch: 11.465776
+  - t: 0.3618421
+    basePos: {x: 0.16973695, y: 0.52064157, z: 0.49138415}
+    bladeYaw: -309.59448
+    bladePitch: 10.061114
+  - t: 0.36842105
+    basePos: {x: 0.18228838, y: 0.52419853, z: 0.51354504}
+    bladeYaw: -310.8813
+    bladePitch: 8.498194
+  - t: 0.375
+    basePos: {x: 0.19077244, y: 0.52423537, z: 0.53529656}
+    bladeYaw: -311.72238
+    bladePitch: 6.6627717
+  - t: 0.38157895
+    basePos: {x: 0.19535127, y: 0.5227034, z: 0.5567086}
+    bladeYaw: -312.4322
+    bladePitch: 4.5723577
+  - t: 0.3881579
+    basePos: {x: 0.19712487, y: 0.5210917, z: 0.5778258}
+    bladeYaw: -313.3269
+    bladePitch: 2.3506474
+  - t: 0.39473686
+    basePos: {x: 0.19802469, y: 0.52038527, z: 0.5987297}
+    bladeYaw: -314.71988
+    bladePitch: 0.18915683
+  - t: 0.40131578
+    basePos: {x: 0.20074353, y: 0.5193887, z: 0.6205045}
+    bladeYaw: -316.70682
+    bladePitch: -1.8110447
+  - t: 0.40789473
+    basePos: {x: 0.20469312, y: 0.5168452, z: 0.6437044}
+    bladeYaw: -318.93167
+    bladePitch: -3.8370466
+  - t: 0.41447368
+    basePos: {x: 0.20823179, y: 0.51346755, z: 0.6681725}
+    bladeYaw: -321.50604
+    bladePitch: -5.843676
+  - t: 0.42105263
+    basePos: {x: 0.21031223, y: 0.5098419, z: 0.69343257}
+    bladeYaw: -324.5227
+    bladePitch: -7.735386
+  - t: 0.4276316
+    basePos: {x: 0.21037301, y: 0.5067079, z: 0.7185173}
+    bladeYaw: -328.00546
+    bladePitch: -9.393083
+  - t: 0.43421054
+    basePos: {x: 0.20828679, y: 0.50491893, z: 0.7421518}
+    bladeYaw: -331.91586
+    bladePitch: -10.684234
+  - t: 0.44078946
+    basePos: {x: 0.20420073, y: 0.50434756, z: 0.76470244}
+    bladeYaw: -336.27332
+    bladePitch: -11.464029
+  - t: 0.4473684
+    basePos: {x: 0.19829127, y: 0.5047643, z: 0.78726923}
+    bladeYaw: -341.211
+    bladePitch: -11.727399
+  - t: 0.45394737
+    basePos: {x: 0.19128576, y: 0.5065106, z: 0.8089183}
+    bladeYaw: -346.5613
+    bladePitch: -11.582241
+  - t: 0.46052632
+    basePos: {x: 0.18412703, y: 0.5094836, z: 0.82898587}
+    bladeYaw: -352.13892
+    bladePitch: -11.1029
+  - t: 0.46710527
+    basePos: {x: 0.17797339, y: 0.51347065, z: 0.84687227}
+    bladeYaw: -357.75354
+    bladePitch: -10.365263
+  - t: 0.47368422
+    basePos: {x: 0.17419198, y: 0.5183213, z: 0.86203283}
+    bladeYaw: -363.21417
+    bladePitch: -9.485302
+  - t: 0.48026314
+    basePos: {x: 0.17501308, y: 0.52347386, z: 0.8761979}
+    bladeYaw: -368.4658
+    bladePitch: -8.4282875
+  - t: 0.4868421
+    basePos: {x: 0.18239293, y: 0.52898943, z: 0.89207894}
+    bladeYaw: -373.7671
+    bladePitch: -6.8720145
+  - t: 0.49342105
+    basePos: {x: 0.19242299, y: 0.53626204, z: 0.90678614}
+    bladeYaw: -379.06412
+    bladePitch: -5.2129707
+  - t: 0.5
+    basePos: {x: 0.20112783, y: 0.5462121, z: 0.91699487}
+    bladeYaw: -384.3121
+    bladePitch: -3.833515
+  - t: 0.5065789
+    basePos: {x: 0.20499894, y: 0.559108, z: 0.9191198}
+    bladeYaw: -389.50735
+    bladePitch: -2.990976
+  - t: 0.5131579
+    basePos: {x: 0.20062648, y: 0.57416165, z: 0.9096175}
+    bladeYaw: -394.69153
+    bladePitch: -2.7392836
+  - t: 0.5197368
+    basePos: {x: 0.18331432, y: 0.5889993, z: 0.88424504}
+    bladeYaw: -399.98022
+    bladePitch: -2.8634584
+  - t: 0.5263158
+    basePos: {x: 0.15009588, y: 0.5997255, z: 0.8408751}
+    bladeYaw: -405.499
+    bladePitch: -2.7122025
+  - t: 0.53289473
+    basePos: {x: 0.102152124, y: 0.6012732, z: 0.79265547}
+    bladeYaw: -410.9364
+    bladePitch: -1.5413119
+  - t: 0.5394737
+    basePos: {x: 0.046067983, y: 0.59269524, z: 0.75326896}
+    bladeYaw: -415.87534
+    bladePitch: 0.5799866
+  - t: 0.54605263
+    basePos: {x: -0.0070293397, y: 0.5781212, z: 0.72963786}
+    bladeYaw: -420.19528
+    bladePitch: 2.9212325
+  - t: 0.55263156
+    basePos: {x: -0.046361722, y: 0.5640588, z: 0.71966577}
+    bladeYaw: -424.13528
+    bladePitch: 4.832566
+  - t: 0.55921054
+    basePos: {x: -0.06731936, y: 0.55551994, z: 0.7171321}
+    bladeYaw: -428.09442
+    bladePitch: 6.19487
+  - t: 0.56578946
+    basePos: {x: -0.07624495, y: 0.5524759, z: 0.71733534}
+    bladeYaw: -432.27893
+    bladePitch: 7.232734
+  - t: 0.57236844
+    basePos: {x: -0.076802194, y: 0.55380416, z: 0.71872675}
+    bladeYaw: -436.69226
+    bladePitch: 8.06391
+  - t: 0.57894737
+    basePos: {x: -0.072011374, y: 0.5579319, z: 0.72121656}
+    bladeYaw: -441.25452
+    bladePitch: 8.731117
+  - t: 0.5855263
+    basePos: {x: -0.064495236, y: 0.56271315, z: 0.7246319}
+    bladeYaw: -445.83353
+    bladePitch: 9.254789
+  - t: 0.59210527
+    basePos: {x: -0.05639928, y: 0.56538796, z: 0.72809315}
+    bladeYaw: -450.27713
+    bladePitch: 9.673742
+  - t: 0.5986842
+    basePos: {x: -0.048852324, y: 0.56348085, z: 0.73080254}
+    bladeYaw: -454.49326
+    bladePitch: 10.016683
+  - t: 0.6052632
+    basePos: {x: -0.038977623, y: 0.56028473, z: 0.73494565}
+    bladeYaw: -458.6367
+    bladePitch: 10.203795
+  - t: 0.6118421
+    basePos: {x: -0.026595615, y: 0.55651677, z: 0.7406267}
+    bladeYaw: -462.75635
+    bladePitch: 10.268915
+  - t: 0.6184211
+    basePos: {x: -0.012081765, y: 0.5521195, z: 0.7475723}
+    bladeYaw: -466.87708
+    bladePitch: 10.259989
+  - t: 0.625
+    basePos: {x: 0.00427752, y: 0.547032, z: 0.7554736}
+    bladeYaw: -471.01443
+    bladePitch: 10.224953
+  - t: 0.6315789
+    basePos: {x: 0.022305988, y: 0.5411873, z: 0.76398885}
+    bladeYaw: -475.17557
+    bladePitch: 10.211759
+  - t: 0.6381579
+    basePos: {x: 0.041891523, y: 0.5336149, z: 0.7721181}
+    bladeYaw: -479.37924
+    bladePitch: 10.291354
+  - t: 0.6447368
+    basePos: {x: 0.06377703, y: 0.5236881, z: 0.7815093}
+    bladeYaw: -483.651
+    bladePitch: 10.530291
+  - t: 0.6513158
+    basePos: {x: 0.08743206, y: 0.5122533, z: 0.79346}
+    bladeYaw: -487.8972
+    bladePitch: 10.824291
+  - t: 0.65789473
+    basePos: {x: 0.11193417, y: 0.49993038, z: 0.80827117}
+    bladeYaw: -492.03183
+    bladePitch: 11.04768
+  - t: 0.6644737
+    basePos: {x: 0.13637559, y: 0.48740125, z: 0.82587624}
+    bladeYaw: -495.99457
+    bladePitch: 11.0716
+  - t: 0.67105263
+    basePos: {x: 0.1599751, y: 0.4754212, z: 0.84585255}
+    bladeYaw: -499.753
+    bladePitch: 10.769794
+  - t: 0.67763156
+    basePos: {x: 0.18231198, y: 0.46382535, z: 0.86578614}
+    bladeYaw: -503.27332
+    bladePitch: 10.099047
+  - t: 0.68421054
+    basePos: {x: 0.20385292, y: 0.45107806, z: 0.88549954}
+    bladeYaw: -506.49673
+    bladePitch: 9.268937
+  - t: 0.69078946
+    basePos: {x: 0.2244589, y: 0.43789268, z: 0.90676016}
+    bladeYaw: -509.5383
+    bladePitch: 8.210165
+  - t: 0.69736844
+    basePos: {x: 0.24386345, y: 0.42496622, z: 0.9303258}
+    bladeYaw: -512.55444
+    bladePitch: 6.827717
+  - t: 0.70394737
+    basePos: {x: 0.26181638, y: 0.41293836, z: 0.9569975}
+    bladeYaw: -515.7252
+    bladePitch: 5.0360465
+  - t: 0.7105263
+    basePos: {x: 0.27804607, y: 0.40232718, z: 0.98769194}
+    bladeYaw: -519.2496
+    bladePitch: 2.7536752
+  - t: 0.71710527
+    basePos: {x: 0.29257548, y: 0.39339292, z: 1.0214334}
+    bladeYaw: -523.3237
+    bladePitch: -0.07269363
+  - t: 0.7236842
+    basePos: {x: 0.30515322, y: 0.38492322, z: 1.0582551}
+    bladeYaw: -527.9687
+    bladePitch: -3.348726
+  - t: 0.7302632
+    basePos: {x: 0.31480867, y: 0.37640774, z: 1.0989401}
+    bladeYaw: -533.1137
+    bladePitch: -7.034016
+  - t: 0.7368421
+    basePos: {x: 0.32085162, y: 0.36768842, z: 1.1428131}
+    bladeYaw: -538.6861
+    bladePitch: -11.096468
+  - t: 0.7434211
+    basePos: {x: 0.3227657, y: 0.35872173, z: 1.1890699}
+    bladeYaw: -544.60944
+    bladePitch: -15.505658
+  - t: 0.75
+    basePos: {x: 0.32025424, y: 0.34957647, z: 1.2368351}
+    bladeYaw: -550.80457
+    bladePitch: -20.24296
+  - t: 0.7565789
+    basePos: {x: 0.31383055, y: 0.34136462, z: 1.2841748}
+    bladeYaw: -557.2822
+    bladePitch: -25.389389
+  - t: 0.7631579
+    basePos: {x: 0.30243123, y: 0.3337636, z: 1.332574}
+    bladeYaw: -564.4869
+    bladePitch: -31.207111
+  - t: 0.7697368
+    basePos: {x: 0.28510255, y: 0.3249874, z: 1.3820447}
+    bladeYaw: -572.63336
+    bladePitch: -37.41075
+  - t: 0.7763158
+    basePos: {x: 0.2620452, y: 0.3142414, z: 1.4309102}
+    bladeYaw: -581.94855
+    bladePitch: -43.58781
+  - t: 0.78289473
+    basePos: {x: 0.23401992, y: 0.30116415, z: 1.4776086}
+    bladeYaw: -592.6937
+    bladePitch: -49.26017
+  - t: 0.7894737
+    basePos: {x: 0.2022638, y: 0.28579593, z: 1.5209706}
+    bladeYaw: -605.0105
+    bladePitch: -53.907646
+  - t: 0.79605263
+    basePos: {x: 0.16905561, y: 0.2699027, z: 1.5599229}
+    bladeYaw: -618.6609
+    bladePitch: -57.174328
+  - t: 0.80263156
+    basePos: {x: 0.13376099, y: 0.25419748, z: 1.5956641}
+    bladeYaw: -633.62067
+    bladePitch: -59.349926
+  - t: 0.80921054
+    basePos: {x: 0.09570867, y: 0.23705482, z: 1.6284254}
+    bladeYaw: -649.4257
+    bladePitch: -60.113747
+  - t: 0.81578946
+    basePos: {x: 0.055445477, y: 0.21801162, z: 1.6575294}
+    bladeYaw: -664.78265
+    bladePitch: -59.22052
+  - t: 0.82236844
+    basePos: {x: 0.01358363, y: 0.19685555, z: 1.6823499}
+    bladeYaw: -678.27856
+    bladePitch: -56.736298
+  - t: 0.82894737
+    basePos: {x: -0.029282153, y: 0.17358398, z: 1.7023699}
+    bladeYaw: -689.1923
+    bladePitch: -52.955837
+  - t: 0.8355263
+    basePos: {x: -0.07154019, y: 0.1497128, z: 1.7174549}
+    bladeYaw: -697.5753
+    bladePitch: -48.22714
+  - t: 0.84210527
+    basePos: {x: -0.11258105, y: 0.12655437, z: 1.7282466}
+    bladeYaw: -703.9266
+    bladePitch: -42.951954
+  - t: 0.8486842
+    basePos: {x: -0.15325113, y: 0.10295987, z: 1.7349501}
+    bladeYaw: -708.88715
+    bladePitch: -37.385017
+  - t: 0.8552632
+    basePos: {x: -0.1935938, y: 0.07856774, z: 1.7376657}
+    bladeYaw: -712.96106
+    bladePitch: -31.665724
+  - t: 0.8618421
+    basePos: {x: -0.2337312, y: 0.053009987, z: 1.7363989}
+    bladeYaw: -716.5314
+    bladePitch: -25.871588
+  - t: 0.8684211
+    basePos: {x: -0.27384472, y: 0.025925875, z: 1.7310629}
+    bladeYaw: -719.9028
+    bladePitch: -20.039627
+  - t: 0.875
+    basePos: {x: -0.31328902, y: -0.0024049282, z: 1.7221966}
+    bladeYaw: -723.2543
+    bladePitch: -14.086068
+  - t: 0.8815789
+    basePos: {x: -0.35157323, y: -0.031909823, z: 1.709937}
+    bladeYaw: -726.37103
+    bladePitch: -7.5840416
+  - t: 0.8881579
+    basePos: {x: -0.3891224, y: -0.0622406, z: 1.6933465}
+    bladeYaw: -729.447
+    bladePitch: -0.7984457
+  - t: 0.8947368
+    basePos: {x: -0.42557538, y: -0.09231877, z: 1.6724005}
+    bladeYaw: -732.6939
+    bladePitch: 5.881973
+  - t: 0.9013158
+    basePos: {x: -0.4605418, y: -0.121165276, z: 1.6474445}
+    bladeYaw: -736.26184
+    bladePitch: 12.056924
+  - t: 0.90789473
+    basePos: {x: -0.4936793, y: -0.14798677, z: 1.6191195}
+    bladeYaw: -740.24567
+    bladePitch: 17.322407
+  - t: 0.9144737
+    basePos: {x: -0.5246235, y: -0.17233467, z: 1.5888422}
+    bladeYaw: -744.7268
+    bladePitch: 21.361105
+  - t: 0.92105263
+    basePos: {x: -0.55389076, y: -0.19504523, z: 1.5565448}
+    bladeYaw: -749.8757
+    bladePitch: 24.469597
+  - t: 0.92763156
+    basePos: {x: -0.5811414, y: -0.21616322, z: 1.5218544}
+    bladeYaw: -755.4784
+    bladePitch: 26.763891
+  - t: 0.93421054
+    basePos: {x: -0.60574365, y: -0.23553091, z: 1.4854236}
+    bladeYaw: -761.2353
+    bladePitch: 28.295362
+  - t: 0.94078946
+    basePos: {x: -0.6273235, y: -0.253084, z: 1.4479551}
+    bladeYaw: -766.83594
+    bladePitch: 29.14425
+  - t: 0.94736844
+    basePos: {x: -0.6457575, y: -0.26886648, z: 1.4101316}
+    bladeYaw: -771.9882
+    bladePitch: 29.426071
+  - t: 0.95394737
+    basePos: {x: -0.6613535, y: -0.2833659, z: 1.3729004}
+    bladeYaw: -776.4993
+    bladePitch: 29.19508
+  - t: 0.9605263
+    basePos: {x: -0.674678, y: -0.296642, z: 1.3358096}
+    bladeYaw: -780.6319
+    bladePitch: 28.048172
+  - t: 0.96710527
+    basePos: {x: -0.6857085, y: -0.3082915, z: 1.2982547}
+    bladeYaw: -784.4631
+    bladePitch: 26.186443
+  - t: 0.9736842
+    basePos: {x: -0.694546, y: -0.3184064, z: 1.2604468}
+    bladeYaw: -788.0091
+    bladePitch: 23.935493
+  - t: 0.9802632
+    basePos: {x: -0.7013407, y: -0.32715267, z: 1.2227489}
+    bladeYaw: -791.26624
+    bladePitch: 21.621397
+  - t: 0.9868421
+    basePos: {x: -0.7063301, y: -0.33478194, z: 1.1856694}
+    bladeYaw: -794.1981
+    bladePitch: 19.573294
+  - t: 0.9934211
+    basePos: {x: -0.7102434, y: -0.34217912, z: 1.1498022}
+    bladeYaw: -796.7282
+    bladePitch: 18.058128
+  - t: 1
+    basePos: {x: -0.7130512, y: -0.3498214, z: 1.1151774}
+    bladeYaw: -798.7779
+    bladePitch: 16.782516

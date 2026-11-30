@@ -22,6 +22,9 @@ namespace DakaDaka.TestKit
         private sealed class Trail { public readonly List<Vector3> bases = new List<Vector3>(64), tips = new List<Vector3>(64); public readonly List<bool> active = new List<bool>(64); public float last; }
 
         public bool Active { get; private set; }
+        /// <summary>Damage display only: floating numbers and location labels, without blade trails, monster arcs,
+        /// damage zones, projectile paths or hit crosses.</summary>
+        public bool NumbersOnly { get; set; }
         public readonly List<string> Log = new List<string>(12);
         public int Hits { get; private set; }
         public float DamageDealt { get; private set; }
@@ -175,6 +178,19 @@ namespace DakaDaka.TestKit
             markers.Add(new Marker { position = point, text = parried ? "парирование" : "блок", colour = parried ? new Color(0.4f, 0.9f, 1f) : new Color(0.75f, 0.78f, 0.82f), born = Time.unscaledTime });
         }
 
+        private static readonly List<HitShape> ShapeBuffer = new List<HitShape>(24);
+
+        private static Color ZoneColour(HitLocation location)
+        {
+            switch (location)
+            {
+                case HitLocation.Head: return new Color(1f, 0.25f, 0.25f, 0.9f);
+                case HitLocation.Body: return new Color(1f, 0.85f, 0.2f, 0.8f);
+                case HitLocation.Arms: case HitLocation.Hands: return new Color(0.35f, 0.9f, 0.4f, 0.8f);
+                default: return new Color(0.35f, 0.65f, 1f, 0.8f);
+            }
+        }
+
         public void Tick()
         {
             if (!Active) return;
@@ -189,7 +205,8 @@ namespace DakaDaka.TestKit
             }
 
             // blade trails of every player rig: the weapon rig's own pose, frame by frame
-            foreach (PlayerRig r in players)
+            if (NumbersOnly) trails.Clear();
+            else foreach (PlayerRig r in players)
             {
                 if (r == null || r.Loadout == null) continue;
                 WeaponVisualRig rigVisual = r.Loadout.Visual;
@@ -218,6 +235,7 @@ namespace DakaDaka.TestKit
             // monsters: the committed arc of the attack that is winding up or running
             foreach (EnemyAgent e in enemies)
             {
+                if (NumbersOnly) break;
                 if (e == null || e.IsDead || e.Data == null) continue;
                 bool swinging = authority != null && authority.IsSwingInProgress(e.CombatId);
                 if (!e.IsWindingUp && !swinging) continue;
@@ -237,6 +255,19 @@ namespace DakaDaka.TestKit
                 }
             }
 
+            // monster damage zones: the hit shapes the authority sweeps against, as they are this frame
+            // (the Oathbroken Knight's follow its bones; other monsters keep the standard humanoid layout)
+            Camera view = Camera.main;
+            foreach (EnemyAgent e in enemies)
+            {
+                if (NumbersOnly) break;
+                if (e == null || e.IsDead || (view != null && (e.transform.position - view.transform.position).sqrMagnitude > 225f)) continue;
+                ShapeBuffer.Clear();
+                e.CollectHitShapes(ShapeBuffer);
+                foreach (HitShape shape in ShapeBuffer)
+                    TestKitDraw.Capsule(shape.A, shape.B, shape.Radius, ZoneColour(shape.Location));
+            }
+
             // projectile flights
             for (int i = flights.Count - 1; i >= 0; i--)
             {
@@ -245,6 +276,7 @@ namespace DakaDaka.TestKit
                 if (age > 8f) { flights.RemoveAt(i); continue; }
                 float alpha = Mathf.Clamp01(1.2f - age / 8f);
                 Color c = f.ended ? (f.hit ? new Color(0.3f, 1f, 0.4f, alpha) : new Color(0.6f, 0.7f, 1f, alpha)) : new Color(1f, 1f, 1f, alpha * 0.6f);
+                if (NumbersOnly) continue;
                 for (int k = 1; k < f.path.Count; k++) TestKitDraw.Line(f.path[k - 1], f.path[k], c);
                 if (f.ended) TestKitDraw.Cross(f.end, 0.15f, c, true);
             }
@@ -256,7 +288,7 @@ namespace DakaDaka.TestKit
                 float age = now - m.born;
                 if (age > 5f) { markers.RemoveAt(i); continue; }
                 Color c = m.colour; c.a = Mathf.Clamp01(1.3f - age / 5f);
-                TestKitDraw.Cross(m.position, 0.08f, c, true);
+                if (!NumbersOnly) TestKitDraw.Cross(m.position, 0.08f, c, true);
                 if (age < 2.5f) TestKitDraw.Label(m.position + Vector3.down * 0.12f, m.text, c, 11);
             }
             for (int i = popups.Count - 1; i >= 0; i--)
