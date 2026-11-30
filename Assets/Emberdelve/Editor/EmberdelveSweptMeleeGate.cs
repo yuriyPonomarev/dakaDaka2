@@ -758,8 +758,10 @@ namespace Emberdelve.EditorTools
                 s.Dispose();
             }
 
-            // friendly and dead entities are never hit, the attacker never hits itself
+            // with friendly fire off, friendly and dead entities are never hit, the attacker never hits itself
             {
+                bool friendlyFireWas = CombatTeams.FriendlyFire;
+                CombatTeams.FriendlyFire = false;   // the shipped config turns it on; this case is about the hostility rule
                 Scenario s = NewScenario(_arcSword);
                 Dummy friend = AddBody(s, new Vector3(0f, 1.5f, 1.6f), 0.3f);
                 friend.TeamId = CombatTeams.PlayerTeam;
@@ -773,6 +775,7 @@ namespace Emberdelve.EditorTools
                 Check(s.Who.Taken == 0f, "the attacker does not strike itself");
                 Cooldown(2f);
                 s.Dispose();
+                CombatTeams.FriendlyFire = friendlyFireWas;
             }
 
             // an entity that exposes no hit volumes cannot be struck by the sweep
