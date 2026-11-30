@@ -32,3 +32,9 @@ Thumbs.db
 
 # Local harness Python cache
 /Tools/**/__pycache__/
+
+# Machine-local third-party DCC tools and isolated Python environments
+/Tools/External/
+
+# Blender backup copies
+*.blend1

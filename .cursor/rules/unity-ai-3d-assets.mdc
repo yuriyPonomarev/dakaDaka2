@@ -5,9 +5,10 @@ alwaysApply: false
 
 # Unity AI 3D assets
 
+- Use the [visual bible](../../Docs/AI-Pipeline/VISUAL_STYLE.md) and carry the same family references from brief through visual review.
 - Read `AGENTS.md` and `Docs/Art/AI_3D_PROMPTING.md`.
 - Use `.agents/skills/unity-3d-prompts/SKILL.md` for the brief, then the selected provider skill beside it.
-- Preserve the grim crypt style: believable proportions, worn stone, aged iron, walnut/leather and restrained moss; no chibi redesign by default.
+- Apply the project's [realistic low-poly and anatomy standard](../../Docs/AI-Pipeline/ASSET_STANDARDS.md#realistic-low-poly-and-anatomy) to models, rigs and animation. Preserve the grim crypt palette with worn stone, aged iron, walnut, leather and restrained moss.
 - Deliver three separate parts: visual prompt, supported generation settings, Unity acceptance criteria.
 - Keep polycount, rig, parts and export settings in actual supported parameters. Verify the result; words in a prompt do not enforce them.
 - Prompt writing is local work. It does not authorize a paid task, model regeneration, a package install or a license exception.

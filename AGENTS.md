@@ -94,6 +94,20 @@ Runner checks mirror lock, syncs source, runs batch Unity, writes Logs/runs/<sta
 Set may be fast, combat, net, visual, all or comma-separated gate names. Keep one run alive and collect completion. Missing summary/timeout is not success.
 Playable builds follow accepted integration, not every edit. Network guide: Docs/NETWORK_PLAY.md.
 
+## 3D asset production pipeline
+
+For AI-generated, captured or library character motion, follow the [character animation rules](Docs/AI-Pipeline/ASSET_STANDARDS.md#анимация-персонажей-из-внешних-источников) and [service and prompting guide](Docs/Art/AI_CHARACTER_ANIMATION.md) before choosing a source or retargeting a clip.
+
+Use [the Blender-to-Unity pipeline](Docs/AI-Pipeline/README.md) for asset briefs, authoring, review, export and isolated import proof. The [project skill registry](Docs/AI-Pipeline/SKILLS_REGISTRY.md) links the specialized workflows. Follow the Unity project and visual-verification rules above.
+
+## Art direction and anatomy
+
+For work from owner references or feedback, apply the [reference and revision instructions](Docs/Art/REFERENCE_FEEDBACK.md). Use the owner-approved anatomical benchmark for skeletal proportions and the chosen character concept for costume and pose.
+
+For a DakaDaka concept, model, texture or inventory icon, use the [art direction skill](.agents/skills/dakadaka-art-style/SKILL.md) and pin the family reference in the asset brief. Review candidates with the [visual review skill](.agents/skills/dakadaka-style-review/SKILL.md). The [visual bible](Docs/AI-Pipeline/VISUAL_STYLE.md) records shared rules and the scope of each reference.
+
+DakaDaka uses realistic low-poly art across models and animations. Preserve real-world scale, proportions and construction when simplifying geometry. Characters, creatures, skeletons and first-person hands must have anatomically coherent proportions, joint placement and deformation. Animations must respect joint ranges, weight transfer, contacts and grips. Fantasy species follow their own coherent anatomy. Use [the asset standards](Docs/AI-Pipeline/ASSET_STANDARDS.md#realistic-low-poly-and-anatomy) for review and for BodyParts3D reference and attribution.
+
 ## Invariants
 
 - No package/engine upgrades or working-tree resets. Use existing scene/prefab builders, no monolithic runtime-generated replacement.

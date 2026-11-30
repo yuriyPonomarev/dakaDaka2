@@ -7,6 +7,8 @@ description: Write or review 3D game-asset prompts and reference-image briefs fo
 
 Read [project art defaults](../../../Docs/Art/AI_3D_PROMPTING.md) and the relevant existing asset entry in `Docs/ASSET_PLAN.md`. Keep existing visual feedback and equipment conventions authoritative.
 
+For DakaDaka briefs, consult [art direction](../dakadaka-art-style/SKILL.md). Include its style card fields in the brief and pass the same reference images to the selected provider when supported.
+
 ## Build a useful asset brief
 
 - Identify the item, gameplay use, camera distance, dimensions, moving parts and existing attachment/prefab it must fit. Infer from the current asset before asking.
