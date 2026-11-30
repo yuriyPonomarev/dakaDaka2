@@ -540,7 +540,7 @@ namespace Emberdelve.Movement
             // Update path (relativeToViewTransform) skips this entirely and keeps seeding from controller.velocity.
             Vector3 before = relativeToViewTransform ? Vector3.zero : transform.position;
 
-            if (f.CrouchToggle) _crouched = !_crouched;
+            if (f.CrouchToggle && (!_crouched || HasHeadroomToStand())) _crouched = !_crouched;
 
             UpdateCapsuleHeight(dt);
             GroundedCheck();
@@ -552,6 +552,30 @@ namespace Emberdelve.Movement
                 Vector3 after = transform.position;
                 _stepVelocity = dt > 0f ? new Vector2((after.x - before.x) / dt, (after.z - before.z) / dt) : Vector2.zero;
             }
+        }
+
+        private static readonly Collider[] HeadroomHits = new Collider[8];
+
+        /// <summary>
+        /// True when nothing solid fills the space a standing capsule would need above the crouched one. Standing up under
+        /// a low ceiling used to grow the capsule into the geometry. Own colliders and triggers do not count.
+        /// </summary>
+        private bool HasHeadroomToStand()
+        {
+            if (controller == null || _class == null) return true;
+            float radius = controller.radius * 0.95f;
+            Vector3 position = transform.position;
+            float from = Mathf.Max(radius, _currentHeight - radius);
+            float to = Mathf.Max(from, _class.standHeight - radius);
+            int count = Physics.OverlapCapsuleNonAlloc(position + Vector3.up * from, position + Vector3.up * to, radius,
+                HeadroomHits, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                Collider hit = HeadroomHits[i];
+                if (hit == null || hit == controller || hit.transform.IsChildOf(transform)) continue;
+                return false;
+            }
+            return true;
         }
 
         private void UpdateCapsuleHeight(float dt)
