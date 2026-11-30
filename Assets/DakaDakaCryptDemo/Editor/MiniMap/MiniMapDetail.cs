@@ -538,9 +538,36 @@ namespace DakaDaka.CryptDemo.EditorTools
 
         // ------------------------------------------------------------------ vignettes
 
+        // Owner (30 Nov): the vignettes are remodelled in Blender (Tools/Art/Vignettes, brief there). Each function
+        // places the model when its FBX exists and keeps the box version below as a fallback. Measured export
+        // facts: Blender -Y is Unity +Z (front), Blender +X is Unity -X.
+        private const string DetModels = Root + "/Models/Vignettes/";
+
+        private static Mesh DetModel(string name) { return UnityEditor.AssetDatabase.LoadAssetAtPath<Mesh>(DetModels + name + ".fbx"); }
+
+        private static bool DetPut(MiniModule m, string name, Vector3 p, float yaw)
+        {
+            Mesh mesh = DetModel(name);
+            if (mesh == null) return false;
+            m.Put(name, mesh, p, yaw);
+            return true;
+        }
+
         private static void DetDeadAdventurer(MiniModule m, Vector3 p, float yaw, bool withTorch)
         {
             var x = new KitXf(m, p, yaw);
+            if (R(0f, 1f) < 0.3f && DetModel("DeadAdventurer_Lying") != null)
+            {
+                // lying along the wall, 0.6 m out from it
+                DetPut(m, "DeadAdventurer_Lying", x.L(0f, 0f, 0.6f), yaw + 90f);
+                KitSolid(x, "DeadAdvLying", new Vector3(-0.7f, 0f, 0.25f), new Vector3(0.7f, 0.4f, 0.95f));
+                return;
+            }
+            if (DetPut(m, "DeadAdventurer_Sitting", p, yaw))
+            {
+                KitSolid(x, "DeadAdv", new Vector3(-0.35f, 0f, -0.4f), new Vector3(0.35f, 0.75f, 0.15f));
+                return;
+            }
             Geo g = m.g;
             Color32 bone = Pick(KitBonePal), tunic = DetCloth(), trous = DetCloth(), leather = Shade(Pick(KitLeatherPal), 0.8f);
             Color32 dark = Shade(leather, 0.55f);
@@ -624,6 +651,12 @@ namespace DakaDaka.CryptDemo.EditorTools
         private static void DetDeadCamp(MiniModule m, Vector3 p, float yaw)
         {
             var x = new KitXf(m, p, yaw);
+            if (DetPut(m, "DeadCamp", p, yaw))
+            {
+                // crate seat and sack (Blender (0.25, 1.25) and (-0.28, 1.34) -> Unity (-0.25, -1.25), (0.28, -1.34))
+                KitSolid(x, "CampCrate", new Vector3(-0.55f, 0f, -1.6f), new Vector3(0.6f, 0.55f, -1.0f));
+                return;
+            }
             Geo g = m.g;
             Vector3 up = Vector3.up;
             // ring of stones
@@ -681,6 +714,19 @@ namespace DakaDaka.CryptDemo.EditorTools
             float x0 = -width * 0.5f, x1 = width * 0.5f;
             bool gap = width > 1.5f;
             if (gap) x1 -= 1.2f;
+            if (DetModel("Barricade_A") != null)
+            {
+                // 1.2 m Blender segments side by side, the 1.2 m gap kept at the +X end
+                int n = Mathf.Max(1, Mathf.FloorToInt((x1 - x0) / 1.2f + 0.2f));
+                int v = rng.Next(0, 3);
+                for (int i = 0; i < n; i++)
+                {
+                    float cx = x0 + 0.6f + i * 1.2f;
+                    DetPut(m, "Barricade_" + (char)('A' + (v + i) % 3), x.L(cx, 0f, 0f), yaw);
+                    KitSolid(x, "Barricade" + i, new Vector3(cx - 0.6f, 0f, -0.45f), new Vector3(cx + 0.6f, 1.2f, 0.45f));
+                }
+                return;
+            }
             float cur = x0;
             int guard = 0, kind = rng.Next(0, 5);
             while (x1 - cur > 0.25f && guard++ < 10)
@@ -769,6 +815,13 @@ namespace DakaDaka.CryptDemo.EditorTools
         private static void DetOfferingShrine(MiniModule m, Vector3 p, float yaw, Vector3 boxMin, Vector3 boxMax)
         {
             var x = new KitXf(m, p, yaw);
+            if (DetPut(m, "OfferingShrine", p, yaw))
+            {
+                // the lit candle cluster (Blender (0.18, -0.18, 0.535) -> Unity (-0.18, 0.535, 0.18))
+                m.Lamp(x.L(-0.18f, 0.66f, 0.26f), new Vector3(1.45f, 0.88f, 0.38f), 0.66f, R(1.5f, 8f), boxMin, boxMax);
+                KitSolid(x, "Shrine", new Vector3(-0.62f, 0f, 0f), new Vector3(0.62f, 0.55f, 0.6f));
+                return;
+            }
             Geo g = m.g;
             Color32 trim = Pick(Trim);
             KitBox(x, new Vector3(-0.62f, 0f, 0.02f), new Vector3(0.62f, 0.3f, 0.55f), Shade(trim, 0.9f), 0.02f);
@@ -809,6 +862,12 @@ namespace DakaDaka.CryptDemo.EditorTools
         private static void DetCollapsedShelf(MiniModule m, Vector3 p, float yaw)
         {
             var x = new KitXf(m, p, yaw);
+            if (DetPut(m, "CollapsedShelf", p, yaw))
+            {
+                KitSolid(x, "ShelfNear", new Vector3(-0.9f, 0f, 0f), new Vector3(0.9f, 0.9f, 0.9f));
+                KitSolid(x, "ShelfFar", new Vector3(-0.9f, 0f, 0.9f), new Vector3(0.9f, 0.45f, 1.8f));
+                return;
+            }
             KitXf sf = x.Child(new Vector3(0f, 0.3f, 0.1f), Quaternion.Euler(62f, 0f, 0f));
             Color32 w1 = Pick(KitPlank);
             KitBox(sf, new Vector3(-0.84f, 0f, 0f), new Vector3(-0.78f, 1.9f, 0.34f), w1, 0f);
@@ -844,6 +903,7 @@ namespace DakaDaka.CryptDemo.EditorTools
 
         private static void DetRatNest(MiniModule m, Vector3 p)
         {
+            if (DetPut(m, "RatNest", p, R(0f, 360f))) return;
             Vector2[] mound = DetBlob(Vector2.zero, 0.4f, 0.36f, 8, 0.2f);
             DetFloorPoly(m, p, mound, 0.08f, 0.12f, C(58, 46, 34));
             for (int i = 0; i < 36; i++)

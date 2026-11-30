@@ -209,3 +209,20 @@ World-space unless stated. Read the bodies before use.
     console errors; the player opened a door through the game's interaction (blocker off, prompt "Close door";
     `play-door-open.png`). Not checked: a monster stopping at a closed door in play, walking the whole map,
     extraction, seams of turned modules from all sides.
+- Committed b3ff86eda (random assembly).
+- Owner (30 Nov): remodel the vignettes in Blender, more detailed and beautiful. Brief `Tools/Art/Vignettes/BRIEF.md`;
+  three Sonnet workers modelled by headless-Blender scripts (`dead_adventurer.py`, `camp_and_nest.py`,
+  `barricade_shrine_shelf.py`), reviewed their own renders, then one or two coordinator review rounds (rat nest was a
+  flat disc, shelf read as a crate, adventurer boots floated off the feet / boxy tunic / skull facing wrong). Models in
+  `Assets/DakaDakaCryptDemo/Models/Vignettes/`: DeadAdventurer_Sitting 4811 / _Lying 4773 tris (the project's
+  rigged v4 skeleton `SourceArt/Original/BellKeeper/Skeleton-v4-Retargeted-Meshy.glb`, posed and decimated, with
+  boots, tunic, pack, weapon, torch stub, coins), DeadCamp 4992, Barricade_A/B/C 1034/1346/1392 (1.2 m tiling
+  segments), OfferingShrine 2514 (one lit candle cluster, lamp added in code), CollapsedShelf 2831, RatNest 980.
+  Sources `SourceArt/Original/Vignettes/*.blend`, renders `Logs/acceptance/crypt-minimap/vignettes/`, in-game stills
+  `vignettes-ingame/`.
+  - Measured export facts (now in the brief): FBX colors_type SRGB converts the stored value linear -> sRGB (store
+    linearised palette values); Blender -Y -> Unity +Z, +X -> Unity -X. The giant skull had the same over-bright
+    colours; its script now linearises too.
+  - `MiniMapDetail.cs`: each vignette function places the model when present (lying adventurer 30% of the time,
+    along the wall), keeps its colliders and the shrine's lamp; the box versions remain as fallbacks.
+  - Rebuild: seeds 1-3 still connected with every post and chest reachable.

@@ -32,6 +32,11 @@ TOOTH = (0.70, 0.66, 0.52)
 EMBER = (1.0, 0.55, 0.18)
 
 
+def lin(c):
+    """FBX export (colors_type SRGB) converts linear -> sRGB: store linear so Unity receives the palette value."""
+    return ((c + 0.055) / 1.055) ** 2.4 if c > 0.04045 else c / 12.92
+
+
 def clear():
     for ob in list(bpy.data.objects):
         bpy.data.objects.remove(ob, do_unlink=True)
@@ -281,7 +286,7 @@ def build():
                 elif poly.normal.z < -0.6:
                     rgb = tuple(v * 0.72 for v in rgb)  # undersides read as old, dirty bone
             for li in poly.loop_indices:
-                col.data[li].color = (rgb[0], rgb[1], rgb[2], kind / 10.0)
+                col.data[li].color = (lin(rgb[0]), lin(rgb[1]), lin(rgb[2]), kind / 10.0)
         for poly in me.polygons:
             poly.use_smooth = False
 
