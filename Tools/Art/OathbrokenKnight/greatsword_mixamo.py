@@ -352,7 +352,8 @@ WALK_STRAIGHTEN = {'Advance': (12., False), 'Retreat': (12., False), 'Idle': (20
 # exactly while the blows themselves stay as downloaded.
 GUARD_CLIPS = ('Attack', 'Spin', 'Heavy', 'Hit', 'Aggro')
 GUARD_REACH = .53
-GUARD_ARM_REACH = .45
+# The pull of the grip towards the chest (owner, 30 Nov: "do not press the sword to the body") is off.
+GUARD_ARM_REACH = None
 GUARD_FADE = 10
 
 
@@ -416,7 +417,7 @@ def straighten(pose, degrees, keep_hands=False):
         chest = (shoulders['L'] + shoulders['R']) / 2
         inward = chest - (target['L'].translation + target['R'].translation) / 2
         inward.z = 0
-        if inward.length > 1e-4:
+        if GUARD_ARM_REACH is not None and inward.length > 1e-4:
             inward.normalize()
             too_far = lambda t: any((target[side].translation + inward * t - shoulders[side]).length > GUARD_ARM_REACH
                                     for side in 'RL')
@@ -444,8 +445,8 @@ def straighten(pose, degrees, keep_hands=False):
 # downloaded and never nearer than SHOULDER_MIN; the hands keep their place on
 # the sword, so the blows and their damage paths are unchanged.
 SHOULDER_CLIPS = ('Idle', 'Advance', 'Retreat', 'Attack', 'Spin', 'Heavy', 'Hit', 'Aggro')
-SHOULDER_SPREAD = .03
-SHOULDER_MIN = .30
+SHOULDER_SPREAD = .06
+SHOULDER_MIN = .32
 
 
 def widen_shoulders(pose):
@@ -548,6 +549,8 @@ def head_clear_shifts(name, frames):
         pose = pose_frame(rotations, hips)
         if guard_weight(index, len(frames)) > 0:
             straighten(pose, WALK_STRAIGHTEN['Idle'][0] * guard_weight(index, len(frames)), True)
+        level_gaze(pose)
+        pin_left(pose)
         widen_shoulders(pose)
         pin_left(pose)
         shift = Vector()
@@ -555,6 +558,8 @@ def head_clear_shifts(name, frames):
             probe = pose_frame(rotations, hips)
             if guard_weight(index, len(frames)) > 0:
                 straighten(probe, WALK_STRAIGHTEN['Idle'][0] * guard_weight(index, len(frames)), True)
+            level_gaze(probe)
+            pin_left(probe)
             widen_shoulders(probe)
             pin_left(probe)
             lower_arms(probe, shift)
@@ -571,11 +576,66 @@ def head_clear_shifts(name, frames):
             shift += away.normalized() * (HEAD_CLEARANCE - gap)
         raw.append(shift)
     held = [max(raw[max(0, i - 3):i + 4], key=lambda v: v.length) for i in range(len(raw))]
-    return [sum(held[max(0, i - 3):i + 4], Vector()) / len(held[max(0, i - 3):i + 4]) for i in range(len(held))]
+    smooth = [sum(held[max(0, i - 3):i + 4], Vector()) / len(held[max(0, i - 3):i + 4]) for i in range(len(held))]
+    # Never so far that an arm locks straight: a locked arm cannot keep its fist on the grip.
+    for index, (rotations, hips) in enumerate(frames):
+        while smooth[index].length > .005 and not arms_bent(rotations, hips, index, len(frames), smooth[index]):
+            smooth[index] = smooth[index] * .85
+    return smooth
+
+
+def arms_bent(rotations, hips, index, count, shift):
+    probe = pose_frame(rotations, hips)
+    if guard_weight(index, count) > 0:
+        straighten(probe, WALK_STRAIGHTEN['Idle'][0] * guard_weight(index, count), True)
+    level_gaze(probe)
+    pin_left(probe)
+    widen_shoulders(probe)
+    lower_arms(probe, shift)
+    pin_left(probe)
+    return all((probe.world(f'Hand_{side}').translation - probe.world(f'UpperArm_{side}').translation).length
+               <= probe.bones[f'UpperArm_{side}'].bone.length + probe.bones[f'LowerArm_{side}'].bone.length - .012
+               for side in 'RL')
+
+
+# Owner request, 30 November: the head no longer looks down. In every clip the
+# neck takes GAZE_NECK_SHARE of the nod and the head the rest, so the face
+# looks level, at the eyes of a player standing in front; the turn of the head
+# to the sides is kept. At most GAZE_MAX degrees per frame.
+GAZE_NECK_SHARE = .4
+GAZE_MAX = 50.
+head_forward = rig.data.bones['Head'].matrix_local.to_quaternion().inverted() @ Vector((0, -1, 0))
+
+
+def level_gaze(pose):
+    """Raise (or lower) the face to level; returns the pitch before and after, degrees, + = up."""
+    def pitch():
+        look = pose.world('Head').to_quaternion() @ head_forward
+        return math.degrees(math.asin(max(-1., min(1., look.z / look.length)))), look
+
+    def raise_by(name, degrees):
+        look = pitch()[1]
+        axis = look.cross(Vector((0, 0, 1)))
+        if axis.length < 1e-6 or abs(degrees) < 1e-3:
+            return
+        # A turn about forward x up by a positive angle lifts the forward direction.
+        turn = Quaternion(axis.normalized(), math.radians(degrees))
+        world = pose.world(name).to_quaternion()
+        rest = pose.bones[name].bone.matrix_local.to_quaternion()
+        pose.turn(name, turn @ world @ rest.inverted())
+        pose.cached.clear()
+
+    before = pitch()[0]
+    correction = max(-GAZE_MAX, min(GAZE_MAX, -before))
+    raise_by('Neck', correction * GAZE_NECK_SHARE)
+    raise_by('Head', before + correction - pitch()[0])
+    return before, pitch()[0]
 
 
 def spin_state(rotations, hips, shift):
     pose = pose_frame(rotations, hips)
+    level_gaze(pose)
+    pin_left(pose)
     widen_shoulders(pose)
     flare_elbows(pose)
     pin_left(pose)
@@ -754,8 +814,8 @@ def set_linear(action):
 
 
 def bake(name, frames, drops=None):
-    global slips, leans, widths, flares, clear_shifts
-    slips, leans, widths, flares = [], [], [], []
+    global slips, leans, widths, flares, clear_shifts, gazes
+    slips, leans, widths, flares, gazes = [], [], [], [], []
     clear_shifts = head_clear_shifts(name, frames) if name in HEAD_CLEAR_CLIPS else None
     if clear_shifts:
         evidence.setdefault('head_clear_shift_m', {})[name] = round(max(v.length for v in clear_shifts), 3)
@@ -771,6 +831,10 @@ def bake(name, frames, drops=None):
             leans.append(straighten(pose, *WALK_STRAIGHTEN[name]))
         elif name in GUARD_CLIPS and guard_weight(index, len(frames)) > 0:
             straighten(pose, WALK_STRAIGHTEN['Idle'][0] * guard_weight(index, len(frames)), True)
+        gazes.append(level_gaze(pose))
+        if name in PIN_CLIPS:
+            # The left fist goes to its place on the grip first, so the shoulder spread is measured against it.
+            pin_left(pose)
         if name in SHOULDER_CLIPS:
             widths.append(widen_shoulders(pose))
         if name in HEAD_CLEAR_CLIPS and clear_shifts and clear_shifts[index].length > 1e-4:
@@ -817,6 +881,10 @@ built = []
 for name, (path, frames) in motions.items():
     rig.animation_data_clear()
     built.append(bake(name, frames, spin_drops if name == 'Spin' else None))
+    if gazes:
+        evidence.setdefault('gaze_pitch_deg', {})[name] = {
+            'before_min': round(min(a for a, _ in gazes), 1), 'before_mean': round(float(np.mean([a for a, _ in gazes])), 1),
+            'after_min': round(min(b for _, b in gazes), 1), 'after_max': round(max(b for _, b in gazes), 1)}
     if flares:
         evidence.setdefault('elbow_flare_deg', {})[name] = {
             side: {'max': max(f.get(side, 0.) for f in flares),
