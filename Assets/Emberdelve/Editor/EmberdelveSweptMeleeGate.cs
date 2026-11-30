@@ -491,7 +491,7 @@ namespace Emberdelve.EditorTools
             Near(0.5f, _table.Multiplier(HitLocation.Feet), 1e-6f, "table: feet 0.5");
             Near(1.0f, _table.Multiplier(HitLocation.Unspecified), 1e-6f, "table: an unspecified location is 1.0");
             Near(1.6f, _table.Multiplier(HitLocation.Head, 0.1f), 1e-6f, "head multiplier is additive-capable (1.5 + 0.1)");
-            Near(1.8f, _table.Multiplier(HitLocation.Head, 0.5f), 1e-6f, "head multiplier is capped at the existing 1.8 ceiling");
+            Near(2.0f, _table.Multiplier(HitLocation.Head, 0.5f), 1e-6f, "head multiplier is capped at the reference 2.0 ceiling");
             Near(1.8f, DamageResolver.HeadshotMultiplier, 1e-6f, "the legacy 1.8 headshot ceiling is unchanged");
             Near(1.5f, HitLocationTable.Default.Multiplier(HitLocation.Head), 1e-6f, "the code-default table agrees with the asset");
 

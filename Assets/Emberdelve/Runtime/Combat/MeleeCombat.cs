@@ -32,8 +32,12 @@ namespace Emberdelve.Combat
     {
         private enum Phase { Idle, Windup, Active, Recovery }
 
-        /// <summary>How long a primary press during the recovery stays queued (seconds, real time).</summary>
-        private const float PressBuffer = 0.50f;
+        /// <summary>How long a primary press during the recovery stays queued (seconds, real time): the reference combo input
+        /// queue is 0.2 s, so only a press in the last moments of a recovery chains into the next attack.</summary>
+        public const float DefaultPressBuffer = 0.20f;
+
+        /// <summary>This client's press queue (seconds). <see cref="DefaultPressBuffer"/> in play; a gate may widen it to test the queue's rules.</summary>
+        public float PressBufferSeconds { get; set; } = DefaultPressBuffer;
 
         [Header("Wiring")]
         [SerializeField] private PlayerRig rig;
@@ -212,7 +216,7 @@ namespace Emberdelve.Combat
             float dt = Time.deltaTime;
 
             // A press while the swing is still recovering is queued, so chaining the next step feels immediate.
-            if (_phase == Phase.Recovery && primaryPressed) _bufferedUntil = Time.time + PressBuffer;
+            if (_phase == Phase.Recovery && primaryPressed) _bufferedUntil = Time.time + Mathf.Max(0f, PressBufferSeconds);
 
             switch (_phase)
             {

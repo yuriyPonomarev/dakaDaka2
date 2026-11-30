@@ -2307,6 +2307,9 @@ namespace Emberdelve.EditorTools
             _authority.StepSwings();
             if (melee != null && melee.enabled)
             {
+                // The queue's rules (refusals, weapon changes) are tested with a wide window; play uses the reference 0.2 s.
+                Near(0.2f, melee.PressBufferSeconds, 1e-6f, "buffer: the press queue is the reference 0.2 s");
+                melee.PressBufferSeconds = 0.5f;
                 yield return new WaitForSeconds(1.0f);
                 _clock += 5f;
                 _authority.StepSwings();
@@ -2351,6 +2354,7 @@ namespace Emberdelve.EditorTools
                 Check(melee.LastSwingId == idAfter && !melee.IsSwinging, "buffer 2: no surprise swing fires afterwards");
                 _clock += 5f;
                 _authority.StepSwings();
+                melee.PressBufferSeconds = MeleeCombat.DefaultPressBuffer;
             }
             else
             {
@@ -2419,6 +2423,7 @@ namespace Emberdelve.EditorTools
             Check(melee != null && melee.enabled, "follow-ups: the melee client is live");
             if (melee != null && melee.enabled)
             {
+                melee.PressBufferSeconds = 0.5f;   // the queue's rules with a wide window; play uses the reference 0.2 s
                 yield return new WaitForSeconds(1.0f);
                 Check(melee.TryBeginSwing(), "follow-ups: a swing begins through the client");
                 float s0 = Time.realtimeSinceStartup;
@@ -2436,6 +2441,7 @@ namespace Emberdelve.EditorTools
                 Check(melee.LastSwingId != firstSwing && melee.BufferedPressRemaining <= 0f, "follow-ups: once the authority accepts, the buffered press became the next swing and is spent");
                 _clock += 5f;
                 _authority.StepSwings();
+                melee.PressBufferSeconds = MeleeCombat.DefaultPressBuffer;
             }
 
             // 3. ranged weapons carry no impact power: arrows never break a guard (the guard cases below also fire them)

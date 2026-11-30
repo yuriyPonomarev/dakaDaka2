@@ -11,7 +11,7 @@ namespace Emberdelve.Data
     /// resolves a location.
     ///
     /// The head multiplier is additive-capable: a future gear bonus is ADDED to the table value and the sum is
-    /// capped at <see cref="HeadCap"/> (the existing x1.8 headshot ceiling), never multiplied on top of it.
+    /// capped at <see cref="HeadCap"/> (the reference MaxHeadshotDamageMod, x2.0), never multiplied on top of it.
     /// </summary>
     [CreateAssetMenu(menuName = "Emberdelve/04 Hit Location Table", fileName = "HitLocationTable")]
     public class HitLocationTable : ScriptableObject
@@ -23,8 +23,9 @@ namespace Emberdelve.Data
         public const float DefaultLegs = 0.6f;
         public const float DefaultFeet = 0.5f;
 
-        /// <summary>The existing headshot ceiling (DamageResolver.HeadshotMultiplier): head table value + bonus never exceeds it.</summary>
-        public const float HeadCap = 1.8f;
+        /// <summary>The headshot ceiling: head table value + bonus never exceeds it. Reference constant MaxHeadshotDamageMod = 2.0 (the legacy
+        /// non-projectile DamageResolver.HeadshotMultiplier stays 1.8).</summary>
+        public const float HeadCap = 2.0f;
 
         [Range(0.1f, 3f)] public float head = DefaultHead;
         [Range(0.1f, 3f)] public float body = DefaultBody;

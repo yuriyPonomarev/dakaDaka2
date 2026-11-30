@@ -379,12 +379,13 @@ namespace Emberdelve.EditorTools
 
         private void ResolverRules()
         {
-            // Head additive bonus keeps its documented cap of 1.8 on top of the new 1.5 base.
+            // Head additive bonus is capped at the reference MaxHeadshotDamageMod 2.0 on top of the 1.5 base.
             HitLocationTable table = HitLocationTable.Default;
             Near(1.5f, table.Multiplier(HitLocation.Head), 1e-5f, "head table value is 1.5 with no bonus");
             Near(1.6f, table.Multiplier(HitLocation.Head, 0.1f), 1e-5f, "a +0.1 head bonus adds to the base (1.6)");
-            Near(1.8f, table.Multiplier(HitLocation.Head, 0.5f), 1e-5f, "a +0.5 head bonus is capped at 1.8");
-            Near(1.8f, table.Multiplier(HitLocation.Head, 100f), 1e-5f, "a huge head bonus is still capped at 1.8");
+            Near(2.0f, table.Multiplier(HitLocation.Head, 0.5f), 1e-5f, "a +0.5 head bonus reaches the 2.0 cap");
+            Near(1.8f, table.Multiplier(HitLocation.Head, 0.3f), 1e-5f, "a +0.3 head bonus is under the cap (1.8)");
+            Near(2.0f, table.Multiplier(HitLocation.Head, 100f), 1e-5f, "a huge head bonus is still capped at 2.0");
             Near(0.8f, table.Multiplier(HitLocation.Arms, 0.5f), 1e-5f, "the head bonus never applies to other locations");
 
             Volumes human = NewVolumes(Human(Origin));
