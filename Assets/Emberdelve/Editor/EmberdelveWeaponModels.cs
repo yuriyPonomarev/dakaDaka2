@@ -78,6 +78,7 @@ namespace Emberdelve.EditorTools
             new[] { "bone_bow", "enemy only: the skeleton archer holds the procedural recurve bow (EnemyBowRig / BowPresentation), no view model" },
             new[] { "unarmed_fists", "bare hands: no model; the first-person arms show empty hands and the swing is the fist punch" },
             new[] { "hollow_claw", "enemy-only weapon, there is no claw model; keeps its current visual" },
+            new[] { "oathbroken_greatsword", "enemy only: the Oathbroken Knight's greatsword is part of its own skinned model (OathbrokenKnight-GreatSword.fbx, SwordSocket), no view model" },
         };
 
         /// <summary>Imported weapon models no WeaponData uses (kept for later weapons; the war hammer is the Warrior enemy's weapon).</summary>

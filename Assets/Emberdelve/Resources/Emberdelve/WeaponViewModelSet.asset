@@ -57,6 +57,9 @@ MonoBehaviour:
       swing is the fist punch'
   - weaponId: hollow_claw
     reason: enemy-only weapon, there is no claw model; keeps its current visual
+  - weaponId: oathbroken_greatsword
+    reason: 'enemy only: the Oathbroken Knight''s greatsword is part of its own skinned
+      model (OathbrokenKnight-GreatSword.fbx, SwordSocket), no view model'
   spareModels:
   - ornate_medieval_mace
   - ornate_war_hammer

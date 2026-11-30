@@ -2022,7 +2022,10 @@ namespace Emberdelve.EditorTools
             ClawOverhead = BakeOverheadPattern("Pattern_ClawOverhead", "claw_overhead", Claw, "Minion", 0.40f);
             if (ClawOverhead != null) AssignPatterns(Claw, ClawSlash, ClawOverhead);
             else AssignPatterns(Claw, ClawSlash);
-            AssignPatterns(ClawElite, MaulSweep);
+            SwingPatternData maulOverhead = EmberdelveAshenWarden.UsesOriginalModel("Warrior") ?
+                BakeOverheadPattern("Pattern_MaulOverhead", "maul_overhead", ClawElite, "Warrior", .50f, EmberdelveEnemyVisualFactory.EliteScale) : null;
+            if (maulOverhead != null) AssignPatterns(ClawElite, MaulSweep, maulOverhead);
+            else AssignPatterns(ClawElite, MaulSweep);
 
             // A one-step "chain" would only add a second place to author the multiplier; the weapons stay chainless (step 0 only).
             // No impact zones: a contact anywhere along the blade does full damage.
@@ -2104,10 +2107,10 @@ namespace Emberdelve.EditorTools
         /// (EnemyAttackPhase.OverheadSweepStart..End), SwingKind.Overhead. Reach and sweep radius are the weapon's (set by the diagonal bake), so this
         /// only fits its own segment length (the visible blade) and timing; the enemy's attack range / telegraph cone stay the diagonal's.
         /// </summary>
-        private static SwingPatternData BakeOverheadPattern(string assetName, string patternId, WeaponData weapon, string variant, float recovery)
+        private static SwingPatternData BakeOverheadPattern(string assetName, string patternId, WeaponData weapon, string variant, float recovery, float scale = 1f)
         {
             if (weapon == null) return null;
-            if (!EmberdelveEnemyVisualFactory.TryBakeSwing(variant, 1f, 13, out SwingKey[] keys, out float reach, out float length,
+            if (!EmberdelveEnemyVisualFactory.TryBakeSwing(variant, scale, 13, out SwingKey[] keys, out float reach, out float length,
                 out SwingKey rest, out float activeSeconds, Emberdelve.AI.EnemyAttackPhase.OverheadVariant)) return null;
 
             float sweepRadius = weapon.hitSphereRadius;
@@ -2134,6 +2137,21 @@ namespace Emberdelve.EditorTools
             Debug.Log($"[Emberdelve][EnemySwing] {patternId}: baked from {variant} overhead clip, weapon {length:F2} m, farthest tip {reach:F2} m, " +
                 $"effective reach {p.EffectiveReach(weapon):F2} m, active {activeSeconds:F2} s:{line}");
             return p;
+        }
+
+        internal static bool RebuildOriginalWarriorSwings()
+        {
+            var weapon = AssetDatabase.LoadAssetAtPath<WeaponData>(EmberdelvePaths.Data + "/Weapon_WardenMaul.asset");
+            var enemy = AssetDatabase.LoadAssetAtPath<EnemyData>(EmberdelvePaths.Data + "/Enemy_AshenWarden.asset");
+            const float scale = EmberdelveEnemyVisualFactory.EliteScale;
+            var sweep = BakeEnemyPattern("Pattern_MaulSweep", "maul_sweep", weapon, enemy, "Warrior", scale, .20f, .50f);
+            if (sweep == null) return false;
+            var overhead = BakeOverheadPattern("Pattern_MaulOverhead", "maul_overhead", weapon, "Warrior", .50f, scale);
+            if (overhead == null) return false;
+
+            AssignPatterns(weapon, sweep, overhead);
+            AssetDatabase.SaveAssets();
+            return true;
         }
 
         // ------------------------------------------------------------------ the skeleton archer (Hollow Bowman)
