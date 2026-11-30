@@ -764,6 +764,7 @@ namespace Emberdelve.AI
 
             PollSwing();
 
+            _brain.AttackLockRemaining = AttackLockRemaining();
             BrainOrder order = data.IsOathbrokenKnight && _swingId != 0
                 ? BrainOrder.Hold(transform.position)
                 : _brain.Tick(dt, Time.time, transform.position, transform.forward, target);
@@ -798,12 +799,12 @@ namespace Emberdelve.AI
                 if ((windingNow || order.RequestAttack) && drawnOnThis) { _aimPoint = order.FaceTowards; _hasAimPoint = true; }
                 if (order.RequestAttack && target != null)
                 {
-                    if (drawnOnThis) TryShootArrow(out _);
-                    else LastShotRejectReason = "the target changed during the draw";
+                    if (!drawnOnThis) LastShotRejectReason = "the target changed during the draw";
+                    else if (!TryShootArrow(out _)) _brain.NotifyAttackRefused();
                 }
                 if (!windingNow) _drawTargetId = 0;
             }
-            else if (order.RequestAttack && target != null) TryBeginAttack(TelegraphDirection(), out _);
+            else if (order.RequestAttack && target != null && !TryBeginAttack(TelegraphDirection(), out _)) _brain.NotifyAttackRefused();
 
             RotateTowards(order.FaceTowards, dt);
 
@@ -842,6 +843,9 @@ namespace Emberdelve.AI
             if (ShouldRepath(destination)) RequestPath(destination);
             // A blocked terrace path is not permission to beeline up its vertical edge.
             if (_nav != null && _nav.HasSurfaceHeights && _path.Count == 0) return;
+
+            // At the end of a route to the nearest reachable cell there is nowhere further to go.
+            if (_pathPartial && _pathIndex >= _path.Count) return;
 
             Vector3 steer = ChooseSteerPoint(destination);
             Vector3 flat = new Vector3(steer.x - transform.position.x, 0f, steer.z - transform.position.z);
@@ -898,9 +902,31 @@ namespace Emberdelve.AI
                 authority.RequestEnemyDoorOpen(door.DoorId);
         }
 
+        /// <summary>
+        /// Seconds until the authority would accept this monster's next attack: weapon cooldown, a parry (deflected) or block
+        /// reaction, a guard stagger, or a swing of its own still running. 0 without a local authority.
+        /// </summary>
+        public float AttackLockRemaining()
+        {
+            if (!GameServices.TryGet<ICombatAuthority>(out ICombatAuthority authority) || !(authority is LocalCombatAuthority local)) return 0f;
+            float lockLeft = local.WeaponCooldownRemaining(_combatId, ActiveWeapon);
+            lockLeft = Mathf.Max(lockLeft, local.DeflectedRemaining(_combatId));
+            lockLeft = Mathf.Max(lockLeft, local.BlockReactionRemaining(_combatId));
+            lockLeft = Mathf.Max(lockLeft, local.GuardStaggerRemaining(_combatId));
+            if (local.IsSwingInProgress(_combatId)) lockLeft = Mathf.Max(lockLeft, 0.1f);
+            return lockLeft;
+        }
+
+        // A path search that found nothing is not repeated every frame: a full-grid search per frame per stuck monster.
+        private const float FailedPathRetrySeconds = 1f;
+        private const float PartialPathRepathSeconds = 1f;
+        private float _pathRetryAt;
+        private bool _pathPartial;
+
         private bool ShouldRepath(Vector3 destination)
         {
-            if (_path.Count == 0) return true;
+            if (_path.Count == 0)
+                return Time.time >= _pathRetryAt || (destination - _lastPathRequest).sqrMagnitude > 2.25f;
             _repathTimer -= Time.deltaTime;
             if (_repathTimer <= 0f) return true;
             return (destination - _lastPathRequest).sqrMagnitude > 2.25f;
@@ -919,13 +945,19 @@ namespace Emberdelve.AI
                 return;
             }
 
-            if (_nav.TryFindPath(transform.position, destination, _path))
+            // An unreachable target (a ledge above the step height, a room cut off) still gets a route: to the reachable
+            // cell nearest to it, where the monster waits instead of standing wherever it lost the trail.
+            if (_nav.TryFindPathOrNearest(transform.position, destination, _path, out bool reached))
             {
                 _pathIndex = _path.Count > 1 ? 1 : 0;
+                _pathPartial = !reached;
+                if (_pathPartial) _repathTimer = Mathf.Max(_repathTimer, PartialPathRepathSeconds);
             }
             else
             {
                 _path.Clear();
+                _pathPartial = false;
+                _pathRetryAt = Time.time + FailedPathRetrySeconds;
             }
         }
 

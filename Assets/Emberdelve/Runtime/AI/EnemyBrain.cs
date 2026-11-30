@@ -84,6 +84,24 @@ namespace Emberdelve.AI
         public float WakeElapsed => _wakeElapsed;
         private float WakeDuration => _data.wakeDurationOverride > 0f ? _data.wakeDurationOverride : WakeSeconds;
         public bool IsWindingUp => _windingUp;
+
+        /// <summary>
+        /// Seconds until the combat authority would accept this monster's next attack (weapon cooldown, a parry or block reaction,
+        /// a guard stagger, a swing still running). The agent sets it before every tick. A windup starts only when the lock is over
+        /// by the time the windup ends, so a telegraph is never followed by a refused strike.
+        /// </summary>
+        public float AttackLockRemaining { get; set; }
+
+        /// <summary>The authority refused the strike this windup ended in: try again shortly instead of waiting a full cooldown.</summary>
+        public void NotifyAttackRefused()
+        {
+            _attackCooldownLeft = Mathf.Min(_attackCooldownLeft, RefusedRetrySeconds);
+        }
+
+        /// <summary>Seconds before a monster whose strike was refused may wind up again.</summary>
+        public const float RefusedRetrySeconds = 0.25f;
+
+        private bool AttackLocked(float windup) => AttackLockRemaining > Mathf.Max(0.05f, windup);
         public bool IsStunned => _state == EnemyState.Stunned;
         public float WindupProgress => _windingUp ? 1f - Mathf.Clamp01(_windupLeft / Mathf.Max(0.05f, _data.attackWindup)) : 0f;
         public float WindupRemaining => Mathf.Max(0f, _windupLeft);
@@ -290,11 +308,25 @@ namespace Emberdelve.AI
                 if (!_windingUp && distance < _data.meleeRetreatDistance && _data.meleeRetreatSpeed > 0f &&
                     TryRetreatPoint(self, self - targetCenter, 0.9f, out Vector3 retreat))
                     return new BrainOrder(retreat, _data.meleeRetreatSpeed, false, targetCenter);
+                // Waiting out the cooldown just beyond reach: step back in so the next swing can land.
+                if (!_windingUp && distance > AttackReach)
+                {
+                    BrainOrder close = TickMoveTo(self, targetCenter, _data.chaseSpeed);
+                    return new BrainOrder(close.MoveTo, close.Speed, false, targetCenter);
+                }
                 return faceOnly;
             }
 
             if (!_windingUp)
             {
+                // Out of reach (the hold band is wider than the start reach): close in rather than swing at the air.
+                if (distance > AttackReach)
+                {
+                    _state = EnemyState.Chase;
+                    BrainOrder close = TickMoveTo(self, targetCenter, _data.chaseSpeed);
+                    return new BrainOrder(close.MoveTo, close.Speed, false, targetCenter);
+                }
+                if (AttackLocked(_data.attackWindup)) return faceOnly;
 
                 _windingUp = true;
                 _windupLeft = Mathf.Max(0.05f, _data.attackWindup);
@@ -436,6 +468,7 @@ namespace Emberdelve.AI
             if (!_windingUp)
             {
                 if (_attackCooldownLeft > 0f) { _state = EnemyState.Chase; return faceOnly; }
+                if (AttackLocked(_data.attackWindup)) return faceOnly;
                 _windingUp = true;
                 _windupLeft = Mathf.Max(0.05f, _data.attackWindup);
                 _attackConsumed = false;

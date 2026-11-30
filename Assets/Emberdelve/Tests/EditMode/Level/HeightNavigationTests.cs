@@ -27,6 +27,23 @@ namespace Emberdelve.Level.Tests
             finally { Object.DestroyImmediate(grid); }
         }
 
+        [Test] public void AnUnreachableGoalRoutesToTheNearestReachableCell()
+        {
+            var grid = ScriptableObject.CreateInstance<NavGridData>();
+            try
+            {
+                grid.width = 7; grid.height = 3; grid.cellSize = 1; grid.mask = "...#..." + "...#..." + "...#...";
+                var finder = new NavGridPathfinder(grid); var path = new List<Vector3>();
+                Assert.True(finder.TryFindPathOrNearest(grid.CellCenter(0, 1), grid.CellCenter(5, 1), path, out bool reached));
+                Assert.False(reached, "the wall cuts the goal off");
+                Assert.That(path[path.Count - 1], Is.EqualTo(grid.CellCenter(2, 1)), "the route ends at the wall, nearest to the goal");
+                Assert.True(finder.TryFindPathOrNearest(grid.CellCenter(0, 1), grid.CellCenter(2, 0), path, out reached));
+                Assert.True(reached, "a reachable goal is an ordinary route");
+                Assert.That(path[path.Count - 1], Is.EqualTo(grid.CellCenter(2, 0)));
+            }
+            finally { Object.DestroyImmediate(grid); }
+        }
+
         [Test] public void SafeCircleSearchRespectsCornersAndHeightLinks()
         {
             var grid = ScriptableObject.CreateInstance<NavGridData>();

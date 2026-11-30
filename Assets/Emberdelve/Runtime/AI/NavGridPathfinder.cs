@@ -56,6 +56,44 @@ namespace Emberdelve.AI
             return Search(start, goal, false, default, 0f, path);
         }
 
+        /// <summary>
+        /// Like <see cref="TryFindPath"/>, but when the goal cannot be reached the path leads to the reachable cell nearest to it
+        /// (straight-line distance on the grid). <paramref name="reachedGoal"/> tells the two apart. False only when the start
+        /// itself is off the grid or nothing at all is reachable.
+        /// </summary>
+        public bool TryFindPathOrNearest(Vector3 from, Vector3 to, List<Vector3> path, out bool reachedGoal)
+        {
+            reachedGoal = false;
+            path.Clear();
+            if (_grid == null || _grid.width <= 0 || _grid.height <= 0) return false;
+
+            VectorInt start = ResolveWalkable(_grid.CellFromWorld(from));
+            if (start.x < 0) return false;
+            VectorInt goal = ResolveWalkable(_grid.CellFromWorld(to));
+            // An off-grid goal still floods the reachable area (no cell equals (-1, -1)), so the fallback below has cells to pick from.
+            if (Search(start, goal.x >= 0 ? goal : new VectorInt(-1, -1), false, default, 0f, path))
+            {
+                reachedGoal = true;
+                return true;
+            }
+
+            // The search above left every reachable cell in _cells: route to the one nearest to the goal.
+            VectorInt target = _grid.CellFromWorld(to);
+            if (_cells.Count == 0) return false;
+            VectorInt best = _cells[0];
+            long bestDistance = long.MaxValue;
+            for (int i = 0; i < _cells.Count; i++)
+            {
+                long dx = _cells[i].x - target.x, dy = _cells[i].y - target.y;
+                long d = dx * dx + dy * dy;
+                if (d < bestDistance) { bestDistance = d; best = _cells[i]; }
+            }
+            List<VectorInt> cells = BuildCellPath(best);
+            Simplify(cells);
+            for (int i = 0; i < cells.Count; i++) path.Add(_grid.CellCenter(cells[i].x, cells[i].y));
+            return path.Count > 0;
+        }
+
         /// <summary>Finds the nearest reachable cell inside an area, rather than snapping its centre
         /// onto a possibly disconnected room. Uses the same stairs and corner rules as point routes.</summary>
         public bool TryFindPathInsideCircle(Vector3 from, Vector2 center, float radius, List<Vector3> path)
