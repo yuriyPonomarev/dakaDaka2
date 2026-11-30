@@ -106,6 +106,8 @@ namespace Emberdelve.Combat
             public bool Stopped;
             public float StopTs;
             public int Strike;
+            /// <summary>rec.Hits.Count when the current strike began: maxTargets is a budget per strike.</summary>
+            public int StrikeHitBase;
             public int WallSample = -1;
             public Vector3 WallPoint;
             public Vector3 WallNormal;
@@ -174,6 +176,9 @@ namespace Emberdelve.Combat
 
         /// <summary>Hit-slow statuses the authority has put on a target.</summary>
         public int HitSlowsApplied { get; private set; }
+
+        /// <summary>The combat-flow tuning this authority resolves with (its config's, or the defaults). Read-only for defenders and tools.</summary>
+        public CombatFlowTuning Flow => FlowTuning;
 
         private CombatFlowTuning FlowTuning
         {
@@ -776,6 +781,7 @@ namespace Emberdelve.Combat
                         ResolveAllPending(rec, sampleTime, rec.NextSample, frame.Eye);
                         rec.Hit.Clear();
                         rec.Strike = strike;
+                        rec.StrikeHitBase = rec.Hits.Count;
                     }
 
                     ProcessSample(rec, rec.NextSample, sampleTime, frame);
@@ -974,7 +980,7 @@ namespace Emberdelve.Combat
                 Contact pending = FindPending(rec, candidate.Target.CombatId);
                 if (candidate.GuardBladeContact || candidate.GuardShieldContact || candidate.GuardWeaponContact)
                 {
-                    if (pending != null || rec.Hits.Count + rec.Pending.Count >= pattern.maxTargets) continue;
+                    if (pending != null || rec.Hits.Count - rec.StrikeHitBase + rec.Pending.Count >= pattern.maxTargets) continue;
                     if (!ApplySwingHit(rec, candidate, sample, frame.Eye)) continue;
                     if (rec.Hits[rec.Hits.Count - 1].GuardBroken) continue;
                     guardStopped = true;
@@ -982,7 +988,7 @@ namespace Emberdelve.Combat
                 }
                 if (pending == null)
                 {
-                    if (rec.Hits.Count + rec.Pending.Count < pattern.maxTargets) rec.Pending.Add(candidate);
+                    if (rec.Hits.Count - rec.StrikeHitBase + rec.Pending.Count < pattern.maxTargets) rec.Pending.Add(candidate);
                 }
                 else if (!pending.GripContact && !candidate.GripContact && sample <= pending.LastWindowSample
                     && IsBetterContact(candidate.Depth, candidate.Location, pending.Depth, pending.Location))
@@ -1157,7 +1163,8 @@ namespace Emberdelve.Combat
             rec.EndTs = endTs;
             rec.Pending.Clear();
 
-            // A swing that did not complete (the wielder died or left, the weapon was swapped) ends the combo. A wall stop does not.
+            // A swing that did not complete (the wielder died or left, the weapon was swapped) ends the combo. A wall or guard stop
+            // already ended it when the stop was resolved (ProcessSample).
             if (reason != SwingEndReason.Completed) _chains.Remove(rec.InstigatorId);
 
             _activeSwings.Remove(rec);

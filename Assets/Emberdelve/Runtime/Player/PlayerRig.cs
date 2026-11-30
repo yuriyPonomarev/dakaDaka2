@@ -1145,7 +1145,9 @@ namespace Emberdelve.Player
 
         public bool TryGetGuardReduction(in DamageInfo incoming, out float reduction)
         {
-            if (TryResolveGuard(incoming, CombatFlowTuning.Default, out GuardResult result))
+            CombatFlowTuning tuning = GameServices.TryGet<ICombatAuthority>(out ICombatAuthority authority) && authority is LocalCombatAuthority local
+                ? local.Flow : CombatFlowTuning.Default;
+            if (TryResolveGuard(incoming, tuning, out GuardResult result))
             {
                 reduction = result.Reduction;
                 return true;

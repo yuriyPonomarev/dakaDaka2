@@ -413,7 +413,11 @@ namespace Emberdelve.EditorTools
             CheckPattern(_claw, _servitor, "Pattern_ClawSlash", "Rogue", 1f, "claw (rogue body)", 0, 2);
             CheckPattern(_claw, _servitor, "Pattern_ClawOverhead", "Minion", 1f, "claw overhead", 1, 2);
             CheckPattern(_claw, _servitor, "Pattern_ClawOverhead", "Rogue", 1f, "claw overhead (rogue body)", 1, 2);
-            CheckPattern(_maul, _warden, "Pattern_MaulSweep", "Warrior", EmberdelveEnemyVisualFactory.EliteScale, "maul", 0, 1);
+            // The Ashen Warden's original model has a second attack, the maul overhead (EmberdelveAssetLibrary.RebuildOriginalWarriorSwings).
+            int maulPatterns = EmberdelveAshenWarden.UsesOriginalModel("Warrior") ? 2 : 1;
+            CheckPattern(_maul, _warden, "Pattern_MaulSweep", "Warrior", EmberdelveEnemyVisualFactory.EliteScale, "maul", 0, maulPatterns);
+            if (maulPatterns == 2)
+                CheckPattern(_maul, _warden, "Pattern_MaulOverhead", "Warrior", EmberdelveEnemyVisualFactory.EliteScale, "maul overhead", 1, 2);
         }
 
         /// <summary>
