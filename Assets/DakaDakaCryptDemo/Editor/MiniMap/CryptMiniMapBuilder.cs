@@ -27,7 +27,8 @@ namespace DakaDaka.CryptDemo.EditorTools
     {
         public const string MiniScenePath = Root + "/CryptMiniMap.unity";
         public const string MiniGeneratedPath = Root + "/CryptMiniMap_Generated.asset";
-        private const int MiniCols = 3, MiniRows = 2;
+        // 30 Nov: grown from 3 x 2 to 5 x 2 with the east wing (pit hall, prison tower, torture rooms, urn chamber)
+        private const int MiniCols = 5, MiniRows = 2;
         /// <summary>The giant skull turns to watch the player (off: the owner asked to keep it still for now).</summary>
         private static readonly bool SkullGaze = false;
         private static readonly Vector3 MiniOrigin = new Vector3(-48f, 0f, -16f);
@@ -38,7 +39,9 @@ namespace DakaDaka.CryptDemo.EditorTools
         private static readonly (string id, int col, int row, Action<MiniModule> build)[] MiniPlan =
         {
             ("Cemetery", 0, 0, MM_Cemetery), ("Corridors", 1, 0, MM_Corridors), ("Pyramid", 2, 0, MM_Pyramid),
-            ("Library", 0, 1, MM_Library), ("Chapel", 1, 1, MM_Chapel), ("Vault", 2, 1, MM_Vault)
+            ("Library", 0, 1, MM_Library), ("Chapel", 1, 1, MM_Chapel), ("Vault", 2, 1, MM_Vault),
+            ("PitHall", 3, 0, MM_PitHall), ("Torture", 4, 0, MM_Torture),
+            ("Prison", 3, 1, MM_Prison), ("Urns", 4, 1, MM_Urns)
         };
 
         /// <summary>
@@ -53,7 +56,13 @@ namespace DakaDaka.CryptDemo.EditorTools
             ("Chapel", 1, "Vault", Socket.Open, Socket.Collapsed),
             ("Cemetery", 2, "Library", Socket.Open, Socket.Collapsed),
             ("Corridors", 2, "Chapel", Socket.Collapsed, Socket.Open),
-            ("Pyramid", 2, "Vault", Socket.Collapsed, Socket.Open)
+            ("Pyramid", 2, "Vault", Socket.Collapsed, Socket.Open),
+            // east wing: one way in from the stepped altar, then a loop pit hall -> prison -> urns -> torture -> pit hall
+            ("Pyramid", 1, "PitHall", Socket.Open, Socket.Wall),
+            ("PitHall", 2, "Prison", Socket.Open, Socket.Collapsed),
+            ("PitHall", 1, "Torture", Socket.Collapsed, Socket.Open),
+            ("Prison", 1, "Urns", Socket.Open, Socket.Wall),
+            ("Torture", 2, "Urns", Socket.Wall, Socket.Open)
         };
 
         [MenuItem("DakaDaka/Crypt Demo/Build Mini Map")]

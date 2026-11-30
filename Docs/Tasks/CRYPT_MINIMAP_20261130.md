@@ -119,6 +119,30 @@ World-space unless stated. Read the bodies before use.
 - Build 30 Nov, all six modules with both levels: 622,787 architecture triangles (Library 117k, Chapel 109k, Vault
   108k, Cemetery 102k, Corridors 95k, Pyramid 92k), 1618 colliders, 188 lamps; nav 3646 cells, every post, chest
   and the exit reachable.
+- Committed 46ad08cbd (six modules, fog, skull).
+- Owner (30 Nov): build the remaining four modules from the ten, make this map the main standard map, move the old
+  high-poly to an archive. Owner choices: archive only the ENVIRONMENT (characters, weapons, animation, UI, logic
+  stay until low-poly replacements exist), archive at `Archive/` outside `Assets`, main map OFFLINE first (network
+  play on it is a later stage).
+  - East wing, map 3 x 2 -> 5 x 2: Pit Hall (64,0,0), Torture rooms at the bridge (96,0,0), Prison tower (64,0,32),
+    Urn chamber (96,0,32). Edges: Pyramid E z-8 open (E z+8 wall), PitHall N x-8 open / x+8 collapsed, PitHall E
+    z-8 collapsed / z+8 open, Prison E z-8 open, Torture N x+8 open. The Vault has no east door. Reference kits
+    [D]: LargeRoomPit, CenterTower (2 x 2 cells in the original; ours is 1 x 1), FourRooms, MummyRoom.
+  - Default map: `EditorBuildSettings` now starts with `CryptMiniMap.unity`, then Lobby and ModularCrypts (kept
+    for the network raid until it moves). Note: several review tools open `EditorBuildSettings.scenes[0]` and assumed
+    the Lobby (EmberdelveBowReview, AvatarReview, ComboVideo, ComboReview); `EmberdelveLevelBuilder` and
+    `EmberdelveProjectSetup` rewrite the scene list when run.
+  - Archive phase 1 (done, git mv with .meta): the URP sample content (`Assets/Scenes` Garden/Oasis/Terminal/Cockpit,
+    `Assets/SharedAssets`, `Assets/Tutorials`; 952 MB, no code or asset references from the game) and the raid-style
+    twin of the crypt demo -> `Archive/HighPoly/`. Found by a dependency-closure query: kept roots = DakaDaka*
+    folders, Emberdelve Resources/Data/Prefabs/Scenes/Settings/Audio, Kevin Iglesias, Settings
+    (`Logs/archive-*.txt`).
+  - Archive phase 2 (not done): the old raid environment itself. It is not separable by folder: raid scenes are
+    assembled at runtime from module prefabs, layouts and doors in `Resources`/`Data` (DungeonModuleSceneAssembler,
+    EmberdelveLevelBuilder, RoyaleFloorCoordinator), loaded by network play, gates and tests, and by review tools by
+    path; the same ThirdParty/Materials/Models folders also hold character, weapon and equipment parts. Needs the
+    mini-map to take over the raid flow (offline first) and the tests/gates moved, while other sessions are
+    actively changing raid code.
 - Note: commit e21e017e4 (04:03, not made by this session) already contains an early state of this work (frame
   and placeholder modules); everything since is uncommitted on top of it.
 - Build 30 Nov (levels: Cemetery, Corridors, Pyramid, Library, Chapel done; Vault pending): 603k triangles (Library

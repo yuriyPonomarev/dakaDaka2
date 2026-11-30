@@ -154,6 +154,22 @@ namespace DakaDaka.CryptDemo.EditorTools
                     m.Fog(new Vector3(0f, -4f, 7.5f), new Vector3(5.5f, 2.2f, 6.5f), 0.2f, 3.1f);    // the crypt under the altar
                     m.Fog(new Vector3(-12f, 0f, -6f), new Vector3(3.8f, 1.8f, 4.2f), 0.14f, 0.9f);   // under the fallen gallery
                     break;
+                case "PitHall":
+                    m.Fog(new Vector3(0f, -6f, 0f), new Vector3(6f, 4.5f, 6f), 0.25f, 1.5f);        // the deep pit
+                    m.Fog(new Vector3(-10f, 0f, -10f), new Vector3(4f, 1.6f, 4f), 0.13f, 2.8f);      // SW corner
+                    break;
+                case "Prison":
+                    m.Fog(new Vector3(0f, -5f, 0f), new Vector3(3.5f, 3f, 3.5f), 0.3f, 1.2f);        // the oubliette
+                    m.Fog(new Vector3(0f, 0f, 0f), new Vector3(8f, 1.4f, 8f), 0.08f, 2.3f);          // low mist round the cells
+                    break;
+                case "Torture":
+                    m.Fog(new Vector3(0f, -6f, 0f), new Vector3(4.5f, 5f, 14f), 0.25f, 1.9f);        // the chasm, filled to the bridge
+                    m.Fog(new Vector3(11f, 0f, -10f), new Vector3(4f, 1.5f, 4f), 0.12f, 0.8f);       // under the fallen vault
+                    break;
+                case "Urns":
+                    m.Fog(new Vector3(6f, -3.5f, 4.9f), new Vector3(3.5f, 2.5f, 3.5f), 0.25f, 2.6f); // the burial well
+                    m.Fog(new Vector3(-10f, 0f, 3f), new Vector3(4f, 1.4f, 7f), 0.1f, 1.1f);         // among the plinth rows
+                    break;
                 case "Vault":
                     m.Fog(new Vector3(0f, -0.6f, 0f), new Vector3(7f, 2.0f, 7f), 0.15f, 1.6f);        // round the boss in the sunken ring
                     m.Fog(new Vector3(0f, -4f, 0.2f), new Vector3(4f, 2.0f, 4.8f), 0.225f, 2.2f);     // the ossuary crypt under the sunken ring

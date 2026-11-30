@@ -487,6 +487,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             // wall torches at the three open doors and on the walls above the gallery ledge
             KitWallTorch(m, new Vector3(-15.5f, 2.4f, -9.8f), 270f, PyrHallMin, PyrHallMax);
             KitWallTorch(m, new Vector3(-15.5f, 2.4f, 9.8f), 270f, PyrHallMin, PyrHallMax);
+            KitWallTorch(m, new Vector3(15.5f, 2.4f, -5.6f), 90f, PyrHallMin, PyrHallMax);
             KitWallTorch(m, new Vector3(9.8f, 2.4f, 15.5f), 0f, PyrHallMin, PyrHallMax);
             KitWallTorch(m, new Vector3(15.5f, 6.4f, -9f), 90f, PyrHallMin, PyrHallMax);
             KitWallTorch(m, new Vector3(-15.5f, 6.4f, 9f), 270f, PyrHallMin, PyrHallMax);
@@ -498,7 +499,7 @@ namespace DakaDaka.CryptDemo.EditorTools
         {
             Geo g = m.g;
             // fallen blocks around the base (first five are solid)
-            float[,] fall = { { -8.6f, -6.2f }, { -8f, 5.6f }, { -5.5f, -9f }, { 5.9f, -8.7f }, { 9f, -6.4f }, { 8.5f, 7.6f }, { 5.2f, 10.6f }, { -3.6f, -9.6f }, { -5.8f, 10.4f } };
+            float[,] fall = { { -8.6f, -6.2f }, { -8f, 5.6f }, { -5.5f, -9f }, { 6.2f, -11.4f }, { 9.5f, -3.6f }, { 8.5f, 7.6f }, { 5.2f, 10.6f }, { -3.6f, -9.6f }, { -5.8f, 10.4f } };
             for (int i = 0; i < fall.GetLength(0); i++)
             {
                 float x = fall[i, 0], z = fall[i, 1];
@@ -566,11 +567,11 @@ namespace DakaDaka.CryptDemo.EditorTools
             // skulls and bones around the base
             KitBonePile(m, new Vector3(7.7f, 0f, 4.8f), 0.6f);
             KitBonePile(m, new Vector3(-7.7f, 0f, -4.3f), 0.6f);
-            KitBonePile(m, new Vector3(4.9f, 0f, -7.9f), 0.5f);
+            KitBonePile(m, new Vector3(3.2f, 0f, -10.6f), 0.5f);
             KitBonePile(m, new Vector3(-5.0f, 0f, 7.6f), 0.5f);
             KitSkull(m, new Vector3(7.3f, 0f, 3.9f), 200f);
             KitSkull(m, new Vector3(-7.2f, 0f, -3.5f), 20f, 1.1f);
-            KitSkull(m, new Vector3(4.1f, 0f, -7.3f), 150f);
+            KitSkull(m, new Vector3(3.8f, 0f, -10.0f), 150f);
             KitSkull(m, new Vector3(-4.2f, 0f, 7.1f), 330f);
             KitSkull(m, new Vector3(7.9f, 0f, 5.6f), 100f, 0.9f);
             // statues flank the north stair foot, facing the arrivals
