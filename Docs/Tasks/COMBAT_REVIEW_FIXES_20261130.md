@@ -57,3 +57,23 @@ Combat smoke `Logs/runs/20261130-064833-499` after f98d4dd07 (a pinned monster a
 - Mirror gates above, then CloakSlot, InventoryUi, ProjectileSim, NetSkill for the armor change, and an in-game look at reactions, hit-stop, the Warden's block and stagger.
 - The Warden has no shield-raise animation; no HUD icon for bleed or burn.
 - Not implemented for lack of a source: projectile damage reduction, magic resistance, true damage, arrow drag. New weapon families (dagger, spear, axe, mace) need models and swing data: a separate task.
+
+## Second review: remaining bugs and reference mismatches (30 Nov, evening)
+
+| Commit | Change | Source |
+|---|---|---|
+| 096f68ee2 | Weapon hit slows: arming sword x0.9/1 s, two-handed x0.82/1 s, recurve bow x0.85/0.7 s, crossbow x0.75/1 s | `ActorStatus/StatusEffect/Id_ActorStatusEffect_*AttackHitSlow` (`MoveSpeedMod` per mille; the maul's -250/1500 ms is the x0.75/1.5 s it had). Short sword: no reference file, unchanged |
+| ac83800df | Combo input queue 0.2 s (was 0.5); head multiplier cap 2.0 (was 1.8) | constants (combo input queue, `MaxHeadshotDamageMod`) |
+| 5509893cc | Linen bandage: 4 s, heals 15 (was 5 s, 25) | `Item/ItemEffect/Id_ItemEffect_BandageConsumeHealInstantToTarget_1001` (heal 15) |
+| c7a704dca | Guard slowdown belongs to the held item: one-handed x0.75, bows/crossbow/two-handed x0.70, heater shield x0.65 | port report guard section, `HeaterShieldGuard` |
+| 879d3d516 | Crouch = walk x0.65; backpedal x0.6; landing x0.65 for 0.1 s after > 0.4 s airborne; walk cap 4.3 x 500/300; protocol 53 | `MovementModifier/*` (Crouch, BackwardMove, Landed), Landing* constants, `CharacterMaxMoveSpeed`. Diagonal backpedal weighting is our choice |
+| 9dfe79e0c | Monster impact endurance: lighter hits drain a pool of 5/3 the stagger resist; empty pool staggers | `Monster/MonsterEffect/*` (`ImpactResistance` 3, `MaxImpactEndurance` 5). Recovery after 2 s is ours |
+| 0fcc55017 | Monster windup waits for the authority's lock (cooldown, deflected, block reaction, stagger); refused strike retried after 0.25 s; steps in when just outside reach; unreachable target routes to the nearest reachable cell, failed searches at most once a second | bug fixes (A2, A3, A4) |
+| 58d5cd224 | Dash check allows a drop off a ledge (up to terminal velocity x time); rollback stands on the floor under the accepted point | bug fix |
+
+Checked and not changed:
+- A11 (an arrow losing damage when its shooter dies) does not happen: damage and bonuses are captured at launch, and a dead entity stays in the combat registry while its body exists. Only a player removed from the run (extraction, disconnect) takes its arrows in flight with it.
+- The dash report compares the server's own simulated position: in networked play the server steps the movement, so the check is a safety net, not a cheat guard. Left as is.
+- The bandage's reference move modifier while applying (x0.5, no jump) differs from ours (fast movement cancels); left for the section C decisions with potions.
+
+Evidence: working Editor 0 compile errors after each block. EditMode: MovementModifierRules 2/2, MoveAckDashWire 3/3, PredictionState 4/4, PredictionReconciler 10/10, NetLaunchArgs 27/27, AttributeRules 14/14, PiecewiseLinearCurve 39/39, EnemyGuardAndStagger 5/5, EnemyMeleeBrain 3/3, HeightNavigation 10/10, EnemyArcher 13/13, EnemyDormancy 8/8, DungeonDoorInteractable 22/22, ExpandedRoomTraversal 18/18. Mirror gates for this batch have not run yet (another session holds the mirror Editor).
