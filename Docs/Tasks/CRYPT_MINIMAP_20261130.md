@@ -119,7 +119,7 @@ World-space unless stated. Read the bodies before use.
 - Build 30 Nov, all six modules with both levels: 622,787 architecture triangles (Library 117k, Chapel 109k, Vault
   108k, Cemetery 102k, Corridors 95k, Pyramid 92k), 1618 colliders, 188 lamps; nav 3646 cells, every post, chest
   and the exit reachable.
-- Committed 46ad08cbd (six modules, fog, skull).
+- Committed 3b9980a47 (six modules, fog, skull).
 - Owner (30 Nov): build the remaining four modules from the ten, make this map the main standard map, move the old
   high-poly to an archive. Owner choices: archive only the ENVIRONMENT (characters, weapons, animation, UI, logic
   stay until low-poly replacements exist), archive at `Archive/` outside `Assets`, main map OFFLINE first (network
@@ -143,7 +143,7 @@ World-space unless stated. Read the bodies before use.
     path; the same ThirdParty/Materials/Models folders also hold character, weapon and equipment parts. Needs the
     mini-map to take over the raid flow (offline first) and the tests/gates moved, while other sessions are
     actively changing raid code.
-- Note: commit e21e017e4 (04:03, not made by this session) already contains an early state of this work (frame
+- Note: commit 33ef3aff0 (04:03, not made by this session) already contains an early state of this work (frame
   and placeholder modules); everything since is uncommitted on top of it.
 - Build 30 Nov (levels: Cemetery, Corridors, Pyramid, Library, Chapel done; Vault pending): 603k triangles (Library
   117k, Chapel 109k, Cemetery 102k, Corridors 95k, Pyramid 92k, Vault 88k), 1403 colliders, 176 lamps; nav 3632

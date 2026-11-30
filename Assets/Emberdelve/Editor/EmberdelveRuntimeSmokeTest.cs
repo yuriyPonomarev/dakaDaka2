@@ -960,7 +960,7 @@ namespace Emberdelve.EditorTools
                     yield return WaitUntil(() => _rig.IsGuardReady, 2f);
                     Check(_rig.IsGuardReady, "riposte real path: the raised guard became ready to intercept");
 
-                    // A monster picks one of its attacks at random (1894e3d82); try each so a vertical chop drawn by chance cannot
+                    // A monster picks one of its attacks at random (4a7f44657); try each so a vertical chop drawn by chance cannot
                     // void the fixture. The brain is disabled here, so the pinned attack is the one TryBeginAttack makes.
                     System.Reflection.FieldInfo pendingVariant = typeof(EnemyAgent).GetField("_pendingVariant",
                         System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);

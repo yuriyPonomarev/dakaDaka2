@@ -154,7 +154,7 @@ namespace Emberdelve.Combat.Tests
             Assert.That(claw.TryResolveComboStep(0, 2, out _, out _, out _), Is.False);
 
             WeaponData maul = AssetDatabase.LoadAssetAtPath<WeaponData>("Assets/Emberdelve/Data/Weapon_WardenMaul.asset");
-            // The Ashen Warden's new model brings a second attack, the maul overhead (4344f6858).
+            // The Ashen Warden's new model brings a second attack, the maul overhead (d8e7e95a9).
             Assert.That(maul.swingPatterns, Is.Not.Null.And.Length.EqualTo(2), "the Ashen Warden: [0] sweep, [1] overhead");
             Assert.That(maul.swingPatterns[0].name, Is.EqualTo("Pattern_MaulSweep"));
             Assert.That(maul.swingPatterns[1].name, Is.EqualTo("Pattern_MaulOverhead"));

@@ -664,7 +664,7 @@ the handle-line fix): Visual 216/0, Hands 92/0, NetCombat 396/0; EditMode 1683 w
 (the 26 dungeon failures of the two earlier runs are gone; the other session's dungeon work changed in between). The
 handle-line fix was compiled and rendered on the mirror (batch render, miss 0.0 cm).
 
-### Pass 7d: two-handed chain = thrust, swing to the left, swing to the right (user, 26 Nov, committed c522a89ca)
+### Pass 7d: two-handed chain = thrust, swing to the left, swing to the right (user, 26 Nov, committed 8f4798c4a)
 
 User: "make the two-handed combo: thrust, swing to the left, swing to the right".
 - Chain of `Weapon_TwoHandedSword`: `great_thrust` (3), `great_slash_rl` (1), `great_slash_lr` (0). The third step is OUR OWN
