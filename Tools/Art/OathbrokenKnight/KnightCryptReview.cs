@@ -68,7 +68,7 @@ public static class KnightCryptReview
 public sealed class KnightCryptReviewRunner : MonoBehaviour
 {
     public static string Status = "starting";
-    private static string Output => Path.GetFullPath(KnightCryptReview.AllMoves ? "Logs/acceptance/oathbroken-armor-fp"
+    private static string Output => Path.GetFullPath(KnightCryptReview.AllMoves ? "Logs/acceptance/oathbroken-trail-fp"
         : KnightCryptReview.SpinOnly
         ? (KnightCryptReview.FirstPerson ? "Logs/acceptance/oathbroken-crypt-spin-fp" : "Logs/acceptance/oathbroken-crypt-spin")
         : "Logs/acceptance/oathbroken-crypt-demo");
@@ -302,7 +302,7 @@ public sealed class KnightCryptReviewRunner : MonoBehaviour
             float apart = playerBody != null ? Vector3.ProjectOnPlane(playerBody.position - knight.transform.position, Vector3.up).magnitude : -1f;
             Note($"knight sweep starts, variant {knight.AttackVariantIndex} {OathbrokenKnightVisual.AttackState(knight.AttackVariantIndex)}, player {apart:F2} m away");
         }
-        if (swinging && shots < 12 && Time.frameCount % 6 == 0)
+        if (swinging && shots < 36 && Time.frameCount % 3 == 0)
             ScreenCapture.CaptureScreenshot(Path.Combine(Output, $"play-{++shots:00}-{OathbrokenKnightVisual.AttackState(knight.AttackVariantIndex)}.png"));
         wasSwinging = swinging;
     }

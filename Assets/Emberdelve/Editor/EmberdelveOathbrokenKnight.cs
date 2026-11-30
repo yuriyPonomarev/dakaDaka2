@@ -76,6 +76,7 @@ namespace Emberdelve.EditorTools
             importer.optimizeGameObjects = false;
             importer.animationCompression = ModelImporterAnimationCompression.Off;
             importer.clipAnimations = assigned;
+            importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), TrailMaterialName), BuildTrailMaterial());
             importer.SaveAndReimport();
             var clips = AssetDatabase.LoadAllAssetsAtPath(ModelPath).OfType<AnimationClip>()
                 .ToDictionary(clip => clip.name);
@@ -113,6 +114,12 @@ namespace Emberdelve.EditorTools
                 animator.runtimeAnimatorController = controller;
                 animator.applyRootMotion = false;
                 clips["Idle"].SampleAnimation(instance, 0f);
+                // The baked blade trail leaves the sword's rest bounds during a strike, and it is light, not a body.
+                var trail = instance.GetComponentsInChildren<SkinnedMeshRenderer>(true).Single(r => r.name == TrailMaterialName);
+                trail.updateWhenOffscreen = true;
+                trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                trail.receiveShadows = false;
+                trail.skinnedMotionVectors = false;
                 AddHitVolumes(bones);
                 var visual = instance.AddComponent<OathbrokenKnightVisual>();
                 var serialized = new SerializedObject(visual);
@@ -248,6 +255,42 @@ namespace Emberdelve.EditorTools
             var holder = new GameObject("Hit_" + name);
             holder.transform.SetParent(bone, false);
             holder.AddComponent<HitVolume>().Configure(location, bone.InverseTransformPoint(worldA), bone.InverseTransformPoint(worldB), radius);
+        }
+
+        /// <summary>Name of the baked trail ribbon and of its material in the FBX (greatsword_mixamo.py).</summary>
+        public const string TrailMaterialName = "Blade trail";
+        public const string TrailMaterialPath = ModelFolder + "/OathbrokenKnight-BladeTrail.mat";
+
+        /// <summary>
+        /// The blade trail (owner request and reference clip, 30 Nov): a translucent pale ribbon. Its colour and the fade along
+        /// the tail are baked into the ribbon's vertex colours; the material only blends them over the scene, unlit and two-sided.
+        /// </summary>
+        private static Material BuildTrailMaterial()
+        {
+            var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (shader == null) throw new InvalidOperationException("The blade trail needs the URP Particles/Unlit shader.");
+            var material = AssetDatabase.LoadAssetAtPath<Material>(TrailMaterialPath);
+            if (material == null)
+            {
+                material = new Material(shader) { name = "OathbrokenKnight-BladeTrail" };
+                AssetDatabase.CreateAsset(material, TrailMaterialPath);
+            }
+            material.shader = shader;
+            material.SetColor("_BaseColor", Color.white);
+            material.SetFloat("_Surface", 1f);
+            material.SetFloat("_Blend", 0f);
+            material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            material.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            material.SetFloat("_SrcBlendAlpha", (float)UnityEngine.Rendering.BlendMode.One);
+            material.SetFloat("_DstBlendAlpha", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            material.SetFloat("_ZWrite", 0f);
+            material.SetFloat("_Cull", 0f);
+            material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            material.SetOverrideTag("RenderType", "Transparent");
+            material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            EditorUtility.SetDirty(material);
+            AssetDatabase.SaveAssetIfDirty(material);
+            return material;
         }
 
         private static T GetOrCreate<T>(string path) where T : ScriptableObject

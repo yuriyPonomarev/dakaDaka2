@@ -251,7 +251,64 @@ for name, position in helpers.items():
     bone.head = position
     bone.tail = position + Vector((0, 0, .025))
     bone.parent = rig.data.edit_bones['SwordSocket']
+
+
+# Owner request, 30 November: a pale light trail behind the blade in the three
+# attacks, after the owner's reference clip: a translucent pale-blue smear across
+# the blade's last five frames, widest at the blade, narrowing towards the tip
+# along the tail. It is baked into the clips. Each trail bone under SwordSocket
+# holds the sword's pose from k/3 frames earlier (a third of a frame, so the arc
+# stays round at 28 m/s), and a ribbon rigidly skinned to those bones spans
+# their blades. Outside the fast part of a strike every trail bone sits on the
+# sword, so the ribbon has no area and draws nothing.
+TRAIL_FRAMES = 5
+TRAIL_STEPS = 3                # samples per frame
+TRAIL_SAMPLES = TRAIL_FRAMES * TRAIL_STEPS + 1
+TRAIL_BONES = [f'Trail_{k:02d}' for k in range(TRAIL_SAMPLES)]
+TRAIL_INNER = (.18, .92)       # inner edge along the blade (0 guard, 1 tip): newest and oldest sample
+TRAIL_ALPHA = .45
+TRAIL_INNER_ALPHA = .2         # inner edge opacity relative to the tip edge
+TRAIL_COLOUR = (.80, .90, 1.)  # sRGB
+TRAIL_TIP_SPEED = 12.          # m/s: around the contact window the trail runs while the tip is this fast (the cut, not the windup)
+# The Unity builder's contact windows (EmberdelveOathbrokenKnight.Contact), normalised clip time.
+TRAIL_CONTACT = {'Attack': (.430, .560), 'Spin': (.214, .665), 'Heavy': (.465, .500)}
+for name in TRAIL_BONES:
+    bone = rig.data.edit_bones.get(name) or rig.data.edit_bones.new(name)
+    bone.head = Vector(guard)
+    bone.tail = Vector(tip)
+    bone.roll = 0.
+    bone.parent = rig.data.edit_bones['SwordSocket']
 bpy.ops.object.mode_set(mode='OBJECT')
+
+
+def build_trail_mesh():
+    length = float(np.linalg.norm(tip - guard))
+    verts, alphas = [], []
+    for k in range(TRAIL_SAMPLES):
+        age = k / (TRAIL_SAMPLES - 1)
+        along = TRAIL_INNER[0] + (TRAIL_INNER[1] - TRAIL_INNER[0]) * age
+        opacity = TRAIL_ALPHA * (1. - age) ** 1.5
+        verts += [Vector(guard) + Vector(shaft0) * (length * along), Vector(tip)]
+        alphas += [opacity * TRAIL_INNER_ALPHA, opacity]
+    faces = [(2 * k, 2 * k + 1, 2 * k + 3, 2 * k + 2) for k in range(TRAIL_SAMPLES - 1)]
+    mesh = bpy.data.meshes.new('Blade trail')
+    mesh.from_pydata(verts, [], faces)
+    mesh.materials.append(bpy.data.materials.get('Blade trail') or bpy.data.materials.new('Blade trail'))
+    colours = mesh.color_attributes.new('Col', 'BYTE_COLOR', 'POINT')
+    for index, alpha in enumerate(alphas):
+        colours.data[index].color_srgb = (*TRAIL_COLOUR, alpha)
+    obj = bpy.data.objects.new('Blade trail', mesh)
+    scene.collection.objects.link(obj)
+    obj.parent = rig
+    obj.matrix_parent_inverse = Matrix()
+    obj.matrix_basis = Matrix()
+    for k, name in enumerate(TRAIL_BONES):
+        obj.vertex_groups.new(name=name).add([2 * k, 2 * k + 1], 1., 'REPLACE')
+    obj.modifiers.new('Armature', 'ARMATURE').object = rig
+    return obj
+
+
+trail_object = build_trail_mesh()
 
 
 # Owner request, 30 November: in High Spin the sword and hands circle at the
@@ -858,11 +915,69 @@ def bake(name, frames, drops=None):
             previous[bone.name] = current
             if bone.name in helpers:
                 continue
+            if bone.name in TRAIL_BONES:
+                # On the sword (no area); bake_trail keys the strikes afterwards.
+                bone.matrix_basis = Matrix()
             bone.keyframe_insert(data_path='rotation_quaternion', frame=frame, group=bone.name)
-            if bone.name in ('Hips', 'SwordSocket'):
+            if bone.name in ('Hips', 'SwordSocket') or bone.name in TRAIL_BONES:
                 bone.keyframe_insert(data_path='location', frame=frame, group=bone.name)
     set_linear(take)
+    if name in TRAIL_CONTACT:
+        evidence.setdefault('blade_trail', {})[name] = bake_trail(name, len(frames))
+        set_linear(take)
     return take
+
+
+def bake_trail(name, count):
+    """Keys the trail bones of one attack. Bone k holds the sword's pose k/3 frames
+    earlier, never before the trail starts. When the strike ends the tail shortens
+    back onto the blade over TRAIL_FRAMES frames instead of hanging in the air."""
+    socket = rig.pose.bones['SwordSocket']
+    unbind = socket_rest.inverted()
+    poses = {}
+
+    def pose_at(step):  # step = 3 * (frame - 1) + sub-step: socket pose at frame 1 + step/3
+        if step not in poses:
+            whole, part = divmod(step, TRAIL_STEPS)
+            scene.frame_set(1 + whole, subframe=part / TRAIL_STEPS)
+            poses[step] = socket.matrix.copy()
+        return poses[step]
+
+    tips = [pose_at(TRAIL_STEPS * i) @ unbind @ Vector(tip) for i in range(count)]
+    speed = [0.] + [(tips[i] - tips[i - 1]).length * 30. for i in range(1, count)]
+    lo, hi = TRAIL_CONTACT[name]
+    start = max(1, round(1 + lo * (count - 1)))
+    end = min(count, round(1 + hi * (count - 1)))
+    contact = (start, end)
+    while start > 2 and speed[start - 2] >= TRAIL_TIP_SPEED:
+        start -= 1
+    while end < count and speed[end] >= TRAIL_TIP_SPEED:
+        end += 1
+    previous = {}
+    for frame in range(1, count + 1):
+        now = TRAIL_STEPS * (frame - 1)
+        first = TRAIL_STEPS * (start - 1)
+        # Tail length in steps: grows from the start, full during the cut, shrinks after the end.
+        reach = max(0, min(now - first, TRAIL_SAMPLES - 1 - TRAIL_STEPS * max(0, frame - end)))
+        live = start <= frame <= end + TRAIL_FRAMES
+        scene.frame_set(frame)
+        for k, bone_name in enumerate(TRAIL_BONES):
+            bone = rig.pose.bones[bone_name]
+            if live:
+                bone.matrix = pose_at(now - min(k, reach)) @ unbind @ rig.data.bones[bone_name].matrix_local
+            else:
+                bone.matrix_basis = Matrix()
+            current = bone.rotation_quaternion.copy()
+            prior = previous.get(bone_name)
+            if prior is not None and current.dot(prior) < 0:
+                current.negate()
+                bone.rotation_quaternion = current
+            previous[bone_name] = current
+            bone.keyframe_insert(data_path='rotation_quaternion', frame=frame, group=bone_name)
+            bone.keyframe_insert(data_path='location', frame=frame, group=bone_name)
+    return {'frames': [start, end], 'contact_frames': list(contact), 'clip_frames': count,
+            'seconds': round((end - start + TRAIL_FRAMES) / 30., 3),
+            'peak_tip_speed_mps': round(max(speed[start - 1:end]), 1)}
 
 
 evidence = {
@@ -913,7 +1028,7 @@ scene.frame_set(1)
 scene.frame_start = 1
 scene.frame_end = max(round(action.frame_range[1]) for action in built)
 bpy.ops.object.select_all(action='DESELECT')
-for obj in (rig, *body):
+for obj in (rig, *body, trail_object):
     obj.hide_set(False)
     obj.select_set(True)
 bpy.context.view_layer.objects.active = rig

@@ -17,6 +17,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Blade trail
+    second: {fileID: 2100000, guid: f8f9400536f1abe49bc8ab68c216dbe3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Burnished edges
     second: {fileID: 2100000, guid: 34a27e8583a2b1b4f893abad26781d36, type: 2}
   - first:

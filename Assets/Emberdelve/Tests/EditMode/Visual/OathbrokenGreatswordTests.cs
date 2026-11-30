@@ -146,6 +146,53 @@ namespace Emberdelve.Visual.Tests
         }
 
         [Test]
+        public void TheBladeTrailShowsOnlyInTheCutOfEachAttack()
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(EmberdelveOathbrokenKnight.PrefabPath);
+            var instance = Object.Instantiate(prefab);
+            var mesh = new Mesh();
+            try
+            {
+                var animator = instance.GetComponent<Animator>();
+                var clips = animator.runtimeAnimatorController.animationClips.ToDictionary(clip => clip.name);
+                var trail = instance.GetComponentsInChildren<SkinnedMeshRenderer>(true)
+                    .Single(r => r.name == EmberdelveOathbrokenKnight.TrailMaterialName);
+                Assert.That(trail.sharedMaterial, Is.EqualTo(AssetDatabase.LoadAssetAtPath<Material>(EmberdelveOathbrokenKnight.TrailMaterialPath)));
+                Assert.That(trail.updateWhenOffscreen, Is.True);
+                Assert.That(trail.shadowCastingMode, Is.EqualTo(UnityEngine.Rendering.ShadowCastingMode.Off));
+                Assert.That(trail.sharedMesh.colors32.Length, Is.EqualTo(trail.sharedMesh.vertexCount), "the fade is in the vertex colours");
+
+                float Area(string state, float normalisedTime)
+                {
+                    clips[state].SampleAnimation(instance, normalisedTime * clips[state].length);
+                    trail.BakeMesh(mesh, true);
+                    Vector3[] v = mesh.vertices;
+                    int[] t = mesh.triangles;
+                    float area = 0f;
+                    for (int i = 0; i < t.Length; i += 3)
+                        area += Vector3.Cross(v[t[i + 1]] - v[t[i]], v[t[i + 2]] - v[t[i]]).magnitude * .5f;
+                    return area;
+                }
+
+                // No trail outside the strikes: the ribbon has no area.
+                foreach (string state in new[] { "Idle", "Advance", "Retreat", "Hit", "Aggro" })
+                    for (int i = 0; i <= 8; i++)
+                        Assert.That(Area(state, i / 8f), Is.LessThan(1e-4f), state);
+                Assert.That(Area("Attack", 0f), Is.LessThan(1e-4f), "not in the windup");
+                Assert.That(Area("Attack", 1f), Is.LessThan(1e-4f), "gone by the recovery");
+                // In the middle of each contact window the trail spans the blade's recent arc.
+                Assert.That(Area("Attack", .5f), Is.GreaterThan(.1f));
+                Assert.That(Area("Spin", .45f), Is.GreaterThan(.1f));
+                Assert.That(Area("Heavy", .49f), Is.GreaterThan(.05f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(mesh);
+                Object.DestroyImmediate(instance);
+            }
+        }
+
+        [Test]
         public void ActualGroundMovementPicksAdvanceOrRetreat()
         {
             Assert.That(OathbrokenKnightVisual.Locomotion(Vector3.zero, Vector3.forward, .1f), Is.EqualTo("Idle"));
