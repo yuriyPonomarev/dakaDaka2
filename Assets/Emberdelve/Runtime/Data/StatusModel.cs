@@ -10,12 +10,23 @@ namespace Emberdelve.Data
     /// which keeps the consuming code free of per-kind special cases:
     ///   Slow       -> movement speed multiplier   (0.55 = walk at 55%)
     ///   Empowered  -> outgoing damage multiplier   (1.25 = deal 125%)
+    /// The damage-over-time kinds are the exception: their magnitude is the TOTAL damage over the duration.
+    ///   Bleed      -> physical damage over time (armor mitigates each tick)
+    ///   Burn       -> fire damage over time (armor does not)
     /// </summary>
     public enum StatusKind
     {
         None = 0,
         Slow = 1,
         Empowered = 2,
+        Bleed = 3,
+        Burn = 4,
+    }
+
+    public static class StatusKinds
+    {
+        /// <summary>True for a status whose magnitude is damage dealt over its duration.</summary>
+        public static bool IsDamageOverTime(StatusKind kind) => kind == StatusKind.Bleed || kind == StatusKind.Burn;
     }
 
     /// <summary>

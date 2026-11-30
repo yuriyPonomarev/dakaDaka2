@@ -1215,6 +1215,11 @@ namespace Emberdelve.Combat
             if ((!damage.Blocked || damage.GuardBroken) && damage.Amount > 0f && target is IStaggerable staggerable
                 && staggerable.TryStagger(damage.ImpactPower)) StaggersApplied++;
 
+            // A hit in flesh opens the weapon's bleed or burn (refreshed by the next hit, never stacked).
+            StatusSpec dot = weapon != null ? weapon.HitDotSpec : StatusSpec.None;
+            if (!dot.IsNone && damage.Amount > 0f && (!damage.Blocked || damage.GuardBroken) && target is IStatusTarget dotTarget)
+                dotTarget.ApplyStatus(dot, damage.SourceCombatId);
+
             StatusSpec slow = weapon != null ? weapon.HitSlowSpec : StatusSpec.None;
             if (!slow.IsNone && (!damage.Blocked || damage.GuardBroken) && target is IStatusTarget statusTarget)
             {

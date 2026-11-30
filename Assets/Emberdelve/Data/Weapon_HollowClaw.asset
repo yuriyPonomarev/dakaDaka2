@@ -34,6 +34,9 @@ MonoBehaviour:
   impactZones: []
   hitSlowMultiplier: 1
   hitSlowDuration: 0
+  hitDotKind: 3
+  hitDotDamage: 5
+  hitDotDuration: 3
   heldMoveSpeedPenalty: 0
   impactPower: 12
   impactResist: 15

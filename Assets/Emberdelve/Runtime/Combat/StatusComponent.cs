@@ -28,6 +28,11 @@ namespace Emberdelve.Combat
             public StatusKind Kind;
             public float Remaining;
             public float Magnitude;
+            // Damage over time: damage per second, who caused it, time since the last tick and the damage not yet dealt.
+            public float PerSecond;
+            public int Source;
+            public float TickTimer;
+            public float Owed;
         }
 
         private readonly List<Entry> _entries = new List<Entry>(4);
@@ -94,7 +99,21 @@ namespace Emberdelve.Combat
         {
             if (spec.IsNone) return;
 
-            if (spec.Kind == StatusKind.Slow)
+            if (StatusKinds.IsDamageOverTime(spec.Kind))
+            {
+                // A new application replaces a running one of the kind when it carries at least as much damage as is left (it is
+                // refreshed, never stacked), so repeated hits keep a bleed going without multiplying it.
+                int dot = Find(spec.Kind);
+                var fresh = new Entry { Kind = spec.Kind, Remaining = spec.Duration, Magnitude = spec.Magnitude,
+                    PerSecond = spec.Magnitude / spec.Duration, Source = sourceCombatId };
+                if (dot < 0) _entries.Add(fresh);
+                else if (spec.Magnitude >= _entries[dot].PerSecond * _entries[dot].Remaining + _entries[dot].Owed)
+                {
+                    fresh.TickTimer = _entries[dot].TickTimer;
+                    _entries[dot] = fresh;
+                }
+            }
+            else if (spec.Kind == StatusKind.Slow)
             {
                 // B1: a slow keeps its OWN magnitude and duration. The effective slow is the strongest one active at any
                 // moment (SpeedMultiplier), every entry expires individually, so a weaker slow outlasting a stronger one still
@@ -191,6 +210,26 @@ namespace Emberdelve.Combat
             for (int i = _entries.Count - 1; i >= 0; i--)
             {
                 Entry entry = _entries[i];
+                if (StatusKinds.IsDamageOverTime(entry.Kind))
+                {
+                    float step = Mathf.Min(Mathf.Max(0f, deltaTime), Mathf.Max(0f, entry.Remaining));
+                    entry.Owed += entry.PerSecond * step;
+                    entry.TickTimer += step;
+                    // Float steps leave a sliver of the duration: the last tick takes it, and a sliver of damage is never dealt alone
+                    // (the 1-damage floor of armor would turn it into a whole point).
+                    bool ending = entry.Remaining - step <= DotEndEpsilon;
+                    if (ending) { entry.Owed += entry.PerSecond * Mathf.Max(0f, entry.Remaining - step); entry.Remaining = step; }
+                    if (entry.TickTimer >= DotTickSeconds - DotEndEpsilon || ending)
+                    {
+                        float owed = entry.Owed;
+                        entry.Owed = 0f;
+                        entry.TickTimer = 0f;
+                        _entries[i] = entry;
+                        if (owed >= 0.01f) DealDamageOverTime(entry.Kind, owed, entry.Source);
+                        if (i >= _entries.Count) continue;   // the tick killed the owner and its statuses were cleared
+                        entry = _entries[i];
+                    }
+                }
                 entry.Remaining -= deltaTime;
 
                 if (entry.Remaining <= 0f)
@@ -205,6 +244,34 @@ namespace Emberdelve.Combat
                     _entries[i] = entry;
                 }
             }
+        }
+
+        /// <summary>Damage over time is dealt in ticks of this length (the reference period is not decoded; ours).</summary>
+        public const float DotTickSeconds = 1f;
+        private const float DotEndEpsilon = 1e-3f;
+
+        /// <summary>Damage dealt by this component's damage-over-time ticks (observability for tests and gates).</summary>
+        public float DamageOverTimeDealt { get; private set; }
+
+        /// <summary>
+        /// One tick of a bleed or burn on the owner: a bleed is physical and the owner's armor mitigates it, a burn is fire and it does
+        /// not. No hit location applies. Only the authority ever puts a status here, so this runs on the authority.
+        /// </summary>
+        private void DealDamageOverTime(StatusKind kind, float amount, int sourceCombatId)
+        {
+            if (!(amount > 0f)) return;
+            IDamageable owner = GetComponent<IDamageable>();
+            if (owner == null || owner.IsDead) return;
+            ICombatEntity self = owner as ICombatEntity;
+            Vector3 at = self != null ? self.CombatCenter : transform.position;
+            Vector3 from = CombatRegistry.TryGet(sourceCombatId, out ICombatEntity source) && source != null ? source.CombatCenter : at;
+            EntityKind sourceKind = source != null ? source.Kind : EntityKind.Neutral;
+            DamageType type = kind == StatusKind.Burn ? DamageType.Fire : DamageType.Physical;
+            var info = new DamageInfo(amount, at, Vector3.down, from, sourceCombatId, sourceKind, type, false, false, 0f);
+            if (DamageResolver.IsArmorMitigated(type) && owner is IArmorRatingProvider armored)
+                info = DamageResolver.ApplyArmorRating(info, armored.GetArmorRating());
+            DamageOverTimeDealt += info.Amount;
+            owner.ApplyDamage(info);
         }
 
         private int Find(StatusKind kind)

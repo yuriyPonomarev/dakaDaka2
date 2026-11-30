@@ -236,6 +236,12 @@ namespace Emberdelve.EditorTools
             Monster("Enemy_HollowServitor", 0f, 12f);
             Monster("Enemy_HollowBowman", 0f, 10f);
             Monster("Enemy_CinderWarden", 0f, 20f);
+
+            // Damage over time on hit. The skeleton claw bleeds like the reference monster attack bleeds (Panther: 5 physical over
+            // 3 s); the cinder club burns at the reference halberd's rate (27 fire over 9 s = 3 a second). Which monster bleeds or
+            // burns is our choice. The reference torch only slows (TorchAttackHitSlow), so the torch does not burn.
+            Dot("Weapon_HollowClaw", StatusKind.Bleed, 5f, 3f);
+            Dot("Weapon_CinderClub", StatusKind.Burn, 9f, 3f);
         }
 
         /// <summary>
@@ -461,6 +467,14 @@ namespace Emberdelve.EditorTools
 
         private static SwingPatternData Pattern(string name) =>
             AssetDatabase.LoadAssetAtPath<SwingPatternData>(EmberdelvePaths.Data + "/" + name + ".asset");
+
+        private static void Dot(string asset, StatusKind kind, float damage, float seconds)
+        {
+            WeaponData weapon = Weapon(asset);
+            if (weapon == null) return;
+            weapon.hitDotKind = kind; weapon.hitDotDamage = damage; weapon.hitDotDuration = seconds;
+            EditorUtility.SetDirty(weapon);
+        }
 
         private static void Monster(string asset, float blockReduction, float staggerResist)
         {

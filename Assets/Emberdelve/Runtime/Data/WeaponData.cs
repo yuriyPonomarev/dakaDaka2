@@ -115,6 +115,14 @@ namespace Emberdelve.Data
         [Tooltip("Seconds the hit slow lasts (0 = none).")]
         [Range(0f, 5f)] public float hitSlowDuration = 0f;
 
+        [Header("Damage over time on hit")]
+        [Tooltip("Bleed (physical) or Burn (fire) a hit in flesh puts on its target. None = no damage over time.")]
+        public StatusKind hitDotKind = StatusKind.None;
+        [Tooltip("Total damage the status deals over its duration.")]
+        [Min(0f)] public float hitDotDamage = 0f;
+        [Tooltip("Seconds the damage is spread over.")]
+        [Range(0f, 15f)] public float hitDotDuration = 0f;
+
         [Header("Move penalty and impact (D1b)")]
         [Tooltip("Held-weapon move-speed penalty in reference points on a 300 base (10 = -3.3 percent of the final ground speed). Applied by PlayerMovement.ResolveGroundSpeed while the weapon is held (an off-hand shield adds its own).")]
         [Range(0f, 100f)] public float heldMoveSpeedPenalty = 0f;
@@ -354,6 +362,11 @@ namespace Emberdelve.Data
         /// <summary>The status a hit with this weapon puts on its target (none when the weapon has no hit slow).</summary>
         public StatusSpec HitSlowSpec => hitSlowDuration > 0f && hitSlowMultiplier < 1f
             ? new StatusSpec(StatusKind.Slow, hitSlowDuration, hitSlowMultiplier)
+            : StatusSpec.None;
+
+        /// <summary>The damage over time a hit with this weapon puts on its target (none when it has none).</summary>
+        public StatusSpec HitDotSpec => StatusKinds.IsDamageOverTime(hitDotKind) && hitDotDuration > 0f && hitDotDamage > 0f
+            ? new StatusSpec(hitDotKind, hitDotDuration, hitDotDamage)
             : StatusSpec.None;
 
         /// <summary>First pattern of a kind at combo step 0, or -1.</summary>
