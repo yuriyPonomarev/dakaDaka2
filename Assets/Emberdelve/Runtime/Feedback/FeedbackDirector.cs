@@ -193,8 +193,19 @@ namespace Emberdelve.Feedback
             _lastReaction = state.Kind;
             _lastReactionRemaining = state.Remaining;
             if (!started) return;
-            if (state.Kind == CombatReactionKind.Deflected) WorldAudio.PlayLocal(WorldSound.Parry, 0.75f, 0.82f);
-            else if (state.Kind == CombatReactionKind.GuardBroken) WorldAudio.PlayLocal(WorldSound.ShieldBreak, 0.8f);
+            // The view takes a short kick with the sound: up and back for a parried weapon, down for a broken guard, a nudge for a heavy block.
+            CameraKick kick = _wallFeedback != null ? _wallFeedback.Kick : null;
+            if (state.Kind == CombatReactionKind.Deflected)
+            {
+                WorldAudio.PlayLocal(WorldSound.Parry, 0.75f, 0.82f);
+                if (kick != null) kick.Impulse(-2.2f, new Vector3(0f, 0.01f, -0.04f));
+            }
+            else if (state.Kind == CombatReactionKind.GuardBroken)
+            {
+                WorldAudio.PlayLocal(WorldSound.ShieldBreak, 0.8f);
+                if (kick != null) kick.Impulse(2.5f, new Vector3(0f, -0.02f, -0.03f));
+            }
+            else if (state.Kind == CombatReactionKind.BlockHeavy && kick != null) kick.Impulse(-1.2f, new Vector3(0f, 0f, -0.03f));
         }
 
         private void OnGuardContact(int playerId, Vector3 point, bool parried) => PlayGuardContact(point, parried, blockFlashSize);

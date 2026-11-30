@@ -41,6 +41,38 @@ namespace Emberdelve.Player
         private float _visibleLength;
         private int _clipMask;
         private float _swingStart;
+        /// <summary>Raw swing time of this swing's hit-stop (negative: none yet).</summary>
+        private float _hitStopAt = -1f;
+
+        /// <summary>
+        /// Hit-stop of the reference: on a hit the attacker's montage plays at x0.08 for 0.22 s. Here it is presentation only: the shown
+        /// weapon all but stops for that time and then catches up, so the swing still ends at the authority's time.
+        /// </summary>
+        public const float HitStopSeconds = 0.22f, HitStopRate = 0.08f;
+
+        /// <summary>
+        /// The shown swing time at raw time <paramref name="t"/> with a hit-stop starting at <paramref name="stopAt"/>: unchanged before
+        /// it, <paramref name="rate"/> times as fast during it, then a straight catch-up that meets the raw clock at <paramref name="total"/>.
+        /// </summary>
+        public static float HitStopTime(float t, float stopAt, float total, float duration = HitStopSeconds, float rate = HitStopRate)
+        {
+            if (!(stopAt >= 0f) || t <= stopAt || !(total > stopAt)) return t;
+            float d = Mathf.Min(Mathf.Max(0f, duration), total - stopAt);
+            float r = Mathf.Clamp01(rate);
+            if (t < stopAt + d) return stopAt + (t - stopAt) * r;
+            if (t >= total) return t;
+            float from = stopAt + d, shownFrom = stopAt + d * r;
+            return total - from <= 1e-5f ? t : Mathf.Lerp(shownFrom, total, (t - from) / (total - from));
+        }
+
+        /// <summary>A hit landed in flesh during this swing: the shown weapon takes its hit-stop (once per swing).</summary>
+        public void NoteHitStop()
+        {
+            if (!_swinging || _hitStopAt >= 0f) return;
+            _hitStopAt = Time.time - _swingStart;
+        }
+
+        private float ShownSwingTime => HitStopTime(Time.time - _swingStart, _hitStopAt, _timing.Total);
         private bool _swinging;
         private bool _swingSoundPlayed;
         private string _soundWeaponId;
@@ -263,6 +295,7 @@ namespace Emberdelve.Player
                 ? local.SwingBlockerMask.value
                 : 0;
             _swingStart = Time.time;
+            _hitStopAt = -1f;
             _swingSoundPlayed = false;
             _swinging = true;
             _recoiling = false;
@@ -320,6 +353,7 @@ namespace Emberdelve.Player
         public void SyncNetworkSwingTime(float elapsed)
         {
             _swingStart = Time.time - Mathf.Max(0f, elapsed);
+            _hitStopAt = -1f;
             ApplySwingTime(elapsed);
         }
 
@@ -367,7 +401,7 @@ namespace Emberdelve.Player
         {
             pattern = _pattern; timing = _timing; time = 0f;
             if (_pattern == null) return false;
-            if (_swinging) { time = Time.time - _swingStart; return true; }
+            if (_swinging) { time = ShownSwingTime; return true; }
             if (_holding && !_guardHeld) { time = _timing.ActiveEnd; return true; }
             return false;
         }
@@ -461,7 +495,7 @@ namespace Emberdelve.Player
 
             if (_swinging)
             {
-                float t = Time.time - _swingStart;
+                float t = ShownSwingTime;
                 _holdBlend = Mathf.MoveTowards(_holdBlend, ChainInputHeld && !_guardHeld ? 1f : 0f, HoldBlendRate * Time.deltaTime);
                 if (t >= _timing.Total)
                 {

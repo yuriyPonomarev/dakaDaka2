@@ -131,6 +131,11 @@ namespace Emberdelve.Net
             }
             Hits++;
             bool newSound = SoundEvents.Accept(hit.EventId);
+            // The owner's own melee hit in flesh: its shown weapon takes the hit-stop (the host's player gets it from the authority).
+            if (newSound && NetRole.IsClientOnly && hit.Source == (byte)CombatHitSource.Melee && !hit.Blocked && hit.Amount > 0f)
+                foreach (NetPlayerRig actor in NetPlayerRig.Spawned)
+                    if (actor != null && actor.IsOwner && actor.ServerPlayerId.Value == hit.Attacker && actor.Rig != null)
+                    { actor.Rig.NoteMeleeHitStop(); break; }
             if (float.IsFinite(hit.PointX) && float.IsFinite(hit.PointY) && float.IsFinite(hit.PointZ))
             {
                 Vector3 point = new Vector3(hit.PointX, hit.PointY, hit.PointZ);

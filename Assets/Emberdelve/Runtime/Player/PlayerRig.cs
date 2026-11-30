@@ -226,7 +226,18 @@ namespace Emberdelve.Player
 
         // ---- IPlayerCombatFeedback (R7): the authority hands results to the entity, the entity raises its own events ----
         public void OnDamageTaken(in DamageInfo damage) { GameEvents.RaisePlayerDamaged(PlayerId, damage); }
-        public void OnHitDealt(in HitFeedback feedback) { GameEvents.RaiseDamageDealt(PlayerId, feedback); }
+        /// <summary>This player's melee swing landed in flesh: its own shown weapon takes the hit-stop. Presentation only.</summary>
+        public void NoteMeleeHitStop()
+        {
+            if (IsLocallyControlled && loadout != null && loadout.Visual != null) loadout.Visual.NoteHitStop();
+        }
+
+        public void OnHitDealt(in HitFeedback feedback)
+        {
+            // A melee hit in flesh gives the shown weapon its hit-stop (presentation only; the authority's swing keeps its time).
+            if (!feedback.Blocked && feedback.Damage > 0f) NoteMeleeHitStop();
+            GameEvents.RaiseDamageDealt(PlayerId, feedback);
+        }
         public Vector3 CombatCenter => transform.position + Vector3.up * 1.1f;
         public Collider HeadCollider => null;
 
