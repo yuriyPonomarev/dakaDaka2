@@ -222,6 +222,7 @@ namespace Emberdelve.EditorTools
             Section("setup", Setup);
             Section("combo state from the authority", ComboState);
             Section("combo pips on the HUD", ComboPips);
+            Section("combat reaction cue on the HUD", ReactionCue);
             Section("hit marker variants by location", HitMarkers);
             Section("wall point in the swing status", WallPoint);
             Section("wall-stop spark", WallSpark);
@@ -414,6 +415,34 @@ namespace Emberdelve.EditorTools
 
             _hud.ApplyComboPips(0, 0, 0f);
             Check(!_hud.ComboPipsVisible, "hidden again for a ranged weapon");
+        }
+
+        // ------------------------------------------------------------------------------------------------
+        // 1c. the combat reaction cue (block reaction, parried, guard broken)
+        // ------------------------------------------------------------------------------------------------
+
+        private void ReactionCue()
+        {
+            Check(_crosshair.Find("ReactionCue/ReactionLabel") != null && _crosshair.Find("ReactionCue/ReactionFill") != null,
+                "Crosshair/ReactionCue keeps its label and bar");
+
+            _hud.ApplyCombatReaction(CombatReactionState.None);
+            Check(!_hud.ReactionCueVisible, "no reaction: the cue is hidden");
+
+            _hud.ApplyCombatReaction(new CombatReactionState(CombatReactionKind.Deflected, 1.267f, 1.267f));
+            Check(_hud.ReactionCueVisible && _hud.ReactionCueText == "PARRIED", "a parried attack shows PARRIED");
+            Near(1f, _hud.ReactionCueFill, 1e-4f, "a fresh reaction shows a full bar");
+
+            _hud.ApplyCombatReaction(new CombatReactionState(CombatReactionKind.Deflected, 0.3167f, 1.267f));
+            Near(0.25f, _hud.ReactionCueFill, 1e-3f, "the bar drains with the lockout (a quarter left)");
+
+            _hud.ApplyCombatReaction(new CombatReactionState(CombatReactionKind.BlockHeavy, 1.3f, 1.3f));
+            Check(_hud.ReactionCueVisible && _hud.ReactionCueText == "BLOCKED  HEAVY", "a heavy held hit names its strength");
+            Check(HudController.ReactionTint(CombatReactionKind.Deflected) != HudController.ReactionTint(CombatReactionKind.BlockWeak),
+                "a parried attack and a held hit read differently");
+
+            _hud.ApplyCombatReaction(new CombatReactionState(CombatReactionKind.BlockWeak, 0f, 0.45f));
+            Check(!_hud.ReactionCueVisible, "hidden when the lockout is over");
         }
 
         // ------------------------------------------------------------------------------------------------

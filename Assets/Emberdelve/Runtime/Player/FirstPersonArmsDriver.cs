@@ -655,7 +655,13 @@ namespace Emberdelve.Player
             ReadyPoseFor(_mainData, _camera, out Vector3 readyHandNow, out Quaternion readyRotationNow);
             _cut.SetReady(readyHandNow, readyRotationNow);
             _swingView = _cut.Step(shown, shownPattern, shownTiming, shownTime, _mainData != null && _mainData.twoHanded, dt);
-            Pose(frame, _camera, localBase, localRotation, _guardBlend, bob + _joltRight, bob + _joltLeft);
+            // A combat reaction (held hit, parried attack, broken guard) knocks the shown hands out of their pose for its lockout.
+            bool reactShield = _offHand != null || (_rig != null && _rig.Defense.HasShield);
+            CombatReactionState reactionState = _rig != null ? _rig.CombatReaction : CombatReactionState.None;
+            _reaction = CombatReactionPose.Sample(reactionState, reactShield);
+            // A block reaction still allows the riposte: the player's own swing takes the hands back from the push.
+            if (reactionState.IsBlock) _reaction = CombatReactionPose.Scale(_reaction, 1f - _swingWeight);
+            Pose(frame, _camera, localBase, localRotation, _guardBlend, bob + _joltRight + _reaction.Right, bob + _joltLeft + _reaction.Left);
             UpdateViewTrail();
         }
 
@@ -679,6 +685,10 @@ namespace Emberdelve.Player
         }
         private SwingView _swingView;
         private CutBlend _cut;
+        private CombatReactionPose.Offset _reaction = CombatReactionPose.Offset.None;
+
+        /// <summary>The reaction offset applied this frame (observability for gates and the review tools).</summary>
+        public CombatReactionPose.Offset ReactionOffset => _reaction;
 
         /// <summary>The torch's own ready framing (aim frame): its long burning head needs it lower and further out than a sword.</summary>
         public static readonly Vector3 TorchReadyHand = new Vector3(.30f, -.40f, .60f);
@@ -921,6 +931,8 @@ namespace Emberdelve.Player
                     _bandage.SetApplyProgress(p, applying);
                 }
             }
+            // The reaction's turn of the weapon hand, in the aim frame about the hand (its push already rides on offsetRight).
+            if (_utilityItem == null && _reaction.Weight > 0f) localRotation = _reaction.RightTurn * localRotation;
             Quaternion gripRotation = frame.rotation * localRotation * GripFromRig;
             Vector3 gripPosition = frame.TransformPoint(handLocal);
             // In a cut the elbow hangs below the hand (the forearm stands upright in the view) instead of out to the side.

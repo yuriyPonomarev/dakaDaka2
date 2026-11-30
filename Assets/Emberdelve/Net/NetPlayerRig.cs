@@ -113,6 +113,9 @@ namespace Emberdelve.Net
         /// <summary>Approximate owner buff display; exact guard expiry remains server-owned.</summary>
         public readonly NetworkVariable<float> ImpactGuardRemaining = new NetworkVariable<float>(
             0f, NetworkVariableReadPermission.Owner, NetworkVariableWritePermission.Server);
+        /// <summary>The server's combat reaction of this player (block reaction, parried, guard broken); presentation only, on the owner.</summary>
+        public readonly NetworkVariable<CombatReactionWire> CombatReaction = new NetworkVariable<CombatReactionWire>(
+            default, NetworkVariableReadPermission.Owner, NetworkVariableWritePermission.Server);
         public readonly NetworkVariable<RangedAmmoWire> RangedAmmo = new NetworkVariable<RangedAmmoWire>(
             default, NetworkVariableReadPermission.Owner, NetworkVariableWritePermission.Server);
 
@@ -361,6 +364,8 @@ namespace Emberdelve.Net
                 OnRaidClockChanged(default, RaidClock.Value);
                 ImpactGuardRemaining.OnValueChanged += OnImpactGuardChanged;
                 OnImpactGuardChanged(0f, ImpactGuardRemaining.Value);
+                CombatReaction.OnValueChanged += OnCombatReactionChanged;
+                OnCombatReactionChanged(default, CombatReaction.Value);
                 RangedAmmo.OnValueChanged += OnRangedAmmoChanged;
                 OnRangedAmmoChanged(default, RangedAmmo.Value);
 
@@ -460,6 +465,8 @@ namespace Emberdelve.Net
             GetComponent<NetFinalExitView>()?.Hide();
             ImpactGuardRemaining.OnValueChanged -= OnImpactGuardChanged;
             if (!IsServer && _rig != null) _rig.ApplyReplicatedImpactGuard(0f);
+            CombatReaction.OnValueChanged -= OnCombatReactionChanged;
+            if (!IsServer && _rig != null) _rig.ApplyReplicatedCombatReaction(CombatReactionKind.None, 0f, 0f);
             RangedAmmo.OnValueChanged -= OnRangedAmmoChanged;
             if (!IsServer && _rig != null)
             {
@@ -643,6 +650,13 @@ namespace Emberdelve.Net
         private void OnImpactGuardChanged(float previous, float current)
         {
             if (!IsServer && IsOwner && _rig != null) _rig.ApplyReplicatedImpactGuard(current);
+        }
+
+        private void OnCombatReactionChanged(CombatReactionWire previous, CombatReactionWire current)
+        {
+            if (IsServer || !IsOwner || _rig == null || NetworkManager == null) return;
+            CombatReactionState state = current.At(NetworkManager.ServerTime.Time);
+            _rig.ApplyReplicatedCombatReaction(state.Kind, state.Remaining, state.Duration);
         }
 
         private void OnRangedAmmoChanged(RangedAmmoWire previous, RangedAmmoWire current)

@@ -856,6 +856,18 @@ namespace Emberdelve.EditorTools
                         "real-player region " + bladeFraction + " the defender that blocked is in a block reaction");
                     Check((_authority.DeflectsApplied == deflectsBefore + 1) == expectedBonus && _authority.DeflectsApplied - deflectsBefore <= 1,
                         "real-player region " + bladeFraction + " deflects the attacker exactly when the parry is confirmed");
+                    // The same lockouts are reported for presentation, with their own length, and the defender's rig shows its one.
+                    CombatReactionState defenderReaction = _defender.CombatReaction;
+                    Check(defenderReaction.IsBlock
+                        && Mathf.Abs(defenderReaction.Remaining - _authority.BlockReactionRemaining(_defender.CombatId)) < 1e-4f
+                        && Mathf.Abs(defenderReaction.Duration - CombatReactionRules.BlockSeconds(defenderReaction.Kind, CombatFlowTuning.Default)) < 1e-4f,
+                        "real-player region " + bladeFraction + " the defender's rig reports its block reaction (" + defenderReaction.Kind
+                        + " " + defenderReaction.Remaining.ToString("0.000") + "/" + defenderReaction.Duration.ToString("0.000") + " s)");
+                    bool attackerReacts = _authority.TryGetCombatReaction(attacker.CombatId, out CombatReactionState attackerReaction);
+                    Check(attackerReacts == expectedBonus
+                        && (!expectedBonus || (attackerReaction.Kind == CombatReactionKind.Deflected
+                            && Mathf.Abs(attackerReaction.Remaining - _authority.DeflectedRemaining(attacker.CombatId)) < 1e-4f)),
+                        "real-player region " + bladeFraction + " the attacker is shown as parried exactly when it is deflected");
                     Check(contactCues == 1 && parryCue == expectedBonus,
                         "real-player region " + bladeFraction + " publishes the matching defense cue once");
                     Check(_authority.Riposte.HasLiveParry(_defender.CombatId) == expectedBonus

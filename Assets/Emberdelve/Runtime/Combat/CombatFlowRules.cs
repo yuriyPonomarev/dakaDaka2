@@ -56,12 +56,7 @@ namespace Emberdelve.Combat
         public static float BlockReactionSeconds(float impactPower, float impactResist, CombatFlowTuning tuning)
         {
             if (tuning == null) return 0f;
-            float weak = Mathf.Max(0f, tuning.blockReactionWeakSeconds);
-            if (float.IsNaN(impactPower) || float.IsNaN(impactResist) || impactPower <= 0f || impactResist <= 0f) return weak;
-            float ratio = impactPower / impactResist;
-            if (ratio >= tuning.blockReactionHeavyRatio) return Mathf.Max(0f, tuning.blockReactionHeavySeconds);
-            if (ratio >= tuning.blockReactionMidRatio) return Mathf.Max(0f, tuning.blockReactionMidSeconds);
-            return weak;
+            return CombatReactionRules.BlockSeconds(CombatReactionRules.BlockKind(impactPower, impactResist, tuning), tuning);
         }
 
         /// <summary>True when a guard held since <paramref name="heldSince"/> intercepts at <paramref name="now"/> (same clock).</summary>

@@ -659,6 +659,15 @@ namespace Emberdelve.Net
             // Guard can change without any health change (release, stagger recovery, equipment swap).
             netRig.GuardRaised.Value = conn.Rig.IsGuarding;
             netRig.ImpactGuardRemaining.Value = Mathf.Round(conn.Rig.ImpactGuardRemaining * 100f) / 100f;
+            // The reaction is rewritten only when a new one starts (its end is a server time, the owner counts down itself).
+            CombatReactionWire reaction = CombatReactionWire.From(conn.Rig.CombatReaction, netRig.NetworkManager.ServerTime.Time);
+            if (!reaction.SameReaction(netRig.CombatReaction.Value))
+            {
+                netRig.CombatReaction.Value = reaction;
+                if (reaction.Kind != 0)
+                    _log("combat-reaction id=" + conn.PlayerId + " kind=" + (CombatReactionKind)reaction.Kind
+                        + " duration=" + reaction.Duration.ToString("0.000", CultureInfo.InvariantCulture));
+            }
             var ranged = conn.Ranged;
             RangedAmmoWire ammo = default;
             if (ranged != null && ranged.isActiveAndEnabled && ranged.Weapon != null && ranged.Weapon.IsRanged

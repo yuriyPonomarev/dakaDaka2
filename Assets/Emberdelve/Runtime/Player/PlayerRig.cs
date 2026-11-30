@@ -998,6 +998,30 @@ namespace Emberdelve.Player
             SyncGuardVisual();
         }
 
+        // Combat reaction (block reaction, parried, guard broken) for presentation. The authority decides it; a thin client gets
+        // the server's value through ApplyReplicatedCombatReaction and counts it down on its own clock until the next update.
+        private CombatReactionState _replicatedReaction;
+        private float _replicatedReactionAt;
+
+        public void ApplyReplicatedCombatReaction(CombatReactionKind kind, float remaining, float duration)
+        {
+            if (!NetRole.IsClientOnly) return;
+            _replicatedReaction = new CombatReactionState(kind, remaining, duration);
+            _replicatedReactionAt = Time.time;
+        }
+
+        /// <summary>The reaction this player is in now (None when it is free to act). Presentation only.</summary>
+        public CombatReactionState CombatReaction
+        {
+            get
+            {
+                if (IsDead || IsExtracted) return CombatReactionState.None;
+                if (NetRole.IsClientOnly) return _replicatedReaction.Advanced(Time.time - _replicatedReactionAt);
+                return GameServices.TryGet<ICombatAuthority>(out ICombatAuthority authority) && authority is ICombatReactionSource source
+                    && source.TryGetCombatReaction(_combatId, out CombatReactionState state) ? state : CombatReactionState.None;
+            }
+        }
+
         private readonly ImpactGuardWindow _impactGuard = new ImpactGuardWindow();
         private float _replicatedImpactGuardUntil;
         public void ApplyReplicatedImpactGuard(float remaining)

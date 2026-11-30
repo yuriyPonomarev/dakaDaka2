@@ -654,6 +654,7 @@ namespace Emberdelve.Combat
             PruneExpired(_guardBrokenUntil);
             PruneExpired(_blockReactionUntil);
             PruneExpired(_deflectedUntil);
+            PruneReactions();
         }
 
         private void PruneExpired(Dictionary<int, float> untilById)
@@ -1129,6 +1130,7 @@ namespace Emberdelve.Combat
                 if (deflected > 0f)
                 {
                     _deflectedUntil[rec.InstigatorId] = Now + deflected;
+                    NoteReaction(rec.InstigatorId, CombatReactionKind.Deflected, Now, Now + deflected);
                     DeflectsApplied++;
                 }
             }
@@ -1182,6 +1184,7 @@ namespace Emberdelve.Combat
             if (damage.GuardBroken)
             {
                 _guardBrokenUntil[target.CombatId] = Now + Mathf.Max(0f, FlowTuning.guardStaggerSeconds);
+                NoteReaction(target.CombatId, CombatReactionKind.GuardBroken, Now, _guardBrokenUntil[target.CombatId]);
                 GuardBreaksApplied++;
             }
             else if (damage.Blocked)
@@ -1189,10 +1192,12 @@ namespace Emberdelve.Combat
                 // The defender reacts to the blocked hit for a time set by how hard it was (weak / mid / heavy). A later, weaker
                 // block never shortens a reaction that is already running.
                 float resist = target is Emberdelve.Player.PlayerRig defender ? defender.Defense.ImpactResist : 0f;
-                float until = Now + CombatFlowRules.BlockReactionSeconds(damage.ImpactPower, resist, FlowTuning);
+                CombatReactionKind blockKind = CombatReactionRules.BlockKind(damage.ImpactPower, resist, FlowTuning);
+                float until = Now + CombatReactionRules.BlockSeconds(blockKind, FlowTuning);
                 if (until > Now && (!_blockReactionUntil.TryGetValue(target.CombatId, out float running) || until > running))
                 {
                     _blockReactionUntil[target.CombatId] = until;
+                    NoteReaction(target.CombatId, blockKind, Now, until);
                     BlockReactionsApplied++;
                 }
             }

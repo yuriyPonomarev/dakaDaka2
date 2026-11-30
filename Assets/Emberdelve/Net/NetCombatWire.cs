@@ -226,6 +226,51 @@ namespace Emberdelve.Net
             && Magazine == other.Magazine && Reserve == other.Reserve;
     }
 
+    /// <summary>
+    /// Server to owner: the combat reaction the authority put on this player (block reaction, parried, guard broken), for the HUD and the
+    /// first-person arms. It changes only when a reaction starts or is replaced: the end is a server time, so the owner counts down without
+    /// a stream of updates. Presentation only; the lockout itself stays on the server.
+    /// </summary>
+    public struct CombatReactionWire : INetworkSerializable, IEquatable<CombatReactionWire>
+    {
+        public byte Kind;
+        public float Duration;
+        public double EndServerTime;
+
+        public const float MaxDuration = 10f;
+
+        public bool IsValid => Kind <= (byte)CombatReactionKind.GuardBroken
+            && !float.IsNaN(Duration) && !float.IsInfinity(Duration) && Duration >= 0f && Duration <= MaxDuration
+            && !double.IsNaN(EndServerTime) && !double.IsInfinity(EndServerTime)
+            && (Kind == 0) == (Duration == 0f);
+
+        public static CombatReactionWire From(in CombatReactionState state, double serverNow)
+        {
+            if (!state.IsActive || state.Duration > MaxDuration) return default;
+            return new CombatReactionWire { Kind = (byte)state.Kind, Duration = state.Duration, EndServerTime = serverNow + state.Remaining };
+        }
+
+        /// <summary>The reaction as the owner sees it at <paramref name="serverNow"/> (None when it is over or the wire is malformed).</summary>
+        public CombatReactionState At(double serverNow)
+        {
+            if (!IsValid || Kind == 0) return CombatReactionState.None;
+            return new CombatReactionState((CombatReactionKind)Kind, (float)(EndServerTime - serverNow), Duration);
+        }
+
+        /// <summary>The same reaction (kind and an end within 50 ms): the server does not rewrite the variable for clock jitter.</summary>
+        public bool SameReaction(in CombatReactionWire other) => Kind == other.Kind
+            && Math.Abs(EndServerTime - other.EndServerTime) <= 0.05 && Math.Abs(Duration - other.Duration) <= 0.01f;
+
+        public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
+        {
+            serializer.SerializeValue(ref Kind);
+            serializer.SerializeValue(ref Duration);
+            serializer.SerializeValue(ref EndServerTime);
+        }
+
+        public bool Equals(CombatReactionWire other) => Kind == other.Kind && Duration == other.Duration && EndServerTime == other.EndServerTime;
+    }
+
     /// <summary>Server-owned health replicated to owners and observers.</summary>
     public struct CombatVitalsWire : INetworkSerializable, IEquatable<CombatVitalsWire>
     {

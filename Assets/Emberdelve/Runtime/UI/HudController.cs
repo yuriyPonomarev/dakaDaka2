@@ -84,6 +84,15 @@ namespace Emberdelve.UI
         private int _pipsWindowQ = -1;
         private RectTransform _crosshair;
 
+        // Combat reaction cue under the combo pips: what locks the player out (blocked hit, parried attack, broken guard) and
+        // how much of it is left. Presentation of the authority's state (PlayerRig.CombatReaction); it decides nothing.
+        private RectTransform _reactionCue;
+        private Text _reactionLabel;
+        private Image _reactionFill;
+        private RectTransform _reactionFillRect;
+        private CombatReactionKind _reactionShownKind = CombatReactionKind.None;
+        private const float ReactionBarWidth = 120f;
+
         private float _toastTimer;
         private float _hitMarkerTimer;
         private float _vignetteTimer;
@@ -241,8 +250,58 @@ namespace Emberdelve.UI
             UpdateRaidCountdown();
             UpdateWayfinding();
             UpdateImpactGuardBuff();
+            UpdateCombatReaction();
             UpdatePortalSpectator();
         }
+
+        private void UpdateCombatReaction()
+        {
+            PlayerRig local = _impactGuardPlayer;
+            bool live = _root != null && _root.gameObject.activeInHierarchy && local != null && !local.IsPortalSpectating;
+            ApplyCombatReaction(live ? local.CombatReaction : CombatReactionState.None);
+        }
+
+        /// <summary>Shows or hides the reaction cue for <paramref name="state"/>. Only writes UI when something changed.</summary>
+        internal void ApplyCombatReaction(in CombatReactionState state)
+        {
+            if (_reactionCue == null) return;
+            bool show = state.IsActive;
+            if (_reactionCue.gameObject.activeSelf != show) _reactionCue.gameObject.SetActive(show);
+            if (!show)
+            {
+                _reactionShownKind = CombatReactionKind.None;
+                return;
+            }
+
+            if (state.Kind != _reactionShownKind)
+            {
+                _reactionShownKind = state.Kind;
+                _reactionLabel.text = CombatReactionRules.Label(state.Kind);
+                Color tint = ReactionTint(state.Kind);
+                _reactionLabel.color = tint;
+                _reactionFill.color = new Color(tint.r, tint.g, tint.b, 0.9f);
+            }
+
+            float left = 1f - state.Progress;
+            _reactionFillRect.sizeDelta = new Vector2(ReactionBarWidth * left, _reactionFillRect.sizeDelta.y);
+        }
+
+        /// <summary>Held hits read cool steel, a parried attack amber, a broken guard red.</summary>
+        internal static Color ReactionTint(CombatReactionKind kind)
+        {
+            switch (kind)
+            {
+                case CombatReactionKind.Deflected: return new Color(1f, 0.62f, 0.25f, 1f);
+                case CombatReactionKind.GuardBroken: return new Color(1f, 0.32f, 0.26f, 1f);
+                case CombatReactionKind.BlockHeavy: return new Color(0.98f, 0.86f, 0.55f, 1f);
+                default: return new Color(0.74f, 0.86f, 0.95f, 1f);
+            }
+        }
+
+        // Reaction cue test surface.
+        internal bool ReactionCueVisible => _reactionCue != null && _reactionCue.gameObject.activeSelf;
+        internal string ReactionCueText => _reactionLabel != null ? _reactionLabel.text : string.Empty;
+        internal float ReactionCueFill => _reactionFillRect != null ? _reactionFillRect.sizeDelta.x / ReactionBarWidth : 0f;
 
         private void UpdatePortalSpectator()
         {
@@ -690,6 +749,29 @@ namespace Emberdelve.UI
             _hitMarker.gameObject.SetActive(false);
 
             BuildComboPips();
+            BuildReactionCue();
+        }
+
+        /// <summary>The combat reaction cue: a short word and a draining bar below the combo pips (hidden until a reaction runs).</summary>
+        private void BuildReactionCue()
+        {
+            _reactionCue = UiFactory.CreateGroup(_crosshair, "ReactionCue");
+            UiFactory.SetRect(_reactionCue, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(0f, -66f));
+
+            _reactionLabel = UiFactory.CreateText(_reactionCue, "ReactionLabel", "", 15, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+            UiFactory.SetRect(_reactionLabel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(220f, 22f), new Vector2(0f, 0f));
+            _reactionLabel.raycastTarget = false;
+
+            Image back = UiFactory.CreateImage(_reactionCue, "ReactionBack", new Color(0.05f, 0.05f, 0.06f, 0.7f),
+                new Vector2(ReactionBarWidth, 3f), new Vector2(0f, -14f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
+            back.raycastTarget = false;
+            _reactionFill = UiFactory.CreateImage(_reactionCue, "ReactionFill", Color.white,
+                new Vector2(ReactionBarWidth, 3f), new Vector2(-ReactionBarWidth * 0.5f, -14f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
+            _reactionFill.rectTransform.pivot = new Vector2(0f, 0.5f);
+            _reactionFill.raycastTarget = false;
+            _reactionFillRect = _reactionFill.rectTransform;
+            _reactionCue.gameObject.SetActive(false);
         }
 
         /// <summary>B2: the combo pips under the crosshair (hidden until a chain weapon is held).</summary>
