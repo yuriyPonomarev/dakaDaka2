@@ -607,14 +607,14 @@ namespace Emberdelve.EditorTools
                 Cooldown(2f);
                 s.Dispose();
 
-                // armour 100 (final = amount * 100 / (100 + rating)), applied after the location multiplier
+                // armour 100 (reference curve: 18.9 percent physical damage reduction), applied after the location multiplier
                 Scenario sa = NewScenario(_arcSword);
                 Dummy da = AddBody(sa, new Vector3(0f, 1.5f, 1.8f), 0.3f, all[i]);
                 da.Armor = 100f;
                 RunSwing(sa, Slash);
                 if (da.Received.Count == 1)
                 {
-                    Near(baseDamage * mult[i] * 100f / 200f, da.Received[0].Amount, 1e-3f, $"{all[i]}: armour 100 halves the located damage");
+                    Near(baseDamage * mult[i] * (1f - .189f), da.Received[0].Amount, 1e-3f, $"{all[i]}: armour 100 removes 18.9 percent of the located damage");
                 }
                 else Check(false, $"{all[i]}: armoured target struck once");
                 Cooldown(2f);
@@ -627,7 +627,7 @@ namespace Emberdelve.EditorTools
                 Dummy d = AddBody(s, new Vector3(0f, 1.5f, 1.8f), 0.3f, HitLocation.Head);
                 d.Armor = 50f;
                 RunSwing(s, Slash);
-                Near(baseDamage * 1.5f * 100f / 150f, d.Received.Count == 1 ? d.Received[0].Amount : -1f, 1e-3f, "head with armour 50: 26 x 1.5 x 100/150");
+                Near(baseDamage * 1.5f * (1f - .139f), d.Received.Count == 1 ? d.Received[0].Amount : -1f, 1e-3f, "head with armour 50: 26 x 1.5 x (1 - 0.139)");
                 Cooldown(2f);
                 s.Dispose();
             }

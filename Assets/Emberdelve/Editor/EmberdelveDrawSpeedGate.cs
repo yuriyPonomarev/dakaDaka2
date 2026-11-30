@@ -172,6 +172,9 @@ namespace Emberdelve.EditorTools
         private void NextClock() { _clock += 10; _authority.AdvanceKitsTo(_clock); }
         private IEnumerator Press(PlayerRig rig)
         {
+            // A bow cannot be drawn again until its release recovery after the last accepted shot has run out (Time.time).
+            RangedCombat ranged = rig.GetComponent<RangedCombat>();
+            while (ranged.DrawRecoveryRemaining > 0f) yield return null;
             NextClock(); MouseLeft(false); yield return null;
             MouseLeft(true); yield return null;
             Check(rig.GetComponent<RangedCombat>().IsDrawing, "ordinary owned mouse press enters live Update draw path");

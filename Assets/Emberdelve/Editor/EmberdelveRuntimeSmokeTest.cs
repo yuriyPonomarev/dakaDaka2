@@ -956,7 +956,17 @@ namespace Emberdelve.EditorTools
                     yield return WaitFrames(3);
                     Check(_rig.IsGuarding, "riposte real path: the server-side guard intent raised the rig's guard");
 
-                    bool placed = TryPlaceRiposteIntercept(enemy, out Vector3 attackDirection, out string geometry);
+                    // A monster picks one of its attacks at random (1894e3d82); try each so a vertical chop drawn by chance cannot
+                    // void the fixture. The brain is disabled here, so the pinned attack is the one TryBeginAttack makes.
+                    System.Reflection.FieldInfo pendingVariant = typeof(EnemyAgent).GetField("_pendingVariant",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                    bool placed = false; Vector3 attackDirection = Vector3.zero; string geometry = "no attack variant";
+                    for (int variant = 0; variant < enemy.AttackVariantCount && !placed; variant++)
+                    {
+                        if (pendingVariant != null) pendingVariant.SetValue(enemy, variant);
+                        placed = TryPlaceRiposteIntercept(enemy, out attackDirection, out geometry);
+                        if (pendingVariant == null) break;
+                    }
                     Check(placed, $"riposte fixture authored sweep reaches the real blade before the body ({geometry})");
                     if (!placed) yield break;
                     Debug.Log($"[Emberdelve][Smoke:{Mode}] riposte geometry: {geometry}");
@@ -1212,6 +1222,7 @@ namespace Emberdelve.EditorTools
                     string label = $"off-axis windup {angles[i]:F0} deg ({(expectHit[i] ? "inside" : "outside")} the {wedgeMin:F0}..{wedgeMax:F0} deg wedge)";
 
                     _rig.transform.position = startSpot;
+                    _rig.ClearStatuses();   // an earlier claw's bleed must not tick into this strike's count
                     _rig.Health.SetHealth(_rig.MaxHealth);
                     enemy.transform.position = enemyHome;
                     Physics.SyncTransforms();
@@ -1244,6 +1255,9 @@ namespace Emberdelve.EditorTools
                     int rejectedBefore = _localAuthority != null ? _localAuthority.RejectedCount : 0;
                     int sequenceBefore = _localAuthority != null ? _localAuthority.LastSequenceFor(enemyId) : -1;
                     int hitsFromEnemy = 0;
+                    // The claw's bleed ticks carry the enemy as their source; they are damage over time, not further accepted strikes.
+                    float dotDealtBefore = _rig.Status != null ? _rig.Status.DamageOverTimeDealt : 0f;
+                    int dotTicksBefore = _rig.Status != null ? _rig.Status.DamageOverTimeTicks : 0;
                     System.Action<DamageInfo> countHit = info => { if (info.SourceCombatId == enemyId) hitsFromEnemy++; };
                     _rig.Health.Damaged += countHit;
 
@@ -1253,6 +1267,11 @@ namespace Emberdelve.EditorTools
                     while ((enemy.SwingsBegun == swingsBefore || enemy.IsSwinging) && Time.unscaledTime < deadline) yield return null;
                     yield return WaitFrames(2);
                     _rig.Health.Damaged -= countHit;
+                    if (_rig.Status != null)
+                    {
+                        hitsFromEnemy -= _rig.Status.DamageOverTimeTicks - dotTicksBefore;
+                        before -= _rig.Status.DamageOverTimeDealt - dotDealtBefore;
+                    }
 
                     float lost = before - _rig.CurrentHealth;
                     int sequenceAfter = _localAuthority != null ? _localAuthority.LastSequenceFor(enemyId) : -1;

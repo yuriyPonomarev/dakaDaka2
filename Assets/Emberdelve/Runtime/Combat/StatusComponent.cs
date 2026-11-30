@@ -253,6 +253,9 @@ namespace Emberdelve.Combat
         /// <summary>Damage dealt by this component's damage-over-time ticks (observability for tests and gates).</summary>
         public float DamageOverTimeDealt { get; private set; }
 
+        /// <summary>Damage-over-time ticks this component has dealt (observability: a tick is not a hit).</summary>
+        public int DamageOverTimeTicks { get; private set; }
+
         /// <summary>
         /// One tick of a bleed or burn on the owner: a bleed is physical and the owner's armor mitigates it, a burn is fire and it does
         /// not. No hit location applies. Only the authority ever puts a status here, so this runs on the authority.
@@ -271,6 +274,7 @@ namespace Emberdelve.Combat
             if (DamageResolver.IsArmorMitigated(type) && owner is IArmorRatingProvider armored)
                 info = DamageResolver.ApplyArmorRating(info, armored.GetArmorRating());
             DamageOverTimeDealt += info.Amount;
+            DamageOverTimeTicks++;
             owner.ApplyDamage(info);
         }
 

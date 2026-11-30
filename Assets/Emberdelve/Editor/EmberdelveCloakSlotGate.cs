@@ -457,7 +457,7 @@ namespace Emberdelve.EditorTools
 
             Hit(rig, weapon, 15f, "bare back");
             Check(bag.TryAddInstance(rareAshen, out reason) && gear.TryEquipFromInventory(bag.IndexOfInstance(rareAshen.Uid), out reason), "wear the rare cloak for the damage path");
-            Hit(rig, weapon, 15f * 100f / 106f, "rare cloak (fixed 2 + rolled 4 armour)");
+            Hit(rig, weapon, 15f * (1f - .045f * 4f / 9f), "rare cloak (fixed 10 + rolled 4 armour: 4/9 of the way from 10 (0) to 19 (4.5 percent))");
             weapon.damageType = DamageType.Holy;
             Hit(rig, weapon, 15f, "Holy is not mitigated by a cloak");
             weapon.damageType = DamageType.Physical;
@@ -501,11 +501,11 @@ namespace Emberdelve.EditorTools
             // ---- a successful same-footprint swap: replacement, not accumulation
             bag.ConfigureGrid(10, 4);
             Check(bag.TryAddInstance(rareAshen, out reason) && bag.TryAddInstance(uncommonAshen, out reason), "two ashen cloaks in the bag");
-            Check(gear.TryEquipFromInventory(bag.IndexOfInstance(rareAshen.Uid), out reason) && rig.GetArmorRating() == 6f, "first cloak worn, armour 6");
+            Check(gear.TryEquipFromInventory(bag.IndexOfInstance(rareAshen.Uid), out reason) && rig.GetArmorRating() == 14f, "first cloak worn, armour 14");
             Check(gear.TryEquipFromInventory(bag.IndexOfInstance(uncommonAshen.Uid), out reason), "swap to the second cloak: " + reason);
             Check(ReferenceEquals(gear.EquippedInstance(EquipmentSlot.Back), uncommonAshen) && bag.HoldsInstanceUid(rareAshen.Uid) && !bag.HoldsInstanceUid(uncommonAshen.Uid),
                 "the first returned to the bag, the second is worn, both uids conserved");
-            Check(rig.GetArmorRating() == 2f, "armour is the second cloak's fixed 2 only - the first one's 6 left with it (got " + rig.GetArmorRating() + ")");
+            Check(rig.GetArmorRating() == 10f, "armour is the second cloak's fixed 10 only - the first one's 14 left with it (got " + rig.GetArmorRating() + ")");
             Check(rig.MaxHealth == baseMaxHealth + 9, "the second cloak's rolled max_health +9 applies exactly (" + baseMaxHealth + " -> " + rig.MaxHealth + ")");
             Check(gear.TryUnequip(EquipmentSlot.Back, out reason) && rig.GetArmorRating() == baseArmor && rig.MaxHealth == baseMaxHealth, "unequip restores the pristine numbers");
             bag.Clear();
@@ -675,7 +675,7 @@ namespace Emberdelve.EditorTools
             int expectedWis = (int)baseScores[wis] + 3;
             Check(after.TryGetValue("WISDOM", out string wisRow) && wisRow.StartsWith(expectedWis + "  ") && wisRow.Contains("worn +3"),
                 "WISDOM row shows fixed +1 and rolled +2 as worn +3: " + (wisRow ?? "missing"));
-            Check(after.TryGetValue("Armour", out string armorRow) && armorRow.StartsWith("6"), "Armour row shows 6 with the cloak: " + (armorRow ?? "missing"));
+            Check(after.TryGetValue("Armour", out string armorRow) && armorRow.StartsWith("14"), "Armour row shows 14 with the cloak: " + (armorRow ?? "missing"));
             Check(after["STRENGTH"] == before["STRENGTH"] && after["CHARISMA"] == before["CHARISMA"], "scores the cloak does not touch are unchanged");
             Check(after.TryGetValue("Skill power", out string skillAfter) && skillAfter != skillBefore
                 && skillAfter == $"{1.06f:0.##}x (WIS)"
