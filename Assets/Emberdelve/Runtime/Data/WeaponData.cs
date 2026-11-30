@@ -167,6 +167,12 @@ namespace Emberdelve.Data
         [Tooltip("One spent round returned after an ammunition-paid flight ends.")]
         public ItemData recoveredAmmo;
         [Range(0.1f, 3f)] public float drawTime = 0.8f;
+        [Tooltip("Move-speed multiplier while a ranged weapon is drawn or aimed (reference bows x0.65).")]
+        [Range(0.1f, 1f)] public float drawMoveMultiplier = 0.55f;
+        [Tooltip("Move-speed multiplier while a ranged weapon reloads (reference x0.5). 1 = no slowdown.")]
+        [Range(0.1f, 1f)] public float reloadMoveMultiplier = 1f;
+        [Tooltip("Seconds after a released shot before the next draw can begin (reference recurve bow about 0.97 s). 0 = none.")]
+        [Range(0f, 3f)] public float releaseRecoverySeconds = 0f;
         [Range(0f, 1f)] public float minChargeToFire = 0.18f;
         [Range(0.1f, 1f)] public float minChargeDamageScale = 0.45f;
         public int magazineSize = 7;

@@ -72,6 +72,17 @@ namespace Emberdelve.Combat
         internal bool CanAcceptAmmo(int amount) => _weapon != null && amount > 0 &&
             (long)_reserve + amount <= _maxReserve;
         public bool IsDrawing => _drawing;
+        private float _drawReadyAt = float.NegativeInfinity;
+
+        /// <summary>Move-speed multiplier of a ranged weapon's state: drawn or aimed, reloading, or neither (1). Bad data counts as 1.</summary>
+        public static float MoveMultiplier(WeaponData weapon, bool drawing, bool reloading)
+        {
+            if (weapon == null || !weapon.IsRanged) return 1f;
+            float m = drawing ? weapon.drawMoveMultiplier : reloading ? weapon.reloadMoveMultiplier : 1f;
+            return float.IsNaN(m) || m <= 0f ? 1f : Mathf.Clamp(m, 0.1f, 1f);
+        }
+        /// <summary>Seconds before the next draw may begin after the last released shot (0 when free to draw).</summary>
+        public float DrawRecoveryRemaining => Mathf.Max(0f, _drawReadyAt - Time.time);
         public bool IsReloading => NetRole.IsClientOnly
             ? _replicatedReloading && rig != null && (!rig.IsLocallyControlled || MatchesReplicatedWeapon(_replicatedReloadWeapon)) && !rig.IsDead && !rig.IsExtracted
             : _reloading;
@@ -218,7 +229,7 @@ namespace Emberdelve.Combat
                 else StartReload();
             }
 
-            if (input.PrimaryPressed && !_drawing && !_reloading && _magazine > 0)
+            if (input.PrimaryPressed && !_drawing && !_reloading && _magazine > 0 && Time.time >= _drawReadyAt)
             {
                 _drawWeapon = _weapon;
                 _drawAuthoredTime = _weapon.drawTime;
@@ -230,7 +241,7 @@ namespace Emberdelve.Combat
             if (_drawing)
             {
                 rig.SetDrawVisual(Charge);
-                rig.SetAimingPenalty(0.55f);
+                rig.SetAimingPenalty(MoveMultiplier(_weapon, true, false));
 
                 if (input.PrimaryReleased)
                 {
@@ -245,7 +256,7 @@ namespace Emberdelve.Combat
             else
             {
                 rig.SetDrawVisual(0f);
-                rig.SetAimingPenalty(1f);
+                rig.SetAimingPenalty(MoveMultiplier(_weapon, false, IsReloading));
             }
         }
 
@@ -261,12 +272,12 @@ namespace Emberdelve.Combat
             if (_drawing)
             {
                 rig.SetDrawVisual(Charge);
-                rig.SetAimingPenalty(0.55f);
+                rig.SetAimingPenalty(MoveMultiplier(_weapon, true, false));
             }
             else
             {
                 rig.SetDrawVisual(0f);
-                rig.SetAimingPenalty(1f);
+                rig.SetAimingPenalty(MoveMultiplier(_weapon, false, IsReloading));
             }
         }
 
@@ -283,6 +294,7 @@ namespace Emberdelve.Combat
             if (rig.IsGuarding || _remoteGuard) { refusal = CombatRefusalCode.Guarding; return false; }
             if (_reloading || _magazine <= 0) { refusal = CombatRefusalCode.NoAmmo; return false; }
             if (_drawing) { refusal = CombatRefusalCode.AlreadyDrawing; return false; }
+            if (Time.time < _drawReadyAt) { refusal = CombatRefusalCode.TooEarly; return false; }
 
             float authored = _weapon.drawTime;
             float duration = ActionSpeedRules.DrawDuration(authored, rig.ActionSpeedFactor);
@@ -485,6 +497,8 @@ namespace Emberdelve.Combat
                 range, sequence, Time.time);
             bool accepted = GameServices.TryGet<ICombatAuthority>(out ICombatAuthority authority)
                             && authority.LaunchProjectile(rig.CombatSender, intent, out rejectReason);
+            // The weapon recovers from the release before the next draw (the reference bow's follow-through).
+            if (accepted) _drawReadyAt = Time.time + Mathf.Max(0f, _weapon.releaseRecoverySeconds);
 
             CombatDiagnostics.Log("ranged-shot",
                 $"[RangedCombat] projectile #{sequence} ({_weapon.weaponId}) charge {charge:F2}, accepted={accepted}", this);

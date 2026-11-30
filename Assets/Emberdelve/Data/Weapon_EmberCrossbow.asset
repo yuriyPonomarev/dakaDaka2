@@ -56,6 +56,9 @@ MonoBehaviour:
   projectileTrailMaterial: {fileID: 2100000, guid: f7920b32ca5c58345afaa7b757cc9827, type: 2}
   recoveredAmmo: {fileID: 11400000, guid: bdaefd2c952e45e1a8478a4fdfb09b57, type: 2}
   drawTime: 0.3
+  drawMoveMultiplier: 0.65
+  reloadMoveMultiplier: 0.5
+  releaseRecoverySeconds: 0
   minChargeToFire: 0.12
   minChargeDamageScale: 0.55
   magazineSize: 1

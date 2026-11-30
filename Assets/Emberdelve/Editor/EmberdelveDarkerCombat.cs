@@ -202,6 +202,9 @@ namespace Emberdelve.EditorTools
                 bow.projectileGravity = 9.6f;            // ProjectileGravityScale 0.98 of 9.8 m/s^2
                 bow.projectileSpeed = 38f;               // user request 25 Nov 2026: a little slower than 42 (the reference recurve speed is not decoded)
                 bow.projectileTrailMaterial = slashRL.trailMaterial;   // the swing trail material: already a project asset in the build
+                bow.drawMoveMultiplier = 0.65f;          // reference move modifier while drawing
+                bow.reloadMoveMultiplier = 0.5f;         // reference move modifier while reloading
+                bow.releaseRecoverySeconds = 0.97f;      // reference recurve bow: recovery after the release before the next draw
                 EditorUtility.SetDirty(bow);
             }
 
@@ -214,6 +217,8 @@ namespace Emberdelve.EditorTools
                 crossbow.cooldown = 0.8f;
                 crossbow.projectileGravity = 9.6f;       // the same scale as the arrow; the bolt's own value is not decoded
                 crossbow.projectileTrailMaterial = slashRL.trailMaterial;
+                crossbow.drawMoveMultiplier = 0.65f;     // aimed: the same draw modifier as the bow (the crossbow's own is not decoded)
+                crossbow.reloadMoveMultiplier = 0.5f;    // reference move modifier while reloading
                 EditorUtility.SetDirty(crossbow);
             }
 
