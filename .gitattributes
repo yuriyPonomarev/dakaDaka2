@@ -1,6 +1,8 @@
 # Auto detect text files and perform LF normalization
 * text=auto
-
 # The recorded-bank manifest hashes this reproducible generator; keep checkout bytes stable.
 Tools/Audio/BuildRecordedFoley.py text eol=lf
+*.blend filter=lfs diff=lfs merge=lfs -text
+*.mp4 filter=lfs diff=lfs merge=lfs -text
+*.zip filter=lfs diff=lfs merge=lfs -text
 Assets/DakaDakaCryptDemo/CryptMiniMap_Generated.asset filter=lfs diff=lfs merge=lfs -text
