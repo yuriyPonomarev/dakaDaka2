@@ -1,0 +1,209 @@
+{
+  "fbx": {
+    "meshes": {
+      "Gloves_Metal_L": {
+        "tris": 6018,
+        "mats": 2,
+        "skinned": true,
+        "unweighted": 0,
+        "size_cm": [
+          16.1,
+          33.6,
+          13.5
+        ]
+      },
+      "Gloves_Leather_L": {
+        "tris": 1790,
+        "mats": 3,
+        "skinned": true,
+        "unweighted": 0,
+        "size_cm": [
+          11.0,
+          20.0,
+          7.7
+        ]
+      },
+      "Gloves_Leather_R": {
+        "tris": 1790,
+        "mats": 3,
+        "skinned": true,
+        "unweighted": 0,
+        "size_cm": [
+          11.0,
+          20.0,
+          7.7
+        ]
+      },
+      "Gloves_Velvet_L": {
+        "tris": 2512,
+        "mats": 4,
+        "skinned": true,
+        "unweighted": 0,
+        "size_cm": [
+          15.9,
+          31.4,
+          13.8
+        ]
+      },
+      "Hands_Bare_L": {
+        "tris": 2802,
+        "mats": 2,
+        "skinned": true,
+        "unweighted": 0,
+        "size_cm": [
+          12.9,
+          47.2,
+          7.6
+        ]
+      },
+      "Gloves_Metal_R": {
+        "tris": 6018,
+        "mats": 2,
+        "skinned": true,
+        "unweighted": 0,
+        "size_cm": [
+          16.1,
+          33.6,
+          13.5
+        ]
+      },
+      "Gloves_Velvet_R": {
+        "tris": 2512,
+        "mats": 4,
+        "skinned": true,
+        "unweighted": 0,
+        "size_cm": [
+          15.9,
+          31.4,
+          13.8
+        ]
+      },
+      "Hands_Bare_R": {
+        "tris": 2802,
+        "mats": 2,
+        "skinned": true,
+        "unweighted": 0,
+        "size_cm": [
+          12.9,
+          47.2,
+          7.6
+        ]
+      }
+    },
+    "bones": [
+      35
+    ],
+    "actions": [
+      "FirstPersonArmsRig|FirstPersonArmsRig|Review"
+    ]
+  },
+  "glb": {
+    "meshes": {
+      "Gloves_Leather_L": {
+        "tris": 1790,
+        "mats": 3,
+        "skinned": true,
+        "unweighted": 0,
+        "size_cm": [
+          11.0,
+          20.0,
+          7.7
+        ]
+      },
+      "Gloves_Leather_R": {
+        "tris": 1790,
+        "mats": 3,
+        "skinned": true,
+        "unweighted": 0,
+        "size_cm": [
+          11.0,
+          20.0,
+          7.7
+        ]
+      },
+      "Gloves_Metal_L": {
+        "tris": 6018,
+        "mats": 2,
+        "skinned": true,
+        "unweighted": 0,
+        "size_cm": [
+          16.1,
+          33.6,
+          13.5
+        ]
+      },
+      "Gloves_Metal_R": {
+        "tris": 6018,
+        "mats": 2,
+        "skinned": true,
+        "unweighted": 0,
+        "size_cm": [
+          16.1,
+          33.6,
+          13.5
+        ]
+      },
+      "Gloves_Velvet_L": {
+        "tris": 2512,
+        "mats": 4,
+        "skinned": true,
+        "unweighted": 0,
+        "size_cm": [
+          15.9,
+          31.4,
+          13.8
+        ]
+      },
+      "Gloves_Velvet_R": {
+        "tris": 2512,
+        "mats": 4,
+        "skinned": true,
+        "unweighted": 0,
+        "size_cm": [
+          15.9,
+          31.4,
+          13.8
+        ]
+      },
+      "Hands_Bare_L": {
+        "tris": 2802,
+        "mats": 2,
+        "skinned": true,
+        "unweighted": 0,
+        "size_cm": [
+          12.9,
+          47.2,
+          7.6
+        ]
+      },
+      "Hands_Bare_R": {
+        "tris": 2802,
+        "mats": 2,
+        "skinned": true,
+        "unweighted": 0,
+        "size_cm": [
+          12.9,
+          47.2,
+          7.6
+        ]
+      },
+      "Icosphere": {
+        "tris": 80,
+        "mats": 0,
+        "skinned": false,
+        "unweighted": 42,
+        "size_cm": [
+          190.2,
+          200.0,
+          200.0
+        ]
+      }
+    },
+    "bones": [
+      35
+    ],
+    "actions": [
+      "Review"
+    ]
+  }
+}

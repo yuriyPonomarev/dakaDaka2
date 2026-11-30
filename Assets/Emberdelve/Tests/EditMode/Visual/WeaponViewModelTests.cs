@@ -222,8 +222,9 @@ namespace Emberdelve.Tests.Visual
                 Assert.IsNotNull(skinned);
                 Mesh mesh = skinned.sharedMesh;
                 Assert.IsNotNull(mesh);
-                Assert.AreEqual(2, mesh.subMeshCount, "sleeves + hands");
-                Assert.AreEqual(2, skinned.sharedMaterials.Length);
+                // Bare arms have sleeves + hands; plate gauntlet arms add iron and leather: one material per submesh.
+                Assert.GreaterOrEqual(mesh.subMeshCount, 2, "at least skin + covering");
+                Assert.AreEqual(mesh.subMeshCount, skinned.sharedMaterials.Length, "one material per submesh");
 
                 Transform[] bones = skinned.bones;
                 BoneWeight[] weights = mesh.boneWeights;

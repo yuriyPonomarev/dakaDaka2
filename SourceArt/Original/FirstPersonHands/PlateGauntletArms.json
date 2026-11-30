@@ -1,0 +1,54 @@
+{
+  "sides": {
+    "Right": {
+      "hand_scale": 0.9769,
+      "forearm_stretch": 1.1645,
+      "wrist_gap_mm": 0.0
+    },
+    "Left": {
+      "hand_scale": 1.0527,
+      "forearm_stretch": 1.1645,
+      "wrist_gap_mm": 0.0
+    }
+  },
+  "triangles": 15128,
+  "materials": [
+    "FP_Skin",
+    "FP_Nail",
+    "FP_Iron",
+    "FP_LeatherDark"
+  ],
+  "moved_finger_joints": 30,
+  "joint_shift_mm": {
+    "LeftIndexDistal": 48.2,
+    "LeftIndexIntermediate": 39.0,
+    "LeftIndexProximal": 26.1,
+    "LeftLittleDistal": 59.5,
+    "LeftLittleIntermediate": 45.4,
+    "LeftLittleProximal": 32.0,
+    "LeftMiddleDistal": 55.8,
+    "LeftMiddleIntermediate": 43.7,
+    "LeftMiddleProximal": 0.0,
+    "LeftRingDistal": 65.8,
+    "LeftRingIntermediate": 46.6,
+    "LeftRingProximal": 28.9,
+    "LeftThumbDistal": 44.8,
+    "LeftThumbIntermediate": 14.0,
+    "LeftThumbProximal": 5.9,
+    "RightIndexDistal": 53.5,
+    "RightIndexIntermediate": 42.7,
+    "RightIndexProximal": 22.2,
+    "RightLittleDistal": 41.7,
+    "RightLittleIntermediate": 33.6,
+    "RightLittleProximal": 27.2,
+    "RightMiddleDistal": 37.9,
+    "RightMiddleIntermediate": 23.9,
+    "RightMiddleProximal": 0.0,
+    "RightRingDistal": 37.8,
+    "RightRingIntermediate": 21.9,
+    "RightRingProximal": 16.7,
+    "RightThumbDistal": 61.2,
+    "RightThumbIntermediate": 22.1,
+    "RightThumbProximal": 8.4
+  }
+}

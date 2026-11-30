@@ -1,0 +1,82 @@
+{
+  "nails": 10,
+  "objects": {
+    "Hands_Bare_R": {
+      "triangles": 2802,
+      "materials": [
+        "FP_Skin",
+        "FP_Nail"
+      ],
+      "groups": 17
+    },
+    "Hands_Bare_L": {
+      "triangles": 2802,
+      "materials": [
+        "FP_Skin",
+        "FP_Nail"
+      ],
+      "groups": 17
+    },
+    "Gloves_Metal_R": {
+      "triangles": 6018,
+      "materials": [
+        "FP_Iron",
+        "FP_LeatherDark"
+      ],
+      "groups": 17
+    },
+    "Gloves_Metal_L": {
+      "triangles": 6018,
+      "materials": [
+        "FP_Iron",
+        "FP_LeatherDark"
+      ],
+      "groups": 17
+    },
+    "Gloves_Leather_R": {
+      "triangles": 1790,
+      "materials": [
+        "FP_Leather",
+        "FP_LeatherPanel",
+        "FP_Brass"
+      ],
+      "groups": 17
+    },
+    "Gloves_Leather_L": {
+      "triangles": 1790,
+      "materials": [
+        "FP_Leather",
+        "FP_LeatherPanel",
+        "FP_Brass"
+      ],
+      "groups": 17
+    },
+    "Gloves_Velvet_R": {
+      "triangles": 2512,
+      "materials": [
+        "FP_Velvet",
+        "FP_Gold",
+        "FP_SilkLining",
+        "FP_Sapphire"
+      ],
+      "groups": 17
+    },
+    "Gloves_Velvet_L": {
+      "triangles": 2512,
+      "materials": [
+        "FP_Velvet",
+        "FP_Gold",
+        "FP_SilkLining",
+        "FP_Sapphire"
+      ],
+      "groups": 17
+    }
+  },
+  "sets": {
+    "Bare": 5604,
+    "Metal": 12036,
+    "Leather": 3580,
+    "Velvet": 5024
+  },
+  "bones": 35
+}

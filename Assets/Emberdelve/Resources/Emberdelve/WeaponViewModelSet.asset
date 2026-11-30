@@ -65,6 +65,6 @@ MonoBehaviour:
   - ornate_war_hammer
   - long_sword
   - antique_estoc
-  armsPrefab: {fileID: 8264778687440001090, guid: da5cc9dcce9efe64085712e6b3530495, type: 3}
+  armsPrefab: {fileID: 7039879977590775560, guid: 33656f12c8e1c1b49b71c5906342f926, type: 3}
   crossbowModel: {fileID: 4371734327675430864, guid: f50d14900de0d3941847bcd23415e5b8, type: 3}
   crossbowStringTip: {x: 0.24989998, y: 0, z: -0.025000015}
