@@ -114,7 +114,10 @@ namespace Emberdelve.Net
         private readonly Dictionary<int, MoveState> _states = new Dictionary<int, MoveState>();
         private readonly List<MoveState> _order = new List<MoveState>();
 
-        private const int ParamsCheckTicks = 15;
+        /// <summary>Movement numbers are checked every tick and written only when they changed: a swing windup, a guard or a hit slow
+        /// reaches the predicting owner one round trip later instead of up to half a second later (they are step changes, so
+        /// this costs a few writes per swing).</summary>
+        private const int ParamsCheckTicks = 1;
 
         /// <summary>
         /// U3A4b fix: a player that has sent no real input frame for this many ticks (1 s) is treated as gone for SENDING: no Ack, no
