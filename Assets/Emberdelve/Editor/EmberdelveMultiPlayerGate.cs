@@ -730,13 +730,13 @@ namespace Emberdelve.EditorTools
                 int before = audio.PlayedCount;
                 GameEvents.RaiseGuardContact(_p1.PlayerId, contact, false);
                 var voices = audio.GetComponentsInChildren<AudioSource>();
-                Check(audio.PlayedCount == before + 1 && Array.Exists(voices, v => v.clip != null && v.clip.name == "sfx_block"),
-                    "a normal block plays the distinct block clip once");
+                Check(audio.PlayedCount == before + 1 && Array.Exists(voices, v => v.clip != null && v.clip.name.StartsWith(WorldSound.Metal + "_")),
+                    "a normal block plays one recorded metal block clip");
                 Check(Array.FindAll(FindObjectsByType<ImpactFlash>(FindObjectsSortMode.None), x => x.name == "ParrySpark").Length == sparks,
                     "a normal block does not emit the parry burst");
                 GameEvents.RaiseGuardContact(_p1.PlayerId, contact, true);
-                Check(audio.PlayedCount == before + 2 && Array.Exists(voices, v => v.clip != null && v.clip.name == "sfx_parry"),
-                    "a parry plays the distinct parry clip once");
+                Check(audio.PlayedCount == before + 2 && Array.Exists(voices, v => v.clip != null && v.clip.name.StartsWith(WorldSound.Parry + "_")),
+                    "a parry plays one recorded parry clip");
                 Check(Array.FindAll(FindObjectsByType<ImpactFlash>(FindObjectsSortMode.None), x => x.name == "ParrySpark").Length == sparks + 5
                     && toast.text == "Parry" && (float)Field(hud, "_vignetteTimer") <= 0f,
                     "a parry emits a burst, identifies itself in the HUD and keeps the damage vignette off");

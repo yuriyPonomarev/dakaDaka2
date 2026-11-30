@@ -279,8 +279,8 @@ namespace Emberdelve.EditorTools
                 "another player cannot start P2's reload (" + reason + ")");
             Check(_authority.TryStartReload(_s2, _p2.CombatId, out reason), "the owner starts the reload (" + reason + ")");
             KitView started = View(_p2);
-            // D4b2: saved Hollow Bow1.9s / Archer DEX16 rate1.12 =1.6964285714s; metadata remains1.9.
-            Check(Near(started.ReloadTime, 1.9f, 0.0001f) && Near(started.ReloadDuration, 1.6964285714f, 0.0001f),
+            // D4b2: saved Hollow Bow 2.5 s (reference timing, 162735fad) / Archer DEX16 rate 1.12 = 2.2321428571 s; metadata remains 2.5.
+            Check(Near(started.ReloadTime, 2.5f, 0.0001f) && Near(started.ReloadDuration, 2.2321428571f, 0.0001f),
                 "authored reload metadata and independently calculated accepted duration remain distinct");
             Check(started.Reloading && bow.IsReloading && Near(started.ReloadRemaining, started.ReloadDuration, 0.02f), "reloading, timer = accepted reload duration");
             Check(!_authority.TryStartReload(_s2, _p2.CombatId, out reason), "a second start while reloading is refused");

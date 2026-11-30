@@ -248,6 +248,8 @@ namespace Emberdelve.EditorTools
                     authored++;
                     expected = item.moveSpeedPenalty == 3f && item.useChannelSeconds == 0f && item.healOverTimeSeconds == 0f;
                 }
+                else if (item.kind == ItemKind.Armor)   // worn armor carries its authored move penalty (c52cd3e2d), never a timed use
+                    expected = item.moveSpeedPenalty >= 0f && item.useChannelSeconds == 0f && item.healOverTimeSeconds == 0f;
                 else expected = item.moveSpeedPenalty == 0f && item.useChannelSeconds == 0f && item.healOverTimeSeconds == 0f;
                 if (!expected)
                 {
