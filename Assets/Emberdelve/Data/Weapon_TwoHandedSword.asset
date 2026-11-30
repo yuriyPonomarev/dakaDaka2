@@ -60,8 +60,8 @@ MonoBehaviour:
     multiplier: 0.95
   - from: 0.7
     multiplier: 1.05
-  hitSlowMultiplier: 0.85
-  hitSlowDuration: 0.9
+  hitSlowMultiplier: 0.82
+  hitSlowDuration: 1
   heldMoveSpeedPenalty: 40
   impactPower: 12
   impactResist: 22

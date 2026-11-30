@@ -30,8 +30,8 @@ MonoBehaviour:
   comboWindow: 0.7
   comboFinisherRecovery: 0.35
   impactZones: []
-  hitSlowMultiplier: 1
-  hitSlowDuration: 0
+  hitSlowMultiplier: 0.75
+  hitSlowDuration: 1
   heldMoveSpeedPenalty: 12
   impactPower: 0
   impactResist: 15

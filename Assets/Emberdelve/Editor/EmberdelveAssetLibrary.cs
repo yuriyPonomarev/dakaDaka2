@@ -2471,8 +2471,9 @@ namespace Emberdelve.EditorTools
             // Ranged kit (B1): the same held-penalty rule as melee (1 - points / 300), light bow, heavier crossbow
             // (sword 10, rapier 5 are the scale). Bow x0.9867, crossbow x0.96. Arrows and bolts carry no impact power:
             // they never break a guard.
-            if (Bow != null) { Bow.heldMoveSpeedPenalty = 4f; Bow.impactPower = 0f; EditorUtility.SetDirty(Bow); }
-            if (Crossbow != null) { Crossbow.heldMoveSpeedPenalty = 12f; Crossbow.impactPower = 0f; EditorUtility.SetDirty(Crossbow); }
+            // Reference RecurveBowAttackHitSlow -150 for 700 ms and CrossbowAttackHitSlow -250 for 1000 ms (MoveSpeedMod is per mille).
+            if (Bow != null) { Bow.heldMoveSpeedPenalty = 4f; Bow.impactPower = 0f; Bow.hitSlowMultiplier = 0.85f; Bow.hitSlowDuration = 0.7f; EditorUtility.SetDirty(Bow); }
+            if (Crossbow != null) { Crossbow.heldMoveSpeedPenalty = 12f; Crossbow.impactPower = 0f; Crossbow.hitSlowMultiplier = 0.75f; Crossbow.hitSlowDuration = 1f; EditorUtility.SetDirty(Crossbow); }
 
             // Blocking walks at x0.65 (was 0.45); it is class data, applied by PlayerMovement.ResolveGroundSpeed.
             if (Warrior != null && !Mathf.Approximately(Warrior.guardSpeedMultiplier, 0.65f))
@@ -2686,7 +2687,7 @@ namespace Emberdelve.EditorTools
                 ArmingSword.comboFinisherRecovery = 0.38f;
                 ArmingSword.impactZones = new[] { new ImpactZone(0f, 0.7f), new ImpactZone(0.35f, 0.9f), new ImpactZone(0.70f, 1f) };
                 ArmingSword.hitSlowMultiplier = 0.9f;
-                ArmingSword.hitSlowDuration = 0.6f;
+                ArmingSword.hitSlowDuration = 1f;   // reference ArmingSwordAttackHitSlow: MoveSpeedMod -100 (per mille) for 1000 ms
                 ArmingSword.heldMoveSpeedPenalty = 11f;
                 ArmingSword.impactPower = 11f;      // overhead 11 x 1.2 = 13.2, below the sword guard's resist (15)
                 ArmingSword.impactResist = 16f;
@@ -2744,8 +2745,8 @@ namespace Emberdelve.EditorTools
                 TwoHandedSword.comboWindow = 0.80f;
                 TwoHandedSword.comboFinisherRecovery = 0.50f;
                 TwoHandedSword.impactZones = new[] { new ImpactZone(0f, 0.75f), new ImpactZone(0.35f, 0.95f), new ImpactZone(0.70f, 1.05f) };
-                TwoHandedSword.hitSlowMultiplier = 0.85f;
-                TwoHandedSword.hitSlowDuration = 0.9f;
+                TwoHandedSword.hitSlowMultiplier = 0.82f;
+                TwoHandedSword.hitSlowDuration = 1f;   // reference ZweihanderAttackHitSlow: -180 for 1000 ms
                 TwoHandedSword.heldMoveSpeedPenalty = 20f;
                 TwoHandedSword.impactPower = 12f;     // overhead 12 x 1.2 = 14.4: still below the sword guard (15) and the shield (20), above the short sword's 10
                 TwoHandedSword.impactResist = 22f;    // its own guard holds against everything except the maul (30)
