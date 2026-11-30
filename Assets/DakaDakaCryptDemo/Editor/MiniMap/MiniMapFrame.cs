@@ -56,6 +56,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             public readonly List<CryptDemoLamps.Lamp> lamps = new List<CryptDemoLamps.Lamp>();
             public readonly List<CryptDemoLamps.Pool> pools = new List<CryptDemoLamps.Pool>();
             public readonly List<CryptDemoLamps.Shaft> shafts = new List<CryptDemoLamps.Shaft>();
+            public readonly List<CryptDemoLamps.Fog> fogs = new List<CryptDemoLamps.Fog>();
             public readonly List<(Vector3 p, float yaw, string n, bool boss)> posts = new List<(Vector3, float, string, bool)>();
             public readonly List<Vector3> chests = new List<Vector3>();
             /// <summary>Vault only: world foot of the exit portal (set with m.W) and the yaw its face looks along.</summary>
@@ -79,6 +80,15 @@ namespace DakaDaka.CryptDemo.EditorTools
             public void Shaft(Vector3 local, Vector3 radii, Vector2 slope, float strength)
             {
                 shafts.Add(new CryptDemoLamps.Shaft { centre = W(local), radii = radii, slope = slope, strength = strength });
+            }
+            /// <summary>
+            /// A dense bank of cool bluish fog: an ellipsoid (local centre, radii in metres) whose density peaks at its
+            /// centre. Put the centre at the floor for ground fog (half the bank lies under the floor). Through the
+            /// middle the optical depth is about density x 4/3 x radius, so 0.1 over a 6 m radius already hides half.
+            /// </summary>
+            public void Fog(Vector3 local, Vector3 radii, float density, float drift = 1f)
+            {
+                fogs.Add(new CryptDemoLamps.Fog { centre = W(local), radii = radii, density = density, drift = drift });
             }
             /// <summary>A monster post. <paramref name="boss"/>: the Oathbroken Knight instead of a Hollow Servitor.</summary>
             public void Post(Vector3 local, float yaw, string name, bool boss = false) { posts.Add((W(local), yaw, id + "_" + name, boss)); }
@@ -285,6 +295,10 @@ namespace DakaDaka.CryptDemo.EditorTools
                     Vector3 sc = m.c + a * along;
                     if (st == Socket.Open)
                     {
+                        // a dim warm fill just inside every open doorway, so the way on reads from across the room
+                        Vector3 lp = a * along + n * (WallInner - 1.4f) + up * 2.3f;
+                        m.Lamp(lp, new Vector3(0.95f, 0.6f, 0.28f), 0.75f, 3.3f + side + k * 0.7f,
+                            new Vector3(-WallInner, -0.5f, -WallInner), new Vector3(WallInner, m.wallHeight, WallInner));
                         // threshold slab through the wall: 2 m x 0.5 m at the entry plane
                         Vector3 t0 = sc + n * WallInner - a * DoorHalf, t1 = sc + n * ModuleHalf + a * DoorHalf;
                         Tile(g, t0, t0 + a * DoorHalf * 2f, t1, t1 - a * DoorHalf * 2f, up, Pick(Trim), 0.03f, 0.015f);

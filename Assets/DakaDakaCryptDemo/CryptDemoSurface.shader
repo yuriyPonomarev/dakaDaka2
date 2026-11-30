@@ -49,6 +49,7 @@ Shader "DakaDaka/Crypt Demo/Faceted Surface"
             #define LAMPS 24
             #define POOLS 8
             #define SHAFTS 4
+            #define FOGS 6
             float4 _CryptLampPos[LAMPS];   // xyz position, w falloff
             float4 _CryptLampTint[LAMPS];  // rgb tint, w flicker seed (0 = steady)
             float4 _CryptLampMin[LAMPS];   // influence box
@@ -61,6 +62,9 @@ Shader "DakaDaka/Crypt Demo/Faceted Surface"
             float4 _CryptShaftRadii[SHAFTS]; // xyz radii, w strength
             float4 _CryptShaftSlope[SHAFTS]; // xy = rise per metre along x and z
             float _CryptShaftCount;
+            float4 _CryptFogPos[FOGS];   // xyz centre, w drift seed (0 = still)
+            float4 _CryptFogRadii[FOGS]; // xyz radii, w density
+            float _CryptFogCount;        // dense cool fog banks (mini-map); 0 in the older demo scenes
             float _CryptTorch;
 
             struct Input { float4 vertex:POSITION; float3 normal:NORMAL; float4 color:COLOR; float2 uv:TEXCOORD0; };
@@ -109,6 +113,30 @@ Shader "DakaDaka/Crypt Demo/Faceted Surface"
             float pool(float3 eye, float3 ray, float farLimit, float3 centre, float3 radii)
             {
                 return opticalDepth((eye-centre)/radii, ray/radii, 0, farLimit);
+            }
+
+            // smooth 3D value noise for the fog's clumps
+            float vnoise(float3 p)
+            {
+                float3 i = floor(p), f = frac(p);
+                f = f*f*(3-2*f);
+                float a = lerp(hashCell(i), hashCell(i+float3(1,0,0)), f.x), b = lerp(hashCell(i+float3(0,1,0)), hashCell(i+float3(1,1,0)), f.x);
+                float c = lerp(hashCell(i+float3(0,0,1)), hashCell(i+float3(1,0,1)), f.x), d = lerp(hashCell(i+float3(0,1,1)), hashCell(i+float3(1,1,1)), f.x);
+                return lerp(lerp(a,b,f.y), lerp(c,d,f.y), f.z);
+            }
+
+            // A fog bank: the pool's optical depth, broken into big drifting clumps (~1.5-2 m) by noise sampled where the
+            // ray passes the bank's densest point, so neighbouring rays see different clumps and clear gaps between them.
+            float fogBank(float3 eye, float3 ray, float farLimit, float3 centre, float3 radii, float seed, float t)
+            {
+                float3 offset = (eye-centre)/radii, r = ray/radii;
+                float depth = opticalDepth(offset, r, 0, farLimit);
+                if (depth <= 0) return 0;
+                float mid = clamp(-dot(offset, r) / max(dot(r, r), 1e-6), 0, farLimit);
+                float3 q = eye + ray*mid;
+                float3 flow = float3(.21, .05, .16) * t + seed * 7.3;
+                float n = .65*vnoise(q/1.9 + flow) + .35*vnoise(q/0.95 - flow*1.3);
+                return depth * saturate(n*2.1 - .55) * 1.6;
             }
 
             float shaft(float3 eye, float3 ray, float farLimit, float3 centre, float3 radii, float2 slope)
@@ -189,11 +217,21 @@ Shader "DakaDaka/Crypt Demo/Faceted Surface"
                 int shafts = (int)min(_CryptShaftCount, SHAFTS);
                 for (int k = 0; k < shafts; k++)
                     cool += shaft(eyePos,ray,distanceToSurface,_CryptShaftPos[k].xyz,_CryptShaftRadii[k].xyz,_CryptShaftSlope[k].xy)*_CryptShaftRadii[k].w;
+                // dense bluish fog banks: they hide what is behind them and glow faintly cold; each drifts slowly
+                float fog = 0;
+                int fogs = (int)min(_CryptFogCount, FOGS);
+                for (int f = 0; f < fogs; f++)
+                {
+                    float seed = _CryptFogPos[f].w;
+                    float3 drift = seed > 0 ? float3(sin(t*.11+seed*3.1), 0, cos(t*.09+seed*1.7)) * .35 : 0;
+                    fog += fogBank(eyePos,ray,distanceToSurface,_CryptFogPos[f].xyz+drift,_CryptFogRadii[f].xyz,seed,seed > 0 ? t : 0)*_CryptFogRadii[f].w;
+                }
                 float mist = min(distanceToSurface,22)*.013;
-                return rgb*exp2(-1.443*(mist+warm+cool))
+                return rgb*exp2(-1.443*(mist+warm+cool+fog))
                     + float3(.095,.139,.175)*(1-exp2(-1.443*mist))
                     + float3(.96,.49,.19)*(1-exp2(-1.443*warm))
-                    + float3(.40,.73,.87)*(1-exp2(-1.443*cool));
+                    + float3(.40,.73,.87)*(1-exp2(-1.443*cool))
+                    + float3(.30,.45,.58)*(1-exp2(-1.443*fog));
             }
 
             Pixel vert(Input v)

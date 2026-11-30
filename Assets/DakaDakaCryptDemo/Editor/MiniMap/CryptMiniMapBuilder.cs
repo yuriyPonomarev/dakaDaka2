@@ -28,6 +28,8 @@ namespace DakaDaka.CryptDemo.EditorTools
         public const string MiniScenePath = Root + "/CryptMiniMap.unity";
         public const string MiniGeneratedPath = Root + "/CryptMiniMap_Generated.asset";
         private const int MiniCols = 3, MiniRows = 2;
+        /// <summary>The giant skull turns to watch the player (off: the owner asked to keep it still for now).</summary>
+        private static readonly bool SkullGaze = false;
         private static readonly Vector3 MiniOrigin = new Vector3(-48f, 0f, -16f);
 
         /// <summary>Study props harvested once per build, shared by every module.</summary>
@@ -144,6 +146,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                     MiniModule m = modules[plan.id];
                     int solidsBefore = solids.Count;
                     plan.build(m);
+                    MiniFogs(m);
                     Shell(m);
                     Mesh mesh = m.g.ToMesh("CryptMiniMap_" + m.id);
                     generated.Add(mesh);
@@ -153,6 +156,21 @@ namespace DakaDaka.CryptDemo.EditorTools
                     totalTris += tris;
                     report.Append(" " + m.id + ": " + tris + " architecture triangles, " + (solids.Count - solidsBefore) + " colliders, "
                         + m.lamps.Count + " lamps, " + m.posts.Count + " posts, " + m.chests.Count + " chests" + (tris > 120000 ? " OVER BUDGET" : "") + ".");
+                }
+
+                // ---- the giant skull watching the player: built (CryptSkullGaze) but switched off by the owner for now
+                // (30 Nov, "давай пока не поворачивать череп"). Set SkullGaze = true to re-hang it on its crown pivot.
+                Transform skullProp = SkullGaze ? modules["Pyramid"].props.Find("Giant skull") : null;
+                if (skullProp != null)
+                {
+                    const float crown = 2.9f;
+                    var pivot = new GameObject("Giant skull (gaze pivot)");
+                    pivot.transform.SetParent(skullProp.parent, false);
+                    pivot.transform.SetPositionAndRotation(skullProp.position + Vector3.up * crown, skullProp.rotation);
+                    skullProp.SetParent(pivot.transform, true);
+                    skullProp.localPosition = new Vector3(0f, -crown, 0f);
+                    skullProp.localRotation = Quaternion.identity;
+                    pivot.AddComponent<CryptSkullGaze>();
                 }
 
                 // ---- colliders
@@ -288,17 +306,24 @@ namespace DakaDaka.CryptDemo.EditorTools
                 var allLamps = new List<CryptDemoLamps.Lamp>();
                 var allPools = new List<CryptDemoLamps.Pool>();
                 var allShafts = new List<CryptDemoLamps.Shaft>();
+                var allFogs = new List<CryptDemoLamps.Fog>();
                 foreach (var plan in MiniPlan)
                 {
                     allLamps.AddRange(modules[plan.id].lamps);
                     allPools.AddRange(modules[plan.id].pools);
                     allShafts.AddRange(modules[plan.id].shafts);
+                    allFogs.AddRange(modules[plan.id].fogs);
                 }
                 lamps.lamps = allLamps.ToArray();
                 FinishLamps(lampsGo, lamps);
                 stream.allLamps = allLamps.ToArray();
                 stream.allPools = allPools.ToArray();
                 stream.allShafts = allShafts.ToArray();
+                // fog is rendered by particles now (MiniFogParticles); the shader's analytic banks get none
+                stream.allFogs = new CryptDemoLamps.Fog[0];
+                MiniFogParticles(world.transform, modules.Values, container);
+                var camData = UnityEngine.Rendering.Universal.CameraExtensions.GetUniversalAdditionalCameraData(camera);
+                if (camData != null) camData.requiresDepthTexture = true; // soft fog particles where they meet the floor
                 stream.Select(start + Vector3.up * 1.6f);
 
                 foreach (UnityEngine.Object o in generated) AssetDatabase.AddObjectToAsset(o, container);
@@ -361,6 +386,10 @@ namespace DakaDaka.CryptDemo.EditorTools
                     var stream = root.GetComponentInChildren<CryptMiniMapLamps>();
                     if (stream != null) { stream.Select(playerPos + Vector3.up * 1.6f); break; }
                 }
+                // particle fog does not run in edit mode: advance it so the still shows settled puffs
+                foreach (GameObject root in scene.GetRootGameObjects())
+                    foreach (var ps in root.GetComponentsInChildren<ParticleSystem>())
+                        if (ps.name.Contains(" fog ")) ps.Simulate(20f, true, true, true);
                 return Capture(outPath, width, height, playerPos, yaw, pitch, MiniScenePath);
             }
             finally

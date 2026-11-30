@@ -4,12 +4,607 @@ namespace DakaDaka.CryptDemo.EditorTools
 {
     public static partial class CryptDemoBuilder
     {
-        /// <summary>Chapel module (placeholder: paved floor and one lamp; replaced by the module's own build).</summary>
+        // ===================================================================================================================
+        // RUINED CHAPEL. Local frame: +X east, +Z north, Y up; interior |x|,|z| < 15.5.
+        //   Nave   x -4.05..4.05, running south-north, altar platform at its north end (z 10.2..15.5, top y 0.95).
+        //   Arcade free-standing columns at x = +-4.4 (z -10,-6,-2,2,6,10, capitals at y 4), clerestory wall above them
+        //          (x 4.05..4.75, y 4..9) with round arches, solid end walls |z| 10..15.5 (y 0..9).
+        //   Vault  ribbed barrel from y 9 (spring) to 13 (crown); holes z -9.5..-1.5 and z 2.5..10.5 (collapsed).
+        //   Aisles x +-4.75..15.5, flat roof at y 9 (holes over the west gallery fall and the east aisle at x 7..11).
+        //   Galleries at y 4 on x +-11.5..15.5: east z -4.5..15.5, west z -15.5..-8.5 and -4.5..3 (collapsed between).
+        //   Stair to the west gallery: x -5.5..-11.5, z -11.4..-9.4, 20 risers of 0.2.
+        // ===================================================================================================================
+        private const float ChaSpring = 9f, ChaRise = 4f, ChaCapY = 4f, ChaHalf = 4.05f;
+
         private static void MM_Chapel(MiniModule m)
         {
-            MiniFloor(m, -15.5f, -15.5f, 15.5f, 15.5f, 0f, Floor, 0.2f);
-            MiniCeiling(m, -15.5f, -15.5f, 15.5f, 15.5f, m.wallHeight);
-            m.Lamp(new Vector3(0, 4f, 0), new Vector3(1.6f, 1.0f, 0.45f), 0.25f, 2f, new Vector3(-15.5f, -0.5f, -15.5f), new Vector3(15.5f, m.wallHeight, 15.5f));
+            m.wallHeight = 10f;
+            m.ruin = 0.7f;
+            Geo g = m.g;
+            Vector3 X = Vector3.right, Y = Vector3.up, Z = Vector3.forward;
+
+            // ---------------------------------------------------------------- floors (y = 0 everywhere but the altar platform)
+            MiniFloor(m, -15.5f, -15.5f, 5.5f, 10.2f, 0f, Floor, 0.35f, 1.2f);
+            MiniFloor(m, 6.9f, -15.5f, 15.5f, 10.2f, 0f, Floor, 0.35f, 1.2f);
+            MiniFloor(m, 5.5f, -15.5f, 6.9f, 6.875f, 0f, Floor, 0.35f, 1.2f);
+            MiniFloor(m, 5.5f, 9.875f, 6.9f, 10.2f, 0f, Floor, 0.35f, 1.2f);
+            MiniFloor(m, -15.5f, 10.2f, -4.75f, 15.5f, 0f, Floor, 0.35f, 1.2f);
+            MiniFloor(m, 4.75f, 10.2f, 15.5f, 15.5f, 0f, Floor, 0.35f, 1.2f);
+
+            // ---------------------------------------------------------------- arcade: solid end walls, bays, columns, stubs
+            foreach (float sx in new[] { -1f, 1f })
+            {
+                foreach (float z0 in new[] { -15.5f, 10f })
+                {
+                    Skin(g, m.W(sx * 4.05f, 0f, z0), Z, Y, -sx * X, 5.5f, 9f, 1.5f, 0.75f, Ashlar);
+                    Skin(g, m.W(sx * 4.75f, 0f, z0), Z, Y, sx * X, 5.5f, 9f, 1.5f, 0.75f, Ashlar);
+                    m.Solid("ArcadeEnd", new Vector3(sx * 4.05f, 0f, z0), new Vector3(sx * 4.75f, 9f, z0 + 5.5f));
+                }
+            }
+            // intact arches: east bays starting z -2, 2, 6; west bays starting z -10, -6, -2
+            foreach (float zA in new[] { -2f, 2f, 6f }) ChaBay(m, 1f, zA);
+            foreach (float zA in new[] { -10f, -6f, -2f }) ChaBay(m, -1f, zA);
+            // ragged wall remains beside the fallen arches
+            ChaStub(m, 1f, -10f, -8.8f, 3.2f);
+            ChaStub(m, 1f, -3.2f, -2f, 2.0f);
+            ChaStub(m, -1f, 2f, 3.1f, 2.4f);
+            ChaStub(m, -1f, 8.9f, 10f, 3.4f);
+            // the arcade wall tops that lost their vault
+            ChaCap(m, -1f, -9.5f, -1.5f);
+            ChaCap(m, 1f, -2f, -1.5f);
+            ChaCap(m, 1f, 2.5f, 10.5f);
+            ChaCap(m, -1f, 2f, 3.1f);
+
+            foreach (float sx in new[] { -1f, 1f })
+                foreach (float z in new[] { -10f, -6f, -2f, 2f, 6f, 10f })
+                {
+                    bool brokenEast = sx > 0f && Mathf.Approximately(z, -6f);
+                    bool brokenWest = sx < 0f && Mathf.Approximately(z, 6f);
+                    if (brokenEast) ChaBrokenColumn(m, sx * 4.4f, z, 1.5f, new Vector3(1f, 0f, 0.15f), 3);
+                    else if (brokenWest) ChaBrokenColumn(m, sx * 4.4f, z, 1.9f, new Vector3(-1f, 0f, -0.4f), 3);
+                    else ChaColumn(m, sx * 4.4f, z, 4f);
+                }
+
+            // ---------------------------------------------------------------- vault: three intact stretches, two holes
+            ChaVaultSeg(m, -15.5f, -9.5f, new[] { 3f });
+            ChaVaultSeg(m, -1.5f, 2.5f, new[] { 2f });
+            ChaVaultSeg(m, 10.5f, 15.5f, new[] { 2.5f });
+            ChaRibStub(m, -9.3f, -1f, 0.9f); ChaRibStub(m, -9.3f, 1f, 0.5f);
+            ChaRibStub(m, -6.0f, -1f, 0.8f); ChaRibStub(m, -6.0f, 1f, 0.6f);
+            ChaRibStub(m, -2.0f, 1f, 0.9f); ChaRibStub(m, -1.7f, -1f, 0.5f);
+            ChaRibStub(m, 2.8f, 1f, 0.9f); ChaRibStub(m, 6.0f, -1f, 0.8f);
+            ChaRibStub(m, 6.0f, 1f, 0.5f); ChaRibStub(m, 10.2f, 1f, 0.7f); ChaRibStub(m, 10.2f, -1f, 0.9f);
+
+            // ---------------------------------------------------------------- aisle roofs (flat, y 9) with holes
+            MiniCeiling(m, 4.75f, -15.5f, 7f, 15.5f, ChaSpring, 1.8f);
+            MiniCeiling(m, 11f, -15.5f, 15.5f, 15.5f, ChaSpring, 1.8f);
+            MiniCeiling(m, 7f, -15.5f, 11f, 8.5f, ChaSpring, 1.8f);
+            MiniCeiling(m, 7f, 12.5f, 11f, 15.5f, ChaSpring, 1.8f);
+            MiniCeiling(m, -15.5f, -15.5f, -4.75f, -8.5f, ChaSpring, 1.8f);
+            MiniCeiling(m, -15.5f, -3f, -4.75f, 15.5f, ChaSpring, 1.8f);
+            MiniCeiling(m, -15.5f, -8.5f, -13.5f, -3f, ChaSpring, 1.8f);
+            MiniCeiling(m, -8.5f, -8.5f, -4.75f, -3f, ChaSpring, 1.8f);
+
+            // ---------------------------------------------------------------- galleries at y 4
+            ChaGallerySlab(m, 1f, -4.5f, 15.5f);
+            ChaGallerySlab(m, -1f, -15.5f, -8.5f);
+            ChaGallerySlab(m, -1f, -4.5f, 3f);
+            foreach (float z in new[] { -2.5f, 1.5f, 5.5f, 9.5f, 13.5f }) ChaColumn(m, 11.9f, z, 3.6f);
+            ChaColumn(m, -11.9f, -14f, 3.6f);
+            ChaColumn(m, -11.9f, -8.8f, 3.6f);
+            ChaColumn(m, -11.9f, -3f, 3.6f);
+            ChaColumn(m, -11.9f, 1.5f, 3.6f);
+            ChaBrokenColumn(m, -11.9f, -6.5f, 1.2f, new Vector3(1f, 0f, 0.3f), 2);
+            ChaBalustrade(m, 1f, -4.5f, 15.5f, 3f, 6.5f);
+            ChaBalustrade(m, -1f, -15.5f, -8.5f, -11.7f, -9.2f);
+            ChaBalustrade(m, -1f, -4.5f, 3f, 99f, 99f);
+            ChaStair(m);
+
+            // ---------------------------------------------------------------- altar platform, 5 risers of 0.19
+            for (int i = 0; i < 4; i++)
+            {
+                float z0 = 10.2f + 0.55f * i, h = 0.19f * (i + 1);
+                ChaBox(g, m.W(-ChaHalf, 0f, z0), m.W(ChaHalf, h, z0 + 0.55f), Pick(Trim), 0.02f);
+                m.Solid("AltarStep", new Vector3(-ChaHalf, 0f, z0), new Vector3(ChaHalf, h, z0 + 0.55f));
+            }
+            ChaBox(g, m.W(-ChaHalf, 0f, 12.4f), m.W(ChaHalf, 0.95f, 15.5f), Pick(Trim), 0.03f);
+            m.Solid("AltarPlatform", new Vector3(-ChaHalf, 0f, 12.4f), new Vector3(ChaHalf, 0.95f, 15.5f));
+            // the altar, broken in two, and its fallen slab
+            Color32 stone = Pick(Trim);
+            Block(g, m.W(-0.75f, 1.45f, 14.0f), new Vector3(1.4f, 1.0f, 1.0f), Quaternion.Euler(0f, 3f, 0f), stone, 0.03f);
+            Block(g, m.W(0.9f, 1.36f, 14.15f), new Vector3(1.2f, 0.8f, 0.95f), Quaternion.Euler(4f, -8f, 12f), Shade(stone, 0.92f), 0.03f);
+            Block(g, m.W(-1.9f, 1.06f, 13.2f), new Vector3(1.3f, 0.18f, 0.8f), Quaternion.Euler(0f, 25f, -6f), Shade(stone, 0.85f), 0.02f);
+            m.Solid("Altar", new Vector3(-1.5f, 0.95f, 13.45f), new Vector3(1.6f, 1.95f, 14.65f));
+            m.Put("Sun inlay", miniKit.inlayBig, new Vector3(0f, 0.985f, 12.9f), 0f);
+            m.Put("Great window", miniKit.windowBack, new Vector3(0f, 5.4f, 15.5f), 0f, 2.6f);
+            m.Put("Window (NW)", miniKit.windowBack, new Vector3(-9f, 6.2f, 15.5f), 0f, 1.5f);
+            m.Put("Window (NE)", miniKit.windowBack, new Vector3(9f, 6.2f, 15.5f), 0f, 1.5f);
+
+            // ---------------------------------------------------------------- the blocked main door in the south wall
+            {
+                var door = new Arch(15.5f, 1.5f, 3.2f);
+                Vector3 o = m.W(-15.5f, 0f, -15.5f);
+                Ring(g, o, X, Y, Z, door, Trim, 0.32f, 0.06f, 9);
+                ChaBox(g, m.W(-1.45f, 0f, -15.47f), m.W(-0.03f, 3.2f, -15.3f), Shade(Oak, 0.9f), 0.02f);
+                ChaBox(g, m.W(0.03f, 0f, -15.47f), m.W(1.45f, 3.2f, -15.3f), Oak, 0.02f);
+                ChaBox(g, m.W(-1.5f, 1.0f, -15.3f), m.W(1.5f, 1.14f, -15.22f), Iron, 0f);
+                ChaBox(g, m.W(-1.5f, 2.2f, -15.3f), m.W(1.5f, 2.34f, -15.22f), Iron, 0f);
+            }
+
+            // ---------------------------------------------------------------- rubble, fallen stone
+            // nave heaps under the two vault holes (colliders sit inside the visible heap)
+            Rubble(g, m.W(-0.6f, 0f, -5.5f), 2.5f, 1.7f, 42, Ashlar);
+            m.Solid("Heap", new Vector3(-1.9f, 0f, -6.8f), new Vector3(0.7f, 1.2f, -4.2f));
+            Rubble(g, m.W(0.3f, 0f, 7.0f), 2.4f, 1.6f, 40, Ashlar);
+            m.Solid("Heap", new Vector3(-0.9f, 0f, 5.8f), new Vector3(1.5f, 1.1f, 8.2f));
+            // the west gallery fell into the aisle: a heap with whole slab pieces
+            Rubble(g, m.W(-10.6f, 0f, -5.7f), 2.3f, 1.6f, 36, Ashlar);
+            Block(g, m.W(-11.7f, 0.65f, -6.4f), new Vector3(2.0f, 0.28f, 1.1f), Quaternion.Euler(10f, 15f, -20f), Pick(Floor), 0.02f);
+            Block(g, m.W(-9.4f, 0.55f, -4.8f), new Vector3(1.5f, 0.26f, 0.9f), Quaternion.Euler(-8f, -35f, 14f), Pick(Floor), 0.02f);
+            m.Solid("Heap", new Vector3(-11.8f, 0f, -6.9f), new Vector3(-9.4f, 1.1f, -4.5f));
+            // under the east aisle roof hole
+            Rubble(g, m.W(9f, 0f, 10.5f), 1.8f, 1.1f, 20, Ashlar);
+            m.Solid("Heap", new Vector3(8.1f, 0f, 9.6f), new Vector3(9.9f, 0.8f, 11.4f));
+            // voussoirs of the fallen arches
+            ChaVoussoirs(m, new Vector3(2.4f, 0f, -7.6f), 8);
+            ChaVoussoirs(m, new Vector3(6.0f, 0f, -4.0f), 6);
+            ChaVoussoirs(m, new Vector3(-6.4f, 0f, 4.6f), 7);
+            ChaVoussoirs(m, new Vector3(-6.0f, 0f, 9.0f), 6);
+            Chips(g, m.W(-14f, 0f, -14f), m.W(14f, 0f, 14f), 40, Ashlar);
+            // fallen stones and a fallen sconce stone beside the stair
+            Rubble(g, m.W(-7.0f, 0f, -12.2f), 0.9f, 0.5f, 10, Ashlar);
+
+            // ---------------------------------------------------------------- pews (some broken, some overturned)
+            ChaPew(m, -2.45f, -13.6f, 0f, 0);
+            ChaPew(m, -2.45f, -12.0f, 0f, 1);
+            ChaPew(m, -2.4f, -10.6f, 3f, 2);
+            ChaPew(m, 2.45f, -13.6f, 0f, 0);
+            ChaPew(m, 2.5f, -12.0f, -2f, 0);
+            ChaPew(m, 2.45f, -10.4f, 0f, 2);
+            ChaPew(m, -2.6f, 9.6f, 0f, 0);
+            ChaPew(m, 2.8f, 9.8f, 2f, 1);
+
+            // ---------------------------------------------------------------- moss
+            for (int i = 0; i < 26; i++)
+            {
+                float x = R(-14.8f, 14.8f), z = R(-14.8f, 14.8f);
+                if (Mathf.Abs(x) < 4.2f && z > 10.1f) continue;
+                if (x < -5.2f && x > -11.8f && z > -11.7f && z < -9.1f) continue;
+                float w = R(0.5f, 1.3f), d = R(0.5f, 1.2f);
+                Vector3 c = m.W(x, 0.075f, z);
+                Tile(g, c + new Vector3(-w, 0, -d * R(0.7f, 1f)), c + new Vector3(w * R(0.7f, 1f), 0, -d), c + new Vector3(w, 0, d * R(0.7f, 1f)), c + new Vector3(-w * R(0.7f, 1f), 0, d), Y, Pick(Moss), 0.04f, 0.01f);
+            }
+
+            // ---------------------------------------------------------------- study props
+            m.Put("Sarcophagus (alcove)", miniKit.sarcA, new Vector3(14.8f, 0f, 10.8f), 90f);
+            m.Solid("Sarcophagus", new Vector3(14.32f, 0f, 10.02f), new Vector3(15.28f, 1.1f, 11.58f));
+            m.Put("Sarcophagus (east)", miniKit.sarcC, new Vector3(14.8f, 0f, 1.5f), 90f);
+            m.Solid("Sarcophagus", new Vector3(14.32f, 0f, 0.72f), new Vector3(15.28f, 1.1f, 2.28f));
+            m.Put("Sarcophagus (west)", miniKit.sarcB, new Vector3(-14.7f, 0f, 12.5f), 90f);
+            m.Solid("Sarcophagus", new Vector3(-15.35f, 0f, 11.47f), new Vector3(-14.05f, 1.15f, 13.53f));
+            m.Put("Window (E)", miniKit.windowSide, new Vector3(15.5f, 7.0f, 4f), 90f);
+            m.Put("Window (E)", miniKit.windowSide, new Vector3(15.5f, 7.0f, 11.5f), 90f);
+            m.Put("Window (W)", miniKit.windowSide, new Vector3(-15.5f, 7.0f, -11f), -90f);
+            m.Put("Window (W)", miniKit.windowSide, new Vector3(-15.5f, 7.0f, -1f), -90f);
+
+            // ---------------------------------------------------------------- monsters and chest (all on y = 0)
+            m.Post(new Vector3(0f, 0f, -8.6f), 0f, "Nave");
+            m.Post(new Vector3(9.5f, 0f, 5.5f), 90f, "EastAisle");
+            m.Post(new Vector3(-8.0f, 0f, 12.5f), 180f, "WestAisle");
+            m.Chest(new Vector3(13.8f, 0f, 12.8f));
+
+            // ---------------------------------------------------------------- light
+            Vector3 naveMin = new Vector3(-4.1f, -0.5f, -15.5f), naveMax = new Vector3(4.1f, 14f, 15.5f);
+            Vector3 eastMin = new Vector3(4.1f, -0.5f, -15.5f), eastMax = new Vector3(15.5f, 9.2f, 15.5f);
+            Vector3 westMin = new Vector3(-15.5f, -0.5f, -15.5f), westMax = new Vector3(-4.1f, 9.2f, 15.5f);
+            Vector3 candle = new Vector3(1.45f, 0.88f, 0.38f), fire = new Vector3(2.86f, 1.48f, 0.59f);
+            Vector3 cool = new Vector3(0.35f, 0.75f, 1.0f), moon = new Vector3(0.50f, 1.05f, 1.40f);
+            // nave: moon through the holes, cool window glow, altar candles, sconces
+            m.Lamp(new Vector3(0f, 12.5f, -5.5f), moon, 0.03f, 0f, naveMin, naveMax);
+            m.Lamp(new Vector3(0f, 12.5f, 7.0f), new Vector3(0.45f, 0.95f, 1.30f), 0.03f, 0f, naveMin, naveMax);
+            m.Lamp(new Vector3(0f, 6.5f, 0f), cool, 0.12f, 0f, naveMin, naveMax);
+            m.Lamp(new Vector3(0f, 5.2f, 14.0f), cool, 0.16f, 0f, naveMin, naveMax);
+            // east aisle and gallery
+            m.Lamp(new Vector3(9.0f, 11.5f, 10.5f), new Vector3(0.45f, 0.95f, 1.30f), 0.05f, 0f, eastMin, eastMax);
+            m.Lamp(new Vector3(13.5f, 7.5f, 5.0f), new Vector3(0.30f, 0.70f, 1.0f), 0.14f, 0f, eastMin, eastMax);
+            // west aisle and gallery
+            m.Lamp(new Vector3(-11.0f, 11.5f, -5.7f), moon, 0.05f, 0f, westMin, westMax);
+            m.Lamp(new Vector3(-13.5f, 7.5f, -11.0f), new Vector3(0.30f, 0.70f, 1.0f), 0.14f, 0f, westMin, westMax);
+
+            m.Pool(new Vector3(0f, 1.9f, 13.7f), new Vector3(1.6f, 1.1f, 1.0f), 0.2f, 2f);
+
+            ChaCrypt(m);
+            ChaDress(m, naveMin, naveMax, eastMin, eastMax, westMin, westMax);
+
+            m.Shaft(new Vector3(0f, 6.5f, -5.5f), new Vector3(3.2f, 6.5f, 4.2f), new Vector2(0f, 0.2f), 0.13f);
+            m.Shaft(new Vector3(0f, 6.5f, 7.0f), new Vector3(3.2f, 6.5f, 3.8f), new Vector2(0.18f, 0f), 0.13f);
+            m.Shaft(new Vector3(-11f, 4.6f, -5.7f), new Vector3(2.6f, 4.6f, 2.7f), Vector2.zero, 0.12f);
+            m.Shaft(new Vector3(9f, 4.6f, 10.5f), new Vector3(2.1f, 4.6f, 2.1f), Vector2.zero, 0.12f);
+        }
+
+        // ------------------------------------------------------------------ chapel helpers
+
+        /// <summary>Box between any two world corners.</summary>
+        private static void ChaBox(Geo g, Vector3 a, Vector3 b, Color32 col, float bevel)
+        {
+            Box(g, Vector3.Min(a, b), Vector3.Max(a, b), col, bevel);
+        }
+
+        /// <summary>One intact round-arched bay of the clerestory (both faces, voussoirs, soffit); the bay starts at z = zA, 4 m long.</summary>
+        private static void ChaBay(MiniModule m, float sx, float zA)
+        {
+            Geo g = m.g;
+            Vector3 X = Vector3.right, Y = Vector3.up, Z = Vector3.forward;
+            var arch = new Arch(2f, 1.6f, 0f);
+            Vector3 nn = -sx * X, na = sx * X;
+            Vector3 on = m.W(sx * ChaHalf, ChaCapY, zA), oa = m.W(sx * 4.75f, ChaCapY, zA);
+            Skin(g, on, Z, Y, nn, 4f, 5f, 1.6f, 0.83f, Ashlar, new[] { arch });
+            Skin(g, oa, Z, Y, na, 4f, 5f, 1.6f, 0.83f, Ashlar, new[] { arch });
+            Ring(g, on, Z, Y, nn, arch, Trim, 0.3f, 0.06f, 7);
+            Ring(g, oa, Z, Y, na, arch, Trim, 0.3f, 0.06f, 7);
+            Reveal(g, on, Z, Y, nn, arch, 0.7f, Trim, false, 7);
+            m.Solid("Spandrel", new Vector3(sx * ChaHalf, 5.9f, zA), new Vector3(sx * 4.75f, ChaSpring, zA + 4f));
+        }
+
+        /// <summary>Broken wall remains over a capital: both faces from y 4 up to 4 + h.</summary>
+        private static void ChaStub(MiniModule m, float sx, float z0, float z1, float h)
+        {
+            Geo g = m.g;
+            Vector3 X = Vector3.right, Y = Vector3.up, Z = Vector3.forward;
+            Skin(g, m.W(sx * ChaHalf, ChaCapY, z0), Z, Y, -sx * X, z1 - z0, h, 0.7f, 0.6f, Ashlar);
+            Skin(g, m.W(sx * 4.75f, ChaCapY, z0), Z, Y, sx * X, z1 - z0, h, 0.7f, 0.6f, Ashlar);
+            Block(g, m.W(sx * 4.4f, ChaCapY + h + 0.08f, (z0 + z1) * 0.5f), new Vector3(0.8f, 0.18f, (z1 - z0) * 0.8f), Tumble(14f), Shade(Pick(Ashlar), 0.9f), 0.02f);
+        }
+
+        /// <summary>Cap course along the top of the clerestory (y 9) where the vault is gone, with gaps.</summary>
+        private static void ChaCap(MiniModule m, float sx, float z0, float z1)
+        {
+            for (float z = z0; z < z1 - 0.05f;)
+            {
+                float len = Mathf.Min(R(0.7f, 1.2f), z1 - z);
+                if (rng.NextDouble() > 0.3)
+                    ChaBox(m.g, m.W(sx * ChaHalf, ChaSpring, z), m.W(sx * 4.75f, ChaSpring + R(0.15f, 0.45f), z + len), Pick(Trim), 0.02f);
+                z += len;
+            }
+        }
+
+        /// <summary>Octagonal column h high (capital at the top), at local x,z, with its collider.</summary>
+        private static void ChaColumn(MiniModule m, float lx, float lz, float h)
+        {
+            Geo g = m.g;
+            Vector3 c = m.W(lx, 0f, lz);
+            ChaBox(g, c + new Vector3(-0.4f, 0f, -0.4f), c + new Vector3(0.4f, 0.35f, 0.4f), Pick(Trim), 0.03f);
+            Drum(g, c, 0f, 0.3f, 0.35f, 0f, 0.26f, h - 0.3f, 8, Ashlar, true, 0f);
+            Drum(g, c, 0f, 0.26f, h - 0.3f, 0f, 0.42f, h - 0.12f, 8, Trim, true, 0f);
+            ChaBox(g, c + new Vector3(-0.46f, h - 0.12f, -0.46f), c + new Vector3(0.46f, h, 0.46f), Pick(Trim), 0.03f);
+            m.Solid("Column", new Vector3(lx - 0.35f, 0f, lz - 0.35f), new Vector3(lx + 0.35f, h, lz + 0.35f));
+        }
+
+        /// <summary>A column snapped at <paramref name="stub"/> m, its drums lying along <paramref name="fall"/> and a small heap.</summary>
+        private static void ChaBrokenColumn(MiniModule m, float lx, float lz, float stub, Vector3 fall, int drums)
+        {
+            Geo g = m.g;
+            Vector3 c = m.W(lx, 0f, lz);
+            fall.y = 0f; fall.Normalize();
+            ChaBox(g, c + new Vector3(-0.4f, 0f, -0.4f), c + new Vector3(0.4f, 0.35f, 0.4f), Pick(Trim), 0.03f);
+            BrokenShaft(g, c + Vector3.up * 0.35f, 0.26f, stub, Ashlar);
+            m.Solid("ColumnStub", new Vector3(lx - 0.35f, 0f, lz - 0.35f), new Vector3(lx + 0.35f, stub + 0.4f, lz + 0.35f));
+            FallenDrums(g, c + fall * 0.9f, fall, 0.27f, 0.85f, drums, Ashlar);
+            Rubble(g, c + fall * 1.2f, 0.9f, 0.5f, 9, Ashlar);
+        }
+
+        private static void ChaVaultSeg(MiniModule m, float z0, float z1, float[] ribs)
+        {
+            Vault(m.g, m.W(-ChaHalf, ChaSpring, z0), Vector3.forward, z1 - z0, Vector3.right, ChaHalf * 2f, ChaRise, 10, Web, Trim, ribs);
+        }
+
+        /// <summary>Broken rib end springing from one side of the vault; side -1 west, +1 east; <paramref name="th"/> radians of arc.</summary>
+        private static void ChaRibStub(MiniModule m, float z, float side, float th)
+        {
+            float half = ChaHalf;
+            Vector3 P(float t, float zz, float inset)
+            {
+                Vector3 inn = (Vector3.right * (Mathf.Cos(t) / half) - Vector3.up * (Mathf.Sin(t) / ChaRise)).normalized;
+                return m.W(-half * Mathf.Cos(t),ChaSpring + ChaRise * Mathf.Sin(t), zz) + inn * inset;
+            }
+            const int steps = 3;
+            for (int s = 0; s < steps; s++)
+            {
+                float t0 = th * s / steps, t1 = th * (s + 1) / steps;
+                if (side > 0f) { t0 = Mathf.PI - t0; t1 = Mathf.PI - t1; }
+                Hexa(m.g, new[]
+                {
+                    P(t0, z - 0.2f, -0.02f), P(t0, z + 0.2f, -0.02f), P(t1, z + 0.2f, -0.02f), P(t1, z - 0.2f, -0.02f),
+                    P(t0, z - 0.2f, 0.2f), P(t0, z + 0.2f, 0.2f), P(t1, z + 0.2f, 0.2f), P(t1, z - 0.2f, 0.2f)
+                }, Pick(Trim), 0f);
+            }
+        }
+
+        /// <summary>Gallery slab on x 11.5..15.5 (east) or -15.5..-11.5 (west) between z0 and z1: floor at y 4, underside at 3.6, front and end faces.</summary>
+        private static void ChaGallerySlab(MiniModule m, float sx, float z0, float z1)
+        {
+            Geo g = m.g;
+            Vector3 X = Vector3.right, Y = Vector3.up, Z = Vector3.forward;
+            float xa = sx > 0f ? 11.5f : -15.5f, xb = sx > 0f ? 15.5f : -11.5f;
+            MiniFloor(m, xa, z0, xb, z1, 4f, Floor, 0.3f, 1.25f);
+            MiniCeiling(m, xa, z0, xb, z1, 3.6f, 1.8f);
+            Skin(g, m.W(sx * 11.5f, 3.6f, z0), Z, Y, -sx * X, z1 - z0, 0.4f, 1.3f, 0.55f, Trim);
+            Skin(g, m.W(xa, 3.6f, z0), X, Y, -Z, 4f, 0.4f, 1.3f, 0.55f, Trim);
+            Skin(g, m.W(xa, 3.6f, z1), X, Y, Z, 4f, 0.4f, 1.3f, 0.55f, Trim);
+        }
+
+        /// <summary>Balustrade along a gallery edge: 1 m balusters under a rail, runs broken at random and over [gapA, gapB]. Each run has a collider.</summary>
+        private static void ChaBalustrade(MiniModule m, float sx, float z0, float z1, float gapA, float gapB)
+        {
+            Geo g = m.g;
+            float x = sx * 11.66f, y = 4f;
+            int n = Mathf.Max(1, Mathf.RoundToInt(z1 - z0));
+            float seg = (z1 - z0) / n;
+            float runStart = float.NaN;
+            for (int k = 0; k <= n; k++)
+            {
+                float zs = z0 + k * seg, mid = zs + seg * 0.5f;
+                bool keep = k < n && !(mid > gapA && mid < gapB) && rng.NextDouble() > 0.28;
+                if (keep)
+                {
+                    if (float.IsNaN(runStart)) runStart = zs;
+                    ChaBox(g, m.W(x - 0.09f, y, mid - 0.1f), m.W(x + 0.09f, y + 0.82f, mid + 0.1f), Pick(Trim), 0f);
+                }
+                else if (!float.IsNaN(runStart))
+                {
+                    float runEnd = zs;
+                    ChaBox(g, m.W(x - 0.12f, y + 0.82f, runStart), m.W(x + 0.12f, y + 1.0f, runEnd), Pick(Trim), 0f);
+                    ChaBox(g, m.W(x - 0.14f, y, runStart - 0.06f), m.W(x + 0.14f, y + 1.05f, runStart + 0.12f), Pick(Trim), 0f);
+                    ChaBox(g, m.W(x - 0.14f, y, runEnd - 0.12f), m.W(x + 0.14f, y + 1.05f, runEnd + 0.06f), Pick(Trim), 0f);
+                    m.Solid("Balustrade", new Vector3(x - 0.14f, y, runStart), new Vector3(x + 0.14f, y + 1.0f, runEnd));
+                    runStart = float.NaN;
+                }
+            }
+        }
+
+        /// <summary>Stone stair to the west gallery: 19 risers of 0.2 and a 20th step flush with the gallery, rising westwards at z -11.4..-9.4.</summary>
+        private static void ChaStair(MiniModule m)
+        {
+            for (int i = 1; i <= 19; i++)
+            {
+                float xa = -5.5f - 0.3f * i, xb = -5.5f - 0.3f * (i - 1), h = 0.2f * i;
+                ChaBox(m.g, m.W(xa, 0f, -11.4f), m.W(xb, h, -9.4f), Pick(Trim), 0.02f);
+                m.Solid("Stair", new Vector3(xa, 0f, -11.4f), new Vector3(xb, h, -9.4f));
+            }
+            ChaBox(m.g, m.W(-11.5f, 0f, -11.4f), m.W(-11.2f, 4f, -9.4f), Pick(Trim), 0.02f);
+            m.Solid("Stair", new Vector3(-11.5f, 0f, -11.4f), new Vector3(-11.2f, 4f, -9.4f));
+        }
+
+        /// <summary>
+        /// Lower level: a barrel-vaulted crypt under the north nave (x -5.5..5.5, z 1..14, floor y -4, vault crown -0.55, under the
+        /// floor slab -0.4..0) entered by a stair from the east aisle (x 5.5..6.9, top edge z 9.875 going south, 19 risers of 0.2,
+        /// treads 0.25 with edges at .125/.375/.625/.875) to a landing (z 3..5.125) and a doorway in the crypt east wall.
+        /// </summary>
+        private static void ChaCrypt(MiniModule m)
+        {
+            Geo g = m.g;
+            Vector3 X = Vector3.right, Y = Vector3.up, Z = Vector3.forward;
+            const float fy = -4f;
+            Vector3 crMin = new Vector3(-5.6f, -4.5f, 0.9f), crMax = new Vector3(7.0f, -0.45f, 14.3f);
+
+            // floors
+            MiniFloor(m, -5.5f, 1f, 5.5f, 14f, fy, Floor, 0.3f, 1.25f);
+            MiniFloor(m, 5.5f, 3f, 6.9f, 5.125f, fy, Floor, 0.3f, 1.2f);
+
+            // hall walls up to the vault spring (-1.6), end walls to the slab underside (-0.5)
+            Skin(g, m.W(-5.5f, fy, 1f), Z, Y, X, 13f, 2.4f, 1.1f, 0.6f, Ashlar);
+            Skin(g, m.W(5.5f, fy, 1f), Z, Y, -X, 2.6f, 2.4f, 1.1f, 0.6f, Ashlar);
+            Skin(g, m.W(5.5f, -2f, 3.6f), Z, Y, -X, 1.2f, 0.4f, 1.1f, 0.6f, Ashlar);
+            Skin(g, m.W(5.5f, fy, 4.8f), Z, Y, -X, 9.2f, 2.4f, 1.1f, 0.6f, Ashlar);
+            Skin(g, m.W(-5.5f, fy, 1f), X, Y, Z, 11f, 3.5f, 1.1f, 0.55f, Ashlar);
+            Skin(g, m.W(-5.5f, fy, 14f), X, Y, -Z, 11f, 3.5f, 1.1f, 0.55f, Ashlar);
+            // landing and stairwell, faces towards the stair
+            Skin(g, m.W(5.5f, fy, 3f), Z, Y, X, 0.6f, 3.5f, 1.1f, 0.55f, Ashlar);
+            Skin(g, m.W(5.5f, -2f, 3.6f), Z, Y, X, 1.2f, 1.5f, 1.1f, 0.55f, Ashlar);
+            Skin(g, m.W(5.5f, fy, 4.8f), Z, Y, X, 2.075f, 3.5f, 1.1f, 0.55f, Ashlar);
+            Skin(g, m.W(5.5f, fy, 6.875f), Z, Y, X, 3f, 4f, 1.1f, 0.55f, Ashlar);
+            Skin(g, m.W(6.9f, fy, 3f), Z, Y, -X, 3.875f, 3.5f, 1.1f, 0.55f, Ashlar);
+            Skin(g, m.W(6.9f, fy, 6.875f), Z, Y, -X, 3f, 4f, 1.1f, 0.55f, Ashlar);
+            Skin(g, m.W(5.5f, fy, 3f), X, Y, Z, 1.4f, 3.5f, 1.1f, 0.55f, Ashlar);
+            MiniCeiling(m, 5.5f, 3f, 6.9f, 6.875f, -0.5f, 1.4f);
+            // wall colliders (outside the visible hall, thin at the stair)
+            m.Solid("CryptWall", new Vector3(-5.9f, fy - 0.4f, 1f), new Vector3(-5.5f, -0.5f, 14f));
+            m.Solid("CryptWall", new Vector3(-5.9f, fy - 0.4f, 0.6f), new Vector3(7.1f, -0.5f, 1f));
+            m.Solid("CryptWall", new Vector3(-5.9f, fy - 0.4f, 14f), new Vector3(5.5f, -0.5f, 14.4f));
+            m.Solid("CryptWall", new Vector3(5.4f, fy - 0.4f, 1f), new Vector3(5.5f, -0.5f, 3.6f));
+            m.Solid("CryptWall", new Vector3(5.4f, -2f, 3.6f), new Vector3(5.5f, -0.5f, 4.8f));
+            m.Solid("CryptWall", new Vector3(5.4f, fy - 0.4f, 4.8f), new Vector3(5.5f, 0f, 14f));
+            m.Solid("StairWall", new Vector3(5.5f, fy - 0.4f, 2.9f), new Vector3(6.9f, -0.5f, 3f));
+            m.Solid("StairWall", new Vector3(6.9f, fy - 0.4f, 2.9f), new Vector3(7.1f, 0f, 9.875f));
+
+            // the stair: step k covers z (9.875 - 0.25k, 9.875 - 0.25(k-1)), top y = -0.2k
+            for (int k = 1; k <= 19; k++)
+            {
+                float z1 = 9.875f - 0.25f * (k - 1), z0 = z1 - 0.25f, top = -0.2f * k;
+                ChaBox(g, m.W(5.5f, fy, z0), m.W(6.9f, top, z1), Pick(Trim), 0.01f);
+                m.Solid("CryptStep", new Vector3(5.5f, fy, z0), new Vector3(6.9f, top, z1));
+            }
+            // kerbs round the opening in the aisle floor
+            ChaBox(g, m.W(5.3f, 0f, 6.875f), m.W(5.5f, 0.9f, 9.875f), Pick(Trim), 0.02f);
+            ChaBox(g, m.W(6.9f, 0f, 6.875f), m.W(7.1f, 0.9f, 9.875f), Pick(Trim), 0.02f);
+            ChaBox(g, m.W(5.25f, 0.9f, 6.8f), m.W(5.55f, 1.05f, 9.95f), Pick(Trim), 0.02f);
+            ChaBox(g, m.W(6.85f, 0.9f, 6.8f), m.W(7.15f, 1.05f, 9.95f), Pick(Trim), 0.02f);
+            m.Solid("Kerb", new Vector3(5.25f, 0f, 6.8f), new Vector3(5.5f, 1.05f, 9.95f));
+            m.Solid("Kerb", new Vector3(6.9f, 0f, 6.8f), new Vector3(7.15f, 1.05f, 9.95f));
+
+            // vault: ribs over the pier rows; piers along x = +-2.4
+            Vault(g, m.W(-5.5f, -1.6f, 1f), Z, 13f, X, 11f, 1.05f, 12, Web, Trim, new[] { 3f, 6.5f, 10f });
+            foreach (float sx in new[] { -1f, 1f })
+                foreach (float z in new[] { 4f, 7.5f, 11f })
+                    ChaColumnY(m, sx * 2.4f, z, fy, 3.1f);
+
+            // blind tomb arches over the west and north tombs
+            {
+                Vector3 ow = m.W(-5.5f, fy, 1f);
+                Ring(g, ow, Z, Y, X, new Arch(2.5f, 0.6f, 1.2f), Trim, 0.3f, 0.06f, 5);
+                Ring(g, ow, Z, Y, X, new Arch(6.0f, 0.6f, 1.2f), Trim, 0.3f, 0.06f, 5);
+                Vector3 on = m.W(-5.5f, fy, 14f);
+                Ring(g, on, X, Y, -Z, new Arch(5.5f, 0.6f, 1.2f), Trim, 0.3f, 0.06f, 5);
+                Ring(g, on, X, Y, -Z, new Arch(9.0f, 0.6f, 1.2f), Trim, 0.3f, 0.06f, 5);
+            }
+            m.Put("Tomb", miniKit.sarcC, new Vector3(-4.85f, fy, 3.5f), 90f);
+            m.Solid("Tomb", new Vector3(-5.33f, fy, 2.72f), new Vector3(-4.37f, fy + 1.1f, 4.28f));
+            m.Put("Tomb", miniKit.sarcA, new Vector3(-4.85f, fy, 7.0f), 90f);
+            m.Solid("Tomb", new Vector3(-5.33f, fy, 6.22f), new Vector3(-4.37f, fy + 1.1f, 7.78f));
+            KitSkull(m, new Vector3(-4.85f, fy + 1.5f, 3.5f), 90f);
+            KitCandles(m, new Vector3(-4.85f, fy + 1.42f, 7.0f), 0.2f, 4, crMin, crMax);
+            KitCoffin(m, new Vector3(0f, fy, 13.0f), 90f, false);
+            KitCoffin(m, new Vector3(3.9f, fy, 12.7f), 90f, true);
+            KitUrnCluster(m, new Vector3(4.2f, fy, 8.5f), 0.9f, 3);
+            KitBonePile(m, new Vector3(3.6f, fy, 2.4f), 0.5f);
+            KitBonePile(m, new Vector3(-3.0f, fy, 5.0f), 0.4f);
+            KitSkull(m, new Vector3(-2.6f, fy, 9.0f), 160f);
+
+            // collapsed north-west corner
+            Rubble(g, m.W(-4.2f, fy, 12.3f), 2.3f, 1.5f, 26, Ashlar);
+            m.Solid("CryptHeap", new Vector3(-5.4f, fy, 11.2f), new Vector3(-3.0f, fy + 1.2f, 13.8f));
+            for (int i = 0; i < 5; i++)
+                Block(g, m.W(R(-3.6f, -1.8f), fy + 0.22f, R(9.8f, 12.6f)), new Vector3(R(0.7f, 0.95f), R(0.4f, 0.5f), R(0.35f, 0.45f)), Tumble(25f), Pick(Trim), 0.02f);
+
+            // light: every lamp has its source
+            KitCandelabrum(m, new Vector3(1.3f, fy, 10.0f), crMin, crMax);
+            KitCandelabrum(m, new Vector3(-1.3f, fy, 3.0f), crMin, crMax);
+            KitHangingLantern(m, new Vector3(0f, -1.55f, 7.5f), new Vector3(0f, -0.62f, 7.5f), crMin, crMax);
+            KitHangingLantern(m, new Vector3(6.2f, -1.55f, 4.0f), new Vector3(6.2f, -0.5f, 4.0f), crMin, crMax);
+            KitWallTorch(m, new Vector3(-5.5f, -2.4f, 5.2f), 270f, crMin, crMax);
+            KitWallTorch(m, new Vector3(6.9f, -1.0f, 7.8f), 90f, crMin, crMax);
+        }
+
+        /// <summary>ChaColumn with its base at local y0.</summary>
+        private static void ChaColumnY(MiniModule m, float lx, float lz, float y0, float h)
+        {
+            Geo g = m.g;
+            Vector3 c = m.W(lx, y0, lz);
+            ChaBox(g, c + new Vector3(-0.4f, 0f, -0.4f), c + new Vector3(0.4f, 0.35f, 0.4f), Pick(Trim), 0.03f);
+            Drum(g, c, 0f, 0.3f, 0.35f, 0f, 0.26f, h - 0.3f, 8, Ashlar, true, 0f);
+            Drum(g, c, 0f, 0.26f, h - 0.3f, 0f, 0.42f, h - 0.12f, 8, Trim, true, 0f);
+            ChaBox(g, c + new Vector3(-0.46f, h - 0.12f, -0.46f), c + new Vector3(0.46f, h, 0.46f), Pick(Trim), 0.03f);
+            m.Solid("Column", new Vector3(lx - 0.35f, y0, lz - 0.35f), new Vector3(lx + 0.35f, y0 + h, lz + 0.35f));
+        }
+
+        /// <summary>Dressing pass: light sources with visible bodies (each registers its own lamp), banners, rugs, coffins, statues, urns, bones.</summary>
+        private static void ChaDress(MiniModule m, Vector3 nMin, Vector3 nMax, Vector3 eMin, Vector3 eMax, Vector3 wMin, Vector3 wMax)
+        {
+            Color32 white = C(255, 255, 255, 5);
+            // altar: candle clusters on the two halves, candelabra at the platform corners, lectern table with books
+            KitCandles(m, new Vector3(-0.75f, 1.95f, 14.0f), 0.3f, 5, nMin, nMax);
+            KitCandles(m, new Vector3(0.9f, 1.76f, 14.15f), 0.2f, 3, nMin, nMax);
+            KitCandelabrum(m, new Vector3(-3.0f, 0.95f, 14.5f), nMin, nMax);
+            KitCandelabrum(m, new Vector3(3.0f, 0.95f, 14.5f), nMin, nMax);
+            KitAltarTable(m, new Vector3(2.7f, 0.95f, 13.05f), 0f);
+            KitBookStack(m, new Vector3(2.3f, 1.93f, 13.05f), 3);
+            KitScroll(m, new Vector3(3.2f, 1.93f, 13.1f), 20f);
+            // wall torches: nave south wall, nave faces and aisle faces of the arcade end walls, gallery walls
+            KitWallTorch(m, new Vector3(-3.2f, 2.5f, -15.5f), 180f, nMin, nMax);
+            KitWallTorch(m, new Vector3(3.2f, 2.5f, -15.5f), 180f, nMin, nMax);
+            KitWallTorch(m, new Vector3(ChaHalf, 2.6f, 12.8f), 90f, nMin, nMax);
+            KitWallTorch(m, new Vector3(-ChaHalf, 2.6f, 12.8f), 270f, nMin, nMax);
+            KitWallTorch(m, new Vector3(4.75f, 2.6f, 12.8f), 270f, eMin, eMax);
+            KitWallTorch(m, new Vector3(-4.75f, 2.6f, 12.8f), 90f, wMin, wMax);
+            KitWallTorch(m, new Vector3(15.5f, 5.8f, 9f), 90f, eMin, eMax);
+            KitWallTorch(m, new Vector3(-15.5f, 5.8f, -1f), 270f, wMin, wMax);
+            // braziers in the aisles, hanging lanterns under the aisle roofs, the chandelier in the intact nave stretch
+            KitBrazier(m, new Vector3(6.3f, 0f, -3.0f), eMin, eMax);
+            KitBrazier(m, new Vector3(-6.0f, 0f, -5.0f), wMin, wMax);
+            KitHangingLantern(m, new Vector3(9.0f, 5.6f, -9.0f), new Vector3(9.0f, 9f, -9.0f), eMin, eMax);
+            KitHangingLantern(m, new Vector3(9.0f, 5.6f, 3.0f), new Vector3(9.0f, 9f, 3.0f), eMin, eMax);
+            KitHangingLantern(m, new Vector3(-8.0f, 5.6f, -9.0f), new Vector3(-8.0f, 9f, -9.0f), wMin, wMax);
+            KitHangingLantern(m, new Vector3(-8.5f, 5.6f, 9.0f), new Vector3(-8.5f, 9f, 9.0f), wMin, wMax);
+            KitChandelier(m, new Vector3(0f, 8.4f, 0.5f), 0.75f, 6, new Vector3(0f, 12.9f, 0.5f), nMin, nMax);
+            // candles on pews and by the chest
+            KitCandles(m, new Vector3(-2.0f, 0.49f, -13.6f), 0.12f, 3, nMin, nMax);
+            KitCandles(m, new Vector3(2.9f, 0.49f, -12.0f), 0.12f, 3, nMin, nMax);
+            KitCandles(m, new Vector3(13.2f, 0f, 12.0f), 0.25f, 4, eMin, eMax);
+            // the fallen chandelier in the nave rubble: a tilted broken ring, dead candles, loose chain
+            {
+                var x = new KitXf(m, new Vector3(0.7f, 0.75f, -4.0f), Quaternion.Euler(14f, 30f, 11f));
+                const int n = 7;
+                for (int i = 0; i < n - 1; i++)
+                {
+                    float a0 = i * Mathf.PI * 2f / n, a1 = (i + 1) * Mathf.PI * 2f / n;
+                    KitLimb(x, new Vector3(Mathf.Cos(a0) * 0.75f, 0f, Mathf.Sin(a0) * 0.75f), new Vector3(Mathf.Cos(a1) * 0.75f, 0f, Mathf.Sin(a1) * 0.75f), 0.02f, 0.02f, Shade(Iron, 1.1f));
+                    KitCandleG(m.g, x.P(Mathf.Cos(a0) * 0.75f, 0.02f, Mathf.Sin(a0) * 0.75f), R(0.04f, 0.12f), 0.014f, 4, false);
+                }
+                KitLimb(x, new Vector3(0.75f, 0f, 0f), new Vector3(0.2f, 0.45f, 0.1f), 0.008f, 0.008f, Shade(Iron, 1.1f));
+                KitChain(m, new Vector3(0.9f, 0.55f, -3.3f), new Vector3(2.0f, 0.35f, -2.2f), 8);
+            }
+            // banners on the nave faces of the clerestory above intact piers
+            foreach (float z in new[] { 2f, 6f, 10f }) KitBanner(m, new Vector3(ChaHalf, 8.6f, z), 90f, 0.75f, 2.8f, white);
+            foreach (float z in new[] { -10f, -6f, -2f }) KitBanner(m, new Vector3(-ChaHalf, 8.6f, z), 270f, 0.75f, 2.8f, white);
+            // rug up the nave in the stretches the rubble leaves free, and on the platform
+            KitRug(m, new Vector3(0f, 0f, -12.0f), 0f, 1.8f, 3.4f);
+            KitRug(m, new Vector3(0f, 0f, 0.5f), 0f, 1.8f, 3.6f);
+            KitRug(m, new Vector3(0f, 0f, 9.55f), 0f, 1.8f, 1.2f);
+            KitRug(m, new Vector3(0f, 0.95f, 12.95f), 0f, 1.6f, 0.8f);
+            // coffins, statues
+            KitCoffin(m, new Vector3(14.4f, 0f, 4.3f), 0f, true);
+            KitCoffin(m, new Vector3(-14.3f, 0f, 0.5f), 0f, false);
+            KitStatue(m, new Vector3(5.8f, 0f, 12.5f), 90f);
+            KitStatue(m, new Vector3(-5.8f, 0f, 12.5f), 270f);
+            KitStatue(m, new Vector3(5.6f, 0f, -12.0f), 90f);
+            // urns, bones, stores
+            KitUrnCluster(m, new Vector3(14.2f, 0f, -13.5f), 1.0f, 3);
+            KitUrnCluster(m, new Vector3(-14.0f, 0f, 14.0f), 1.0f, 3);
+            KitUrnCluster(m, new Vector3(10.5f, 0f, 14.2f), 0.8f, 2);
+            KitBonePile(m, new Vector3(-8.2f, 0f, -4.0f), 0.55f);
+            KitSkull(m, new Vector3(-8.0f, 0f, -6.6f), 200f);
+            KitSkull(m, new Vector3(-12.9f, 0f, -3.7f), 140f);
+            KitBonePile(m, new Vector3(-12.5f, 0f, -8.0f), 0.35f);
+            KitBarrel(m, new Vector3(-14.5f, 0f, -13.5f), 0f, false, true);
+            KitCrate(m, new Vector3(-13.4f, 0f, -14.4f), 20f, 1f, true);
+            KitSack(m, new Vector3(-14.4f, 0f, -12.2f), 30f);
+        }
+
+        /// <summary>Iron candelabrum with three candle arms.</summary>
+        private static void ChaCandelabrum(Geo g, Vector3 b, float h)
+        {
+            Limb(g, b, b + Vector3.up * h, 0.07f, 0.05f, Iron, 0f);
+            ChaBox(g, b + new Vector3(-0.18f, 0f, -0.18f), b + new Vector3(0.18f, 0.1f, 0.18f), Iron, 0f);
+            for (int i = 0; i < 3; i++)
+            {
+                float a = i * 2.094f + 0.5f;
+                Vector3 tip = b + Vector3.up * (h - 0.1f) + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 0.28f;
+                Limb(g, b + Vector3.up * (h - 0.2f), tip, 0.025f, 0.02f, Iron, 0f);
+                ChaBox(g, tip + new Vector3(-0.03f, 0f, -0.03f), tip + new Vector3(0.03f, 0.14f, 0.03f), Ember, 0f);
+            }
+            Vector3 top = b + Vector3.up * h;
+            ChaBox(g, top + new Vector3(-0.03f, 0f, -0.03f), top + new Vector3(0.03f, 0.16f, 0.03f), Ember, 0f);
+        }
+
+        /// <summary>Fallen arch stones: wedge-like blocks scattered round a point.</summary>
+        private static void ChaVoussoirs(MiniModule m, Vector3 local, int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 p = m.W(local.x + R(-1.4f, 1.4f), 0.22f, local.z + R(-1.4f, 1.4f));
+                Block(m.g, p, new Vector3(R(0.7f, 0.95f), R(0.4f, 0.5f), R(0.35f, 0.45f)), Tumble(25f), Pick(Trim), 0.02f);
+            }
+        }
+
+        /// <summary>Pew. state 0 intact, 1 broken (short, one end gone, a plank on the floor), 2 overturned. Long axis along X before yaw.</summary>
+        private static void ChaPew(MiniModule m, float lx, float lz, float yaw, int state)
+        {
+            Geo g = m.g;
+            Quaternion q = Quaternion.Euler(0f, yaw, 0f);
+            float roll = state == 2 ? (rng.NextDouble() < 0.5 ? 82f : -82f) : 0f;
+            Quaternion qr = q * Quaternion.Euler(roll, 0f, state == 1 ? R(-5f, 5f) : 0f);
+            Vector3 o = m.W(lx, state == 2 ? 0.42f : 0f, lz);
+            Color32 wood = Shade(Oak, R(0.8f, 1.1f));
+            float len = state == 1 ? 1.7f : 2.6f;
+            Vector3 shift = state == 1 ? new Vector3(-0.45f, 0f, 0f) : Vector3.zero;
+            void Part(Vector3 off, Vector3 size) { Block(g, o + qr * (off + shift), size, qr, wood, 0f); }
+            Part(new Vector3(0f, 0.45f, 0f), new Vector3(len, 0.07f, 0.42f));
+            Part(new Vector3(0f, 0.82f, 0.2f), new Vector3(len, 0.42f, 0.06f));
+            Part(new Vector3(-len * 0.5f + 0.04f, 0.22f, 0f), new Vector3(0.07f, 0.45f, 0.44f));
+            if (state != 1) Part(new Vector3(len * 0.5f - 0.04f, 0.22f, 0f), new Vector3(0.07f, 0.45f, 0.44f));
+            else Block(g, m.W(lx + 1.3f, 0.05f, lz + 0.3f), new Vector3(1.1f, 0.05f, 0.35f), Quaternion.Euler(0f, R(-30f, 30f), 0f) * q, wood, 0f);
+            float hh = state == 2 ? 0.8f : 0.9f;
+            m.Solid("Pew", new Vector3(lx - len * 0.5f - (state == 1 ? 0.45f : 0f), 0f, lz - 0.3f), new Vector3(lx + len * 0.5f - (state == 1 ? 0.45f : 0f), hh, lz + 0.3f));
         }
     }
 }

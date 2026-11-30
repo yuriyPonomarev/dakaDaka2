@@ -17,6 +17,7 @@ namespace DakaDaka.CryptDemo
         public CryptDemoLamps.Lamp[] allLamps = new CryptDemoLamps.Lamp[0];
         public CryptDemoLamps.Pool[] allPools = new CryptDemoLamps.Pool[0];
         public CryptDemoLamps.Shaft[] allShafts = new CryptDemoLamps.Shaft[0];
+        public CryptDemoLamps.Fog[] allFogs = new CryptDemoLamps.Fog[0];
         [Tooltip("Seconds between reselections in Play.")] public float interval = 0.2f;
 
         private CryptDemoLamps _target;
@@ -44,6 +45,8 @@ namespace DakaDaka.CryptDemo
             _target.lamps = Nearest(allLamps, CryptDemoLamps.MaxLamps, l => BoxDistance(focus, l.boxMin, l.boxMax) * 100f + (l.position - focus).magnitude);
             _target.pools = Nearest(allPools, CryptDemoLamps.MaxPools, q => (q.centre - focus).magnitude);
             _target.shafts = Nearest(allShafts, CryptDemoLamps.MaxShafts, s => (s.centre - focus).magnitude);
+            // a fog bank counts by the distance to its ellipsoid's bounding box, so the bank you stand in comes first
+            _target.fogs = Nearest(allFogs, CryptDemoLamps.MaxFogs, q => BoxDistance(focus, q.centre - q.radii, q.centre + q.radii));
             _target.Apply();
         }
 

@@ -10,7 +10,7 @@ namespace DakaDaka.CryptDemo
     [ExecuteAlways]
     public sealed class CryptDemoLamps : MonoBehaviour
     {
-        public const int MaxLamps = 24, MaxPools = 8, MaxShafts = 4;
+        public const int MaxLamps = 24, MaxPools = 8, MaxShafts = 4, MaxFogs = 6;
 
         [Serializable]
         public struct Lamp
@@ -37,14 +37,25 @@ namespace DakaDaka.CryptDemo
             public float strength;
         }
 
+        /// <summary>A dense bank of cool bluish fog: hides what lies behind it and glows faintly cold; drifts if seeded.</summary>
+        [Serializable]
+        public struct Fog
+        {
+            public Vector3 centre, radii;
+            public float density;
+            [Tooltip("Drift seed; 0 keeps the bank still.")] public float drift;
+        }
+
         public Lamp[] lamps = new Lamp[0];
         public Pool[] pools = new Pool[0];
         public Shaft[] shafts = new Shaft[0];
+        public Fog[] fogs = new Fog[0];
         public bool playerTorch = true;
 
         private readonly Vector4[] lampPos = new Vector4[MaxLamps], lampTint = new Vector4[MaxLamps], lampMin = new Vector4[MaxLamps], lampMax = new Vector4[MaxLamps];
         private readonly Vector4[] poolPos = new Vector4[MaxPools], poolRadii = new Vector4[MaxPools];
         private readonly Vector4[] shaftPos = new Vector4[MaxShafts], shaftRadii = new Vector4[MaxShafts], shaftSlope = new Vector4[MaxShafts];
+        private readonly Vector4[] fogPos = new Vector4[MaxFogs], fogRadii = new Vector4[MaxFogs];
 
         void OnEnable() { Apply(); }
         void Update() { Apply(); }
@@ -54,6 +65,7 @@ namespace DakaDaka.CryptDemo
             Shader.SetGlobalFloat("_CryptLampCount", 0);
             Shader.SetGlobalFloat("_CryptPoolCount", 0);
             Shader.SetGlobalFloat("_CryptShaftCount", 0);
+            Shader.SetGlobalFloat("_CryptFogCount", 0);
             Shader.SetGlobalFloat("_CryptTorch", 0);
         }
 
@@ -93,6 +105,15 @@ namespace DakaDaka.CryptDemo
             Shader.SetGlobalVectorArray("_CryptShaftRadii", shaftRadii);
             Shader.SetGlobalVectorArray("_CryptShaftSlope", shaftSlope);
             Shader.SetGlobalFloat("_CryptShaftCount", s);
+            int f = fogs == null ? 0 : Mathf.Min(fogs.Length, MaxFogs);
+            for (int i = 0; i < f; i++)
+            {
+                fogPos[i] = new Vector4(fogs[i].centre.x, fogs[i].centre.y, fogs[i].centre.z, fogs[i].drift);
+                fogRadii[i] = new Vector4(fogs[i].radii.x, fogs[i].radii.y, fogs[i].radii.z, fogs[i].density);
+            }
+            Shader.SetGlobalVectorArray("_CryptFogPos", fogPos);
+            Shader.SetGlobalVectorArray("_CryptFogRadii", fogRadii);
+            Shader.SetGlobalFloat("_CryptFogCount", f);
             Shader.SetGlobalFloat("_CryptTorch", playerTorch ? 1f : 0f);
         }
     }

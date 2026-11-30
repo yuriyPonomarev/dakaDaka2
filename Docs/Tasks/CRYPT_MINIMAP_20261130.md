@@ -1,0 +1,141 @@
+# Crypt mini-map (30 Nov 2026)
+
+Owner request: model low-poly map modules from location references, pick several and build them in game. Owner chose six modules
+(corridors, ruined chapel, dark library, royal vault, columbarium, stepped altar) assembled at once as one mini-map, with
+"more ruin" and the same low-poly look (Processional Crypt study style, see `project-low-poly-style-preferred`).
+Owner approved the 3 x 2 plan on 30 Nov.
+
+Reference: [decoded module facts](CRYPT_MINIMAP_REFERENCE_20261130.md) (D = decoded, I = inference, N = not decodable).
+
+## Plan (approved)
+
+| | West (col 0) | Middle (col 1) | East (col 2) |
+|---|---|---|---|
+| North (row 1) | Library | Chapel | Vault (boss, exit portal) |
+| South (row 0) | Cemetery (start) | Corridors | Pyramid |
+
+Module centres (world): Cemetery (-32,0,0), Corridors (0,0,0), Pyramid (32,0,0), Library (-32,0,32), Chapel (0,0,32),
+Vault (32,0,32). Open sockets (local coordinates of the module; S/N sockets are at x = -8/+8, E/W sockets at z = -8/+8):
+
+| Module | Open | Collapsed (rubble-stopped doorway) |
+|---|---|---|
+| Cemetery | E z-8, N x-8 | E z+8, N x+8 |
+| Corridors | W z-8, E z-8, E z+8, N x+8 | W z+8, N x-8 |
+| Pyramid | W z-8, W z+8, N x+8 | N x-8 |
+| Library | S x-8, E z+8 | S x+8, E z-8 |
+| Chapel | S x+8, W z+8, E z-8 | S x-8, W z-8, E z+8 |
+| Vault | S x+8, W z-8 | S x-8, W z+8 |
+
+All other sockets are plain wall (map rim).
+
+From the reference [D]: 32 x 32 m module, 4 m kit grid, 6 m walls, two sockets per side 8 m from the middle, doorway
+2 x 2.7 m on the entry plane. Our choices: the arrangement, open/collapsed sockets, round-arched doorway heads, the
+boss (the reference Vault has no boss), extra ruin in the Library (reference has none), compressed tall vaults.
+
+## Code layout
+
+`Assets/DakaDakaCryptDemo/Editor/MiniMap/` (partial class `CryptDemoBuilder`, namespace `DakaDaka.CryptDemo.EditorTools`):
+
+- `MiniMapFrame.cs` - module contract (read its header comment), `MiniModule`, the perimeter `Shell`, floor/ceiling and
+  ruin helpers (`MiniFloor`, `MiniCeiling`, `Block`, `Rubble`, `Chips`, `FallenDrums`, `BrokenShaft`). Coordinator-owned.
+- `CryptMiniMapBuilder.cs` - scene assembly, menu `DakaDaka/Crypt Demo/Build Mini Map`, `MiniCapture`. Coordinator-owned.
+- `MiniMap_<Module>.cs` - one module each, `static void MM_<Module>(MiniModule m)`. One worker per file.
+- `Assets/DakaDakaCryptDemo/CryptMiniMapLamps.cs` - runtime lamp streamer (the shader takes 24 lamps; the map has more).
+
+Scene `Assets/DakaDakaCryptDemo/CryptMiniMap.unity`, generated assets `CryptMiniMap_Generated.asset`.
+
+## Shared primitives (in `Editor/CryptDemoBuilder.cs`, all private static, usable from the partial class)
+
+World-space unless stated. Read the bodies before use.
+
+- `Geo` mesh accumulator: `g.Tri`, `g.Quad(a,b,d,e,facing,col)`.
+- `Skin(g, o, U, V, N, w, h, tw, th, pal, arches)` dressed masonry over a rectangle o + U*[0,w] + V*[0,h] facing N, with
+  `Arch(uc, hw, spring)` openings (uc along U). `Ring` voussoirs and `Reveal` jambs/soffit for those arches.
+- `Tile`, `Box(g, min, max, col, bevel)` (chamfered 44 tris; bevel 0 -> 12 tris), `Hexa(g, p[8], col, bevel)`,
+  `Block(g, centre, size, rotation, col, bevel)`, `Limb(g, a, b, ra, rb, col)` square-section shaft between two points,
+  `Drum(g, c, in0, out0, y0, in1, out1, y1, n, pal, oneColour, bevel)` ring/solid of n blocks (y relative to c),
+  `Disc`, `Vault(g, origin, axis, length, across, span, rise, n, web, ribPal, ribs)` barrel vault,
+  `Column(g, x, z)` octagonal column 2.4 m at WORLD x,z on y = 0 (adds its own collider), `Gargoyle(g, matrix)`.
+- Ruin: `Rubble(g, c, radius, height, stones, pal)`, `Chips`, `FallenDrums(g, start, dir, radius, drumLength, drums, pal)`,
+  `BrokenShaft(g, base, radius, height, pal)`. Floors/ceilings: `MiniFloor(m, x0, z0, x1, z1, y, pal, crack)` (local, adds
+  collider), `MiniCeiling(m, x0, z0, x1, z1, y)`.
+- Palettes: `Ashlar`, `Floor`, `Trim`, `Web`, `Niche`, `Moss`, `Grim`, `Iron`, `Water`, `Ember`, `Oak`; `Pick(pal)`,
+  `Shade(col, k)`, `R(a, b)` random (seeded, deterministic), `V3`.
+- Study props in `miniKit` (`Kit`): `sarcA/B/C`, `plinth`, `brazier`, `sconce`, `relief`, `windowBack`, `windowSide`,
+  `inlayBig`, `inlaySmall`, `corona`, `coffer`, `standard`, `warrior`, `archer` (casts face -Z). Place with `m.Put`. See
+  `Props()` in CryptDemoBuilder.cs for sizes, pivots and how they were used.
+- Lamp tints used so far: candle (1.45, 0.88, 0.38), fire (2.86, 1.48, 0.59), corona (2.07, 1.24, 0.53), cool fill
+  (0.35, 0.75, 1.0), moon (0.24, 1.29, 1.61); falloff 0.12 (wide) .. 0.9 (tight). See `Lamps()` and `CourtLamps()`.
+
+## Status
+
+- 30 Nov: frame written and compiled; placeholder modules build (6 x ~45k triangles), all 5384 floor cells joined by
+  navigation, exit reachable. Stills `Logs/acceptance/crypt-minimap/frame/` (too dark to judge joins; real lamps come
+  with the modules).
+- Modules: six Sonnet workers in parallel, one file each, no Unity access; the coordinator compiled, built and reviewed.
+  Review rounds: Pyramid (nav stairs, skull shape, arches on the door axes), Library (budget, light, collapse),
+  Corridors and Vault (stair rule). Coordinator edits: Library well haze pool -> cool shaft (the shader's pools are
+  always warm); a dim warm lamp inside every open doorway (frame).
+- Nav finding (binding rule added to the contract): the bake samples cell centres at local k+0.5; a stair tread edge
+  on or near such a coordinate breaks the link (pyramid top and corridor chamber were unreachable). Monster stairs now
+  use 0.25 m treads with edges at .125/.375/.625/.875 (or >= 0.5 m treads for rings).
+- Build 30 Nov (working Editor, `BuildMiniMap`): 500,110 architecture triangles (Cemetery 76k, Corridors 71k, Pyramid
+  82k, Library 104k, Chapel 86k, Vault 81k), 940 colliders, 116 lamps (streamed 24 at a time), 7 chests, 15 posts
+  incl. the Oathbroken Knight boss. Nav: 3847 cells reachable from the start, every post and chest reachable, exit
+  reachable. Stills per module in `Logs/acceptance/crypt-minimap/<module>/`.
+- Owner follow-up (30 Nov): model the big skull in Blender; furnish the modules and give every light a physical
+  source; take nothing from the raid's high-poly art.
+  - Skull: `Tools/Art/GiantSkull/build_giant_skull.py` (headless Blender 5.2 via `Invoke-Blender.ps1`; booleans of
+    shaped primitives, one-segment chamfer, per-face vertex colours in the shader's kinds, ember pupils kind 4,
+    sRGB colours) -> `Assets/DakaDakaCryptDemo/Models/GiantSkull.fbx` (1306 triangles, 4.9 x 5.9 x 7.0 m) and
+    `SourceArt/Original/GiantSkull/GiantSkull.blend`; review renders `Logs/acceptance/crypt-minimap/skull/`. Placed by
+    `PyrGiantSkull` at (0, 10, 0) facing west with the module's chains. Original model; the reference only fixes
+    that a giant skull hangs over the LowPyramid altar.
+  - Owner review: "too angular - round its forms". The boolean blockout is now re-skinned (voxel remesh 0.11 m,
+    smooth 0.8 x 14, decimate to ~3.2k; jaw 0.13 m, 1.0 x 30, ~1k; teeth two-segment bevels): 5892 triangles,
+    4.7 x 5.8 x 6.9 m, flat-shaded facets on a round silhouette. In-game stills `pyramid/09-..`, `10-..`.
+    Then "remove half the teeth at random": 4 of 8 upper and 4 of 7 lower kept (seed 7331, repeatable), upper
+    sockets set 0.15 m into the maxilla; 5136 triangles.
+- Owner (30 Nov): every module gets an upper and a lower level. Assignment: Cemetery + ossuary gallery +4.2
+  (pit -5 is the lower); Corridors + undercroft -4.5 and mezzanine +3.6; Chapel + crypt -4 under the altar end
+  (galleries +4 are the upper); Library + archive -4 (balcony +5 is the upper); Vault + gallery +5 and ossuary
+  crypt -4; Pyramid gallery made walkable at +5 (crypt -4 is the lower). New levels are player-only: monster nav
+  bakes the lowest floor between -2 and +4.25 per cell.
+- Owner (30 Nov): skull gaze built (`CryptSkullGaze.cs`, crown pivot, chains meet in one ring) then switched off at
+  the owner's request (`SkullGaze = false` in CryptMiniMapBuilder; the component and the ring stay).
+- Owner (30 Nov): dense bluish fog in places. Shader `CryptDemoSurface.shader` gained up to 6 fog banks
+  (`_CryptFog*`, ellipsoids with the pools' parabolic density, slow drift, colour (.30,.45,.58)); `CryptDemoLamps.Fog`,
+  streamed nearest-first by `CryptMiniMapLamps`; older demo scenes set none (count 0). Banks placed by the coordinator
+  in `Editor/MiniMap/MiniMapFog.cs`: pits, sunken floors, crypts and a few ground-floor corners, waist-to-chest high.
+  Stills `Logs/acceptance/crypt-minimap/fog/`.
+  Owner: "not so dense, larger particles" -> every bank's density halved, and the shader's `fogBank` breaks each
+  bank into big drifting clumps (two octaves of value noise, ~1.9 m and ~0.95 m cells, sampled where the ray passes
+  the bank's densest point, contrast with clear gaps). Stills `fog2/`.
+  Owner: "можно партиклами" -> fog is now particles (`MiniFogParticles` in MiniMapFog.cs): one ParticleSystem per
+  bank (16 banks), 2.2-4.2 m billboard puffs, 32 px point-filtered puff texture with stepped alpha, URP
+  Particles/Unlit soft particles (camera depth texture on), slow drift and turn, fade in/out, count and opacity from
+  the bank density. The shader's analytic banks are no longer fed. `MiniCapture` simulates the fog 20 s before a still.
+  Stills `fog3/`. In-game motion not seen yet.
+- Build 30 Nov, all six modules with both levels: 622,787 architecture triangles (Library 117k, Chapel 109k, Vault
+  108k, Cemetery 102k, Corridors 95k, Pyramid 92k), 1618 colliders, 188 lamps; nav 3646 cells, every post, chest
+  and the exit reachable.
+- Note: commit e21e017e4 (04:03, not made by this session) already contains an early state of this work (frame
+  and placeholder modules); everything since is uncommitted on top of it.
+- Build 30 Nov (levels: Cemetery, Corridors, Pyramid, Library, Chapel done; Vault pending): 603k triangles (Library
+  117k, Chapel 109k, Cemetery 102k, Corridors 95k, Pyramid 92k, Vault 88k), 1403 colliders, 176 lamps; nav 3632
+  cells, every post, chest and the exit reachable. To check: stretched chain links in the corridor vault, low
+  headroom at the undercroft side walls.
+  - Kit: `Editor/MiniMap/MiniMapKit.cs` (Sonnet worker): 9 light sources that register their own lamps (candles,
+    candelabrum, wall torch, brazier warm/cold, hanging lantern, chandelier, oil lamp, glow crystal) with swaying
+    flame tongues (kind 4, uv.x = height fraction), ~20 furnishing props, all code-built.
+  - Dressing pass: the six module workers, rule "every lamp has a visible source" (moonlight through roof holes and
+    the frame's doorway fills excepted).
+  - Dressed build 30 Nov 04:42 (working Editor): 544,942 architecture triangles (Cemetery 89k, Corridors 79k,
+    Pyramid 87k, Library 108k, Chapel 94k, Vault 88k), 1055 colliders, 149 lamps (streamed), 7 chests. Nav: 3678
+    cells reachable, every post, chest and the exit reachable. Coordinator fix: corridor alcove props (crate, urn,
+    barrel, two sacks) blocked the chest's nav cells (low props reach the 0.55 m body capsule) - removed.
+    Stills `Logs/acceptance/crypt-minimap/dressed/`.
+- Known visual gaps: the exit portal surface is a flat unlit quad; the chapel vault
+  rises above the 10 m shell so its end lunettes open onto darkness (accepted as ruin); camera-near-joint sweeps not
+  done yet.
+- NOT verified yet: Play on the mirror (walking all routes, fights, boss, chest loot, extraction), depth/joins sweeps.
