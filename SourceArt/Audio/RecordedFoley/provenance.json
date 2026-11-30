@@ -175,6 +175,14 @@
       "sha256": "75c348abf2a0c698258b7509334bb0e2330b735133093fcc5450e127fd57b1dc",
       "bytes": 265756
     },
+    "hael-voices/yelling sounds/2yell1.wav": {
+      "sha256": "7c14c178f7d765cc60e20f72d296de8a6ad26172dcc98e69a36b4f817df7fa25",
+      "bytes": 177556
+    },
+    "hael-voices/yelling sounds/2yell11.wav": {
+      "sha256": "dc42f9af596b189ac3225ffd96c227dbcebb3b7d3d1d11fa60d1417d5431e4d5",
+      "bytes": 265756
+    },
     "hael-voices/yelling sounds/2yell3.wav": {
       "sha256": "5fbacf0e1d7fca6f8c3022203793af19f6903a6281f6822e022206ec29bf625d",
       "bytes": 177556
@@ -186,6 +194,10 @@
     "hael-voices/yelling sounds/2yell6.wav": {
       "sha256": "05d4bd5c0863f4dceae54f3434a8dc55ddbcad73921561eb1d9073edb756e570",
       "bytes": 442156
+    },
+    "hael-voices/yelling sounds/2yell9.wav": {
+      "sha256": "927c5b00d74e44302da73ffe89b2b27a4d78a207d81136eb1a1dceffd6fa9f54",
+      "bytes": 265756
     },
     "hael-voices/yelling sounds/3grunt1.wav": {
       "sha256": "57b3a59c39ffe74a1706bcb85c451443c3b388d1f6423827b2af4af508c8416b",
@@ -202,6 +214,14 @@
     "hael-voices/yelling sounds/3yell1.wav": {
       "sha256": "df151155a9c1a743de9d7c079a700896f37926d832305e07d2c7f2f0846c86b9",
       "bytes": 442156
+    },
+    "hael-voices/yelling sounds/3yell3.wav": {
+      "sha256": "2e55e23478c86bf9bfdf4297a24fb5135c18822dd38f95cabeb45612c840b64b",
+      "bytes": 177556
+    },
+    "hael-voices/yelling sounds/3yell4.wav": {
+      "sha256": "804966a07b60c8e80c8f45c33ae5adfb1d7abbe4ebd07d67eb5d31351f4d250c",
+      "bytes": 177556
     },
     "hael-voices/yelling sounds/3yell6.wav": {
       "sha256": "154c45227173e8419cc408b9ec92b01c4bb1a7a6bfbdb1f469ab787ec49ecec2",
@@ -266,6 +286,10 @@
     "medieval-2/Axe Swing.wav": {
       "sha256": "a27039c0778934e71e01b943cba04aa4cb788fd94e5e771b68374326494f38a4",
       "bytes": 3916420
+    },
+    "medieval-2/Dagger Swing.wav": {
+      "sha256": "6503fce6a10700242e6a82c79914ce874564760dedfaac1abce46a85e4b0f8c2",
+      "bytes": 1729154
     },
     "medieval-2/Seax Swing.wav": {
       "sha256": "2fdf7688ce88a105393fe2b1f3b3f14dbe80e42708d2e2e46246d9d40bb2a151",

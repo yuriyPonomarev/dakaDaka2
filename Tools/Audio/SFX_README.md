@@ -2,6 +2,13 @@
 
 The active sound bank uses selected CC0 recordings. The rejected mathematical synthesis is retired; `SynthesizeGameSfx.cjs` now exits before writing anything. Recorded humans remain human performances without pitch/formant replacement. No generated noise, oscillator or synthetic sweep is used in this replacement bank.
 
+## Rebuilt attack, damage, loot and bell cues (30 Nov 2026)
+
+Owner feedback: the attack, damage-taken, Bell Keeper and loot-find sounds were disliked and were redone.
+
+- `Swing`, `BluntSwing`, `Impact`, `BluntImpact`, `Stab`, `Hurt`, `EnemyHurt` are now built by `Tools/Audio/build_combat_sfx.py`: committed CC0 takes (plus a dagger pass and five voice takes added to `SourceArt/Audio/RecordedFoley`, hashes in `provenance.json`) layered with designed air, weight and slice layers, then compressed and lightly saturated. The previous air passes were 0.1 s takes dominated by the microphone wind pop. `BuildRecordedFoley.py` keeps their old recipes for the record but no longer writes or verifies them (`REBUILT_ELSEWHERE`); its manifest covers the remaining 43 cues.
+- `LootFound*` (six tiers, common white to unique red) and `BellToll` are original synthesis: `synthesize_loot_found.py`, `synthesize_bell_toll.py`, shared blocks in `sfx_dsp.py`.
+
 ## Rebuild and reproduce
 
 Run from the primary checkout:

@@ -26,6 +26,9 @@ OUT = ROOT / "Assets/Emberdelve/Resources/Emberdelve/Audio/Sfx"
 REVIEW = ROOT / "Logs/acceptance/natural-audio-20261122"
 RATE = 48000
 VERSION = 1
+# Owner feedback, 30 Nov 2026: these attack and damage cues were rebuilt as layered, processed cues by
+# Tools/Audio/build_combat_sfx.py. Their recipes below stay for the record; this builder no longer writes or verifies them.
+REBUILT_ELSEWHERE = {"Swing", "BluntSwing", "Impact", "BluntImpact", "Stab", "Hurt", "EnemyHurt"}
 
 
 def layer(pack, name, start=0., end=None, gain=1., offset=0., speed=1., reverse=False):
@@ -388,6 +391,8 @@ def main():
     total_bytes = total_frames = 0
     hashes = set()
     for name, definition in definitions.items():
+        if name in REBUILT_ELSEWHERE:
+            continue
         record = {k: v for k, v in definition.items() if k != "variants"}
         record["variants"] = []
         for i, layers in enumerate(definition["variants"], 1):
@@ -410,11 +415,12 @@ def main():
                 preview.extend([pcm, np.zeros(19200, dtype="<i2")])
                 cursor += len(pcm) + 19200
         manifest["cues"][name] = record
-    manifest["totals"] = dict(cue_families=len(definitions), clips=154, unique_hashes=len(hashes),
+    clips = sum(len(d["variants"]) for n, d in definitions.items() if n not in REBUILT_ELSEWHERE)
+    manifest["totals"] = dict(cue_families=len(definitions) - len(REBUILT_ELSEWHERE), clips=clips, unique_hashes=len(hashes),
                               bytes=total_bytes, seconds=round(total_frames / RATE, 6),
                               selected_originals=len(provenance["files"]),
                               selected_original_bytes=sum(f["bytes"] for f in provenance["files"].values()))
-    assert len(hashes) == 154, "Every variant should be a distinct edit/performance, not duplicate bytes"
+    assert len(hashes) == clips, "Every variant should be a distinct edit/performance, not duplicate bytes"
     if args.verify:
         if json.loads((OUT / "manifest.json").read_text(encoding="utf-8")) != manifest:
             raise ValueError("Manifest differs from current generator/toolchain; rebuild intentionally before verifying")
