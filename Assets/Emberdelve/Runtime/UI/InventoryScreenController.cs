@@ -1968,7 +1968,7 @@ namespace Emberdelve.UI
         private string BuildDetailText()
         {
             if (_inventory == null) return string.Empty;
-            return $"Carried value  {_inventory.CarriedValue}     вЂў     Free space  {_inventory.FreeCells}/{_inventory.Capacity}";
+            return $"Carried value  {_inventory.CarriedValue}     •     Free space  {_inventory.FreeCells}/{_inventory.Capacity}";
         }
     }
 }
