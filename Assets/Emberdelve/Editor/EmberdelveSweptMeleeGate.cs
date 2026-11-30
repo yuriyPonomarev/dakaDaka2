@@ -632,18 +632,18 @@ namespace Emberdelve.EditorTools
                 s.Dispose();
             }
 
-            // the table is data: a custom asset changes the numbers, the head still obeys the 1.8 ceiling
+            // the table is data: a custom asset changes the numbers, the head still obeys the 2.0 ceiling
             {
                 HitLocationTable custom = ScriptableObject.CreateInstance<HitLocationTable>();
                 _cleanup.Add(custom);
-                custom.head = 2.0f;
+                custom.head = 2.4f;
                 custom.feet = 0.25f;
                 _config.hitLocations = custom;
 
                 Scenario s = NewScenario(_arcSword);
                 Dummy head = AddBody(s, new Vector3(0f, 1.5f, 1.8f), 0.3f, HitLocation.Head);
                 RunSwing(s, Slash);
-                Near(baseDamage * 1.8f, head.Received.Count == 1 ? head.Received[0].Amount : -1f, 1e-3f, "a custom head value of 2.0 is capped at 1.8");
+                Near(baseDamage * 2.0f, head.Received.Count == 1 ? head.Received[0].Amount : -1f, 1e-3f, "a custom head value of 2.4 is capped at 2.0");
                 Cooldown(2f);
                 s.Dispose();
 

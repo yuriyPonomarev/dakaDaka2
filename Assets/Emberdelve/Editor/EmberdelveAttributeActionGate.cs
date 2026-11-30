@@ -421,7 +421,7 @@ namespace Emberdelve.EditorTools
                     2, new[] { new StatModifier(SkillStat.MoveSpeed, SkillModifierMode.Multiplier, 3f) });
                 CarryItem(rig, fastCharm);
                 Equip(rig, fastCharm);
-                CheckWalk("warrior walking clamps at the 8 ceiling", rig, 8f, WarriorHeld);
+                CheckWalk("warrior walking clamps at the reference ceiling (4.3 x 500/300)", rig, Emberdelve.Stats.AttributeRules.MaxMoveSpeed, WarriorHeld);
                 Unequip(rig, EquipmentSlot.Head);
 
                 ItemData slowCharm = MakeModifierItem("u2a4_slow_charm", "U2A4 Weighted Stride", EquipmentSlot.Head,
@@ -578,12 +578,13 @@ namespace Emberdelve.EditorTools
                 // 4. The amendment's order with a passive multiplier, a gear multiplier and a gear flat together.
                 ItemData orderCharm = MakeModifierItem("u2a4_archer_order_charm", "U2A4 Long Stride", EquipmentSlot.Head,
                     2, new[] { new StatModifier(SkillStat.MoveSpeed, SkillModifierMode.Multiplier, 1.2f),
-                               new StatModifier(SkillStat.MoveSpeed, SkillModifierMode.Flat, 1f) });
+                               new StatModifier(SkillStat.MoveSpeed, SkillModifierMode.Flat, 0.3f) });
                 CarryItem(rig, orderCharm);
                 Equip(rig, orderCharm);
-                CheckWalk("archer with DEX+2, x1.2 and +1.0 flat", rig, 7.49773f, ArcherHeld);
-                float wrongOrder = (4.7085f * 1.15f + 1f) * 1.2f * ArcherHeld;
-                Check(Mathf.Abs(rig.Movement.ResolveGroundSpeed(false, false) - wrongOrder) > 0.15f,
+                // +0.3 rather than +1.0: the result has to stay under the reference walking ceiling (7.17) to show the order.
+                CheckWalk("archer with DEX+2, x1.2 and +0.3 flat", rig, 6.79773f, ArcherHeld);
+                float wrongOrder = (4.7085f * 1.15f + 0.3f) * 1.2f * ArcherHeld;
+                Check(Mathf.Abs(rig.Movement.ResolveGroundSpeed(false, false) - wrongOrder) > 0.05f,
                     $"the archer resolver is NOT (flat + base) * multiplier either ({wrongOrder:F3} would have been wrong)");
                 Unequip(rig, EquipmentSlot.Head);
 

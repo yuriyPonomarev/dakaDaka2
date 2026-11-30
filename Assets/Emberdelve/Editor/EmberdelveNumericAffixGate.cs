@@ -45,7 +45,7 @@ Check(bag.TryAddInstance(motion,out reason)&&gear.TryEquipFromInventory(bag.Inde
 Check(Mathf.Abs(rig.Movement.ResolveWalkSpeed()-5.237425f)<.0001f,"fixed boots multiplier then flat speed");
 Check(Mathf.Abs(rig.Mana.RegenPerSecond-3.2f)<.0001f,"WIS-derived regen plus flat");
 Check(Mathf.Abs(rig.Movement.ResolveGroundSpeed(true,false)-5.8968f*(1f-18f/300f))<.0001f,"walk flat does not alter sprint (x the D1b held factor: sword 10 + shield 8 points of 300)");
-Check(Mathf.Abs(rig.Movement.ResolveGroundSpeed(false,true)-1.72125f*(1f-18f/300f))<.0001f,"DEX11 crouch1.7*1.0125; walk flat excluded (x the D1b held factor)");
+Check(Mathf.Abs(rig.Movement.ResolveGroundSpeed(false,true)-5.237425f*.65f*(1f-18f/300f))<.0001f,"crouch is the boots walk 5.237425 x0.65 (x the D1b held factor)");
 Check(rig.AttributeStats.GetAttribute(Emberdelve.Stats.SixAttribute.Dexterity)==11,"fixed DEX remains once");
 Check(gear.TryUnequip(EquipmentSlot.Feet,out reason),"remove motion gear");
 ItemInstance combined;Check(ItemInstance.TryCreateNew(boots,1,AffixRarity.Rare,new[]{new AffixRecord("numeric_4",AffixStatKey.Constitution,3),new AffixRecord("numeric_0",AffixStatKey.MaxHealth,10)},auth,out combined,out reason),"CON plus HP gear");

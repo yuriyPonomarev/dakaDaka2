@@ -1099,13 +1099,13 @@ namespace Emberdelve.EditorTools
                 Check(builtMove && !moveResult.Accepted && (moveResult.Reason ?? "").Contains("applying") && channel.IsChanneling &&
                     _bag.TotalUnits == 1 && _bag.Revision == revision && _bag.TryGetStack(stack, out InventorySlot unmoved) && unmoved.Origin == origin,
                     "a valid inventory move is blocked during bandage application without mutation: " + (builtMove ? moveResult.Reason : moveReason));
-                channel.Tick(4.9f);
-                Check(channel.IsChanneling && _bag.TotalUnits == 1 && _bag.Revision == revision && Near(_rig.CurrentHealth, _low, .001f), "bandaging pays nothing before five seconds");
+                channel.Tick(3.9f);
+                Check(channel.IsChanneling && _bag.TotalUnits == 1 && _bag.Revision == revision && Near(_rig.CurrentHealth, _low, .001f), "bandaging pays nothing before four seconds");
                 channel.Tick(.11f);
-                Check(!channel.IsChanneling && _bag.TotalUnits == 0 && _bag.Revision == revision + 1 && channel.CompletedDrinks == completed + 1 && channel.ActiveHealCount == 0 && Near(_rig.CurrentHealth, _low + 25f, .001f),
-                    "completed bandaging consumes exactly once and instantly heals25HP");
+                Check(!channel.IsChanneling && _bag.TotalUnits == 0 && _bag.Revision == revision + 1 && channel.CompletedDrinks == completed + 1 && channel.ActiveHealCount == 0 && Near(_rig.CurrentHealth, _low + 15f, .001f),
+                    "completed bandaging consumes exactly once and instantly heals15HP");
                 channel.Tick(10f);
-                Check(channel.CompletedDrinks == completed + 1 && Near(_rig.CurrentHealth, _low + 25f, .001f), "completed bandage never pays twice");
+                Check(channel.CompletedDrinks == completed + 1 && Near(_rig.CurrentHealth, _low + 15f, .001f), "completed bandage never pays twice");
             }
             finally
             {
