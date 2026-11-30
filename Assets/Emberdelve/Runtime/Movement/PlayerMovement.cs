@@ -582,10 +582,8 @@ namespace Emberdelve.Movement
                 }
             }
 
-            if (_verticalVelocity < _terminalVelocity)
-            {
-                _verticalVelocity += gravity * dt;
-            }
+            // The fall speed is capped at the terminal velocity (falling is negative: the cap is a floor at -terminal).
+            _verticalVelocity = Mathf.Max(_verticalVelocity + gravity * dt, -_terminalVelocity);
         }
 
         private void Move(float dt, in MoveInputFrame frame, bool relativeToViewTransform)
