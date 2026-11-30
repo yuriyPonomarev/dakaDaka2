@@ -24,7 +24,7 @@ MonoBehaviour:
   interactSphereRadius: 0.45
   interactionAuthorityRange: 3
   maxPartySize: 3
-  friendlyFire: 0
+  friendlyFire: 1
   populateRaidWithAi: 1
   inventoryGridWidth: 10
   inventoryGridHeight: 5

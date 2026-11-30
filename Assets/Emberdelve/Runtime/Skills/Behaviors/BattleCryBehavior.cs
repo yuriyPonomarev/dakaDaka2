@@ -58,7 +58,8 @@ namespace Emberdelve.Skills
 
                 if (!CombatRegistry.TryGet(hit.TargetCombatId, out ICombatEntity target)) continue;
                 if (target.IsDead) continue;
-                if (!CombatTeams.AreHostile(rig, target)) continue;
+                // A war cry picks enemies; friendly fire is about stray blows and arrows, so party mates are never cried at.
+                if (!CombatTeams.AreHostile(rig, target, false)) continue;
 
                 Vector3 outward = target.CombatCenter - center;
                 outward.y = 0f;

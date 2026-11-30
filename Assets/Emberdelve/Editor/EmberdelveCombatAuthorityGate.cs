@@ -413,13 +413,16 @@ namespace Emberdelve.EditorTools
                 new HitCandidate(ghostTarget.CombatId, body, false), out string unknownTargetReason);
             Check(!unknownTarget && unknownTargetReason.Contains("unknown target"), "an unknown target id is rejected (" + unknownTargetReason + ")");
 
+            bool friendlyFireWas = CombatTeams.FriendlyFire;
+            CombatTeams.FriendlyFire = false;   // this check is about the hostility rule with friendly fire off
             Fake friend = MakeFake("friend", CombatTeams.PlayerTeam, EntityKind.LocalPlayer, null);
             friend.Point = body;
             float friendBefore = friend.Taken;
             bool friendly = _authority.SubmitAttackAsOwner(
                 new AttackIntent(_rig.CombatId, EntityKind.LocalPlayer, sword, 1f, _rig.CombatCenter, Vector3.forward, 3f, CombatRegistry.NextSequence(_rig.CombatId), _clock),
                 new HitCandidate(friend.CombatId, body, false), out string friendlyReason);
-            Check(!friendly && friend.Taken == friendBefore && friendlyReason.Contains("not hostile"), "friendly fire is rejected (" + friendlyReason + ")");
+            Check(!friendly && friend.Taken == friendBefore && friendlyReason.Contains("not hostile"), "with friendly fire off a party mate is not hit (" + friendlyReason + ")");
+            CombatTeams.FriendlyFire = friendlyFireWas;
 
             bool selfHit = _authority.SubmitAttackAsOwner(
                 new AttackIntent(_rig.CombatId, EntityKind.LocalPlayer, sword, 1f, _rig.CombatCenter, Vector3.forward, 3f, CombatRegistry.NextSequence(_rig.CombatId), _clock),

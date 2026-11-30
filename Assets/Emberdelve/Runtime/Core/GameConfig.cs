@@ -37,8 +37,8 @@ namespace Emberdelve.Core
         [Header("Players and parties (R7)")]
         [Tooltip("Largest party the run admits (DND_PARITY: up to 3).")]
         [Range(1, 3)] public int maxPartySize = 3;
-        [Tooltip("Members of one party can hurt each other. OFF by default (open DND_PARITY question); players of different parties always can (PvP).")]
-        public bool friendlyFire = false;
+        [Tooltip("Members of one party can hurt each other with weapons and projectiles (ON, as in the reference; owner decision 30 Nov). Players of different parties always can (PvP).")]
+        public bool friendlyFire = true;
 
         [Header("Raid inspection")]
         [Tooltip("Populate new raids with rival bots and monsters. Disable temporarily for map inspection; EMBER_RAID_AI=on restores normal population for this process. Change before entering a raid.")]

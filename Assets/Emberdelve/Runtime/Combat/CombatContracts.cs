@@ -456,7 +456,7 @@ namespace Emberdelve.Combat
         public const int DefaultMaxPartySize = 3;
 
         /// <summary>
-        /// Friendly fire between members of one party. Default OFF (DND_PARITY open question). Per-run state: the run
+        /// Friendly fire between members of one party (the shipped config turns it ON, owner decision 30 Nov). Per-run state: the run
         /// director sets it from <c>GameConfig.friendlyFire</c> when a run starts and <see cref="CombatRegistry.ResetForRun"/> clears it.
         /// </summary>
         public static bool FriendlyFire { get; set; }

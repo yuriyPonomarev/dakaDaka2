@@ -292,7 +292,7 @@ namespace Emberdelve.EditorTools
             Check(anyEnemy != null && CombatTeams.AreHostile(anyEnemy, _p1) && CombatTeams.AreHostile(anyEnemy, _p2) && CombatTeams.AreHostile(anyEnemy, _p3)
                   && CombatTeams.AreHostile(_p1, anyEnemy), "monsters are hostile to every player and every player to monsters");
             Check(GameServices.TryGet<ILocalPlayerSource>(out ILocalPlayerSource source) && source.LocalPlayerId == _p1.PlayerId, "the director names the local player");
-            Check(_director.Config != null && !_director.Config.friendlyFire && _director.Config.maxPartySize == 3, "data defaults: friendly fire off, party cap 3");
+            Check(_director.Config != null && _director.Config.friendlyFire && _director.Config.maxPartySize == 3, "data defaults: friendly fire on, party cap 3");
 
             // party cap: party 0 holds P1, P2, P4 already
             PlayerRig fifth = _director.SpawnPlayer(here + new Vector3(8f, 0f, 0f), Quaternion.identity, 0, out string capReason);
