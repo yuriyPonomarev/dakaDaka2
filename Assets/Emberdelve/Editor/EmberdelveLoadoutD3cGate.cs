@@ -241,7 +241,7 @@ namespace Emberdelve.EditorTools
                 else if (item.itemId == "linen_bandage")
                 {
                     authored++;
-                    expected = item.IsBandage && item.healAmount == 25 && item.moveSpeedPenalty == 0f && item.useChannelSeconds == 5f && item.healOverTimeSeconds == 0f;
+                    expected = item.IsBandage && item.healAmount == 15 && item.moveSpeedPenalty == 0f && item.useChannelSeconds == 4f && item.healOverTimeSeconds == 0f;
                 }
                 else if (item.itemId == "graspwrap_gloves")
                 {
@@ -257,7 +257,7 @@ namespace Emberdelve.EditorTools
                     Debug.LogError("[LoadoutD3c] unexpected authored D3c tuning: " + item.itemId);
                 }
             }
-            Check(assets >= 14 && authored == 4 && changed == 0, "both potions drink for1.8s then heal over4s; bandages apply for5s then heal25HP; gloves penalty remains3");
+            Check(assets >= 14 && authored == 4 && changed == 0, "both potions drink for1.8s then heal over4s; bandages apply for4s then heal15HP; gloves penalty remains3");
         }
 
         private static ItemData MakeItem(string id)
@@ -1057,8 +1057,8 @@ namespace Emberdelve.EditorTools
         private void BandageChannel()
         {
             ItemData bandage = Resolve("linen_bandage");
-            Check(bandage != null && bandage.IsBandage && bandage.healAmount == 25 && bandage.useChannelSeconds == 5f && bandage.healOverTimeSeconds == 0f,
-                "linen bandage authors25HP after5s application with no heal-over-time");
+            Check(bandage != null && bandage.IsBandage && bandage.healAmount == 15 && bandage.useChannelSeconds == 4f && bandage.healOverTimeSeconds == 0f,
+                "linen bandage authors15HP after4s application with no heal-over-time");
             if (bandage == null) return;
             ConsumableChannel channel = ConsumableChannel.Ensure(_rig.gameObject);
             bool enabled = channel.enabled; channel.enabled = false;

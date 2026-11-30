@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Emberdelve.Data.ItemData
   itemId: linen_bandage
   displayName: Linen Bandage
-  description: Apply for 5 seconds to restore 25 health at completion. Moving, taking
+  description: Apply for 4 seconds to restore 15 health at completion. Moving, taking
     damage or changing items interrupts application.
   gridFootprint: {x: 1, y: 1}
   maxStack: 5
@@ -24,12 +24,12 @@ MonoBehaviour:
   attributeBonuses: []
   kind: 1
   value: 12
-  healAmount: 25
+  healAmount: 15
   ammoGrant: 0
   ammoWeaponId: 
   moveSpeedPenalty: 0
   consumableUseKind: 1
-  useChannelSeconds: 5
+  useChannelSeconds: 4
   healOverTimeSeconds: 0
   iconColor: {r: 0.72, g: 0.67, b: 0.53, a: 1}
   worldMaterial: {fileID: 0}

@@ -761,12 +761,12 @@ namespace Emberdelve.EditorTools
             {
                 i.itemId = "linen_bandage";
                 i.displayName = "Linen Bandage";
-                i.description = "Apply for 5 seconds to restore 25 health at completion. Moving, taking damage or changing items interrupts application.";
+                i.description = "Apply for 4 seconds to restore 15 health at completion. Moving, taking damage or changing items interrupts application.";
                 i.kind = ItemKind.Consumable;
                 i.value = 12;
                 i.maxStack = 5;
-                i.healAmount = 25;
-                i.useChannelSeconds = 5f;
+                i.healAmount = 15;          // reference Bandage_1001 ExecRecoveryHealBase 15
+                i.useChannelSeconds = 4f;
                 i.healOverTimeSeconds = 0f;
                 i.consumableUseKind = ConsumableUseKind.Bandage;
                 i.iconColor = new Color(0.72f, 0.67f, 0.53f);
