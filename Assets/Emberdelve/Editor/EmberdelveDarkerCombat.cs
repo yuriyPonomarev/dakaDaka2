@@ -130,13 +130,23 @@ namespace Emberdelve.EditorTools
                 SwingPatternData cut3 = Cut(rapier, "Pattern_RapierCut3", "rapier_cut_3", slashRL, -90f, false, 2, 0.651f, 0.080f, 0.240f, 0.875f, 0.75f);    // hit 0.651-0.731, transition 0.971
                 SwingPatternData cut4 = Cut(rapier, "Pattern_RapierCut4", "rapier_cut_4", slashRL, 180f, false, 2, 0.596f, 0.083f, 0.438f, 0.875f, 0.75f);    // hit 0.596-0.679, ends at 1.367 - 0.25
                 SwingPatternData riposte = Cut(rapier, "Pattern_RapierRiposte", "rapier_riposte", slashRL, -65f, false, 2, 0.458f, 0.166f, 0.080f, 0.85f, 0.85f);   // hit 0.458-0.624, transition 0.704
-                Assign(rapier, rapierThrust, cut2, cut3, cut4, riposte);
+                // The chain is OUR OWN CHOICE at the user's request (26 Nov 2026: "thrust from the right into the centre (as now),
+                // thrust from the left into the centre, diagonal cut from the right to the left, diagonal cut from the left to the
+                // right"), not the reference order above. Each step keeps the reference timing of its place in the chain; the three
+                // reference cuts stay in the list outside the chain (indices 5-7).
+                SwingPatternData thrustLeft = MirroredThrust("Pattern_RapierThrustLeft", "rapier_thrust_left", rapierThrust, 2, 0.669f, 0.079f, 0.180f, 0.875f, 0.75f);   // attack 2's timing
+                SwingPatternData diagonalRL = Cut(rapier, "Pattern_RapierDiagonalRL", "rapier_diagonal_rl", slashRL, -45f, false, 2, 0.651f, 0.080f, 0.240f, 0.875f, 0.75f);   // down to the left; attack 3's timing
+                SwingPatternData diagonalLR = Cut(rapier, "Pattern_RapierDiagonalLR", "rapier_diagonal_lr", slashRL, -135f, false, 2, 0.596f, 0.083f, 0.438f, 0.875f, 0.75f); // down to the right; attack 4's timing
+                // In the player's own view the cut to the right comes in high from the left (without the mark it would start above the
+                // weapon side like every falling cut and look the same as the cut to the left).
+                if (diagonalLR != null) { diagonalLR.offSideStart = true; EditorUtility.SetDirty(diagonalLR); }
+                Assign(rapier, rapierThrust, thrustLeft, diagonalRL, diagonalLR, riposte, cut2, cut3, cut4);
                 rapier.comboSteps = new[]
                 {
-                    new ComboStep(0, 1.00f, comboWindow: 0.327f),   // 0.829 - 0.502
-                    new ComboStep(1, 1.05f, comboWindow: 0.392f),   // 1.140 - 0.748
-                    new ComboStep(2, 1.10f, comboWindow: 0.509f),   // 1.240 - 0.731
-                    new ComboStep(3, 1.15f)
+                    new ComboStep(0, 1.00f, comboWindow: 0.327f),   // thrust from the right; 0.829 - 0.502
+                    new ComboStep(1, 1.05f, comboWindow: 0.392f),   // thrust from the left; 1.140 - 0.748
+                    new ComboStep(2, 1.10f, comboWindow: 0.509f),   // diagonal right to left; 1.240 - 0.731
+                    new ComboStep(3, 1.15f)                         // diagonal left to right
                 };
                 rapier.comboFinisherRecovery = 0f;       // the last cut's pattern holds its full recovery
                 rapier.comboWindow = 0.33f;              // default for a step without its own window
@@ -391,6 +401,20 @@ namespace Emberdelve.EditorTools
             p.trailMaterial = template.trailMaterial;
             p.keys = (SwingKey[])template.keys.Clone();
             Time(p, windup, active, recovery, prepareMove, hitMove);
+            return p;
+        }
+
+        /// <summary>The template thrust from the other side: the line starts as far to the left as the template's to the right and turns in as much towards the middle.</summary>
+        private static SwingPatternData MirroredThrust(string assetName, string patternId, SwingPatternData template, int maxTargets,
+            float windup, float active, float recovery, float prepareMove, float hitMove)
+        {
+            SwingPatternData p = Thrust(assetName, patternId, template, maxTargets, windup, active, recovery, prepareMove, hitMove);
+            if (p == null) return null;
+            for (int i = 0; i < p.keys.Length; i++)
+            {
+                SwingKey k = template.keys[i];
+                p.keys[i] = new SwingKey(k.t, new Vector3(-k.basePos.x, k.basePos.y, k.basePos.z), -k.bladeYaw, k.bladePitch);
+            }
             return p;
         }
 

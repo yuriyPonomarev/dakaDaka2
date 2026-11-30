@@ -32,8 +32,16 @@ namespace Emberdelve.Player
             /// </summary>
             public bool CockBesideCamera;
             public Vector3 CockPoint, CockOffSide, CockAbove;
+            /// <summary>
+            /// A falling cut marked <see cref="SwingPatternData.offSideStart"/>: where it comes in, high on the off side, from the centre of
+            /// the path (zero = not supported). It still waits beside the head on the weapon side: waiting above the off side put the
+            /// forearm right in front of the camera for the whole wind-up (first render, 26 Nov 2026).
+            /// </summary>
+            public Vector3 OffSideHighStart;
             /// <summary>A thrust: the hand drawn back beside the body, and at full extension (moved with the thrust's own direction).</summary>
             public Vector3 ThrustCock, ThrustEnd;
+            /// <summary>A thrust whose line starts on the off side (the rapier's second attack): the hand drawn back across to that side of the body, and at full extension.</summary>
+            public Vector3 ThrustCockOffSide, ThrustEndOffSide;
             /// <summary>The player's own view of a weapon held in both hands: its own motion (<see cref="SampleBothHands"/>).</summary>
             public bool BothHandsInView;
             /// <summary>Shift of that motion for this viewer (a body holds the hands lower than the camera sees them).</summary>
@@ -46,7 +54,9 @@ namespace Emberdelve.Player
         public static readonly Frame FirstPerson = new Frame
         { Centre = new Vector3(0.14f, 0.00f, 0.30f), HalfLength = 0.17f, HalfHeight = 0.17f, Bulge = 0.07f, CockDepth = 0.06f, CockRise = 0.22f, CockOut = 0.55f, ThroughDepth = 0.10f,
           CockBesideCamera = true, CockPoint = new Vector3(0.52f, 0.24f, 0.20f), CockOffSide = new Vector3(-0.05f, -0.42f, 0.20f), CockAbove = new Vector3(0.34f, 0.44f, 0.22f),
-          ThrustCock = new Vector3(0.36f, -0.24f, 0.10f), ThrustEnd = new Vector3(0.10f, -0.15f, 0.64f) };
+          OffSideHighStart = new Vector3(-0.28f, 0.10f, 0f),
+          ThrustCock = new Vector3(0.36f, -0.24f, 0.10f), ThrustEnd = new Vector3(0.10f, -0.15f, 0.64f),
+          ThrustCockOffSide = new Vector3(-0.26f, -0.30f, 0.14f), ThrustEndOffSide = new Vector3(-0.18f, -0.15f, 0.62f) };
 
         /// <summary>The player's own view with both hands on the handle: a narrower path; drawn back, the hands wait low on the weapon side, below the picture (up beside the head the second forearm lies across the whole view).</summary>
         public static readonly Frame FirstPersonTwoHanded = new Frame
@@ -58,7 +68,8 @@ namespace Emberdelve.Player
         /// <summary>A body seen from outside: in front of the chest, within the arm's reach, drawn back beside the shoulder.</summary>
         public static readonly Frame Body = new Frame
         { Centre = new Vector3(0.10f, -0.36f, 0.40f), HalfLength = 0.36f, HalfHeight = 0.34f, Bulge = 0.14f, CockDepth = 0.42f, CockRise = 0.24f, CockOut = 0.12f, ThroughDepth = 0.22f,
-          ThrustCock = new Vector3(0.25f, -0.45f, 0.10f), ThrustEnd = new Vector3(0.10f, -0.27f, 0.72f), ThrustDrop = 0.30f };
+          ThrustCock = new Vector3(0.25f, -0.45f, 0.10f), ThrustEnd = new Vector3(0.10f, -0.27f, 0.72f), ThrustDrop = 0.30f,
+          ThrustCockOffSide = new Vector3(-0.14f, -0.45f, 0.14f), ThrustEndOffSide = new Vector3(-0.03f, -0.27f, 0.72f) };
 
         /// <summary>A body with both hands on the handle: closer to the middle so the second hand keeps its grip.</summary>
         public static readonly Frame BodyTwoHanded = new Frame
@@ -145,10 +156,14 @@ namespace Emberdelve.Player
                 }
                 // A thrust: the hand is drawn back beside the body with the point on the target, driven straight out along the
                 // blade, then pulled back. The point stays on the line the pattern thrusts along.
-                Vector3 line = (pattern.Evaluate(timing.Windup + timing.Active * 0.5f, timing).LocalRotation * Vector3.forward).normalized;
-                Vector3 end = frame.ThrustEnd + new Vector3(line.x, line.y, 0f) * 0.30f;
-                Vector3 start = Vector3.Lerp(frame.ThrustCock, end, ThrustStart);
-                hand = u < 0f ? Vector3.Lerp(start, frame.ThrustCock, Mathf.SmoothStep(0f, 1f, before))
+                SwingPose middle = pattern.Evaluate(timing.Windup + timing.Active * 0.5f, timing);
+                Vector3 line = (middle.LocalRotation * Vector3.forward).normalized;
+                // A line that starts left of the eye is a thrust from the off side: drawn back across the body to that side.
+                bool offSide = middle.Base.x < 0f && frame.ThrustEndOffSide != Vector3.zero;
+                Vector3 cock = offSide ? frame.ThrustCockOffSide : frame.ThrustCock;
+                Vector3 end = (offSide ? frame.ThrustEndOffSide : frame.ThrustEnd) + new Vector3(line.x, line.y, 0f) * 0.30f;
+                Vector3 start = Vector3.Lerp(cock, end, ThrustStart);
+                hand = u < 0f ? Vector3.Lerp(start, cock, Mathf.SmoothStep(0f, 1f, before))
                     : Vector3.Lerp(start, end, 1f - (1f - inside) * (1f - inside));
                 hand = Vector3.Lerp(hand, start, after * 0.7f);
                 Vector3 target = line * ThrustTargetAt + Vector3.down * frame.ThrustDrop;
@@ -169,10 +184,14 @@ namespace Emberdelve.Player
                 weight = 1f;
                 float offSideFlat = Mathf.Max(0f, travel.x) * (1f - Mathf.Abs(travel.y));
                 bool downward = travel.y < -0.5f;
+                // A diagonal marked to come from the off side (the rapier's fourth attack) starts high on that side; every other
+                // falling cut keeps the start above the weapon side.
+                bool fromOffSide = pattern.offSideStart && downward && travel.x > 0.3f && frame.OffSideHighStart != Vector3.zero;
                 Vector3 centre = frame.Centre + new Vector3(-0.10f, -0.15f, 0f) * offSideFlat;
-                Vector3 start = centre - travel * frame.HalfLength + Vector3.up * (0.09f * (1f - offSideFlat));
+                Vector3 start = fromOffSide ? centre + frame.OffSideHighStart
+                    : centre - travel * frame.HalfLength + Vector3.up * (0.09f * (1f - offSideFlat));
                 // A downward cut starts above the weapon side even when it drifts across: the arm must not lie across the view.
-                if (downward) start.x = Mathf.Max(start.x, centre.x - 0.03f);
+                if (downward && !fromOffSide) start.x = Mathf.Max(start.x, centre.x - 0.03f);
                 // The hand itself stays in the picture at the start (higher up only the forearm would be seen).
                 start.y = Mathf.Min(start.y, centre.y + 0.12f);
                 // A flat cut from the off side stays along the bottom edge instead of dropping out at once.
@@ -184,7 +203,7 @@ namespace Emberdelve.Player
                 Vector3 back = (-travel + Vector3.up * 0.45f + Vector3.forward * 0.15f).normalized;
                 Vector3 through = (travel * 0.6f + Vector3.down * 0.5f + Vector3.forward * 0.6f).normalized;
                 // Inside a combo nothing is shown between the strikes: the blade stays behind the hand instead of being laid over.
-                if (chained) laid = back;
+                if (chained || fromOffSide) laid = back;
                 if (time < timing.Windup)
                 {
                     float k = timing.Windup > 0f ? Mathf.Clamp01(time / timing.Windup) : 1f;

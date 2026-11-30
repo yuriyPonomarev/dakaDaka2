@@ -29,6 +29,7 @@ MonoBehaviour:
   sweepRadius: 0.15
   contactWindow: 0.018
   trailMaterial: {fileID: 2100000, guid: f7920b32ca5c58345afaa7b757cc9827, type: 2}
+  offSideStart: 0
   restBase: {x: 0.26, y: -0.2, z: 0.3}
   restYaw: 12
   restPitch: -8

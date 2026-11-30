@@ -664,7 +664,7 @@ the handle-line fix): Visual 216/0, Hands 92/0, NetCombat 396/0; EditMode 1683 w
 (the 26 dungeon failures of the two earlier runs are gone; the other session's dungeon work changed in between). The
 handle-line fix was compiled and rendered on the mirror (batch render, miss 0.0 cm).
 
-### Pass 7d: two-handed chain = thrust, swing to the left, swing to the right (user, 26 Nov, uncommitted)
+### Pass 7d: two-handed chain = thrust, swing to the left, swing to the right (user, 26 Nov, committed c522a89ca)
 
 User: "make the two-handed combo: thrust, swing to the left, swing to the right".
 - Chain of `Weapon_TwoHandedSword`: `great_thrust` (3), `great_slash_rl` (1), `great_slash_lr` (0). The third step is OUR OWN
@@ -678,3 +678,29 @@ User: "make the two-handed combo: thrust, swing to the left, swing to the right"
 Evidence: mirror run `Logs/runs/20261126-151447-343` (before the off-side constants): CombatFlow 615/0, SweptMelee 1066/0,
 CombatData 22/0, Visual 216/0, Hands 92/0. The constants were compiled and rendered on the mirror; second hand worst miss 0.1 cm
 over the chain. Stills: `Logs/review/combo/two-swing-right.png`, `Logs/review/avatar/bot-two-handed.png`. No motion proof.
+
+### Pass 7e: rapier chain = thrust from the right, thrust from the left, diagonal to the left, diagonal to the right (user, 26 Nov)
+
+User: "rapier combo: thrust from the right into the centre (as now) -> thrust from the left into the centre -> diagonal cut from
+the right to the left -> diagonal cut from the left to the right".
+- OUR OWN CHOICE at the user's request, not the reference (its chain is thrust, -125, -90, 180). Chain of `Weapon_EmberRapier`:
+  `rapier_thrust` (0), `rapier_thrust_left` (1, new), `rapier_diagonal_rl` (2, new, angle -45: down to the left),
+  `rapier_diagonal_lr` (3, new, angle -135: down to the right). Each step keeps the reference timing of its place in the chain
+  (0.433/0.069/0.112, 0.669/0.079/0.180, 0.651/0.080/0.240, 0.596/0.083/0.438), the multipliers 1.00/1.05/1.10/1.15 and the combo
+  windows. The riposte stays at index 4 (`riposteSwingPatterns` {4, 0} unchanged); the three reference cuts stay in the list outside
+  the chain (indices 5-7). Players and bots share the chain.
+- The thrust from the left is the right thrust mirrored about the eye: line starts at x -0.20 and turns 6 degrees in, so both lines
+  cross the middle at about 1.9 m (SweptMelee: hits on the centre line at 1.0/1.8/2.4 m, misses 20 degrees off).
+- Motion (`SwingMotion`): a thrust whose line starts left of the eye is drawn back across the body (`ThrustCockOffSide`,
+  `ThrustEndOffSide`, first person and bodies). A falling cut marked `SwingPatternData.offSideStart` (only `rapier_diagonal_lr`)
+  starts high on the off side in first person (`OffSideHighStart`); without the mark it started above the weapon side like every
+  falling cut and looked the same as the cut to the left (first render). It still waits beside the head on the weapon side:
+  waiting above the off side put the forearm over the whole screen for the wind-up (second render). The arming sword's second cut
+  and the short sword's first cut fall the same way but are unmarked and unchanged.
+- Written by the builder (`Emberdelve/Data/Apply Dark and Darker Combat Timing`, working Editor, Play stopped). The new serialized
+  field adds `offSideStart: 0` to every pattern asset.
+Evidence: mirror run `Logs/runs/20261126-180129-488` (before the motion changes): CombatData 22/0, SweptMelee 1201/0, CombatFlow
+615/0, BladeDefense 708/0, Riposte 147/0, TurnCeiling 182/0, ProjectileBlock 204/0, CombatAuthority 51/0, ActionSpeed 196/0,
+Hands 92/0, Visual 216/0, NetCombat 396/0; after the motion changes, run `Logs/runs/20261126-181704-113`: CombatData 22/0,
+SweptMelee 1201/0, CombatFlow 615/0, BladeDefense 708/0, Hands 92/0, Visual 216/0. Video (first person, 30 fps, through `CutBlend`, edit-mode render, no audio):
+`Logs/acceptance/rapier-combo-20261126/ember_rapier.mp4`. Not checked in play; bodies (bots) not rendered.

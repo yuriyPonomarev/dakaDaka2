@@ -490,8 +490,10 @@ namespace Emberdelve.EditorTools
 
             Check(_rapier.HasComboChain && _rapier.comboSteps.Length == 4 && _rapier.comboSteps[0].patternIndex == 0 && _rapier.comboSteps[1].patternIndex == 1
                   && _rapier.comboSteps[2].patternIndex == 2 && _rapier.comboSteps[3].patternIndex == 3
-                  && _rapier.swingPatterns[0].kind == SwingKind.Thrust && _rapier.swingPatterns[2].kind == SwingKind.Overhead,
-                "the rapier chain is a thrust and three cuts, the third straight down (reference rapier)");
+                  && _rapier.swingPatterns[0].kind == SwingKind.Thrust && _rapier.swingPatterns[1].kind == SwingKind.Thrust
+                  && _rapier.swingPatterns[0].keys[0].basePos.x > 0f && _rapier.swingPatterns[1].keys[0].basePos.x < 0f
+                  && _rapier.swingPatterns[2].kind == SwingKind.HorizontalRightToLeft && _rapier.swingPatterns[3].kind == SwingKind.HorizontalLeftToRight,
+                "the rapier chain is a thrust from the right, a thrust from the left, a diagonal cut to the left and one to the right (our choice, user 26 Nov)");
             Near(1.15f, _rapier.comboSteps[3].damageMultiplier, 1e-6f, "rapier step 4 multiplier 1.15");
             Near(1.00f, _rapier.comboSteps[0].damageMultiplier, 1e-6f, "rapier step 1 multiplier 1.00");
             Near(1.05f, _rapier.comboSteps[1].damageMultiplier, 1e-6f, "rapier step 2 multiplier 1.05");

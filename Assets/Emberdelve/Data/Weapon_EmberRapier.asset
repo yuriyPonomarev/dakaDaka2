@@ -27,10 +27,13 @@ MonoBehaviour:
   hitSphereRadius: 0.45
   swingPatterns:
   - {fileID: 11400000, guid: 08fe873fcd3983f4cb52b3a9dc84da5b, type: 2}
+  - {fileID: 11400000, guid: a5ebc014175294b48adcb58901c3cc90, type: 2}
+  - {fileID: 11400000, guid: 2ba5845a4815215429e3dc9ebfc29ba0, type: 2}
+  - {fileID: 11400000, guid: f9430bbaa6520f543a6c67ef20051edd, type: 2}
+  - {fileID: 11400000, guid: 3e6f4a4ffea34b04e9d24c0a7012907d, type: 2}
   - {fileID: 11400000, guid: 5b296cd18ab0ff249991c83c59811e7f, type: 2}
   - {fileID: 11400000, guid: 2450d616a64f20047bcd2e2ea29ab193, type: 2}
   - {fileID: 11400000, guid: c874a969e9a6463428c16856c82ba84c, type: 2}
-  - {fileID: 11400000, guid: 3e6f4a4ffea34b04e9d24c0a7012907d, type: 2}
   comboSteps:
   - patternIndex: 0
     damageMultiplier: 1

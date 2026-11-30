@@ -133,6 +133,8 @@ namespace Emberdelve.Data
         [Header("Presentation")]
         [Tooltip("Material of the sweep edge bar and the afterimage ribbon. It is a project asset reference so the shader is always in the build; empty = a runtime fallback material.")]
         public Material trailMaterial;
+        [Tooltip("The player's own view: a cut falling towards the weapon side starts high on the OFF side (the rapier's diagonal from the left) instead of above the weapon side.")]
+        public bool offSideStart;
 
         [Header("Rest pose (before windup / after recovery)")]
         public Vector3 restBase = new Vector3(0.26f, -0.20f, 0.30f);

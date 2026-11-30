@@ -1,0 +1,73 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cb55b4f173a010344bfb125cbedb5e60, type: 3}
+  m_Name: Pattern_RapierDiagonalRL
+  m_EditorClassIdentifier: Assembly-CSharp::Emberdelve.Data.SwingPatternData
+  patternId: rapier_diagonal_rl
+  kind: 1
+  windupTime: 0.651
+  activeTime: 0.08
+  recoveryTime: 0.24
+  wallRecoilTime: 0.7
+  damageMultiplier: 1
+  impactPowerScale: 1
+  windupMoveMultiplier: 0.875
+  activeMoveMultiplier: 0.75
+  recoveryMoveMultiplier: 0.875
+  maxTargets: 2
+  reachScale: 0.79
+  reachInset: 0.94
+  sweepRadius: 0.15
+  contactWindow: 0.02
+  trailMaterial: {fileID: 2100000, guid: f7920b32ca5c58345afaa7b757cc9827, type: 2}
+  offSideStart: 0
+  restBase: {x: 0.26, y: -0.2, z: 0.3}
+  restYaw: 12
+  restPitch: -8
+  restRoll: 14
+  keys:
+  - t: 0
+    basePos: {x: 0.43626252, y: -0.0637375, z: 0.7042115}
+    bladeYaw: 66.198524
+    bladePitch: -42.45693
+  - t: 0.125
+    basePos: {x: 0.41352302, y: -0.08647698, z: 0.7769628}
+    bladeYaw: 50.348873
+    bladePitch: -37.594265
+  - t: 0.25
+    basePos: {x: 0.3797554, y: -0.12024461, z: 0.84057426}
+    bladeYaw: 36.76683
+    bladePitch: -30.903048
+  - t: 0.375
+    basePos: {x: 0.33670372, y: -0.16329628, z: 0.89176047}
+    bladeYaw: 25.105335
+    bladePitch: -22.990725
+  - t: 0.5
+    basePos: {x: 0.28659153, y: -0.21340847, z: 0.9278778}
+    bladeYaw: 14.793874
+    bladePitch: -14.323971
+  - t: 0.625
+    basePos: {x: 0.23200701, y: -0.267993, z: 0.9470607}
+    bladeYaw: 5.2690907
+    bladePitch: -5.2469497
+  - t: 0.75
+    basePos: {x: 0.17576939, y: -0.32423064, z: 0.9483185}
+    bladeYaw: -3.9793441
+    bladePitch: 3.9697816
+  - t: 0.875
+    basePos: {x: 0.12078323, y: -0.3792168, z: 0.9315862}
+    bladeYaw: -13.436261
+    bladePitch: 13.081313
+  - t: 1
+    basePos: {x: 0.0698885, y: -0.43011153, z: 0.8977281}
+    bladeYaw: -23.606031
+    bladePitch: 21.82341

@@ -429,7 +429,7 @@ namespace Emberdelve.EditorTools
 
             // ---- pattern data
             Check(_sword.UsesSweptMelee && _sword.swingPatterns.Length == 7, "the sword has seven swing patterns (two chain cuts and the closing thrust, two riposte cuts, the library overhead and the reference third cut kept outside the chain)");
-            Check(_rapier.UsesSweptMelee && _rapier.swingPatterns.Length == 5, "the rapier has five swing patterns (a thrust, three cuts and the riposte cut)");
+            Check(_rapier.UsesSweptMelee && _rapier.swingPatterns.Length == 8, "the rapier has eight swing patterns (two thrusts and two diagonal cuts in the chain, the riposte cut, the three reference cuts kept outside the chain)");
             Check(_claw.UsesSweptMelee && _claw.swingPatterns.Length == 2 && !_crossbow.UsesSweptMelee, "D1c4: the enemy claw has two swing patterns (diagonal chop + vertical overhead, each a swept telegraph wedge) and the crossbow has none");
             Check(_claw.swingPatterns.Length == 2 && _claw.swingPatterns[0] != null && _claw.swingPatterns[0].kind == SwingKind.HorizontalRightToLeft
                   && _claw.swingPatterns[1] != null && _claw.swingPatterns[1].kind == SwingKind.Overhead && _claw.swingPatterns[0].Validate(out _) && _claw.swingPatterns[1].Validate(out _),
@@ -555,6 +555,14 @@ namespace Emberdelve.EditorTools
             {
                 Check(Hits(_rapier, 0, new Vector3(0f, 1.6f, d)), $"rapier thrust hits a target on the line at {d:F1} m");
             }
+
+            // The second step thrusts from the left into the middle: the same line, mirrored.
+            foreach (float d in new[] { 1.0f, 1.8f, 2.4f })
+            {
+                Check(Hits(_rapier, 1, new Vector3(0f, 1.6f, d)), $"rapier thrust from the left hits a target on the line at {d:F1} m");
+            }
+            Check(!Hits(_rapier, 1, new Vector3(2.4f * Mathf.Sin(20f * Mathf.Deg2Rad), 1.6f, 2.4f * Mathf.Cos(20f * Mathf.Deg2Rad))),
+                "rapier thrust from the left misses a target 20 degrees off the line at range");
 
             Check(Hits(_rapier, 0, new Vector3(0.20f, 1.6f, 2.4f)), "rapier hits a target 0.2 m off the line at 2.4 m");
             Check(!Hits(_rapier, 0, new Vector3(2.4f * Mathf.Sin(20f * Mathf.Deg2Rad), 1.6f, 2.4f * Mathf.Cos(20f * Mathf.Deg2Rad))),
