@@ -49,7 +49,8 @@ Full mirror run `Logs/runs/20261130-052027-941` (all 71 gates and EditMode, 05:2
 - stale since earlier data changes, fixed in 8b2a1be12: KitState (bow reload 2.5 s), LoadoutD3c (armor move penalties), MultiPlayer (recorded Foley clip names), EnemyAttackVariantTests (Warden has two maul attacks); smoke riposte fixture (random monster attack) in e0ddd3544;
 - unchanged baseline, same counts as on 21-26 Nov: RarityLadder 7, Slots 3, ContainerSnapshot 23, AttributeSkill 12, smoke HUD passives and skill cooldown, HandsRules bone_bow;
 - other sessions' enemy art, left to them: EnemySweep maul direction and overhead end, EditMode maul sweep direction, Quaternius variant strides, Cinder Warden variant, Warrior facing and hammer, `cinder_club` without a model (also RetroVisual), Swing_Spin 0.002 short.
-A rerun of the fixed gates waits for the mirror.
+Rerun `Logs/runs/20261130-062250-930`: CloakSlot 5348/0, SweptMelee 1201/0, DrawSpeed 253/0, KitState 68/0, LoadoutD3c 247/0, MultiPlayer 149/0; EditMode 12 failures, all in the baseline or enemy-art lists above.
+Combat smoke `Logs/runs/20261130-064833-499` after 15d0278ce (a pinned monster attack stayed random at close range): 251/3, the off-axis windup passes. Still failing: the HUD passive names and skill-slot cooldown text (baseline since 24 Nov), and the riposte fixture finds no blade-first placement for the hollow claw (diagonal or overhead) against the ashen short sword. It last passed on 24 Nov 20:36; the sword timing and patterns (162735fad, fd5d5d259) and the guard blade (b5a889468) changed after that, and this session's work does not touch that geometry. The cause is not found yet.
 
 ## Open
 
