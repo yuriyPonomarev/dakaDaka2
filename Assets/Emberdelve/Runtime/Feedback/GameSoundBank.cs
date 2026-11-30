@@ -12,7 +12,21 @@ namespace Emberdelve.Feedback
         private static uint _random = 0x658ac193;
 
         public static int VariantCount(WorldSound cue) => cue == WorldSound.Step || cue == WorldSound.StepWood || cue == WorldSound.StepDirt
-            ? 6 : cue >= WorldSound.UiHover && cue <= WorldSound.UiError ? 2 : 3;
+            ? 6 : (cue >= WorldSound.UiHover && cue <= WorldSound.UiError) || (cue >= WorldSound.LootFoundPlain && cue <= WorldSound.LootFoundLegendary) ? 2 : 3;
+
+        /// <summary>The cue for finding an item of this stored rarity while searching a container.</summary>
+        public static WorldSound LootFoundCue(int rarity)
+        {
+            switch ((Emberdelve.Data.AffixRarity)rarity)
+            {
+                case Emberdelve.Data.AffixRarity.Uncommon: return WorldSound.LootFoundUncommon;
+                case Emberdelve.Data.AffixRarity.Rare: return WorldSound.LootFoundRare;
+                case Emberdelve.Data.AffixRarity.Epic: return WorldSound.LootFoundEpic;
+                case Emberdelve.Data.AffixRarity.Legendary:
+                case Emberdelve.Data.AffixRarity.Unique: return WorldSound.LootFoundLegendary;
+                default: return WorldSound.LootFoundPlain;
+            }
+        }
 
         public static AudioClip Get(WorldSound cue, int variant)
         {

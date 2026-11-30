@@ -51,6 +51,16 @@ namespace Emberdelve.Net
         private UnityEngine.UI.Image _carry;
         private ItemData _carriedItem;
 
+        // The loot search, as this player sees it: when the last snapshot arrived (its reveal times count from then), which entries
+        // this window has already shown, and the placeholder of the item being searched now.
+        private double _stateReceivedAt;
+        private readonly HashSet<ulong> _shown = new HashSet<ulong>();
+        private readonly HashSet<ulong> _pending = new HashSet<ulong>();
+        private readonly Dictionary<ulong, float> _poppedAt = new Dictionary<ulong, float>();
+        private UnityEngine.UI.Image _searchFill;
+        private double _searchFrom, _searchUntil;
+        private double _nextRevealAt;
+
         private sealed class Row
         {
             public RectTransform Rect;
@@ -90,6 +100,9 @@ namespace Emberdelve.Net
                 (_hostOwner != null && (!_hostOwner.IsServer || !_hostOwner.IsOwner || !_hostOwner.IsSpawned))) return false;
             if (!_session.Open(corpseId)) return false;
             _lastFailure = null;
+            _shown.Clear();
+            _pending.Clear();
+            _poppedAt.Clear();
 
             BuildIfNeeded();
             if (_root == null)
@@ -129,6 +142,15 @@ namespace Emberdelve.Net
         public void OnState(CorpseContainerDocument document)
         {
             if (!_session.ApplyState(document)) return;
+            _stateReceivedAt = Time.realtimeSinceStartupAsDouble;
+            // Only an item this window watched being searched pops when found. One already found (before the window opened, or
+            // put in by this player) is simply there.
+            foreach (var entry in document.entries)
+            {
+                if (entry == null) continue;
+                if (entry.revealIn > 0f) _pending.Add(entry.entryId);
+                else if (!_pending.Contains(entry.entryId)) _shown.Add(entry.entryId);
+            }
             _stateStartedAt = 0.0;
             _refreshAt = 0.0;
             ClampPage();
@@ -230,6 +252,9 @@ namespace Emberdelve.Net
             if (_carriedEntry == 0) _inventoryScreen?.HandlePointer();
             HandleLootPointer();
             double now = Time.realtimeSinceStartupAsDouble;
+            if (_nextRevealAt > 0.0 && now >= _nextRevealAt) Render();
+            if (_searchFill != null && _searchUntil > _searchFrom)
+                _searchFill.fillAmount = Mathf.Clamp01((float)((now - _searchFrom) / (_searchUntil - _searchFrom)));
             if (_session.StateRequestSequence != 0 && now - _stateStartedAt >= StateTimeoutSeconds)
             {
                 _session.CancelStateRequest(_session.StateRequestSequence, "Corpse request timed out");
@@ -486,11 +511,27 @@ namespace Emberdelve.Net
                 }
             for (int y = 0; y < 5; y++) for (int x = 0; x < width; x++)
                 UiFactory.CreateImage(_contents,"Cell_"+x+"_"+y,new Color(.13f,.12f,.11f),new Vector2(cell,cell),new Vector2(-width*step*.5f+x*step+cell*.5f,top-y*step-cell*.5f),new Vector2(.5f,.5f),new Vector2(.5f,.5f));
+            double now = Time.realtimeSinceStartupAsDouble;
+            _nextRevealAt = 0.0;
+            _searchFill = null;
+            int searching = 0;
+            CorpseContainerEntryDocument next = null;
+            double nextAt = double.MaxValue;
+            WorldSound? foundCue = null;
+            int foundRarity = -2;
             if (doc != null && _bag?.Catalog != null)
                 for (int i = 0; i < doc.entries.Length; i++)
                 {
                     var entry = doc.entries[i];
                     if (!_bag.Catalog.TryResolveItem(entry.item.itemId,out ItemData item,out _)) continue;
+                    double foundAt = _stateReceivedAt + entry.revealIn;
+                    if (entry.revealIn > 0f && now < foundAt)
+                    {
+                        // Not found yet: nothing of it is shown. The earliest one is the item being searched now.
+                        searching++;
+                        if (foundAt < nextAt) { nextAt = foundAt; next = entry; }
+                        continue;
+                    }
                     bool equipped = !string.IsNullOrEmpty(entry.slot) && System.Enum.TryParse(entry.slot,out EquipmentSlot _);
                     if (!equipped && (entry.y / 5 != _page)) continue;
                     ItemInstance instance = null;
@@ -500,15 +541,64 @@ namespace Emberdelve.Net
                     else { Vector2Int shape = item.EffectiveFootprint; size = new Vector2(shape.x*step-2,shape.y*step-2); at = new Vector2(-width*step*.5f+entry.x*step+size.x*.5f,top-(entry.y%5)*step-size.y*.5f); }
                     var image = UiFactory.CreateImage(_contents,"Loot_"+entry.entryId,LootPanelStyle.Ink,size,at,new Vector2(.5f,.5f),new Vector2(.5f,.5f));
                     LootPanelStyle.Decorate(image,item,instance,!equipped);
+                    AffixRarity rarity = instance != null ? instance.Rarity
+                        : AffixRarities.IsKnownValue(entry.item.rarity) ? (AffixRarity)entry.item.rarity : AffixRarity.Common;
+                    Color flash = instance != null ? ItemTooltip.RarityColor(rarity) : LootPanelStyle.Gold;
+                    if (_shown.Add(entry.entryId))
+                    {
+                        _poppedAt[entry.entryId] = Time.unscaledTime;
+                        LootRevealPop.Play(image.rectTransform, flash);
+                        // One cue per redraw, for the best item found in it (poor ranks lowest).
+                        int rank = rarity == AffixRarity.Poor ? -1 : (int)rarity;
+                        if (!foundCue.HasValue || rank > foundRarity)
+                        {
+                            foundRarity = rank;
+                            foundCue = GameSoundBank.LootFoundCue((int)rarity);
+                        }
+                    }
+                    else if (_poppedAt.TryGetValue(entry.entryId, out float poppedAt) && Time.unscaledTime - poppedAt < LootRevealPop.FlashSeconds)
+                        LootRevealPop.Play(image.rectTransform, flash, poppedAt);   // a redraw mid-animation carries it on
                     if(entry.item.quantity > 1) Label(image.transform,"Count",entry.item.quantity.ToString(),13,new Vector2(size.x*.5f-12,size.y*.5f-10),new Vector2(24,18));
                     _rows.Add(new Row { Rect=image.rectTransform, Index=i, Item=item, Instance=instance });
                 }
+            if (next != null) DrawSearching(next, nextAt, now, width, step, top);
+            if (foundCue.HasValue) WorldAudio.PlayLocal(foundCue.Value, 0.9f);
             _previous.gameObject.SetActive(Pages>1); _next.gameObject.SetActive(Pages>1);
             _previous.interactable = _page>0; _next.interactable = _page+1<Pages;
             _pageLabel.text = Pages>1 ? (_page+1)+" / "+Pages : "";
             _status.text = !string.IsNullOrEmpty(_lastFailure) ? _lastFailure : (_session.Status ?? "");
             if (doc != null && doc.entries.Length == 0) _status.text = "Empty";
+            else if (searching > 0 && string.IsNullOrEmpty(_lastFailure)) _status.text = "Searching… " + searching + " left";
             _tip?.gameObject.SetActive(false);
+        }
+
+        /// <summary>The item being searched now: a dark cell with a question mark and a filling bar where it lies.</summary>
+        private void DrawSearching(CorpseContainerEntryDocument entry, double foundAt, double now, int width, float step, float top)
+        {
+            _nextRevealAt = foundAt;
+            EquipmentSlot slot = default;
+            bool equipped = !string.IsNullOrEmpty(entry.slot) && System.Enum.TryParse(entry.slot, out slot);
+            if (!equipped && entry.y / 5 != _page) return;
+            Vector2 size, at;
+            if (equipped) { size = LootPanelStyle.SlotSize(slot); at = LootPanelStyle.SlotPosition(slot); }
+            else
+            {
+                Vector2Int shape = _bag.Catalog.TryResolveItem(entry.item.itemId, out ItemData item, out _) ? item.EffectiveFootprint : Vector2Int.one;
+                size = new Vector2(shape.x * step - 2, shape.y * step - 2);
+                at = new Vector2(-width * step * .5f + entry.x * step + size.x * .5f, top - (entry.y % 5) * step - size.y * .5f);
+            }
+            var cell = UiFactory.CreateImage(_contents, "Searching_" + entry.entryId, new Color(.07f, .065f, .06f, .95f), size, at, new Vector2(.5f, .5f), new Vector2(.5f, .5f));
+            cell.raycastTarget = false;
+            LootPanelStyle.Frame(cell, new Color(.45f, .4f, .32f, .8f));
+            Label(cell.transform, "Unknown", "?", 22, Vector2.zero, size);
+            _searchFill = UiFactory.CreateImage(cell.rectTransform, "SearchFill", new Color(.89f, .77f, .51f, .85f), new Vector2(size.x - 8f, 4f),
+                new Vector2(0f, -size.y * .5f + 6f), new Vector2(.5f, .5f), new Vector2(.5f, .5f));
+            _searchFill.raycastTarget = false;
+            _searchFill.type = UnityEngine.UI.Image.Type.Filled;
+            _searchFill.fillMethod = UnityEngine.UI.Image.FillMethod.Horizontal;
+            _searchUntil = foundAt;
+            _searchFrom = foundAt - LootSearchRules.SecondsFor(entry.item.rarity);
+            _searchFill.fillAmount = Mathf.Clamp01((float)((now - _searchFrom) / (_searchUntil - _searchFrom)));
         }
 
         private void OnPlayerRunState(int playerId, RunState state)

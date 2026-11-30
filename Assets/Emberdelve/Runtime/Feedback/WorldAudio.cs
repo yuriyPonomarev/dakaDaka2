@@ -13,7 +13,11 @@ namespace Emberdelve.Feedback
         UiHover, UiClick, UiOpen, UiClose, UiError, ItemMove,
         Potion, Bandage, SkillDash, SkillCry, SkillShot, SkillBuff, ZoneWarning,
         ArrowImpact, ShieldBreak, BluntSwing, BluntImpact, Stab,
-        RatSqueak
+        RatSqueak,
+        // The Bell Keeper's hand bell (one strike per clapper hit while it raises the alarm).
+        BellToll,
+        // An item found while searching a loot container, by rarity (poor and common share the plain cue, unique the legendary).
+        LootFoundPlain, LootFoundUncommon, LootFoundRare, LootFoundEpic, LootFoundLegendary
     }
 
     /// <summary>Audible reach and room send for one kind of world sound. Gains are amplitude, not decibels.</summary>
@@ -44,6 +48,8 @@ namespace Emberdelve.Feedback
             {
                 case WorldSound.UiHover: case WorldSound.UiClick: case WorldSound.UiOpen:
                 case WorldSound.UiClose: case WorldSound.UiError:
+                case WorldSound.LootFoundPlain: case WorldSound.LootFoundUncommon: case WorldSound.LootFoundRare:
+                case WorldSound.LootFoundEpic: case WorldSound.LootFoundLegendary:
                     return new AcousticProfile(0f, 0f, 0f, false);
                 case WorldSound.Cloth: return new AcousticProfile(.5f, 6f, .08f);
                 case WorldSound.Equip: case WorldSound.Draw: case WorldSound.DryFire:
@@ -66,6 +72,8 @@ namespace Emberdelve.Feedback
                 case WorldSound.SecretStone: case WorldSound.Portal:
                     return new AcousticProfile(1.5f, 36f, .28f);
                 case WorldSound.RatSqueak: return new AcousticProfile(1f, 22f, .2f);
+                // Loud on purpose: the alarm carries across its module and into the next.
+                case WorldSound.BellToll: return new AcousticProfile(3f, 60f, .4f);
                 case WorldSound.SkillCry: return new AcousticProfile(1.5f, 44f, .3f);
                 default: return new AcousticProfile(1.2f, 28f, .22f);
             }
