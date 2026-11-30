@@ -46,6 +46,36 @@ namespace Emberdelve.Tests
         }
 
         [Test]
+        public void BodyPoseCarriesTheReactionToObservers()
+        {
+            var pose = new AvatarCombatWire { Main = "ashen_short_sword", Aim = UnityEngine.Quaternion.identity, SampleTime = 3.0 };
+            Assert.IsTrue(pose.IsValid, "no reaction is valid");
+            Assert.IsFalse(pose.ReactionAt(3.0).IsActive);
+
+            pose.SetReaction(CombatReactionWire.From(new CombatReactionState(CombatReactionKind.Deflected, 1.2f, 1.267f), 3.0));
+            Assert.IsTrue(pose.IsValid);
+            using (var writer = new FastBufferWriter(512, Allocator.Temp))
+            {
+                writer.WriteValueSafe(pose);
+                using (var reader = new FastBufferReader(writer, Allocator.Temp))
+                {
+                    reader.ReadValueSafe(out AvatarCombatWire decoded);
+                    Assert.IsTrue(decoded.Equals(pose) && decoded.IsValid);
+                    CombatReactionState seen = decoded.ReactionAt(3.5);
+                    Assert.AreEqual(CombatReactionKind.Deflected, seen.Kind);
+                    Assert.AreEqual(0.7f, seen.Remaining, 1e-4f);
+                }
+            }
+
+            var other = pose; other.Reaction = (byte)CombatReactionKind.BlockHeavy;
+            Assert.IsFalse(other.Equals(pose), "a changed reaction is a changed pose");
+            var broken = pose; broken.ReactionDuration = 0f;
+            Assert.IsFalse(broken.IsValid, "a reaction without a length is malformed");
+            var unknown = pose; unknown.Reaction = 77;
+            Assert.IsFalse(unknown.IsValid);
+        }
+
+        [Test]
         public void ServerDoesNotRewriteTheSameReactionForClockJitter()
         {
             var a = CombatReactionWire.From(new CombatReactionState(CombatReactionKind.BlockMid, 0.9f, 0.9f), 10.0);

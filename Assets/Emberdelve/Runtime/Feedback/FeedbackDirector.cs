@@ -35,6 +35,8 @@ namespace Emberdelve.Feedback
         private bool _subscribedToPlayer;
         private AudioListener _audioListener;
         private float _nextListenerSearch;
+        private CombatReactionKind _lastReaction;
+        private float _lastReactionRemaining;
 
         private void Awake()
         {
@@ -73,6 +75,7 @@ namespace Emberdelve.Feedback
             var worldAudio = GetComponent<WorldAudio>();
             if (worldAudio != null) worldAudio.Volume = masterVolume;
             BindActiveListener();
+            PlayReactionCue();
             if (_subscribedToPlayer && _player == null) UnhookPlayer();
             if (_subscribedToPlayer) return;
             if (GameServices.TryGet<RunDirector>(out RunDirector director)) HookPlayer(director.Player);
@@ -176,6 +179,22 @@ namespace Emberdelve.Feedback
             if (!NetRole.IsClientOnly && actor != null && !actor.IsDead && actor.Health != null && actor.Health.CurrentHealth > 0f)
                 WorldAudio.PlayAttached(WorldSound.Hurt, actor.transform, Vector3.up * 1.4f, .65f);
             ImpactFlash.Spawn(info.Point, new Color(1f, 0.3f, 0.25f), info.Blocked ? blockFlashSize : hitFlashSize);
+        }
+
+        /// <summary>
+        /// The local player hears its own reaction start: a parried attack rings its weapon (the contact itself is already heard at
+        /// the defender's blade), a broken guard cracks. A held hit has its sound at the contact point. A new reaction is one whose
+        /// kind changed or whose remaining time jumped up (the same kind started again).
+        /// </summary>
+        private void PlayReactionCue()
+        {
+            CombatReactionState state = _player != null && _player.IsLocallyControlled ? _player.CombatReaction : CombatReactionState.None;
+            bool started = state.IsActive && (state.Kind != _lastReaction || state.Remaining > _lastReactionRemaining + 0.05f);
+            _lastReaction = state.Kind;
+            _lastReactionRemaining = state.Remaining;
+            if (!started) return;
+            if (state.Kind == CombatReactionKind.Deflected) WorldAudio.PlayLocal(WorldSound.Parry, 0.75f, 0.82f);
+            else if (state.Kind == CombatReactionKind.GuardBroken) WorldAudio.PlayLocal(WorldSound.ShieldBreak, 0.8f);
         }
 
         private void OnGuardContact(int playerId, Vector3 point, bool parried) => PlayGuardContact(point, parried, blockFlashSize);

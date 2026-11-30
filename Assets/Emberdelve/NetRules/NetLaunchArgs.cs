@@ -29,7 +29,7 @@ namespace Emberdelve.Net.Rules
     public static class NetTuning
     {
         /// <summary>Wire protocol version checked in connection approval.</summary>
-        public const int ProtocolVersion = 50; // owner combat reaction variable (block reaction / parried / guard broken). 49: v6 enemy presentation: skeleton archer kind. Merged 18x18-cell rooms, compact doors and spectator/combat wire (v5: enemy attack variant) require matching clients.
+        public const int ProtocolVersion = 51; // 51: body pose carries the combat reaction. 50: owner combat reaction variable. 49: v6 enemy presentation: skeleton archer kind. Merged 18x18-cell rooms, compact doors and spectator/combat wire (v5: enemy attack variant) require matching clients.
 
         public const int DefaultPort = 7777;
         public const string DefaultAddress = "127.0.0.1";

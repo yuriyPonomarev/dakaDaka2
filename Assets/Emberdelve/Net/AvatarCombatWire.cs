@@ -1,4 +1,5 @@
 using System;
+using Emberdelve.Combat;
 using Unity.Collections;
 using Unity.Netcode;
 using UnityEngine;
@@ -24,6 +25,10 @@ namespace Emberdelve.Net
         public Vector3 EyeOffset;
         public Quaternion Aim;
         public double SampleTime;
+        /// <summary>The combat reaction shown on the body (CombatReactionKind), its length and its end in server time.</summary>
+        public byte Reaction;
+        public float ReactionDuration;
+        public double ReactionEnd;
         public bool IsValid => Finite(DrinkProgress) && DrinkProgress >= 0f && DrinkProgress <= 1f
             && Finite(DrawProgress) && DrawProgress >= 0f && DrawProgress <= 1f
             && (!CrossbowLoaded || (Main.ToString() == "ember_crossbow" && Utility.Length == 0 && !Reloading))
@@ -42,7 +47,15 @@ namespace Emberdelve.Net
             && !double.IsNaN(SampleTime) && !double.IsInfinity(SampleTime)
             && Finite(EyeOffset.x) && Finite(EyeOffset.y) && Finite(EyeOffset.z) && EyeOffset.sqrMagnitude<100
             && Finite(Aim.x) && Finite(Aim.y) && Finite(Aim.z) && Finite(Aim.w)
-            && Mathf.Abs(Quaternion.Dot(Aim,Aim)-1)<.01f;
+            && Mathf.Abs(Quaternion.Dot(Aim,Aim)-1)<.01f
+            && Reaction <= (byte)CombatReactionKind.GuardBroken
+            && Finite(ReactionDuration) && ReactionDuration >= 0f && ReactionDuration <= CombatReactionWire.MaxDuration
+            && (Reaction == 0) == (ReactionDuration == 0f) && !double.IsNaN(ReactionEnd) && !double.IsInfinity(ReactionEnd);
+        /// <summary>The body's reaction at <paramref name="now"/> (server time); None when over.</summary>
+        public CombatReactionState ReactionAt(double now) => Reaction == 0 ? CombatReactionState.None
+            : new CombatReactionState((CombatReactionKind)Reaction, (float)(ReactionEnd - now), ReactionDuration);
+        /// <summary>Copies a reaction wire's fields onto this pose.</summary>
+        public void SetReaction(in CombatReactionWire r) { Reaction = r.Kind; ReactionDuration = r.Duration; ReactionEnd = r.EndServerTime; }
         private static bool Finite(float n) => !float.IsNaN(n) && !float.IsInfinity(n);
         public float PresentationElapsed(double now) => Mathf.Min(Recoil ? Windup+Active*StopFraction+RecoilDuration : Windup+Active+Recovery,
             Elapsed+Mathf.Clamp((float)(now-SampleTime),0,.1f));
@@ -60,6 +73,7 @@ namespace Emberdelve.Net
             s.SerializeValue(ref Recoil); s.SerializeValue(ref StopFraction); s.SerializeValue(ref RecoilDuration);
             s.SerializeValue(ref Elapsed); s.SerializeValue(ref Windup); s.SerializeValue(ref Active); s.SerializeValue(ref Recovery);
             s.SerializeValue(ref EyeOffset); s.SerializeValue(ref Aim); s.SerializeValue(ref SampleTime);
+            s.SerializeValue(ref Reaction); s.SerializeValue(ref ReactionDuration); s.SerializeValue(ref ReactionEnd);
         }
         public bool Equals(AvatarCombatWire o) => Utility.Equals(o.Utility)&&Main.Equals(o.Main)&&Off.Equals(o.Off)&&Pattern.Equals(o.Pattern)
             && Drinking==o.Drinking&&DrinkProgress==o.DrinkProgress&&DrinkDuration==o.DrinkDuration
@@ -67,6 +81,7 @@ namespace Emberdelve.Net
             && CrossbowLoaded==o.CrossbowLoaded && Drawing==o.Drawing&&DrawProgress==o.DrawProgress
             && Recoil==o.Recoil&&StopFraction==o.StopFraction&&RecoilDuration==o.RecoilDuration
             && InFloorTransit==o.InFloorTransit && Crouched==o.Crouched && Bot==o.Bot && Swing==o.Swing&&Guard==o.Guard&&SwingId==o.SwingId&&Elapsed==o.Elapsed&&Windup==o.Windup&&Active==o.Active&&Recovery==o.Recovery
-            && EyeOffset.Equals(o.EyeOffset)&&Aim.Equals(o.Aim)&&SampleTime==o.SampleTime;
+            && EyeOffset.Equals(o.EyeOffset)&&Aim.Equals(o.Aim)&&SampleTime==o.SampleTime
+            && Reaction==o.Reaction&&ReactionDuration==o.ReactionDuration&&ReactionEnd==o.ReactionEnd;
     }
 }

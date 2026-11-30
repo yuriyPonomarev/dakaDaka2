@@ -46,6 +46,8 @@ namespace Emberdelve.Player
             _remoteGuard=guard; _remoteSwing=swing || recoil;
             if(_weapons!=null) _weapons.Present(main,off,pattern,guard,swing,elapsed,timing,frame,recoil,stopFraction,recoilProgress,bot);
         }
+        /// <summary>The combat reaction to show on this body (block reaction, parried, guard broken); presentation only.</summary>
+        public void PresentReaction(in CombatReactionState state) { if(_weapons!=null) _weapons.PresentReaction(state); }
         public static void Bind(PlayerRig rig)
         {
             var view=rig.GetComponent<PlayerAvatar>(); if(view==null) view=rig.gameObject.AddComponent<PlayerAvatar>();
@@ -143,10 +145,12 @@ namespace Emberdelve.Player
                     ? Mathf.Clamp01((swing.Elapsed - swing.Timing.Windup - swing.Timing.Active * stop) / swing.Timing.WallRecoil) : 1f;
                 PresentCombat(main, off, _melee.ActivePattern.patternId, false, !swing.Recoiled, swing.Elapsed,
                     swing.Timing, swing.PresentationFrame, swing.Recoiled, stop, recoil, true);
+                PresentReaction(_rig.CombatReaction);
                 return;
             }
             var frame = new SwingFrame(_rig.AimOrigin, Quaternion.LookRotation(_rig.AimDirection));
             PresentCombat(main, off, "", _rig.IsGuarding, false, 0f, default, frame, bot: true);
+            PresentReaction(_rig.CombatReaction);
         }
     }
 }

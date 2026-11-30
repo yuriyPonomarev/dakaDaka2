@@ -213,6 +213,8 @@ namespace Emberdelve.Net
                     pose.PresentationElapsed(NetworkManager.ServerTime.Time),new Emberdelve.Data.SwingTiming(pose.Windup,pose.Active,pose.Recovery,0),
                     new Emberdelve.Combat.SwingFrame(Rig.transform.position+pose.EyeOffset,pose.Aim),
                     pose.Recoil,pose.StopFraction,pose.RecoilProgress(NetworkManager.ServerTime.Time),pose.Bot);
+            if (view != null && pose.IsValid && (NetRole.IsClientOnly || !pose.Bot))
+                view.PresentReaction(pose.ReactionAt(NetworkManager.ServerTime.Time));
             // Draw is server presentation state, never a client charge or ammunition claim.
             var remoteWeapons = Rig.GetComponent<RemoteWeaponPresentation>();
             if (remoteWeapons != null)

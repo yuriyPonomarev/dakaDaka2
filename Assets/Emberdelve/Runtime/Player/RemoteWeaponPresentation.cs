@@ -126,6 +126,13 @@ namespace Emberdelve.Player
         public bool HoldsMelee => _main!=null && !_main.IsRanged && !_main.isUnarmed && _main.weaponId!=HandheldTorchVisual.WeaponId;
         public bool HoldsShield => _off!=null && _off.IsShield;
         private float _stopFraction, _recoilProgress;
+        private CombatReactionState _reaction;
+        /// <summary>A body shows a reaction a little larger than the player's own view does, so it reads from a few metres away.</summary>
+        public const float BodyReactionScale = 1.25f;
+        /// <summary>The combat reaction this body shows (the owner's CombatReaction, or the replicated one).</summary>
+        public void PresentReaction(in CombatReactionState state) => _reaction = state;
+        /// <summary>The reaction offset of this frame in the aim frame (observability for gates and review tools).</summary>
+        public CombatReactionPose.Offset ReactionOffset => CombatReactionPose.Scale(CombatReactionPose.Sample(_reaction, HoldsShield), 1f);
         public void Present(string main,string off,string pattern,bool guard,bool swing,float elapsed,SwingTiming timing,SwingFrame frame,
             bool recoil=false,float stopFraction=0f,float recoilProgress=0f,bool bot=false)
         {
@@ -346,6 +353,8 @@ namespace Emberdelve.Player
                 if(_guard && _off!=null && _off.IsShield)
                 {
                     var shield=GuardShieldPose.Resolve(_frame.Eye,_frame.Rotation);
+                    CombatReactionPose.Offset push=CombatReactionPose.Sample(_reaction,true);
+                    if(push.Weight>0f) shield=new GuardShieldShape(shield.Position+_frame.Rotation*(push.Left*BodyReactionScale),shield.Rotation,shield.Scale);
                     GuardShieldPose.ApplyModel(_offObject.transform,shield);
                     Reach(_leftShoulder,_leftElbow,_left,_frame.Eye+_frame.Rotation*GuardShieldPose.Grip);
                 }
@@ -598,6 +607,20 @@ namespace Emberdelve.Player
                 grip=_frame.Eye+_frame.Rotation*(_main.twoHanded ? TwoHandedGuardGrip : GuardGrip);
                 blade=_frame.Rotation*(_main.twoHanded ? TwoHandedGuardBlade : GuardBlade).normalized; reach=.92f;
                 scale=GuardBladePose.BladeSizeFor(_main.twoHanded).z/_modelLength; carried=true;
+            }
+            // A combat reaction knocks the shown weapon hand out of its pose (a parried weapon bounces back, a held hit pushes the
+            // guard). With no swing or guard to start from, the reaction starts from the guard stance.
+            CombatReactionPose.Offset react=CombatReactionPose.Sample(_reaction,HoldsShield);
+            if(react.Weight>0f && (react.Right.sqrMagnitude>0f || Quaternion.Angle(Quaternion.identity,react.RightTurn)>.1f))
+            {
+                if(!carried)
+                {
+                    grip=_frame.Eye+_frame.Rotation*(_main.twoHanded ? TwoHandedGuardGrip : GuardGrip);
+                    blade=_frame.Rotation*(_main.twoHanded ? TwoHandedGuardBlade : GuardBlade).normalized; reach=.92f;
+                    scale=GuardBladePose.BladeSizeFor(_main.twoHanded).z/_modelLength; carried=true; carriedWeight=react.Weight;
+                }
+                grip+=_frame.Rotation*(react.Right*BodyReactionScale);
+                blade=_frame.Rotation*(react.RightTurn*(Quaternion.Inverse(_frame.Rotation)*blade));
             }
             if(carried)
             {

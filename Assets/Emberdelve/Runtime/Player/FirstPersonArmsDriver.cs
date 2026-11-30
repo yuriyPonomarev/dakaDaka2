@@ -767,6 +767,19 @@ namespace Emberdelve.Player
             }
         }
 
+        /// <summary>
+        /// A bow or crossbow held up as a guard takes the reaction's push on the weapon itself, and both hands follow it. The weapon rig
+        /// poses itself again every frame (its LateUpdate runs before this one), and the authority's ranged guard shape comes from the
+        /// aim, not from this model, so the shift is presentation only.
+        /// </summary>
+        private void KnockRangedGuard(Transform frame)
+        {
+            if (_visual == null || _reaction.Weight <= 0f) return;
+            Transform t = _visual.transform;
+            Quaternion turn = frame.rotation * _reaction.RightTurn * Quaternion.Inverse(frame.rotation);
+            t.SetPositionAndRotation(t.position + frame.rotation * _reaction.Right, turn * t.rotation);
+        }
+
         public void Pose(Transform frame, Camera camera, Vector3 localBase, Quaternion localRotation, float guardBlend, Vector3 offsetRight, Vector3 offsetLeft,
             float? swingBlend = null, float? strikeBlend = null, float? shieldLower = null, float? swingTrail = null, SwingView? swingView = null)
         {
@@ -809,6 +822,7 @@ namespace Emberdelve.Player
             if (_mainData != null && _mainData.CanCrossbowGuard && _visual != null)
             {
                 RangedCombat ranged = _rig != null ? _rig.GetComponent<RangedCombat>() : null;
+                if (_blockHeld) KnockRangedGuard(frame);
                 PoseCrossbow(frame, _visual.transform, !_blockHeld && ranged != null && ranged.IsReloading,
                     ranged != null ? ranged.ReloadProgress : 0f, _blockHeld || guardBlend > .5f);
                 return;
@@ -819,6 +833,7 @@ namespace Emberdelve.Player
                 var bow = _visual.GetComponentInChildren<BowPresentation>();
                 if (_blockHeld && _mainData.CanBowGuard && bow != null)
                 {
+                    KnockRangedGuard(frame);
                     PoseBowGuard(frame, bow);
                     return;
                 }

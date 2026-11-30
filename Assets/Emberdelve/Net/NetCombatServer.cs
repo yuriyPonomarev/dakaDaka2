@@ -647,6 +647,11 @@ namespace Emberdelve.Net
                 pose.Drawing = true;
                 pose.DrawProgress = ranged.Charge;
             }
+            // The reaction keeps its end time while it is the same one, so it does not rewrite the pose for clock jitter.
+            CombatReactionWire reaction = CombatReactionWire.From(rig.CombatReaction, conn.NetRig.NetworkManager.ServerTime.Time);
+            AvatarCombatWire previous = conn.NetRig.AvatarCombat.Value;
+            var before = new CombatReactionWire { Kind = previous.Reaction, Duration = previous.ReactionDuration, EndServerTime = previous.ReactionEnd };
+            pose.SetReaction(reaction.SameReaction(before) ? before : reaction);
             if (!pose.Equals(conn.NetRig.AvatarCombat.Value)) conn.NetRig.AvatarCombat.Value=pose;
         }
 
