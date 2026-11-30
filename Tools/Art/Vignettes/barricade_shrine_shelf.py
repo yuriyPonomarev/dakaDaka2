@@ -474,115 +474,7 @@ def bottle(B, c, yaw):
     B.add(lathe_t(prof, 6), T(c, (0, 0, yaw)) @ T((0, 0, 0)), (GLASS, 7))
 
 
-# ---------------------------------------------------------------- barricades
-def post(B, x, y, h, jag=0.0, w=0.095):
-    return plank(B, (x, y, 0.0), (x, y, h), w, w * 0.9, (1, 0, 0), jag0=0.0, jag1=jag, bevel=0.006)
-
-
-def barricade_common(B, rubble_n=7, legs=2):
-    rng = B.rng
-    for _ in range(rubble_n):
-        side = rng.choice((-1, 1))
-        stone_rubble(B, (rng.uniform(-0.48, 0.48), -rng.uniform(0.1, 0.5) if side < 0 else rng.uniform(0.1, 0.38)),
-                     rng.uniform(0.05, 0.1))
-
-
-def barricade_a():
-    B = Builder("Barricade_A", 101)
-    rng = B.rng
-    post(B, -0.54, 0, 1.28, 0.08)
-    post(B, 0.54, 0, 1.08, 0.07)
-    post(B, 0.02, 0, 0.9, 0.05)
-    yf = -0.045 - 0.0175
-    for z, x0, x1, ja, jb, tilt in ((0.17, -0.585, 0.585, 0, 0, 0.01), (0.40, -0.585, 0.585, 0, 0.0, -0.012),
-                                    (0.63, -0.585, 0.585, 0.0, 0.05, 0.015), (0.86, -0.585, 0.06, 0, 0.06, -0.01),
-                                    (1.09, -0.585, -0.1, 0, 0.07, 0.02)):
-        plank(B, (x0, yf, z), (x1, yf, z + (x1 - x0) * tilt), 0.17, 0.035, (0, 0, 1), jag0=ja, jag1=jb, nails=3,
-              strap=(z == 0.40))
-    # diagonal brace on the back
-    plank(B, (-0.5, 0.075, 0.08), (0.5, 0.075, 1.0), 0.1, 0.03, (1, 0, 0), jag1=0.0, bevel=0.005, nails=0)
-    crate(B, (-0.3, -0.3, 0), 0.4, 14)
-    barrel(B, (0.2, -0.36, 0), -12)
-    # stakes pointing to the front (-Y), raised
-    for x, z, dz in ((-0.46, 0.78, 0.45), (-0.16, 0.7, 0.4), (0.12, 0.98, 0.35), (0.36, 0.86, 0.5), (0.5, 0.64, 0.4)):
-        d = Vector((rng.uniform(-0.12, 0.12), -1.0, dz)).normalized()
-        stake(B, (x, yf - 0.02, z), d, 0.6)
-    chair_leg(B, (-0.4, 0.2, 0.021), (1, 0.25, 0), 0.42, 0.042, 0.05)
-    chair_leg(B, (0.12, 0.17, 0.021), (-0.3, 1, 0), 0.28, 0.036, 0.04)
-    chair_leg(B, (0.28, 0.12, 0.021), (0.6, 1, 0), 0.26, 0.04, 0.05)
-    barricade_common(B, 8)
-    return B
-
-
-def barricade_b():
-    B = Builder("Barricade_B", 202)
-    rng = B.rng
-    post(B, -0.54, 0, 1.18, 0.05)
-    post(B, 0.54, 0, 1.30, 0.09)
-    # table on its side: top vertical in the line, legs pointing to the attackers
-    tf = -0.07
-    B.add(box_t(1.0, 0.045, 0.76, 0.008), T((0, tf, 0.40)), (rng.choice(WOOD), 1))
-    for gx in (-0.25, 0.22):
-        B.add(box_t(0.012, 0.01, 0.74), T((gx, tf - 0.025, 0.40)), (BURNT, 1))
-    for lx in (-0.4, 0.4):
-        for lz, ln, jg in ((0.1, 0.62, 0.0), (0.68, 0.62, 0.0)):
-            if lx == 0.4 and lz == 0.68:
-                ln, jg = 0.34, 0.05
-            plank(B, (lx, tf - 0.02, lz), (lx, tf - 0.02 - ln + 0.03, lz), 0.052, 0.052, (0, 0, 1), jag1=jg, bevel=0.004)
-    plank(B, (-0.4, -0.2, 0.1), (0.4, -0.2, 0.1), 0.07, 0.025, (0, 0, 1), bevel=0.004, nails=2)
-    plank(B, (-0.4, -0.2, 0.68), (0.4, -0.2, 0.68), 0.07, 0.025, (0, 0, 1), bevel=0.004, nails=2)
-    # planks above the table
-    for z, x0, x1, ja, jb in ((0.92, -0.585, 0.585, 0, 0.0), (1.12, -0.585, 0.3, 0.04, 0.07), (1.0, 0.1, 0.585, 0.06, 0)):
-        yf = -0.045 - 0.0175
-        plank(B, (x0, yf, z), (x1, yf, z + 0.01), 0.17, 0.035, (0, 0, 1), jag0=ja, jag1=jb, nails=3, strap=(z == 0.92))
-    # back planks and a prop
-    plank(B, (-0.5, 0.075, 0.1), (-0.5, 0.075, 1.0), 0.12, 0.03, (1, 0, 0), jag1=0.05, nails=2)
-    plank(B, (0.0, 0.09, 0.1), (0.5, 0.09, 0.95), 0.1, 0.03, (1, 0, 0), nails=2)
-    crate(B, (-0.18, 0.24, 0), 0.34, -8, damaged=True)
-    crate(B, (-0.12, 0.25, 0.34), 0.26, 20, damaged=False)
-    for x, z, dz in ((-0.48, 0.96, 0.4), (-0.1, 1.04, 0.45), (0.28, 1.22, 0.3), (0.5, 0.95, 0.35)):
-        d = Vector((rng.uniform(-0.15, 0.15), -1.0, dz)).normalized()
-        stake(B, (x, -0.09, z), d, 0.56, 0.03)
-    # a stake fallen on the floor
-    stake(B, (0.1, -0.45, 0.03), (1.0, -0.15, 0.0), 0.4)
-    chair_leg(B, (0.1, 0.25, 0.021), (0.9, 0.2, 0), 0.38, 0.04, 0.05)
-    chair_leg(B, (0.42, 0.12, 0.021), (0.1, 1.0, 0), 0.3, 0.036, 0.05)
-    chair_leg(B, (-0.46, -0.3, 0.021), (-0.1, -1.0, 0), 0.3, 0.04, 0.05)
-    barricade_common(B, 9)
-    return B
-
-
-def barricade_c():
-    B = Builder("Barricade_C", 303)
-    rng = B.rng
-    post(B, -0.54, 0, 1.12, 0.07)
-    post(B, 0.54, 0, 1.38, 0.08)
-    post(B, -0.18, 0, 1.46, 0.09)
-    yf = -0.045 - 0.0175
-    # low planks complete, upper planks smashed: a gap with hanging stubs
-    plank(B, (-0.585, yf, 0.14), (0.585, yf, 0.15), 0.19, 0.035, (0, 0, 1), nails=3, strap=True)
-    plank(B, (-0.585, yf, 0.38), (0.585, yf, 0.36), 0.17, 0.035, (0, 0, 1), jag1=0.04, nails=3)
-    plank(B, (-0.585, yf, 0.60), (-0.2, yf, 0.62), 0.17, 0.035, (0, 0, 1), jag1=0.08, nails=2)
-    plank(B, (0.585, yf, 0.62), (0.04, yf, 0.60), 0.17, 0.035, (0, 0, 1), jag1=0.08, nails=2)
-    plank(B, (-0.585, yf, 1.0), (-0.12, yf, 1.04), 0.17, 0.035, (0, 0, 1), jag1=0.07, nails=2)
-    # smashed gap: hanging plank end, a splintered plank leaning
-    plank(B, (0.585, yf, 1.12), (0.18, yf - 0.03, 0.9), 0.15, 0.035, (0, 0, 1), jag1=0.09, nails=2)
-    plank(B, (0.32, -0.3, 0.13), (-0.12, -0.5, 0.62), 0.16, 0.034, (0, 1, 0), jag0=0.07, jag1=0.07)
-    plank(B, (-0.1, 0.075, 0.1), (0.35, 0.075, 1.18), 0.1, 0.03, (1, 0, 0), jag1=0.0)
-    plank(B, (-0.5, 0.075, 0.12), (-0.2, 0.075, 1.2), 0.1, 0.03, (1, 0, 0), jag1=0.0)
-    barrel(B, (-0.27, -0.36, 0), 6, 0.58, 0.26)
-    barrel(B, (0.2, -0.33, 0), -18, 0.58, 0.27)
-    crate(B, (-0.05, 0.24, 0), 0.34, 22, damaged=True)
-    crate(B, (0.34, 0.26, 0), 0.26, -12)
-    for x, z, dz in ((-0.46, 0.8, 0.5), (-0.28, 0.72, 0.35), (0.38, 0.54, 0.4), (0.12, 0.34, 0.3)):
-        d = Vector((rng.uniform(-0.12, 0.12), -1.0, dz)).normalized()
-        stake(B, (x, yf - 0.02, z), d, 0.58 if x != 0.12 else 0.3)
-    # broken chair: seat pieces and legs
-    chair_leg(B, (-0.5, 0.15, 0.021), (1, 0.3, 0), 0.36, 0.042, 0.05)
-    chair_leg(B, (-0.1, 0.2, 0.021), (-0.4, 1, 0), 0.26, 0.036, 0.04)
-    plank(B, (0.5, -0.5, 0.0135), (0.2, -0.6, 0.0135), 0.2, 0.025, (0.1, -0.3, 0), jag1=0.06, bevel=0.004)
-    barricade_common(B, 8)
-    return B
+# Barricades moved to barricade.py (remodel, 30 Nov 2026).
 
 
 # ---------------------------------------------------------------- offering shrine
@@ -998,8 +890,5 @@ def shelf_views(mn, mx, B):
             ("close", Vector((0, -2.0, 0.1)), (0.3, -0.9, 0.5), 2.4), ("front", c, (0, -1, 0.3), 5.4)]
 
 
-run(barricade_a, std_views)
-run(barricade_b, std_views)
-run(barricade_c, std_views)
 run(shrine, shrine_views)
 run(shelf, shelf_views)

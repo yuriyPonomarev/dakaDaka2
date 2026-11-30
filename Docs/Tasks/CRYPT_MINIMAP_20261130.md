@@ -226,3 +226,21 @@ World-space unless stated. Read the bodies before use.
   - `MiniMapDetail.cs`: each vignette function places the model when present (lying adventurer 30% of the time,
     along the wall), keeps its colliders and the shrine's lamp; the box versions remain as fallbacks.
   - Rebuild: seeds 1-3 still connected with every post and chest reachable.
+
+### Rat nest and barricade remodel (owner, 30 Nov: "the rat nest and barricade did not turn out well, remodel them")
+
+- Rejected: the nest read as a ring of boulders; the barricade as a flat fence of saturated orange planks (a red box in game).
+- `Tools/Art/Vignettes/rat_nest.py` (Sonnet worker, three review rounds): a low lopsided mound covered with straw blades
+  (thin prisms), shredded cloth ribbons, fluff tufts, parchment, gnawed bones, candle stubs and droppings; a rat asleep
+  in the cup and a dead rat on its side at the rim. 2388 tris, radius 0.50 m, height 0.12 m.
+- `Tools/Art/Vignettes/barricade.py` (Sonnet worker, two review rounds), weathered wood, iron, dulled burlap:
+  A = table tipped on its side with stakes, nailed diagonals and sandbags (1527 tris); B = stacked and broken crates,
+  a cart wheel, a wedged barrel and sacks (1787); C = a cheval-de-frise beam with X stakes, a leaning strapped door
+  and an upside-down chair (1216). The script checks for floating parts (0 in all three). Segments still 1.2 m and tile.
+- The old builders in `camp_and_nest.py` / `barricade_shrine_shelf.py` were removed so they cannot overwrite the new
+  exports; budgets in BRIEF.md raised (nest 2400, barricade segment 1800).
+- Map rebuilt (`BuildMiniMap(false, 1)`): seeds 1-3 connected, exits, chests and all monster posts reachable.
+- Evidence: renders `Logs/acceptance/crypt-minimap/vignettes/RatNest-*.png`, `Barricade_*.png` (incl. `Barricade_row-*`);
+  in-game stills `vignettes-ingame/RatNest.png`, `RatNest-far.png`, `Barricade_A/B/C.png`.
+- Limits: barricade spots in the modules are dark, so in game they read mostly by silhouette; small overlaps between
+  straw blades and between stakes and furniture remain; not re-checked by a mirror Play run.

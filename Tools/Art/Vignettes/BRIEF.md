@@ -29,7 +29,8 @@ static meshes with vertex colours, and the coordinator swaps them into the map.
     `UVMap` with u = height fraction within the flame (0 at the root, 1 at the tip; root must be 0) and v = a per-flame
     seed in 0..1; every non-flame vertex gets u = 0.
 - Budgets (triangles, whole exported mesh): dead adventurer <= 5000 each pose, dead camp <= 5000, barricade segment
-  <= 1500 each, offering shrine <= 3000, collapsed shelf <= 3000, rat nest <= 1000.
+  <= 1800 each, offering shrine <= 3000, collapsed shelf <= 3000, rat nest <= 2400 (both raised for the 30 Nov remodel:
+  barricade.py builds the salvaged-furniture barricades, rat_nest.py the straw-and-rag nest with rats).
 
 ## Frames and footprints (Unity local after export; origin on the FLOOR)
 

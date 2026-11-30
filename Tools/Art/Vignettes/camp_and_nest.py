@@ -604,102 +604,7 @@ def build_camp():
     return m, dict(crate=(cx, cy), sack=(sx0, sy0), bedroll=(1.40, -0.12), roll=(-1.15, -1.0))
 
 
-# ================================================================ RAT NEST
-def build_nest():
-    m = Model("RatNest", 20261201)
-    rng = m.rng
-    # bowl: ring of overlapping squashed clumps of shredded cloth/straw around a hollow, darker centre
-    clumps = []
-    N = 12
-    for i in range(N):
-        a = 2 * math.pi * i / N + rng.uniform(-0.2, 0.2)
-        r = rng.uniform(0.2, 0.29)
-        rx, ry, rz = rng.uniform(0.09, 0.14), rng.uniform(0.07, 0.11), rng.uniform(0.035, 0.055)
-        clumps.append((a, r, rx, ry, rz))
-    pals = [([(84, 56, 44), (92, 66, 52)], ), ([(98, 82, 52), (110, 94, 64)], ), ([(62, 66, 74), (72, 72, 70)], ), ([(60, 48, 34), (52, 42, 30)], )]
-    for k, (a, r, rx, ry, rz) in enumerate(clumps):
-        bm = newbm()
-        ball(bm, (0, 0, 0), (rx, ry, rz), 6, 3, rot=(rng.uniform(-10, 10), rng.uniform(-10, 10), 0), jit=0.22, rng=rng)
-        m.add(bm, pals[k % 4][0], 0, xf=tmat((math.cos(a) * r, math.sin(a) * r, 0), (0, 0, math.degrees(a) + 90 + rng.uniform(-25, 25))),
-              ground=0.0, vary=(0.85, 1.08))
-    # a few clumps stacked on the rim, and a few low outer lumps for an irregular outline
-    for (a, r, rx, ry, rz, zz) in ((0.4, 0.23, 0.09, 0.07, 0.05, 0.06), (2.1, 0.25, 0.1, 0.07, 0.05, 0.05), (3.9, 0.22, 0.09, 0.08, 0.05, 0.06), (5.4, 0.26, 0.08, 0.06, 0.045, 0.05)):
-        bm = newbm()
-        ball(bm, (0, 0, 0), (rx, ry, rz), 6, 3, jit=0.2, rng=rng)
-        m.add(bm, [(98, 82, 52), (84, 56, 44), (62, 66, 74)], 0, once=True,
-              xf=tmat((math.cos(a) * r, math.sin(a) * r, 0), (0, 0, rng.uniform(0, 180))), ground=-zz, vary=(0.85, 1.08))
-    # dark floor of the bowl (rough trampled bedding) - small jagged disc
-    bm = newbm()
-    flat_poly(bm, (0, 0, 0.004), 0.17, 7, 0.3, rng, thick=0.008, jit=0.4)
-    m.add(bm, [(34, 28, 22)], 0, dark=False)
-
-    def rim_pt(rmin, rmax):
-        a = rng.uniform(0, 6.28)
-        r = rng.uniform(rmin, rmax)
-        return a, r
-
-    # straw strands poking out of the clumps at angles
-    bm = newbm()
-    for _ in range(28):
-        a, r = rim_pt(0.14, 0.3)
-        out = Vector((math.cos(a), math.sin(a), 0))
-        d = (out * rng.uniform(-0.6, 1.0) + Vector((-out.y, out.x, 0)) * rng.uniform(-0.6, 0.6) + Vector((0, 0, rng.uniform(0.0, 0.7)))).normalized()
-        ln = rng.uniform(0.07, 0.14)
-        c = Vector((math.cos(a) * r, math.sin(a) * r, rng.uniform(0.08, 0.13)))
-        if (c + d * ln / 2).xy.length > 0.4:
-            d = -d
-        bar(bm, c - d * ln / 2, c + d * ln / 2, 0.0042, 0.003, 3)
-    for v in bm.verts:
-        v.co.z = max(v.co.z, 0.01)
-    m.add(bm, [(120, 98, 58), (100, 80, 48), (140, 114, 66)], 0, dark=False, vary=(0.8, 1.05))
-    # cloth and paper scraps tucked into the rim
-    bm = newbm()
-    for _ in range(7):
-        a, r = rim_pt(0.15, 0.3)
-        flat_poly(bm, (math.cos(a) * r, math.sin(a) * r, rng.uniform(0.07, 0.12)), rng.uniform(0.035, 0.065), 5, rng.uniform(0, 6.28), rng,
-                  rot=(rng.uniform(-35, 35), rng.uniform(-35, 35), 0), thick=0.004)
-    m.add(bm, [(92, 66, 52), (98, 82, 52), (72, 72, 70)], 0, dark=False, once=True, vary=(0.85, 1.05))
-    bm = newbm()
-    for _ in range(5):
-        a, r = rim_pt(0.12, 0.3)
-        flat_poly(bm, (math.cos(a) * r, math.sin(a) * r, rng.uniform(0.08, 0.13)), rng.uniform(0.02, 0.035), 4, rng.uniform(0, 6.28), rng,
-                  rot=(rng.uniform(-40, 40), rng.uniform(-40, 40), 0), thick=0.002, jit=0.2)
-    m.add(bm, PARCH, 0, dark=False)
-    # tiny bones in and around the bowl
-    for _ in range(6):
-        a, r = rim_pt(0.05, 0.3)
-        ya = rng.uniform(0, 6.28)
-        ln = rng.uniform(0.03, 0.055)
-        d = Vector((math.cos(ya), math.sin(ya), rng.uniform(-0.1, 0.3)))
-        z = 0.02 if r < 0.15 else rng.uniform(0.06, 0.1)
-        c = Vector((math.cos(a) * r, math.sin(a) * r, z))
-        bm = newbm()
-        bar(bm, c - d * ln / 2, c + d * ln / 2, 0.0038, 0.0038, 4)
-        ball(bm, c - d * ln / 2, (0.006,) * 3, 4, 2)
-        ball(bm, c + d * ln / 2, (0.006,) * 3, 4, 2)
-        m.add(bm, BONE, 0, dark=False)
-    # gnawed skull fragment resting in the bowl
-    bm = newbm()
-    t = bmesh.new()
-    bmesh.ops.create_uvsphere(t, u_segments=8, v_segments=5, radius=1.0)
-    gn = random.Random(5)
-    cut = {v.index: gn.uniform(-0.1, 0.35) for v in t.verts}
-    kill = [f for f in t.faces if f.calc_center_median().z < sum(cut[v.index] for v in f.verts) / len(f.verts)]
-    bmesh.ops.delete(t, geom=kill, context='FACES')
-    for v in t.verts:
-        v.co = Vector((v.co.x * 0.06, v.co.y * 0.075, v.co.z * 0.06))
-    absorb(bm, t, Matrix.Identity(4), closed=False)
-    M = tmat((-0.03, 0.04, 0.072), (-120, 0, 200))
-    Mi = M.inverted()
-    m.add(bm, BONE, 0, xf=M, fn=lambda c, nn: CREV if (Mi.to_3x3() @ nn).z < -0.1 else None, dark=False)
-    # droppings: tiny dark lumps around the nest
-    bm = newbm()
-    for _ in range(7):
-        a = rng.uniform(0, 6.28)
-        r = rng.uniform(0.31, 0.4)
-        ball(bm, (math.cos(a) * r, math.sin(a) * r, 0.004), (0.009, 0.004, 0.004), 4, 2, rot=(0, 0, rng.uniform(0, 180)))
-    m.add(bm, [(30, 24, 20)], 0, dark=False)
-    return m
+# Rat nest moved to rat_nest.py (remodel, 30 Nov 2026).
 
 
 # ================================================================ review + export
@@ -793,13 +698,3 @@ if __name__ == "__main__":
         ("close_bones", (0.6, -0.5, 0.6), (-1.2, 0.0, 0.0), 1.8),
         ("close_bedroll", (-0.6, -0.5, 0.6), (1.3, -0.1, 0.0), 2.4)], 2.6)
     export(ob, "DeadCamp")
-    clear()
-    nest = build_nest()
-    ob = nest.finish()
-    stats(ob, "RATNEST")
-    review(ob, "RatNest", [
-        ("three_quarter", (0.75, -0.8, 0.55), (0, 0, 0.1), 1.5),
-        ("side", (1, 0, 0.1), (0, 0, 0.1), 1.5),
-        ("top", (0.001, -0.05, 1), (0, 0, 0), 1.5),
-        ("close", (0.5, -0.7, 0.5), (0, 0, 0.1), 0.8)], 0.8)
-    export(ob, "RatNest")
