@@ -281,6 +281,7 @@ namespace Emberdelve.AI
         {
             WeaponData weapon = data != null ? data.attackWeapon : null;
             if (weapon == null || _swingId != 0 || UsesCinderClub) return false;
+            if (EnemyAttackChoice.Override >= 0) return false;   // a pinned attack stays pinned (test/gate seam), at any distance
             var fitting = new System.Collections.Generic.List<int>(3);
             foreach (int index in EnemyAttackChoice.UsableIndices(weapon))
             {

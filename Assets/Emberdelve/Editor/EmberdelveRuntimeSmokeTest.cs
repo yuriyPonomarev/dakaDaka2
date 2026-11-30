@@ -960,13 +960,16 @@ namespace Emberdelve.EditorTools
                     // void the fixture. The brain is disabled here, so the pinned attack is the one TryBeginAttack makes.
                     System.Reflection.FieldInfo pendingVariant = typeof(EnemyAgent).GetField("_pendingVariant",
                         System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-                    bool placed = false; Vector3 attackDirection = Vector3.zero; string geometry = "no attack variant";
+                    bool placed = false; Vector3 attackDirection = Vector3.zero; string geometry = "no attack variant", tried = "";
                     for (int variant = 0; variant < enemy.AttackVariantCount && !placed; variant++)
                     {
                         if (pendingVariant != null) pendingVariant.SetValue(enemy, variant);
                         placed = TryPlaceRiposteIntercept(enemy, out attackDirection, out geometry);
+                        if (!placed) tried += $"; tried {(enemy.AttackPattern != null ? enemy.AttackPattern.patternId : "none")}" +
+                            $" with {(enemy.ActiveWeapon != null ? enemy.ActiveWeapon.weaponId : "none")} against {(mainHand != null ? mainHand.weaponId : "none")}";
                         if (pendingVariant == null) break;
                     }
+                    if (!placed) geometry += tried;
                     Check(placed, $"riposte fixture authored sweep reaches the real blade before the body ({geometry})");
                     if (!placed) yield break;
                     Debug.Log($"[Emberdelve][Smoke:{Mode}] riposte geometry: {geometry}");
@@ -1115,7 +1118,9 @@ namespace Emberdelve.EditorTools
                 // The wedge is the pattern's own yaw range around the committed direction; a diagonal chop is not symmetric
                 // (the baked Sword_Attack blow runs from about +32 on the attacker's right to -78 on the left).
                 float wedgeMin = -halfCone, wedgeMax = halfCone;
-                if (enemy.AttackPattern != null) enemy.AttackPattern.YawRange(out wedgeMin, out wedgeMax);
+                // The wedge of the attack the brain will make: the pinned one (Run pins 0), not whatever was pending before the pin.
+                SwingPatternData wedgePattern = Emberdelve.AI.EnemyAttackChoice.Override >= 0 ? enemy.AttackPatternAt(Emberdelve.AI.EnemyAttackChoice.Override) : enemy.AttackPattern;
+                if (wedgePattern != null) wedgePattern.YawRange(out wedgeMin, out wedgeMax);
 
                 float[] angles = { wedgeMax - 15f, wedgeMin + 15f, wedgeMax + 40f };
                 bool[] expectHit = { true, true, false };
@@ -1226,6 +1231,9 @@ namespace Emberdelve.EditorTools
                     _rig.Health.SetHealth(_rig.MaxHealth);
                     enemy.transform.position = enemyHome;
                     Physics.SyncTransforms();
+                    // An earlier flow may have left this monster's last swing inside the authority's weapon cooldown, and its brain
+                    // can be woken early by a fixture; the strike under test must not start as a refused early attempt.
+                    yield return WaitForWeaponReady(enemyId, enemy.ActiveWeapon);
                     enemy.enabled = true;
                     yield return WaitFrames(2);
 
@@ -1261,11 +1269,21 @@ namespace Emberdelve.EditorTools
                     System.Action<DamageInfo> countHit = info => { if (info.SourceCombatId == enemyId) hitsFromEnemy++; };
                     _rig.Health.Damaged += countHit;
 
+                    // Every refusal the authority makes while this strike resolves, with its reason (diagnostic only).
+                    string refusals = string.Empty;
+                    int refusalsSeen = rejectedBefore;
+                    System.Action noteRefusal = () =>
+                    {
+                        if (_localAuthority == null || _localAuthority.RejectedCount == refusalsSeen) return;
+                        refusalsSeen = _localAuthority.RejectedCount;
+                        refusals += $"[attack '{_localAuthority.LastAttackRejectReason}' skill '{_localAuthority.LastSkillRejectReason}']";
+                    };
                     deadline = Time.unscaledTime + 4f;
-                    while (enemy.IsWindingUp && Time.unscaledTime < deadline) yield return null;
+                    while (enemy.IsWindingUp && Time.unscaledTime < deadline) { noteRefusal(); yield return null; }
                     // D1c4: the swing begins when the windup ends and sweeps for its own windup + active time (about 0.3 s, plus recovery).
-                    while ((enemy.SwingsBegun == swingsBefore || enemy.IsSwinging) && Time.unscaledTime < deadline) yield return null;
+                    while ((enemy.SwingsBegun == swingsBefore || enemy.IsSwinging) && Time.unscaledTime < deadline) { noteRefusal(); yield return null; }
                     yield return WaitFrames(2);
+                    noteRefusal();
                     _rig.Health.Damaged -= countHit;
                     if (_rig.Status != null)
                     {
@@ -1310,6 +1328,8 @@ namespace Emberdelve.EditorTools
                                        $"distance={toPlayer.magnitude:F2} angleToWarned={Vector3.Angle(warned, toPlayer):F1} " +
                                        $"los={HitScanner.HasLineOfSight(enemy.CombatCenter, _rig.CombatCenter, levelMask, 0.3f)} whiffed={enemy.LastAttackWhiffed} " +
                                        $"rejectReason={(_localAuthority != null ? _localAuthority.LastAttackRejectReason : string.Empty)} hitsFromEnemy={hitsFromEnemy} " +
+                                       $"accepted+{(_localAuthority != null ? _localAuthority.AcceptedCount - acceptedBefore : -1)} rejected+{(_localAuthority != null ? _localAuthority.RejectedCount - rejectedBefore : -1)} " +
+                                       $"sequence {sequenceBefore}->{sequenceAfter} variant={enemy.AttackVariantIndex} refusals={refusals} " +
                                        $"strafeSpot={strafeSpot} playerNow={_rig.transform.position} enemyNow={enemy.transform.position} nearby={DescribeNearbyEnemies(enemy)} " +
                                        "swing=" + swingDiag);
                     }
