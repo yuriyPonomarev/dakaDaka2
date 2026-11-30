@@ -110,8 +110,11 @@ namespace Emberdelve.EditorTools
 
         static void LightSocket(Transform socket)
         {
-            bool brazier = socket.GetComponentsInParent<Transform>().Any(t => t.name.Contains("Brazier"));
-            string name = brazier ? DungeonLightPalette.SocketBrazierName : DungeonLightPalette.SocketCandlesName;
+            // The furnishing anchor (Floor_/Decor_/Wall_/Hang_<id>) names the prop.
+            string prop = string.Join("/", socket.GetComponentsInParent<Transform>().Select(t => t.name));
+            var kind = DungeonLightPalette.SocketKindFor(prop);
+            bool brazier = kind == DungeonLightPalette.Kind.SocketBrazier || kind == DungeonLightPalette.Kind.SocketTorch;
+            string name = DungeonLightPalette.SocketName(kind);
             var old = socket.Find(name);
             if (old != null) Object.DestroyImmediate(old.gameObject);
             var lightRoot = new GameObject(name).transform;
@@ -119,7 +122,7 @@ namespace Emberdelve.EditorTools
             var light = lightRoot.gameObject.AddComponent<Light>();
             light.type = LightType.Point;
             ConfigureFlicker(light, brazier ? .12f : .07f, brazier ? 3.6f : 3.2f);
-            DungeonLightPalette.Configure(light, brazier ? DungeonLightPalette.Kind.SocketBrazier : DungeonLightPalette.Kind.SocketCandles);
+            DungeonLightPalette.Configure(light, kind);
             // Authored child: no generic 1.4 m runtime haze ball around this flame.
             new GameObject("LocalLightHaze").transform.SetParent(lightRoot, false);
             var flame = Flame(lightRoot, "Socket_Flame");

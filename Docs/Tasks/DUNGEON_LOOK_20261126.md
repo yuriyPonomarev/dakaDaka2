@@ -2,7 +2,7 @@
 
 User request (25 Nov): work on the light and on the modules themselves — more variety and more content per module; build missing models from primitives (real models will be generated later); light should be dark but not eye-searing. Mid-task the user supplied the target: `C:/Users/yrapa/Videos/Captures/Dark and Darker   2026-11-25 23-39-37.mp4` ("this is how light and atmosphere should be").
 
-Status: implemented, automated proof green, awaiting the user's in-game review — uncommitted.
+Status: implemented, automated proof green, committed 9a87f8d73; awaiting the user's in-game review. Follow-up pass 2 (walls read flat) below.
 
 ## Reference evidence
 
@@ -41,3 +41,27 @@ Mirror render `DungeonLookReview` (`Logs/review/dungeon-look-before`, 30 modules
 - Floors 2-3 and the centres of the 36 m rooms are still darker/emptier than the reference: next steps would be ceiling/hanging lights (reference `SM_Candelabra_Hanging_*`, `BP_LightBeam`), central features in the reserved cross, fog sheets.
 - Placeholder bone colour is warm and the bone pile has a dark base disc.
 - No Play-mode review yet (flicker, hand torch, motion); the user's in-game check decides acceptance.
+
+## Pass 2 — walls read flat (26 Nov)
+
+User: "the walls look too flat". Every module wall is a plain box (e.g. 0.6 x 4.0 x 7.6 m) with one world-space triplanar brick material whose normal was weakened to 0.65.
+Reference basis (extraction names only, no sizes decoded): `SM_Wall_8m_*`, `SM_Archway_8x12_05`, `SM_Column_Big_*`, `SM_Column_Ruined_*`, `SM_CeilingTrim02`, `SM_BaseDecor_01..3`, `SM_Brick_Column_*`. Profiles and spacing below are our own.
+
+- `Editor/DungeonSurfaceMaterials.cs`: wall/basalt normal 0.65 -> 1.3, floors/ceilings 0.55-0.6 -> 1.0, occlusion 0.65 -> 1.0, broad variation 0.12 -> 0.2, smoothness ~0.3 (less sheen). Applied to the six `World_*` materials.
+- `Editor/DungeonWallRelief.cs` (new, Sonnet worker): on every exposed wall run (box faces and the floor-1 ruin perimeter) a block plinth, a top cornice (walls <= 6 m, not on ragged ruins), pilasters every 4.5-6.5 m, and bays alternating blind arches (jambs, voussoirs, darker infill) and protruding or damaged stones; seeded per room; pieces that touch furniture, wall props, lanterns, stairs, the secret panel or doorways are dropped; merged per feature/section into mesh assets `Art/Generated/WallRelief/` (3 materials). No colliders, Default layer, so navigation is unchanged. Called at the end of `DungeonLayoutFurnishing.Apply`. Rooms: 13-41 runs, 103-666 pieces, 2.5k-16k vertices, 35-196 renderers.
+- Worker evidence: ApplySaved/ValidateSaved clean on 30 prefabs; DungeonFurnishingAccessTests 15/15, DungeonLayoutFamilyTests 48/48, StagedDungeonFloorTests 28/28.
+- Review: `DungeonLookReview` gained two oblique wall views; `Logs/review/dungeon-look-walls2` (halls). Stone depth reads clearly near lanterns; the relief is subtle in dark areas.
+- Not done: Play-camera depth/join sweep (AGENTS.md architecture checklist) for coplanar faces or gaps on the relief; pre-existing defect seen: the Meshy wall-torch model shows a black grille square up close.
+- Gates after the wall pass: `Logs/runs/20261126-015954-157` NetMovement PASS, NetFinal 172/0, Visual 216/0. Wall pass NOT committed yet.
+
+## Pass 3 — more light sources and decor (26 Nov)
+
+- `DungeonLightPalette`: socket kinds Chandelier (candle 5 / 9 m, unshadowed), Torch (fire 4.5 / 7 m, shadowed), Lamp (candle 1.6 / 4 m), chosen by prop name (`SocketKindFor`, most specific word first so hanging censers get lamp light and hanging candelabra candle light).
+- `DungeonPrimitiveProps` (Sonnet worker; first attempt stopped by the usage limit with no edits, relaunched): 19 new placeholders — hanging chandelier, candelabra, censer, cage (`_Hanging`, pivot at the top), standing torch, fire pit, skull candles, wall oil lamp, robed statue, tomb slab, gravestone, urn cluster, rug, tapestry, sitting skeleton, weapon pile, dry grass, ivy, barricade; 43 props total.
+- `DungeonLayoutFurnishing`: `Hang()` for ceiling props (floors 2-3; floor-1 open-roof rooms have no ceiling and get standing torches, fire pits, grass and ivy instead), `Extras()` per-kind additions, walk-over decor allowed in the centre cross (not in doorways, stair/route/lever lanes); light budget 4 shadowed + 12 other socket lights per room. Rooms now hold 49-64 items (was 32-43).
+- Worker evidence: BuildAll built=43; ApplySaved/ValidateSaved clean; DungeonFurnishingAccessTests 15/15, DungeonLayoutFamilyTests 48/48, StagedDungeonFloorTests 28/28, RoyaleFloorCatalogTests 21/21. Re-applied by me after the socket-kind fix: ApplySaved + palette + ValidateSaved clean.
+- Mirror verification was blocked by a stale `DakaDaka_ci/Temp/UnityLockfile` left by another session's failed run `Logs/runs/20261126-025134-603` (not held, no mirror Unity process); removed after the user said to continue.
+- Placeholder marking (user request: mark the templates so another agent sees the list to make): `DungeonPrimitiveProps.WriteManifest` (menu `Emberdelve/Visual/Write Placeholder Model Manifest`; also run by `BuildAll`) labels all 43 `PH_*` prefabs `PlaceholderModel` + `NeedsGeneratedModel` and writes [PLACEHOLDER_MODELS.md](PLACEHOLDER_MODELS.md) and `Art/Generated/PrimitiveProps/PLACEHOLDER_MANIFEST.json`: category, attach, measured size, light socket, copies per module (1535 copies in 30 modules), brief and the replacement contract. `README_PLACEHOLDERS.md` in the prop folder points there.
+- Mirror evidence for pass 3: gates `Logs/runs/20261126-112625-937` NetMovement 198/0, NetFinal 172/0, NetDoor 49/0, Visual 216/0; EditMode 1683/10, the same outside-slice fixtures as before (EnemyVisualQuaterniusTests 7, HandsRulesTests, FirstPersonSwingTests, WeaponViewModelTests now `cinder_club` instead of `bone_bow` — other sessions' weapon work). Prop sheet `DakaDaka_ci/Logs/review/primitive-props/sheet.png`: all 43 build, hanging props float as intended.
+- Review render `Logs/review/dungeon-look-content` showed hanging lights under the 8 m crypt ceilings (light at 7.3 m), so they did not reach the floor. Fix: `Hang()` lowers the prop to 2.7 m above the floor on a drop chain (rust cylinder from the ceiling; validation checks the whole hanging assembly against the ceiling); chandelier socket light 5/9 -> 10/10 (unshadowed). Re-applied furnishing + palette, ValidateSaved clean, fixtures 15/15, 48/48, 28/28, 21/21; manifest regenerated. These two changes are after the gate run and touch no colliders (items above 2.4 m).
+- Renders (60 views per floor): pass 3 before the fix `dungeon-look-content` f1 .062 / crushed 44 %, f2 .031 / 70 %, f3 .025 / 77 %; after `dungeon-look-content3` f1 .063 / 43 % / warm 12 %, f2 .036 / 64 % / 10 %, f3 .027 / 75 % / 8 %, no clipping (pass-2 final: f2 .029 / 68 %, f3 .022 / 78 %). Floors 2-3 remain darker than the recording (.106 / 44 %); further brightening is left to the in-game review.

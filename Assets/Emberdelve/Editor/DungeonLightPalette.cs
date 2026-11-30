@@ -15,7 +15,7 @@ namespace Emberdelve.EditorTools
     // the atmosphere's cool fill (MoonlitRuinsEnvironment).
     public static class DungeonLightPalette
     {
-        public enum Kind { Brazier, BrazierBlue, Torch, WallTorch, Candle, ShelfCandle, Votive, CacheLamp, SocketBrazier, SocketCandles }
+        public enum Kind { Brazier, BrazierBlue, Torch, WallTorch, Candle, ShelfCandle, Votive, CacheLamp, SocketBrazier, SocketCandles, SocketChandelier, SocketTorch, SocketLamp }
 
         public static readonly Color Fire = new Color(1f, .66f, .30f);
         public static readonly Color Candle = new Color(1f, .70f, .36f);
@@ -23,6 +23,30 @@ namespace Emberdelve.EditorTools
         const int ShadowTexels = 128;
         public const string SocketBrazierName = "Socket_Light_Brazier";
         public const string SocketCandlesName = "Socket_Light_Candles";
+        public const string SocketChandelierName = "Socket_Light_Chandelier";
+        public const string SocketTorchName = "Socket_Light_Torch";
+        public const string SocketLampName = "Socket_Light_Lamp";
+
+        // Socket kind from the placeholder prop's name (DungeonPrimitiveProps ids).
+        public static Kind SocketKindFor(string propName)
+        {
+            // Most specific words first: hanging censers and candelabra must not get chandelier light.
+            if (propName.Contains("Brazier") || propName.Contains("FirePit")) return Kind.SocketBrazier;
+            if (propName.Contains("Lamp") || propName.Contains("Censer") || propName.Contains("Lantern")) return Kind.SocketLamp;
+            if (propName.Contains("Candelabra")) return Kind.SocketCandles;
+            if (propName.Contains("Chandelier") || propName.Contains("Hanging")) return Kind.SocketChandelier;
+            if (propName.Contains("Torch")) return Kind.SocketTorch;
+            return Kind.SocketCandles;
+        }
+
+        public static string SocketName(Kind kind) => kind switch
+        {
+            Kind.SocketBrazier => SocketBrazierName,
+            Kind.SocketChandelier => SocketChandelierName,
+            Kind.SocketTorch => SocketTorchName,
+            Kind.SocketLamp => SocketLampName,
+            _ => SocketCandlesName
+        };
 
         public static void Configure(Light light, Kind kind)
         {
@@ -40,6 +64,12 @@ namespace Emberdelve.EditorTools
                 case Kind.CacheLamp: Set(light, Fire, 3.5f, 6.5f, false); break;
                 case Kind.SocketBrazier: Set(light, Fire, 6f, 9f, true); light.shadowNearPlane = .45f; break;
                 case Kind.SocketCandles: Set(light, Candle, 2f, 4.5f, false); break;
+                // Hanging chandeliers light the room from above; shadows from a light above
+                // its own iron ring would stripe the floor, so they stay unshadowed. They hang on drop chains
+                // with the light ~3.3 m above the floor; 10 gives a centre pool close to a wall lantern's.
+                case Kind.SocketChandelier: Set(light, Candle, 10f, 10f, false); break;
+                case Kind.SocketTorch: Set(light, Fire, 4.5f, 7f, true); light.shadowNearPlane = .3f; break;
+                case Kind.SocketLamp: Set(light, Candle, 1.6f, 4f, false); break;
             }
         }
 
@@ -87,6 +117,9 @@ namespace Emberdelve.EditorTools
             if (t.name == "Cache_Lamp") return Kind.CacheLamp;
             if (t.name == SocketBrazierName) return Kind.SocketBrazier;
             if (t.name == SocketCandlesName) return Kind.SocketCandles;
+            if (t.name == SocketChandelierName) return Kind.SocketChandelier;
+            if (t.name == SocketTorchName) return Kind.SocketTorch;
+            if (t.name == SocketLampName) return Kind.SocketLamp;
             return null;
         }
 

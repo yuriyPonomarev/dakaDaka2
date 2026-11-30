@@ -56,12 +56,13 @@ namespace Emberdelve.EditorTools
             var shader = Shader.Find("Emberdelve/Dungeon World Stone");
             if (shader == null) throw new InvalidOperationException("Dungeon World Stone shader is missing");
             if (!AssetDatabase.IsValidFolder(Folder)) AssetDatabase.CreateFolder("Assets/Emberdelve/Art/Generated", "DungeonSurfaces");
-            Create(shader, "Stone_Wall", "Bricks100", new Color(.82f, .79f, .73f), .333333f, .42f, .65f);
-            Create(shader, "Stone_Floor", "PavingStones142", new Color(.80f, .78f, .73f), .14f, .38f, .6f);
-            Create(shader, "Stone_Ceiling", "Rock030", new Color(.65f, .64f, .61f), .4f, .32f, .55f);
-            Create(shader, "Infernal_Basalt", "Rock030", new Color(.48f, .43f, .4f), .4f, .32f, .65f);
-            Create(shader, "Infernal_Paving", "PavingStones142", new Color(.63f, .53f, .44f), .14f, .35f, .6f);
-            Create(shader, "Infernal_Vault", "Rock030", new Color(.43f, .39f, .37f), .4f, .3f, .55f);
+            // 26 Nov: walls read flat; deeper normals/cavities, less sheen, broader patching.
+            Create(shader, "Stone_Wall", "Bricks100", new Color(.82f, .79f, .73f), .333333f, .3f, 1.3f);
+            Create(shader, "Stone_Floor", "PavingStones142", new Color(.80f, .78f, .73f), .14f, .34f, 1f);
+            Create(shader, "Stone_Ceiling", "Rock030", new Color(.65f, .64f, .61f), .4f, .3f, 1f);
+            Create(shader, "Infernal_Basalt", "Rock030", new Color(.48f, .43f, .4f), .4f, .3f, 1.3f);
+            Create(shader, "Infernal_Paving", "PavingStones142", new Color(.63f, .53f, .44f), .14f, .33f, 1f);
+            Create(shader, "Infernal_Vault", "Rock030", new Color(.43f, .39f, .37f), .4f, .3f, 1f);
         }
 
         private static void Create(Shader shader, string source, string texture, Color color, float tiling, float smoothness, float normal)
@@ -75,8 +76,8 @@ namespace Emberdelve.EditorTools
             material.SetFloat("_WorldTiling", tiling);
             material.SetFloat("_Smoothness", smoothness);
             material.SetFloat("_BumpScale", normal);
-            material.SetFloat("_OcclusionStrength", .65f);
-            material.SetFloat("_MacroVariation", .12f);
+            material.SetFloat("_OcclusionStrength", 1f);
+            material.SetFloat("_MacroVariation", .2f);
             string basePath = "Assets/Emberdelve/Art/ThirdParty/ambientCG/" + texture + "/" + texture;
             SetTexture(material, "_BaseMap", basePath + "_BaseColor.jpg");
             SetTexture(material, "_BumpMap", basePath + "_Normal.png");

@@ -39,12 +39,21 @@ Material:
         m_Texture: {fileID: 2800000, guid: ace8e37bdae7f8045a4cfba6850acf08, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _SculptureFissureMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _SculptureMossMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _BumpScale: 0.65
-    - _MacroVariation: 0.12
-    - _OcclusionStrength: 0.65
-    - _Smoothness: 0.42
+    - _BumpScale: 1.3
+    - _MacroVariation: 0.2
+    - _OcclusionStrength: 1
+    - _SculptureDetail: 0
+    - _Smoothness: 0.3
     - _WorldTiling: 0.333333
     m_Colors:
     - _BaseColor: {r: 0.82, g: 0.79, b: 0.73, a: 1}

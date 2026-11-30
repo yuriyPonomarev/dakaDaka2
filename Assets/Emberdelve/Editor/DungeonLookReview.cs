@@ -84,6 +84,9 @@ namespace Emberdelve.EditorTools
                     ("center_nw", new Vector3(0, Eye, 0), new Vector3(-12, 1.2f, 10)),
                     ("center_se", new Vector3(0, Eye, 0), new Vector3(12, 1.2f, -10)),
                     ("east_door", new Vector3(16.5f, Eye, 0), new Vector3(-4, 1.4f, 0)),
+                    // Oblique wall close-ups (relief, joins and material depth).
+                    ("wall_west", new Vector3(-11, Eye, -13), new Vector3(-17.4f, 1.3f, -5)),
+                    ("wall_east", new Vector3(11, Eye, 13), new Vector3(17.4f, 1.3f, 5)),
                 };
                 foreach (var view in views)
                 {

@@ -1,5 +1,8 @@
 fileFormatVersion: 2
 guid: 98023660d4109214b9ac03d9207a68f5
+labels:
+- NeedsGeneratedModel
+- PlaceholderModel
 PrefabImporter:
   externalObjects: {}
   userData: 

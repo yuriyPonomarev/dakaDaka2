@@ -49,16 +49,43 @@ namespace Emberdelve.EditorTools
             { "PH_Lectern", (new Vector3(.58f, 1.20f, .50f), 1.20f, 1f) },
             { "PH_BookPile", (new Vector3(.30f, .30f, .29f), .30f, .8f) },
             { "PH_Buttress_Wall", (new Vector3(1.08f, 5.00f, .56f), 5.00f, 1.6f) },
+            // Pass 2 props: footprint from the saved prefab bounds; the height of thin walk-over pieces is inflated so the pre-checks see colliders.
+            { "PH_StandingTorch", (new Vector3(.56f, 1.90f, .60f), 1.90f, .6f) },
+            { "PH_FirePit", (new Vector3(1.45f, .40f, 1.45f), .34f, 1.5f) },
+            { "PH_SkullCandles", (new Vector3(.26f, .37f, .28f), .37f, .4f) },
+            { "PH_OilLamp_Wall", (new Vector3(.14f, .38f, .28f), .38f, .4f) },
+            { "PH_RobedStatue", (new Vector3(1.15f, 2.62f, 1.14f), 2.62f, 1.2f) },
+            { "PH_TombSlab", (new Vector3(2.16f, .3f, .90f), .11f, 2.2f) },
+            { "PH_Gravestone", (new Vector3(.90f, .97f, .55f), .97f, .9f) },
+            { "PH_UrnCluster", (new Vector3(1.31f, .67f, .90f), .67f, 1.3f) },
+            { "PH_Rug", (new Vector3(3.0f, .3f, 1.4f), .03f, 3.0f) },
+            { "PH_Tapestry_Wall", (new Vector3(2.56f, 2.79f, .12f), 2.79f, 2.6f) },
+            { "PH_SkeletonSitting_Wall", (new Vector3(.95f, .87f, .76f), .87f, .95f) },
+            { "PH_WeaponPile", (new Vector3(1.31f, .3f, 1.26f), .17f, 1.3f) },
+            { "PH_DryGrass", (new Vector3(.66f, .50f, .73f), .50f, .7f) },
+            { "PH_Ivy_Wall", (new Vector3(1.79f, 2.02f, .10f), 2.02f, 1.8f) },
+            { "PH_Barricade", (new Vector3(1.96f, 1.23f, 1.12f), 1.23f, 2f) },
             { "wooden_bookshelf_worn", (new Vector3(1.5f, 2f, .6f), 2f, 1.5f) },
             { "wine_barrel_01", (new Vector3(1.05f, 1.05f, 1.05f), 1.05f, 1.05f) },
             { "wooden_crate_02", (new Vector3(1.4f, .55f, 1f), .55f, 1.4f) },
             { "WoodenTable_01", (new Vector3(2.65f, .78f, 1.3f), .78f, 2.65f) },
             { "Stores", (new Vector3(3.4f, 2f, .7f), 2f, 1.5f) },
         };
-        private static readonly HashSet<string> DecorIds = new() { "PH_BonePile", "PH_SkullHeap_Small", "PH_BookPile", "PH_CandleCluster", "PH_RubblePile" };
+        private static readonly HashSet<string> DecorIds = new() { "PH_BonePile", "PH_SkullHeap_Small", "PH_BookPile", "PH_CandleCluster", "PH_RubblePile", "PH_SkullCandles" };
+        // Walk-over decor without colliders: may dress the door cross (Reservations), unlike colliding furniture; see WalkOverReservations.
+        private static readonly HashSet<string> WalkOverIds = new() { "PH_Rug", "PH_TombSlab", "PH_WeaponPile", "PH_DryGrass" };
+        // Light budget per room: shadowed sockets (fires, torches) and all other socket lights (candles, lamps, hanging lights).
+        private const int MaxShadowedLights = 4, MaxOtherLights = 12;
+        private static readonly HashSet<string> ShadowedLightIds = new() { "PH_IronBrazier", "PH_FirePit", "PH_StandingTorch" };
+        private static readonly HashSet<string> OtherLightIds = new()
+        {
+            "PH_CandleCluster", "PH_Candelabrum", "PH_Altar", "PH_Chandelier_Hanging", "PH_CandelabraHanging_Hanging", "PH_Censer_Hanging", "PH_SkullCandles", "PH_OilLamp_Wall",
+        };
+        private static string PropId(string anchorName) => anchorName.Substring(anchorName.IndexOf('_') + 1);
+        private static Bounds Thick(Bounds b) => new Bounds(new Vector3(b.center.x, b.min.y + .25f, b.center.z), new Vector3(b.size.x, .5f, b.size.z));
         private static readonly HashSet<string> LightIds = new() { "PH_IronBrazier", "PH_CandleCluster", "PH_Candelabrum", "PH_Altar" };
 
-        private static bool IsItem(string n) => n.StartsWith("Floor_") || n.StartsWith("Decor_") || n.StartsWith("Wall_") || n.StartsWith("Top_");
+        private static bool IsItem(string n) => n.StartsWith("Floor_") || n.StartsWith("Decor_") || n.StartsWith("Wall_") || n.StartsWith("Top_") || n.StartsWith("Hang_");
 
         private static int Hash(string s) { unchecked { int h = 17; foreach (char c in s) h = h * 31 + c; return h; } }
 
@@ -96,6 +123,8 @@ namespace Emberdelve.EditorTools
             private readonly List<Bounds> routes = new();
             // Navigation lanes only colliding furniture must leave free (walk-over decor and hangings may dress them).
             private readonly List<Bounds> solidRoutes = new();
+            // Reservations for walk-over decor: everything except the door cross, plus a keep-out round each socket doorway.
+            private readonly List<Bounds> walkRoutes = new();
             private readonly List<Renderer> existing;
             private readonly List<Collider> walls;
             private readonly List<Bounds> placedBounds = new();
@@ -113,13 +142,14 @@ namespace Emberdelve.EditorTools
                 foreach(var t in room.GetComponentsInChildren<Transform>(true).ToArray())
                 {
                     if(t==null || t==room.transform || secret!=null && t.IsChildOf(secret))continue;
-                    if(t.name==GroupName || t.name=="Room_Props" || t.name=="Authored_Room_Furnishings" || t.name=="WoodenTable_01_Anchor" || t.name==DungeonLayoutLighting.GroupName)
+                    if(t.name==GroupName || t.name=="Room_Props" || t.name=="Authored_Room_Furnishings" || t.name=="WoodenTable_01_Anchor" || t.name==DungeonLayoutLighting.GroupName || t.name==DungeonWallRelief.GroupName)
                         Object.DestroyImmediate(t.gameObject);
                 }
                 Root=new GameObject(GroupName).transform;Root.SetParent(room.transform,false);
                 existing=room.GetComponentsInChildren<Renderer>(true).Where(r=>r is MeshRenderer && r.enabled && r.name!="Worn_Flagstones").ToList();
                 routes.AddRange(Reservations(room));
                 solidRoutes.AddRange(SolidReservations(room));
+                walkRoutes.AddRange(WalkOverReservations(room));
                 rng=new System.Random(Hash(room.name));
                 walls=WallColliders(room);
                 foreach(var c in room.GetComponentsInChildren<Collider>(true))
@@ -167,11 +197,11 @@ namespace Emberdelve.EditorTools
                 return best;
             }
 
-            private bool Fits(Vector3 size,float cx,float cz,float yaw,float y,bool solid,bool collides)
+            private bool Fits(Vector3 size,float cx,float cz,float yaw,float y,bool solid,bool collides,bool walkOver=false)
             {
                 bool swap=Mathf.Abs(Mathf.Sin(yaw*Mathf.Deg2Rad))>.5f;
                 var b=new Bounds(new Vector3(cx,y+size.y*.5f,cz),new Vector3(swap?size.z:size.x,size.y,swap?size.x:size.z));
-                if(routes.Any(r=>Overlap(r,b,.005f)))return false;
+                if((walkOver?walkRoutes:routes).Any(r=>Overlap(r,b,.005f)))return false;
                 if(collides && solidRoutes.Any(r=>Overlap(r,b,.005f)))return false;
                 return !solid || !HitsCollider(Room,b);
             }
@@ -204,16 +234,20 @@ namespace Emberdelve.EditorTools
                 anchor.localPosition=new Vector3(x,y,z);anchor.localRotation=Quaternion.Euler(0,yaw,0);
                 bounds=BoundsOf(renderers);
                 string reason=null;
-                if(support==null && routes.Any(b=>Overlap(b,bounds,.005f)))reason="reserved approach";
+                bool walkOver=WalkOverIds.Contains(id);
+                // Thin walk-over pieces (rugs, slabs) are tested as 0.5 m columns so they never clip walls or furniture.
+                var test=support==null && bounds.size.y<.12f?Thick(bounds):bounds;
+                if(support==null && (walkOver?walkRoutes:routes).Any(b=>Overlap(b,bounds,.005f)))reason="reserved approach";
                 if(reason==null && support==null && !decor && solidRoutes.Any(b=>Overlap(b,bounds,.005f)))reason="reserved navigation lane";
                 if(reason==null)
                     foreach(var r in existing)
                     {
                         if(support!=null && r.transform.IsChildOf(support))continue;
-                        if(Overlap(r.bounds,bounds,.025f)){reason="occupied by "+r.name;break;}
+                        if(Overlap(r.bounds,test,.025f)){reason="occupied by "+r.name;break;}
                     }
                 // Validate compares a whole placed item against every other renderer part, so do the same here.
                 if(reason==null && support==null && placedBounds.Any(ub=>renderers.Any(r=>Overlap(ub,r.bounds,.025f))))reason="inside placed footprint";
+                if(reason==null && support==null && test!=bounds && placedBounds.Any(ub=>Overlap(ub,test,.005f)))reason="inside placed footprint";
                 if(reason==null && support==null && HitsCollider(Room,bounds))reason="collision blocker";
                 if(reason==null && support==null && !HasSupport(Room,bounds))reason="unsupported footprint";
                 if(reason!=null){if(!Quiet)Rejected.Add(id+" "+anchor.localPosition+" "+reason);Object.DestroyImmediate(anchor.gameObject);return null;}
@@ -279,11 +313,11 @@ namespace Emberdelve.EditorTools
 
             private Transform PlaceAt(string id,float x,float z,float yaw,float y)
             {
-                if(LightIds.Contains(id) && Lights>=MaxLights){if(!Quiet){Planned++;Rejected.Add(id+" light budget");}return null;}
+                if(!LightOk(id) || LightIds.Contains(id) && Lights>=MaxLights){if(!Quiet){Planned++;Rejected.Add(id+" light budget");}return null;}
                 Transform t;
                 if(id=="WoodenTable_01")t=Table(x,z,yaw,y);
                 else if(id=="Stores")t=Stores(x,z,yaw,y);
-                else{var i=Info[id];t=Place(id,x,z,i.height,yaw,y,i.span,null,DecorIds.Contains(id));}
+                else{var i=Info[id];t=Place(id,x,z,i.height,yaw,y,i.span,null,DecorIds.Contains(id) || WalkOverIds.Contains(id));}
                 if(t!=null && LightIds.Contains(id))Lights++;
                 return t;
             }
@@ -297,7 +331,7 @@ namespace Emberdelve.EditorTools
             }
 
             // Candidate search: the first `count` spots (nearest the preferred point, else seeded order) that pass every check.
-            internal int Put(string id,int count,M mode,float sep=2f,float nx=99,float nz=99,float jitter=100f,bool perp=false)
+            internal int Put(string id,int count,M mode,float sep=2f,float nx=99,float nz=99,float jitter=100f,bool perp=false,float yawFix=float.NaN)
             {
                 Planned+=count;
                 var size=Info[id].size;
@@ -314,9 +348,10 @@ namespace Emberdelve.EditorTools
                     foreach(var c in cands)
                     {
                         if(done>=count || tries>=70)break;
+                        if(!LightOk(id))break;
                         if(prev.Any(q=>Vector2.Distance(q,c.p)<sep))continue;
                         float yaw;Vector2 center;
-                        if(mode==M.F){yaw=90f*rng.Next(4);center=c.p;}
+                        if(mode==M.F){yaw=float.IsNaN(yawFix)?90f*rng.Next(4):yawFix;center=c.p;}
                         else if(mode==M.W)
                         {
                             yaw=perp?Mathf.Atan2(-c.n.y,c.n.x)*Mathf.Rad2Deg:Mathf.Atan2(c.n.x,c.n.y)*Mathf.Rad2Deg;
@@ -327,9 +362,9 @@ namespace Emberdelve.EditorTools
                         if(float.IsNaN(fy))continue;
                         // Colliding furniture stays on the ground floor: daises, decks, bridges and the sunken crypt are
                         // narrow family routes (walk-over decor may still dress them).
-                        bool solidItem=mode!=M.H && !DecorIds.Contains(id);
+                        bool solidItem=mode!=M.H && !DecorIds.Contains(id) && !WalkOverIds.Contains(id);
                         if(solidItem && Mathf.Abs(fy-Room.transform.position.y)>.05f)continue;
-                        if(!Fits(size,center.x,center.y,yaw,fy,mode!=M.H || id=="PH_Buttress_Wall",solidItem || id=="PH_Buttress_Wall"))continue;
+                        if(!Fits(size,center.x,center.y,yaw,fy,mode!=M.H || id=="PH_Buttress_Wall",solidItem || id=="PH_Buttress_Wall",WalkOverIds.Contains(id)))continue;
                         tries++;
                         Transform t=mode==M.H?Wall(id,c.p.x+c.n.x*.5f,c.p.y+c.n.y*.5f,yaw):PlaceAt(id,center.x,center.y,yaw,fy);
                         if(t!=null){done++;prev.Add(c.p);}
@@ -337,6 +372,85 @@ namespace Emberdelve.EditorTools
                 }
                 finally{Quiet=wasQuiet;}
                 if(done<count)Rejected.Add(id+" "+mode+" placed "+done+"/"+count+" (tries "+tries+")");
+                return done;
+            }
+
+            // Socket lights placed so far (shadowed = fires and torches), counted from the group so removals are honoured.
+            internal int SocketCount(bool shadowed)
+            {
+                int n=0;
+                foreach(Transform t in Root)
+                    if(IsItem(t.name) && (shadowed?ShadowedLightIds:OtherLightIds).Contains(PropId(t.name)))n++;
+                return n;
+            }
+
+            private bool LightOk(string id)
+            {
+                if(ShadowedLightIds.Contains(id))return SocketCount(true)<MaxShadowedLights;
+                if(OtherLightIds.Contains(id))return SocketCount(false)<MaxOtherLights;
+                return true;
+            }
+
+            // Ceiling prop: the top (pivot) hangs from the first ceiling/roof/beam collider above (x,z) within 8 m. Needs 2.4 m under it,
+            // a clear volume, and a ceiling at all (open-roof rooms have none). Anchor "Hang_<id>", no collider.
+            const float HangBottom=2.7f;
+            internal Transform Hang(string id,float x,float z)
+            {
+                var source=DungeonPrimitiveProps.Load(id);
+                if(source==null)throw new InvalidOperationException("Missing placeholder prop "+id);
+                if(!LightOk(id)){Rejected.Add(id+" ("+x+","+z+") light budget");return null;}
+                float fy=FloorY(x,z);
+                if(float.IsNaN(fy)){Rejected.Add(id+" ("+x+","+z+") no floor");return null;}
+                if(!CeilingAbove(Room,new Vector3(x,fy+1.5f,z),8f,out float top)){Rejected.Add(id+" ("+x+","+z+") no ceiling");return null;}
+                var anchor=new GameObject("Hang_"+id).transform;anchor.SetParent(Root,false);
+                anchor.position=new Vector3(x,top,z);
+                var model=Object.Instantiate(source,anchor,false);model.name="Model";
+                foreach(var c in model.GetComponentsInChildren<Collider>(true))Object.DestroyImmediate(c);
+                var renderers=model.GetComponentsInChildren<MeshRenderer>();
+                if(renderers.Length==0)throw new InvalidOperationException("No visible mesh "+id);
+                var bounds=BoundsOf(renderers);
+                // Tall crypt ceilings (8 m) left hanging lights at 7 m, too high to light the floor: lower the prop
+                // to HangBottom above the floor on a drop chain from the ceiling.
+                float drop=bounds.min.y-(fy+HangBottom);
+                if(drop>.05f)
+                {
+                    model.transform.position-=Vector3.up*drop;
+                    var chain=GameObject.CreatePrimitive(PrimitiveType.Cylinder);chain.name="DropChain";
+                    Object.DestroyImmediate(chain.GetComponent<Collider>());
+                    chain.transform.SetParent(anchor,false);
+                    chain.transform.localPosition=new Vector3(0,-drop*.5f-.01f,0);
+                    chain.transform.localScale=new Vector3(.035f,drop*.5f+.01f,.035f);
+                    var chainRenderer=chain.GetComponent<MeshRenderer>();
+                    chainRenderer.sharedMaterial=AssetDatabase.LoadAssetAtPath<Material>(DungeonPrimitiveProps.Folder+"/Materials/PH_Rust.mat");
+                    renderers=anchor.GetComponentsInChildren<MeshRenderer>();
+                    bounds=BoundsOf(renderers);
+                }
+                string reason=null;
+                if(bounds.min.y<fy+2.4f)reason="too low ("+(bounds.min.y-fy).ToString("F2")+" m under the ceiling at "+(top-fy).ToString("F2")+")";
+                if(reason==null && solidRoutes.Any(b=>Overlap(b,bounds,.005f)))reason="reserved navigation lane";
+                if(reason==null)
+                    foreach(var r in existing)
+                        if(Overlap(r.bounds,bounds,.025f)){reason="occupied by "+r.name;break;}
+                if(reason==null && placedBounds.Any(ub=>Overlap(ub,bounds,.025f)))reason="inside placed footprint";
+                if(reason!=null){Rejected.Add(id+" ("+x+","+z+") "+reason);Object.DestroyImmediate(anchor.gameObject);return null;}
+                anchor.gameObject.layer=LayerMask.NameToLayer(GameConfig.LevelLayerName);
+                placedBounds.Add(bounds);
+                existing.AddRange(renderers);Count++;return anchor;
+            }
+
+            // The first `count` spots (in order, at least 4 m from the same prop) where Hang succeeds.
+            internal int HangAt(string id,int count,params Vector2[] spots)
+            {
+                Planned+=count;
+                if(!placedAt.TryGetValue(id,out var prev))placedAt[id]=prev=new List<Vector2>();
+                int done=0;
+                foreach(var s in spots)
+                {
+                    if(done>=count)break;
+                    if(prev.Any(q=>Vector2.Distance(q,s)<4f))continue;
+                    if(Hang(id,s.x,s.y)!=null){done++;prev.Add(s);}
+                }
+                if(done<count)Rejected.Add(id+" Hang placed "+done+"/"+count);
                 return done;
             }
 
@@ -518,6 +632,7 @@ namespace Emberdelve.EditorTools
             f.Put("PH_BonePile",1,M.W,3);
             f.Put("PH_Banner_Wall",2,M.H,5);
             f.Put("PH_Chains_Wall",1,M.H,5);
+            Extras(f,d,infernal,crypt);
 
             // Measure the real navigation contracts and take out the colliding furniture that breaks them.
             int navRemoved=0;string nav="";
@@ -540,14 +655,112 @@ namespace Emberdelve.EditorTools
 
             System.IO.Directory.CreateDirectory("Logs/acceptance/layout-furnishing-20261122");
             string breakdown=string.Join(", ",f.Root.Cast<Transform>().GroupBy(t=>t.name).OrderBy(g=>g.Key).Select(g=>g.Key+"="+g.Count()));
-            string header="placed="+f.Items()+" planned="+f.Planned+" rejected="+f.Rejected.Count+" lights="+f.Lights+" navRemoved="+navRemoved+" nav: "+nav+"\nitems: "+breakdown;
+            string header="placed="+f.Items()+" planned="+f.Planned+" rejected="+f.Rejected.Count+" lights="+f.Lights+" sockets="+f.SocketCount(false)+" shadowed="+f.SocketCount(true)+" navRemoved="+navRemoved+" nav: "+nav+"\nitems: "+breakdown;
             Validate(room);
             DungeonLayoutLighting.Apply(room);
             int removed=RemoveTorchClashes(room,f.Rejected);
             System.IO.File.WriteAllText("Logs/acceptance/layout-furnishing-20261122/"+room.name+"-placement.txt",header+" torchRemoved="+removed+"\n"+string.Join("\n",f.Rejected));
             Validate(room);
             Debug.Log("[LayoutFurnishing] "+room.name+" "+header+" torchRemoved="+removed+"\n"+string.Join("\n",f.Rejected));
+            DungeonWallRelief.Apply(room);
             return f.Items();
+        }
+
+        private static readonly Vector2[] CentreSpots = { new Vector2(0, 0), new Vector2(0, 8), new Vector2(0, -8), new Vector2(8, 0), new Vector2(-8, 0), new Vector2(8, 8), new Vector2(-8, -8),
+            new Vector2(-8, 8), new Vector2(8, -8), new Vector2(0, 13), new Vector2(0, -13), new Vector2(13, 0), new Vector2(-13, 0) };
+        private static readonly Vector2[] CandelabraSpots = { new Vector2(4.5f, 4.5f), new Vector2(-4.5f, -4.5f), new Vector2(4.5f, -4.5f), new Vector2(-4.5f, 4.5f),
+            new Vector2(11, 11), new Vector2(-11, -11), new Vector2(11, -11), new Vector2(-11, 11) };
+        private static readonly Vector2[] CenserSpots = { new Vector2(0, 4), new Vector2(0, -4), new Vector2(4, 0), new Vector2(-4, 0), new Vector2(11, 0), new Vector2(-11, 0), new Vector2(0, 11), new Vector2(0, -11) };
+        private static readonly Vector2[] CageSpots = { new Vector2(6, 6), new Vector2(-6, 6), new Vector2(6, -6), new Vector2(-6, -6), new Vector2(10, 0), new Vector2(-10, 0), new Vector2(0, 10), new Vector2(0, -10) };
+
+        // Pass 2: more light sources (hanging, standing, wall) and decor, in signature-first order so the light budget keeps the important ones.
+        private static void Extras(Furnisher f,DungeonModuleDefinition d,bool infernal,bool crypt)
+        {
+            bool ruins=!infernal && !crypt;
+            var kind=d.Kind;string mod=d.ModuleId;
+            bool barracks=kind==DungeonModuleKind.Hall && mod.EndsWith("hall_01"),library=kind==DungeonModuleKind.Hall && mod.EndsWith("hall_02"),prison=kind==DungeonModuleKind.Hall && !barracks && !library;
+            bool catacomb=kind==DungeonModuleKind.Ossuary && mod.EndsWith("ossuary_01"),pit=kind==DungeonModuleKind.Ossuary && !catacomb;
+            // Hanging lights (centre and long halls first); rooms without a ceiling skip them.
+            f.HangAt("PH_Chandelier_Hanging",Math.Min((crypt?2:1)+(kind==DungeonModuleKind.Hall?1:0),2),CentreSpots);
+            f.HangAt("PH_CandelabraHanging_Hanging",1,CandelabraSpots);
+            f.HangAt("PH_Censer_Hanging",infernal?2:1,CenserSpots);
+            if(prison)f.HangAt("PH_Cage_Hanging",2,CageSpots);
+            else if(infernal || pit)f.HangAt("PH_Cage_Hanging",1,CageSpots);
+            // Standing fires.
+            if(ruins){f.Put("PH_StandingTorch",2,M.W,7);f.Put("PH_FirePit",1,M.F,4,8,8,4);}
+            else if(infernal){f.Put("PH_FirePit",2,M.F,6,8,-8,6);f.Put("PH_StandingTorch",1,M.W,7);}
+            else f.Put("PH_StandingTorch",1,M.W,7);
+            f.Put("PH_OilLamp_Wall",3,M.H,5);
+            f.Put("PH_SkullCandles",2,M.W,4);
+            // Per-kind decor.
+            switch(kind)
+            {
+                case DungeonModuleKind.Entry: // guard post
+                    f.Put("PH_RobedStatue",1,M.W,6);
+                    f.Put("PH_WeaponPile",2,M.F,3,0,4,4);
+                    break;
+                case DungeonModuleKind.Hall:
+                    if(barracks)f.Put("PH_Rug",2,M.F,3.1f,0,0,.4f,false,90f);
+                    else if(library){f.Put("PH_Rug",2,M.F,3.1f,0,0,.4f,false,0f);f.Put("PH_Tapestry_Wall",2,M.H,6);}
+                    else{f.Put("PH_WeaponPile",2,M.F,3,6,0,4);f.Put("PH_SkeletonSitting_Wall",2,M.H,5);}
+                    break;
+                case DungeonModuleKind.Ossuary:
+                    if(catacomb){f.Put("PH_TombSlab",3,M.F,3.5f,0,0,5);f.Put("PH_Gravestone",2,M.W,3);f.Put("PH_UrnCluster",2,M.W,4);f.Put("PH_SkeletonSitting_Wall",1,M.H,6);}
+                    else{f.Put("PH_TombSlab",2,M.F,3.5f,-12,-6,4);f.Put("PH_Gravestone",2,M.W,3);f.Put("PH_SkeletonSitting_Wall",2,M.H,5);f.Put("PH_UrnCluster",1,M.W,4);}
+                    break;
+                case DungeonModuleKind.Shrine: // chapel
+                    f.Put("PH_Rug",3,M.F,3.1f,0,-5,.4f,false,90f);
+                    f.Put("PH_Tapestry_Wall",3,M.H,6);
+                    f.Put("PH_RobedStatue",2,M.W,8);
+                    break;
+                case DungeonModuleKind.Vault: // treasury
+                    f.Put("PH_RobedStatue",1,M.W,6);
+                    f.Put("PH_UrnCluster",2,M.W,4);
+                    f.Put("PH_Rug",1,M.F,3.1f,0,0,.4f,false,90f);
+                    f.Put("PH_Tapestry_Wall",2,M.H,6);
+                    break;
+                case DungeonModuleKind.Extraction:
+                    f.Put("PH_RobedStatue",1,M.W,6);
+                    f.Put("PH_UrnCluster",1,M.W,4);
+                    break;
+                case DungeonModuleKind.Bridge: // ruin
+                    f.Put("PH_Barricade",2,M.W,5);
+                    f.Put("PH_WeaponPile",1,M.F,3,0,3,4);
+                    break;
+            }
+            // Theme flavour.
+            if(crypt){f.Put("PH_TombSlab",2,M.F,3.5f,0,0,6);f.Put("PH_Gravestone",1,M.W,4);}
+            // Overgrowth: heaviest on the open floor-1 ruins.
+            f.Put("PH_DryGrass",ruins?3:crypt?2:1,M.F,2.5f,0,0,7);
+            if(ruins)f.Put("PH_DryGrass",2,M.W,2.5f);
+            f.Put("PH_Ivy_Wall",ruins?2:1,M.H,6);
+        }
+
+        // Walk-over decor (no collider) may dress the door cross; everything else reserved for approaches stays reserved, plus every solid lane
+        // (stairs, family routes, chamber doorways, secret lever) and 2.5 m round each socket doorway centre.
+        private static List<Bounds> WalkOverReservations(GameObject room)
+        {
+            var list=new List<Bounds>();
+            var all=Reservations(room);
+            for(int i=2;i<all.Count;i++)list.Add(all[i]); // the first two are the door cross
+            list.AddRange(SolidReservations(room));
+            foreach(var p in new[]{new Vector2(0,18),new Vector2(0,-18),new Vector2(18,0),new Vector2(-18,0)})
+                list.Add(new Bounds(new Vector3(p.x,2,p.y),new Vector3(5,12,5)));
+            return list;
+        }
+
+        // Underside of the first ceiling/roof/beam collider above a point (non-trigger, active, not part of the furnishing group).
+        private static bool CeilingAbove(GameObject room,Vector3 from,float max,out float y)
+        {
+            y=float.NaN;float best=max;
+            var group=room.transform.Find(GroupName);
+            var ray=new Ray(from,Vector3.up);
+            foreach(var c in room.GetComponentsInChildren<Collider>(false))
+            {
+                if(c.isTrigger || !c.enabled || group!=null && c.transform.IsChildOf(group))continue;
+                if(c.Raycast(ray,out var h,max) && h.distance<best && h.normal.y<-.5f){best=h.distance;y=h.point.y;}
+            }
+            return !float.IsNaN(y);
         }
 
         // Lighting places sconces after furnishing; anything of ours that clips a sconce is removed (shelves are what the sconces are mounted by).
@@ -963,7 +1176,7 @@ namespace Emberdelve.EditorTools
         public static int Validate(GameObject room)
         {
             var group=room.transform.Find(GroupName);if(group==null)throw new InvalidOperationException("Unfurnished "+room.name);
-            int count=0;var reserved=Reservations(room);var lanes=SolidReservations(room);var walls=WallColliders(room);
+            int count=0;var reserved=Reservations(room);var lanes=SolidReservations(room);var walls=WallColliders(room);var walkReserved=WalkOverReservations(room);
             // Items are direct children of the group, plus tabletop pieces seated on a Floor_ item.
             var items=new List<Transform>();
             foreach(Transform c in group)
@@ -977,7 +1190,7 @@ namespace Emberdelve.EditorTools
                 Transform owner=null;
                 if(item.name.StartsWith("Floor_") || item.name.StartsWith("Decor_"))
                 {
-                    if(reserved.Any(r=>Overlap(r,b,.005f)) || HitsCollider(room,b))throw new InvalidOperationException("Blocked furnishing approach "+room.name+"/"+item.name);
+                    if((WalkOverIds.Contains(PropId(item.name))?walkReserved:reserved).Any(r=>Overlap(r,b,.005f)) || HitsCollider(room,b))throw new InvalidOperationException("Blocked furnishing approach "+room.name+"/"+item.name);
                     if(!HasSupport(room,b))throw new InvalidOperationException("Unsupported furnishing "+room.name+"/"+item.name);
                     if(item.name.StartsWith("Floor_") && item.GetComponent<BoxCollider>()==null)throw new InvalidOperationException("Missing furniture collision");
                     if(item.name.StartsWith("Decor_") && item.GetComponent<Collider>()!=null)throw new InvalidOperationException("Walk-over decor must not collide "+room.name+"/"+item.name);
@@ -990,6 +1203,14 @@ namespace Emberdelve.EditorTools
                     bool solid=item.name=="Wall_PH_Buttress_Wall";
                     if(solid && item.GetComponent<BoxCollider>()==null)throw new InvalidOperationException("Missing buttress collision "+room.name);
                     if(!solid && item.GetComponent<Collider>()!=null)throw new InvalidOperationException("Hung prop must not collide "+room.name+"/"+item.name);
+                }
+                else if(item.name.StartsWith("Hang_"))
+                {
+                    if(item.GetComponent<Collider>()!=null)throw new InvalidOperationException("Hung light must not collide "+room.name+"/"+item.name);
+                    // The drop chain (if any) carries the prop down from the ceiling, so check the whole hanging assembly.
+                    var hung=BoundsOf(item.GetComponentsInChildren<MeshRenderer>());
+                    if(!CeilingAbove(room,item.position-Vector3.up*.05f,.3f,out float top) || Mathf.Abs(top-hung.max.y)>.05f)
+                        throw new InvalidOperationException("Hanging prop not on a ceiling "+room.name+"/"+item.name+" "+item.localPosition);
                 }
                 else
                 {
