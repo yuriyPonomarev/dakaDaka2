@@ -12,15 +12,17 @@ before it is read:
   Legendary  a timpani stroke, a brass D major chord swelling in, a rising glockenspiel run and choir
   Unique     a deep double stroke, brass moving Bb -> D major (a heroic cadence), full choir, cymbal swell and a cascade
 
-Each tier is longer and louder than the one before. Variant 2 of each tier changes the voicing and rhythm, not the key.
+Each tier is longer and louder than the one before. A shared finish keeps them from sounding flat (owner, 30 Nov 2026):
+a slow chorus for movement, warmth and air in the EQ, early reflections and a hall that grow with rarity, a faint
+octave-up shimmer on the room from epic up, and gentle glue compression. Variant 2 of each tier changes the voicing and rhythm, not the key.
 Deterministic: the same files on every run.
 
 python Tools/Audio/synthesize_loot_found.py
 """
 import numpy as np
 
-from sfx_dsp import (RATE, SFX, brass, celesta, choir, finish, glock, highpass, lowpass, noise_swell, note, place,
-                     pluck, room, t_axis, timpani, trim_tail, write)
+from sfx_dsp import (RATE, SFX, bell_eq, brass, celesta, choir, compress, finish, glock, highpass, lowpass, noise_swell,
+                     note, place, pluck, room, saturate, t_axis, timpani, trim_tail, write)
 
 TIERS = ('Plain', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Unique')
 PEAKS = (.42, .52, .62, .72, .82, .9)
@@ -37,7 +39,7 @@ def plain(rng, v):
     out = np.zeros(int(.55 * RATE))
     place(out, .5 * wood_touch(rng), 0)
     place(out, pluck(note('D4' if v == 0 else 'A3'), .5, rng, brightness=.35, decay=.994), .005)
-    return room(out, .5, .12, 3500, seed=11)
+    return out
 
 
 def uncommon(rng, v):
@@ -47,7 +49,7 @@ def uncommon(rng, v):
     place(out, pluck(note(a), .6, rng, .45), .005)
     place(out, pluck(note(b), .7, rng, .5), .075)
     place(out, .22 * glock(note('A5' if v == 0 else 'D6'), .6, rng, .8), .08)
-    return room(out, .7, .16, 4500, seed=12)
+    return out
 
 
 def rare(rng, v):
@@ -57,7 +59,7 @@ def rare(rng, v):
         place(out, (.7 + .1 * i) * pluck(note(n), .9 - .1 * i, rng, .6, .996), .055 * i)
     place(out, .35 * glock(note('D6' if v == 0 else 'A5'), .9, rng, 1.0), .2)
     place(out, .2 * glock(note('F#6' if v == 0 else 'D6'), .7, rng, .9), .26)
-    return room(out, .9, .2, 5500, seed=13)
+    return out
 
 
 def epic(rng, v):
@@ -71,7 +73,7 @@ def epic(rng, v):
     for n in ['D3', 'A3', 'D4', 'F4']:
         place(pad, choir(note(n), 1.35, rng, attack=.35), .05)
     place(out, .22 * pad / (np.max(np.abs(pad)) + 1e-9), 0)
-    return room(out, 1.4, .3, 5000, seed=14)
+    return out
 
 
 def legendary(rng, v):
@@ -89,7 +91,7 @@ def legendary(rng, v):
     run = ['D5', 'F#5', 'A5', 'D6'] if v == 0 else ['A5', 'D6', 'F#6', 'A6']
     for i, n in enumerate(run):
         place(out, (.25 + .05 * i) * glock(note(n), 1.0, rng, 1.0), .14 + .06 * i)
-    return room(out, 1.8, .32, 6000, seed=15)
+    return out
 
 
 def unique(rng, v):
@@ -117,15 +119,67 @@ def unique(rng, v):
     for i, n in enumerate(cascade):
         place(out, .2 * glock(note(n), 1.2, rng, 1.0), .45 + .055 * i)
     place(out, .3 * glock(note('D6'), 1.6, rng, 1.2), .42)
-    return room(out, 2.2, .35, 6500, seed=16)
+    return out
 
 
 BUILDERS = (plain, uncommon, rare, epic, legendary, unique)
 
 
+def chorus(x, rng, depth_ms=2.5, base_ms=14, rate_hz=.8, voices=2, mix=.45):
+    """Slowly drifting delayed copies: the dry tone gains movement and width of sound (still mono)."""
+    n = len(x)
+    idx = np.arange(n)
+    out = x.copy()
+    for v in range(voices):
+        lfo = np.sin(2 * np.pi * rate_hz * (1 + .27 * v) * idx / RATE + rng.uniform(0, 6.28))
+        delay = (base_ms + 4 * v + depth_ms * lfo) * RATE / 1000
+        out += mix / voices * np.interp(idx - delay, idx, x, left=0.0)
+    return out
+
+
+def early_reflections(x, taps=((.011, .32), (.017, .26), (.023, .2), (.031, .16), (.043, .12), (.058, .08))):
+    """A few distinct first echoes off near stone: the cue sits in a place instead of in front of the ear."""
+    out = np.zeros(len(x) + int(.07 * RATE))
+    out[:len(x)] += x
+    dark = lowpass(x, 5000)
+    for at, gain in taps:
+        place(out, gain * dark, at)
+    return out
+
+
+def shimmer(x, seconds, seed):
+    """The room's tail an octave up, faint: the glow over the epic and better finds."""
+    up = np.interp(np.arange(len(x) // 2) * 2.0, np.arange(len(x)), x)
+    tail = room(up, seconds, 1.0, 9000, seed=seed) - np.pad(up, (0, int(seconds * RATE) - 1))
+    return highpass(tail, 1200)
+
+
+# Per tier: chorus mix, hall seconds, hall wet, shimmer gain, warmth dB, air dB. More space and glow as rarity rises.
+POLISH = [(.30, .8, .3, 0., 1.5, 2.), (.35, 1.0, .36, 0., 2., 2.5), (.4, 1.4, .42, .06, 2., 3.),
+          (.45, 1.9, .5, .12, 2.5, 3.), (.4, 2.4, .5, .14, 3., 3.5), (.4, 2.9, .55, .16, 3., 3.5)]
+
+
+def polish(sig, tier, rng):
+    mix, hall, wet, glow, warmth, air = POLISH[tier]
+    sig = chorus(sig, rng, mix=mix)
+    sig = bell_eq(sig, 220, warmth, 1.6)          # body
+    sig = bell_eq(sig, 480, -2.0, 1.0)            # clear the boxy middle
+    sig = bell_eq(sig, 3200, 1.5, 1.2)            # presence
+    sig = bell_eq(sig, 10000, air, 1.8)           # air
+    sig = early_reflections(sig)
+    wet_sig = room(sig, hall, wet, 6500, seed=60 + tier, predelay=.025)
+    if glow:
+        sh = shimmer(sig, hall, 70 + tier)
+        wet_sig[:len(sh)] += glow * sh * np.max(np.abs(sig)) / (np.max(np.abs(sh)) + 1e-12)
+    sig = wet_sig / (np.max(np.abs(wet_sig)) + 1e-12)
+    sig = compress(sig, .45, 2.0, .01, .15)       # glue: the quiet tail and the strike sit closer together
+    return saturate(sig / (np.max(np.abs(sig)) + 1e-12), 1.1)
+
+
 def cue(tier, variant):
     rng = np.random.default_rng(1000 * tier + variant)
     sig = BUILDERS[tier](rng, variant)
+    sig = polish(sig, tier, rng)
     sig = highpass(sig, 45)
     return finish(trim_tail(sig, -58), PEAKS[tier], fade_out=.08 + .04 * tier)
 
