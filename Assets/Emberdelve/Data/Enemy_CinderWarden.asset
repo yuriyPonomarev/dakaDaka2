@@ -32,6 +32,12 @@ MonoBehaviour:
   hearingRange: 11
   memoryDuration: 8
   investigateTime: 4
+  blockReduction: 0
+  blockArcDegrees: 100
+  blockRange: 4
+  staggerImpactResist: 20
+  staggerSeconds: 0.6
+  staggerImmunitySeconds: 2.5
   dropTable: {fileID: 11400000, guid: fb4a880500567e14eb1f7a9632302491, type: 2}
   lootTable:
   - {fileID: 11400000, guid: 0c59f5f911e934a4e92752eb0e343e3c, type: 2}

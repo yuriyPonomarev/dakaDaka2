@@ -228,6 +228,14 @@ namespace Emberdelve.EditorTools
                 boneBow.projectileTrailMaterial = slashRL.trailMaterial;   // a monster's arrow must be as easy to follow as the player's
                 EditorUtility.SetDirty(boneBow);
             }
+
+            // Monster guard and stagger: our design (the reference monster rules are native code). Only the shielded Ashen Warden
+            // blocks; the stagger thresholds sit against the player weapons' impact power (short sword 10, arming sword 11,
+            // two-handed sword 12, overheads x1.2): skeletons stagger from most blows, the elites only from a two-handed overhead.
+            Monster("Enemy_AshenWarden", 1f, 14f);
+            Monster("Enemy_HollowServitor", 0f, 12f);
+            Monster("Enemy_HollowBowman", 0f, 10f);
+            Monster("Enemy_CinderWarden", 0f, 20f);
         }
 
         /// <summary>
@@ -453,6 +461,15 @@ namespace Emberdelve.EditorTools
 
         private static SwingPatternData Pattern(string name) =>
             AssetDatabase.LoadAssetAtPath<SwingPatternData>(EmberdelvePaths.Data + "/" + name + ".asset");
+
+        private static void Monster(string asset, float blockReduction, float staggerResist)
+        {
+            var enemy = AssetDatabase.LoadAssetAtPath<EnemyData>(EmberdelvePaths.Data + "/" + asset + ".asset");
+            if (enemy == null) return;
+            enemy.blockReduction = blockReduction; enemy.blockArcDegrees = 100f; enemy.blockRange = 4f;
+            enemy.staggerImpactResist = staggerResist; enemy.staggerSeconds = 0.6f; enemy.staggerImmunitySeconds = 2.5f;
+            EditorUtility.SetDirty(enemy);
+        }
 
         private static WeaponData Weapon(string name) =>
             AssetDatabase.LoadAssetAtPath<WeaponData>(EmberdelvePaths.Data + "/" + name + ".asset");

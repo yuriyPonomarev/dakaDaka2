@@ -358,6 +358,13 @@ namespace Emberdelve.Core
     /// resist was reached. The directional rule (frontal arc, never from behind) stays the defender's own. A defender
     /// that only implements IDefenseProvider keeps the old behaviour (no break).
     /// </summary>
+    /// <summary>A target a heavy hit can stagger (a monster). The combat authority asks after an accepted, unblocked hit; the target decides from its own data.</summary>
+    public interface IStaggerable
+    {
+        /// <summary>True when the hit staggered the target (impact power at or above its stagger resist, not immune).</summary>
+        bool TryStagger(float impactPower);
+    }
+
     public interface IGuardBreakDefender
     {
         bool TryResolveGuard(in DamageInfo incoming, Emberdelve.Data.CombatFlowTuning tuning, out GuardResult result);

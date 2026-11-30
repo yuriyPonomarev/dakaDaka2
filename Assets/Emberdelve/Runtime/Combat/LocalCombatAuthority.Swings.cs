@@ -582,6 +582,8 @@ namespace Emberdelve.Combat
 
         /// <summary>Block reactions and deflected states applied (observability for gates and tests).</summary>
         public int BlockReactionsApplied { get; private set; }
+        /// <summary>Monster staggers the authority caused (observability for gates and tests).</summary>
+        public int StaggersApplied { get; private set; }
         public int DeflectsApplied { get; private set; }
 
         /// <summary>The swing currently running for an instigator, or 0.</summary>
@@ -1208,6 +1210,10 @@ namespace Emberdelve.Combat
                     BlockReactionsApplied++;
                 }
             }
+
+            // A heavy hit in flesh staggers a monster that can be staggered (it decides from its own data).
+            if ((!damage.Blocked || damage.GuardBroken) && damage.Amount > 0f && target is IStaggerable staggerable
+                && staggerable.TryStagger(damage.ImpactPower)) StaggersApplied++;
 
             StatusSpec slow = weapon != null ? weapon.HitSlowSpec : StatusSpec.None;
             if (!slow.IsNone && (!damage.Blocked || damage.GuardBroken) && target is IStatusTarget statusTarget)

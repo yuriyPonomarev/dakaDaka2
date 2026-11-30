@@ -74,6 +74,22 @@ namespace Emberdelve.Data
         public float memoryDuration = 7f;
         public float investigateTime = 3.5f;
 
+        [Header("Guard (our design: the reference monster guard rules are native code)")]
+        [Tooltip("Share of a hit a raised shield stops (1 = all). 0 = this monster never blocks.")]
+        [Range(0f, 1f)] public float blockReduction = 0f;
+        [Tooltip("Width of the frontal arc the shield covers, degrees.")]
+        [Range(30f, 200f)] public float blockArcDegrees = 100f;
+        [Tooltip("The shield is raised only while a hostile target is this close (metres) and the monster is not attacking.")]
+        [Min(0f)] public float blockRange = 4f;
+
+        [Header("Stagger (our design)")]
+        [Tooltip("A hit in flesh with at least this impact power staggers the monster: it stops, its attack is cut off. 0 = never.")]
+        [Min(0f)] public float staggerImpactResist = 0f;
+        [Tooltip("How long a stagger holds the monster.")]
+        [Range(0.1f, 3f)] public float staggerSeconds = 0.6f;
+        [Tooltip("After a stagger the monster cannot be staggered again for this long (no stun-lock).")]
+        [Range(0f, 10f)] public float staggerImmunitySeconds = 2.5f;
+
         [Header("Loot")]
         [Tooltip("R4: what this enemy drops when it dies. A normal loot table rolled with the raid's seed and issuer, " +
                  "so gear drops are concrete item instances. This is the only drop source the runtime reads.")]

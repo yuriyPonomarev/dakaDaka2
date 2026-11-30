@@ -20,7 +20,8 @@ namespace Emberdelve.AI
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(HealthComponent))]
-    public sealed class EnemyAgent : MonoBehaviour, ICombatEntity, IStatusTarget, IDamageOutgoingProvider, IActiveWeaponProvider, IHitShapeProvider, IAimPoseProvider
+    public sealed class EnemyAgent : MonoBehaviour, ICombatEntity, IStatusTarget, IDamageOutgoingProvider, IActiveWeaponProvider, IHitShapeProvider, IAimPoseProvider,
+        IGuardBreakDefender, IStaggerable
     {
         [Header("Data")]
         [SerializeField] private EnemyData data;
@@ -670,9 +671,63 @@ namespace Emberdelve.AI
             return used == 0 ? baseKey : baseKey + "#" + used.ToString(CultureInfo.InvariantCulture);
         }
 
+        // ---- guard and stagger --------------------------------------------------------------------------------------------
+        private float _staggerUntil, _staggerImmuneUntil;
+
+        /// <summary>True while a stagger holds this monster.</summary>
+        public bool IsStaggered => _staggerUntil > 0f;
+
+        /// <summary>
+        /// True while this monster holds its shield up: it can block (data), is awake and free, not winding up or swinging, and a hostile
+        /// target is within its block range. Between its own attacks a shielded monster covers its front.
+        /// </summary>
+        public bool IsGuardRaised
+        {
+            get
+            {
+                if (data == null || data.blockReduction <= 0f || IsDead || IsDormant || IsWaking || IsStunned) return false;
+                if (IsWindingUp || IsSwinging) return false;
+                return CombatRegistry.TryGet(_currentTargetId, out ICombatEntity target) && !target.IsDead
+                    && (target.CombatCenter - CombatCenter).sqrMagnitude <= data.blockRange * data.blockRange;
+            }
+        }
+
+        /// <summary>A raised shield stops its share of a hit that comes from inside its frontal arc. Shields never parry.</summary>
+        public bool TryResolveGuard(in DamageInfo incoming, CombatFlowTuning tuning, out GuardResult result)
+        {
+            result = default;
+            if (!IsGuardRaised) return false;
+            Vector3 toSource = incoming.SourcePosition - transform.position;
+            toSource.y = 0f;
+            if (toSource.sqrMagnitude < 1e-4f) toSource = -incoming.Direction;
+            toSource.y = 0f;
+            if (toSource.sqrMagnitude < 1e-6f) return false;
+            if (Vector3.Angle(transform.forward, toSource) > data.blockArcDegrees * 0.5f) return false;
+            result = new GuardResult(Mathf.Clamp01(data.blockReduction), false);
+            return true;
+        }
+
+        public bool TryStagger(float impactPower)
+        {
+            if (data == null || data.staggerImpactResist <= 0f || IsDead || IsDormant || IsWaking) return false;
+            if (float.IsNaN(impactPower) || impactPower < data.staggerImpactResist || Time.time < _staggerImmuneUntil) return false;
+            _staggerUntil = Time.time + data.staggerSeconds;
+            _staggerImmuneUntil = _staggerUntil + data.staggerImmunitySeconds;
+            SetStunned(true);   // the brain holds and winds nothing up; a running swing ends because the weapon is not reported while stunned
+            return true;
+        }
+
+        private void TickStagger()
+        {
+            if (_staggerUntil <= 0f || Time.time < _staggerUntil) return;
+            _staggerUntil = 0f;
+            SetStunned(false);
+        }
+
         private void Update()
         {
             if (IsDead || data == null) return;
+            TickStagger();
 
             // Start() may not have run yet (script execution order, activation before initialisation).
             if (_brain == null || _health == null) return;
