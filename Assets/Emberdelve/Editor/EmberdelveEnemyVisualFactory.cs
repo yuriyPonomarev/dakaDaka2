@@ -189,8 +189,17 @@ namespace Emberdelve.EditorTools
             return true;
         }
 
+        internal static bool BuildOriginalWarrior()
+        {
+            EmberdelveVisualSetup.EnsureFolder(Folder);
+            return Build(Find("Warrior"));
+        }
+
         private static bool Build(Variant variant)
         {
+            if (EmberdelveAshenWarden.UsesOriginalModel(variant.Name))
+                return BuildOriginalWarriorVisual(variant);
+
             GameObject fbx = AssetDatabase.LoadAssetAtPath<GameObject>(EmberdelveSkeletonAssets.ModelPath);
             SkinnedMeshRenderer source = fbx != null ? fbx.GetComponentInChildren<SkinnedMeshRenderer>(true) : null;
             Mesh mesh = source != null ? source.sharedMesh : null;
@@ -234,19 +243,7 @@ namespace Emberdelve.EditorTools
                 Collider[] colliders = root.GetComponentsInChildren<Collider>(true);
                 for (int i = 0; i < colliders.Length; i++) Object.DestroyImmediate(colliders[i]);
 
-                EnemyVisualDriver driver = root.AddComponent<EnemyVisualDriver>();
-                ParticleSystem blood = EmberdelveBloodEffect.Create(root.transform);
-                SerializedObject serialized = new SerializedObject(driver);
-                SerializedProperty animatorProperty = serialized.FindProperty("animator");
-                if (animatorProperty != null) animatorProperty.objectReferenceValue = animator;
-                serialized.FindProperty("bloodEffect").objectReferenceValue = blood;
-                serialized.ApplyModifiedPropertiesWithoutUndo();
-
-                // The walk/run strides of this body, so the drivers can match the loops' rate to the ground speed (no foot sliding).
-                EmberdelveLocomotionControllers.MeasureInto(root, out _);
-                PrefabUtility.SaveAsPrefabAsset(root, PrefabPath(variant.Name));
-                // The network proxies load the same visual from Resources (NetEnemyViews); keep that copy the same build.
-                PrefabUtility.SaveAsPrefabAsset(root, NetResourcePath(variant.Name));
+                SaveVisual(root, animator, variant.Name);
             }
             finally
             {
@@ -254,6 +251,43 @@ namespace Emberdelve.EditorTools
             }
 
             return true;
+        }
+
+        private static bool BuildOriginalWarriorVisual(Variant variant)
+        {
+            if (!EmberdelveAshenWarden.EnsureConfigured()) return false;
+            var controller = BuildController(variant, originalWarrior: true);
+            if (controller == null) return false;
+
+            var root = new GameObject("EnemyVisual_" + variant.Name);
+            try
+            {
+                Animator animator = EmberdelveAshenWarden.CreateModel(root.transform, controller, true);
+                SaveVisual(root, animator, variant.Name);
+                return true;
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
+        }
+
+        private static void SaveVisual(GameObject root, Animator animator, string variant)
+        {
+            EnemyVisualDriver driver = root.AddComponent<EnemyVisualDriver>();
+            ParticleSystem blood = EmberdelveBloodEffect.Create(root.transform);
+            var serialized = new SerializedObject(driver);
+            serialized.FindProperty("animator").objectReferenceValue = animator;
+            serialized.FindProperty("bloodEffect").objectReferenceValue = blood;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+
+            EmberdelveLocomotionControllers.MeasureInto(root, out string summary);
+            if (EmberdelveAshenWarden.UsesOriginalModel(variant))
+                Debug.Log("[Ashen Warden] Locomotion " + summary);
+
+            PrefabUtility.SaveAsPrefabAsset(root, PrefabPath(variant));
+            // NetEnemyViews loads the corresponding visual from Resources.
+            PrefabUtility.SaveAsPrefabAsset(root, NetResourcePath(variant));
         }
 
         private static GameObject CreateModel(GameObject fbx, Transform parent, Mesh mesh, Material material, Avatar avatar, RuntimeAnimatorController controller, float yaw = 180f)
@@ -666,11 +700,34 @@ namespace Emberdelve.EditorTools
             return Clips().TryGetValue(bareName, out clip) ? clip : null;
         }
 
-        private static AnimatorController BuildController(Variant variant)
+        private static AnimatorController BuildController(Variant variant, bool originalWarrior = false)
         {
             string path = ControllerPath(variant.Name);
-            if (AssetDatabase.LoadAssetAtPath<AnimatorController>(path) != null) AssetDatabase.DeleteAsset(path);
+            var existing = AssetDatabase.LoadAssetAtPath<AnimatorController>(path);
+            if (originalWarrior && existing != null)
+            {
+                var stateMachine = existing.layers[0].stateMachine;
+                AnimatorState idleState = null;
+                bool hasOverhead = false;
+                foreach (ChildAnimatorState child in stateMachine.states)
+                {
+                    AnimationClip clip = EmberdelveAshenWarden.Clip(child.state.name);
+                    if (clip != null) child.state.motion = clip;
+                    if (child.state.name == "Idle") idleState = child.state;
+                    if (child.state.name == EnemyAttackPhase.OverheadState) hasOverhead = true;
+                    EditorUtility.SetDirty(child.state);
+                }
+
+                if (!hasOverhead) AddOverheadState(stateMachine, EmberdelveAshenWarden.Clip("Overhead"), idleState);
+                for (int i = existing.layers.Length - 1; i >= 1; i--) existing.RemoveLayer(i);
+                EmberdelveLocomotionControllers.Ensure(existing);
+                EditorUtility.SetDirty(existing);
+                return existing;
+            }
+
+            if (existing != null) AssetDatabase.DeleteAsset(path);
             AnimatorController controller = AnimatorController.CreateAnimatorControllerAtPath(path);
+            AnimationClip Clip(string state, string legacy) => originalWarrior ? EmberdelveAshenWarden.Clip(state) : Require(legacy);
 
             controller.AddParameter(EnemyVisualDriver.SpeedParameter, AnimatorControllerParameterType.Float);
             controller.AddParameter(new AnimatorControllerParameter { name = EnemyVisualDriver.AttackSpeedParameter, type = AnimatorControllerParameterType.Float, defaultFloat = 1f });
@@ -680,13 +737,14 @@ namespace Emberdelve.EditorTools
 
             AnimatorStateMachine machine = controller.layers[0].stateMachine;
 
-            AnimatorState idle = AddState(machine, "Idle", Require(variant.Idle), new Vector3(300f, 0f, 0f));
-            AnimatorState walk = AddState(machine, "Walk", Require(variant.Walk), new Vector3(300f, 70f, 0f));
-            AnimatorState run = AddState(machine, "Run", Require(variant.Run), new Vector3(300f, 140f, 0f));
-            AnimationClip attackClip = variant.Archer ? EmberdelveEnemyArcherClip.CreateAsset(variant) : AttackCopy(variant);
+            AnimatorState idle = AddState(machine, "Idle", Clip("Idle", variant.Idle), new Vector3(300f, 0f, 0f));
+            AnimatorState walk = AddState(machine, "Walk", Clip("Walk", variant.Walk), new Vector3(300f, 70f, 0f));
+            AnimatorState run = AddState(machine, "Run", Clip("Run", variant.Run), new Vector3(300f, 140f, 0f));
+            AnimationClip attackClip = originalWarrior ? EmberdelveAshenWarden.Clip("Attack") :
+                variant.Archer ? EmberdelveEnemyArcherClip.CreateAsset(variant) : AttackCopy(variant);
             AnimatorState attack = AddState(machine, "Attack", attackClip, new Vector3(560f, 0f, 0f));
-            AnimatorState hit = AddState(machine, "Hit", Require(variant.Hit), new Vector3(560f, 70f, 0f));
-            AnimatorState death = AddState(machine, "Death", Require(variant.Death), new Vector3(560f, 140f, 0f));
+            AnimatorState hit = AddState(machine, "Hit", Clip("Hit", variant.Hit), new Vector3(560f, 70f, 0f));
+            AnimatorState death = AddState(machine, "Death", Clip("Death", variant.Death), new Vector3(560f, 140f, 0f));
             machine.defaultState = idle;
             walk.speed = variant.WalkPlayback;
             run.speed = variant.RunPlayback;
@@ -723,21 +781,16 @@ namespace Emberdelve.EditorTools
 
             // The second melee attack (vertical overhead): reached only by the presentation clock (driver / client proxy Play it by
             // name), never by the Attack trigger, which stays the diagonal chop.
-            if (variant.Overhead)
+            if (originalWarrior || variant.Overhead)
             {
-                AnimationClip overheadClip = EmberdelveEnemyOverheadClip.CreateAsset(variant);
-                if (overheadClip != null)
-                {
-                    AnimatorState overhead = AddState(machine, EnemyAttackPhase.OverheadState, overheadClip, new Vector3(560f, -70f, 0f));
-                    overhead.speedParameterActive = true;
-                    overhead.speedParameter = EnemyVisualDriver.AttackSpeedParameter;
-                    AddExit(overhead, idle, 0.9f, 0.15f);
-                }
+                AnimationClip overheadClip = originalWarrior ? EmberdelveAshenWarden.Clip("Overhead") :
+                    EmberdelveEnemyOverheadClip.CreateAsset(variant);
+                if (overheadClip != null) AddOverheadState(machine, overheadClip, idle);
             }
 
             // A shield bearer keeps the shield up through every move: layer 1 holds the left arm in the guard (the drivers let it go
             // while dead, dormant or waking: EnemyDormantPose.BlendShieldArm). The right-arm attack on layer 0 is untouched.
-            if (!string.IsNullOrEmpty(variant.OffHand))
+            if (!originalWarrior && !string.IsNullOrEmpty(variant.OffHand))
             {
                 AvatarMask mask = AssetDatabase.LoadAssetAtPath<AvatarMask>(ShieldArmMaskPath);
                 if (mask == null) { mask = new AvatarMask(); AssetDatabase.CreateAsset(mask, ShieldArmMaskPath); }
@@ -825,6 +878,9 @@ namespace Emberdelve.EditorTools
             keys = null;
             reach = length = activeSeconds = 0f;
             rest = default;
+            if (EmberdelveAshenWarden.UsesOriginalModel(variantName) && EmberdelveAshenWarden.EnsureConfigured())
+                return EmberdelveAshenWarden.TryBake(scale, keyCount, attackVariant, out keys, out reach, out length, out rest, out activeSeconds);
+
             Variant variant = Find(variantName);
             if (variant == null || string.IsNullOrEmpty(variant.MainHand) || keyCount < 2) return false;
             if (!EmberdelveQuaterniusImport.EnsureConfigured() || !EmberdelveSkeletonAssets.EnsureConfigured()) return false;
@@ -892,6 +948,14 @@ namespace Emberdelve.EditorTools
                 Object.DestroyImmediate(root);
                 Object.DestroyImmediate(attack);
             }
+        }
+
+        private static void AddOverheadState(AnimatorStateMachine machine, AnimationClip clip, AnimatorState idle)
+        {
+            AnimatorState overhead = AddState(machine, EnemyAttackPhase.OverheadState, clip, new Vector3(560f, -70f, 0f));
+            overhead.speedParameterActive = true;
+            overhead.speedParameter = EnemyVisualDriver.AttackSpeedParameter;
+            AddExit(overhead, idle, 0.9f, 0.15f);
         }
 
         private static AnimatorState AddState(AnimatorStateMachine machine, string name, AnimationClip clip, Vector3 position)

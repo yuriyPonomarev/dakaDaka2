@@ -181,9 +181,10 @@ namespace Emberdelve.Tests.Visual
             Dictionary<string, AnimatorState> states = new Dictionary<string, AnimatorState>();
             for (int i = 0; i < machine.states.Length; i++) states[machine.states[i].state.name] = machine.states[i].state;
 
-            bool hasOverhead = EmberdelveEnemyVisualFactory.Find(name).Overhead;
+            bool originalWarrior = EmberdelveAshenWarden.UsesOriginalModel(name);
+            bool hasOverhead = EmberdelveEnemyVisualFactory.Find(name).Overhead || originalWarrior;
             Assert.AreEqual(EmberdelveEnemyVisualFactory.StateNames.Length + (hasOverhead ? 1 : 0), states.Count);
-            Assert.AreEqual(hasOverhead, states.ContainsKey(EnemyAttackPhase.OverheadState), "only the sword Servitor bodies carry the second (overhead) attack state");
+            Assert.AreEqual(hasOverhead, states.ContainsKey(EnemyAttackPhase.OverheadState), "variants with a second attack carry the overhead state");
             if (hasOverhead)
             {
                 Assert.IsNotNull(states[EnemyAttackPhase.OverheadState].motion, "the overhead state has its derived clip");
@@ -206,8 +207,18 @@ namespace Emberdelve.Tests.Visual
             }
             LocomotionStrides strides = AssetDatabase.LoadAssetAtPath<GameObject>(EmberdelveEnemyVisualFactory.PrefabPath(name)).GetComponent<LocomotionStrides>();
             Assert.IsNotNull(strides, "the body carries its measured strides");
-            Assert.That(strides.walk, Is.InRange(0.6f, 1.6f), "walk stride");
-            Assert.That(strides.run, Is.InRange(1.6f, 3.5f), "run stride");
+            if (originalWarrior)
+            {
+                Assert.That(strides.walk, Is.InRange(0.5f, 1.2f), "authored Warden walk stride");
+                Assert.That(strides.run, Is.InRange(1.45f, 2.5f), "authored Warden run stride");
+                foreach (var pair in states)
+                    Assert.AreEqual("Warden" + pair.Key, pair.Value.motion.name, "original Blender take for " + pair.Key);
+            }
+            else
+            {
+                Assert.That(strides.walk, Is.InRange(0.6f, 1.6f), "walk stride");
+                Assert.That(strides.run, Is.InRange(1.6f, 3.5f), "run stride");
+            }
             Assert.IsTrue(states["Attack"].speedParameterActive);
             Assert.AreEqual(EnemyVisualDriver.AttackSpeedParameter, states["Attack"].speedParameter, "the driver matches the attack clip to the brain's windup + swing");
             Assert.GreaterOrEqual(machine.anyStateTransitions.Length, 3, "Attack / Hit / Death from any state");
@@ -263,9 +274,68 @@ namespace Emberdelve.Tests.Visual
                 }
 
                 SkinnedMeshRenderer body = instance.GetComponentInChildren<SkinnedMeshRenderer>(true);
-                Assert.AreEqual(EmberdelveSkeletonAssets.MaterialPath(name), AssetDatabase.GetAssetPath(body.sharedMaterial), "body material of the variant");
-                Assert.AreEqual(EmberdelveSkeletonAssets.ModelPath, AssetDatabase.GetAssetPath(body.sharedMesh), "uses the skinned skeleton mesh");
-                Assert.IsNotNull(body.sharedMaterial.GetTexture("_BaseMap"));
+                if (EmberdelveAshenWarden.UsesOriginalModel(name))
+                {
+                    Assert.AreEqual(EmberdelveAshenWarden.ModelPath, AssetDatabase.GetAssetPath(body.sharedMesh));
+                    Assert.AreEqual(7, body.sharedMaterials.Length, "seven authored surface slots");
+                }
+                else
+                {
+                    Assert.AreEqual(EmberdelveSkeletonAssets.MaterialPath(name), AssetDatabase.GetAssetPath(body.sharedMaterial), "body material of the variant");
+                    Assert.AreEqual(EmberdelveSkeletonAssets.ModelPath, AssetDatabase.GetAssetPath(body.sharedMesh), "uses the skinned skeleton mesh");
+                    Assert.IsNotNull(body.sharedMaterial.GetTexture("_BaseMap"));
+                }
+            }
+            finally { Object.DestroyImmediate(instance); }
+        }
+
+        [Test]
+        public void AshenWarden_BothImportedAttacksMatchTheLivePatterns()
+        {
+            var enemy = AssetDatabase.LoadAssetAtPath<EnemyData>("Assets/Emberdelve/Data/Enemy_AshenWarden.asset");
+            Assert.AreEqual("Warrior", EnemyData.VisualVariantFor(enemy, 0));
+            Assert.AreEqual(2, enemy.attackWeapon.swingPatterns.Length);
+            var resource = Resources.Load<GameObject>("Emberdelve/NetEnemyVisuals/EnemyVisual_Warrior");
+            Assert.IsNotNull(resource);
+            var instance = Object.Instantiate(resource);
+            try
+            {
+                instance.transform.localScale = Vector3.one * enemy.BodyScale;
+                var animator = instance.GetComponentInChildren<Animator>();
+                Assert.AreEqual(EmberdelveAshenWarden.ModelPath,
+                    AssetDatabase.GetAssetPath(instance.GetComponentInChildren<SkinnedMeshRenderer>().sharedMesh));
+                Transform grip = null, tip = null;
+                foreach (Transform bone in animator.GetComponentsInChildren<Transform>())
+                {
+                    if (bone.name == "MaulGrip") grip = bone;
+                    if (bone.name == "MaulTip") tip = bone;
+                }
+
+                Assert.IsNotNull(grip);
+                Assert.IsNotNull(tip);
+                var controller = (AnimatorController)animator.runtimeAnimatorController;
+                for (int variant = 0; variant < 2; variant++)
+                {
+                    string state = EnemyAttackPhase.StateName(variant);
+                    AnimationClip clip = EmberdelveLocomotionControllers.StateClip(controller, state);
+                    SwingPatternData pattern = enemy.attackWeapon.swingPatterns[variant];
+                    EnemyAttackPhase.SweepWindow(variant, out float start, out float end);
+                    Assert.AreEqual(13, pattern.keys.Length);
+                    Vector3 firstDirection = Vector3.zero;
+                    for (int i = 0; i < pattern.keys.Length; i++)
+                    {
+                        SwingKey key = pattern.keys[i];
+                        EmberdelveFirstPersonArms.Evaluate(animator, clip, Mathf.Lerp(start, end, key.t) * clip.length);
+                        Vector3 gripFromEye = grip.position - Vector3.up * EnemyAgent.AttackEyeHeight;
+                        Assert.That(Vector3.Distance(gripFromEye, key.basePos), Is.LessThan(.005f));
+                        Vector3 direction = (tip.position - grip.position).normalized;
+                        Vector3 baked = Quaternion.Euler(key.bladePitch, key.bladeYaw, 0f) * Vector3.forward;
+                        Assert.That(Vector3.Angle(direction, baked), Is.LessThan(.75f));
+                        if (i == 0) firstDirection = direction;
+                        if (i == pattern.keys.Length - 1)
+                            Assert.That(Vector3.Angle(firstDirection, direction), Is.GreaterThan(60f), "animated maul, not a fixed grip angle");
+                    }
+                }
             }
             finally { Object.DestroyImmediate(instance); }
         }
@@ -290,8 +360,21 @@ namespace Emberdelve.Tests.Visual
                 Assert.IsNotNull(right);
                 Assert.IsNotNull(left);
 
-                CheckHand(right, v.MainHand, v.MainHandSource, name + " main hand");
-                CheckHand(left, v.OffHand, v.OffHandSource, name + " off hand");
+                if (EmberdelveAshenWarden.UsesOriginalModel(name))
+                {
+                    Transform maul = right.Find("MaulGrip");
+                    Transform shield = left.Find("ShieldSocket");
+                    Assert.IsNotNull(maul);
+                    Assert.IsNotNull(shield);
+                    var skin = instance.GetComponentInChildren<SkinnedMeshRenderer>();
+                    CollectionAssert.Contains(skin.bones, maul);
+                    CollectionAssert.Contains(skin.bones, shield);
+                }
+                else
+                {
+                    CheckHand(right, v.MainHand, v.MainHandSource, name + " main hand");
+                    CheckHand(left, v.OffHand, v.OffHandSource, name + " off hand");
+                }
             }
             finally { Object.DestroyImmediate(instance); }
         }

@@ -1,0 +1,28 @@
+{
+  "triangles": 7562,
+  "vertices": 4107,
+  "bones": 25,
+  "materials": [
+    "AgedBone",
+    "ForgedIron",
+    "BlackenedSteel",
+    "TarnishedBrass",
+    "OxideRed",
+    "Hide",
+    "EyeSocket"
+  ],
+  "takes": [
+    "WardenAttack",
+    "WardenDeath",
+    "WardenHit",
+    "WardenIdle",
+    "WardenOverhead",
+    "WardenRun",
+    "WardenWalk"
+  ],
+  "walk_speed_mps": 0.859375,
+  "run_speed_mps": 1.7025862068965518,
+  "maul_length_m": 0.769999985818739,
+  "uv_layers": 1,
+  "unweighted_vertices": 0
+}
