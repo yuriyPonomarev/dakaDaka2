@@ -365,7 +365,7 @@ namespace Emberdelve.EditorTools
                 // 2. The existing guard / aim / status multipliers still fold in on top of the new rule.
                 rig.SetGuardHeld(true);
                 Check(rig.IsGuarding, "warrior can guard with the shield the class asset carries");
-                CheckClose("warrior guarded walk 4.3 * 0.65 (D1b: blocking x0.65, was 0.45)", 2.795f * WarriorHeld, rig.Movement.ResolveGroundSpeed(false, false), "authored guardSpeedMultiplier retained");
+                CheckClose("warrior guarded walk 4.3 * 0.65 (the heater shield guards at x0.65)", 2.795f * WarriorHeld, rig.Movement.ResolveGroundSpeed(false, false), "the shield guard multiplier");
                 rig.SetGuardHeld(false);
                 CheckClose("warrior walk back to 4.3 when the guard is lowered", 4.3f * WarriorHeld, rig.Movement.ResolveGroundSpeed(false, false), "guard is not baked into the rule");
 

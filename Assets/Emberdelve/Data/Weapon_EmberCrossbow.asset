@@ -35,6 +35,7 @@ MonoBehaviour:
   heldMoveSpeedPenalty: 12
   impactPower: 0
   impactResist: 15
+  guardMoveMultiplier: 0.7
   rangedGuardShape: 1
   impactGuard: 1
   impactGuardDuration: 0.35

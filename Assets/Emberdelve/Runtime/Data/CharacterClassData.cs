@@ -81,7 +81,7 @@ namespace Emberdelve.Data
         [Range(0f, 0.95f)] public float blockReduction = 0.65f;
         [Tooltip("Maximum angle (degrees) between facing and the incoming hit for the guard to hold.")]
         [Range(30f, 180f)] public float blockArc = 130f;
-        [Tooltip("Movement speed multiplier while guarding.")]
+        [Tooltip("Movement speed multiplier while guarding with no held item to supply one (the held weapon or shield's guardMoveMultiplier wins).")]
         [Range(0.1f, 1f)] public float guardSpeedMultiplier = 0.45f;
 
         public bool CanGuard => blockReduction > 0f;

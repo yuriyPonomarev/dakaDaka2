@@ -130,6 +130,8 @@ namespace Emberdelve.Data
         [Range(0f, 100f)] public float impactPower = 10f;
         [Tooltip("Impact resist of this item when it blocks: a hit with power >= this breaks the block (reduced mitigation and a guard stagger).")]
         [Range(0f, 100f)] public float impactResist = 15f;
+        [Tooltip("Move-speed multiplier while this item holds the guard. Reference: one-handed weapons x0.75 (DefenseMode), bows, crossbows and two-handed swords x0.70, heater shield x0.65, buckler x0.9. A contributing shield's value wins over the weapon's.")]
+        [Range(0.1f, 1f)] public float guardMoveMultiplier = 0.75f;
 
         [Header("Impact Guard (project tuning)")]
         public RangedGuardShape rangedGuardShape;

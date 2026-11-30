@@ -407,6 +407,22 @@ namespace Emberdelve.Player
             GameServices.TryGet<ICombatAuthority>(out ICombatAuthority authority) && authority is ICombatFlowState flow && flow.IsGuardStaggered(_combatId);
         public bool CanGuard => !IsHoldingUtility && Defense.CanBlock;
 
+        /// <summary>
+        /// Move-speed multiplier of the guard as it is held now: a contributing shield's, else the weapon in hand's, else the class
+        /// value (reference: the guard slowdown belongs to the item, x0.75 for a one-handed weapon, x0.65 for a heater shield).
+        /// </summary>
+        public float GuardMoveMultiplier
+        {
+            get
+            {
+                WeaponData off = OffhandWeapon;
+                if (off != null && off.IsShield && GuardHasShield) return Mathf.Clamp(off.guardMoveMultiplier, 0.1f, 1f);
+                WeaponData main = ActiveWeapon != null ? ActiveWeapon : _mainHand;
+                if (main != null) return Mathf.Clamp(main.guardMoveMultiplier, 0.1f, 1f);
+                return _class != null ? Mathf.Clamp(_class.guardSpeedMultiplier, 0.1f, 1f) : 1f;
+            }
+        }
+
         /// <summary>U3C3: a shield contributes to the guard (a shield never parries, so the authority never records a riposte for it).</summary>
         public bool GuardHasShield => Defense.HasShield;
         public bool CanParry => Defense.CanParry;
@@ -1065,7 +1081,7 @@ namespace Emberdelve.Player
         private void SyncGuardVisual()
         {
             bool guarding = IsGuarding;
-            if (movement != null) movement.SetGuardActive(guarding);
+            if (movement != null) movement.SetGuardActive(guarding, GuardMoveMultiplier);
             if (loadout != null) loadout.SetGuardHeldVisual(guarding);
         }
 

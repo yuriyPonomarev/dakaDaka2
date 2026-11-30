@@ -1446,11 +1446,12 @@ namespace Emberdelve.EditorTools
             _authority.StepSwings();
             Near(idleWalk, _rig.Movement.ResolveGroundSpeed(false, false), 1e-4f, "step 2 over: speed restored");
 
-            // blocking: the class multiplier x0.65 replaces the old x0.45, with the held penalty
-            Near(0.65f, _rig.Class.guardSpeedMultiplier, 1e-6f, "blocking multiplier is 0.65");
+            // blocking: the held item's guard multiplier (reference: heater shield x0.65, one-handed weapon x0.75), with the held penalty
             _rig.SetGuardHeld(true);
             Check(_rig.IsGuarding, "move phases: the guard is up");
-            Near(walk * held * 0.65f, _rig.Movement.ResolveGroundSpeed(false, false), 1e-4f, "blocking: walk x0.65 (and the held penalty)");
+            float guardMul = _rig.GuardHasShield ? 0.65f : 0.75f;
+            Near(guardMul, _rig.GuardMoveMultiplier, 1e-6f, $"blocking multiplier comes from the held item ({(_rig.GuardHasShield ? "shield" : "weapon")} x{guardMul:0.00})");
+            Near(walk * held * guardMul, _rig.Movement.ResolveGroundSpeed(false, false), 1e-4f, "blocking: walk x the item's guard multiplier (and the held penalty)");
             _rig.SetGuardHeld(false);
 
             // the crossbow (B1: ranged weapons use the held rule too): walk x (1 - 12/300), a two-handed weapon leaves the shield out

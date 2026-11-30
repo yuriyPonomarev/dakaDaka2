@@ -35,6 +35,7 @@ MonoBehaviour:
   heldMoveSpeedPenalty: 8
   impactPower: 8
   impactResist: 20
+  guardMoveMultiplier: 0.65
   canRiposte: 0
   riposteWindow: 1
   riposteDamageMultiplier: 1.5

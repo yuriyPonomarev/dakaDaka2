@@ -2179,6 +2179,7 @@ namespace Emberdelve.EditorTools
 
             BoneBow = LoadOrCreate<WeaponData>(EmberdelvePaths.Data + "/Weapon_BoneBow.asset", w => { });
             BoneBow.weaponId = "bone_bow";
+            BoneBow.guardMoveMultiplier = 0.7f;
             BoneBow.displayName = "Bone Bow";
             BoneBow.kind = WeaponKind.Ranged;
             BoneBow.baseDamage = 16f;
@@ -2454,6 +2455,7 @@ namespace Emberdelve.EditorTools
             {
                 Shield.heldMoveSpeedPenalty = 8f;
                 Shield.impactResist = 20f;
+                Shield.guardMoveMultiplier = 0.65f;   // reference HeaterShieldGuard
                 Shield.impactPower = 8f;
                 EditorUtility.SetDirty(Shield);
             }
@@ -2472,10 +2474,10 @@ namespace Emberdelve.EditorTools
             // (sword 10, rapier 5 are the scale). Bow x0.9867, crossbow x0.96. Arrows and bolts carry no impact power:
             // they never break a guard.
             // Reference RecurveBowAttackHitSlow -150 for 700 ms and CrossbowAttackHitSlow -250 for 1000 ms (MoveSpeedMod is per mille).
-            if (Bow != null) { Bow.heldMoveSpeedPenalty = 4f; Bow.impactPower = 0f; Bow.hitSlowMultiplier = 0.85f; Bow.hitSlowDuration = 0.7f; EditorUtility.SetDirty(Bow); }
-            if (Crossbow != null) { Crossbow.heldMoveSpeedPenalty = 12f; Crossbow.impactPower = 0f; Crossbow.hitSlowMultiplier = 0.75f; Crossbow.hitSlowDuration = 1f; EditorUtility.SetDirty(Crossbow); }
+            if (Bow != null) { Bow.heldMoveSpeedPenalty = 4f; Bow.impactPower = 0f; Bow.hitSlowMultiplier = 0.85f; Bow.hitSlowDuration = 0.7f; Bow.guardMoveMultiplier = 0.7f; EditorUtility.SetDirty(Bow); }
+            if (Crossbow != null) { Crossbow.heldMoveSpeedPenalty = 12f; Crossbow.impactPower = 0f; Crossbow.hitSlowMultiplier = 0.75f; Crossbow.hitSlowDuration = 1f; Crossbow.guardMoveMultiplier = 0.7f; EditorUtility.SetDirty(Crossbow); }
 
-            // Blocking walks at x0.65 (was 0.45); it is class data, applied by PlayerMovement.ResolveGroundSpeed.
+            // Class fallback for blocking with no held item (x0.65); the held weapon or shield guardMoveMultiplier wins.
             if (Warrior != null && !Mathf.Approximately(Warrior.guardSpeedMultiplier, 0.65f))
             {
                 Warrior.guardSpeedMultiplier = 0.65f;
@@ -2750,6 +2752,7 @@ namespace Emberdelve.EditorTools
                 TwoHandedSword.heldMoveSpeedPenalty = 20f;
                 TwoHandedSword.impactPower = 12f;     // overhead 12 x 1.2 = 14.4: still below the sword guard (15) and the shield (20), above the short sword's 10
                 TwoHandedSword.impactResist = 22f;    // its own guard holds against everything except the maul (30)
+                TwoHandedSword.guardMoveMultiplier = 0.7f;   // reference: a two-handed sword guards at x0.70
                 TwoHandedSword.canRiposte = true;
                 TwoHandedSword.riposteWindow = 1.0f;
                 TwoHandedSword.riposteDamageMultiplier = 1.5f;

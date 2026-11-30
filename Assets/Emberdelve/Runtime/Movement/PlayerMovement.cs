@@ -176,7 +176,7 @@ namespace Emberdelve.Movement
                 speed = ResolveWalkSpeed();
             }
 
-            if (_guardActive) speed *= _class.guardSpeedMultiplier;
+            if (_guardActive) speed *= _guardMoveMultiplier > 0f ? _guardMoveMultiplier : _class.guardSpeedMultiplier;
             speed *= _speedPenalty;
             speed *= StatusSpeedMultiplier();
 
@@ -450,7 +450,14 @@ namespace Emberdelve.Movement
             return flat.sqrMagnitude < 0.0001f ? Vector3.forward : flat.normalized;
         }
 
-        public void SetGuardActive(bool active) => _guardActive = active;
+        /// <summary>Guard on or off, with the held item's guard move multiplier (0 or less = the class value).</summary>
+        public void SetGuardActive(bool active, float moveMultiplier = -1f)
+        {
+            _guardActive = active;
+            _guardMoveMultiplier = moveMultiplier > 0f && !float.IsNaN(moveMultiplier) ? Mathf.Min(1f, moveMultiplier) : -1f;
+        }
+
+        private float _guardMoveMultiplier = -1f;
 
         /// <summary>D1b: where the combat-flow factor (held-weapon penalty, swing phase, guard stagger) comes from. Null = none.</summary>
         public void SetFlowSource(IMoveFlowSource source) => _flow = source;
