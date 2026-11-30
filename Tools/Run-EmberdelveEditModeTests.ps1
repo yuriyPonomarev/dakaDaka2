@@ -14,6 +14,9 @@ $lease = Enter-MirrorRun
 $previousRaidAi = $env:EMBER_RAID_AI
 $env:EMBER_RAID_AI = 'on'
 Write-Output 'Verification AI override: on (normal raid population)'
+$previousLootSearch = $env:EMBER_LOOT_SEARCH
+$env:EMBER_LOOT_SEARCH = 'off'
+Write-Output 'Verification loot search: off (containers open fully at once; the search has its own tests)'
 try {
 Assert-MirrorIdle $project
 if(!(Test-Path -LiteralPath $UnityExe -PathType Leaf)){throw 'Unity executable missing'}
@@ -66,5 +69,7 @@ if($passed){exit 0}else{exit 1}
 } finally {
     if ($null -eq $previousRaidAi) { Remove-Item Env:EMBER_RAID_AI -ErrorAction SilentlyContinue }
     else { $env:EMBER_RAID_AI = $previousRaidAi }
+    if ($null -eq $previousLootSearch) { Remove-Item Env:EMBER_LOOT_SEARCH -ErrorAction SilentlyContinue }
+    else { $env:EMBER_LOOT_SEARCH = $previousLootSearch }
     Exit-MirrorRun $lease
 }

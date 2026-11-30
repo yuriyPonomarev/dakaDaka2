@@ -52,6 +52,9 @@ namespace Emberdelve.Net
         private readonly Dictionary<ulong, CorpseRequestSequenceGate> _corpseSequences = new Dictionary<ulong, CorpseRequestSequenceGate>();
         private readonly Dictionary<ulong, CorpseRequestRateGate> _corpseStateRates = new Dictionary<ulong, CorpseRequestRateGate>();
         private readonly Dictionary<ulong, CorpseRequestRateGate> _corpseTransferRates = new Dictionary<ulong, CorpseRequestRateGate>();
+        // Each player's search of each loot container: items are found one at a time and cannot be taken before.
+        private readonly LootSearchTracker _search = new LootSearchTracker();
+        private static double SearchNow => Time.realtimeSinceStartupAsDouble;
         private readonly Dictionary<ulong, FloorLootIntentGate> _floorLootGates = new Dictionary<ulong, FloorLootIntentGate>();
         private readonly Dictionary<ulong, LootPickup> _floorLoot = new Dictionary<ulong, LootPickup>();
         private readonly Dictionary<int, ulong> _floorLootObjectIds = new Dictionary<int, ulong>();
@@ -139,7 +142,7 @@ namespace Emberdelve.Net
         }
 
         public void OnClosed(ulong clientId) { _lastDescentIntent.Remove(clientId); _gates.Remove(clientId); _lastSnapshotRequest.Remove(clientId); _lastChestIntent.Remove(clientId); _lastDoorIntent.Remove(clientId); _lastDoorSnapshotRequest.Remove(clientId); _lastChestHoldSequence.Remove(clientId); _lastChestHeartbeatRefusalSequence.Remove(clientId); _lastChestHoldStart.Remove(clientId); _corpseSequences.Remove(clientId); _corpseStateRates.Remove(clientId); _corpseTransferRates.Remove(clientId); _floorLootGates.Remove(clientId); RemoveChestHold(clientId); }
-        public void Dispose() { GameServices.Unregister<IRetiredFloorLootSink>(this); _retiredFloorBounds.Clear(); _lastDescentIntent.Clear(); GameServices.Unregister<IWorldLootContainerHost>(this); GameServices.Unregister<ICorpseDeathCustodian>(this); GameServices.Unregister<IDoorAiAuthority>(this); GameEvents.InventoryChanged -= OnInventoryChanged; _gates.Clear(); _lastSnapshotRequest.Clear(); _lastChestIntent.Clear(); _lastDoorIntent.Clear(); _lastDoorSnapshotRequest.Clear(); _lastChestHoldSequence.Clear(); _lastChestHeartbeatRefusalSequence.Clear(); _lastChestHoldStart.Clear(); _corpseContainers.Clear(); _committedDeathPlayers.Clear(); _committingDeathPlayers.Clear(); _corpseSequences.Clear(); _corpseStateRates.Clear(); _corpseTransferRates.Clear(); _floorLootGates.Clear(); _floorLoot.Clear(); _floorLootObjectIds.Clear(); _chestHoldScratch.Clear(); foreach (ulong sender in new List<ulong>(_chestHolds.Keys)) RemoveChestHold(sender); if (ReferenceEquals(Current, this)) Current = null; }
+        public void Dispose() { _search.Clear(); GameServices.Unregister<IRetiredFloorLootSink>(this); _retiredFloorBounds.Clear(); _lastDescentIntent.Clear(); GameServices.Unregister<IWorldLootContainerHost>(this); GameServices.Unregister<ICorpseDeathCustodian>(this); GameServices.Unregister<IDoorAiAuthority>(this); GameEvents.InventoryChanged -= OnInventoryChanged; _gates.Clear(); _lastSnapshotRequest.Clear(); _lastChestIntent.Clear(); _lastDoorIntent.Clear(); _lastDoorSnapshotRequest.Clear(); _lastChestHoldSequence.Clear(); _lastChestHeartbeatRefusalSequence.Clear(); _lastChestHoldStart.Clear(); _corpseContainers.Clear(); _committedDeathPlayers.Clear(); _committingDeathPlayers.Clear(); _corpseSequences.Clear(); _corpseStateRates.Clear(); _corpseTransferRates.Clear(); _floorLootGates.Clear(); _floorLoot.Clear(); _floorLootObjectIds.Clear(); _chestHoldScratch.Clear(); foreach (ulong sender in new List<ulong>(_chestHolds.Keys)) RemoveChestHold(sender); if (ReferenceEquals(Current, this)) Current = null; }
 
         /// <summary>
         /// Atomically moves a real server actor's loadout into the network corpse table. All fallible capture,
@@ -295,6 +298,7 @@ namespace Emberdelve.Net
             foreach (NetIdentity row in _identities.All)
             {
                 if (row?.Rig == null || !ReferenceEquals(row.Rig, actor) || !ValidateCorpseActor(row, model, out _)) continue;
+                _search.Begin(row.PlayerId, id, SearchNow);
                 if (IsHostOwner(row)) row.Object.GetComponent<CorpseLootWorldPresenter>()?.OpenContainer(id);
                 else row.Object.GetComponent<NetPlayerRig>()?.OpenLootContainerRpc(id);
                 return;
@@ -450,6 +454,7 @@ namespace Emberdelve.Net
                 SendCorpseResult(row, corpseId, sequence, false, model.Revision, CurrentBagRevision(row), reason);
                 return;
             }
+            _search.Begin(row.PlayerId, corpseId, SearchNow);
             if (!SendCorpseState(row, corpseId, model, out reason))
             {
                 SendCorpseResult(row, corpseId, sequence, false, model.Revision, CurrentBagRevision(row), reason);
@@ -497,6 +502,12 @@ namespace Emberdelve.Net
                 SendCorpseResult(row, corpseId, sequence, false, model.Revision, CurrentBagRevision(row), reason);
                 return;
             }
+            if (!_search.IsFound(row.PlayerId, corpseId, model.CopyEntries(), entryId, SearchNow))
+            {
+                SendCorpseResult(row, corpseId, sequence, false, model.Revision, CurrentBagRevision(row), "Still searching");
+                SendCorpseState(row, corpseId, model, out _);
+                return;
+            }
 
             bool accepted = model.TryTransferToBag(entryId, amount, expectedCorpseRevision,
                 row.Rig.Inventory, expectedBagRevision, profileUids, out reason,
@@ -511,6 +522,7 @@ namespace Emberdelve.Net
                 if (model.EntryCount == 0)
                 {
                     _corpseContainers.Remove(corpseId);
+                    _search.Forget(corpseId);
                 }
                 else
                 {
@@ -1200,7 +1212,7 @@ namespace Emberdelve.Net
                 reason = "Owner player object is unavailable";
                 return false;
             }
-            if (!CorpseContainerWire.TryCreate(corpseId, model, out CorpseContainerWire wire, out reason)) return false;
+            if (!CorpseContainerWire.TryCreate(corpseId, model, _search, row.PlayerId, SearchNow, out CorpseContainerWire wire, out reason)) return false;
             NetPlayerRig view = row.Object.GetComponent<NetPlayerRig>();
             if (view == null)
             {
@@ -1224,11 +1236,12 @@ namespace Emberdelve.Net
 
         private void BroadcastNearbyCorpseState(ulong corpseId, CorpseContainerModel model, ulong? excludedClient)
         {
-            if (_identities == null || !CorpseContainerWire.TryCreate(corpseId, model, out CorpseContainerWire wire, out _)) return;
+            if (_identities == null) return;
             foreach (NetIdentity row in _identities.All)
             {
                 if (row == null || (excludedClient.HasValue && row.ClientId == excludedClient.Value) || row.Object == null || !row.Object.IsSpawned ||
                     !ValidateCorpseActor(row, model, out _)) continue;
+                if (!CorpseContainerWire.TryCreate(corpseId, model, _search, row.PlayerId, SearchNow, out CorpseContainerWire wire, out _)) continue;
                 if (IsHostOwner(row)) row.Object.GetComponent<CorpseLootWorldPresenter>()?.OnCorpseState(wire);
                 else row.Object.GetComponent<NetPlayerRig>()?.CorpseContainerStateRpc(wire);
             }

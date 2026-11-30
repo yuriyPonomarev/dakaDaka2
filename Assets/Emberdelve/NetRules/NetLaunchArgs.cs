@@ -29,7 +29,7 @@ namespace Emberdelve.Net.Rules
     public static class NetTuning
     {
         /// <summary>Wire protocol version checked in connection approval.</summary>
-        public const int ProtocolVersion = 53; // 53: the movement Ack carries air time and the landing slowdown. 52: the movement Ack carries a dash in progress. 51: body pose carries the combat reaction. 50: owner combat reaction variable. 49: v6 enemy presentation: skeleton archer kind. Merged 18x18-cell rooms, compact doors and spectator/combat wire (v5: enemy attack variant) require matching clients.
+        public const int ProtocolVersion = 54; // 54: v7 enemy presentation: the Bell Keeper kind and alarm flag. 53: the movement Ack carries air time and the landing slowdown. 52: the movement Ack carries a dash in progress. 51: body pose carries the combat reaction. 50: owner combat reaction variable. 49: v6 enemy presentation: skeleton archer kind. Merged 18x18-cell rooms, compact doors and spectator/combat wire (v5: enemy attack variant) require matching clients.
 
         public const int DefaultPort = 7777;
         public const string DefaultAddress = "127.0.0.1";

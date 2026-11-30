@@ -29,6 +29,8 @@ namespace Emberdelve.Net
         public int x;
         public int y;
         public ItemSnapshot item;
+        /// <summary>Seconds, from when this snapshot was sent, until the receiving player finds this item (0 = found).</summary>
+        public float revealIn;
     }
 
     /// <summary>Server-authored display snapshot. Item data is informational on clients; transfer intents carry only IDs and revisions.</summary>
@@ -38,6 +40,10 @@ namespace Emberdelve.Net
         public string Json;
 
         public static bool TryCreate(ulong corpseId, CorpseContainerModel model,
+            out CorpseContainerWire wire, out string reason) => TryCreate(corpseId, model, null, 0, 0.0, out wire, out reason);
+
+        /// <summary>The snapshot one player sees: with a search tracker, each entry carries how long until that player finds it.</summary>
+        public static bool TryCreate(ulong corpseId, CorpseContainerModel model, LootSearchTracker search, int viewer, double now,
             out CorpseContainerWire wire, out string reason)
         {
             wire = default;
@@ -48,6 +54,7 @@ namespace Emberdelve.Net
             }
 
             CorpseItemView[] items = model.CopyEntries();
+            float[] revealIn = search != null ? search.Schedule(viewer, corpseId, items, now) : null;
             var document = new CorpseContainerDocument
             {
                 corpseId = corpseId,
@@ -63,7 +70,8 @@ namespace Emberdelve.Net
                 {
                     entryId = items[i].EntryId,
                     slot = items[i].Slot, x = items[i].X, y = items[i].Y,
-                    item = items[i].CopySnapshot()
+                    item = items[i].CopySnapshot(),
+                    revealIn = revealIn != null ? revealIn[i] : 0f
                 };
             }
 
@@ -107,7 +115,8 @@ namespace Emberdelve.Net
             for (int i = 0; i < document.entries.Length; i++)
             {
                 CorpseContainerEntryDocument entry = document.entries[i];
-                if (entry == null || entry.entryId == 0 || entry.item == null || entry.item.quantity <= 0)
+                if (entry == null || entry.entryId == 0 || entry.item == null || entry.item.quantity <= 0 ||
+                    !(entry.revealIn >= 0f && entry.revealIn <= 600f))
                 {
                     document = null;
                     reason = "corpse wire snapshot contains an invalid entry";

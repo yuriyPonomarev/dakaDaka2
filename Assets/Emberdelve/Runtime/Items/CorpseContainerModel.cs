@@ -19,6 +19,8 @@ namespace Emberdelve.Items
         public int Quantity => _item != null ? _item.quantity : 0;
         public bool IsGear => _item != null && !string.IsNullOrEmpty(_item.uid);
         public string Uid => _item != null ? _item.uid : string.Empty;
+        /// <summary>The raw stored rarity (0 = common); it only paces the loot search here.</summary>
+        public int Rarity => _item != null ? _item.rarity : 0;
 
         internal CorpseItemView(ulong entryId, ItemSnapshot item, string slot, int x, int y)
         {

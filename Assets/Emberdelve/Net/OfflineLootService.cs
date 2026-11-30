@@ -208,11 +208,19 @@ namespace Emberdelve.Net
             }
         }
 
+        // The player's search of each container: items are found one at a time and cannot be taken before.
+        private readonly LootSearchTracker _search = new LootSearchTracker();
+        private static double SearchNow => Time.realtimeSinceStartupAsDouble;
+
         public void OpenLoot(IInteractionActor actor, ulong id)
         {
             if (!CanLoot(actor, id, out _)) return;
+            _search.Begin(actor.PlayerId, id, SearchNow);
             _presenter.OpenContainer(id);
         }
+
+        private bool TryCreateWire(PlayerRig rig, ulong id, CorpseContainerModel model, out CorpseContainerWire wire, out string reason) =>
+            CorpseContainerWire.TryCreate(id, model, _search, rig != null ? rig.PlayerId : 0, SearchNow, out wire, out reason);
 
         internal bool CanLoot(IInteractionActor actor, ulong id, out string reason)
         {
@@ -232,7 +240,8 @@ namespace Emberdelve.Net
                 presenter.OnCorpseResult(id, sequence, false, model.Revision, reason);
                 return true;
             }
-            if (!CorpseContainerWire.TryCreate(id, model, out CorpseContainerWire wire, out reason))
+            if (rig != null) _search.Begin(rig.PlayerId, id, SearchNow);
+            if (!TryCreateWire(rig, id, model, out CorpseContainerWire wire, out reason))
             {
                 presenter.OnCorpseResult(id, sequence, false, model.Revision, reason);
                 return true;
@@ -255,6 +264,12 @@ namespace Emberdelve.Net
             if (Validate(rig, model, out reason) &&
                 NetInventoryServer.TryBuildProfileUidRegistry(rig, out uids, out reason))
             {
+                if (!_search.IsFound(rig.PlayerId, request.CorpseId, model.CopyEntries(), request.EntryId, SearchNow))
+                {
+                    presenter.OnCorpseResult(request.CorpseId, sequence, false, model.Revision, "Still searching");
+                    if (TryCreateWire(rig, request.CorpseId, model, out CorpseContainerWire searching, out _)) presenter.OnCorpseState(searching);
+                    return true;
+                }
                 accepted = model.TryTransferToBag(request.EntryId, request.Amount, request.CorpseRevision,
                     rig.Inventory, request.BagRevision, uids, out reason, request.DestinationCell);
             }
@@ -262,7 +277,7 @@ namespace Emberdelve.Net
             if (!accepted)
             {
                 presenter.OnCorpseResult(request.CorpseId, sequence, false, model.Revision, reason);
-                if (CorpseContainerWire.TryCreate(request.CorpseId, model, out CorpseContainerWire current, out _))
+                if (TryCreateWire(rig, request.CorpseId, model, out CorpseContainerWire current, out _))
                     presenter.OnCorpseState(current);
                 return true;
             }
@@ -273,7 +288,7 @@ namespace Emberdelve.Net
                     if (ReferenceEquals(chest.LootContainer, model)) chest.NotifyLootChanged();
 
             // A searched-out body and an emptied chest stay in the world; they simply open an empty window.
-            if (CorpseContainerWire.TryCreate(request.CorpseId, model, out CorpseContainerWire wire, out _))
+            if (TryCreateWire(rig, request.CorpseId, model, out CorpseContainerWire wire, out _))
             {
                 presenter.OnCorpseState(wire);
             }
@@ -300,6 +315,7 @@ namespace Emberdelve.Net
 
             ItemSnapshot moved = snapshot.entries[index].item.Clone();
             if (!model.TryAddFromBag(moved, bag.Catalog, out ulong entryId, out reason)) return false;
+            _search.MarkFound(rig.PlayerId, id, entryId, SearchNow);   // the player knows what they put in
 
             var remaining = new List<ContainerEntry>(snapshot.entries);
             remaining.RemoveAt(index);
@@ -314,7 +330,7 @@ namespace Emberdelve.Net
             if (model.Kind == "chest")
                 foreach (ChestInteractable chest in FindObjectsByType<ChestInteractable>(FindObjectsSortMode.None))
                     if (ReferenceEquals(chest.LootContainer, model)) chest.NotifyLootChanged();
-            if (CorpseContainerWire.TryCreate(id, model, out CorpseContainerWire wire, out _)) presenter.OnCorpseState(wire);
+            if (TryCreateWire(rig, id, model, out CorpseContainerWire wire, out _)) presenter.OnCorpseState(wire);
             reason = null;
             return true;
         }
