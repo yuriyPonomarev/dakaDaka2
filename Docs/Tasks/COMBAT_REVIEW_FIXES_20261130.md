@@ -44,6 +44,13 @@ Working Editor (clean_handoff): 0 compile errors after each slice. EditMode: Com
 
 Mirror: run `Logs/runs/20261130-040528-749` passed ProjectileBlock 210/0, CombatHud 140/0, Riposte 147/0 on the reaction slice; the batch editor was then closed from outside by another session's script during CombatFlow. A second run (CombatFlow, SweptMelee, EnemySweep, ArmorAffix, CombatAuthority, Hands, Visual, NetCombat) is queued and waits for another session's open mirror Editor to close. Nothing was reviewed in play or in motion.
 
+Full mirror run `Logs/runs/20261130-052027-941` (all 71 gates and EditMode, 05:20-06:08): 58 gates passed. Failures by cause:
+- this session's rules, expectations fixed in e0ddd3544: CloakSlot and SweptMelee (old armor formula), DrawSpeed (bow release recovery), smoke off-axis windup (bleed ticks counted as strikes);
+- stale since earlier data changes, fixed in 8b2a1be12: KitState (bow reload 2.5 s), LoadoutD3c (armor move penalties), MultiPlayer (recorded Foley clip names), EnemyAttackVariantTests (Warden has two maul attacks); smoke riposte fixture (random monster attack) in e0ddd3544;
+- unchanged baseline, same counts as on 21-26 Nov: RarityLadder 7, Slots 3, ContainerSnapshot 23, AttributeSkill 12, smoke HUD passives and skill cooldown, HandsRules bone_bow;
+- other sessions' enemy art, left to them: EnemySweep maul direction and overhead end, EditMode maul sweep direction, Quaternius variant strides, Cinder Warden variant, Warrior facing and hammer, `cinder_club` without a model (also RetroVisual), Swing_Spin 0.002 short.
+A rerun of the fixed gates waits for the mirror.
+
 ## Open
 
 - Mirror gates above, then CloakSlot, InventoryUi, ProjectileSim, NetSkill for the armor change, and an in-game look at reactions, hit-stop, the Warden's block and stagger.
