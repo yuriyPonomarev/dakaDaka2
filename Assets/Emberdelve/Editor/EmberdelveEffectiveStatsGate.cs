@@ -79,8 +79,8 @@ namespace Emberdelve.EditorTools
                     "warrior literals: rapier finesse 1.12 x Ashen Might 1.2; bow DEX/passive neutral");
                 Check(Mathf.Approximately(first.WalkSpeed, 4.3f)
                     && Mathf.Approximately(first.SprintSpeed, 5.2f)
-                    && Mathf.Approximately(first.CrouchSpeed, 1.7f),
-                    "warrior literal authored speeds with neutral passive terms");
+                    && Mathf.Approximately(first.CrouchSpeed, 4.3f * 0.65f),
+                    "warrior literal speeds with neutral passive terms (crouch = walk x0.65)");
                 Check(first.MeleeFlatDamageBonus == 0f && first.ProjectileFlatDamageBonus == 0f
                     && first.ArmorRating == 0f && first.StatusSpeedMultiplier == 1f
                     && first.StatusOutgoingDamageMultiplier == 1f,

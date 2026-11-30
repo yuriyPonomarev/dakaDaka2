@@ -50,5 +50,22 @@ namespace Emberdelve.Tests
             Assert.AreEqual(0f, back.DashSpeed);
             Assert.AreEqual(walkBytes + 16, dashBytes, "the four dash floats are written only while dashing");
         }
+
+        [Test]
+        public void AirTimeAndTheLandingSlowdownSurviveTheWireOnlyWhenPresent()
+        {
+            var grounded = new PredictedState { X = 1f, Y = 2f, Z = 3f, CapsuleHeight = 1.8f };
+            var falling = grounded;
+            falling.AirTime = 0.55f;
+            var landed = grounded;
+            landed.LandingSlow = 0.06f;
+            RoundTrip(MoveAckWire.From(1, 1, grounded), out int groundBytes);
+            PredictedState fallBack = RoundTrip(MoveAckWire.From(1, 1, falling), out int fallBytes).ToState();
+            PredictedState landBack = RoundTrip(MoveAckWire.From(1, 1, landed), out _).ToState();
+            Assert.AreEqual(groundBytes + 8, fallBytes, "air time and the landing slowdown are written only off the ground or while slowed");
+            Assert.AreEqual(0.55f, fallBack.AirTime, 1e-6f);
+            Assert.AreEqual(0.06f, landBack.LandingSlow, 1e-6f);
+            Assert.IsTrue(landBack.IsFinite);
+        }
     }
 }

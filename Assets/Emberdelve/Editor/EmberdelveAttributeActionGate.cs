@@ -356,7 +356,7 @@ namespace Emberdelve.EditorTools
                 CheckClose("warrior attribute move term 4.3 (DEX modifier 0)", 4.3f, rig.AttributeStats.MoveSpeed, "before any passive or gear");
                 CheckWalk("warrior bare", rig, 4.3f, WarriorHeld);
                 CheckClose("warrior sprint keeps its authored 5.2 (DEX modifier 0)", 5.2f * WarriorHeld, rig.Movement.ResolveGroundSpeed(true, false), "no invented sprint ratio");
-                CheckClose("warrior crouch keeps its authored 1.7", 1.7f * WarriorHeld, rig.Movement.ResolveGroundSpeed(false, true), "the 2..8 clamp belongs to walking, not to crouch");
+                CheckClose("warrior crouch is walking x0.65 (reference crouch modifier)", 4.3f * 0.65f * WarriorHeld, rig.Movement.ResolveGroundSpeed(false, true), "crouch follows the walking speed");
 
                 CheckClose("warrior sword query 26 * 1.12 (STR modifier 3)", 29.12f, rig.AttributeStats.GetWeaponDamage(_sword), "melee scales off STR");
                 CheckClose("warrior crossbow query 24 * 1.0 (DEX modifier 0)", 24f, rig.AttributeStats.GetWeaponDamage(_crossbow), "a ranged weapon never reads STR");
@@ -398,7 +398,7 @@ namespace Emberdelve.EditorTools
                 CheckClose("warrior attribute move term after the crossing 4.3 * 1.025", 4.4075f, rig.AttributeStats.MoveSpeed, "the crossing is live in the query");
                 CheckWalk("warrior with the DEX charm", rig, 4.4075f, WarriorHeld);
                 CheckClose("warrior sprint after the crossing 5.2 * 1.025", 5.33f * WarriorHeld, rig.Movement.ResolveGroundSpeed(true, false), "the same factor on the authored sprint base");
-                CheckClose("warrior crouch after the crossing 1.7 * 1.025", 1.7425f * WarriorHeld, rig.Movement.ResolveGroundSpeed(false, true), "the same factor on the authored crouch base");
+                CheckClose("warrior crouch after the crossing 4.4075 * 0.65", 4.4075f * 0.65f * WarriorHeld, rig.Movement.ResolveGroundSpeed(false, true), "crouch follows the walking speed");
                 Unequip(rig, EquipmentSlot.Head);
                 CheckInt("DEX back to 10 when the charm comes off", 10, rig.AttributeStats.GetAttribute(SixAttribute.Dexterity), "recomputed from the pristine base");
                 CheckWalk("warrior walk back to 4.3 after the crossing test", rig, 4.3f, WarriorHeld);
@@ -549,7 +549,7 @@ namespace Emberdelve.EditorTools
                 CheckClose("archer authored score-16 locomotion factor", 1.075f, rig.AttributeStats.MoveSpeedFactor, "the amendment's DEX term");
                 CheckWalk("archer walking with Fleet Footing on top", rig, 5.315875f, ArcherHeld);
                 CheckClose("archer sprint 6.4 * 1.075 * 1.15", 7.912f * ArcherHeld, rig.Movement.ResolveGroundSpeed(true, false), "authored sprint base with its own passive term, x the ranged held factor (B1: bow 4 points of 300)");
-                CheckClose("archer crouch 2.1 * 1.075", 2.2575f * ArcherHeld, rig.Movement.ResolveGroundSpeed(false, true), "DEX applies to crouch too, base retained, x the ranged held factor");
+                CheckClose("archer crouch 5.315875 * 0.65", 5.315875f * 0.65f * ArcherHeld, rig.Movement.ResolveGroundSpeed(false, true), "crouch is walking (DEX and Fleet Footing) x0.65, x the ranged held factor");
                 Check(rig.Movement.ResolveGroundSpeed(true, false) > rig.Movement.ResolveGroundSpeed(false, false) + 0.1f,
                     "sprint is still faster than walking after the migration");
 

@@ -118,6 +118,11 @@ namespace Emberdelve.Net
         public const byte FlagCrouched = 1 << 0;
         /// <summary>A dash is in progress; its four numbers follow the flags.</summary>
         public const byte FlagDashing = 1 << 1;
+        /// <summary>The player is in the air or slowed by a landing; air time and the landing slowdown follow the dash numbers.</summary>
+        public const byte FlagLanding = 1 << 2;
+
+        public float AirTime;
+        public float LandingSlow;
 
         public float DashRemaining;
         public float DashSpeed;
@@ -146,6 +151,11 @@ namespace Emberdelve.Net
                 serializer.SerializeValue(ref DashDirX);
                 serializer.SerializeValue(ref DashDirZ);
             }
+            if ((StateFlags & FlagLanding) != 0)
+            {
+                serializer.SerializeValue(ref AirTime);
+                serializer.SerializeValue(ref LandingSlow);
+            }
         }
 
         public static MoveAckWire From(uint seq, uint serverTick, in PredictedState state, uint generation = 0)
@@ -163,7 +173,9 @@ namespace Emberdelve.Net
                 PlanarVz = state.PlanarVz,
                 JumpCooldown = state.JumpCooldown,
                 CapsuleHeight = state.CapsuleHeight,
-                StateFlags = (byte)((state.Crouched ? FlagCrouched : 0) | (state.IsDashing ? FlagDashing : 0)),
+                StateFlags = (byte)((state.Crouched ? FlagCrouched : 0) | (state.IsDashing ? FlagDashing : 0) | (state.HasLandingState ? FlagLanding : 0)),
+                AirTime = state.HasLandingState ? state.AirTime : 0f,
+                LandingSlow = state.HasLandingState ? state.LandingSlow : 0f,
                 DashRemaining = state.IsDashing ? state.DashRemaining : 0f,
                 DashSpeed = state.IsDashing ? state.DashSpeed : 0f,
                 DashDirX = state.IsDashing ? state.DashDirX : 0f,
@@ -187,7 +199,9 @@ namespace Emberdelve.Net
                 DashRemaining = (StateFlags & FlagDashing) != 0 ? DashRemaining : 0f,
                 DashSpeed = (StateFlags & FlagDashing) != 0 ? DashSpeed : 0f,
                 DashDirX = (StateFlags & FlagDashing) != 0 ? DashDirX : 0f,
-                DashDirZ = (StateFlags & FlagDashing) != 0 ? DashDirZ : 0f
+                DashDirZ = (StateFlags & FlagDashing) != 0 ? DashDirZ : 0f,
+                AirTime = (StateFlags & FlagLanding) != 0 ? AirTime : 0f,
+                LandingSlow = (StateFlags & FlagLanding) != 0 ? LandingSlow : 0f
             };
         }
     }

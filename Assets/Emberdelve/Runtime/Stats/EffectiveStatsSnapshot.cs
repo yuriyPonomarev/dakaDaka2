@@ -146,9 +146,8 @@ namespace Emberdelve.Stats
             float sprintSpeed = attributesReady
                 ? attributes.ResolveAuthoredSpeed(classData.sprintSpeed, sprintMultiplier, sprintFlat)
                 : (modifiers != null ? modifiers.Get(SkillStat.SprintSpeed, classData.sprintSpeed) : classData.sprintSpeed);
-            float crouchSpeed = attributesReady
-                ? attributes.ResolveAuthoredSpeed(classData.crouchSpeed, crouchMultiplier, crouchFlat)
-                : (modifiers != null ? modifiers.Get(SkillStat.CrouchSpeed, classData.crouchSpeed) : classData.crouchSpeed);
+            // Reference crouch is a modifier on the walking speed (x0.65), then crouch-speed passives and gear.
+            float crouchSpeed = walkSpeed * MovementModifierRules.Crouch * crouchMultiplier + crouchFlat;
 
             float armor = modifiers != null ? modifiers.Flat(SkillStat.Armor) : 0f;
             armor = DamageResolver.SanitizeArmorRating(armor);

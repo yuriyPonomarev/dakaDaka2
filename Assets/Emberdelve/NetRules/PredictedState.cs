@@ -29,6 +29,12 @@ namespace Emberdelve.Net.Rules
 
         public bool IsDashing => DashRemaining > 0f;
 
+        /// <summary>Seconds in the air so far and the landing slowdown left (reference landing modifier). Zero on the ground.</summary>
+        public float AirTime;
+        public float LandingSlow;
+
+        public bool HasLandingState => AirTime > 0f || LandingSlow > 0f;
+
         /// <summary>Straight-line distance between the two positions (NaN when either is not finite).</summary>
         public float DistanceTo(in PredictedState other)
         {
@@ -43,7 +49,8 @@ namespace Emberdelve.Net.Rules
             MoveInputFrame.IsFinite(VerticalVelocity) && MoveInputFrame.IsFinite(PlanarVx) && MoveInputFrame.IsFinite(PlanarVz) &&
             MoveInputFrame.IsFinite(JumpCooldown) && MoveInputFrame.IsFinite(CapsuleHeight) &&
             MoveInputFrame.IsFinite(DashRemaining) && MoveInputFrame.IsFinite(DashSpeed) &&
-            MoveInputFrame.IsFinite(DashDirX) && MoveInputFrame.IsFinite(DashDirZ);
+            MoveInputFrame.IsFinite(DashDirX) && MoveInputFrame.IsFinite(DashDirZ) &&
+            MoveInputFrame.IsFinite(AirTime) && MoveInputFrame.IsFinite(LandingSlow);
     }
 
     /// <summary>One predicted frame: the input the client stepped (as the server sees it) and the state it ended in.</summary>

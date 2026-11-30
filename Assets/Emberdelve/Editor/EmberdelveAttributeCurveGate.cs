@@ -208,7 +208,7 @@ namespace Emberdelve.EditorTools
             // CaptureMovement intentionally emits one warning for malformed authored data.
             stats.Initialize(owner);
             Close(stats.MoveSpeedFactor, 1.0125f, "invalid profile safely falls back to default");
-            Close(stats.ResolveMoveSpeed(3, 0), 8f, "walking ceiling preserved");
+            Close(stats.ResolveMoveSpeed(3, 0), AttributeRules.MaxMoveSpeed, "walking ceiling (reference 500 on the 300 base)");
             Close(stats.ResolveMoveSpeed(.1f, 0), 2f, "walking floor preserved");
             Close(stats.ResolveMoveSpeed(1.18f, .1f), 5.237425f, "walking multiplier before flat");
             Close(stats.ResolveAuthoredSpeed(1.7f, 1, 0), 1.72125f, "authored crouch stays below walking floor");

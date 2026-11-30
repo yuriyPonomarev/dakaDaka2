@@ -347,7 +347,8 @@ namespace Emberdelve.Stats
         public const int MinDerivedMana = 10;
         public const float MinManaRegen = 0.1f;
         public const float MinMoveSpeed = 2f;
-        public const float MaxMoveSpeed = 8f;
+        /// <summary>Reference CharacterMaxMoveSpeed 500 on the 300 base: x5/3 of the authored 4.3 walk.</summary>
+        public const float MaxMoveSpeed = 4.3f * 500f / 300f;
         public const float MinMoveSpeedFactor = 0.5f;
         public const float MoveSpeedPerModifier = 0.025f;
         public const int HealthPerConstitutionModifier = 10;

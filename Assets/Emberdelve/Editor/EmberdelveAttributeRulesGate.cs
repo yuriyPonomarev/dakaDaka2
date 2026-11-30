@@ -292,9 +292,9 @@ namespace Emberdelve.EditorTools
             // 2 * 0.875 * 0.5 = 0.875 -> clamped up to the 2 m/s floor.
             CheckClose("move speed lower clamp", 2f,
                 AttributeRules.MoveSpeed(2f, -5, 0.5f, 0f), "2*0.875*0.5=0.875 -> 2");
-            // 30 * 1.25 + 5 = 42.5 -> clamped down to the 8 m/s ceiling.
-            CheckClose("move speed upper clamp", 8f,
-                AttributeRules.MoveSpeed(30f, 10, 1f, 5f), "30*1.25+5=42.5 -> 8");
+            // 30 * 1.25 + 5 = 42.5 -> clamped down to the reference ceiling 4.3 x 500/300 = 7.1667 m/s.
+            CheckClose("move speed upper clamp", 4.3f * 500f / 300f,
+                AttributeRules.MoveSpeed(30f, 10, 1f, 5f), "30*1.25+5=42.5 -> 7.1667");
             // Explicit flat item term: 4.3*1.075 + 0.5 = 5.1225.
             CheckClose("move speed with flat item term", 5.1225f,
                 AttributeRules.MoveSpeed(4.3f, 3, 1f, 0.5f), "4.6225+0.5=5.1225");

@@ -47,6 +47,7 @@ namespace Emberdelve.Data
         public AttributeCurveProfile attributeCurveProfile;
         public float moveSpeed = 3.6f;
         public float sprintSpeed = 5.4f;
+        [Tooltip("Not read: crouching moves at the walking speed x the reference crouch modifier 0.65 (MovementModifierRules.Crouch).")]
         public float crouchSpeed = 1.7f;
         public float jumpHeight = 1.15f;
         public float standHeight = 1.8f;

@@ -47,6 +47,12 @@ namespace Emberdelve.Movement
         private float _speedPenalty = 1f;
         private IMoveFlowSource _flow;
         private float _jumpCooldown;
+        // Reference landing slowdown: time in the air so far, and how long the slowdown after a long fall still lasts.
+        private float _airTime;
+        private float _landingSlowRemaining;
+
+        /// <summary>Seconds of the landing slowdown left (0 when none).</summary>
+        public float LandingSlowRemaining => _landingSlowRemaining;
 
         // U3A4b: tick-deterministic Step state. The Step path seeds its acceleration ramp from this planar velocity (measured as
         // the transform's own displacement over the dt that was passed in) instead of CharacterController.velocity, which Unity
@@ -165,7 +171,7 @@ namespace Emberdelve.Movement
             float speed;
             if (crouched)
             {
-                speed = ResolveAuthoredSpeed(_class.crouchSpeed, SkillStat.CrouchSpeed);
+                speed = ResolveCrouchSpeed();
             }
             else if (sprintHeld)
             {
@@ -239,6 +245,23 @@ namespace Emberdelve.Movement
             return _stats != null ? _stats.Get(stat, authoredBaseSpeed) : authoredBaseSpeed;
         }
 
+        /// <summary>
+        /// Reference crouch: the resolved walking speed (DEX, move passives and gear included) x the crouch modifier 0.65, then
+        /// crouch-speed passives and gear (multiplier, then flat).
+        /// </summary>
+        private float ResolveCrouchSpeed()
+        {
+            if (_effectiveStatsSource != null)
+            {
+                EffectiveStatsSnapshot snapshot = _effectiveStatsSource();
+                if (snapshot.IsReady) return snapshot.CrouchSpeed;
+            }
+
+            float multiplier = _stats != null ? _stats.Multiplier(SkillStat.CrouchSpeed) : 1f;
+            float flat = _stats != null ? _stats.Flat(SkillStat.CrouchSpeed) : 0f;
+            return ResolveWalkSpeed() * MovementModifierRules.Crouch * multiplier + flat;
+        }
+
         private float StatusSpeedMultiplier()
         {
             if (_effectiveStatsSource != null)
@@ -310,6 +333,8 @@ namespace Emberdelve.Movement
         public void TeleportTo(Vector3 position)
         {
             CancelDash();
+            _airTime = 0f;
+            _landingSlowRemaining = 0f;
             _horizontalSpeed = 0f;
             _verticalVelocity = 0f;
             _stepVelocity = Vector2.zero;
@@ -386,6 +411,8 @@ namespace Emberdelve.Movement
                 JumpCooldown = _jumpCooldown,
                 CapsuleHeight = _currentHeight,
                 Crouched = _crouched,
+                AirTime = _airTime,
+                LandingSlow = _landingSlowRemaining,
                 DashRemaining = _dashTimeRemaining > 0f ? _dashTimeRemaining : 0f,
                 DashSpeed = _dashTimeRemaining > 0f ? _dashSpeed : 0f,
                 DashDirX = _dashTimeRemaining > 0f ? _dashDirection.x : 0f,
@@ -400,6 +427,8 @@ namespace Emberdelve.Movement
             _stepVelocity = new Vector2(state.PlanarVx, state.PlanarVz);
             _jumpCooldown = state.JumpCooldown;
             _crouched = state.Crouched;
+            _airTime = state.AirTime > 0f ? state.AirTime : 0f;
+            _landingSlowRemaining = state.LandingSlow > 0f ? state.LandingSlow : 0f;
             // A dash in progress is restored with its time, speed and direction. The authority activation id stays as it is: a
             // replayed dash on a client has none, so it reports nothing when it ends (only the server's own dash reports).
             if (state.IsDashing && state.DashSpeed > 0f)
@@ -567,8 +596,10 @@ namespace Emberdelve.Movement
 
             UpdateCapsuleHeight(dt);
             GroundedCheck();
+            TrackLanding(dt);
             JumpAndGravity(dt, f.Jump);
             Move(dt, in f, relativeToViewTransform);
+            if (_landingSlowRemaining > 0f) _landingSlowRemaining = Mathf.Max(0f, _landingSlowRemaining - dt);
 
             if (!relativeToViewTransform)
             {
@@ -615,6 +646,17 @@ namespace Emberdelve.Movement
             IsGrounded = Physics.CheckSphere(sphere, groundedRadius, groundMask, QueryTriggerInteraction.Ignore);
         }
 
+        /// <summary>Reference landing slowdown: touching the ground after more than 0.4 s in the air slows the next 0.1 s to x0.65.</summary>
+        private void TrackLanding(float dt)
+        {
+            if (IsGrounded)
+            {
+                if (_airTime > MovementModifierRules.LandingAirTime) _landingSlowRemaining = MovementModifierRules.LandingSlowTime;
+                _airTime = 0f;
+            }
+            else _airTime = Mathf.Min(_airTime + dt, 60f);
+        }
+
         private void JumpAndGravity(float dt, bool jumpPressed)
         {
             if (IsGrounded)
@@ -650,7 +692,9 @@ namespace Emberdelve.Movement
             float targetSpeed = 0f;
             if (raw.sqrMagnitude > 0.01f)
             {
-                targetSpeed = ResolveGroundSpeed(frame.Sprint, _crouched);
+                // Reference movement modifiers on top of the resolved speed: backpedalling x0.6, the landing slowdown x0.65.
+                targetSpeed = ResolveGroundSpeed(frame.Sprint, _crouched) * MovementModifierRules.BackwardFactor(raw.x, raw.y);
+                if (_landingSlowRemaining > 0f) targetSpeed *= MovementModifierRules.Landed;
             }
 
             // Update path: the controller's own velocity, exactly as before. Step path (U3A4b): the dt-consistent planar velocity of the

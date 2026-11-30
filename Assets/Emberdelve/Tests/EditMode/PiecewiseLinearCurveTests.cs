@@ -86,14 +86,22 @@ namespace Emberdelve.Rules.Tests
         [TestCase(11, 1.18f, 0f, 5.137425f)]
         [TestCase(16, 1.15f, 0f, 5.315875f)]
         [TestCase(17, 1.357f, 0f, 6.3310835f)]
-        [TestCase(18, 1.38f, 1f, 7.49773f)]
+        [TestCase(18, 1.3f, .5f, 6.62105f)]
         [TestCase(11, 1.18f, .1f, 5.237425f)]
-        [TestCase(11, 3f, 0f, 8f)]
         [TestCase(11, .1f, 0f, 2f)]
         public void ScoreWalking_UsesLiteralOrderAndClamps(int dex, float multiplier, float flat, float expected)
         {
             Assert.That(AttributeRules.MoveSpeedFromScore(4.3f, dex, MovementCurveDefaults.Curve, multiplier, flat),
                 Is.EqualTo(expected).Within(.000002f));
+        }
+
+        /// <summary>Walking is capped at the reference 500 on the 300 base (4.3 x 5/3 = 7.1667 m/s).</summary>
+        [TestCase(18, 1.38f, 1f)]
+        [TestCase(11, 3f, 0f)]
+        public void ScoreWalking_IsCappedAtTheReferenceMaximum(int dex, float multiplier, float flat)
+        {
+            Assert.That(AttributeRules.MoveSpeedFromScore(4.3f, dex, MovementCurveDefaults.Curve, multiplier, flat),
+                Is.EqualTo(AttributeRules.MaxMoveSpeed).Within(.000002f));
         }
 
         [Test]
