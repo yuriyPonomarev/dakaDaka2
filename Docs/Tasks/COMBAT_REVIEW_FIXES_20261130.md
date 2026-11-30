@@ -77,3 +77,14 @@ Checked and not changed:
 - The bandage's reference move modifier while applying (x0.5, no jump) differs from ours (fast movement cancels); left for the section C decisions with potions.
 
 Evidence: working Editor 0 compile errors after each block. EditMode: MovementModifierRules 2/2, MoveAckDashWire 3/3, PredictionState 4/4, PredictionReconciler 10/10, NetLaunchArgs 27/27, AttributeRules 14/14, PiecewiseLinearCurve 39/39, EnemyGuardAndStagger 5/5, EnemyMeleeBrain 3/3, HeightNavigation 10/10, EnemyArcher 13/13, EnemyDormancy 8/8, DungeonDoorInteractable 22/22, ExpandedRoomTraversal 18/18. Mirror gates for this batch have not run yet (another session holds the mirror Editor).
+
+## Section C decisions (owner, 30 Nov)
+
+| Question | Decision | Commit |
+|---|---|---|
+| Free sprint (the reference has none) | Keep free sprint: a deliberate difference | none |
+| Interaction durations (reference door 3 s, chests 4-6 s, extraction 10 s) | Doors stay instant. Chests open almost at once (ember 0.4 s, sealed 0.6 s). Instead, a loot window's items are found one at a time, as in extraction shooters: each player's search runs on the server, each item takes 0.35-1.5 s by rarity, and an item not found yet cannot be taken. A found item pops in with a rarity flash and a rarity cue | 14b948a1a, 55cbf949e, 6490286f3 |
+| Potions interrupted by movement or attacks | No: drinking cannot be interrupted (the code was right, the parity table was fixed) | ac6edf7ae |
+| Friendly fire | On: party mates hurt each other with blows and projectiles. Battle Cry still picks only enemies | ccddbd5c9 |
+
+Verification runs set `EMBER_LOOT_SEARCH=off`, so the container gates still empty a container at once; `LootSearchTests` (6/6) cover the search rule, the per-player clocks and the snapshot. The loot window's reveal, animation and sounds have not been seen or heard in play yet. Extraction keeps 3 s (not part of the decision).
