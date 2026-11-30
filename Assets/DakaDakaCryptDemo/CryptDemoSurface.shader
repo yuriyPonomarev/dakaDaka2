@@ -46,14 +46,14 @@ Shader "DakaDaka/Crypt Demo/Faceted Surface"
             TEXTURE2D(_Standard);
             SAMPLER(sampler_Standard);
 
-            #define LAMPS 24
+            #define LAMPS 64
             #define POOLS 8
             #define SHAFTS 4
             #define FOGS 6
-            float4 _CryptLampPos[LAMPS];   // xyz position, w falloff
-            float4 _CryptLampTint[LAMPS];  // rgb tint, w flicker seed (0 = steady)
-            float4 _CryptLampMin[LAMPS];   // influence box
-            float4 _CryptLampMax[LAMPS];
+            float4 _CryptLamp64Pos[LAMPS];   // xyz position, w falloff
+            float4 _CryptLamp64Tint[LAMPS];  // rgb tint, w flicker seed (0 = steady)
+            float4 _CryptLamp64Min[LAMPS];   // influence box
+            float4 _CryptLamp64Max[LAMPS];
             float _CryptLampCount;
             float4 _CryptPoolPos[POOLS];   // xyz centre, w flicker seed
             float4 _CryptPoolRadii[POOLS]; // xyz radii, w strength
@@ -170,12 +170,12 @@ Shader "DakaDaka/Crypt Demo/Faceted Surface"
                 int count = (int)min(_CryptLampCount, LAMPS);
                 for (int i = 0; i < count; i++)
                 {
-                    float3 edge = min(p.world - _CryptLampMin[i].xyz, _CryptLampMax[i].xyz - p.world);
+                    float3 edge = min(p.world - _CryptLamp64Min[i].xyz, _CryptLamp64Max[i].xyz - p.world);
                     float inside = saturate(min(edge.x, min(edge.y, edge.z)) / .35);
                     if (inside <= 0) continue;
-                    float seed = _CryptLampTint[i].w;
+                    float seed = _CryptLamp64Tint[i].w;
                     float beat = seed > 0 ? pulse(t, seed) : 1;
-                    light += inside * lamp(p.world, n, _CryptLampPos[i].xyz, _CryptLampTint[i].rgb*beat, _CryptLampPos[i].w);
+                    light += inside * lamp(p.world, n, _CryptLamp64Pos[i].xyz, _CryptLamp64Tint[i].rgb*beat, _CryptLamp64Pos[i].w);
                 }
                 if (kind == 2) {
                     float pit = hashCell(floor(coord*100));

@@ -46,6 +46,8 @@ namespace DakaDaka.CryptDemo.EditorTools
             m.Post(V3(3.4f, CorFloor, -0.9f), 90f, "ChamberB");
             m.Post(V3(-11.5f, 0f, -7.4f), 270f, "Corridor");
             m.Chest(V3(13f, 0f, 11f));
+
+            CorDetails(m);
         }
 
         // ------------------------------------------------------------------ helpers
@@ -440,6 +442,119 @@ namespace DakaDaka.CryptDemo.EditorTools
             }
         }
 
+        // ------------------------------------------------------------------ detail pass
+
+        private static void CorDetails(MiniModule m)
+        {
+            Vector3 up = Vector3.up;
+            Vector3 cMin = V3(-10f, -2.0f, -10f), cMax = V3(10f, CorCeil, 10f);
+            const float fy = CorFloor, dy = 3.6f;
+            Vector3 nW = V3(1f, 0f, 0f), nE = V3(-1f, 0f, 0f), nN = V3(0f, 0f, -1f), nS = V3(0f, 0f, 1f);
+
+            // ---- light first: the NW corner by the collapsed mouths was a black void
+            KitWallTorch(m, V3(-10f, 2.4f, 4.3f), 270f, cMin, cMax);
+            KitWallTorch(m, V3(-10f, 2.4f, -0.3f), 270f, cMin, cMax);
+            KitHangingLantern(m, V3(-3.6f, 2.3f, 8.7f), V3(-3.6f, 3.15f, 8.7f), cMin, cMax);
+
+            // ---- chamber walls: wear, friezes, runes, empty sconces, a shrine
+            DetWallCracks(m, V3(-10f, fy + 1.8f, 1.0f), nW, 2.0f, 3.5f, 2);
+            DetWallCracks(m, V3(-10f, fy, 3.0f), nW, 1.0f, 3.0f, 1);
+            DetMissingBricks(m, V3(-10f, fy, -3.5f), nW, 1.2f, 3.0f, 1);
+            DetSaltStain(m, V3(-10f, fy + 1.0f, 3.1f), nW, 0.7f, 3.0f);
+            DetMossWall(m, V3(-10f, fy, 3.9f), nW, 1.6f, 1.2f);
+            DetEmptySconce(m, V3(-10f, 2.4f, 1.8f), nW);
+            DetOfferingShrine(m, V3(-10f, fy, 0.9f), 90f, cMin, cMax);
+            DetWallCracks(m, V3(10f, fy + 1.5f, 0.5f), nE, 3.0f, 3.5f, 3);
+            DetMissingBricks(m, V3(10f, fy, 4.4f), nE, 1.2f, 3.0f, 1);
+            DetSaltStain(m, V3(10f, fy + 0.5f, 5.2f), nE, 0.8f, 3.0f);
+            DetEmptySconce(m, V3(10f, 2.4f, 3.3f), nE);
+            DetEmptySconce(m, V3(10f, 2.4f, -3.6f), nE);
+            DetWallCracks(m, V3(-4.2f, dy + 0.5f, 10f), nN, 2.2f, 3.0f, 3);
+            DetSaltStain(m, V3(0.9f, dy, 10f), nN, 1.4f, 3.0f);
+            DetWallCracks(m, V3(-1.2f, fy, 10f), nN, 2.4f, 3.0f, 2);
+            DetFrieze(m, V3(0f, 0f, 10f), nN, 11f, 6.2f);
+            DetFrieze(m, V3(0f, 0f, -10f), nS, 16f, 6.4f, true);
+            DetCarvedRunes(m, V3(3.8f, 1.1f, -10f), nS, 1.6f, 1.8f);
+            DetCarvedRunes(m, V3(-3.8f, 1.1f, -10f), nS, 1.6f, 1.8f);
+            DetWallCracks(m, V3(0f, 3.0f, -10f), nS, 3.0f, 3.0f, 2);
+            DetEmptySconce(m, V3(7.4f, 2.4f, -10f), nS);
+            DetWebStrands(m, V3(10f, CorCeil, 10f), nE, Vector3.down, 1.2f);
+            DetWebStrands(m, V3(-10f, CorCeil, -10f), nW, Vector3.down, 1.2f);
+            DetWebStrands(m, V3(10f, CorCeil, -10f), nE, Vector3.down, 1.2f);
+
+            // ---- chamber floor
+            DetWallBaseDebris(m, V3(-10f, fy, 1.0f), nW, 5f);
+            DetWallBaseDebris(m, V3(10f, fy, 3.0f), nE, 5f);
+            DetWallBaseDebris(m, V3(0f, dy, 10f), nN, 9f);
+            DetFloorDebris(m, V3(-9f, fy, 0.8f), V3(-7f, fy, 3.5f), 2f);
+            DetFloorDebris(m, V3(7f, fy, 2f), V3(9.4f, fy, 5.5f), 2f);
+            DetFloorDebris(m, V3(-4.5f, fy, -2f), V3(-1.5f, fy, 1.5f), 1.5f);
+            DetPuddle(m, V3(-7.4f, fy, 2.6f), 1.6f, 1.1f);
+            DetPuddle(m, V3(-0.2f, fy, 2.7f), 1.2f, 1.6f);
+            DetIronGrate(m, V3(4.6f, fy, 2.8f), 1f, 1.2f);
+            DetIronGrate(m, V3(-4.2f, fy, 0.6f), 1f, 1.2f);
+            DetMossFloor(m, V3(-9.0f, fy, 3.9f), 0.8f);
+
+            // ---- chamber ceiling: roots through the crack, dripstone under the old vault
+            DetRoots(m, V3(0.1f, CorCeil - 0.02f, 1.5f), 6.0f, 5);
+            DetStalactites(m, V3(6f, CorCeil - 0.02f, -6.5f), 1.5f, 3);
+            DetStalactites(m, V3(-6.5f, CorCeil - 0.02f, -6.5f), 1.5f, 3);
+
+            // ---- mezzanine
+            DetRatNest(m, V3(5.1f, dy, 9.4f));
+            DetFloorDebris(m, V3(-5.4f, dy, 9.0f), V3(-3.0f, dy, 9.9f), 2f);
+
+            // ---- undercroft
+            const float tfy = -4.5f, z0 = -9.625f, z1 = -5.625f;
+            DetDeadCamp(m, V3(-4.1f, tfy, -7.6f), 0f);
+            DetWallShackles(m, V3(-1.0f, tfy + 1.7f, z0), nS);
+            DetWallCracks(m, V3(3.6f, tfy + 0.8f, z0), nS, 2.4f, 1.6f, 2);
+            DetMissingBricks(m, V3(4.0f, tfy, z1), nN, 2.0f, 2.0f, 1);
+            DetSaltStain(m, V3(2.5f, tfy, z1), nN, 1.2f, 1.6f);
+            DetMossWall(m, V3(2.5f, tfy, z1), nN, 1.6f, 0.9f);
+            DetMossFloor(m, V3(3.2f, tfy, -6.3f), 0.6f);
+            DetPuddle(m, V3(3.0f, tfy, -6.6f), 1.5f, 0.9f);
+            DetIronGrate(m, V3(5.2f, tfy, -7.7f), 1f, 1f);
+            DetWallBaseDebris(m, V3(4.5f, tfy, z1), nN, 5f);
+            DetStalactites(m, V3(5.5f, -2.05f, -7.7f), 1.2f, 3);
+            DetWallCracks(m, V3(1.1f, -3.0f, -4.0f), nE, 1.6f, 1.3f, 2);
+
+            // ---- corridors
+            var cfg = new[] { new Vector4(3, 0, 2.3f, 4.1f), new Vector4(1, 0, 3.0f, 4.8f), new Vector4(1, 1, 0f, 0f), new Vector4(2, 1, 1.9f, 3.7f) };
+            foreach (Vector4 c in cfg)
+            {
+                int side = (int)c.x, k = (int)c.y;
+                float h0 = c.z, h1 = c.w;
+                bool alcove = side == 1 && k == 1;
+                Vector3 U = SideOut(side), A = SideAlong(side);
+                float ac = k == 0 ? -SocketOffset : SocketOffset;
+                Vector3 o = U * CorHalf + A * (ac - 2f);
+                for (int w = 0; w < 2; w++)
+                {
+                    Vector3 ow = o + (w == 0 ? Vector3.zero : A * 4f);
+                    Vector3 N = w == 0 ? A : -A;
+                    DetWallBaseDebris(m, ow + U * 2.75f, N, 4.6f);
+                    if (alcove) continue;
+                    Vector3 p = ow + U * 4.98f;
+                    if (w == 0) { DetWallCracks(m, p, N, 0.9f, 2.2f, 1); DetMissingBricks(m, p, N, 0.9f, 2.0f, 1); }
+                    else { DetSaltStain(m, p, N, 0.9f, 2.4f); DetMossWall(m, p, N, 0.9f, 1.0f); }
+                }
+                if (h1 > h0)
+                {
+                    float mid = (h0 + h1) * 0.5f;
+                    DetRoots(m, o + U * mid + A * 2f + up * 4.98f, 2.6f, 3);
+                    DetPuddle(m, o + U * mid + A * (k == 0 && side == 1 ? 1.2f : 2.8f), 1.2f, 1.0f);
+                }
+                else
+                {
+                    DetStalactites(m, o + U * 2.75f + A * 2f + up * 4.5f, 0.8f, 3);
+                }
+            }
+
+            // ---- barricade across the east z+8 corridor, the 1.2 m gap at its south end keeps the route open
+            DetBarricade(m, V3(11.25f, 0f, 8f), 90f, 4f);
+        }
+
         // ------------------------------------------------------------------ lower level: the undercroft
 
         /// <summary>
@@ -498,11 +613,8 @@ namespace DakaDaka.CryptDemo.EditorTools
             KitBrazier(m, V3(7.2f, fy, -6.4f), tMin, tMax);
             KitHangingLantern(m, V3(-2.6f, -3.2f, -7.6f), V3(-2.6f, -2.05f, -7.6f), tMin, tMax);
             KitCoffin(m, V3(3.6f, fy, -9.0f), 90f, false);
-            KitCoffin(m, V3(-2.6f, fy, -9.0f), 90f, true);
-            KitBonePile(m, V3(-4.8f, fy, -6.3f), 0.5f);
             KitBonePile(m, V3(5.0f, fy, -6.3f), 0.45f);
             KitSkull(m, V3(2.9f, fy, -6.1f), 200f);
-            KitSkull(m, V3(-3.9f, fy, -6.0f), 160f);
             KitUrnCluster(m, V3(6.6f, fy, -9.0f), 0.5f, 2);
             KitCandles(m, V3(1.3f, CorFloor + 0.8f, -3.0f), 0.1f, 3, V3(-10f, -2f, -10f), V3(10f, CorCeil, 10f));
         }

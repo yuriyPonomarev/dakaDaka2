@@ -10,7 +10,9 @@ namespace DakaDaka.CryptDemo
     [ExecuteAlways]
     public sealed class CryptDemoLamps : MonoBehaviour
     {
-        public const int MaxLamps = 24, MaxPools = 8, MaxShafts = 4, MaxFogs = 6;
+        // 30 Nov: 64 lamps for the surface shader (the mini-map's rooms carry 30-50 lamps each). The older 24-lamp
+        // globals stay as they were for shaders that still read them (the first 24 lamps are copied there).
+        public const int MaxLamps = 64, LegacyLamps = 24, MaxPools = 8, MaxShafts = 4, MaxFogs = 6;
 
         [Serializable]
         public struct Lamp
@@ -53,6 +55,7 @@ namespace DakaDaka.CryptDemo
         public bool playerTorch = true;
 
         private readonly Vector4[] lampPos = new Vector4[MaxLamps], lampTint = new Vector4[MaxLamps], lampMin = new Vector4[MaxLamps], lampMax = new Vector4[MaxLamps];
+        private readonly Vector4[] oldPos = new Vector4[LegacyLamps], oldTint = new Vector4[LegacyLamps], oldMin = new Vector4[LegacyLamps], oldMax = new Vector4[LegacyLamps];
         private readonly Vector4[] poolPos = new Vector4[MaxPools], poolRadii = new Vector4[MaxPools];
         private readonly Vector4[] shaftPos = new Vector4[MaxShafts], shaftRadii = new Vector4[MaxShafts], shaftSlope = new Vector4[MaxShafts];
         private readonly Vector4[] fogPos = new Vector4[MaxFogs], fogRadii = new Vector4[MaxFogs];
@@ -93,10 +96,20 @@ namespace DakaDaka.CryptDemo
                 shaftRadii[i] = new Vector4(shafts[i].radii.x, shafts[i].radii.y, shafts[i].radii.z, shafts[i].strength);
                 shaftSlope[i] = new Vector4(shafts[i].slope.x, shafts[i].slope.y, 0, 0);
             }
-            Shader.SetGlobalVectorArray("_CryptLampPos", lampPos);
-            Shader.SetGlobalVectorArray("_CryptLampTint", lampTint);
-            Shader.SetGlobalVectorArray("_CryptLampMin", lampMin);
-            Shader.SetGlobalVectorArray("_CryptLampMax", lampMax);
+            // 64-lamp arrays for the surface shader under their own names: a global array keeps the size it was first
+            // set with, so the 24-lamp names cannot grow; those get the first 24 lamps for the shaders that read them
+            Shader.SetGlobalVectorArray("_CryptLamp64Pos", lampPos);
+            Shader.SetGlobalVectorArray("_CryptLamp64Tint", lampTint);
+            Shader.SetGlobalVectorArray("_CryptLamp64Min", lampMin);
+            Shader.SetGlobalVectorArray("_CryptLamp64Max", lampMax);
+            System.Array.Copy(lampPos, oldPos, LegacyLamps);
+            System.Array.Copy(lampTint, oldTint, LegacyLamps);
+            System.Array.Copy(lampMin, oldMin, LegacyLamps);
+            System.Array.Copy(lampMax, oldMax, LegacyLamps);
+            Shader.SetGlobalVectorArray("_CryptLampPos", oldPos);
+            Shader.SetGlobalVectorArray("_CryptLampTint", oldTint);
+            Shader.SetGlobalVectorArray("_CryptLampMin", oldMin);
+            Shader.SetGlobalVectorArray("_CryptLampMax", oldMax);
             Shader.SetGlobalFloat("_CryptLampCount", n);
             Shader.SetGlobalVectorArray("_CryptPoolPos", poolPos);
             Shader.SetGlobalVectorArray("_CryptPoolRadii", poolRadii);

@@ -67,6 +67,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             PriCells(m);
             PriGuard(m);
             PriLights(m);
+            PriDetails(m);
 
             m.Post(PriP(6.0f, 40f), PriYawFacing(-PriRad(40f)), "Warden");
             m.Post(PriP(5.8f, 250f), PriYawFacing(-PriRad(250f)), "Turnkey");
@@ -725,7 +726,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             KitChain(m, wr + new Vector3(0.45f, 0f, 0f), sp + new Vector3(0.3f, 0.45f, 0.1f), 12);
             PriBlk(m, wr + new Vector3(-0.45f, 0f, 0f), new Vector3(0.14f, 0.14f, 0.14f), 0f, iron, 0f);
             PriBlk(m, wr + new Vector3(0.45f, 0f, 0f), new Vector3(0.14f, 0.14f, 0.14f), 0f, iron, 0f);
-            KitBonePile(m, PriP(2.5f, 225f, PriPitY), 0.5f);
+            KitBonePile(m, PriP(2.6f, 258f, PriPitY), 0.5f);
             KitBonePile(m, PriP(2.7f, 330f, PriPitY), 0.4f);
             KitBonePile(m, PriP(2.9f, 40f, PriPitY), 0.35f);
             PriBucket(m, PriP(2.9f, 140f, PriPitY));
@@ -948,6 +949,97 @@ namespace DakaDaka.CryptDemo.EditorTools
             KitTube(x, new Vector3(0f, 0f, 0f), new Vector3(0f, 0.28f, 0f), 0.12f, 0.16f, 8, wood, true, false);
             KitTube(x, new Vector3(0f, 0.07f, 0f), new Vector3(0f, 0.09f, 0f), 0.13f, 0.13f, 8, KitIronDark, false, false);
             KitTube(x, new Vector3(0f, 0.2f, 0f), new Vector3(0f, 0.22f, 0f), 0.15f, 0.15f, 8, KitIronDark, false, false);
+        }
+
+        // ------------------------------------------------------------------ detail pass
+
+        private static PriPanel PriPanelAt(float deg)
+        {
+            foreach (PriPanel p in PriPanels)
+                if (PriNorm(deg - p.a0) <= p.a1 - p.a0) return p;
+            return PriPanels[0];
+        }
+
+        private static void PriDetails(MiniModule m)
+        {
+            Vector3 up = Vector3.up;
+            // light first: more torches so no walkable spot is far from a flame
+            foreach (float a in new[] { 86.8f, 175.8f, 20f, 153.5f }) PriTorch(m, a, 2.6f, false);
+            foreach (float a in new[] { 202.5f, 337.5f }) PriTorch(m, a, PriGal + 2f, true);
+
+            int idx = 0;
+            foreach (PriPanel p in PriPanels)
+            {
+                idx++;
+                Vector3 pm = (p.v0 + p.v1) * 0.5f;
+                float mid = (p.a0 + p.a1) * 0.5f, w = p.len * 0.85f;
+                if (p.kind == 2)
+                {
+                    DetWallCracks(m, pm + up * 4.6f, p.n, w, 3.5f, 2);
+                    if (Mathf.Abs(mid - (PriS0 + PriS1) * 0.5f) < 1f || Mathf.Abs(mid - (PriE0 + PriE1) * 0.5f) < 1f)
+                        DetCarvedRunes(m, pm + up * 4.7f, p.n, 1.8f, 1.6f);
+                    continue;
+                }
+                if (p.kind != 0 || p.broken) continue;
+                bool stairZone = mid > 250f && mid < 292f;
+                bool openCell = mid > 324f || mid < 9f || (mid > 76f && mid < 98f) || (mid > 142f && mid < 165f);
+                DetWallCracks(m, pm, p.n, w, 4.2f, 1 + idx % 3);
+                if (!stairZone) DetWallCracks(m, pm + up * PriGal, p.n, w, 5.0f, 1 + (idx + 1) % 2);
+                if (!openCell && !stairZone && idx % 2 == 0) DetMissingBricks(m, pm, p.n, w, 3.5f, 1 + idx % 2);
+                if (!stairZone && idx % 3 == 0) DetMissingBricks(m, pm + up * PriGal, p.n, w, 4f, 1);
+                if (idx % 2 == 0) DetFrieze(m, pm, p.n, p.len * 0.95f, 9.6f, idx % 4 == 0);
+                if (!stairZone && !openCell) DetWallBaseDebris(m, pm, p.n, p.len * 0.8f);
+                if (!stairZone && idx % 3 == 1) DetWallBaseDebris(m, pm + up * PriGal, p.n, p.len * 0.8f);
+                if (idx % 5 == 1) DetMossWall(m, pm, p.n, w, 1.6f);
+                if (idx % 7 == 3) DetSaltStain(m, pm, p.n, w, 3.5f);
+            }
+
+            // shackles on the walls of the shut cells, sconces between the lit ones
+            foreach (float a in new[] { 14f, 104f, 170f, 80f })
+                DetWallShackles(m, PriP(PriWallR(a), a, 1.9f), PriPanelAt(a).n);
+            Vector3 sp1 = PriP(PriWallR(112.5f), 112.5f, 2.4f);
+            DetEmptySconce(m, sp1, PriPanelAt(112.5f).n);
+            Vector3 sp2 = PriP(PriWallR(261f), 261f, PriGal + 2.0f);
+            DetEmptySconce(m, sp2, PriPanelAt(261f).n);
+
+            // floors
+            DetFloorDebris(m, new Vector3(-6.5f, 0f, -4.5f), new Vector3(-4.0f, 0f, -2.5f), 2f);
+            DetFloorDebris(m, new Vector3(4f, 0f, -3f), new Vector3(6f, 0f, -1f), 1.5f);
+            DetFloorDebris(m, new Vector3(1.5f, 0f, 5.5f), new Vector3(3.5f, 0f, 7.5f), 1.5f);
+            DetFloorDebris(m, new Vector3(-2.5f, PriGal, 8.8f), new Vector3(-0.5f, PriGal, 9.8f), 2f);
+            DetPuddle(m, new Vector3(-4.5f, 0f, -1.5f), 1.5f, 1.1f);
+            DetPuddle(m, new Vector3(5.0f, 0f, -5.5f), 1.2f, 0.9f);
+            DetIronGrate(m, new Vector3(1.5f, 0f, -6.8f), 0.8f, 0.5f);
+            DetMossFloor(m, PriP(10.2f, 120f), 0.9f);
+            DetMossFloor(m, PriP(10.2f, 62f), 1.0f);
+            // pit: damp
+            DetPuddle(m, new Vector3(2.2f, PriPitY, -1.9f), 1.4f, 1.0f);
+            DetPuddle(m, new Vector3(-1.8f, PriPitY, 2.3f), 1.2f, 0.9f);
+            DetMossFloor(m, PriP(2.6f, 150f, PriPitY), 1.0f);
+            DetMossWall(m, PriP(3.4f, 20f, PriPitY), -PriRad(20f), 1.2f, 1.5f);
+            DetWallCracks(m, PriP(3.4f, 60f, PriPitY + 0.5f), -PriRad(60f), 1.0f, 3f, 2);
+            DetWallCracks(m, PriP(3.4f, 280f, PriPitY + 0.5f), -PriRad(280f), 1.0f, 3f, 2);
+            DetSaltStain(m, PriP(3.4f, 140f, PriPitY + 0.5f), -PriRad(140f), 1.0f, 3f);
+            DetWallShackles(m, PriP(3.4f, 330f, PriPitY + 1.9f), -PriRad(330f));
+            DetIronGrate(m, new Vector3(0.2f, PriPitY, -2.6f), 0.7f, 0.5f);
+
+            // ceilings
+            DetRoots(m, PriP(10.4f, 67.5f, 11.33f), 6f, 4);
+            DetStalactites(m, new Vector3(-8f, PriTunH, -12.5f), 1.2f, 3);
+            DetStalactites(m, new Vector3(12.5f, PriTunH, -8f), 1.2f, 3);
+
+            // webs in the upper cells
+            DetWebStrands(m, new Vector3(13.44f, PriGal + 2.35f, 1.06f), new Vector3(-1f, 0f, 0f), new Vector3(0f, 0f, -1f), 0.8f);
+            DetWebStrands(m, new Vector3(-13.44f, PriGal + 2.35f, -1.06f), new Vector3(1f, 0f, 0f), new Vector3(0f, 0f, 1f), 0.8f);
+
+            // story: a barricade in the south tunnel (gap at the east end), a dead adventurer in the pit,
+            // a shrine and rat nests
+            DetBarricade(m, new Vector3(-8f, 0f, -12.4f), 0f, 3.0f);
+            DetDeadAdventurer(m, PriP(3.0f, 225f, PriPitY), PriYawFacing(-PriRad(225f)), true);
+            PriPanel sh = PriPanelAt(122f);
+            DetOfferingShrine(m, PriP(PriWallR(122f), 122f, PriGal), PriYawFacing(sh.n), PriHiMin, PriHiMax);
+            DetRatNest(m, PriP(10.7f, 90.8f));
+            DetRatNest(m, PriP(10.7f, 192f, PriGal));
         }
 
         // ------------------------------------------------------------------ lights (every lamp has a visible source)

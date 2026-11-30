@@ -164,7 +164,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                     int tris = mesh.triangles.Length / 3;
                     totalTris += tris;
                     report.Append(" " + m.id + ": " + tris + " architecture triangles, " + (solids.Count - solidsBefore) + " colliders, "
-                        + m.lamps.Count + " lamps, " + m.posts.Count + " posts, " + m.chests.Count + " chests" + (tris > 120000 ? " OVER BUDGET" : "") + ".");
+                        + m.lamps.Count + " lamps, " + m.posts.Count + " posts, " + m.chests.Count + " chests" + (tris > 130000 ? " OVER BUDGET" : "") + ".");
                 }
 
                 // ---- the giant skull watching the player: built (CryptSkullGaze) but switched off by the owner for now

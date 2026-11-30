@@ -163,3 +163,17 @@ World-space unless stated. Read the bodies before use.
   rises above the 10 m shell so its end lunettes open onto darkness (accepted as ruin); camera-near-joint sweeps not
   done yet.
 - NOT verified yet: Play on the mirror (walking all routes, fights, boss, chest loot, extraction), depth/joins sweeps.
+- Committed fd7719c05 (east wing, default map, archive phase 1).
+- Owner (30 Nov): "fill these maps with details". Detail kit `Editor/MiniMap/MiniMapDetail.cs` (Sonnet worker): wall
+  wear (cracks, missing bricks, moss, salt streaks, runes, friezes, shackles, empty sconces), floor/ceiling detail
+  (debris, puddles, drain grates, webs as thin strands, roots, stalactites) and vignettes (dead adventurer, dead
+  camp, barricade with a 1.2 m gap, offering shrine with a candle lamp, collapsed shelf, rat nest), all geometry,
+  no transparency. Each module worker then ran a detail pass (`<Prefix>Details`): light first (no walkable spot
+  farther than ~6 m from a source), then wear on lit walls, floor and ceiling detail, 2-4 vignettes per module.
+  - Lamps grew to 392 (30-50 per module), more than the shader's 24 at a time: the surface shader now takes 64
+    (`_CryptLamp64*` globals, `CryptDemoLamps.MaxLamps = 64`); the old 24-lamp names still get the first 24 for
+    another session's `CryptParticle.shader`.
+  - Build 30 Nov: 1.164M architecture triangles (each module 100-130k), 2979 colliders, 392 lamps, 11 chests; nav
+    5715 cells, every post, chest and the exit reachable (the 1.2 m barricade gaps in the prison tunnel, on the
+    torture bridge and in the corridors pass). Stills `Logs/acceptance/crypt-minimap/detail/`. Remaining dark
+    corners read as mood; the torture rooms are the darkest.

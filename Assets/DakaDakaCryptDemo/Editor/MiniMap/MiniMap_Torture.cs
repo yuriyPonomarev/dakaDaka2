@@ -57,6 +57,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             m.Post(V3(12.4f, 0f, 9.0f), 270f, "Gaoler");
             m.Post(V3(-11.0f, 0f, -8.5f), 90f, "Torturer");
             m.Chest(V3(-14.0f, 0f, 2.8f));
+            TorDetails(m);
         }
 
         // ------------------------------------------------------------------ helpers
@@ -710,6 +711,114 @@ namespace DakaDaka.CryptDemo.EditorTools
             KitGlowCrystal(m, V3(0.5f, fy + 0.7f, 13.5f), 0.7f, cMin, cMax);
             KitWallTorch(m, V3(TorLip, -3.2f, -9.5f), 90f, cMin, cMax);
             KitWallTorch(m, V3(-TorLip, -3.2f, 5.0f), 270f, cMin, cMax);
+        }
+
+        // ------------------------------------------------------------------ detail pass
+
+        /// <summary>Wear on one wall face: p = bottom centre on the face, n = inward normal.</summary>
+        private static void TorWear(MiniModule m, Vector3 p, Vector3 n, float w, float h, int cracks, int bricks, bool salt, bool moss)
+        {
+            if (cracks > 0) DetWallCracks(m, p, n, w, h, cracks);
+            if (bricks > 0) DetMissingBricks(m, p, n, w, h, bricks);
+            if (salt) DetSaltStain(m, p, n, w, h);
+            if (moss) DetMossWall(m, p, n, w, Mathf.Min(h, 1.6f));
+        }
+
+        private static void TorDetails(MiniModule m)
+        {
+            Vector3 E = V3(1f, 0f, 0f), Wn = V3(-1f, 0f, 0f), N = V3(0f, 0f, -1f), S = V3(0f, 0f, 1f);
+            Vector3 nwMin = V3(-15.5f, -0.5f, 0.25f), nwMax = V3(-6.4f, 5f, 15.5f);
+            Vector3 seMin = V3(6.4f, -0.5f, -15.5f), seMax = V3(15.5f, 5f, -0.25f);
+
+            // light first: two more torches where the rooms were dark
+            KitWallTorch(m, V3(-9.5f, 2.3f, 0.25f), 180f, nwMin, nwMax);
+            KitWallTorch(m, V3(15.5f, 2.3f, -10.0f), 90f, seMin, seMax);
+
+            // ---- chasm walls: salt and moss run down from the rims, cracks and holes
+            DetSaltStain(m, V3(-TorLip, TorDeep, 3f), E, 5f, 6f);
+            DetSaltStain(m, V3(-TorLip, TorDeep, 13f), E, 4f, 6f);
+            DetWallCracks(m, V3(-TorLip, TorDeep, -1f), E, 4f, 5f, 3);
+            DetMossWall(m, V3(-TorLip, TorDeep, 10.5f), E, 4f, 3f);
+            DetSaltStain(m, V3(TorLip, TorDeep, -5f), Wn, 5f, 6f);
+            DetWallCracks(m, V3(TorLip, TorDeep, -12f), Wn, 5f, 5f, 3);
+            DetMissingBricks(m, V3(TorLip, TorDeep, 7f), Wn, 3f, 4f, 2);
+            DetMossWall(m, V3(TorLip, TorDeep, 12f), Wn, 6f, 3f);
+            DetWallBaseDebris(m, V3(TorLip, TorDeep, 10f), Wn, 6f);
+            DetFloorDebris(m, V3(-3.5f, TorDeep, -6f), V3(3.5f, TorDeep, 12f), 0.4f);
+            DetPuddle(m, V3(0f, TorDeep, 8.5f), 1.6f, 1.2f);
+            DetMossFloor(m, V3(-3.2f, TorDeep, 10.5f), 1.2f);
+            // hall ends above the void: a carved plaque and a frieze
+            DetCarvedRunes(m, V3(0f, 1f, 15.5f), N, 2f, 2.8f);
+            DetFrieze(m, V3(0f, 0f, 15.5f), N, 7.4f, 4.4f);
+            DetFrieze(m, V3(0f, 0f, -15.5f), S, 7.4f, 4.4f, true);
+
+            // ---- NW room
+            TorWear(m, V3(-15.5f, 0f, 12.5f), E, 5f, 3.5f, 3, 1, false, false);
+            TorWear(m, V3(-11.4f, 0f, 0.25f), V3(0f, 0f, 1f), 2.6f, 4f, 2, 0, true, false);
+            TorWear(m, V3(-TorBack, 0f, 10.7f), Wn, 1.6f, 3f, 0, 1, true, true);
+            DetMossWall(m, V3(-14f, 0f, 15.5f), N, 3f, 1.2f);
+            DetWallShackles(m, V3(-15.5f, 1.9f, 3.0f), E);
+            DetCarvedRunes(m, V3(-10.9f, 0.9f, 15.5f), N, 1.4f, 1.8f);
+            DetFrieze(m, V3(-11.5f, 0f, 15.5f), N, 8f, 3.0f);
+            DetEmptySconce(m, V3(-15.5f, 2.3f, 10.8f), E);
+            DetWallBaseDebris(m, V3(-11.5f, 0f, 15.5f), N, 7f);
+            DetFloorDebris(m, V3(-12.5f, 0f, 4.5f), V3(-9.5f, 0f, 6.0f), 2f);
+            DetIronGrate(m, V3(-9.5f, 0f, 3.0f), 1f, 1f);
+            DetPuddle(m, V3(-9.6f, 0f, 8.4f), 1.4f, 1.1f);
+            DetWebStrands(m, V3(-15.5f, 3.2f, 15.5f), E, N, 0.9f);
+
+            // ---- NE room
+            TorWear(m, V3(11.5f, 0f, 15.5f), N, 4f, 3.5f, 3, 1, false, false);
+            TorWear(m, V3(14f, 0f, 0.25f), V3(0f, 0f, 1f), 2.8f, 3.5f, 2, 0, false, true);
+            TorWear(m, V3(TorBack, 0f, 5.3f), E, 1.6f, 3f, 0, 0, true, true);
+            DetWallShackles(m, V3(15.5f, 1.9f, 12.6f), Wn);
+            DetEmptySconce(m, V3(15.5f, 2.3f, 5.0f), Wn);
+            DetWallBaseDebris(m, V3(15.5f, 0f, 9.5f), Wn, 4f);
+            DetFloorDebris(m, V3(12.5f, 0f, 0.6f), V3(15f, 0f, 1.6f), 2f);
+            DetIronGrate(m, V3(10.0f, 0f, 1.8f), 1f, 1f);
+            DetStalactites(m, V3(11.25f, 4.6f, 10.0f), 1.0f, 4);
+            DetWebStrands(m, V3(15.5f, 3.0f, 0.25f), Wn, S, 0.9f);
+            DetRatNest(m, V3(14.9f, 0f, 0.8f));
+
+            // ---- SW room
+            TorWear(m, V3(-15.5f, 0f, -13.0f), E, 4f, 2.5f, 2, 0, false, false);
+            TorWear(m, V3(-12f, 0f, -15.5f), S, 6f, 3f, 2, 1, true, false);
+            TorWear(m, V3(-10f, 0f, -2.3f), N, 3f, 2.6f, 2, 0, false, false);
+            DetWallShackles(m, V3(-15.5f, 1.9f, -3.8f), E);
+            DetEmptySconce(m, V3(-12.5f, 2.1f, -15.5f), S);
+            DetWallBaseDebris(m, V3(-11f, 0f, -15.5f), S, 6f);
+            DetFloorDebris(m, V3(-12.5f, 0f, -6f), V3(-9.5f, 0f, -4.6f), 1.5f);
+            DetIronGrate(m, V3(-12.2f, 0f, -11.0f), 1f, 1f);
+            DetMossFloor(m, V3(-9.0f, 0f, -15.0f), 0.9f);
+            DetWebStrands(m, V3(-15.5f, 2.5f, -15.5f), E, S, 0.8f);
+
+            // ---- SE room: fallen vault, roots, puddle
+            TorWear(m, V3(14f, 0f, -0.25f), N, 2.8f, 3.5f, 2, 0, false, false);
+            TorWear(m, V3(12f, 0f, -15.5f), S, 5f, 3f, 2, 1, true, false);
+            TorWear(m, V3(15.5f, 0f, -6.5f), Wn, 3f, 3.5f, 2, 0, false, true);
+            DetWallShackles(m, V3(15.5f, 1.9f, -11.6f), Wn);
+            DetEmptySconce(m, V3(15.5f, 2.3f, -4.0f), Wn);
+            DetFloorDebris(m, V3(8f, 0f, -12.4f), V3(15f, 0f, -7.2f), 1f);
+            DetWallBaseDebris(m, V3(12f, 0f, -15.5f), S, 5f);
+            DetIronGrate(m, V3(11.0f, 0f, -1.5f), 1f, 1f);
+            DetPuddle(m, V3(14.0f, 0f, -11.2f), 1.3f, 1.0f);
+            DetMossFloor(m, V3(14.0f, 0f, -11.2f), 1.1f);
+            DetRoots(m, V3(11.2f, 10f, -9.8f), 4.5f, 5);
+            DetRoots(m, V3(13.2f, 10f, -8.2f), 3.5f, 3);
+            DetStalactites(m, V3(11.25f, 4.6f, -4.5f), 1.0f, 4);
+            DetWebStrands(m, V3(15.5f, 3.0f, -15.5f), Wn, S, 0.9f);
+
+            // ---- stair bay and gallery
+            TorWear(m, V3(-9.5f, 0f, -2.0f), V3(0f, 0f, 1f), 3f, 3.5f, 2, 0, true, false);
+            TorWear(m, V3(-7.7f, TorGal, -15.5f), S, 2.4f, 3.5f, 2, 0, false, true);
+            DetFloorDebris(m, V3(-14f, TorGal, -14f), V3(-8f, TorGal, -5f), 0.8f);
+            DetWallBaseDebris(m, V3(-8f, TorGal, -15.5f), S, 3f);
+            DetWallShackles(m, V3(-15.5f, TorGal + 1.9f, -5.7f), E);
+            DetOfferingShrine(m, V3(-10.4f, TorGal, -15.5f), 0f, V3(-15.5f, 3.7f, -15.5f), V3(-6.4f, 10f, -0.25f));
+
+            // ---- vignettes: barricade on the bridge (a 1.2 m gap stays open at its south end), a dead adventurer on the chasm floor
+            DetBarricade(m, V3(-2.9f, 0f, 8.0f), 90f, 2.4f);
+            DetDeadAdventurer(m, V3(3.6f, TorDeep, 0f), 270f, true);
         }
     }
 }

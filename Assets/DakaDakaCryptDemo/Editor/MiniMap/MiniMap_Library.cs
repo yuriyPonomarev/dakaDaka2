@@ -221,11 +221,73 @@ namespace DakaDaka.CryptDemo.EditorTools
             m.Pool(V3(-11.5f, 1.5f, 12.5f), V3(3f, 2f, 3f), 0.1f);
 
             LibArchive(m);
+            LibDetails(m);
 
             // ---- monsters and the chest
             m.Post(V3(-2.0f, 0f, 0.2f), 90f, "Reader");
             m.Post(V3(6.2f, 0f, -11f), 200f, "Keeper");
             m.Chest(V3(7.0f, 0f, 14.2f));
+        }
+
+        // ------------------------------------------------------------------ detail pass: light, wear, vignettes
+
+        private static void LibDetails(MiniModule m)
+        {
+            Vector3 gMin = V3(-15.5f, -0.5f, -15.5f), gMax = V3(15.5f, 4.7f, 15.5f);
+            Vector3 bMin = V3(-15.5f, 4.7f, -15.5f), bMax = V3(15.5f, 10f, 15.5f);
+
+            // LIGHT: hanging lanterns from the deck underside warm the dark aisles under the balcony
+            foreach (Vector2 lp in new[] { new Vector2(11.2f, 1.0f), new Vector2(-9.85f, -4.0f), new Vector2(-14.0f, -2.0f), new Vector2(-3.0f, -12.8f),
+                                           new Vector2(2.0f, 14.1f), new Vector2(6.4f, 14.0f), new Vector2(12.0f, 8.5f) })
+                KitHangingLantern(m, V3(lp.x, 3.2f, lp.y), V3(lp.x, 4.58f, lp.y), gMin, gMax);
+
+            // WELL: runes on the fascia of each side, a floor drain, puddles
+            DetCarvedRunes(m, V3(0f, 4.5f, 6.7f), V3(0f, 0f, -1f), 1.6f, 0.45f);
+            DetCarvedRunes(m, V3(0f, 4.5f, -6.7f), V3(0f, 0f, 1f), 1.6f, 0.45f);
+            DetCarvedRunes(m, V3(-6.7f, 4.5f, 0f), V3(1f, 0f, 0f), 1.6f, 0.45f);
+            DetCarvedRunes(m, V3(6.7f, 4.5f, 4.2f), V3(-1f, 0f, 0f), 1.6f, 0.45f);
+            DetIronGrate(m, V3(-1.0f, 0f, -5.0f), 0.8f, 0.6f);
+            DetPuddle(m, V3(-9.4f, 0f, 8.3f), 1.4f, 1.0f);
+            DetPuddle(m, V3(-13.2f, 0f, 9.8f), 1.1f, 0.8f);
+
+            // BALCONY: wear on the bare wall bays (every second bay has no shelf)
+            Vector3[] bp =
+            {
+                V3(-8f, 5f, -15.5f), V3(4f, 5f, -15.5f), V3(15.5f, 5f, -4f), V3(15.5f, 5f, 8f),
+                V3(-6.44f, 5f, 15.5f), V3(9.88f, 5f, 15.5f), V3(-15.5f, 5f, -4f), V3(-15.5f, 5f, 8f)
+            };
+            Vector3[] bn = { V3(0, 0, 1), V3(0, 0, 1), V3(-1, 0, 0), V3(-1, 0, 0), V3(0, 0, -1), V3(0, 0, -1), V3(1, 0, 0), V3(1, 0, 0) };
+            for (int i = 0; i < bp.Length; i++)
+            {
+                DetWallCracks(m, bp[i], bn[i], 1.8f, 3.0f, 2);
+                DetMissingBricks(m, bp[i], bn[i], 1.8f, 3.0f, 1);
+                DetWallBaseDebris(m, bp[i], bn[i], 1.8f);
+            }
+            DetSaltStain(m, bp[0], bn[0], 1.6f, 2.6f);
+            DetSaltStain(m, bp[3], bn[3], 1.6f, 2.6f);
+            DetMossWall(m, bp[5], bn[5], 1.6f, 1.4f);
+            DetOfferingShrine(m, V3(1.72f, 5f, 15.5f), 180f, bMin, bMax);
+            DetRatNest(m, V3(-14.7f, 5f, 4.0f));
+            DetFloorDebris(m, V3(8f, 5f, 8f), V3(14f, 5f, 14f), 1.0f);
+
+            // CEILING: webs high in corners, roots and dripstone over the collapse
+            DetWebStrands(m, V3(-15.5f, 9.0f, -15.5f), V3(1, 0, 0), V3(0, 0, 1), 1.2f);
+            DetWebStrands(m, V3(15.5f, 9.0f, -15.5f), V3(-1, 0, 0), V3(0, 0, 1), 1.2f);
+            DetWebStrands(m, V3(15.5f, 9.0f, 15.5f), V3(-1, 0, 0), V3(0, 0, -1), 1.2f);
+            DetRoots(m, V3(-12.5f, 10f, 12.5f), 3.5f, 3);
+            DetStalactites(m, V3(-12.5f, 10f, 11.5f), 2.0f, 5);
+
+            // GROUND: dust in quiet aisle ends, a dead camp in the south-west corner (its fire lit), moss by the damp collapse
+            DetFloorDebris(m, V3(-9f, 0f, 13.5f), V3(-4.5f, 0f, 14.9f), 2.0f);
+            DetFloorDebris(m, V3(12f, 0f, 3f), V3(14.5f, 0f, 5f), 1.5f);
+            DetMossFloor(m, V3(-8.8f, 0f, 9.6f), 1.0f);
+            DetDeadCamp(m, V3(-12.5f, 0f, -12.0f), 0f);
+            KitLight(m, V3(-12.5f, 0.8f, -12.0f), V3(1.3f, 0.65f, 0.22f), 0.6f, gMin, gMax);
+
+            // ARCHIVE: a dead scholar slumped against the north shelves, dust and a puddle
+            DetDeadAdventurer(m, V3(8.5f, -4f, -6.9f), 180f, false);
+            DetFloorDebris(m, V3(5f, -4f, -13.5f), V3(9.5f, -4f, -12.6f), 1.5f);
+            DetPuddle(m, V3(12.8f, -4f, -10.8f), 1.0f, 0.8f);
         }
 
         // ------------------------------------------------------------------ the lower level: forbidden archive at y=-4

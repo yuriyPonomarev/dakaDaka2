@@ -72,6 +72,8 @@ namespace DakaDaka.CryptDemo.EditorTools
             m.Post(V3(-10.3f, 0f, 4.95f), 90f, "Warden");
             m.Post(V3(5.8f, 0f, -5.6f), 200f, "Keeper");
             m.Chest(V3(11.2f, 0f, 3.8f));
+
+            UrnDetails(m);
         }
 
         // ------------------------------------------------------------------ box helpers (local coordinates)
@@ -622,6 +624,88 @@ namespace DakaDaka.CryptDemo.EditorTools
             // a little more fallen stone at the foot of the east wall
             Rubble(m.g, m.W(12.2f, 0f, -7.0f), 0.8f, 0.3f, 8, Ashlar);
             Chips(m.g, m.W(9f, 0f, -9f), m.W(12f, 0f, -4f), 8, Floor);
+        }
+
+        // ------------------------------------------------------------------ detail pass
+
+        private static void UrnDetails(MiniModule m)
+        {
+            Vector3 l0Min = V3(-15.5f, -0.5f, -15.5f), l0Max = V3(15.5f, 3.3f, 15.5f);
+            Vector3 nW = V3(1f, 0f, 0f), nE = V3(-1f, 0f, 0f), nS = V3(0f, 0f, 1f), nN = V3(0f, 0f, -1f);
+
+            // ---- light along the plinth rows, the route and the east side
+            KitCandelabrum(m, V3(-10.3f, 0f, -0.5f), l0Min, l0Max);
+            KitCandelabrum(m, V3(-10.3f, 0f, 10.2f), l0Min, l0Max);
+            KitCandelabrum(m, V3(-6.4f, 0f, -9.4f), l0Min, l0Max);
+            KitCandelabrum(m, V3(9.6f, 0f, -1.2f), l0Min, l0Max);
+            KitCandelabrum(m, V3(4.0f, 0f, 11.2f), l0Min, l0Max);
+            KitBrazier(m, V3(-0.5f, 0f, -8.6f), l0Min, l0Max);
+            KitBrazier(m, V3(4.2f, 0f, -9.6f), l0Min, l0Max);
+
+            // ---- frieze along the vault spring, carved runes over the niches (W and S walls)
+            DetFrieze(m, V3(-15.5f, 0f, 0f), nW, 29f, 6.3f, false);
+            DetFrieze(m, V3(0f, 0f, -15.5f), nS, 29f, 6.3f, true);
+            foreach (float z in new[] { -3f, 2f, 8.5f }) DetCarvedRunes(m, V3(-15.5f, 4.0f, z), nW, 2.0f, 1.4f);
+            foreach (float x in new[] { -12f, -6.5f, 0f }) DetCarvedRunes(m, V3(x, 4.0f, -15.5f), nS, 2.0f, 1.4f);
+
+            // ---- wall wear above the niches (W, S) and on the east wall under the gallery
+            DetWallCracks(m, V3(-15.5f, 3.3f, -12f), nW, 3.5f, 2.8f, 2);
+            DetWallCracks(m, V3(-15.5f, 3.3f, -6f), nW, 3.5f, 2.8f, 2);
+            DetWallCracks(m, V3(-15.5f, 3.3f, 5.5f), nW, 3.5f, 2.8f, 2);
+            DetWallCracks(m, V3(-15.5f, 3.3f, 12.5f), nW, 3.5f, 2.8f, 2);
+            DetSaltStain(m, V3(-15.5f, 3.2f, 11f), nW, 2.5f, 3f);
+            DetWallCracks(m, V3(-9.3f, 3.3f, -15.5f), nS, 2f, 2.8f, 2);
+            DetWallCracks(m, V3(-3.3f, 3.3f, -15.5f), nS, 3f, 2.8f, 2);
+            DetWallCracks(m, V3(4f, 3.3f, -15.5f), nS, 3f, 2.8f, 2);
+            DetWallCracks(m, V3(8f, 3.3f, -15.5f), nS, 3f, 2.8f, 2);
+            DetSaltStain(m, V3(-12f, 3.2f, -15.5f), nS, 2.5f, 3f);
+            foreach (float z in new[] { -4.5f, 4f, 10.5f, 13f })
+                DetWallCracks(m, V3(15.5f, 0f, z), nE, 3f, 3f, 3);
+            DetMissingBricks(m, V3(15.5f, 0f, -4f), nE, 3f, 2.5f, 2);
+            DetMissingBricks(m, V3(15.5f, 0f, 10.5f), nE, 3f, 2.5f, 2);
+            DetSaltStain(m, V3(15.5f, 0f, -6.5f), nE, 2.5f, 2.8f);
+            DetMossWall(m, V3(15.5f, 0f, 3.8f), nE, 3f, 1.2f);
+            DetWallBaseDebris(m, V3(15.5f, 0f, -2.5f), nE, 8f);
+            DetWallBaseDebris(m, V3(15.5f, 0f, 11.5f), nE, 4f);
+
+            // ---- floors: debris, moss, puddles, drains
+            DetFloorDebris(m, V3(-14.4f, 0f, -14.5f), V3(-11f, 0f, -12.8f), 2f);
+            DetFloorDebris(m, V3(9.5f, 0f, 9f), V3(12f, 0f, 13f), 2f);
+            DetFloorDebris(m, V3(9.5f, 0f, -12.5f), V3(12.5f, 0f, -9f), 1.5f);
+            DetFloorDebris(m, V3(4f, 0f, 13.4f), V3(12f, 0f, 14.8f), 2f);
+            DetMossFloor(m, V3(14.3f, 0f, -2.0f), 1.0f);
+            DetMossFloor(m, V3(11.5f, 0f, -8.5f), 1.0f);
+            DetPuddle(m, V3(9.8f, 0f, -3.0f), 1.6f, 1.1f);
+            DetPuddle(m, V3(1.8f, 0f, 5.0f), 1.2f, 1.0f);
+            DetPuddle(m, V3(-2.2f, 0f, 9.3f), 1.6f, 1.2f);
+            DetIronGrate(m, V3(0.5f, 0f, -8.0f), 1.0f, 0.8f);
+            DetIronGrate(m, V3(11.5f, 0f, -8.0f), 1.0f, 0.8f);
+
+            // ---- vault: webs, roots over the fall, dripstone
+            DetWebStrands(m, V3(-15.5f, 6.4f, 15.5f), nW, nN, 1.3f);
+            DetWebStrands(m, V3(-15.5f, 6.4f, -15.5f), nW, nS, 1.3f);
+            DetRoots(m, V3(-2.8f, UrnVaultY(-2.8f) - 0.02f, 13.0f), 3.0f, 3);
+            DetRoots(m, V3(-4.8f, UrnVaultY(-4.8f) - 0.02f, 10.5f), 2.5f, 2);
+            DetStalactites(m, V3(6.0f, UrnVaultY(6f) - 0.02f, 4.5f), 1.5f, 4);
+            DetStalactites(m, V3(-9.0f, UrnVaultY(-9f) - 0.02f, -4.0f), 1.8f, 3);
+
+            // ---- the burial well: moss, salt, cracks, puddles, a rat nest
+            DetMossWall(m, V3(3f, -3.5f, 2.7f), nW, 1.5f, 1.2f);
+            DetMossWall(m, V3(6f, -3.5f, 1.875f), nS, 5f, 1.4f);
+            DetSaltStain(m, V3(9f, -3.5f, 6.2f), nE, 2.4f, 1.8f);
+            DetWallCracks(m, V3(9f, -3.5f, 3.2f), nE, 3f, 2.8f, 2);
+            DetWallCracks(m, V3(6.5f, -3.5f, 7.875f), nN, 3f, 2.8f, 2);
+            DetMossFloor(m, V3(5.5f, -3.5f, 6.0f), 1.0f);
+            DetPuddle(m, V3(8.15f, -3.5f, 5.7f), 1.4f, 1.0f);
+            DetPuddle(m, V3(6.0f, -3.5f, 2.9f), 1.0f, 0.8f);
+            DetRatNest(m, V3(3.9f, -3.5f, 2.7f));
+
+            // ---- vignettes: shrine and the dead robber at the east wall, a collapsed shelf, rat nests
+            DetOfferingShrine(m, V3(15.5f, 0f, 0.5f), 270f, l0Min, l0Max);
+            DetDeadAdventurer(m, V3(15.1f, 0f, 7.0f), 270f, false);
+            DetCollapsedShelf(m, V3(5.5f, 0f, 14.6f), 180f);
+            DetRatNest(m, V3(12.0f, 0f, -12.8f));
+            DetRatNest(m, V3(-11.3f, 3.6f, 14.0f));
         }
     }
 }

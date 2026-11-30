@@ -50,6 +50,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             m.Post(new Vector3(3f, 0f, -11f), 0f, "AltarS");
             m.Post(new Vector3(0f, 3.5f, 1.5f), 180f, "AltarTop");
             m.Chest(new Vector3(13.4f, 0f, -10.8f));
+            PyrDetails(m);
         }
 
         // ------------------------------------------------------------------ helpers
@@ -280,11 +281,11 @@ namespace DakaDaka.CryptDemo.EditorTools
             }
             // sarcophagus, bone racks, bones, brazier
             KitCoffin(m, new Vector3(12f, fy, -1.2f), 0f, true);
-            KitCoffin(m, new Vector3(13.7f, fy, 1.5f), 0f, false);
+            KitCoffin(m, new Vector3(10.8f, fy, 0.5f), 0f, false);
             KitBrazier(m, new Vector3(14.1f, fy, -3.2f), PyrCryptMin, PyrCryptMax);
             KitCandles(m, new Vector3(10.9f, fy, -3.0f), 0.3f, 3, PyrCryptMin, PyrCryptMax);
             KitOilLamp(m, new Vector3(x0 + 0.25f, -2.4f, 0.55f), PyrCryptMin, PyrCryptMax);
-            KitBonePile(m, new Vector3(10.9f, fy, 2.4f), 0.5f);
+            KitBonePile(m, new Vector3(10.7f, fy, -1.9f), 0.5f);
             PyrBox(m, new Vector3(x0, fy, -3.8f), new Vector3(x0 + 0.5f, -3.4f, 3.8f), Pick(Ashlar), 0f, "BoneRack");
             PyrBox(m, new Vector3(x0, -2.55f, -3.8f), new Vector3(x0 + 0.45f, -2.4f, 3.8f), Pick(Ashlar), 0f);
             Quaternion toRoom = Quaternion.LookRotation(Vector3.right);
@@ -591,6 +592,108 @@ namespace DakaDaka.CryptDemo.EditorTools
                 foreach (float cz in new[] { -8.9f, -8.14f })
                     PyrBox(m, new Vector3(cx, 9.7f, cz), new Vector3(cx + 0.04f, 11.3f, cz + 0.04f), Iron, 0f);
             PyrBox(m, new Vector3(8.6f, 10.5f, -8.9f), new Vector3(9.4f, 10.55f, -8.1f), Iron, 0f);
+        }
+
+        // ------------------------------------------------------------------ detail pass
+
+        private static void PyrDetails(MiniModule m)
+        {
+            Vector3 hMin = PyrHallMin, hMax = PyrHallMax;
+            Vector3 S = Vector3.forward, N = Vector3.back, Wn = Vector3.right, E = Vector3.left;
+            const float fy = -4f;
+
+            // ---- light first: floor level torches along the long walls, gallery torches
+            KitWallTorch(m, new Vector3(-5f, 2.4f, -15.5f), 180f, hMin, hMax);
+            KitWallTorch(m, new Vector3(5f, 2.4f, -15.5f), 180f, hMin, hMax);
+            KitWallTorch(m, new Vector3(-4f, 2.4f, 15.5f), 0f, hMin, hMax);
+            KitWallTorch(m, new Vector3(15.5f, 2.4f, 8.5f), 90f, hMin, hMax);
+            KitWallTorch(m, new Vector3(5f, 6.4f, 15.5f), 0f, hMin, hMax);
+            KitWallTorch(m, new Vector3(-6f, 6.4f, -15.5f), 180f, hMin, hMax);
+            KitWallTorch(m, new Vector3(15.5f, 6.4f, 8.5f), 90f, hMin, hMax);
+
+            // ---- walls (hall)
+            DetWallCracks(m, new Vector3(-9f, 0f, -15.5f), S, 6f, 8f, 3);
+            DetWallCracks(m, new Vector3(8f, 0f, -15.5f), S, 6f, 8f, 3);
+            DetMissingBricks(m, new Vector3(-2.5f, 0f, -15.5f), S, 3.5f, 3f, 2);
+            DetMissingBricks(m, new Vector3(12f, 0f, -15.5f), S, 3f, 3f, 1);
+            DetSaltStain(m, new Vector3(3f, 0f, -15.5f), S, 3f, 4f);
+            DetMossWall(m, new Vector3(-13f, 0f, -15.5f), S, 4f, 2.5f);
+            DetWallCracks(m, new Vector3(0f, 0f, 15.5f), N, 8f, 5f, 3);
+            DetMissingBricks(m, new Vector3(4f, 0f, 15.5f), N, 3f, 3f, 1);
+            DetMossWall(m, new Vector3(-13f, 0f, 15.5f), N, 4f, 2.5f);
+            DetSaltStain(m, new Vector3(13f, 0f, 15.5f), N, 3f, 4f);
+            DetWallCracks(m, new Vector3(-15.5f, 0f, -12.5f), Wn, 4f, 5f, 3);
+            DetWallCracks(m, new Vector3(-15.5f, 5.3f, 3f), Wn, 5f, 3f, 3);
+            DetMissingBricks(m, new Vector3(-15.5f, 0f, 13f), Wn, 3f, 3f, 1);
+            DetWallCracks(m, new Vector3(15.5f, 0f, 5f), E, 5f, 5f, 3);
+            DetWallCracks(m, new Vector3(15.5f, 0f, 13f), E, 4f, 5f, 2);
+            DetMissingBricks(m, new Vector3(15.5f, 0f, 1f), E, 3f, 3f, 1);
+            DetSaltStain(m, new Vector3(15.5f, 0f, -13f), E, 3f, 4f);
+            DetMossWall(m, new Vector3(15.5f, 0f, 11f), E, 3f, 2.5f);
+            DetFrieze(m, new Vector3(0f, 0f, -15.5f), S, 26f, 3.9f);
+            DetFrieze(m, new Vector3(0f, 0f, 15.5f), N, 26f, 3.9f);
+            DetEmptySconce(m, new Vector3(-10f, 2.4f, -15.5f), S);
+            DetEmptySconce(m, new Vector3(10f, 2.4f, -15.5f), S);
+            DetEmptySconce(m, new Vector3(-12.5f, 2.4f, 15.5f), N);
+            DetEmptySconce(m, new Vector3(15.5f, 2.4f, 2f), E);
+            // carved runes on the third tier faces beside the skull reliefs
+            for (int side = 0; side < 4; side++)
+                foreach (float p in new[] { -3.55f, 3.55f })
+                    DetCarvedRunes(m, PyrP(side, 4f, p, 2.1f), SideOut(side), 0.7f, 0.75f);
+
+            // ---- floors and wall feet
+            DetWallBaseDebris(m, new Vector3(0f, 0f, -15.5f), S, 14f);
+            DetWallBaseDebris(m, new Vector3(0f, 0f, 15.5f), N, 11f);
+            DetWallBaseDebris(m, new Vector3(-15.5f, 0f, -12.5f), Wn, 4f);
+            DetWallBaseDebris(m, new Vector3(15.5f, 0f, 3f), E, 8f);
+            DetFloorDebris(m, new Vector3(-14f, 0f, -14f), new Vector3(-8f, 0f, -10f), 1.5f);
+            DetFloorDebris(m, new Vector3(-14f, 0f, 10.5f), new Vector3(-11f, 0f, 14f), 1.5f);
+            DetFloorDebris(m, new Vector3(13.3f, 0f, 6f), new Vector3(15f, 0f, 12f), 1.5f);
+            DetPuddle(m, new Vector3(-12f, 0f, -12f), 1.6f, 1.2f);
+            DetPuddle(m, new Vector3(12f, 0f, -0.5f), 1.4f, 1f);
+            DetIronGrate(m, new Vector3(-13f, 0f, -2f), 1f, 1.4f);
+            DetMossFloor(m, new Vector3(-13f, 0f, -13f), 1.2f);
+            // dark old stains round the altar (dark stone tone, flat slivers on the platform top)
+            Color32 stain = C(44, 30, 28);
+            Block(m.g, m.W(0.2f, 3.512f, 1.0f), new Vector3(0.9f, 0.012f, 0.5f), Quaternion.Euler(0f, 15f, 0f), stain, 0f);
+            Block(m.g, m.W(1.4f, 3.512f, 0.2f), new Vector3(0.6f, 0.012f, 0.8f), Quaternion.Euler(0f, -20f, 0f), stain, 0f);
+            Block(m.g, m.W(-1.3f, 3.512f, -0.9f), new Vector3(0.7f, 0.012f, 0.5f), Quaternion.Euler(0f, 40f, 0f), stain, 0f);
+
+            // ---- ceiling
+            DetRoots(m, new Vector3(-10f, 14f, -9f), 3.5f, 3);
+            DetRoots(m, new Vector3(10.5f, 14f, -5.5f), 3.2f, 2);
+            DetStalactites(m, new Vector3(5f, 14f, -9f), 1.5f, 4);
+            DetStalactites(m, new Vector3(-12f, 14f, 7f), 1.5f, 4);
+            // cobwebs in the upper corners above the gallery
+            DetWebStrands(m, new Vector3(-15.5f, 7.5f, 15.5f), Vector3.right, Vector3.back, 1.2f);
+            DetWebStrands(m, new Vector3(15.5f, 7.5f, 15.5f), Vector3.left, Vector3.back, 1.2f);
+            DetWebStrands(m, new Vector3(-15.5f, 7.5f, -15.5f), Vector3.right, Vector3.forward, 1.2f);
+            DetWebStrands(m, new Vector3(15.5f, 7.5f, -15.5f), Vector3.left, Vector3.forward, 1.2f);
+
+            // ---- story: hall
+            DetDeadCamp(m, new Vector3(9f, 0f, -12.4f), 0f);
+            DetDeadAdventurer(m, new Vector3(15.1f, 0f, -13.6f), 270f, true);
+            DetOfferingShrine(m, new Vector3(0f, 0f, -15.5f), 0f, hMin, hMax);
+            DetRatNest(m, new Vector3(-14.3f, 0f, 13.6f));
+            // ---- story: gallery
+            DetDeadAdventurer(m, new Vector3(-15.1f, GalY, 4.5f), 90f, false);
+            DetRatNest(m, new Vector3(14.5f, GalY, 14.5f));
+
+            // ---- lower crypt
+            Vector3 cMin = PyrCryptMin, cMax = PyrCryptMax;
+            DetWallCracks(m, new Vector3(14.8f, fy, 0f), E, 6f, 3f, 3);
+            DetMissingBricks(m, new Vector3(12f, fy, -4f), S, 3f, 2.5f, 1);
+            DetSaltStain(m, new Vector3(10.8f, fy, -4f), S, 2f, 3f);
+            DetWallCracks(m, new Vector3(13.5f, fy, 4f), N, 2.5f, 3f, 2);
+            DetWallShackles(m, new Vector3(14.8f, fy + 1.9f, -0.8f), E);
+            DetWallBaseDebris(m, new Vector3(12.2f, fy, -4f), S, 4f);
+            DetFloorDebris(m, new Vector3(12.9f, fy, -2.6f), new Vector3(14.5f, fy, -1.6f), 1.5f);
+            DetPuddle(m, new Vector3(12.4f, fy, -3.1f), 1f, 0.8f);
+            DetMossFloor(m, new Vector3(10.6f, fy, -3.4f), 0.7f);
+            DetWebStrands(m, new Vector3(14.8f, -0.4f, -1.5f), Vector3.left, Vector3.down, 0.9f);
+            DetBarricade(m, new Vector3(12f, fy, 2.9f), 0f, 4f);
+            DetRatNest(m, new Vector3(14.4f, fy, 3.3f));
+            if (cMin.x > cMax.x) return; // keeps cMin/cMax referenced
         }
 
         private static void PyrLights(MiniModule m)

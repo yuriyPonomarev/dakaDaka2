@@ -52,6 +52,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             PitFurnish(m);
             PitLanterns(m);
             PitLightAndPosts(m);
+            PitDetails(m);
         }
 
         // ------------------------------------------------------------------ small helpers
@@ -780,6 +781,104 @@ namespace DakaDaka.CryptDemo.EditorTools
             m.Post(new Vector3(11.8f, 0f, -3.7f), 270f, "EastHall");
             m.Post(new Vector3(2.5f, 0f, 12.6f), 180f, "NorthHall");
             m.Chest(new Vector3(14.3f, 0f, 0f));
+        }
+
+        // ------------------------------------------------------------------ detail pass
+
+        /// <summary>Wear on a stretch of perimeter wall (side 0 S, 1 E, 2 N, 3 W; u along the wall, w wide).</summary>
+        private static void PitWear(MiniModule m, int side, float u, float w, bool bricks, bool damp)
+        {
+            Vector3 n = SideOut(side), a = SideAlong(side), inn = -n;
+            Vector3 foot = n * WallInner + a * u;
+            foot.y = 0f;
+            DetWallCracks(m, foot + Vector3.up * 1.0f, inn, w, 7f, 3);
+            if (bricks) DetMissingBricks(m, foot, inn, w, 4f, 2);
+            DetSaltStain(m, foot + Vector3.up * 2.5f, inn, w * 0.5f, 6f);
+            if (damp) DetMossWall(m, foot, inn, w, 1.8f);
+        }
+
+        private static void PitDetails(MiniModule m)
+        {
+            // ---- extra light: wall torches, camp fire, pit candles, a lantern over the stair top
+            KitWallTorch(m, new Vector3(-15.5f, 2.4f, -1.8f), 270f, PitHallMin, PitHallMax);
+            KitWallTorch(m, new Vector3(15.5f, 2.4f, 3.0f), 90f, PitHallMin, PitHallMax);
+            KitWallTorch(m, new Vector3(7.2f, 2.4f, -15.5f), 180f, PitHallMin, PitHallMax);
+            KitWallTorch(m, new Vector3(5.5f, 2.4f, 15.5f), 0f, PitHallMin, PitHallMax);
+            m.Lamp(new Vector3(7.2f, 0.7f, -13f), KitFireTint * 0.7f, 0.6f, 3.1f, PitHallMin, PitHallMax);
+            KitCandles(m, new Vector3(2.4f, PitY, -5.0f), 0.2f, 5, PitLowMin, PitLowMax);
+            KitCandles(m, new Vector3(-5.0f, -4.2f, 5.2f), 0.18f, 4, PitLowMin, PitLowMax);
+            KitOilLamp(m, new Vector3(4.9f, PitY, 2.4f), PitLowMin, PitLowMax);
+            PitLanternPost(m, 4.5f, -8.3f, -1f, 0f);
+
+            // ---- hall walls
+            PitWear(m, 0, 0f, 6f, true, true);
+            PitWear(m, 0, -8f, 5f, true, false);
+            PitWear(m, 0, 8f, 5f, true, true);
+            PitWear(m, 3, 0f, 6f, true, false);
+            PitWear(m, 3, 8f, 6f, true, true);
+            PitWear(m, 1, 0f, 6f, false, true);
+            PitWear(m, 1, -12f, 4.5f, true, false);
+            PitWear(m, 2, 0f, 6f, false, false);
+            // focal wall behind the altar
+            DetFrieze(m, new Vector3(0f, 0f, 15.5f), Vector3.back, 6.5f, 6.0f);
+            DetCarvedRunes(m, new Vector3(0f, 4.8f, 15.5f), Vector3.back, 2.4f, 1.4f);
+            DetEmptySconce(m, new Vector3(-15.5f, 2.4f, 2.0f), Vector3.right);
+            DetEmptySconce(m, new Vector3(15.5f, 2.4f, -3.0f), Vector3.left);
+            DetEmptySconce(m, new Vector3(-9.0f, 2.4f, -15.5f), Vector3.forward);
+            DetWebStrands(m, new Vector3(-15.5f, 11.97f, -12f), Vector3.right, Vector3.down, 1.6f);
+            DetWebStrands(m, new Vector3(15.5f, 11.97f, 11f), Vector3.left, Vector3.down, 1.6f);
+            DetWebStrands(m, new Vector3(12f, 11.97f, 15.5f), Vector3.back, Vector3.down, 1.6f);
+            DetWebStrands(m, new Vector3(-12f, 11.97f, -15.5f), Vector3.forward, Vector3.down, 1.6f);
+
+            // ---- hall floor
+            DetWallBaseDebris(m, new Vector3(-8f, 0f, -15.5f), Vector3.forward, 5f);
+            DetWallBaseDebris(m, new Vector3(8f, 0f, -15.5f), Vector3.forward, 4f);
+            DetWallBaseDebris(m, new Vector3(-15.5f, 0f, 0f), Vector3.right, 4f);
+            DetWallBaseDebris(m, new Vector3(-15.5f, 0f, 8f), Vector3.right, 4f);
+            DetWallBaseDebris(m, new Vector3(15.5f, 0f, -12f), Vector3.left, 4f);
+            DetFloorDebris(m, new Vector3(-14.5f, 0f, -5f), new Vector3(-11.5f, 0f, 1.5f), 1.2f);
+            DetFloorDebris(m, new Vector3(8f, 0f, -14f), new Vector3(13f, 0f, -10f), 1f);
+            DetFloorDebris(m, new Vector3(4f, 0f, 8.5f), new Vector3(8f, 0f, 11.5f), 1f);
+            DetFloorDebris(m, new Vector3(-14f, 0f, 8f), new Vector3(-9f, 0f, 13f), 1f);
+            DetIronGrate(m, new Vector3(-2.5f, 0f, -11f), 0.8f, 1.2f);
+            DetIronGrate(m, new Vector3(7.5f, 0f, 11.5f), 0.8f, 1.2f);
+            DetMossFloor(m, new Vector3(-14.4f, 0f, -12.0f), 1.1f);
+            DetMossFloor(m, new Vector3(13.8f, 0f, 11.0f), 1.0f);
+
+            // ---- pit walls and floor
+            DetWallCracks(m, new Vector3(-2f, PitY + 0.8f, -PitR), Vector3.forward, 5f, 4.5f, 3);
+            DetWallCracks(m, new Vector3(PitR, PitY + 0.8f, -1f), Vector3.left, 6f, 4.5f, 3);
+            DetWallCracks(m, new Vector3(3.5f, PitY + 0.8f, PitR), Vector3.back, 4f, 4.5f, 2);
+            DetWallCracks(m, new Vector3(-PitR, PitY + 0.4f, -2.5f), Vector3.right, 5f, 3.5f, 2);
+            DetMissingBricks(m, new Vector3(4.2f, PitY, -PitR), Vector3.forward, 2.5f, 3f, 2);
+            DetMissingBricks(m, new Vector3(PitR, PitY, 2.5f), Vector3.left, 3f, 3f, 2);
+            DetMossWall(m, new Vector3(-2f, PitY, -PitR), Vector3.forward, 5f, 2.5f);
+            DetMossWall(m, new Vector3(PitR, PitY, 2f), Vector3.left, 5f, 2.5f);
+            DetMossWall(m, new Vector3(3.5f, PitY, PitR), Vector3.back, 3f, 2.5f);
+            DetMossWall(m, new Vector3(-PitR, PitY, -3f), Vector3.right, 4f, 2.2f);
+            DetSaltStain(m, new Vector3(4.5f, PitY + 1f, -PitR), Vector3.forward, 3f, 4.5f);
+            DetSaltStain(m, new Vector3(PitR, PitY + 1f, -3.5f), Vector3.left, 3f, 4.5f);
+            DetFloorDebris(m, new Vector3(-5.5f, PitY, -5.5f), new Vector3(5.5f, PitY, -1.5f), 1.5f);
+            DetPuddle(m, new Vector3(-2.4f, PitY, 1.6f), 1.8f, 1.4f);
+            DetPuddle(m, new Vector3(4.2f, PitY, -0.6f), 1.4f, 1.0f);
+            DetPuddle(m, new Vector3(-3.2f, PitY, -2.4f), 1.2f, 0.9f);
+            DetMossFloor(m, new Vector3(-4.4f, PitY, -3.0f), 1.2f);
+            DetMossFloor(m, new Vector3(4.6f, PitY, 5.0f), 1.0f);
+            DetWallBaseDebris(m, new Vector3(-2f, PitY, -PitR), Vector3.forward, 3f);
+            DetWallBaseDebris(m, new Vector3(PitR, PitY, 3f), Vector3.left, 3f);
+
+            // ---- under the roof hole and old vault: roots and dripstone
+            DetRoots(m, new Vector3(-2f, 11.97f, 4.2f), 4f, 3);
+            DetRoots(m, new Vector3(2f, 11.97f, -4.2f), 3f, 2);
+            DetStalactites(m, new Vector3(-6f, 11.97f, -6f), 2f, 5);
+            DetStalactites(m, new Vector3(7f, 11.97f, 5f), 2f, 4);
+            DetStalactites(m, new Vector3(-6f, 11.97f, 8f), 1.8f, 4);
+
+            // ---- story: a dead adventurer under the broken bridge (wall 0.4 m behind), a dead camp, two rat nests
+            DetDeadAdventurer(m, new Vector3(0.9f, PitY, -PitR + 0.4f), 0f, false);
+            DetDeadCamp(m, new Vector3(7.2f, 0f, -13f), 0f);
+            DetRatNest(m, new Vector3(-14.7f, 0f, -5.4f));
+            DetRatNest(m, new Vector3(5.0f, PitY, -5.0f));
         }
     }
 }

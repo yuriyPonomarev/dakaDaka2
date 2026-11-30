@@ -148,7 +148,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             // ---- light sources (each registers its own lamp): braziers by the start, candle groups, wall torches, lanterns, crystals
             KitBrazier(m, new Vector3(-9.2f, 0f, -12.8f), hallMin, hallMax);
             KitBrazier(m, new Vector3(-12.8f, 0f, -9.2f), hallMin, hallMax);
-            float[,] candles = { { 14.2f, -3.8f }, { 14.2f, 2.6f }, { -14.2f, -3.5f }, { -14.2f, 9.5f }, { 3.0f, -14.2f }, { 11.0f, -14.2f }, { -3.5f, 14.2f } };
+            float[,] candles = { { 14.2f, -3.8f }, { 14.2f, 2.6f }, { -14.2f, -3.5f }, { -14.2f, 9.5f }, { 3.0f, -14.2f }, { 11.0f, -14.2f } };
             for (int i = 0; i < candles.GetLength(0); i++)
             {
                 float cx = candles[i, 0], cz = candles[i, 1];
@@ -181,7 +181,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             KitCoffin(m, new Vector3(-6.9f, 0f, 4.5f), 0f, false);
             KitCoffin(m, new Vector3(7.0f, 0f, -1.2f), 0f, true);
             KitCoffin(m, new Vector3(0f, 0f, -7.0f), 90f, false);
-            float[,] urns = { { 14.2f, -13.2f }, { 14.2f, -0.5f }, { -14.2f, -6.5f }, { -5f, 14.2f }, { 6.5f, -14.2f }, { 13f, 14.2f } };
+            float[,] urns = { { 14.2f, -13.2f }, { 14.2f, -0.5f }, { -14.2f, -6.5f }, { 6.5f, -14.2f }, { 13f, 14.2f } };
             for (int i = 0; i < urns.GetLength(0); i++)
                 KitUrnCluster(m, new Vector3(urns[i, 0], 0f, urns[i, 1]), 0.45f, 3);
             float[,] piles = { { 14.3f, -11.2f }, { 14.3f, 4.8f }, { -14.3f, -1f }, { -14.3f, 13f }, { -12f, 14.3f }, { 9.5f, -14.3f }, { 0f, -14.3f } };
@@ -211,6 +211,101 @@ namespace DakaDaka.CryptDemo.EditorTools
             m.Shaft(new Vector3(-0.4f, 2.0f, 0f), new Vector3(2.8f, 7.0f, 2.7f), Vector2.zero, 0.16f);
             m.Shaft(new Vector3(-11f, 4.5f, 5.75f), new Vector3(1.5f, 4.5f, 1.8f), Vector2.zero, 0.15f);
             m.Shaft(new Vector3(11f, 4.5f, -1.25f), new Vector3(1.5f, 4.5f, 1.8f), Vector2.zero, 0.15f);
+            CemDetails(m);
+        }
+
+        // ------------------------------------------------------------------ detail pass
+
+        private static void CemDetails(MiniModule m)
+        {
+            Vector3 hallMin = new Vector3(-15.5f, -0.4f, -15.5f), hallMax = new Vector3(15.5f, 8.9f, 15.5f);
+            const float pitY = -5f, gy = 4.2f;
+            Vector3 nE = Vector3.left, nW = Vector3.right, nN = Vector3.back, nS = Vector3.forward;
+
+            // ---- light first: braziers and candelabra in the dark middle of the hall
+            KitBrazier(m, new Vector3(11.5f, 0f, -5.5f), hallMin, hallMax);
+            KitBrazier(m, new Vector3(-11.5f, 0f, 0.5f), hallMin, hallMax);
+            KitBrazier(m, new Vector3(1.5f, 0f, 10.8f), hallMin, hallMax);
+            KitBrazier(m, new Vector3(10f, 0f, 10.5f), hallMin, hallMax);
+            KitCandelabrum(m, new Vector3(5.5f, 0f, -9.8f), hallMin, hallMax);
+            KitCandelabrum(m, new Vector3(-4.8f, 0f, -9.5f), hallMin, hallMax);
+            KitCandelabrum(m, new Vector3(-8f, 0f, 11f), hallMin, hallMax);
+            KitCandelabrum(m, new Vector3(6.8f, 0f, 5.2f), hallMin, hallMax);
+
+            // ---- walls above the niche rows: cracks, bare sconces, friezes, runes
+            DetWallCracks(m, new Vector3(15.5f, 3.5f, -12f), nE, 5f, 4.5f, 2);
+            DetWallCracks(m, new Vector3(15.5f, 3.5f, -2f), nE, 5f, 4.5f, 3);
+            DetWallCracks(m, new Vector3(15.5f, 3.5f, 3f), nE, 4f, 4.5f, 2);
+            DetWallCracks(m, new Vector3(-9f, 6.2f, 15.5f), nN, 10f, 2.6f, 3);
+            DetWallCracks(m, new Vector3(4f, 3.5f, 15.5f), nN, 5f, 4.5f, 2);
+            DetWallCracks(m, new Vector3(-15.5f, 6.2f, 10f), nW, 8f, 2.6f, 2);
+            DetWallCracks(m, new Vector3(-15.5f, 3.5f, -6f), nW, 6f, 4.5f, 2);
+            DetWallCracks(m, new Vector3(-9f, 3.5f, -15.5f), nS, 6f, 4.5f, 2);
+            DetWallCracks(m, new Vector3(4f, 3.5f, -15.5f), nS, 6f, 4.5f, 2);
+            DetFrieze(m, new Vector3(15.5f, 0f, 0f), nE, 28f, 3.4f, false);
+            DetFrieze(m, new Vector3(0f, 0f, -15.5f), nS, 28f, 3.4f, true);
+            DetCarvedRunes(m, new Vector3(-15.5f, 0.3f, 3f), nW, 2.0f, 1.9f);
+            DetEmptySconce(m, new Vector3(15.5f, 4f, 6.5f), nE);
+            DetEmptySconce(m, new Vector3(-12f, 4f, -15.5f), nS);
+            DetEmptySconce(m, new Vector3(13f, 4f, -15.5f), nS);
+            DetEmptySconce(m, new Vector3(-15.5f, 4f, -12f), nW);
+            DetEmptySconce(m, new Vector3(11f, 4f, 15.5f), nN);
+
+            // ---- water seeping down the niche walls: salt streaks and moss on the lining fronts, puddles at their feet
+            DetSaltStain(m, new Vector3(15f, 0.4f, -2.5f), nE, 3f, 3.2f);
+            DetSaltStain(m, new Vector3(-15f, 0.4f, -8f), nW, 3f, 3.2f);
+            DetSaltStain(m, new Vector3(5f, 0.4f, -15f), nS, 3f, 3.2f);
+            DetSaltStain(m, new Vector3(-12.5f, 0.4f, 15f), nN, 3f, 3.2f);
+            DetMossWall(m, new Vector3(15f, 0f, -2.5f), nE, 3f, 1.2f);
+            DetMossWall(m, new Vector3(-15f, 0f, -8f), nW, 3f, 1.2f);
+            DetMossWall(m, new Vector3(5f, 0f, -15f), nS, 3f, 1.2f);
+            DetMossWall(m, new Vector3(-12.5f, 0f, 15f), nN, 3f, 1.2f);
+            DetMossFloor(m, new Vector3(14.1f, 0f, -2.5f), 0.8f);
+            DetMossFloor(m, new Vector3(5f, 0f, -14.1f), 0.8f);
+            DetPuddle(m, new Vector3(13.9f, 0f, -2.5f), 1.2f, 0.8f);
+            DetPuddle(m, new Vector3(-8.8f, 0f, 5.7f), 1.4f, 1.2f);
+            DetPuddle(m, new Vector3(11f, 0f, 1.4f), 1.2f, 1.0f);
+            DetPuddle(m, new Vector3(-0.4f, pitY, -2.4f), 1.4f, 1.0f);
+            DetPuddle(m, new Vector3(0.2f, pitY, 2.2f), 1.0f, 1.0f);
+            DetIronGrate(m, new Vector3(8.5f, 0f, -11f), 1.0f, 0.8f);
+            DetIronGrate(m, new Vector3(-1f, 0f, 11f), 1.0f, 0.8f);
+
+            // ---- pit walls
+            DetSaltStain(m, new Vector3(5.5f, pitY, -4.3f), nE, 2.4f, 4.8f);
+            DetSaltStain(m, new Vector3(-5.5f, pitY, 4.3f), nW, 2.4f, 4.8f);
+            DetWallCracks(m, new Vector3(5.5f, pitY, -4.3f), nE, 2.4f, 4.5f, 2);
+            DetWallCracks(m, new Vector3(-5.5f, pitY, 4.3f), nW, 2.4f, 4.5f, 2);
+            DetMissingBricks(m, new Vector3(5.5f, pitY, -4.3f), nE, 2.4f, 3.5f, 2);
+            DetMissingBricks(m, new Vector3(-5.5f, pitY, 4.3f), nW, 2.4f, 3.5f, 2);
+            DetMossFloor(m, new Vector3(-2.9f, pitY, -0.4f), 0.6f);
+
+            // ---- foot debris, floor scatter, the alcove
+            DetWallBaseDebris(m, new Vector3(15f, 0f, -1f), nE, 6f);
+            DetWallBaseDebris(m, new Vector3(-12.5f, 0f, 15f), nN, 4f);
+            DetWallBaseDebris(m, new Vector3(-15f, 0f, -9f), nW, 5f);
+            DetWallBaseDebris(m, new Vector3(2f, 0f, -15f), nS, 6f);
+            DetWallBaseDebris(m, new Vector3(-9f, gy, 15f), nN, 8f);
+            DetFloorDebris(m, new Vector3(6f, 0f, -14.5f), new Vector3(14f, 0f, -11f), 1.5f);
+            DetFloorDebris(m, new Vector3(-5f, 0f, -14.5f), new Vector3(5f, 0f, -10.5f), 1.2f);
+            DetFloorDebris(m, new Vector3(-14.5f, gy, 12.4f), new Vector3(-3f, gy, 13.5f), 1.0f);
+
+            // ---- ceilings: roots through the holes, dripstone under the gallery, webs in the corners
+            DetRoots(m, new Vector3(-9.3f, 9f, 5.75f), 5f, 3);
+            DetRoots(m, new Vector3(2.6f, 9f, 0f), 5f, 3);
+            DetRoots(m, new Vector3(9.3f, 9f, -1.25f), 5f, 2);
+            DetStalactites(m, new Vector3(-14f, 3.8f, 9f), 1.0f, 3);
+            DetStalactites(m, new Vector3(-7f, 3.8f, 14f), 1.5f, 3);
+            DetWebStrands(m, new Vector3(-5f, 9f, 15.5f), nN, Vector3.down, 1.6f);
+            DetWebStrands(m, new Vector3(-15.5f, 8f, 15.5f), nW, nN, 1.6f);
+            DetWebStrands(m, new Vector3(-12.5f, 3.8f, 15.5f), nN, Vector3.down, 1.0f);
+            DetWebStrands(m, new Vector3(-15.5f, 3.8f, 9.5f), nW, Vector3.down, 1.0f);
+
+            // ---- story: a dead grave robber with his pack leaning on a stump at the pit's south rim, an offering shrine at
+            //      the north niche wall, rat nests on the gallery and in the pit
+            DetDeadAdventurer(m, new Vector3(-2.7f, 0f, -7.29f), 0f, false);
+            DetOfferingShrine(m, new Vector3(-4.2f, 0f, 15f), 180f, new Vector3(-7.5f, -0.4f, 11f), new Vector3(-1.5f, 3.7f, 15.5f));
+            DetRatNest(m, new Vector3(-3f, gy, 14.5f));
+            DetRatNest(m, new Vector3(-3f, pitY, -4.4f));
         }
 
         // ------------------------------------------------------------------ Cem helpers

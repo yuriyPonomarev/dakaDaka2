@@ -66,6 +66,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             VltFurnishing(m);
             VltRuin(m);
             VltLights(m);
+            VltDetails(m);
 
             m.exit = m.W(0f, 0f, 11.8f);
             m.exitYaw = 0f;
@@ -513,9 +514,9 @@ namespace DakaDaka.CryptDemo.EditorTools
             // royal rug from the south-east passage to the steps, and on to the dais; bones of fallen raiders by the boss
             KitRug(m, new Vector3(6.5f, 0f, -6.5f), -45f, 2.0f, 4.4f);
             KitRug(m, new Vector3(0f, VltLow, -3.4f), 0f, 1.8f, 2.6f);
-            KitBonePile(m, new Vector3(-1.7f, VltLow, -4.1f), 0.5f);
+            KitBonePile(m, new Vector3(-3.5f, VltLow, -2.4f), 0.5f);
             KitBonePile(m, new Vector3(2.0f, VltLow, -3.0f), 0.4f);
-            KitSkull(m, new Vector3(-2.4f, VltLow, -3.0f), 30f, 1f);
+            KitSkull(m, new Vector3(-3.3f, VltLow, -1.8f), 30f, 1f);
         }
 
         /// <summary>Braziers, cages, fallen banner.</summary>
@@ -530,11 +531,11 @@ namespace DakaDaka.CryptDemo.EditorTools
             foreach (float sx in new[] { -1f, 1f })
                 foreach (float sz in new[] { -1f, 1f })
                     VltCage(m, sx * 2.97f, sz * 2.97f, 7.6f, 15.2f);
-            GameObject fb = m.Put("Fallen banner", miniKit.standard, new Vector3(-5.2f, 0.12f, -9.6f), 20f, 1.1f);
+            GameObject fb = m.Put("Fallen banner", miniKit.standard, new Vector3(-6.2f, 0.12f, -10.8f), 20f, 1.1f);
             if (fb != null) fb.transform.rotation = Quaternion.Euler(86f, 20f, 0f);
         }
 
-        private static readonly float[] VltBrazierAngles = { 22.5f, 112.5f, 157.5f, 202.5f, 292.5f, 337.5f };
+        private static readonly float[] VltBrazierAngles = { 22.5f, 112.5f, 157.5f, 202.5f, 247.5f, 292.5f, 337.5f };
 
         private static void VltCage(MiniModule m, float x, float z, float yb, float chainTop)
         {
@@ -810,7 +811,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             m.Solid("Sarcophagus", new Vector3(0.1f, -4f, 4.0f), new Vector3(1.7f, -2.5f, 5.0f));
             m.Put("Sarcophagus", miniKit.sarcB, new Vector3(-1.2f, -4f, 0.6f), 90f);
             m.Solid("Sarcophagus", new Vector3(-1.85f, -4f, -0.45f), new Vector3(-0.55f, -2.5f, 1.65f));
-            KitUrnCluster(m, new Vector3(-3.3f, -4f, -1.3f), 0.4f, 2);
+            KitUrnCluster(m, new Vector3(-3.3f, -4f, -1.9f), 0.4f, 2);
             KitBonePile(m, new Vector3(0f, -4f, -2.2f), 0.5f);
             KitBrazier(m, new Vector3(-3.2f, -4f, -3.4f), VltCryMin, VltCryMax, true);
             KitGlowCrystal(m, new Vector3(-3.4f, -4f, 2.2f), 0.9f, VltCryMin, VltCryMax);
@@ -855,6 +856,114 @@ namespace DakaDaka.CryptDemo.EditorTools
                 KitSkull(m, wallPt + lat * along + nrm * 0.17f + Vector3.up * 0.58f, yaw + R(-15f, 15f), 0.9f);
                 KitSkull(m, wallPt + lat * along + nrm * 0.17f + Vector3.up * 1.18f, yaw + R(-15f, 15f), 0.9f);
             }
+        }
+
+
+        // ------------------------------------------------------------------ detail pass
+
+        private static Vector3 VltWp(int f, float s, float y) { return VltN(f) * VltA + VltU(f) * s + new Vector3(0f, y, 0f); }
+
+        private static void VltDetails(MiniModule m)
+        {
+            // ---- light first: torches where the braziers do not reach (north wall, north-east face, gallery)
+            KitWallTorch(m, new Vector3(5.0f, 2.6f, VltA), 0f, VltBoxMin, VltBoxMax);
+            KitWallTorch(m, new Vector3(-5.0f, 2.6f, VltA), 0f, VltBoxMin, VltBoxMax);
+            KitWallTorch(m, VltWp(1, -0.35f, 2.4f), 45f, VltBoxMin, VltBoxMax);
+            KitWallTorch(m, new Vector3(0f, VltGal + 1.3f, VltA), 0f, VltBoxMin, VltBoxMax);
+            KitWallTorch(m, new Vector3(-VltA, VltGal + 1.3f, -3.5f), 270f, VltBoxMin, VltBoxMax);
+            KitWallTorch(m, new Vector3(-VltA, VltGal + 1.3f, 4.6f), 270f, VltBoxMin, VltBoxMax);
+
+            // ---- hall walls (ground level, under the gallery slab at 4.7)
+            foreach (int f in new[] { 0, 3, 4, 6 })
+            {
+                Vector3 ni = -VltN(f);
+                DetWallCracks(m, VltWp(f, -3.7f, 0f), ni, 2.6f, 4.2f, 3);
+                DetMossWall(m, VltWp(f, -3.7f, 0f), ni, 2.6f, 1.3f);
+                DetSaltStain(m, VltWp(f, -3.7f, 0f), ni, 1.6f, 3.0f);
+                DetWallCracks(m, VltWp(f, 3.7f, 0f), ni, 2.6f, 4.2f, 2);
+                DetMissingBricks(m, VltWp(f, 3.7f, 0f), ni, 2.6f, 3.5f, 2);
+                DetWallBaseDebris(m, VltWp(f, -3.4f, 0f), ni, 2.0f);
+                DetWallBaseDebris(m, VltWp(f, 3.4f, 0f), ni, 2.0f);
+            }
+            foreach (int f in new[] { 1, 5, 7 })
+            {
+                Vector3 ni = -VltN(f);
+                float s = f == 1 ? 3.4f : 3.0f;
+                DetWallCracks(m, VltWp(f, s, 0f), ni, 2.2f, 4.2f, 3);
+                DetMissingBricks(m, VltWp(f, s, 0f), ni, 2.2f, 3.5f, 1);
+                DetMossWall(m, VltWp(f, s, 0f), ni, 2.2f, 1.2f);
+                DetWallBaseDebris(m, VltWp(f, s, 0f), ni, 2.0f);
+            }
+            foreach (float sx in new[] { -1f, 1f })
+            {
+                DetWallCracks(m, VltWp(2, sx * 4.6f, 0f), Vector3.back, 1.2f, 2.2f, 2);
+                DetWallBaseDebris(m, VltWp(2, sx * 4.6f, 0f), Vector3.back, 1.4f);
+            }
+            // runes on the portal (pilasters and the field above the arch)
+            DetCarvedRunes(m, new Vector3(-1.85f, 0.5f, 11.7f), Vector3.back, 1.0f, 1.5f);
+            DetCarvedRunes(m, new Vector3(1.85f, 0.5f, 11.7f), Vector3.back, 1.0f, 1.5f);
+            DetCarvedRunes(m, new Vector3(0f, 3.72f, 11.7f), Vector3.back, 2.0f, 0.6f);
+            // royal frieze round the drum (axis faces)
+            foreach (int f in new[] { 0, 2, 4, 6 })
+                DetFrieze(m, VltN(f) * (VltDrumA - 0.02f), -VltN(f), 5.2f, 9.3f, false);
+            // empty sconces between the lit ones
+            DetEmptySconce(m, new Vector3(VltA, 2.6f, -2.9f), Vector3.left);
+            DetEmptySconce(m, new Vector3(-VltA, 2.6f, 2.9f), Vector3.right);
+            DetEmptySconce(m, new Vector3(2.5f, VltGal + 1.3f, VltA), Vector3.back);
+            DetEmptySconce(m, new Vector3(-2.5f, VltGal + 1.3f, VltA), Vector3.back);
+
+            // ---- hall floors and ceilings
+            DetPuddle(m, new Vector3(1.8f, VltLow, 4.0f), 1.0f, 0.8f);
+            DetPuddle(m, new Vector3(-9.0f, 0f, -0.3f), 1.2f, 1.0f);
+            DetIronGrate(m, new Vector3(-6.8f, 0f, -8.8f), 0.8f, 0.8f);
+            DetMossFloor(m, new Vector3(-12.0f, 0f, -6.5f), 1.0f);
+            DetMossFloor(m, new Vector3(6.0f, 0f, -12.0f), 1.0f);
+            DetFloorDebris(m, new Vector3(-9f, 0f, -11.8f), new Vector3(-7f, 0f, -10.6f), 2f);
+            DetFloorDebris(m, new Vector3(-11.5f, 0f, 6.0f), new Vector3(-9.5f, 0f, 9.5f), 2f);
+            DetFloorDebris(m, new Vector3(-4f, VltLow, -3.2f), new Vector3(-2.6f, VltLow, -1.4f), 2f);
+            DetStalactites(m, new Vector3(-11.0f, VltGal - 0.35f, 3.9f), 0.9f, 4);
+            DetStalactites(m, new Vector3(-1.6f, 14.5f, 5.2f), 0.8f, 4);
+            DetRoots(m, new Vector3(-10.5f, VltCeil - 0.05f, 0.5f), 3.0f, 3);
+
+            // ---- gallery
+            foreach (float sx in new[] { -1f, 1f })
+                DetWallCracks(m, VltWp(2, sx * 4.3f, VltGal), Vector3.back, 1.8f, 2.8f, 2);
+            DetMissingBricks(m, VltWp(2, -4.3f, VltGal), Vector3.back, 1.8f, 2.4f, 1);
+            DetSaltStain(m, VltWp(2, 4.3f, VltGal), Vector3.back, 1.4f, 2.6f);
+            DetWallCracks(m, VltWp(0, -3.2f, VltGal), Vector3.left, 2.2f, 2.8f, 3);
+            DetMossWall(m, VltWp(0, -3.2f, VltGal), Vector3.left, 2.2f, 1.0f);
+            DetWallCracks(m, VltWp(6, 3.9f, VltGal), Vector3.forward, 2.2f, 2.8f, 2);
+            DetWallBaseDebris(m, VltWp(6, 3.9f, VltGal), Vector3.forward, 2.0f);
+            DetFloorDebris(m, new Vector3(-9f, VltGal, -11.8f), new Vector3(-6.6f, VltGal, -10.6f), 2f);
+            DetWebStrands(m, new Vector3(-VltA, VltCeil - 0.05f, 5.0f), Vector3.right, Vector3.down, 0.9f);
+            DetDeadAdventurer(m, new Vector3(6.0f, VltGal, -12.4f), 0f, false);
+            DetRatNest(m, new Vector3(-5.5f, VltGal, -12.2f));
+
+            // ---- sunken ring: the raiders who failed the boss; offering shrine at the east tomb
+            DetDeadAdventurer(m, new Vector3(-1.9f, VltLow, -2.5f), 180f, false);
+            DetDeadAdventurer(m, new Vector3(-1.0f, VltLow, 3.4f), 0f, false);
+            DetOfferingShrine(m, new Vector3(VltA, 0f, 1.9f), -90f, VltBoxMin, VltBoxMax);
+
+            // ---- stair well
+            DetWallCracks(m, new Vector3(15.45f, 0f, 9.0f), Vector3.left, 1.8f, 3.0f, 2);
+            DetWebStrands(m, new Vector3(15.45f, 7.95f, 11.2f), Vector3.left, Vector3.down, 0.8f);
+
+            // ---- ossuary
+            DetWallCracks(m, new Vector3(-4f, -4f, -1.3f), Vector3.right, 1.5f, 1.5f, 2);
+            DetWallCracks(m, new Vector3(-4f, -4f, 2.0f), Vector3.right, 1.3f, 1.5f, 2);
+            DetMossWall(m, new Vector3(-4f, -4f, -1.3f), Vector3.right, 1.5f, 0.8f);
+            DetWallCracks(m, new Vector3(-0.2f, -4f, -4.6f), Vector3.forward, 1.6f, 1.5f, 2);
+            DetWallCracks(m, new Vector3(4f, -4f, -1.8f), Vector3.left, 0.9f, 1.4f, 1);
+            DetWallBaseDebris(m, new Vector3(-4f, -4f, -1.3f), Vector3.right, 1.6f);
+            DetPuddle(m, new Vector3(1.0f, -4f, -3.5f), 1.2f, 0.9f);
+            DetIronGrate(m, new Vector3(-0.7f, -4f, -3.5f), 0.8f, 0.8f);
+            DetFloorDebris(m, new Vector3(-2.6f, -4f, -3.9f), new Vector3(-1.2f, -4f, -2.6f), 2f);
+            DetRoots(m, new Vector3(-1.0f, -1.15f, -2.4f), 2.0f, 3);
+            DetWebStrands(m, new Vector3(-4f, -2.4f, -4.6f), Vector3.right, Vector3.forward, 0.9f);
+            DetWebStrands(m, new Vector3(4f, -2.4f, -4.6f), Vector3.left, Vector3.forward, 0.9f);
+            DetWebStrands(m, new Vector3(-4f, -2.4f, 5.0f), Vector3.right, Vector3.back, 0.9f);
+            DetDeadAdventurer(m, new Vector3(2.95f, -4f, -4.2f), 0f, false);
+            DetRatNest(m, new Vector3(-2.9f, -4f, -0.5f));
         }
 
         // ------------------------------------------------------------------ ruin
