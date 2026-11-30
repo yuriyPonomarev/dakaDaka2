@@ -36,7 +36,6 @@ MonoBehaviour:
   impactPower: 8
   impactResist: 20
   canRiposte: 0
-  riposteWithOffhandShield: 0
   riposteWindow: 1
   riposteDamageMultiplier: 1.5
   riposteSwingPatterns: 

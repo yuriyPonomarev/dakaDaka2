@@ -137,8 +137,6 @@ namespace Emberdelve.Data
         [Header("Riposte (U3C3)")]
         [Tooltip("Sword-class marker: a confirmed parry-region block with this weapon (never with a shield) opens a riposte window. Authored data on the definition; the runtime never looks at a weapon id or name to decide it.")]
         public bool canRiposte = false;
-        [Tooltip("Legacy serialized setting, ignored. A shield block cannot grant this weapon a riposte.")]
-        public bool riposteWithOffhandShield = false;
         [Tooltip("Seconds after a successful block within which pressing block again starts the riposte (server clock, inclusive).")]
         [Range(0.1f, 3f)] public float riposteWindow = 1.0f;
         [Tooltip("Damage multiplier of every strike granted by a confirmed blade-region parry. Ordinary block ripostes use 1. Impact power is not multiplied.")]

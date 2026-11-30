@@ -282,7 +282,7 @@ namespace Emberdelve.EditorTools
             yield return null;
             Check(_rig.ActiveWeapon == sword && _gear.EquippedInstance(EquipmentSlot.Weapon) == swordInst, "the sword is the main hand weapon and the item in the slot");
             Check(_rig.Defense.CanBlock == sword.CanBlock && _rig.Defense.CanParry == sword.CanParry && !_rig.Defense.HasShield && !_rig.GuardHasShield, "the guard is derived from the sword alone: no shield");
-            bool ripostePlain = RiposteRules.KitCanRiposte(sword.canRiposte, sword.IsShield, _rig.GuardHasShield, sword.IsRanged, sword.RiposteStrikeCount, sword.riposteWithOffhandShield);
+            bool ripostePlain = RiposteRules.KitCanRiposte(sword.canRiposte, sword.IsShield, _rig.GuardHasShield, sword.IsRanged, sword.RiposteStrikeCount);
             Check(ripostePlain == sword.CanRiposteWeapon, "sword-only riposte eligibility follows the sword data");
 
             // ---- D. shield in the off hand
@@ -290,8 +290,8 @@ namespace Emberdelve.EditorTools
             Check(eq.Accepted, "the shield is equipped to the off hand: " + eq.Reason);
             yield return null;
             Check(_rig.OffhandWeapon == shield && _rig.Defense.HasShield && _rig.GuardHasShield && _rig.Defense.CanBlock && !_rig.Defense.CanParry, "with the shield worn the guard has a shield and the shield never parries");
-            bool ripostePair = RiposteRules.KitCanRiposte(sword.canRiposte, sword.IsShield, _rig.GuardHasShield, sword.IsRanged, sword.RiposteStrikeCount, sword.riposteWithOffhandShield);
-            Check(ripostePair == (sword.CanRiposteWeapon && sword.riposteWithOffhandShield), "sword+shield riposte eligibility is the sword's off-hand-shield allowance");
+            bool ripostePair = RiposteRules.KitCanRiposte(sword.canRiposte, sword.IsShield, _rig.GuardHasShield, sword.IsRanged, sword.RiposteStrikeCount);
+            Check(!ripostePair, "a shield in the off hand never grants the sword a riposte");
 
             // ---- E. drop the shield myself
             string before = Snap();

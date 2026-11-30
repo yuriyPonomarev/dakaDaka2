@@ -165,12 +165,12 @@ namespace Emberdelve.Combat.Tests
             Assert.That(twoHandedWithShield.CanBlock, Is.EqualTo(twoHander.CanBlock), "a two-handed weapon never lets a shield contribute its block");
             Assert.That(twoHandedWithShield.ImpactResist, Is.EqualTo(twoHander.CanBlock ? twoHander.impactResist : 0f), "nor its impact resist");
 
-            // riposte eligibility derives from the same hands: shield in hand needs the sword's explicit allowance
-            bool plain = RiposteRules.KitCanRiposte(sword.canRiposte, sword.IsShield, swordOnly.HasShield, sword.IsRanged, sword.RiposteStrikeCount, sword.riposteWithOffhandShield);
-            bool paired = RiposteRules.KitCanRiposte(sword.canRiposte, sword.IsShield, both.HasShield, sword.IsRanged, sword.RiposteStrikeCount, sword.riposteWithOffhandShield);
+            // riposte eligibility derives from the same hands: a shield in hand never grants the sword a riposte
+            bool plain = RiposteRules.KitCanRiposte(sword.canRiposte, sword.IsShield, swordOnly.HasShield, sword.IsRanged, sword.RiposteStrikeCount);
+            bool paired = RiposteRules.KitCanRiposte(sword.canRiposte, sword.IsShield, both.HasShield, sword.IsRanged, sword.RiposteStrikeCount);
             Assert.That(plain, Is.EqualTo(sword.CanRiposteWeapon));
-            Assert.That(paired, Is.EqualTo(sword.CanRiposteWeapon && sword.riposteWithOffhandShield));
-            Assert.That(RiposteRules.KitCanRiposte(fists.canRiposte, fists.IsShield, false, fists.IsRanged, fists.RiposteStrikeCount, fists.riposteWithOffhandShield), Is.False, "fists never riposte");
+            Assert.That(paired, Is.False, "a shield in the off hand never grants the sword a riposte");
+            Assert.That(RiposteRules.KitCanRiposte(fists.canRiposte, fists.IsShield, false, fists.IsRanged, fists.RiposteStrikeCount), Is.False, "fists never riposte");
         }
 
         [Test]

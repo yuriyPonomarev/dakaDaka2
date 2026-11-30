@@ -57,7 +57,7 @@ namespace Emberdelve.EditorTools
             weapon.windupTime=.3f; weapon.activeWindow=.22f; weapon.recoveryTime=.4f; weapon.cooldown=.92f;
             weapon.swingPatterns=new[]{pattern}; weapon.comboSteps=Array.Empty<ComboStep>();
             weapon.capabilities=DefenseCapability.None; weapon.canRiposte=false;
-            weapon.riposteWithOffhandShield=false; weapon.twoHanded=false; weapon.isUnarmed=false;
+            weapon.twoHanded=false; weapon.isUnarmed=false;
             weapon.impactPower=4; weapon.heldMoveSpeedPenalty=5;
             weapon.shaftMaterial=wood; weapon.gripMaterial=wood; weapon.edgeMaterial=cloth;
             EditorUtility.SetDirty(weapon);

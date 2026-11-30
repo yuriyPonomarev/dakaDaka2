@@ -77,7 +77,7 @@ namespace Emberdelve.Combat
         private static bool RiposteKitOf(ICombatEntity entity, IRiposteKit kit, out WeaponData weapon)
         {
             weapon = entity is IActiveWeaponProvider holder ? holder.ActiveWeapon : null;
-            return weapon != null && RiposteRules.KitCanRiposte(weapon.canRiposte, weapon.IsShield, kit.GuardHasShield, weapon.IsRanged, weapon.RiposteStrikeCount, weapon.riposteWithOffhandShield);
+            return weapon != null && RiposteRules.KitCanRiposte(weapon.canRiposte, weapon.IsShield, kit.GuardHasShield, weapon.IsRanged, weapon.RiposteStrikeCount);
         }
 
         private bool BuildRiposteRequest(int id, out ICombatEntity entity, out WeaponData weapon, out RiposteRequest request)

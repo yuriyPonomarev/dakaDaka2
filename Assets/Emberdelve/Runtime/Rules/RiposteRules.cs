@@ -278,8 +278,8 @@ namespace Emberdelve.BladeDefense
             return authored;
         }
 
-        /// <summary>A kit may riposte when its weapon is flagged (data), is not a shield or ranged, and no shield contributes to the guard. The legacy allowance argument is ignored; a shield cannot grant another weapon's response.</summary>
-        public static bool KitCanRiposte(bool weaponFlagged, bool weaponIsShield, bool guardHasShield, bool weaponIsRanged, int strikeCount, bool offhandShieldAllowed = false) =>
+        /// <summary>A kit may riposte when its weapon is flagged (data), is not a shield or ranged, and no shield contributes to the guard. A shield cannot grant another weapon's response.</summary>
+        public static bool KitCanRiposte(bool weaponFlagged, bool weaponIsShield, bool guardHasShield, bool weaponIsRanged, int strikeCount) =>
             weaponFlagged && !weaponIsShield && !guardHasShield && !weaponIsRanged && strikeCount > 0;
 
         /// <summary>

@@ -299,15 +299,8 @@ namespace Emberdelve.Combat.Tests
         [Test]
         public void NoSwordInheritsAnOffhandShieldBlock()
         {
-            foreach (WeaponData w in All)
-            {
-                bool expected = false;
-                Assert.That(w.riposteWithOffhandShield, Is.EqualTo(expected), w.weaponId);
-                if (w.riposteWithOffhandShield) Assert.That(w.canRiposte, Is.True, "the shield allowance only means something on a riposting weapon");
-            }
-
             WeaponData sword = All.Find(w => w.weaponId == "ashen_short_sword");
-            Assert.That(RiposteRules.KitCanRiposte(sword.canRiposte, sword.IsShield, true, sword.IsRanged, sword.RiposteStrikeCount, sword.riposteWithOffhandShield), Is.False, "the warrior's shield does not grant the sword a reply");
+            Assert.That(RiposteRules.KitCanRiposte(sword.canRiposte, sword.IsShield, true, sword.IsRanged, sword.RiposteStrikeCount), Is.False, "the warrior's shield does not grant the sword a reply");
         }
 
         [Test]

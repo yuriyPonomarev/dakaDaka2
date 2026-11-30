@@ -356,9 +356,7 @@ namespace Emberdelve.EditorTools
 
             Check(_sword.CanRiposteWeapon && _rapier.CanRiposteWeapon, "the sword and the rapier are flagged in data");
             Check(!_maul.CanRiposteWeapon && !_shieldData.CanRiposteWeapon, "the maul and the shield are not");
-            Check(!_sword.riposteWithOffhandShield && !_rapier.riposteWithOffhandShield, "neither sword inherits shield contact");
             _swordNoShield = UnityEngine.Object.Instantiate(_sword);
-            _swordNoShield.riposteWithOffhandShield = false;
             _cleanup.Add(_swordNoShield);
             Check(_sword.RiposteStrikeCount == 2, "the sword's riposte is two strikes (data)");
             Check(_sword.riposteWindow > 0f && _sword.riposteDamageMultiplier > 1f && _sword.riposteStrikeGap >= 0f, "window, multiplier and gap are authored");

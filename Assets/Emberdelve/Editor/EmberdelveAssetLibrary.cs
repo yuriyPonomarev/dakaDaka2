@@ -2421,7 +2421,6 @@ namespace Emberdelve.EditorTools
                 Sword.riposteSwingPatterns = new[] { 3, 1 };
                 Sword.riposteStrikeGap = 0.10f;
                 // FIX2: the warrior carries a shield in the off hand; the parry is the sword's, so the shield must not refuse it.
-                Sword.riposteWithOffhandShield = false;
                 EditorUtility.SetDirty(Sword);
             }
 
@@ -2696,7 +2695,6 @@ namespace Emberdelve.EditorTools
                 ArmingSword.riposteDamageMultiplier = 1.5f;
                 ArmingSword.riposteSwingPatterns = new[] { 4, 1 };   // the high diagonal riposte cut, then the left-to-right back slash
                 ArmingSword.riposteStrikeGap = 0.10f;
-                ArmingSword.riposteWithOffhandShield = false;
                 SetDefense(ArmingSword, DefenseRole.Weapon, DefenseCapability.Block, -1f, -1f, false);
                 SetFinesse(ArmingSword, false);
                 EditorUtility.SetDirty(ArmingSword);
@@ -2756,7 +2754,6 @@ namespace Emberdelve.EditorTools
                 TwoHandedSword.riposteDamageMultiplier = 1.5f;
                 TwoHandedSword.riposteSwingPatterns = new[] { 4, 0 };   // the high diagonal riposte cut, then the left-to-right slash
                 TwoHandedSword.riposteStrikeGap = 0.12f;
-                TwoHandedSword.riposteWithOffhandShield = false;
                 SetDefense(TwoHandedSword, DefenseRole.Weapon, DefenseCapability.Block, -1f, -1f, true);
                 SetFinesse(TwoHandedSword, false);
                 EditorUtility.SetDirty(TwoHandedSword);
