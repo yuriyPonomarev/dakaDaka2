@@ -205,6 +205,12 @@ namespace Emberdelve.EditorTools
             go.transform.position = _rig.transform.position + Vector3.forward * 1.5f;
             go.layer = LayerMask.NameToLayer(GameConfig.InteractLayerName);
             ChestInteractable chest = go.AddComponent<ChestInteractable>(); chest.Configure(variant, _table, 700 + _serial, _director);
+            // Shipped chests open almost at once (Ember 0.4 s, Sealed 0.6 s); this gate measures partial holds, decay and CHA scaling,
+            // which need room, so its chests author the earlier long holds.
+            Check(Mathf.Approximately(chest.HoldDuration, variant == ChestVariant.Supply ? 0f
+                    : variant == ChestVariant.Sealed ? ChestInteractable.SealedHoldSeconds : ChestInteractable.EmberHoldSeconds),
+                "shipped " + variant + " hold is " + chest.HoldDuration + " s");
+            chest.SetHoldSeconds(variant == ChestVariant.Sealed ? 2.2f : variant == ChestVariant.Ember ? 1.4f : 0f);
             BoxCollider box = go.AddComponent<BoxCollider>(); box.center = Vector3.up; box.size = Vector3.one; box.isTrigger = true;
             Physics.SyncTransforms(); return chest;
         }

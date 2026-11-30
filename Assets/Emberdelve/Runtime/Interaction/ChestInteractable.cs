@@ -62,6 +62,8 @@ namespace Emberdelve.Interaction
                  "holds the same loot within one raid seed and different loot in different raids.")]
         [SerializeField] private int seed = 1;
         [SerializeField] private MonoBehaviour lootHost;
+        [Tooltip("Seconds this chest has to be held open on its first opening. 0 = the variant's default (Ember 0.4 s, Sealed 0.6 s, Supply instant).")]
+        [Min(0f)] [SerializeField] private float holdSecondsOverride;
 
         [Header("Presentation")]
         [SerializeField] private Vector3 bodySize = new Vector3(1.1f, 0.75f, 0.75f);
@@ -153,18 +155,23 @@ namespace Emberdelve.Interaction
         /// (server and client read the same rule: the server's instant-open path accepts it, the hold path refuses it).</summary>
         public bool RequiresHold => HoldDuration > 0f && !Opened;
 
+        /// <summary>Default first-opening holds: a chest opens almost at once (owner decision 30 Nov); the search for its items is
+        /// what takes time, item by item in the loot window.</summary>
+        public const float EmberHoldSeconds = 0.4f;
+        public const float SealedHoldSeconds = 0.6f;
+
         public float HoldDuration
         {
             get
             {
-                switch (variant)
-                {
-                    case ChestVariant.Ember: return 1.4f;
-                    case ChestVariant.Sealed: return 2.2f;
-                    default: return 0f;
-                }
+                if (variant == ChestVariant.Supply) return 0f;
+                if (holdSecondsOverride > 0f) return holdSecondsOverride;
+                return variant == ChestVariant.Sealed ? SealedHoldSeconds : EmberHoldSeconds;
             }
         }
+
+        /// <summary>Authors this chest's own first-opening hold (0 = the variant default). Supply chests stay instant.</summary>
+        public void SetHoldSeconds(float seconds) => holdSecondsOverride = seconds > 0f && !float.IsNaN(seconds) && !float.IsInfinity(seconds) ? seconds : 0f;
 
         /// <summary>Only chests opt into CHA timing. Instant supply chests remain instant.</summary>
         public float ResolveHoldDuration(IInteractionActor actor)

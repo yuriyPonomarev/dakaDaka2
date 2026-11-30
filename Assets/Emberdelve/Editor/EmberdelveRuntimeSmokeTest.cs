@@ -4875,8 +4875,8 @@ namespace Emberdelve.EditorTools
                 if (supplyChest == null || emberChest == null || sealedChest == null) yield break;
 
                 Check(!supplyChest.RequiresHold, "a supply chest opens on one press");
-                Check(emberChest.RequiresHold && emberChest.HoldDuration > 0.5f,
-                    $"an ember chest has to be held open ({emberChest.HoldDuration:F1}s)");
+                Check(emberChest.RequiresHold && emberChest.HoldDuration > 0f && emberChest.HoldDuration <= 0.5f,
+                    $"an ember chest opens with a short hold ({emberChest.HoldDuration:F1}s)");
                 Check(sealedChest.HoldDuration > emberChest.HoldDuration,
                     $"a sealed chest takes longer still ({sealedChest.HoldDuration:F1}s)");
                 Check(supplyChest.LootTable != null && emberChest.LootTable != null &&
