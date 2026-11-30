@@ -70,6 +70,20 @@ namespace Emberdelve.Combat.Tests
         }
 
         [Test]
+        public void ArmorNeverLiftsASmallBleedTickToOne()
+        {
+            var (dummy, status, go) = Make(350f);   // 78.9 percent reduction
+            try
+            {
+                status.ApplyStatus(new StatusSpec(StatusKind.Bleed, 3f, 3f), 0);   // 1 per second before armor
+                Run(status, 4f);
+                Assert.AreEqual(3, dummy.Ticks);
+                Assert.AreEqual(3f * (1f - 0.789f), dummy.Taken, 1e-2f, "each 1-damage tick is reduced to 0.211, not floored at 1");
+            }
+            finally { Object.DestroyImmediate(go); }
+        }
+
+        [Test]
         public void AnotherHitRefreshesTheBleedInsteadOfStackingIt()
         {
             var (dummy, status, go) = Make(0f);

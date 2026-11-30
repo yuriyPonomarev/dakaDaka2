@@ -270,9 +270,12 @@ namespace Emberdelve.Combat
             Vector3 from = CombatRegistry.TryGet(sourceCombatId, out ICombatEntity source) && source != null ? source.CombatCenter : at;
             EntityKind sourceKind = source != null ? source.Kind : EntityKind.Neutral;
             DamageType type = kind == StatusKind.Burn ? DamageType.Fire : DamageType.Physical;
-            var info = new DamageInfo(amount, at, Vector3.down, from, sourceCombatId, sourceKind, type, false, false, 0f);
+            // Armor reduces a bleed tick by its curve but, unlike a hit, never lifts it to the 1-damage floor: a 0.67 tick
+            // against heavy armor stays 0.67, so armor can only ever lower damage over time.
             if (DamageResolver.IsArmorMitigated(type) && owner is IArmorRatingProvider armored)
-                info = DamageResolver.ApplyArmorRating(info, armored.GetArmorRating());
+                amount = (float)(amount * DamageResolver.PhysicalDamageMultiplier(DamageResolver.SanitizeArmorRating(armored.GetArmorRating()), 0f));
+            if (!(amount > 0f)) return;
+            var info = new DamageInfo(amount, at, Vector3.down, from, sourceCombatId, sourceKind, type, false, false, 0f);
             DamageOverTimeDealt += info.Amount;
             DamageOverTimeTicks++;
             owner.ApplyDamage(info);
