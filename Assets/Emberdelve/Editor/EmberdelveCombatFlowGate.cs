@@ -590,8 +590,8 @@ namespace Emberdelve.EditorTools
                 Check(ok && third.Hits.Count == 1, $"armour {armour}: step 3 accepted and hits ({why})");
                 if (third.Hits.Count == 1)
                 {
-                    float expected = baseDamage * 1.10f * 100f / (100f + armour);
-                    Near(expected, third.Hits[0].Amount, 1e-3f, $"step 3 with armour {armour}: base x 1.10 x 100/(100+{armour})");
+                    float expected = baseDamage * 1.10f * (float)DamageResolver.PhysicalDamageMultiplier(armour, 0f);
+                    Near(expected, third.Hits[0].Amount, 1e-3f, $"step 3 with armour {armour}: base x 1.10 x the armor curve");
                 }
                 Cooldown(3f);
                 s.Dispose();

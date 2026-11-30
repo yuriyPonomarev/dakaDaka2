@@ -23,7 +23,7 @@ MonoBehaviour:
   statModifiers:
   - stat: 9
     mode: 1
-    value: 1
+    value: 5
   - stat: 6
     mode: 1
     value: 15

@@ -17,8 +17,8 @@ namespace Emberdelve.EditorTools
     /// Meshy downloads under Art/Models/AI/Meshy/PlayerArmor are no longer referenced by the catalog or any prefab and this
     /// class does not write visuals, so nothing here can put them back.
     /// Item stats follow the decoded reference armor of the same kind (Docs/Tasks/MESHY_ARMOR_20261126.md): move penalty in
-    /// reference points as authored there; armor rating is the reference rating divided by five (our 100/(100+rating) rule
-    /// would otherwise make one item halve damage) - an original balance choice.
+    /// reference points as authored there; armor rating is the reference rating itself: the armor curve (DamageResolver.PhysicalDamageReduction)
+    /// is the reference curve shape, so the rating keeps its reference scale.
     /// </summary>
     public static class EmberdelveMeshyArmor
     {
@@ -40,35 +40,35 @@ namespace Emberdelve.EditorTools
         {
             new Spec { itemId = "leather_cap", asset = "LeatherCap", kind = Kind.Helmet, displayName = "Leather Cap",
                 description = "Boiled leather panels over a riveted brow band. Right click to wear.", footprint = new Vector2Int(2, 2),
-                armor = 3, movePenalty = 5, attribute = SixAttribute.Constitution, attributeAmount = 0, value = 18,
+                armor = 14, movePenalty = 5, attribute = SixAttribute.Constitution, attributeAmount = 0, value = 18,
                 iconColor = new Color(.36f, .22f, .12f), reference = "LeatherCap (Leather): AR 14, move -5" },
             new Spec { itemId = "kettle_hat", asset = "KettleHat", kind = Kind.Helmet, displayName = "Kettle Hat",
                 description = "A broad iron brim that sheds blows from above. Right click to wear.", footprint = new Vector2Int(2, 2),
-                armor = 4, movePenalty = 8, value = 30,
+                armor = 18, movePenalty = 8, value = 30,
                 iconColor = new Color(.32f, .32f, .33f), reference = "KettleHat (Plate): AR 18-19, move -8" },
             new Spec { itemId = "barbute", asset = "Barbute", kind = Kind.Helmet, displayName = "Barbute",
                 description = "Closed steel helm with a narrow T-shaped face opening. Right click to wear.", footprint = new Vector2Int(2, 2),
-                armor = 5, movePenalty = 10, value = 46,
+                armor = 22, movePenalty = 10, value = 46,
                 iconColor = new Color(.40f, .41f, .43f), reference = "BarbutaHelm (Plate): AR 22-23, move -10" },
             new Spec { itemId = "cloth_trousers", asset = "ClothTrousers", kind = Kind.Legs, displayName = "Cloth Trousers",
                 description = "Coarse wool trousers tied at the ankles. Right click to wear.", footprint = new Vector2Int(2, 3),
-                armor = 2, movePenalty = 5, value = 14,
+                armor = 10, movePenalty = 5, value = 14,
                 iconColor = new Color(.30f, .28f, .24f), reference = "ClothPants (Cloth): AR 10, move -5" },
             new Spec { itemId = "padded_leggings", asset = "PaddedLeggings", kind = Kind.Legs, displayName = "Padded Leggings",
                 description = "Quilted leggings with padded knees. Right click to wear.", footprint = new Vector2Int(2, 3),
-                armor = 3, movePenalty = 6, value = 24,
+                armor = 14, movePenalty = 6, value = 24,
                 iconColor = new Color(.45f, .40f, .26f), reference = "PaddedLeggings (Leather): AR 14, move -6" },
             new Spec { itemId = "plate_legs", asset = "PlateLegs", kind = Kind.Legs, displayName = "Plate Legs",
                 description = "Steel cuisses, knee cops and greaves over padded wool. Right click to wear.", footprint = new Vector2Int(2, 3),
-                armor = 6, movePenalty = 18, value = 52,
+                armor = 30, movePenalty = 18, value = 52,
                 iconColor = new Color(.38f, .39f, .41f), reference = "PlatePants (Plate): AR 30-33, move -18" },
             new Spec { itemId = "padded_gambeson", asset = "Gambeson", kind = Kind.Body, displayName = "Padded Gambeson",
                 description = "A thick quilted arming coat. Right click to wear.", footprint = new Vector2Int(2, 3),
-                armor = 8, movePenalty = 15, maxHealth = 3, value = 34,
+                armor = 40, movePenalty = 15, maxHealth = 3, value = 34,
                 iconColor = new Color(.40f, .18f, .12f), reference = "HeavyGambeson (Cloth): AR 40, move -15, max health +3" },
             new Spec { itemId = "mail_hauberk", asset = "Hauberk", kind = Kind.Body, displayName = "Mail Hauberk",
                 description = "Riveted iron mail to the thighs, belted at the waist. Right click to wear.", footprint = new Vector2Int(2, 3),
-                armor = 10, movePenalty = 20, value = 58,
+                armor = 51, movePenalty = 20, value = 58,
                 iconColor = new Color(.30f, .31f, .32f), reference = "ScaledArmor (Chain): AR 51, move -20" },
         };
 

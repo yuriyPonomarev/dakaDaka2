@@ -228,7 +228,7 @@ namespace Emberdelve.Combat
             // never asked and contributes a 0 rating, which is the exact no-op below.
             if (IsArmorMitigated(info.Type) && target is IArmorRatingProvider armorProvider)
             {
-                info = ApplyArmorRating(info, armorProvider.GetArmorRating());
+                info = ApplyArmorRating(info, armorProvider.GetArmorRating(), source != null ? source.armorPenetration : 0f);
             }
 
             return info;
@@ -240,6 +240,47 @@ namespace Emberdelve.Combat
         /// holy are not stopped by armor.
         /// </summary>
         public static bool IsArmorMitigated(DamageType type) => type == DamageType.Physical || type == DamageType.Pierce;
+
+        /// <summary>Highest physical damage reduction armor can give (decoded Id_Constant_Attribute_MaxPhysicalDamageReduction).</summary>
+        public const float MaxPhysicalDamageReduction = 0.95f;
+
+        // Armor rating -> physical damage reduction, reference scale. Breakpoints of the reference reduction curve (the wiki Stats page,
+        // Magic Resistance -> Magical Damage Reduction table, which DND_PARITY records as the same curve shape for armor). Between two
+        // breakpoints the reduction rises linearly. OUR CHOICE: below 10 armor the reference curve goes negative (an unarmored target takes
+        // more damage); here it is 0, so wearing nothing stays an exact no-op (ARMOR_RULES.md).
+        private static readonly float[] ArmorCurveRating = { 10f, 19f, 30f, 40f, 50f, 100f, 150f, 250f, 350f, 500f };
+        private static readonly float[] ArmorCurveReduction = { 0f, 0.045f, 0.089f, 0.119f, 0.139f, 0.189f, 0.289f, 0.589f, 0.789f, 0.939f };
+
+        /// <summary>
+        /// Physical damage reduction of an armor rating (0..0.95): the reference curve above 10, 0 at or below it, and past 500 it keeps
+        /// the last slope (0.1 % a point) up to the 95 % cap. NaN, infinite and negative ratings count as 0.
+        /// </summary>
+        public static float PhysicalDamageReduction(float rating)
+        {
+            float r = SanitizeArmorRating(rating);
+            if (r <= ArmorCurveRating[0]) return 0f;
+            int last = ArmorCurveRating.Length - 1;
+            if (r >= ArmorCurveRating[last])
+                return Mathf.Min(MaxPhysicalDamageReduction, ArmorCurveReduction[last] + 0.001f * (r - ArmorCurveRating[last]));
+            for (int i = 1; i <= last; i++)
+            {
+                if (r > ArmorCurveRating[i]) continue;
+                float k = (r - ArmorCurveRating[i - 1]) / (ArmorCurveRating[i] - ArmorCurveRating[i - 1]);
+                return Mathf.Lerp(ArmorCurveReduction[i - 1], ArmorCurveReduction[i], k);
+            }
+            return ArmorCurveReduction[last];
+        }
+
+        /// <summary>
+        /// Damage multiplier of armor against a hit (reference formula): 1 - reduction x (1 - penetration), with penetration clamped to
+        /// 0..1, so penetration can only cancel the reduction, never add damage.
+        /// </summary>
+        public static double PhysicalDamageMultiplier(float rating, float penetration)
+        {
+            double reduction = PhysicalDamageReduction(rating);
+            double pen = float.IsNaN(penetration) ? 0.0 : Mathf.Clamp01(penetration);
+            return 1.0 - reduction * (1.0 - pen);
+        }
 
         /// <summary>
         /// Maps a claimed armor rating to the rating this resolver is willing to use: NaN, plus or minus
@@ -254,19 +295,17 @@ namespace Emberdelve.Combat
         }
 
         /// <summary>
-        /// The prototype armor rule (Docs/Design/ARMOR_RULES.md) applied to an already resolved, already
-        /// guard-reduced hit: final = max(1, postGuardAmount * 100 / (100 + rating)). A 0 rating returns the
-        /// same value untouched, so every zero-armor number this project already balances is unchanged. The
-        /// ratio is evaluated in double: 100 + a rating near float.MaxValue cannot overflow there, and because
-        /// the ratio is never greater than 1 the mitigated amount can never exceed the amount it started from,
-        /// so the cast back to float cannot overflow either. An amount that is already NaN or infinite is
+        /// The armor rule (Docs/Design/ARMOR_RULES.md) applied to an already resolved, already guard-reduced hit:
+        /// final = max(1, postGuardAmount * (1 - PhysicalDamageReduction(rating) * (1 - penetration))). A rating of 10 or less
+        /// returns the same value untouched, so every zero-armor number this project balances is unchanged. The multiplier is
+        /// never greater than 1, so the mitigated amount can never exceed the amount it started from. An amount that is already NaN or infinite is
         /// returned untouched rather than repaired into a valid hit: armor mitigates damage, it does not
         /// validate it, and an invalid hit still fails DamageInfo.IsValid in the authority exactly as before.
         /// Blocked, Headshot, BlockReduction, point, direction, source position, source combat id, source kind
         /// and type are carried through unchanged, and the returned Amount is the number the authority hands
         /// to IDamageable.ApplyDamage, so the reported damage and the health actually lost are one number.
         /// </summary>
-        public static DamageInfo ApplyArmorRating(in DamageInfo info, float claimedRating)
+        public static DamageInfo ApplyArmorRating(in DamageInfo info, float claimedRating, float penetration = 0f)
         {
             float rating = SanitizeArmorRating(claimedRating);
             if (rating <= 0f) return info;
@@ -275,7 +314,7 @@ namespace Emberdelve.Combat
             if (float.IsNaN(amount) || float.IsInfinity(amount)) return info;
             if (amount <= 0f) return info;   // FIX2: nothing left to mitigate; the 1.0 floor must not lift a held block
 
-            double mitigated = (double)amount * (100.0 / (100.0 + (double)rating));
+            double mitigated = (double)amount * PhysicalDamageMultiplier(rating, penetration);
             float final = mitigated >= 1.0 ? (float)mitigated : 1f;
             if (float.IsNaN(final) || float.IsInfinity(final)) final = 1f;
 

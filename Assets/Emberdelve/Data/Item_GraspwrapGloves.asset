@@ -22,7 +22,7 @@ MonoBehaviour:
   statModifiers:
   - stat: 9
     mode: 1
-    value: 1
+    value: 5
   attributeBonuses: []
   kind: 5
   value: 24

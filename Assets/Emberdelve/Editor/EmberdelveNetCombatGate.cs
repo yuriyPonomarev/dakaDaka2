@@ -491,7 +491,7 @@ namespace Emberdelve.EditorTools
                 // the resolver's own order: base x pattern x step x outgoing x location x zone (floor 1), then the guard (floor 1), then armor (floor 1)
                 double pre = Math.Max(1.0, baseDamage * p.damageMultiplier * h.Step * h.OutMult * h.LocMult * h.Zone);
                 double after = GuardedAmount(h, pre);
-                double final = h.Armor > 0.0 && after > 0.0 ? Math.Max(1.0, after * (100.0 / (100.0 + h.Armor))) : after;
+                double final = h.Armor > 0.0 && after > 0.0 ? Math.Max(1.0, after * DamageResolver.PhysicalDamageMultiplier((float)h.Armor, 0f)) : after;
                 double tolerance = Math.Max(0.1, 0.01 * h.Amount);
                 if (Math.Abs(final - h.Amount) <= tolerance) return null;
                 tried.Append(" [pattern ").Append(p.patternId).Append(" dmgMult ").Append(F(p.damageMultiplier)).Append(" -> pre ").Append(F(pre))
@@ -685,7 +685,7 @@ namespace Emberdelve.EditorTools
             double charged = bow.BoostedBaseDamage((float)h.Flat) * Mathf.Lerp(bow.minChargeDamageScale, 1f, (float)h.Charge);
             double pre = Math.Max(1.0, charged * h.OutMult * h.LocMult);
             double after = GuardedAmount(h, pre);
-            double armored = h.Armor > 0.0 ? Math.Max(1.0, after * (100.0 / (100.0 + h.Armor))) : after;
+            double armored = h.Armor > 0.0 ? Math.Max(1.0, after * DamageResolver.PhysicalDamageMultiplier((float)h.Armor, 0f)) : after;
             double scale = h.AirScale;
             double final;
             if (bow.HasAirTimeFalloff)

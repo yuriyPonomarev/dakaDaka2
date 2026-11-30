@@ -63,7 +63,7 @@ namespace Emberdelve.EditorTools
                 s.modifiers = new[]
                 {
                     new StatModifier(SkillStat.MaxHealth, SkillModifierMode.Multiplier, 1.15f),
-                    new StatModifier(SkillStat.Armor, SkillModifierMode.Flat, 3f),
+                    new StatModifier(SkillStat.Armor, SkillModifierMode.Flat, 15f),
                 };
             });
             SkillData reservoir = Author("Skill_ArcaneReservoir", s =>

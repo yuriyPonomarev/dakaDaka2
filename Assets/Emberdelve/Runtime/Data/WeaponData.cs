@@ -166,6 +166,8 @@ namespace Emberdelve.Data
         public Material projectileTrailMaterial;
         [Tooltip("One spent round returned after an ammunition-paid flight ends.")]
         public ItemData recoveredAmmo;
+        [Tooltip("Share of the target's physical damage reduction this weapon ignores (reference Armor Penetration). 0 = none.")]
+        [Range(0f, 1f)] public float armorPenetration = 0f;
         [Range(0.1f, 3f)] public float drawTime = 0.8f;
         [Tooltip("Move-speed multiplier while a ranged weapon is drawn or aimed (reference bows x0.65).")]
         [Range(0.1f, 1f)] public float drawMoveMultiplier = 0.55f;

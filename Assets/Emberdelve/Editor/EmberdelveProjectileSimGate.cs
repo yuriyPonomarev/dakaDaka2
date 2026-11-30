@@ -571,7 +571,7 @@ namespace Emberdelve.EditorTools
         {
             // Direct resolver checks of where the falloff enters: after location and the defender's armor, as the last factor.
             Volumes plain = Body(Origin);
-            Volumes armored = Body(Origin, 0.3f, 100f);   // rating 100 -> x100/(100+100) = 0.5
+            Volumes armored = Body(Origin, 0.3f, 100f);   // rating 100 -> the armor curve removes 18.9 percent: x0.811
             AttackIntent attack = new AttackIntent(1, EntityKind.Enemy, _bow, 1f, Vector3.zero, Vector3.forward, _bow.rangedRange, 1, 0f);
             HitCandidate hitPlain = new HitCandidate(plain.CombatId, new Vector3(0f, 0f, 8f), false);
             HitCandidate hitArmored = new HitCandidate(armored.CombatId, new Vector3(0f, 0f, 8f), false);
@@ -589,9 +589,9 @@ namespace Emberdelve.EditorTools
             physicalBow.damageType = DamageType.Physical;
             AttackIntent physicalAttack = new AttackIntent(1, EntityKind.Enemy, physicalBow, 1f, Vector3.zero, Vector3.forward, physicalBow.rangedRange, 1, 0f);
             DamageInfo armorOnly = DamageResolver.Resolve(physicalBow, physicalAttack, hitArmored, armored, 1f, 0f, null, true, false, HitLocation.Body, 1f);
-            Near(34f * 0.5f, armorOnly.Amount, 0.001f, "armor 100 halves a Physical hit: 17");
+            Near(34f * 0.811f, armorOnly.Amount, 0.001f, "armor 100 takes 18.9 percent of a Physical hit: 27.574");
             DamageInfo armor = DamageResolver.Resolve(physicalBow, physicalAttack, hitArmored, armored, 1f, 0f, null, true, false, HitLocation.Body, 1f, 0.7f);
-            Near(34f * 0.5f * 0.7f, armor.Amount, 0.001f, "armor 100 (x0.5) and falloff 0.7 multiply: 11.9");
+            Near(34f * 0.811f * 0.7f, armor.Amount, 0.001f, "armor 100 (x0.811) and falloff 0.7 multiply: 19.302");
             DamageInfo gone = DamageResolver.Resolve(_bow, attack, hitPlain, plain, 1f, 0f, null, true, false, HitLocation.Body, 1f, 0f);
             Near(1f, gone.Amount, 0.001f, "a falloff of 0 still leaves the 1.0 damage floor");
             DamageInfo notProjectile = DamageResolver.Resolve(_bow, attack, hitPlain, plain, 1f, 0f, null, false, false, HitLocation.Unspecified, 1f, 0.7f);

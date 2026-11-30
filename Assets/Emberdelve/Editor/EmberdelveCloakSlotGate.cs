@@ -128,8 +128,8 @@ namespace Emberdelve.EditorTools
                 Check(cloak.EffectiveFootprint.x <= 10 && cloak.EffectiveFootprint.y <= 4, cloak.itemId + " fits the bag grid");
             }
             Check(ashen.itemId != mantle.itemId, "the two cloaks have distinct ids");
-            Check(Mathf.Approximately(ashen.StatTotal(SkillStat.Armor), 2f) && Mathf.Approximately(mantle.StatTotal(SkillStat.Armor), 1f),
-                "authored fixed armour 2 and 1");
+            Check(Mathf.Approximately(ashen.StatTotal(SkillStat.Armor), 10f) && Mathf.Approximately(mantle.StatTotal(SkillStat.Armor), 5f),
+                "authored fixed armour 10 and 5");
             Check(Mathf.Approximately(mantle.StatTotal(SkillStat.MaxMana), 15f), "mantle authors +15 max mana as a fixed modifier");
 
             int idsAshen = 0, idsMantle = 0;
@@ -381,8 +381,8 @@ namespace Emberdelve.EditorTools
                 Check(!bag.HoldsInstanceUid(rareAshen.Uid), "one owner: the bag released the uid");
                 Check(!bag.TryAddInstance(rareAshen, out _), "the worn uid cannot be added to the bag a second time");
 
-                // fixed 2 + rolled 4 armour, fixed 1 + rolled 2 wisdom, both through the same paths as chest/legs
-                Check(rig.GetArmorRating() == 6f, "armour = fixed 2 + rolled 4 = 6 (got " + rig.GetArmorRating() + ")");
+                // fixed 10 + rolled 4 armour, fixed 1 + rolled 2 wisdom, both through the same paths as chest/legs
+                Check(rig.GetArmorRating() == 14f, "armour = fixed 10 + rolled 4 = 14 (got " + rig.GetArmorRating() + ")");
                 float[] worn = Scores(rig);
                 int wis = (int)SixAttribute.Wisdom;
                 Check(worn[wis] == baseScores[wis] + 3, $"wisdom = base + fixed 1 + rolled 2 ({baseScores[wis]} -> {worn[wis]})");
@@ -392,7 +392,7 @@ namespace Emberdelve.EditorTools
 
                 gear.RefreshStats();
                 gear.RefreshStats();
-                Check(rig.GetArmorRating() == 6f && Scores(rig)[wis] == baseScores[wis] + 3, "repeated refresh adds nothing");
+                Check(rig.GetArmorRating() == 14f && Scores(rig)[wis] == baseScores[wis] + 3, "repeated refresh adds nothing");
 
                 Check(gear.TryUnequip(EquipmentSlot.Back, out reason), "unequip: " + reason);
                 Check(ReferenceEquals(bag.InstanceAt(bag.IndexOfInstance(rareAshen.Uid)), rareAshen) && gear.FilledCount == 0, "the same instance is back in the bag");
@@ -419,7 +419,7 @@ namespace Emberdelve.EditorTools
             Check(bag.TryAddInstance(commonMantle, out reason) && gear.TryEquipFromInventory(bag.IndexOfInstance(commonMantle.Uid), out reason), "common mantle equips: " + reason);
             int mantleFixedMana = rig.Mana.MaxMana;
             Check(mantleFixedMana == rig.AttributeStats.MaxMana + 15, $"mantle's fixed +15 max mana applies exactly on top of the INT-derived ceiling ({rig.AttributeStats.MaxMana} -> {mantleFixedMana})");
-            Check(rig.GetArmorRating() == 1f, "mantle fixed armour 1");
+            Check(rig.GetArmorRating() == 5f, "mantle fixed armour 5");
             Check(Mathf.Approximately(rig.Mana.CurrentMana, manaBefore), "a bigger mana ceiling paid out no current mana");
             Check(gear.TryUnequip(EquipmentSlot.Back, out reason), "common mantle unequips: " + reason);
             Check(bag.TryAddInstance(rolledMantle, out reason) && gear.TryEquipFromInventory(bag.IndexOfInstance(rolledMantle.Uid), out reason), "rolled mantle equips: " + reason);
@@ -613,7 +613,7 @@ namespace Emberdelve.EditorTools
             bool sameFixed = true;
             for (int i = 0; i < mRare.FixedLines.Count; i++) sameFixed &= mRare.FixedLines[i] == mUncommon.FixedLines[i] && mRare.FixedLines[i] == mCommon.FixedLines[i];
             Check(sameFixed, "the fixed properties are identical for every drop of the same base item");
-            Check(mRare.FixedLines.Contains("Armour +2") && mRare.FixedLines.Contains("+1 wisdom"), "fixed armour and fixed attribute bonus are listed: " + string.Join(" | ", mRare.FixedLines));
+            Check(mRare.FixedLines.Contains("Armour +10") && mRare.FixedLines.Contains("+1 wisdom"), "fixed armour and fixed attribute bonus are listed: " + string.Join(" | ", mRare.FixedLines));
 
             // rolled section: per instance, separate from fixed
             Check(mRare.HasRolledSection && mRare.RolledLines.Count == 2 && mRare.RolledLines.Contains("+4 armor") && mRare.RolledLines.Contains("+2 wisdom"),
@@ -626,9 +626,9 @@ namespace Emberdelve.EditorTools
             int rolledAt = tRare.IndexOf(ItemTooltipModel.RolledHeader, StringComparison.Ordinal);
             Check(fixedAt >= 0 && rolledAt > fixedAt, "FIXED comes before ROLLED in the text");
             string fixedPart = tRare.Substring(fixedAt, rolledAt - fixedAt), rolledPart = tRare.Substring(rolledAt);
-            Check(fixedPart.Contains("Armour +2") && fixedPart.Contains("+1 wisdom") && !fixedPart.Contains("+4 armor") && !fixedPart.Contains("+2 wisdom"),
+            Check(fixedPart.Contains("Armour +10") && fixedPart.Contains("+1 wisdom") && !fixedPart.Contains("+4 armor") && !fixedPart.Contains("+2 wisdom"),
                 "fixed lines live only in the fixed section");
-            Check(rolledPart.Contains("+4 armor") && rolledPart.Contains("+2 wisdom") && !rolledPart.Contains("Armour +2") && !rolledPart.Contains("+1 wisdom"),
+            Check(rolledPart.Contains("+4 armor") && rolledPart.Contains("+2 wisdom") && !rolledPart.Contains("Armour +10") && !rolledPart.Contains("+1 wisdom"),
                 "rolled lines live only in the rolled section");
             Check(mRare.Headline.Contains("Rare") && mRare.Headline.Contains("Ashen Cloak") && mRare.Headline.Contains(mRare.UidShort), "headline carries rarity, name and uid");
 
@@ -645,7 +645,7 @@ namespace Emberdelve.EditorTools
             Check(carried != null && !carried.HasRarity && !carried.HasRolledSection && carried.UidShort.Length == 0, "carried coin: no rarity, no rolled section, no uid");
 
             // the tooltip never writes the shared definition
-            Check(ashen.StatTotal(SkillStat.Armor) == 2f && ashen.attributeBonuses.Length == 1, "building tooltips left the definition untouched");
+            Check(ashen.StatTotal(SkillStat.Armor) == 10f && ashen.attributeBonuses.Length == 1, "building tooltips left the definition untouched");
         }
 
         private void CharacterPanelChecks(PlayerRig rig, ItemInstance rare, ItemData ashen,

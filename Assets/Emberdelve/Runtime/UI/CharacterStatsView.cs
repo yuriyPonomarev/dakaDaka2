@@ -289,12 +289,12 @@ namespace Emberdelve.UI
 
         /// <summary>
         /// The armour rating the combat authority reads from this rig (fixed + rolled points of everything worn,
-        /// cloak included) and the share of Physical damage it removes, 100 / (100 + rating) per ARMOR_RULES.md.
+        /// cloak included) and the share of physical damage it removes (the armor curve, ARMOR_RULES.md).
         /// </summary>
         private static string DescribeArmor(float rating)
         {
             if (!(rating > 0f)) return "0";
-            float reduction = rating / (100f + rating) * 100f;
+            float reduction = Emberdelve.Combat.DamageResolver.PhysicalDamageReduction(rating) * 100f;
             return rating.ToString("0.##") + "   -" + reduction.ToString("0.#") + "% physical";
         }
 

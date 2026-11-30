@@ -886,7 +886,7 @@ namespace Emberdelve.EditorTools
                 i.equipSlot = EquipmentSlot.Back;
                 i.statModifiers = new[]
                 {
-                    new StatModifier(SkillStat.Armor, SkillModifierMode.Flat, 2f),
+                    new StatModifier(SkillStat.Armor, SkillModifierMode.Flat, 10f),
                 };
                 i.attributeBonuses = new[]
                 {
@@ -909,7 +909,7 @@ namespace Emberdelve.EditorTools
                 i.equipSlot = EquipmentSlot.Back;
                 i.statModifiers = new[]
                 {
-                    new StatModifier(SkillStat.Armor, SkillModifierMode.Flat, 1f),
+                    new StatModifier(SkillStat.Armor, SkillModifierMode.Flat, 5f),
                     new StatModifier(SkillStat.MaxMana, SkillModifierMode.Flat, 15f),
                 };
                 i.attributeBonuses = new[]
@@ -1017,7 +1017,7 @@ namespace Emberdelve.EditorTools
                 i.equipSlot = EquipmentSlot.Hands;
                 i.statModifiers = new[]
                 {
-                    new StatModifier(SkillStat.Armor, SkillModifierMode.Flat, 1f),
+                    new StatModifier(SkillStat.Armor, SkillModifierMode.Flat, 5f),
                 };
             });
 

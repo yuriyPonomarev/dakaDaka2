@@ -1634,7 +1634,7 @@ namespace Emberdelve.EditorTools
             f.Check(hoverUncommon != null && hoverUncommon.RarityName == "Uncommon" && hoverUncommon.RolledLines.Count == 1 &&
                     textUncommon.Contains("+9 max_health") && !textUncommon.Contains("+4 armor"), "the uncommon drop lists only its own affix");
             f.Check(hoverRare != null && hoverUncommon != null && hoverRare.FixedLines.Count == hoverUncommon.FixedLines.Count &&
-                    textRare.Contains("Armour +2") && textUncommon.Contains("Armour +2"), "both show the same fixed armour 2");
+                    textRare.Contains("Armour +10") && textUncommon.Contains("Armour +10"), "both show the same fixed armour 10");
 
             // ---- wrong slot refused, the right slot wears exactly the selected instance
             int before = f.Inventory.TotalUnits;
@@ -1661,7 +1661,7 @@ namespace Emberdelve.EditorTools
                 "taking the cloak off returned the same instance and the armour to 0");
 
             yield return ClickCell(f, OriginOfInstance(f, uncommon), true);
-            f.Check(ReferenceEquals(f.Equipment.EquippedInstance(EquipmentSlot.Back), uncommon) && f.Rig.GetArmorRating() == 2f, "right click wore the uncommon cloak (armour 2)");
+            f.Check(ReferenceEquals(f.Equipment.EquippedInstance(EquipmentSlot.Back), uncommon) && f.Rig.GetArmorRating() == 10f, "right click wore the uncommon cloak (armour 10)");
             yield return ClickCell(f, OriginOfInstance(f, rare), true);
             f.Check(ReferenceEquals(f.Equipment.EquippedInstance(EquipmentSlot.Back), rare) && f.Inventory.HoldsInstanceUid(uncommon.Uid) &&
                     f.Inventory.TotalUnits == before - 1 && f.Equipment.FilledCount == 1 && f.Rig.GetArmorRating() == 6f,
