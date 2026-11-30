@@ -273,3 +273,41 @@ def write(path, sig):
         w.setsampwidth(2)
         w.setframerate(RATE)
         w.writeframes(data.tobytes())
+
+
+# ---------------------------------------------------------------- winds
+
+def _breath(f, seconds, rng, chiff, level, centre_ratio=2.5):
+    """Air in the tone: a short 'chiff' as the note speaks, then a little steady breath."""
+    t = t_axis(seconds)
+    centre = np.full(len(t), min(f * centre_ratio, 9000.0))
+    noise = swept_bandpass(rng.normal(0, 1, len(t)), centre, 2.0)
+    env = chiff * np.exp(-t / .03) + level
+    return noise / (np.max(np.abs(noise)) + 1e-9) * env * adsr(len(t), .01, min(.2, seconds * .4))
+
+
+def flute(f, seconds, rng, attack=.035, release=.25, breath=.1, voices=1):
+    """A wooden flute: nearly pure, a few soft harmonics, breathy, with a quick chiff."""
+    table = {1: 1.0, 2: .32, 3: .12, 4: .05, 5: .02}
+
+    def w(k, fr, t):
+        return table.get(k, 0.0)
+    tone = harmonic_voice(f, seconds, w, rng, vibrato=(5.0, .0035), voices=voices, spread=.003, attack=attack, release=min(release, seconds * .6))
+    tone /= np.max(np.abs(tone)) + 1e-9
+    return tone + _breath(f, seconds, rng, .5 * breath / .1, breath * .25)
+
+
+def clarinet(f, seconds, rng, attack=.04, release=.3, voices=1):
+    """A clarinet: the odd harmonics lead (a hollow, woody tone), the even ones are faint, the top rolls off."""
+    def w(k, fr, t):
+        g = 1 / k ** .8 if k % 2 else .06 / k
+        return g / (1 + (fr / 3200) ** 2)
+    tone = harmonic_voice(f, seconds, w, rng, vibrato=(4.6, .0015), voices=voices, spread=.003, attack=attack, release=min(release, seconds * .6))
+    tone /= np.max(np.abs(tone)) + 1e-9
+    return tone + _breath(f, seconds, rng, .25, .02, 3.0)
+
+
+def horn(f, seconds, rng, swell=.07, release=.35):
+    """A French horn: brass, but round and dark, the bell turned away."""
+    sig = brass(f, seconds, rng, swell=swell, brightness=.5)
+    return lowpass(sig, 2800)

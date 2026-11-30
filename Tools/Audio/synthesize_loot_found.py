@@ -1,14 +1,14 @@
 """Loot search 'item found' cues, one per rarity tier (LootFound<Tier>_01..02.wav), original synthesis.
 
-Owner request (30 Nov 2026, second pass): the find sounds climb in ceremony with rarity. Tiers follow the item colours:
+Owner request (30 Nov 2026, second pass; third pass: winds instead of plucked strings): the find sounds climb in ceremony with rarity. Tiers follow the item colours:
 common (white, poor shares it), uncommon (green), rare (blue), epic (purple), legendary (orange), unique (red).
 
 Every tier keeps the key of D (the dungeon music is in D minor) and adds to the one below it, so a better find is heard
 before it is read:
-  Plain      a soft lute pluck on D with a wooden touch, dry and short
-  Uncommon   two rising plucks (D, A) and a faint glockenspiel answer
-  Rare       a bright major arpeggio on the harp with a glockenspiel sparkle and a little room
-  Epic       a modal harp run with celesta, a sung chord swelling under it, a larger room
+  Plain      one short wooden-flute note over a wooden touch, dry and short
+  Uncommon   two rising flute notes (a grace note into the fifth) and a faint glockenspiel answer
+  Rare       flutes climbing a D major arpeggio and holding it as a chord over a horn, a glockenspiel sparkle
+  Epic       a clarinet run up the D minor mode, flutes above it, horns and a sung chord under it, celesta
   Legendary  a timpani stroke, a brass D major chord swelling in, a rising glockenspiel run and choir
   Unique     a deep double stroke, brass moving Bb -> D major (a heroic cadence), full choir, cymbal swell and a cascade
 
@@ -21,11 +21,12 @@ python Tools/Audio/synthesize_loot_found.py
 """
 import numpy as np
 
-from sfx_dsp import (RATE, SFX, bell_eq, brass, celesta, choir, compress, finish, glock, highpass, lowpass, noise_swell,
-                     note, place, pluck, room, saturate, t_axis, timpani, trim_tail, write)
+from sfx_dsp import (RATE, SFX, bell_eq, brass, celesta, choir, clarinet, compress, finish, flute, glock, highpass, horn,
+                     lowpass, noise_swell, note, place, room, saturate, t_axis, timpani, trim_tail, write)
 
 TIERS = ('Plain', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Unique')
 PEAKS = (.42, .52, .62, .72, .82, .9)
+TARGET_RMS = (.055, .08, .105, .135, .16, .185)
 
 
 def wood_touch(rng, seconds=.08):
@@ -36,43 +37,51 @@ def wood_touch(rng, seconds=.08):
 
 
 def plain(rng, v):
-    out = np.zeros(int(.55 * RATE))
-    place(out, .5 * wood_touch(rng), 0)
-    place(out, pluck(note('D4' if v == 0 else 'A3'), .5, rng, brightness=.35, decay=.994), .005)
+    out = np.zeros(int(.6 * RATE))
+    place(out, .35 * wood_touch(rng), 0)
+    place(out, flute(note('A4' if v == 0 else 'D5'), .32, rng, attack=.025, release=.18), .004)
     return out
 
 
 def uncommon(rng, v):
-    out = np.zeros(int(.8 * RATE))
-    a, b = ('D4', 'A4') if v == 0 else ('A3', 'D4')
-    place(out, .4 * wood_touch(rng), 0)
-    place(out, pluck(note(a), .6, rng, .45), .005)
-    place(out, pluck(note(b), .7, rng, .5), .075)
-    place(out, .22 * glock(note('A5' if v == 0 else 'D6'), .6, rng, .8), .08)
+    out = np.zeros(int(.9 * RATE))
+    a, b = ('D5', 'A5') if v == 0 else ('A4', 'D5')
+    place(out, .3 * wood_touch(rng), 0)
+    place(out, .8 * flute(note(a), .2, rng, attack=.02, release=.08), .004)
+    place(out, flute(note(b), .55, rng, attack=.03, release=.3), .12)
+    place(out, .18 * glock(note('A6' if v == 0 else 'D6'), .6, rng, .8), .13)
     return out
 
 
 def rare(rng, v):
-    out = np.zeros(int(1.1 * RATE))
-    run = ['D4', 'F#4', 'A4', 'D5'] if v == 0 else ['A3', 'D4', 'F#4', 'A4']
-    for i, n in enumerate(run):
-        place(out, (.7 + .1 * i) * pluck(note(n), .9 - .1 * i, rng, .6, .996), .055 * i)
-    place(out, .35 * glock(note('D6' if v == 0 else 'A5'), .9, rng, 1.0), .2)
-    place(out, .2 * glock(note('F#6' if v == 0 else 'D6'), .7, rng, .9), .26)
+    out = np.zeros(int(1.3 * RATE))
+    run = ['D5', 'F#5', 'A5', 'D6'] if v == 0 else ['A4', 'D5', 'F#5', 'A5']
+    for i, n in enumerate(run):   # each flute note held, the run building a chord
+        place(out, (.55 + .08 * i) * flute(note(n), 1.0 - .09 * i, rng, attack=.025, release=.4, voices=2), .07 * i)
+    place(out, .45 * horn(note('D4' if v == 0 else 'A3'), 1.05, rng, swell=.1), .0)
+    place(out, .3 * glock(note('D7' if v == 0 else 'A6'), .9, rng, 1.0), .26)
     return out
 
 
 def epic(rng, v):
-    out = np.zeros(int(1.6 * RATE))
+    out = np.zeros(int(1.8 * RATE))
     run = ['D4', 'E4', 'F4', 'A4', 'D5'] if v == 0 else ['A3', 'D4', 'F4', 'G4', 'A4']
-    for i, n in enumerate(run):
-        place(out, (.6 + .08 * i) * pluck(note(n), 1.1 - .1 * i, rng, .65, .997), .05 * i)
-    for i, n in enumerate(['A5', 'D6', 'F6'] if v == 0 else ['F5', 'A5', 'D6']):
-        place(out, .3 * celesta(note(n), 1.0, rng), .26 + .07 * i)
+    for i, n in enumerate(run):   # a clarinet run up the mode, the last note held
+        last = i == len(run) - 1
+        place(out, (.6 + .06 * i) * clarinet(note(n), 1.25 if last else .16, rng, attack=.02, release=.5 if last else .06), .075 * i)
+    top = ['A5', 'D6'] if v == 0 else ['F5', 'A5']
+    for i, n in enumerate(top):
+        place(out, .35 * flute(note(n), 1.0 - .2 * i, rng, attack=.05, release=.45, voices=2), .38 + .1 * i)
+    horns = np.zeros_like(out)
+    for n in ['D3', 'A3', 'F4']:
+        place(horns, horn(note(n), 1.45, rng, swell=.25), .05)
+    place(out, .3 * horns / (np.max(np.abs(horns)) + 1e-9), 0)
+    for i, n in enumerate(['A6', 'D7'] if v == 0 else ['F6', 'A6']):
+        place(out, .18 * celesta(note(n), 1.0, rng), .42 + .08 * i)
     pad = np.zeros_like(out)
     for n in ['D3', 'A3', 'D4', 'F4']:
-        place(pad, choir(note(n), 1.35, rng, attack=.35), .05)
-    place(out, .22 * pad / (np.max(np.abs(pad)) + 1e-9), 0)
+        place(pad, choir(note(n), 1.5, rng, attack=.4), .1)
+    place(out, .15 * pad / (np.max(np.abs(pad)) + 1e-9), 0)
     return out
 
 
@@ -181,7 +190,10 @@ def cue(tier, variant):
     sig = BUILDERS[tier](rng, variant)
     sig = polish(sig, tier, rng)
     sig = highpass(sig, 45)
-    return finish(trim_tail(sig, -58), PEAKS[tier], fade_out=.08 + .04 * tier)
+    sig = finish(trim_tail(sig, -58), PEAKS[tier], fade_out=.08 + .04 * tier)
+    # Loudness climbs with rarity: scale to the tier's RMS, never above a .92 peak.
+    rms = np.sqrt(np.mean(sig ** 2))
+    return sig * min(TARGET_RMS[tier] / rms, .92 / np.max(np.abs(sig)))
 
 
 if __name__ == '__main__':
