@@ -318,6 +318,15 @@ namespace Emberdelve.EditorTools
             Advance(0.3f);
             ok = _authority.ReportDashResult(_s1, _p1.CombatId, act, start, out reason);
             Check(ok && _authority.DashRollbackCount == rollbacks, "a dash that did not move is accepted (" + reason + ")");
+
+            // a dash off a ledge falls with gravity: a 4 m drop is not a cheat (it used to be refused as a vertical displacement)
+            Check(OpenDash(out act, out start), "ledge dash opens");
+            Advance(0.3f);
+            Vector3 below = start + Vector3.forward * (Meters() * 0.9f) + Vector3.down * 4f;
+            Teleport(_p1, below);
+            ok = _authority.ReportDashResult(_s1, _p1.CombatId, act, below, out reason);
+            Check(ok && _authority.DashRollbackCount == rollbacks && Near(_p1.transform.position, below, 0.01f),
+                "a dash that drops 4 m off a ledge is accepted (" + reason + ")");
             yield return null;
         }
 

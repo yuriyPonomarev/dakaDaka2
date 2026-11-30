@@ -51,8 +51,11 @@ namespace Emberdelve.Combat
         /// <summary>Extra slack per m/s of dash speed: one frame of overshoot at the dash's own speed.</summary>
         public const float DashSpeedSlack = 0.1f;
 
-        /// <summary>The most the claimed end may differ in height from the start.</summary>
+        /// <summary>The most the claimed end may rise above the start (a dash does not climb).</summary>
         public const float DashMaxVertical = 2.5f;
+
+        /// <summary>Fastest fall (m/s) a dash may carry: the movement's terminal velocity, since a dash keeps any fall already under way.</summary>
+        public const float DashFallSpeed = 55f;
 
         /// <summary>Slack added to the sphere cast hit distance: the real capsule is wider than the cast sphere.</summary>
         public const float DashWallSlack = 0.3f;
@@ -188,9 +191,13 @@ namespace Emberdelve.Combat
             }
             else
             {
-                if (Mathf.Abs(claimedEnd.y - start.y) > DashMaxVertical + extraAllowance)
+                // A dash never climbs, but it may carry the body off a ledge: gravity keeps acting, so a drop is allowed up to
+                // what a fall could cover in the time since the cast (and the walking allowance of an expiry check).
+                float rise = claimedEnd.y - start.y;
+                float maxDrop = DashMaxVertical + DashFallSpeed * elapsed + extraAllowance;
+                if (rise > DashMaxVertical + extraAllowance || -rise > maxDrop)
                 {
-                    problem = $"vertical displacement {Mathf.Abs(claimedEnd.y - start.y):F1}m";
+                    problem = $"vertical displacement {Mathf.Abs(rise):F1}m";
                     allowed = Mathf.Min(allowed, activation.DashMeters);
                 }
 
@@ -232,6 +239,9 @@ namespace Emberdelve.Combat
             }
 
             Vector3 accepted = new Vector3(start.x + dir.x * allowed, start.y, start.z + dir.z * allowed);
+            // The start height is not the floor under the accepted point on a slope or stairs: standing there at the start height
+            // would put the feet inside the steps going up, or leave them hanging going down. Stand on the floor found there.
+            accepted.y = FloorHeightUnder(accepted, start.y);
             reason = problem;
             DashRollbackCount++;
             LastDashRollbackReason = problem;
@@ -250,6 +260,16 @@ namespace Emberdelve.Combat
             }
             DashRolledBack?.Invoke(record);
             return false;
+        }
+
+        /// <summary>The level floor under <paramref name="point"/>, searched from a step above the reference height down; the reference height when nothing is there.</summary>
+        private float FloorHeightUnder(Vector3 point, float referenceY)
+        {
+            Vector3 from = new Vector3(point.x, referenceY + DashMaxVertical, point.z);
+            if (Physics.Raycast(from, Vector3.down, out RaycastHit floor, DashMaxVertical * 2f + 6f, LevelCastMask(), QueryTriggerInteraction.Ignore)
+                && floor.normal.y > 0.5f)
+                return floor.point.y;
+            return referenceY;
         }
 
         private int LevelCastMask()
