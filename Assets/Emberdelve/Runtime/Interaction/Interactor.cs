@@ -81,8 +81,10 @@ namespace Emberdelve.Interaction
 
             if (_current.RequiresHold)
             {
-                bool offlineFinalExit = NetRole.IsOffline && _current is ExtractionPoint { Floor: 3 };
-                bool uninterrupted = offlineFinalExit || _current is DescentPortalSlot or ReplicatedDescentPortalSlot;
+                // Every extraction is an uninterrupted channel offline too (R0: moving or a hit cancels it and the progress
+                // resets), as the network server already enforces; it used to apply only to the floor 3 exit.
+                bool offlineExtraction = NetRole.IsOffline && _current is ExtractionPoint;
+                bool uninterrupted = offlineExtraction || _current is DescentPortalSlot or ReplicatedDescentPortalSlot;
                 if (input.InteractHeld)
                 {
                     float moveTolerance = ExtractionHoldWindow.MovementToleranceMeters;
@@ -140,7 +142,7 @@ namespace Emberdelve.Interaction
                 }
                 else if (_holdLifecycleActive && (NetRole.IsClientOnly || uninterrupted))
                 {
-                    // Final Royale extraction and client holds must be uninterrupted.
+                    // Extraction, descent portals and client holds are uninterrupted: releasing cancels them.
                     CancelActiveHold();
                 }
                 else
