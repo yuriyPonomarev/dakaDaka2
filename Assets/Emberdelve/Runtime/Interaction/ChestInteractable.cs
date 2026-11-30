@@ -149,7 +149,9 @@ namespace Emberdelve.Interaction
             }
         }
 
-        public bool RequiresHold => HoldDuration > 0f;
+        /// <summary>Only the first opening is a hold; a chest that is already open is looted again with a single press
+        /// (server and client read the same rule: the server's instant-open path accepts it, the hold path refuses it).</summary>
+        public bool RequiresHold => HoldDuration > 0f && !Opened;
 
         public float HoldDuration
         {
