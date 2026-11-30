@@ -147,7 +147,7 @@ namespace Emberdelve.Combat
                 amount = airTimeScaled
                     ? weapon.BoostedBaseDamage(weaponBaseDamageBonus)
                     : weapon.DamageAtRange(distance, weaponBaseDamageBonus);
-                if (weapon.IsRanged) amount *= Mathf.Lerp(weapon.minChargeDamageScale, 1f, 1f);
+                // A skill shot always counts as fully charged (no charge scale applies).
                 amount *= Mathf.Max(0.05f, skill.damageMultiplier);
             }
 
@@ -226,13 +226,20 @@ namespace Emberdelve.Combat
             // is NOT run through WithReduction, because that would flag the hit as blocked and rewrite
             // BlockReduction. A target that is not an armor provider - an enemy, anything wearing nothing - is
             // never asked and contributes a 0 rating, which is the exact no-op below.
-            if (info.Type == DamageType.Physical && target is IArmorRatingProvider armorProvider)
+            if (IsArmorMitigated(info.Type) && target is IArmorRatingProvider armorProvider)
             {
                 info = ApplyArmorRating(info, armorProvider.GetArmorRating());
             }
 
             return info;
         }
+
+        /// <summary>
+        /// The damage types armor mitigates: physical blows, cuts and thrusts alike. Pierce (arrows, bolts, the rapier) is physical
+        /// damage delivered by a point; in the reference the slash / blunt / pierce split changes nothing about mitigation. Fire and
+        /// holy are not stopped by armor.
+        /// </summary>
+        public static bool IsArmorMitigated(DamageType type) => type == DamageType.Physical || type == DamageType.Pierce;
 
         /// <summary>
         /// Maps a claimed armor rating to the rating this resolver is willing to use: NaN, plus or minus
