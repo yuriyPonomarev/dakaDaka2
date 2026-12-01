@@ -6,6 +6,27 @@ On 28 November, realistic low-poly became the project standard for models and an
 
 Character motion agents now start from the [external motion rules](AI-Pipeline/ASSET_STANDARDS.md#анимация-персонажей-из-внешних-источников). The [free KinemIQ walk trial on skeleton v4](Art/AI_CHARACTER_ANIMATION.md#проверенная-бесплатная-примерка-на-скелете-v4) includes a re-imported clip and a two-view preview.
 
+## Monster cloth with a frame budget, Oathbroken Knight pilot (1 Dec, awaiting owner review)
+
+The greatsword knight's tabard is simulated on a 69-point grid under the hips (`Runtime/AI/MobClothSimulation.cs`). The grid is baked into his prefab by `Editor/EmberdelveMobCloth.cs`.
+- One budget (`Runtime/AI/ClothBudget.cs`) runs every monster cloth. On High, the 6 nearest seen cloths within 12 m run every frame and the next 10 within 25 m every second frame. Low runs 2 and 4. Off, unseen, a headless server and batch runs simulate nothing.
+- The budget cuts the full tier itself above 0.75 ms a frame.
+- The cloth is presentation only.
+- The default map spawns the knight from his prefab, so the cloth is there with no rebuild.
+
+Evidence:
+- Mirror EditMode: `MobClothTests` 5/5, `OathbrokenGreatswordTests` 4/4, `OathbrokenKnightMixamoTests` 1/1.
+- Play on the mirror: 15 knights in view on High cost 0.66 ms a frame (p95 0.95; the limit cut full sims from 6 to 3). Low cost 0.17 ms, Off 0.015 ms, and one close knight 0.11-0.13 ms.
+- The hem moves 20-31 cm in attacks and advances and settles in idle.
+- [Report and limits](Tasks/MOB_CLOTH_20261201.md) · [close-up video](../Logs/acceptance/mob-cloth-pilot/knight-cloth-closeup.mp4).
+
+Open:
+- Owner review.
+- Rebuild `CryptDemo.unity` after the mini-map session's sentry prefab change lands. The scene keeps an old copy of the knight.
+- A settings entry for the quality.
+- Profiling of bone writes and a player build.
+- Cloth for the other robed monsters.
+
 ## Low-poly fire and light particles in the crypt scenes (30 Nov, committed, owner approved the recorded Play pass)
 
 Owner asked for light and fire particles in the low-poly style. `Assets/DakaDakaCryptDemo/CryptFireParticles.cs` finds every authored faceted flame at scene start and adds flame shards, ember cubes, dithered smoke and lit pixel dust (`CryptParticle.shader`, same shader lamps, shafts and mist); candles excluded, fires beyond 30 m off. No builder or scene changed. Recorded Play in CryptMiniMap on the mirror passed; video and details in [CRYPT_FIRE_PARTICLES_20261130](Tasks/CRYPT_FIRE_PARTICLES_20261130.md).

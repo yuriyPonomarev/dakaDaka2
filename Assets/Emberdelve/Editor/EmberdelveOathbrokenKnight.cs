@@ -153,6 +153,8 @@ namespace Emberdelve.EditorTools
             enemy.meleeRetreatSpeed = 0f;
             Save(weapon);
             Save(enemy);
+            // The tabard's cloth grid lives on the saved prefab, so every rebuild bakes it again.
+            EmberdelveMobCloth.BakeOathbrokenTabard();
             Debug.Log($"[Oathbroken Knight] 8 Mixamo states and the original death clip; aggro {enemy.wakeDurationOverride:F2}s.");
         }
 
