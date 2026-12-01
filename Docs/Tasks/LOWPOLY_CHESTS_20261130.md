@@ -90,3 +90,14 @@ enemies and weapons).
 - Sounds were checked by measurement only (length, peak, loudness, spectrum), not by listening.
 - Stills are not motion proof; the curve is covered by its tests and still needs an in-game look.
 - The raid (Ashen Halls) keeps its older chest models; its jeweler cache table is still spawned there as a Supply chest.
+
+## Textures (1 Dec)
+
+Owner: the flat colours looked like a draft. `build.py` now gives each chest one UV map (smart project of body and lid
+together) and bakes a 1024 px albedo in Cycles from a procedural material per palette entry: wood grain along the planks
+with dark grain lines and plank tone, pitting and rust (iron) or tarnish (brass) in blotches and corners, ambient
+occlusion dirt (5 cm) and brighter worn edges (pointiness). Faces become white with the faceted shader's textured kinds:
+5 (atlas) and the new 8 (textured metal: atlas albedo with the metal light, without the procedural pits) in
+`CryptDemoSurface.shader`. `CryptChestVisuals` makes one material per chest (`LowPolyChest_<Name>.mat`, `_Standard` =
+`<Name>_Albedo.png`, sRGB, 1024, aniso 4); the shared `LowPolyChest.mat` was removed. Triangles are unchanged:
+Supply 4,628, Ember 5,992, Sealed 9,488, Jeweler 2,580 (budget 15,000). Review renders open the lid at the game's 60 degrees.

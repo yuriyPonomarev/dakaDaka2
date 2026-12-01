@@ -1,6 +1,6 @@
 // The Processional Crypt study look (vertex-colour albedo, pixel grit, warm/cool lamps, local haze), with the
 // lamps, haze pools and light shafts supplied by CryptDemoLamps instead of being written into the shader.
-// Vertex colour alpha selects the surface kind: 0 stone, 1 wood, 2 metal, 4 flame, 5 atlas/cloth, 6 skin, 7 glass.
+// Vertex colour alpha selects the surface kind: 0 stone, 1 wood, 2 metal, 4 flame, 5 atlas/cloth, 6 skin, 7 glass, 8 textured metal (atlas albedo, metal light).
 Shader "DakaDaka/Crypt Demo/Faceted Surface"
 {
     Properties
@@ -177,14 +177,14 @@ Shader "DakaDaka/Crypt Demo/Faceted Surface"
                     float beat = seed > 0 ? pulse(t, seed) : 1;
                     light += inside * lamp(p.world, n, _CryptLamp64Pos[i].xyz, _CryptLamp64Tint[i].rgb*beat, _CryptLamp64Pos[i].w);
                 }
-                if (kind == 2) {
+                if (kind == 2 || kind == 8) {
                     float pit = hashCell(floor(coord*100));
-                    albedo *= .83+.19*pit+.08*hashCell(floor(coord*28));
+                    if (kind == 2) albedo *= .83+.19*pit+.08*hashCell(floor(coord*28));   // textured metal carries its own pits
                     light += _CryptTorch*float3(.47,.32,.20)*pow(saturate(dot(n,normalize(viewDir+towardTorch))),14)*flicker;
                     light += float3(.14,.20,.26)*saturate(n.y+.24);
                     light += float3(.16,.22,.24)*pow(1-saturate(dot(n,viewDir)),3);
                 }
-                if (kind == 5) albedo *= sampleStandard(p.uv);
+                if (kind == 5 || kind == 8) albedo *= sampleStandard(p.uv);
                 if (kind == 6) {
                     float bounce = saturate(dot(n, normalize(viewDir + float3(-.25,.65,0))));
                     light = float3(.30,.29,.30) + light*.65 + float3(.30,.23,.205)*bounce;

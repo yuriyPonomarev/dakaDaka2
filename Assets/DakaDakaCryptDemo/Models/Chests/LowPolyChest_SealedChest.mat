@@ -7,7 +7,7 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: LowPolyChest
+  m_Name: LowPolyChest_SealedChest
   m_Shader: {fileID: 4800000, guid: 27b80bf532cdb9f45b1bb9b2f3c20c9f, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
@@ -24,7 +24,7 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _Standard:
-        m_Texture: {fileID: 0}
+        m_Texture: {fileID: 2800000, guid: e2f8dbb10f4bcdb4eb3829c7cb83a9e3, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []

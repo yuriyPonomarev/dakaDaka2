@@ -16,7 +16,7 @@ namespace DakaDaka.CryptDemo.EditorTools
     {
         public const string Folder = "Assets/DakaDakaCryptDemo/Models/Chests";
         public const string SetPath = Folder + "/LowPolyChestVisualSet.asset";
-        private const string MaterialPath = Folder + "/LowPolyChest.mat";
+        private const string MaterialPrefix = "LowPolyChest_";
         private const string Shader = "DakaDaka/Crypt Demo/Faceted Surface";
 
         // sizeScale (owner, 1 Dec 2026: bigger, easier to notice): the small jeweler cache grows the most
@@ -41,17 +41,10 @@ namespace DakaDaka.CryptDemo.EditorTools
             Shader shader = UnityEngine.Shader.Find(Shader);
             if (shader == null) { Debug.LogWarning("[CryptChests] the faceted surface shader is not imported yet"); return null; }
 
-            Material material = AssetDatabase.LoadAssetAtPath<Material>(MaterialPath);
-            if (material == null)
-            {
-                material = new Material(shader) { name = "LowPolyChest" };
-                material.SetFloat("_FlameScale", 0f);
-                AssetDatabase.CreateAsset(material, MaterialPath);
-            }
-
             var entries = new ChestVisualSet.Entry[Kinds.Length];
             for (int i = 0; i < Kinds.Length; i++)
             {
+                Material material = ChestMaterial(Kinds[i].name, shader);
                 GameObject prefab = BuildPrefab(Kinds[i].name, material);
                 if (prefab == null) return null;
                 entries[i] = new ChestVisualSet.Entry
@@ -77,6 +70,39 @@ namespace DakaDaka.CryptDemo.EditorTools
 
             AssetDatabase.SaveAssets();
             return set;
+        }
+
+        /// <summary>
+        /// One material per chest: the faceted shader with the chest's baked albedo (build.py writes Name_Albedo.png; the
+        /// faces use the shader's textured kinds 5 and 8). Owner, 1 Dec 2026: flat colours looked like a draft.
+        /// </summary>
+        private static Material ChestMaterial(string name, Shader shader)
+        {
+            string texturePath = Folder + "/" + name + "_Albedo.png";
+            if (AssetImporter.GetAtPath(texturePath) is TextureImporter textures)
+            {
+                bool changed = false;
+                if (!textures.sRGBTexture) { textures.sRGBTexture = true; changed = true; }
+                if (textures.maxTextureSize != 1024) { textures.maxTextureSize = 1024; changed = true; }
+                if (textures.anisoLevel != 4) { textures.anisoLevel = 4; changed = true; }
+                if (textures.alphaSource != TextureImporterAlphaSource.None) { textures.alphaSource = TextureImporterAlphaSource.None; changed = true; }
+                if (changed) textures.SaveAndReimport();
+            }
+            Texture2D albedo = AssetDatabase.LoadAssetAtPath<Texture2D>(texturePath);
+            if (albedo == null) Debug.LogWarning("[CryptChests] missing " + texturePath + " (run Tools/Art/LootChests/build.py)");
+
+            string path = Folder + "/" + MaterialPrefix + name + ".mat";
+            Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null)
+            {
+                material = new Material(shader) { name = MaterialPrefix + name };
+                AssetDatabase.CreateAsset(material, path);
+            }
+            material.shader = shader;
+            material.SetFloat("_FlameScale", 0f);
+            material.SetTexture("_Standard", albedo);
+            EditorUtility.SetDirty(material);
+            return material;
         }
 
         private static GameObject BuildPrefab(string name, Material material)

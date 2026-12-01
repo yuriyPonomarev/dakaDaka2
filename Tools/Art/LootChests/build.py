@@ -6,10 +6,12 @@ Run headless from the checkout root (never with read_factory_settings inside the
 Writes:
     SourceArt/Original/LootChests/LootChests.blend          all four, closed, each a Body + Lid pair
     Assets/DakaDakaCryptDemo/Models/Chests/<Name>.fbx        one per chest, Body with the Lid as its child
+    Assets/DakaDakaCryptDemo/Models/Chests/<Name>_Albedo.png  baked albedo per chest, 1024 px (texture_chest)
     Logs/acceptance/loot-chests/<Name>-*.png and sheets      review renders
 
 Construction (realistic low-poly, built like the crypt mini-map props): flat-shaded facets, vertex colours whose alpha is
-the crypt shader's surface kind (0 stone, 1 wood, 2 metal, 3 plain: wax, gems, velvet). Each chest is two objects: the
+the crypt shader's surface kind (0 stone, 1 wood, 2 metal, 3 plain: wax, gems, velvet). After the bake the faces are
+white with the textured kinds 5 (atlas) and 8 (textured metal), and the chest's texture carries the colour. Each chest is two objects: the
 Body (hollow, so the open lid shows an inside) and the Lid, whose origin is the hinge line on the back top edge, so the
 game opens it by turning the Lid about its local X. Front faces -Y in Blender (+Z in Unity after export).
 Sizes are the game's chest boxes (ChestSpawner.SizeFor): Supply 1.05 x 0.70 x 0.70 m, Ember 1.25 x 0.85 x 0.85 m,
@@ -177,7 +179,7 @@ class Builder:
             for li in poly.loop_indices:
                 attr.data[li].color = c
             poly.use_smooth = False
-        me.attributes.remove(me.attributes["pal"])
+        # "pal" stays on the faces: texture_chest() bakes a texture per palette entry and then rewrites the colours
         me.color_attributes.active_color = me.color_attributes["Col"]
         self.bm.free()
         ob = bpy.data.objects.new(name, me)
@@ -592,6 +594,213 @@ def build_jeweler():
 
 # ------------------------------------------------------------------------------------------------ scene, review, export
 
+# ------------------------------------------------------------------------------------------------ baked textures
+# Owner, 1 Dec 2026: the flat colours looked like a draft. Each chest gets its own albedo texture baked in Cycles from
+# procedural materials (one per palette entry): wood grain along the planks, rust and pitting on iron, tarnish on brass,
+# dirt in the corners (ambient occlusion) and worn bright edges (pointiness). The faces then carry white vertex colour
+# and the crypt shader's textured kinds: 5 (atlas) for wood, stone, wax, gems and velvet, 8 (textured metal) for metal.
+TEXTURE = 1024
+TEXTURED_KIND = {0: 5, 1: 5, 2: 8, 3: 5}
+
+
+class Nodes:
+    """Small helper for building shader node graphs by code."""
+
+    def __init__(self, mat):
+        self.nt = mat.node_tree
+        self.n, self.l = self.nt.nodes, self.nt.links
+
+    def set(self, socket, value):
+        if isinstance(value, bpy.types.NodeSocket):
+            self.l.new(value, socket)
+        else:
+            socket.default_value = value
+
+    def new(self, kind, **props):
+        node = self.n.new(kind)
+        for key, value in props.items():
+            setattr(node, key, value)
+        return node
+
+    def math(self, op, a, b=0.0):
+        node = self.new("ShaderNodeMath", operation=op)
+        self.set(node.inputs[0], a)
+        self.set(node.inputs[1], b)
+        return node.outputs[0]
+
+    def vmath(self, op, a, b):
+        node = self.new("ShaderNodeVectorMath", operation=op)
+        self.set(node.inputs[0], a)
+        self.set(node.inputs[1], b)
+        return node.outputs[0]
+
+    def scale(self, v, f):
+        node = self.new("ShaderNodeVectorMath", operation='SCALE')
+        self.set(node.inputs[0], v)
+        self.set(node.inputs["Scale"], f)
+        return node.outputs[0]
+
+    def remap(self, value, a, b, c, d):
+        node = self.new("ShaderNodeMapRange", clamp=True)
+        self.set(node.inputs["Value"], value)
+        node.inputs["From Min"].default_value = a
+        node.inputs["From Max"].default_value = b
+        node.inputs["To Min"].default_value = c
+        node.inputs["To Max"].default_value = d
+        return node.outputs["Result"]
+
+    def noise(self, vector, scale, detail=4.0, roughness=0.55, distortion=0.0):
+        node = self.new("ShaderNodeTexNoise")
+        self.set(node.inputs["Vector"], vector)
+        node.inputs["Scale"].default_value = scale
+        node.inputs["Detail"].default_value = detail
+        node.inputs["Roughness"].default_value = roughness
+        node.inputs["Distortion"].default_value = distortion
+        return node.outputs["Fac"]
+
+    def mix_vector(self, fac, a, b):
+        node = self.new("ShaderNodeMix", data_type='VECTOR')
+        self.set(node.inputs["Factor"], fac)
+        self.set(node.inputs[4], a)
+        self.set(node.inputs[5], b)
+        return node.outputs[1]
+
+    def mix_colour(self, fac, a, b):
+        node = self.new("ShaderNodeMix", data_type='RGBA', blend_type='MIX')
+        self.set(node.inputs["Factor"], fac)
+        self.set(node.inputs[6], a)
+        self.set(node.inputs[7], b)
+        return node.outputs[2]
+
+
+def surface_material(chest, pal, image):
+    """Albedo of one palette entry; the image node is active so the bake writes the chest's texture."""
+    (r, g, b), kind = PALETTE[pal]
+    base = (lin(r), lin(g), lin(b))
+    mat = bpy.data.materials.new("%s_%s" % (chest, pal))
+    mat.use_nodes = True
+    k = Nodes(mat)
+    bsdf = next(n for n in k.n if n.type == "BSDF_PRINCIPLED")
+    img = k.new("ShaderNodeTexImage")
+    img.image = image
+    k.n.active = img
+    rnd = rng.random() * 50.0                          # each entry gets its own noise field
+    coord = k.vmath('ADD', k.new("ShaderNodeTexCoord").outputs["Object"], (rnd, rnd * 0.7, rnd * 0.3))
+    geo = k.new("ShaderNodeNewGeometry")
+    ao = k.new("ShaderNodeAmbientOcclusion", only_local=False, samples=16)
+    ao.inputs["Distance"].default_value = 0.05
+    dirt = k.remap(ao.outputs["AO"], 0.0, 1.0, 0.42, 1.0)
+    edge = k.remap(geo.outputs["Pointiness"], 0.50, 0.58, 0.0, 1.0)
+
+    if kind == 1:            # wood: fine grain along the plank (X, or Y on faces looking along X), dark grain lines, plank tone
+        nx = k.new("ShaderNodeSeparateXYZ")
+        k.set(nx.inputs[0], geo.outputs["Normal"])
+        side = k.math('GREATER_THAN', k.math('ABSOLUTE', nx.outputs[0]), 0.7)
+        grain_coord = k.mix_vector(side, k.vmath('MULTIPLY', coord, (2.2, 42.0, 42.0)), k.vmath('MULTIPLY', coord, (42.0, 2.2, 42.0)))
+        grain = k.remap(k.noise(grain_coord, 1.0, detail=7.0, roughness=0.62, distortion=0.4), 0.25, 0.75, 0.80, 1.16)
+        lines = k.new("ShaderNodeValToRGB")
+        k.set(lines.inputs[0], k.noise(grain_coord, 2.6, detail=3.0, distortion=1.2))
+        ramp = lines.color_ramp.elements
+        ramp[0].position, ramp[0].color = 0.47, (1, 1, 1, 1)
+        ramp[1].position, ramp[1].color = 0.50, (0.70, 0.70, 0.70, 1)
+        ramp.new(0.535).color = (1, 1, 1, 1)
+        tone = k.remap(k.noise(coord, 3.5, detail=2.0), 0.3, 0.7, 0.86, 1.10)
+        wear = k.math('ADD', k.math('MULTIPLY', edge, 0.30), 1.0)
+        f = k.math('MULTIPLY', k.math('MULTIPLY', grain, tone), k.math('MULTIPLY', dirt, wear))
+        col = k.scale(k.vmath('MULTIPLY', base, lines.outputs[0]), f)
+    elif kind == 2:          # metal: pitting, rust (iron) or dark tarnish (brass) in blotches and corners, bright worn edges
+        brass = pal.startswith("brass")
+        pits = k.remap(k.noise(coord, 90.0, detail=2.0), 0.3, 0.7, 0.78, 1.10)
+        blotch = k.noise(coord, 7.0, detail=5.0, roughness=0.6)
+        crevice = k.math('SUBTRACT', 1.0, ao.outputs["AO"])
+        amount = 0.45 if brass else (0.95 if pal == "rust" else 0.75)
+        mask = k.remap(k.math('ADD', blotch, k.math('MULTIPLY', crevice, 0.9)), 0.62 - amount * 0.18, 0.80, 0.0, amount)
+        stain = (lin(0.20), lin(0.19), lin(0.11), 1.0) if brass else (lin(0.37), lin(0.19), lin(0.09), 1.0)
+        stained = k.mix_colour(mask, base + (1.0,), stain)
+        shine = k.math('ADD', k.math('MULTIPLY', edge, 0.85 if brass else 0.65), 1.0)
+        col = k.scale(stained, k.math('MULTIPLY', k.math('MULTIPLY', pits, dirt), shine))
+    elif kind == 0:          # stone: mottling and grit
+        mottle = k.remap(k.noise(coord, 9.0, detail=6.0), 0.3, 0.7, 0.74, 1.10)
+        grit = k.remap(k.noise(coord, 120.0, detail=1.0), 0.3, 0.7, 0.90, 1.06)
+        col = k.scale(base, k.math('MULTIPLY', k.math('MULTIPLY', mottle, grit), dirt))
+    else:                    # plain: wax, gems, velvet, candle; a soft nap and the corner dirt
+        nap = k.remap(k.noise(coord, 160.0 if pal == "velvet" else 40.0, detail=2.0), 0.3, 0.7, 0.88, 1.06)
+        soft = k.remap(ao.outputs["AO"], 0.0, 1.0, 0.65, 1.0)
+        col = k.scale(base, k.math('MULTIPLY', nap, soft))
+    k.set(bsdf.inputs["Base Color"], col)
+    return mat
+
+
+def texture_chest(name, body, lid, review):
+    """UV both parts into one square, bake the chest's albedo, save it beside the FBX, switch faces to textured kinds."""
+    scene = bpy.context.scene
+    for ob in (body, lid):
+        ob.data.uv_layers.new(name="UVMap")
+        ob.data.materials.clear()
+    bpy.ops.object.select_all(action='DESELECT')
+    body.select_set(True)
+    lid.select_set(True)
+    bpy.context.view_layer.objects.active = body
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.004, scale_to_bounds=False)
+    bpy.ops.uv.pack_islands(rotate=True, margin=0.004)
+    bpy.ops.object.mode_set(mode='OBJECT')
+
+    image = bpy.data.images.new(name + "_Albedo", TEXTURE, TEXTURE, alpha=False)
+    used = sorted({v.value for ob in (body, lid) for v in ob.data.attributes["pal"].data})
+    slot = {pal_index: i for i, pal_index in enumerate(used)}
+    names = list(PALETTE)
+    mats = [surface_material(name, names[i], image) for i in used]
+    for ob in (body, lid):
+        for m in mats:
+            ob.data.materials.append(m)
+        pal = ob.data.attributes["pal"].data
+        for poly in ob.data.polygons:
+            poly.material_index = slot[pal[poly.index].value]
+
+    engine = scene.render.engine
+    scene.render.engine = 'CYCLES'
+    scene.cycles.device = 'CPU'
+    scene.cycles.samples = 48
+    bpy.ops.object.bake(type='DIFFUSE', pass_filter={'COLOR'}, use_clear=True, margin=6)
+    scene.render.engine = engine
+    image.filepath_raw = os.path.join(MODELS, name + "_Albedo.png")
+    image.file_format = 'PNG'
+    image.save()
+
+    # white colour and the textured kind; one review material that shows the texture (metal where alpha is 0.8)
+    for ob in (body, lid):
+        attr = ob.data.color_attributes["Col"]
+        pal = ob.data.attributes["pal"].data
+        for poly in ob.data.polygons:
+            kind = TEXTURED_KIND[PAL_LIST[pal[poly.index].value][1]]
+            for li in poly.loop_indices:
+                attr.data[li].color = (1.0, 1.0, 1.0, kind / 10.0)
+            poly.material_index = 0
+        ob.data.materials.clear()
+        ob.data.materials.append(review)
+    for m in mats:
+        bpy.data.materials.remove(m)
+    print("CHESTS %s textured: %d surfaces, %dpx" % (name, len(used), TEXTURE), flush=True)
+    return image
+
+
+def textured_review_material(name, image):
+    mat = bpy.data.materials.new(name + "_Review")
+    mat.use_nodes = True
+    k = Nodes(mat)
+    bsdf = next(n for n in k.n if n.type == "BSDF_PRINCIPLED")
+    img = k.new("ShaderNodeTexImage")
+    img.image = image
+    k.set(bsdf.inputs["Base Color"], img.outputs["Color"])
+    col = k.new("ShaderNodeVertexColor", layer_name="Col")
+    metal = k.math('GREATER_THAN', col.outputs["Alpha"], 0.65)
+    k.set(bsdf.inputs["Metallic"], k.math('MULTIPLY', metal, 0.75))
+    k.set(bsdf.inputs["Roughness"], k.remap(metal, 0.0, 1.0, 0.86, 0.48))
+    return mat
+
+
 def clear():
     for ob in list(bpy.data.objects):
         bpy.data.objects.remove(ob, do_unlink=True)
@@ -722,8 +931,12 @@ def main():
         lid = lid_b.object(name + "_Lid")
         lid.location = (0, hinge_y, hinge_z)
         lid.parent = body
-        for ob in (body, lid):
-            ob.data.materials.append(mat)
+        body.hide_render = lid.hide_render = False
+        placeholder = bpy.data.images.new(name + "_Placeholder", 4, 4)   # the bake replaces it
+        review = textured_review_material(name, placeholder)
+        image = texture_chest(name, body, lid, review)
+        next(n for n in review.node_tree.nodes if n.type == "TEX_IMAGE").image = image
+        bpy.data.images.remove(placeholder)
         chests.append((name, body, lid))
         bpy.context.view_layer.update()
         count = tris(body) + tris(lid)
@@ -742,7 +955,7 @@ def main():
         shoot(scene, cam, os.path.join(REVIEW, name + "-2-Front.png"), target, (0, -1, 0.0), 6, ortho=span)
         shoot(scene, cam, os.path.join(REVIEW, name + "-3-Side.png"), target, (1, 0, 0.0), 6, ortho=span)
         shoot(scene, cam, os.path.join(REVIEW, name + "-4-Back.png"), target, (0.0, 1, 0.0), 6, ortho=span)
-        lid.rotation_euler.x = -math.radians(105)
+        lid.rotation_euler.x = -math.radians(60)   # the game's open angle (owner, 1 Dec)
         bpy.context.view_layer.update()
         shoot(scene, cam, os.path.join(REVIEW, name + "-5-Open.png"), (0, 0, top * 0.55), (-0.7, -1.0, 0.95), span * 2.4)
         lid.rotation_euler.x = 0
