@@ -58,7 +58,26 @@ Not committed: `CryptMiniMap.unity` (it also carries the chest work). Until that
 Open:
 - Owner look in the game.
 - Network gates.
-- The archer's breakaway in tight rooms (seen to gain only 0.5 m once).
+- Ranged monsters, owner design (1 Dec, committed). This applies to the archer and the fire mage (`EnemyBrain.TickRangedChase`):
+  - They patrol instead of lying dormant.
+  - On sight they close to their range and shoot standing. They never move between shots unless the player comes close.
+  - Inside the flee distance they turn away and run (walking once outside it) to their minimum distance, then turn back and shoot standing.
+  - If they cannot gain 0.3 m in 0.8 s (plus the time to cover 0.6 m at their speed), or have nowhere to go, they shoot from where they stand and try again after the shot. A run is capped at 8 s.
+  - A close player who drops out of sight is waited for, facing the way the player went, until memory runs out. Before this the archer walked back, saw the player, ran again and circled.
+  - A player who leaves the range or the sight line is followed until they are 1.5 m inside the range again.
+  - The cooldown strafe is gone.
+  Reference tree names: `BT_Common_ConditionalTopPriorityAction_Flee` (`BTT_CheckWallToCanMove`, `BTT_RotateWithOptions`, `BTT_MoveWithOptions`), `BT_Common_Combat_DoTracking_Move_Ground`, `BT_Common_Peace_Patrol_FromTargetLocation`. Distances are ours: no parameters were decoded.
+- Shaking fixed by the same change. A mirror probe logging every frame showed two causes:
+  - The archer lost a just-seen player behind it (sight cone, or a sight line grazing a ledge) and walked back toward the player. That gave 435-540 reversals per run.
+  - The retreat direction flipped every tick beside walls.
+  The brain now keeps a just-seen player for the run-or-turn choice (0.5 s grace, longer with a clear line; it draws only on a seen player) and keeps its retreat direction while open. The probe now shows 0-8 reversals.
+- Tests in the working Editor: EnemyArcherTests 17/17, with three new tests (a player behind a fleeing archer; standing between shots and following; never walking back to a close hidden player). Level suite 244/244, RoyaleDescentRuntimeTests 10/10. Mirror EnemyArcherTests 16/16 before the last test was added.
+- Play probe on the mirror (`Logs/acceptance/mob-cloth-pilot/ranged-behaviour-probe.txt`). Archer:
+  - It patrols and closes to 12.5 m.
+  - At 12 m it shoots 3 times without moving.
+  - At 3 m it turns, runs past 5 m and walks to 7.7 m (a wall), then turns and shoots standing.
+  - When the player is 20 m away it follows to 12.5 m and shoots.
+  Fire mage: it patrols, and at 3 m walks off to 4.4 m (a wall) and casts standing. The previous probe's circling (17 m run while staying 4 m from the player) is gone.
 - The Bell Keeper is over the 20k triangle budget (74k).
 
 ## Low-poly fire and light particles in the crypt scenes (30 Nov, committed, owner approved the recorded Play pass)

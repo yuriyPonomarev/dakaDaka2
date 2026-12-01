@@ -369,58 +369,66 @@ namespace Emberdelve.AI
         }
 
         // ------------------------------------------------------------------ ranged (archer) tactics
-        // A bowman has no melee: it holds a distance band, needs a clear line to the target, draws (the windup is the visible
-        // telegraph: bow raised, string pulled) and releases when the draw ends. Close in, it backs off or strafes; cornered, it
-        // shoots anyway. Melee monsters never reach this code.
+        // A bowman (and the fire mage) has no melee: it shoots standing from range, needs a clear line to the target, draws (the
+        // windup is the visible telegraph) and releases when the draw ends. A player who comes close makes it turn away and walk
+        // or run off; clear, it turns back and shoots again; unable to get away, it shoots anyway. Melee monsters never reach this code.
 
-        private float _strafeSign = 1f;
-        private float _strafeFlipAt;
-
-        /// <summary>True when the last retreat search found nowhere to go while the target was inside the flee distance.</summary>
+        /// <summary>True when the archer could not get away from a target inside its flee distance (nowhere to go, no ground gained, out of time).</summary>
         public bool IsCornered { get; private set; }
 
         public const float ArcherRetreatStep = 3f;
 
-        /// <summary>Seconds an archer keeps backing away from a target inside its flee distance before it draws at point blank anyway (a
-        /// faster player who follows it would otherwise keep it from ever shooting).</summary>
-        public const float ArcherFleeBudget = 2.5f;
+        /// <summary>Longest breakaway in seconds. A breakaway that gains no ground ends much sooner (<see cref="ArcherFleeStall"/>); this only
+        /// caps a long run, which a slow fire mage needs to reach its distance.</summary>
+        public const float ArcherFleeBudget = 8f;
+        /// <summary>Seconds a just-seen player behind it, with a clear line between, is still the one it runs from or turns back to.</summary>
+        public const float ArcherBehindMemory = 2.5f;
+        /// <summary>Seconds a lost sight line still counts as seeing the target for the archer's run-or-turn decision (never for a draw).</summary>
+        public const float ArcherSightGrace = 0.5f;
+        /// <summary>Seconds without gaining <see cref="ArcherFleeGain"/> of distance after which a breakaway is given up, plus the time the
+        /// monster needs to cover twice that gain at its own speed (a slow fire mage first has to turn and get going).</summary>
+        public const float ArcherFleeStall = 0.8f;
+        public const float ArcherFleeGain = 0.3f;
+        /// <summary>A following archer stops this far inside its range, so it does not stop and start at the edge.</summary>
+        public const float ArcherApproachMargin = 1.5f;
+        private float _fleeBest, _fleeProgressAt;
+        private bool _approaching;
+        private bool _holdUntilDraw;   // gave up a breakaway: it shoots before it tries again
+        private float FleeWalkSpeed => Mathf.Max(_data.patrolSpeed, _data.chaseSpeed * 0.6f);
         private float _fleeSince = -1f;
 
         private static readonly float[] RetreatAngles = { 0f, 35f, -35f, 70f, -70f, 110f, -110f };
+        /// <summary>A kept retreat direction stays in use while it is no further from straight away than the widest retreat angle.</summary>
+        private static readonly float RetreatKeepDot = Mathf.Cos(115f * Mathf.Deg2Rad);
+        private Vector3 _retreatDirection;
 
         private bool TryRetreatPoint(Vector3 self, Vector3 away, float step, out Vector3 point)
         {
             away.y = 0f;
             if (away.sqrMagnitude < 0.0001f) away = Vector3.back;
             away.Normalize();
+            // Keep running the way it already runs while that way is open and still leads away. Choosing afresh every tick
+            // flipped between two equally good directions beside a wall, so the monster shook in place (mirror probe, 1 Dec 2026).
+            if (_retreatDirection.sqrMagnitude > 0.5f && Vector3.Dot(_retreatDirection, away) >= RetreatKeepDot
+                && RetreatOpen(self, _retreatDirection, step, out point))
+                return true;
             for (int i = 0; i < RetreatAngles.Length; i++)
             {
                 Vector3 direction = Quaternion.Euler(0f, RetreatAngles[i], 0f) * away;
-                Vector3 candidate = self + direction * step;
-                if (_nav != null && !_nav.IsWalkableWorld(candidate)) continue;
-                if (Physics.Raycast(self + Vector3.up * 0.6f, direction, step + 0.4f, _levelMask, QueryTriggerInteraction.Ignore)) continue;
-                point = candidate;
+                if (!RetreatOpen(self, direction, step, out point)) continue;
+                _retreatDirection = direction;
                 return true;
             }
+            _retreatDirection = Vector3.zero;
             point = self;
             return false;
         }
 
-        private bool TryStrafePoint(Vector3 self, Vector3 targetCenter, float now, out Vector3 point)
+        private bool RetreatOpen(Vector3 self, Vector3 direction, float step, out Vector3 point)
         {
-            if (now >= _strafeFlipAt) { _strafeSign = -_strafeSign; _strafeFlipAt = now + 2.4f; }
-            Vector3 radial = self - targetCenter; radial.y = 0f;
-            if (radial.sqrMagnitude < 0.0001f) { point = self; return false; }
-            Vector3 side = Vector3.Cross(Vector3.up, radial.normalized) * _strafeSign;
-            for (int k = 0; k < 2; k++)
-            {
-                Vector3 candidate = self + side * 2.2f;
-                if ((_nav == null || _nav.IsWalkableWorld(candidate)) &&
-                    !Physics.Raycast(self + Vector3.up * 0.6f, side, 2.6f, _levelMask, QueryTriggerInteraction.Ignore)) { point = candidate; return true; }
-                side = -side; _strafeSign = -_strafeSign;
-            }
-            point = self;
-            return false;
+            point = self + direction * step;
+            if (_nav != null && !_nav.IsWalkableWorld(point)) return false;
+            return !Physics.Raycast(self + Vector3.up * 0.6f, direction, step + 0.4f, _levelMask, QueryTriggerInteraction.Ignore);
         }
 
         private BrainOrder TickRangedChase(Vector3 self, ICombatEntity target, Vector3 targetCenter, bool visible, float now)
@@ -435,41 +443,80 @@ namespace Emberdelve.AI
             float distance = DistanceXZ(self, targetCenter);
             float maxRange = Mathf.Max(_data.rangedMinDistance + 1f, _data.rangedMaxDistance);
 
-            if (visible && distance <= maxRange)
-            {
-                // A player inside the flee distance makes the archer break away until it is back at its preferred minimum distance
-                // (owner request, 30 Nov: break the distance, then shoot again). The flee budget still ends it, so a faster pursuer
-                // gets a point-blank arrow instead of an archer that never shoots.
-                bool canFlee = TryRetreatPoint(self, self - targetCenter, ArcherRetreatStep, out Vector3 fleePoint);
-                bool inside = distance < _data.rangedFleeDistance;
-                if (_fleeSince < 0f) { if (inside && canFlee) _fleeSince = now; }
-                else if (distance >= _data.rangedMinDistance || !canFlee) _fleeSince = -1f;   // distance restored, or nowhere to go
-                bool fledTooLong = _fleeSince >= 0f && now - _fleeSince > ArcherFleeBudget;
-                bool disengaging = _fleeSince >= 0f && !fledTooLong;
-                IsCornered = inside && (!canFlee || fledTooLong);
-                if (fledTooLong && !inside) _fleeSince = -1f;
-                if (_attackCooldownLeft <= 0f && (!disengaging || IsCornered))
-                {
-                    // Ready and clear: the draw starts on the next tick.
-                    _state = EnemyState.Attack;
-                    _windingUp = false;
-                    _attackConsumed = false;
-                    _windupLeft = 0f;
-                    return new BrainOrder(self, 0f, false, targetCenter);
-                }
+            // An archer that turned to run has the player behind it, outside its sight cone. Just seen, with nothing in between,
+            // that player is still the one it runs from or turns back to, instead of a last-seen spot to walk back to: walking
+            // back turned it round, showed the player again and made it shake in place until the flee budget ran out
+            // (mirror probe, 1 Dec 2026). A wall in between still hides the player, after a short grace: a sight line that grazes a
+            // ledge comes and goes as the archer shifts by a few centimetres, and each loss sent it back toward the player.
+            float sinceSeen = now - _lastSeenAt;
+            bool justBehind = !visible && target != null && (sinceSeen <= ArcherSightGrace || sinceSeen <= ArcherBehindMemory
+                && HitScanner.HasLineOfSight(self + Vector3.up * 1.35f, targetCenter, _levelMask, 0.3f));
+            bool seen = visible || justBehind;
 
-                // It turns and runs (it does not back away facing the player), then turns back to draw.
-                if ((disengaging || distance < _data.rangedMinDistance) && canFlee)
-                    return new BrainOrder(fleePoint, _data.chaseSpeed, false, fleePoint);
-                if (_attackCooldownLeft > 0f && TryStrafePoint(self, targetCenter, now, out Vector3 strafe))
-                    return new BrainOrder(strafe, _data.patrolSpeed * 1.4f, false, targetCenter);
-                return new BrainOrder(self, 0f, false, targetCenter);
+            // Owner design (1 Dec 2026) for the archer and the mage: shoot standing from range; never move between shots unless
+            // the player comes close; then turn away and walk or run off, turn back once clear and shoot standing again; follow a
+            // player who leaves the range or the sight line. Reference trees (names only, no parameters decoded):
+            // BT_Common_ConditionalTopPriorityAction_Flee (BTT_CheckWallToCanMove, BTT_RotateWithOptions, BTT_MoveWithOptions),
+            // BT_Common_Combat_DoTracking_Move_Ground, BT_Common_Peace_Patrol_FromTargetLocation.
+            bool canFlee = TryRetreatPoint(self, self - targetCenter, ArcherRetreatStep, out Vector3 fleePoint);
+            bool inside = seen && distance < _data.rangedFleeDistance;
+            if (!inside) _holdUntilDraw = false;
+            if (_fleeSince < 0f)
+            {
+                if (inside && canFlee && !_holdUntilDraw) { _fleeSince = now; _fleeBest = distance; _fleeProgressAt = now; }
+            }
+            else if (!seen || distance >= _data.rangedMinDistance) _fleeSince = -1f;          // clear of the player, or lost sight of the player
+            else
+            {
+                if (distance > _fleeBest + ArcherFleeGain) { _fleeBest = distance; _fleeProgressAt = now; }
+                // Nowhere to go, no ground gained for a while (a wall, a corner, a pursuer as fast as it is), or out of time:
+                // it gives up running and shoots from where it stands.
+                float stall = ArcherFleeStall + 2f * ArcherFleeGain / Mathf.Max(0.1f, inside ? _data.chaseSpeed : FleeWalkSpeed);
+                if (!canFlee || now - _fleeProgressAt > stall || now - _fleeSince > ArcherFleeBudget)
+                {
+                    _fleeSince = -1f;
+                    _holdUntilDraw = inside;
+                }
+            }
+            IsCornered = inside && (_holdUntilDraw || !canFlee);
+
+            if (_fleeSince >= 0f)
+            {
+                // It turns its back and goes: running while the player is inside the flee distance, walking for the rest.
+                _approaching = false;
+                float speed = inside ? _data.chaseSpeed : FleeWalkSpeed;
+                return new BrainOrder(fleePoint, speed, false, fleePoint);
             }
 
-            IsCornered = false;
-            Vector3 destination = visible ? targetCenter : _lastKnownPosition;
-            BrainOrder move = TickMoveTo(self, destination, _data.chaseSpeed);
-            return new BrainOrder(move.MoveTo, move.Speed, false, targetCenter);
+            // Out of range or out of sight: it follows, and once it has closed in a little inside its range it stops.
+            bool inRange = distance <= (_approaching ? maxRange - ArcherApproachMargin : maxRange);
+            if (!seen || !inRange)
+            {
+                IsCornered = false;
+                Vector3 destination = visible ? targetCenter : _lastKnownPosition;
+                // A hidden player who was close is waited for, facing the way the player went, until its memory runs out. Walking
+                // up to the player only brought it inside its flee distance again, and it ran round in a loop (mirror probe, 1 Dec 2026).
+                if (!seen && DistanceXZ(self, destination) < _data.rangedMinDistance)
+                {
+                    _approaching = false;
+                    return new BrainOrder(self, 0f, false, destination);
+                }
+                _approaching = true;
+                BrainOrder move = TickMoveTo(self, destination, _data.chaseSpeed);
+                return new BrainOrder(move.MoveTo, move.Speed, false, targetCenter);
+            }
+            _approaching = false;
+
+            // In range: it stands, turns to the player and shoots whenever ready. It draws only on a player it sees.
+            if (_attackCooldownLeft <= 0f && visible)
+            {
+                _holdUntilDraw = false;
+                _state = EnemyState.Attack;
+                _windingUp = false;
+                _attackConsumed = false;
+                _windupLeft = 0f;
+            }
+            return new BrainOrder(self, 0f, false, targetCenter);
         }
 
         private BrainOrder TickRangedAttack(Vector3 self, Vector3 targetCenter, bool visible, float dt)

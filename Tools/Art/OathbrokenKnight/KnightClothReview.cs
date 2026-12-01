@@ -60,6 +60,10 @@ public static class KnightClothReview
 
     public static string RunBellKeeper() { SessionState.SetString(TargetKey, "_Cape"); return Run(true, false); }
 
+    /// <summary>Default map, one recording: the skeleton archer, the Bell Keeper and the knight in turn, close-up camera,
+    /// HUD hidden, a caption naming each.</summary>
+    public static string RunShowcase() { SessionState.SetString(TargetKey, "showcase"); return Run(true, false); }
+
     public static string RunCloseUp() { SessionState.SetString(TargetKey, ""); return Run(false, true); }
 
     public static string Run() { SessionState.SetString(TargetKey, ""); return Run(false, false); }
@@ -131,6 +135,11 @@ public sealed class KnightClothReviewRunner : MonoBehaviour
         }
         if (director == null || director.Player == null || !director.Player.IsInPlay) throw new InvalidOperationException("run did not start");
         var player = director.Player;
+        if (KnightClothReview.MiniMap && KnightClothReview.Target == "showcase")
+        {
+            yield return Showcase(player);
+            yield break;
+        }
         if (KnightClothReview.MiniMap)
         {
             yield return MiniMapLook(player);
@@ -331,6 +340,101 @@ public sealed class KnightClothReviewRunner : MonoBehaviour
         recorder.StopRecording(); recorder = null;
         kit.SetDamageNumbersOnly(false);
         File.WriteAllLines(Path.Combine(Output, "play-log-minimap.txt"), log);
+        EditorApplication.isPlaying = false;
+    }
+
+    /// <summary>
+    /// The three cloth monsters of the default map in one recording, all in the knight's lit vault: the archer and then the
+    /// Bell Keeper are moved onto the knight's post while he is switched off, the knight takes his own turn last. Each is
+    /// approached from 4.6 m (the archer shoots, the Bell Keeper rings, the knight attacks); then the player steps in to 2.5 m
+    /// (the archer and Bell Keeper turn and run). Only the monster on stage is switched on.
+    /// </summary>
+    private IEnumerator Showcase(PlayerRig player)
+    {
+        bool Has(EnemyAgent e, Func<string, bool> grid) => e.GetComponentsInChildren<MobClothSimulation>().Any(c => grid(c.Anchor.name));
+        EnemyAgent archer = null, keeper = null, knight = null;
+        for (float until = Time.realtimeSinceStartup + 30; Time.realtimeSinceStartup < until && (archer == null || keeper == null || knight == null);)
+        {
+            var all = Object.FindObjectsByType<EnemyAgent>(FindObjectsSortMode.None);
+            archer = all.FirstOrDefault(e => Has(e, n => n.EndsWith("_Skirt")));
+            keeper = all.FirstOrDefault(e => Has(e, n => n.EndsWith("_Cape")));
+            knight = all.FirstOrDefault(e => Has(e, n => n == "MobClothGrid"));
+            yield return null;
+        }
+        Note($"archer {archer?.name}, bell keeper {keeper?.name}, knight {knight?.name}; quality {ClothBudget.Quality}, can simulate {ClothBudget.CanSimulate}");
+        for (int i = 0; i < 10; i++) yield return null;
+        var kit = TestKit.Instance ?? throw new InvalidOperationException("test kit missing");
+        kit.SetDamageNumbersOnly(true);
+        kit.ToggleGod();
+        var cast = new[] { (archer, "Скелет-лучник: юбка и накидка на одно плечо"), (keeper, "Звонарь: накидка и стола"), (knight, "Рыцарь с двуручником: табард") }
+            .Where(t => t.Item1 != null).ToArray();
+        // The vault is lit and open: every monster plays on the knight's post, one at a time.
+        Vector3 stage = knight != null ? knight.transform.position : cast[0].Item1.transform.position;
+        Quaternion facing = knight != null ? knight.transform.rotation : cast[0].Item1.transform.rotation;
+        foreach (EnemyAgent other in Object.FindObjectsByType<EnemyAgent>(FindObjectsSortMode.None))
+            other.gameObject.SetActive(false);
+        foreach (var canvas in Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None))
+            if (canvas.isRootCanvas && canvas.enabled) canvas.enabled = false;
+        var captionHost = new GameObject("ClothShowcaseCaption");
+        var captionCanvas = captionHost.AddComponent<Canvas>();
+        captionCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        captionCanvas.sortingOrder = 999;
+        var caption = new GameObject("Caption").AddComponent<UnityEngine.UI.Text>();
+        caption.transform.SetParent(captionHost.transform, false);
+        caption.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        caption.fontSize = 30;
+        caption.alignment = TextAnchor.LowerCenter;
+        caption.color = new Color(1f, .93f, .8f);
+        caption.gameObject.AddComponent<UnityEngine.UI.Shadow>().effectDistance = new Vector2(2f, -2f);
+        var rect = caption.rectTransform;
+        rect.anchorMin = new Vector2(0f, 0f); rect.anchorMax = new Vector2(1f, 0f); rect.pivot = new Vector2(.5f, 0f);
+        rect.anchoredPosition = new Vector2(0f, 24f); rect.sizeDelta = new Vector2(0f, 60f);
+
+        int level = LayerMask.GetMask(Emberdelve.Core.GameConfig.LevelLayerName);
+        var cc = player.GetComponent<CharacterController>();
+        StartRecording("cloth-showcase");
+        foreach (var (monster, title) in cast)
+        {
+            monster.transform.SetPositionAndRotation(stage, facing);
+            monster.gameObject.SetActive(true);
+            Physics.SyncTransforms();
+            caption.text = title;
+            Note("== " + title + " (" + monster.name + ")");
+            for (int i = 0; i < 3; i++) yield return null;
+            Vector3 home = monster.transform.position;
+            Vector3? spot = null;
+            foreach (float turn in new[] { 0f, 30f, -30f, 60f, -60f, 90f, -90f, 135f, -135f, 180f })
+            {
+                Vector3 along = Quaternion.Euler(0f, turn, 0f) * Vector3.ProjectOnPlane(monster.transform.forward, Vector3.up).normalized;
+                Vector3? floor = Floor(home + along * 4.6f + Vector3.up * .8f, level);
+                if (floor == null || Physics.Linecast(home + Vector3.up * 1.2f, floor.Value + Vector3.up * 1.2f, level, QueryTriggerInteraction.Ignore)) continue;
+                spot = floor; break;
+            }
+            if (spot == null) { Note("  no open floor 4.6 m away, skipped"); continue; }
+            cc.enabled = false;
+            player.transform.SetPositionAndRotation(spot.Value + Vector3.up * .05f, Quaternion.LookRotation(Vector3.ProjectOnPlane(home - spot.Value, Vector3.up)));
+            cc.enabled = true;
+            Physics.SyncTransforms();
+            Vector3 offset = Vector3.ProjectOnPlane(spot.Value - home, Vector3.up).normalized;
+            yield return CloseLook(kit, player, monster, home + Quaternion.Euler(0f, 70f, 0f) * offset * 2.3f + Vector3.up * 1.15f, 0f, level, 13f, true);
+            Vector3 now = monster.transform.position;
+            Vector3 to = Vector3.ProjectOnPlane(player.transform.position - now, Vector3.up).normalized;
+            Vector3? near = Floor(now + to * 2.5f + Vector3.up * .8f, level);
+            if (near != null)
+            {
+                cc.enabled = false;
+                player.transform.position = near.Value + Vector3.up * .05f;
+                cc.enabled = true;
+                Physics.SyncTransforms();
+                Note("  player stepped in to 2.5 m");
+            }
+            yield return CloseLook(kit, player, monster, monster.transform.position + Quaternion.Euler(0f, 70f, 0f) * to * 2.3f + Vector3.up * 1.15f, 0f, level, 9f, true);
+            monster.gameObject.SetActive(false);
+        }
+        recorder.StopRecording(); recorder = null;
+        Object.Destroy(captionHost);
+        kit.SetDamageNumbersOnly(false);
+        File.WriteAllLines(Path.Combine(Output, "play-log-showcase.txt"), log);
         EditorApplication.isPlaying = false;
     }
 

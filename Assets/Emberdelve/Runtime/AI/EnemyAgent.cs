@@ -514,7 +514,8 @@ namespace Emberdelve.AI
 
             _nav = new NavGridPathfinder(navGrid);
             _brain = new EnemyBrain(data, _nav, transform.position, config != null ? config.levelMask : Physics.DefaultRaycastLayers,
-                startsDormant: !UsesCinderClub);
+                // Archers and the fire mage patrol their area instead of lying dormant (owner, 1 Dec 2026).
+                startsDormant: !UsesCinderClub && !data.IsArcher);
             _brain.AttackStartBand = () => AttackPattern != null ? AttackPattern.enemyStartDistance : Vector2.zero;
             _lookRotation = transform.rotation;
 

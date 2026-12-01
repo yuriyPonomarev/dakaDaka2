@@ -64,6 +64,27 @@ namespace Emberdelve.Level.Tests
         private static float Flat(Vector3 a, Vector3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;
 
         [Test]
+        public void AnArcherRunningFromAPlayerBehindItKeepsRunningAway()
+        {
+            // Mirror probe (1 Dec 2026): once turned to run, the archer had the player outside its sight cone, walked back toward
+            // where it had seen the player, turned, saw the player again and ran, shaking in place until its flee budget ran out.
+            _data.sightCone = 120f; _data.rangedFleeDistance = 5f; _data.rangedMinDistance = 8f;
+            EnemyBrain brain = Brain();
+            float now = 300f;
+            Target player = At(4.5f);
+            BrainOrder order = brain.Tick(0.1f, now, Base, Vector3.forward, player);
+            Assert.That(order.Speed, Is.GreaterThan(0f), "facing the player inside the flee distance it runs");
+            Assert.That(Flat(order.MoveTo, player.Center), Is.GreaterThan(Flat(Base, player.Center)));
+            for (int i = 0; i < 6; i++)
+            {
+                now += 0.1f;
+                order = brain.Tick(0.1f, now, Base, Vector3.back, player);   // turned away: the player is behind, out of the cone
+                Assert.That(order.Speed, Is.GreaterThan(0f), "it keeps running");
+                Assert.That(Flat(order.MoveTo, player.Center), Is.GreaterThan(Flat(Base, player.Center)), "away from the player, not back toward the player");
+            }
+        }
+
+        [Test]
         public void ArcherDataIsRangedAndWearsTheArcherVisual()
         {
             Assert.That(_data.IsArcher, Is.True, "a monster whose attack weapon is ranged is an archer");
@@ -145,8 +166,54 @@ namespace Emberdelve.Level.Tests
                 drew = brain.IsWindingUp;
                 if (!drew) Assert.That(now - 100f, Is.LessThanOrEqualTo(EnemyBrain.ArcherFleeBudget + 0.35f), "it only flees for the budget");
             }
-            Assert.That(drew, Is.True, "after the flee budget a close, following target is shot at point blank");
-            Assert.That(now - 100f, Is.GreaterThan(EnemyBrain.ArcherFleeBudget), "it first tried to get away");
+            // Owner design (1 Dec 2026): it tries to break away; gaining no ground (a pursuer as fast as it is), it gives up
+            // after ArcherFleeStall and shoots from where it stands instead of running for the whole budget.
+            Assert.That(drew, Is.True, "a close, following target is shot at point blank");
+            Assert.That(now - 100f, Is.GreaterThan(EnemyBrain.ArcherFleeStall), "it first tried to get away");
+        }
+
+        [Test]
+        public void AnArcherNeverWalksBackToACloseHiddenPlayer()
+        {
+            // Mirror probe (1 Dec 2026): having run out of a close player's sight, the archer followed the player back inside its
+            // flee distance, ran again and so circled the player. A hidden player who was close is waited for, not walked up to.
+            _data.sightCone = 120f; _data.rangedFleeDistance = 5f; _data.rangedMinDistance = 8f; _data.memoryDuration = 10f;
+            EnemyBrain brain = Brain();
+            float now = 500f;
+            Target player = At(4.5f);
+            brain.Tick(0.1f, now, Base, Vector3.forward, player);   // seen, too close: it starts to run
+            for (int i = 0; i < 60; i++)
+            {
+                now += 0.1f;
+                BrainOrder order = brain.Tick(0.1f, now, Base, Vector3.back, player);   // turned away: the player stays out of its cone
+                if (order.Speed > 0f)
+                    Assert.That(Flat(order.MoveTo, player.Center), Is.GreaterThanOrEqualTo(Flat(Base, player.Center) - 0.01f),
+                        $"at {i * 0.1f:F1} s it moves toward the player it no longer sees");
+            }
+        }
+
+        [Test]
+        public void InRangeTheArcherStandsBetweenShotsAndFollowsAPlayerWhoLeavesTheRange()
+        {
+            // Owner design (1 Dec 2026): from range it shoots standing and does not move between shots; a player who walks out of
+            // range is followed until the archer is a little inside its range again.
+            EnemyBrain brain = Brain();
+            float now = 400f;
+            BrainOrder order = brain.Tick(0.1f, now, Base, Vector3.forward, At(10f));
+            Assert.That(order.Speed, Is.EqualTo(0f), "in range it stands");
+            // It shoots, then its cooldown runs: it still stands, with the player at 5 m (closer than its preferred 6 m, outside the 3.5 m flee distance).
+            for (int i = 0; i < 40; i++) { now += 0.1f; order = brain.Tick(0.1f, now, Base, Vector3.forward, At(10f)); }
+            for (int i = 0; i < 10; i++)
+            {
+                now += 0.1f;
+                order = brain.Tick(0.1f, now, Base, Vector3.forward, At(5f));
+                Assert.That(order.Speed, Is.EqualTo(0f), "between shots it does not strafe or back off while the player is not close");
+            }
+            // The player walks off to 20 m: it follows.
+            now += 0.1f;
+            order = brain.Tick(0.1f, now, Base, Vector3.forward, At(20f));
+            Assert.That(order.Speed, Is.GreaterThan(0f), "out of range it follows");
+            Assert.That(Flat(order.MoveTo, At(20f).Center), Is.LessThan(Flat(Base, At(20f).Center)), "toward the player");
         }
 
         [Test]
