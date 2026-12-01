@@ -46,6 +46,7 @@ namespace Emberdelve.AI
         private float _overheadClipLength = 1f;
         private bool _hasOverhead;
         private int _phaseVariant;
+        private int _phaseChosen;
         private EnemyBowRig _bowRig;
         private LocomotionStrides _strides;
         private Vector3 _velocity;
@@ -108,6 +109,16 @@ namespace Emberdelve.AI
         private void OnDestroy()
         {
             if (_health != null) _health.Damaged -= HandleDamaged;
+        }
+
+        /// <summary>Length of the clip a state plays, found by the clip's or the state's name; <paramref name="fallback"/> when unknown.</summary>
+        private float ClipLengthOf(string state, float fallback)
+        {
+            RuntimeAnimatorController controller = animator != null ? animator.runtimeAnimatorController : null;
+            if (controller == null) return fallback;
+            foreach (AnimationClip clip in controller.animationClips)
+                if (clip != null && clip.name == state) return Mathf.Max(0.2f, clip.length);
+            return fallback;
         }
 
         private void CacheAttackClipLength()
@@ -176,7 +187,11 @@ namespace Emberdelve.AI
             EnemyAttackPhase phase = _agent.AttackPresentation;
             ApplyGait(phase.Phase == 0, dt);
             bool archer = _agent.IsArcher;
-            if (phase.Phase == 2 && _soundPhase != 2)
+            bool caster = _agent.IsCaster;
+            // A caster's charge cue runs from the start of its windup and ends in the throw, so the release itself adds nothing.
+            if (caster && phase.Phase == 1 && _soundPhase != 1)
+                Emberdelve.Feedback.WorldAudio.PlayAttached(Emberdelve.Feedback.WorldSound.FireballCharge, _agent.transform, Vector3.up * 1.5f, .9f);
+            if (!caster && phase.Phase == 2 && _soundPhase != 2)
                 Emberdelve.Feedback.WorldAudio.PlayAttached(archer ? Emberdelve.Feedback.WorldSound.Bow :
                     _agent.UsesCinderClub ? Emberdelve.Feedback.WorldSound.BluntSwing : Emberdelve.Feedback.WorldSound.Swing, _agent.transform, Vector3.up, .8f);
             _soundPhase = phase.Phase;
@@ -189,7 +204,8 @@ namespace Emberdelve.AI
             if (phase.Phase != 0)
             {
                 // Recovery hands the body back to idle with a long blend instead of holding the lunge and snapping at its end.
-                bool releaseNow = phase.Phase == 3 && phase.Duration > 0.05f && phase.Elapsed >= phase.Duration * RecoveryHoldFraction;
+                // A caster's throw plays its own recovery almost to the end before the body is handed back.
+                bool releaseNow = phase.Phase == 3 && phase.Duration > 0.05f && phase.Elapsed >= phase.Duration * (caster ? 0.85f : RecoveryHoldFraction);
                 if (_releasing || releaseNow)
                 {
                     if (!_releasing)
@@ -209,11 +225,22 @@ namespace Emberdelve.AI
                 if (_phaseDriven) variant = _phaseVariant;
                 string stateName = EnemyAttackPhase.StateName(variant);
                 float clipLength = variant == EnemyAttackPhase.OverheadVariant ? _overheadClipLength : _attackClipLength;
+                // An attack with its own clip timeline and state (the Temple Widow's spinning leap), chosen by the brain like any other.
+                int chosen = _phaseDriven ? _phaseChosen : _agent.AttackVariantIndex;
+                Emberdelve.Data.SwingPatternData own = archer || _agent.UsesCinderClub ? null : _agent.AttackPatternAt(chosen);
+                bool ownTimeline = own != null && own.HasEnemyClipWindows && !string.IsNullOrEmpty(own.enemyStateName)
+                    && animator.HasState(0, Animator.StringToHash(own.enemyStateName));
+                if (ownTimeline) { stateName = own.enemyStateName; clipLength = own.enemyClipSeconds; }
+                // A caster throws overhand or underhand, each its own state.
+                if (caster) { stateName = _agent.CastStateName; clipLength = ClipLengthOf(stateName, _attackClipLength); }
                 // The archer's bow clip has its own timeline (draw held through the windup, release, lower).
-                float target = archer ? phase.ArcherNormalizedTime() : phase.NormalizedTime(club: _agent.UsesCinderClub, variant: variant);
+                float target = caster ? phase.CasterNormalizedTime(_agent.CastReleaseFraction)
+                    : archer ? phase.ArcherNormalizedTime()
+                    : ownTimeline ? phase.NormalizedTime(own, chosen) : phase.NormalizedTime(club: _agent.UsesCinderClub, variant: variant);
                 if (!_phaseDriven)
                 {
                     _phaseVariant = variant;
+                    _phaseChosen = chosen;
                     // Enter the attack with a short blend from whatever locomotion pose the body is in (no first-frame pop).
                     _phaseDriven = true;
                     _blendInUntil = Time.time + AttackBlendIn;

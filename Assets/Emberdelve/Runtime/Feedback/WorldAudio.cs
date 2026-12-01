@@ -18,7 +18,11 @@ namespace Emberdelve.Feedback
         BellToll,
         // An item found while searching a loot container, by rarity (poor and common share the plain cue).
         LootFoundPlain, LootFoundUncommon, LootFoundRare, LootFoundEpic, LootFoundLegendary,
-        LootFoundUnique
+        LootFoundUnique,
+        // Opening a chest, one cue per kind (owner, 30 Nov 2026). Appended so every earlier identifier keeps its value.
+        ChestOpenSupply, ChestOpenEmber, ChestOpenSealed, ChestOpenJeweler,
+        // The Ember Keeper's fireball (owner, 1 Dec 2026): fire drawn into the hand and thrown, the ball's flight, its burst.
+        FireballCharge, FireballFlight, FireballBurst
     }
 
     /// <summary>Audible reach and room send for one kind of world sound. Gains are amplitude, not decibels.</summary>
@@ -76,6 +80,9 @@ namespace Emberdelve.Feedback
                 // Loud on purpose: the alarm carries across its module and into the next.
                 case WorldSound.BellToll: return new AcousticProfile(3f, 60f, .3f);   // the room may not outweigh the direct strike
                 case WorldSound.SkillCry: return new AcousticProfile(1.5f, 44f, .3f);
+                case WorldSound.FireballCharge: return new AcousticProfile(1f, 24f, .2f);
+                case WorldSound.FireballFlight: return new AcousticProfile(1f, 26f, .2f);
+                case WorldSound.FireballBurst: return new AcousticProfile(2f, 48f, .3f);   // a blast carries through the module
                 default: return new AcousticProfile(1.2f, 28f, .22f);
             }
         }
@@ -162,6 +169,18 @@ namespace Emberdelve.Feedback
         }
 
         public static void PlayLocal(WorldSound sound, float gain = 1f, float pitch = 1f) => LocalGameAudio.Play(sound, gain, pitch);
+
+        /// <summary>Silences every voice that follows <paramref name="emitter"/> (a flying fireball's roar when it bursts).</summary>
+        public static void StopAttached(Transform emitter)
+        {
+            if (_instance == null || emitter == null) return;
+            for (int i = 0; i < VoiceCount; i++)
+                if (_instance._emitters[i] == emitter && _instance._voices[i].isPlaying)
+                {
+                    _instance._voices[i].Stop();
+                    _instance._emitters[i] = null;
+                }
+        }
 
         private void Emit(WorldSound sound, Vector3 position, float gain, float pitch, AcousticProfile profile,
             Transform emitter, Vector3 localOffset)

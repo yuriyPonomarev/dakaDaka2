@@ -211,6 +211,10 @@ namespace DakaDaka.CryptDemo.EditorTools
                 asm.exitPortal = portal.transform;
                 asm.lamps = lamps;
                 asm.stream = stream;
+                asm.emberKeeper = AssetDatabase.LoadAssetAtPath<EnemyData>(Data + "/Enemy_EmberKeeper.asset");
+                asm.emberKeeperVisual = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Resources/Emberdelve/NetEnemyVisuals/EnemyVisual_EmberKeeper.prefab");
+                asm.templeWidow = AssetDatabase.LoadAssetAtPath<EnemyData>(Data + "/Enemy_TempleWidow.asset");
+                asm.templeWidowVisual = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Resources/Emberdelve/NetEnemyVisuals/EnemyVisual_TempleWidow.prefab");
 
                 // ---- check a few seeds in the editor (plan, placement, doors, navigation), then keep the scene empty
                 foreach (int s in new[] { previewSeed, previewSeed + 1, previewSeed + 2 })

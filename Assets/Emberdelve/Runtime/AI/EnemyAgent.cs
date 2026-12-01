@@ -277,7 +277,7 @@ namespace Emberdelve.AI
         {
             get
             {
-                if (IsArcher) return EnemyAttackPhase.ArcherReleaseSeconds + EnemyAttackPhase.ArcherRecoverySeconds;
+                if (IsArcher) return EnemyAttackPhase.ArcherReleaseSeconds + RangedRecoverySeconds;
                 if (_swingId != 0 && GameServices.TryGet<ICombatAuthority>(out ICombatAuthority authority) &&
                     authority.TryGetMeleeSwingStatus(_swingId, out MeleeSwingStatus status))
                     return status.Timing.Total;
@@ -325,7 +325,8 @@ namespace Emberdelve.AI
         private bool RepickForDistance(float distance)
         {
             WeaponData weapon = data != null ? data.attackWeapon : null;
-            if (weapon == null || _swingId != 0 || UsesCinderClub) return false;
+            // The pending attack is the next one; a swing still recovering keeps its own variant (AttackVariantIndex), so the next may change.
+            if (weapon == null || UsesCinderClub) return false;
             if (EnemyAttackChoice.Override >= 0) return false;   // a pinned attack stays pinned (test/gate seam), at any distance
             var fitting = new System.Collections.Generic.List<int>(3);
             foreach (int index in EnemyAttackChoice.UsableIndices(weapon))
@@ -422,7 +423,9 @@ namespace Emberdelve.AI
                 Vector3 toAim = _aimPoint - eye;
                 yawDegrees = Mathf.Atan2(toAim.x, toAim.z) * Mathf.Rad2Deg;
                 WeaponData bow = data.attackWeapon;
-                TryBallisticPitch(eye, _aimPoint, bow != null ? bow.projectileSpeed : 30f, ArrowGravity(bow), out pitchDegrees);
+                // A caster lobs on its own launch angle (the speed is solved instead, see CastCharge); a bow takes the flattest arc.
+                if (IsCaster && data.castLaunchAngle > 0f && bow != null && bow.projectileSpeedMin > 0f) pitchDegrees = -CastAngle(eye, bow);
+                else TryBallisticPitch(eye, _aimPoint, bow != null ? bow.projectileSpeed : 30f, ArrowGravity(bow), out pitchDegrees);
                 return true;
             }
             Vector3 direction = _swingLatched ? _latchedDirection : TelegraphDirection();
@@ -810,7 +813,9 @@ namespace Emberdelve.AI
 
             PollSwing();
 
+            ArmFollowUp();
             _brain.AttackLockRemaining = AttackLockRemaining();
+            ConsiderGapCloser(target);
             BrainOrder order = data.IsOathbrokenKnight && _swingId != 0
                 ? BrainOrder.Hold(transform.position)
                 : _brain.Tick(dt, Time.time, transform.position, transform.forward, target);
@@ -819,7 +824,9 @@ namespace Emberdelve.AI
             bool windingNow = _brain.IsWindingUp;
             if (windingNow && !_wasWindingUp)
             {
-                PickAttackVariant();
+                if (IsCaster) PickCastVariant();
+                else if (_gapCloserPinned) _gapCloserPinned = false;     // the leap chosen from range stays chosen
+                else PickAttackVariant();
                 // An attack whose lunge would carry the body through a target this near is swapped for one that may
                 // start here; the enemy never steps back for it (owner decision, 30 Nov).
                 SwingPatternData chosen = AttackPattern;
@@ -857,9 +864,210 @@ namespace Emberdelve.AI
 
             RotateTowards(order.FaceTowards, dt);
 
-            // A monster that has begun its swing stands its ground until the swing is over: the eye the sweep follows stays put.
+            // A monster that has begun its swing stands its ground until the swing is over: the eye the sweep follows stays put,
+            // unless its attack carries it (a leap): then the code moves it along the pattern's travel and the sweep follows.
             if (_swingId == 0) Move(order, dt);
+            ApplyAttackTravel(target);
             PlayTelegraph();
+        }
+
+        // Chained attacks: the swing seen last frame, so its end can arm the attack that follows it.
+        private bool _swungLastFrame;
+        private int _lastSwingVariant;
+
+        /// <summary>Follow-up blows this monster has chained (diagnostics and reviews).</summary>
+        public int FollowUpsArmed { get; private set; }
+
+        /// <summary>
+        /// When a swing whose pattern chains another (<see cref="SwingPatternData.enemyFollowUp"/>: the widow's bullet leap lands behind the
+        /// target and turns into a hook uppercut) has just ended, the next attack is that one and the pause between attacks is skipped, so
+        /// the brain winds it up as soon as the target is in reach. Our design.
+        /// </summary>
+        private void ArmFollowUp()
+        {
+            bool swinging = _swingId != 0;
+            if (swinging) _lastSwingVariant = _swingVariant;
+            else if (_swungLastFrame && !IsArcher && !IsDead)
+            {
+                SwingPatternData ended = AttackPatternAt(_lastSwingVariant);
+                if (ended != null && ended.enemyFollowUp >= 0 && EnemyAttackChoice.IsValid(ended.enemyFollowUp, AttackVariantCount))
+                {
+                    _pendingVariant = ended.enemyFollowUp;
+                    _gapCloserPinned = true;            // keep this choice through the windup start
+                    _brain.ClearAttackCooldown();
+                    FollowUpsArmed++;
+                }
+            }
+            _swungLastFrame = swinging;
+        }
+
+        // Gap closer: an attack that carries the body is chosen when the target is inside its start band (once per entry).
+        private bool _gapCloserPinned;
+        private int _gapCloserBands;
+        private int _lastGapCloser = -1;
+        private const float GapCloserChance = 0.6f;
+
+        /// <summary>Times the target entered a gap-closing attack's band, and times that attack was chosen (diagnostics and reviews).</summary>
+        public int GapCloserRolls { get; private set; }
+        public int GapClosersChosen { get; private set; }
+
+        /// <summary>
+        /// A monster whose weapon has an attack that carries its body (the Temple Widow's leap, <see cref="SwingPatternData.enemyTravel"/>)
+        /// uses it to close the gap: when the target comes inside such an attack's start band while the monster is free, it picks one of the
+        /// attacks whose band it has just entered (three times in five; half as often for the one it used last time, so they alternate),
+        /// so the brain winds up from there instead of running in to arm's length. Our design
+        /// after the reference's gap-closing monster leaps (their selection rules are native code).
+        /// </summary>
+        private void ConsiderGapCloser(ICombatEntity target)
+        {
+            WeaponData weapon = data != null ? data.attackWeapon : null;
+            if (IsArcher || weapon == null || target == null || target.IsDead || _swingId != 0 || _brain.IsWindingUp || UsesCinderClub
+                || EnemyAttackChoice.Override >= 0) return;
+            Vector3 apart = target.CombatCenter - transform.position;
+            apart.y = 0f;
+            float distance = apart.magnitude;
+            int bands = 0;
+            var inBand = new System.Collections.Generic.List<int>(3);
+            foreach (int index in EnemyAttackChoice.UsableIndices(weapon))
+            {
+                SwingPatternData pattern = AttackPatternAt(index);
+                if (pattern != null && pattern.HasEnemyTravel && distance >= pattern.enemyStartDistance.x && distance <= pattern.enemyStartDistance.y
+                    && TravelPathClear(pattern, apart / Mathf.Max(0.01f, distance), distance))
+                { inBand.Add(index); bands |= 1 << Mathf.Min(index, 30); }
+            }
+            int entered = bands & ~_gapCloserBands;
+            _gapCloserBands = bands;
+            if (inBand.Count == 0)
+            {
+                SwingPatternData pinned = _gapCloserPinned ? AttackPatternAt(_pendingVariant) : null;
+                if (pinned != null && pinned.HasEnemyTravel) { _gapCloserPinned = false; _pendingVariant = 0; }
+                return;
+            }
+            // a pinned gap closer whose band was left falls back to the one band still held (a pinned follow-up stays)
+            SwingPatternData held = _gapCloserPinned ? AttackPatternAt(_pendingVariant) : null;
+            if (held != null && held.HasEnemyTravel && !inBand.Contains(_pendingVariant)) _pendingVariant = inBand[0];
+            if (entered == 0 || _gapCloserPinned) return;
+            GapCloserRolls++;
+            if (_variantRandom == null) _variantRandom = new System.Random(unchecked(System.Environment.TickCount * 397 + _combatId * 7919));
+            // the roll is for the band just entered; the attack used last time comes half as often, so they alternate
+            var fresh = inBand.FindAll(index => (entered & (1 << Mathf.Min(index, 30))) != 0);
+            int candidate = fresh[_variantRandom.Next(fresh.Count)];
+            float chance = candidate == _lastGapCloser ? GapCloserChance * 0.5f : GapCloserChance;
+            if (_variantRandom.NextDouble() >= chance) return;
+            _pendingVariant = candidate;
+            _lastGapCloser = candidate;
+            _gapCloserPinned = true;
+            GapClosersChosen++;
+        }
+
+        /// <summary>
+        /// A carried attack is only chosen when its whole path is open: nothing of the level in the way at body height, and floor at about
+        /// the same height where it lands (no wall, pit or ledge to fly into). A pass-through attack needs its full length, one that stops
+        /// at the target only the way to it.
+        /// </summary>
+        private bool TravelPathClear(SwingPatternData pattern, Vector3 direction, float distance)
+        {
+            float length = pattern.enemyTravel.Evaluate(1f);
+            if (!pattern.enemyPassThrough) length = Mathf.Min(length, Mathf.Max(0f, distance - pattern.enemyTravelStop));
+            if (length <= 0.05f) return true;
+            int levelMask = config != null && config.levelMask.value != 0 ? config.levelMask.value : Physics.DefaultRaycastLayers;
+            Vector3 from = transform.position + Vector3.up * 0.9f;
+            if (Physics.SphereCast(from, 0.3f, direction, out _, length + 0.3f, levelMask, QueryTriggerInteraction.Ignore)) return false;
+            Vector3 land = transform.position + direction * length + Vector3.up * 1.2f;
+            return Physics.Raycast(land, Vector3.down, out RaycastHit floor, 2.0f, levelMask, QueryTriggerInteraction.Ignore)
+                && Mathf.Abs(floor.point.y - transform.position.y) < 0.35f;
+        }
+
+        // Travel of an attack that carries the body (the Temple Widow's leap): metres done so far and the committed direction.
+        private float _travelDone;
+        private Vector3 _travelDirection;
+        private bool _travelling;
+        private int _travelPhase;
+        private Collider[] _passedThrough;
+        private Collider[] _ownColliders;
+
+        /// <summary>
+        /// While a pass-through attack carries this monster, its colliders and <paramref name="target"/>'s ignore each other, so the body
+        /// flies through instead of shoving the target along (a player's controller would be pushed out of the monster's box). Hit volumes
+        /// and the swing's sweep are not colliders contacts, so the blow still lands. null restores the contacts.
+        /// </summary>
+        private void PassThrough(ICombatEntity target)
+        {
+            Collider[] theirs = target is Component body ? body.GetComponentsInChildren<Collider>() : null;
+            if (_passedThrough != null && (theirs == null || theirs.Length == 0 || theirs[0] != _passedThrough[0]))
+            {
+                SetIgnored(_passedThrough, false);
+                _passedThrough = null;
+            }
+            if (theirs == null || theirs.Length == 0 || _passedThrough != null) return;
+            _passedThrough = theirs;
+            SetIgnored(theirs, true);
+        }
+
+        private void SetIgnored(Collider[] theirs, bool ignore)
+        {
+            if (_ownColliders == null) _ownColliders = GetComponentsInChildren<Collider>();
+            foreach (Collider mine in _ownColliders)
+                foreach (Collider other in theirs)
+                    if (mine != null && other != null) Physics.IgnoreCollision(mine, other, ignore);
+        }
+
+        /// <summary>Metres the current attack has carried this monster (diagnostics and reviews).</summary>
+        public float AttackTravelled => _travelDone;
+
+        /// <summary>
+        /// Owner, 1 Dec 2026: the code moves the enemy, not the clip. While an attack whose pattern has <see cref="SwingPatternData.enemyTravel"/>
+        /// is presented, the root follows that curve at the normalized time the visual shows, along the direction committed at the
+        /// windup, stopping in front of the target's body, at walls and where the floor does not continue. The swing's sweep follows
+        /// the eye, so the blow lands where the body has got to.
+        /// </summary>
+        private void ApplyAttackTravel(ICombatEntity target)
+        {
+            SwingPatternData pattern = AttackPattern;
+            EnemyAttackPhase phase = AttackPresentation;
+            // a new windup straight out of the last attack's recovery is a new attack: its travel starts again
+            bool fresh = phase.Phase == 1 && _travelPhase >= 2;
+            _travelPhase = phase.Phase;
+            if (fresh) { _travelling = false; _travelDone = 0f; }
+            if (IsArcher || pattern == null || !pattern.HasEnemyTravel || phase.Phase == 0 || phase.Phase == 4)
+            {
+                _travelling = false;
+                if (phase.Phase == 0) _travelDone = 0f;
+                PassThrough(null);
+                return;
+            }
+            if (!_travelling)
+            {
+                _travelling = true;
+                _travelDone = 0f;
+                _travelDirection = TelegraphDirection();
+            }
+            // A pass-through attack flies through the target's body: their capsules do not push each other while it lasts.
+            PassThrough(pattern.enemyPassThrough && phase.Phase <= 2 ? target : null);
+            float wanted = pattern.enemyTravel.Evaluate(pattern.HasEnemyClipWindows ? phase.NormalizedTime(pattern, AttackVariantIndex)
+                : phase.NormalizedTime(club: UsesCinderClub, variant: AttackVariantIndex));
+            float step = wanted - _travelDone;
+            if (step <= 0.0001f) return;
+            _travelDone = wanted;
+            if (target != null && !target.IsDead && !pattern.enemyPassThrough)
+            {
+                Vector3 apart = target.CombatCenter - transform.position;
+                apart.y = 0f;
+                float room = Vector3.Dot(apart, _travelDirection) - pattern.enemyTravelStop;
+                if (room <= 0f) return;
+                step = Mathf.Min(step, room);
+            }
+            int levelMask = config != null && config.levelMask.value != 0 ? config.levelMask.value : Physics.DefaultRaycastLayers;
+            if (Physics.SphereCast(transform.position + Vector3.up * 0.9f, 0.3f, _travelDirection, out _, step + 0.1f, levelMask, QueryTriggerInteraction.Ignore))
+                return;
+            Vector3 next = transform.position + _travelDirection * step;
+            if (_nav != null && _nav.HasSurfaceHeights)
+            {
+                if (!NavGridSurface.TryStep(transform.position, next, levelMask, out next)) return;
+            }
+            else next.y = groundHeight;
+            transform.position = next;
+            Physics.SyncTransforms();
         }
 
         private void RotateTowards(Vector3 faceTowards, float dt)
@@ -1047,6 +1255,12 @@ namespace Emberdelve.AI
 
             // The wedge stays lit through the windup and the swing's own windup and active phases, then flashes when the swing found nothing.
             bool striking = _swingId != 0 && _swingPhase != SwingPhase.Recovery;
+            if (IsCaster)
+            {
+                // A caster has no aim strip: the fire it draws into its hand is the warning.
+                _telegraph.SetState(false, progress, TelegraphDirection(), 1f, false);
+                return;
+            }
             if (IsArcher)
             {
                 float length = _hasAimPoint ? new Vector2(_aimPoint.x - transform.position.x, _aimPoint.z - transform.position.z).magnitude : 0f;
@@ -1135,9 +1349,79 @@ namespace Emberdelve.AI
             if (since >= 0f && since < EnemyAttackPhase.ArcherReleaseSeconds)
                 return new EnemyAttackPhase(2, since, EnemyAttackPhase.ArcherReleaseSeconds);
             since -= EnemyAttackPhase.ArcherReleaseSeconds;
-            if (since >= 0f && since < EnemyAttackPhase.ArcherRecoverySeconds)
-                return new EnemyAttackPhase(3, since, EnemyAttackPhase.ArcherRecoverySeconds);
+            if (since >= 0f && since < RangedRecoverySeconds)
+                return new EnemyAttackPhase(3, since, RangedRecoverySeconds);
             return default;
+        }
+
+        /// <summary>A caster throws a spell (its own timeline and lob) instead of drawing a bow.</summary>
+        public bool IsCaster => data != null && data.IsCaster;
+
+        /// <summary>Seconds after the release before a ranged monster is free again: the bow's lowering, or a caster's own recovery.</summary>
+        private float RangedRecoverySeconds => IsCaster ? data.castRecoverySeconds : EnemyAttackPhase.ArcherRecoverySeconds;
+
+        /// <summary>
+        /// The launch speed (m/s) a caster's lob needs to carry from <paramref name="from"/> through <paramref name="to"/> leaving at
+        /// <paramref name="angleDegrees"/> above the horizontal under <paramref name="gravity"/>; infinity when no speed at that angle reaches it.
+        /// </summary>
+        public static float LobSpeed(Vector3 from, Vector3 to, float angleDegrees, float gravity)
+        {
+            Vector3 delta = to - from;
+            float dx = new Vector2(delta.x, delta.z).magnitude, dy = delta.y;
+            float a = angleDegrees * Mathf.Deg2Rad;
+            float cos = Mathf.Cos(a);
+            float lift = dx * Mathf.Tan(a) - dy;
+            if (gravity <= 1e-4f || dx < 0.05f) return 0f;
+            if (lift <= 1e-4f) return float.PositiveInfinity;
+            return Mathf.Sqrt(gravity * dx * dx / (2f * cos * cos * lift));
+        }
+
+        /// <summary>The caster's throw of this attack: 0 overhand, 1 underhand (chosen at the windup start).</summary>
+        public int CastVariant => IsCaster && _pendingVariant == 1 && data.castUnderhandAngle > 0f ? 1 : 0;
+        /// <summary>The Animator state of the caster's current throw.</summary>
+        public string CastStateName => CastVariant == 1 ? "AttackUnderhand" : "Attack";
+        /// <summary>The release of the caster's current throw, in normalized clip time.</summary>
+        public float CastReleaseFraction => CastVariant == 1 ? data.castUnderhandReleaseFraction : data.castReleaseFraction;
+
+        private void PickCastVariant()
+        {
+            if (_variantRandom == null) _variantRandom = new System.Random(unchecked(System.Environment.TickCount * 397 + _combatId * 7919));
+            _pendingVariant = data.castUnderhandAngle > 0f && _variantRandom.NextDouble() < data.castUnderhandChance ? 1 : 0;
+        }
+
+        /// <summary>
+        /// The launch angle of the caster's current throw, lowered in steps (to 12 degrees at least) while the top of the lob would not
+        /// clear the ceiling over the hand or over the middle of the flight by 0.4 m. Our rule: a lob in a low corridor flattens.
+        /// </summary>
+        private float CastAngle(Vector3 eye, WeaponData spell)
+        {
+            float angle = CastVariant == 1 ? data.castUnderhandAngle : data.castLaunchAngle;
+            if (angle <= 0f || spell == null) return angle;
+            int levelMask = config != null && config.levelMask.value != 0 ? config.levelMask.value : Physics.DefaultRaycastLayers;
+            float headroom = 30f;
+            Vector3 middle = (eye + _aimPoint) * 0.5f;
+            middle.y = Mathf.Max(eye.y, _aimPoint.y);
+            foreach (Vector3 from in new[] { eye, middle })
+                if (Physics.Raycast(from, Vector3.up, out RaycastHit roof, 30f, levelMask, QueryTriggerInteraction.Ignore))
+                    headroom = Mathf.Min(headroom, roof.point.y - eye.y);
+            float gravity = ArrowGravity(spell);
+            while (angle > 12f)
+            {
+                float speed = LobSpeed(eye, _aimPoint, angle, gravity);
+                float rise = float.IsInfinity(speed) ? 99f : Mathf.Pow(speed * Mathf.Sin(angle * Mathf.Deg2Rad), 2f) / (2f * Mathf.Max(0.1f, gravity));
+                if (rise <= headroom - 0.4f) break;
+                angle -= 4f;
+            }
+            return Mathf.Max(12f, angle);
+        }
+
+        /// <summary>The caster's throw strength (0..1) between its weapon's slowest and fastest launch for the lob at <see cref="_aimPoint"/>.</summary>
+        private float CastCharge(Vector3 eye, WeaponData spell)
+        {
+            if (!IsCaster || data.castLaunchAngle <= 0f || spell == null || spell.projectileSpeedMin <= 0f) return 1f;
+            float speed = LobSpeed(eye, _aimPoint, CastAngle(eye, spell), ArrowGravity(spell));
+            float slow = Mathf.Min(spell.projectileSpeedMin, spell.projectileSpeed);
+            return float.IsInfinity(speed) ? 1f : Mathf.Clamp01(Mathf.InverseLerp(slow, spell.projectileSpeed, speed));
         }
 
         /// <summary>The gravity the authority will fly this bow's arrow with (zero when it simulates straight flights).</summary>
@@ -1190,7 +1474,7 @@ namespace Emberdelve.AI
 
             Vector3 direction = Quaternion.Euler(pitch, yaw, 0f) * Vector3.forward;
             int sequence = CombatRegistry.NextSequence(_combatId);
-            AttackIntent intent = new AttackIntent(_combatId, Kind, bow, 1f, eye, direction, Mathf.Max(1f, bow.rangedRange), sequence, Time.time);
+            AttackIntent intent = new AttackIntent(_combatId, Kind, bow, CastCharge(eye, bow), eye, direction, Mathf.Max(1f, bow.rangedRange), sequence, Time.time);
             if (!authority.LaunchProjectile(intent))
             {
                 reason = authority is LocalCombatAuthority local && !string.IsNullOrEmpty(local.LastAttackRejectReason)

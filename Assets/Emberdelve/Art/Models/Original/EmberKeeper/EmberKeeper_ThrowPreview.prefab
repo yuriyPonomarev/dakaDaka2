@@ -1,0 +1,107 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &2219974277583668334
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 2497721516966076217, guid: 05328f0e11323d74fa4c71514db1dce1, type: 3}
+      propertyPath: m_Name
+      value: EmberKeeper_ThrowPreview
+      objectReference: {fileID: 0}
+    - target: {fileID: 3018081150723458435, guid: 05328f0e11323d74fa4c71514db1dce1, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3018081150723458435, guid: 05328f0e11323d74fa4c71514db1dce1, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3018081150723458435, guid: 05328f0e11323d74fa4c71514db1dce1, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3018081150723458435, guid: 05328f0e11323d74fa4c71514db1dce1, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 3018081150723458435, guid: 05328f0e11323d74fa4c71514db1dce1, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3018081150723458435, guid: 05328f0e11323d74fa4c71514db1dce1, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3018081150723458435, guid: 05328f0e11323d74fa4c71514db1dce1, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3018081150723458435, guid: 05328f0e11323d74fa4c71514db1dce1, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3018081150723458435, guid: 05328f0e11323d74fa4c71514db1dce1, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3018081150723458435, guid: 05328f0e11323d74fa4c71514db1dce1, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 9151960974600790009, guid: 05328f0e11323d74fa4c71514db1dce1, type: 3}
+      propertyPath: m_CullingMode
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 2497721516966076217, guid: 05328f0e11323d74fa4c71514db1dce1, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7709848663525191315}
+  m_SourcePrefab: {fileID: 100100000, guid: 05328f0e11323d74fa4c71514db1dce1, type: 3}
+--- !u!4 &2034214806229711293 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 212818452850179539, guid: 05328f0e11323d74fa4c71514db1dce1, type: 3}
+  m_PrefabInstance: {fileID: 2219974277583668334}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &4352551655682464599 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 2497721516966076217, guid: 05328f0e11323d74fa4c71514db1dce1, type: 3}
+  m_PrefabInstance: {fileID: 2219974277583668334}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &7709848663525191315
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4352551655682464599}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 098f4a6f77a360143b584e8a2ff02603, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Emberdelve.Art.EmberKeeperThrowPreview
+  animator: {fileID: 7047186546611477399}
+  heldBall: {fileID: 2034214806229711293}
+  projectile: {fileID: 4342478030670231684, guid: 5e57fc9665a827048b63ebdbdc0c7a4e, type: 3}
+  target: {fileID: 0}
+  aimHeight: 1.2
+  flatRange: 8
+  pauseSeconds: 1.2
+  throws:
+  - trigger: Attack
+    launchAngle: 24
+    seconds: 3.1000001
+  - trigger: AttackUnderhand
+    launchAngle: 50
+    seconds: 3.4
+--- !u!95 &7047186546611477399 stripped
+Animator:
+  m_CorrespondingSourceObject: {fileID: 9151960974600790009, guid: 05328f0e11323d74fa4c71514db1dce1, type: 3}
+  m_PrefabInstance: {fileID: 2219974277583668334}
+  m_PrefabAsset: {fileID: 0}

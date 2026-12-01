@@ -1,0 +1,585 @@
+[
+ {
+  "name": "DungeonSkeleton_Albedo",
+  "asset": "DungeonSkeletonAlbedo",
+  "color": [
+   0.8,
+   0.8,
+   0.8
+  ],
+  "metallic": 0.0,
+  "roughness": 0.78,
+  "emission": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "emission_strength": 0.0,
+  "alpha": 1.0,
+  "texture": "DungeonSkeletonAlbedo.png",
+  "used_by": [
+   "EmberKeeper"
+  ],
+  "texture_size": [
+   256,
+   256
+  ]
+ },
+ {
+  "name": "Ember | soot apron",
+  "asset": "SootApron",
+  "color": [
+   0.2,
+   0.108,
+   0.072
+  ],
+  "metallic": 0.0,
+  "roughness": 0.9,
+  "emission": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "emission_strength": 0.0,
+  "alpha": 1.0,
+  "texture": "SootApron.png",
+  "used_by": [
+   "EmberKeeper"
+  ],
+  "texture_size": [
+   256,
+   256
+  ]
+ },
+ {
+  "name": "Ember | belt leather",
+  "asset": "BeltLeather",
+  "color": [
+   0.118,
+   0.068,
+   0.04
+  ],
+  "metallic": 0.0,
+  "roughness": 0.68,
+  "emission": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "emission_strength": 0.0,
+  "alpha": 1.0,
+  "texture": "BeltLeather.png",
+  "used_by": [
+   "EmberKeeper"
+  ],
+  "texture_size": [
+   256,
+   256
+  ]
+ },
+ {
+  "name": "Ember | forged dark iron",
+  "asset": "ForgedDarkIron",
+  "color": [
+   0.105,
+   0.1,
+   0.098
+  ],
+  "metallic": 0.88,
+  "roughness": 0.58,
+  "emission": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "emission_strength": 0.0,
+  "alpha": 1.0,
+  "texture": "ForgedDarkIron.png",
+  "used_by": [
+   "EmberKeeper"
+  ],
+  "texture_size": [
+   256,
+   256
+  ]
+ },
+ {
+  "name": "Ember | pierced brass censer",
+  "asset": "PiercedBrassCenser",
+  "color": [
+   0.47,
+   0.33,
+   0.135
+  ],
+  "metallic": 0.92,
+  "roughness": 0.46,
+  "emission": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "emission_strength": 0.0,
+  "alpha": 1.0,
+  "texture": "PiercedBrassCenser.png",
+  "used_by": [
+   "EmberKeeper"
+  ],
+  "texture_size": [
+   256,
+   256
+  ]
+ },
+ {
+  "name": "Ember | brazier flame",
+  "asset": "BrazierFlame",
+  "color": [
+   1.0,
+   0.5,
+   0.1
+  ],
+  "metallic": 0.0,
+  "roughness": 0.5,
+  "emission": [
+   1.0,
+   0.36,
+   0.05
+  ],
+  "emission_strength": 2.3,
+  "alpha": 1.0,
+  "texture": null,
+  "used_by": [
+   "EmberKeeper"
+  ]
+ },
+ {
+  "name": "Ember | soot-stained brass",
+  "asset": "SootStainedBrass",
+  "color": [
+   0.56,
+   0.4,
+   0.165
+  ],
+  "metallic": 0.92,
+  "roughness": 0.42,
+  "emission": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "emission_strength": 0.0,
+  "alpha": 1.0,
+  "texture": "SootStainedBrass.png",
+  "used_by": [
+   "EmberKeeper"
+  ],
+  "texture_size": [
+   256,
+   256
+  ]
+ },
+ {
+  "name": "Ember | dead coal",
+  "asset": "DeadCoal",
+  "color": [
+   0.02,
+   0.016,
+   0.014
+  ],
+  "metallic": 0.0,
+  "roughness": 0.96,
+  "emission": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "emission_strength": 0.0,
+  "alpha": 1.0,
+  "texture": null,
+  "used_by": [
+   "EmberKeeper"
+  ]
+ },
+ {
+  "name": "Ember | live coal",
+  "asset": "LiveCoal",
+  "color": [
+   0.85,
+   0.22,
+   0.035
+  ],
+  "metallic": 0.0,
+  "roughness": 0.7,
+  "emission": [
+   1.0,
+   0.27,
+   0.04
+  ],
+  "emission_strength": 2.6,
+  "alpha": 1.0,
+  "texture": null,
+  "used_by": [
+   "EmberKeeper",
+   "EmberKeeperFireball"
+  ]
+ },
+ {
+  "name": "Ember | charred shaft",
+  "asset": "CharredShaft",
+  "color": [
+   0.06,
+   0.046,
+   0.038
+  ],
+  "metallic": 0.0,
+  "roughness": 0.86,
+  "emission": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "emission_strength": 0.0,
+  "alpha": 1.0,
+  "texture": "CharredShaft.png",
+  "used_by": [
+   "EmberKeeper"
+  ],
+  "texture_size": [
+   256,
+   256
+  ]
+ },
+ {
+  "name": "Ember | madder shaft binding",
+  "asset": "MadderShaftBinding",
+  "color": [
+   0.3,
+   0.105,
+   0.055
+  ],
+  "metallic": 0.0,
+  "roughness": 0.88,
+  "emission": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "emission_strength": 0.0,
+  "alpha": 1.0,
+  "texture": "MadderShaftBinding.png",
+  "used_by": [
+   "EmberKeeper"
+  ],
+  "texture_size": [
+   256,
+   256
+  ]
+ },
+ {
+  "name": "Ember | rawhide lashing",
+  "asset": "RawhideLashing",
+  "color": [
+   0.2,
+   0.125,
+   0.07
+  ],
+  "metallic": 0.0,
+  "roughness": 0.8,
+  "emission": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "emission_strength": 0.0,
+  "alpha": 1.0,
+  "texture": "RawhideLashing.png",
+  "used_by": [
+   "EmberKeeper"
+  ],
+  "texture_size": [
+   256,
+   256
+  ]
+ },
+ {
+  "name": "Ember | ball lightning core",
+  "asset": "BallLightningCore",
+  "color": [
+   1.0,
+   0.9,
+   0.66
+  ],
+  "metallic": 0.0,
+  "roughness": 0.4,
+  "emission": [
+   1.0,
+   0.8,
+   0.46
+  ],
+  "emission_strength": 5.5,
+  "alpha": 1.0,
+  "texture": null,
+  "used_by": [
+   "EmberKeeper",
+   "EmberKeeperFireball"
+  ]
+ },
+ {
+  "name": "Ember | ball lightning arcs",
+  "asset": "BallLightningArcs",
+  "color": [
+   1.0,
+   0.62,
+   0.2
+  ],
+  "metallic": 0.0,
+  "roughness": 0.4,
+  "emission": [
+   1.0,
+   0.5,
+   0.12
+  ],
+  "emission_strength": 7.0,
+  "alpha": 1.0,
+  "texture": null,
+  "used_by": [
+   "EmberKeeper",
+   "EmberKeeperFireball"
+  ]
+ },
+ {
+  "name": "Ember | soot-black hood wool",
+  "asset": "SootBlackHoodWool",
+  "color": [
+   0.046,
+   0.043,
+   0.044
+  ],
+  "metallic": 0.0,
+  "roughness": 0.95,
+  "emission": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "emission_strength": 0.0,
+  "alpha": 1.0,
+  "texture": "SootBlackHoodWool.png",
+  "used_by": [
+   "EmberKeeper"
+  ],
+  "texture_size": [
+   256,
+   256
+  ]
+ },
+ {
+  "name": "Ember | soot-black mantle wool",
+  "asset": "SootBlackMantleWool",
+  "color": [
+   0.046,
+   0.043,
+   0.044
+  ],
+  "metallic": 0.0,
+  "roughness": 0.95,
+  "emission": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "emission_strength": 0.0,
+  "alpha": 1.0,
+  "texture": "SootBlackMantleWool.png",
+  "used_by": [
+   "EmberKeeper"
+  ],
+  "texture_size": [
+   256,
+   256
+  ]
+ },
+ {
+  "name": "Ember | scorched mitten hide",
+  "asset": "ScorchedMittenHide",
+  "color": [
+   0.235,
+   0.118,
+   0.062
+  ],
+  "metallic": 0.0,
+  "roughness": 0.74,
+  "emission": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "emission_strength": 0.0,
+  "alpha": 1.0,
+  "texture": "ScorchedMittenHide.png",
+  "used_by": [
+   "EmberKeeper"
+  ],
+  "texture_size": [
+   256,
+   256
+  ]
+ },
+ {
+  "name": "Ember | charred under-rags",
+  "asset": "CharredUnderRags",
+  "color": [
+   0.082,
+   0.07,
+   0.064
+  ],
+  "metallic": 0.0,
+  "roughness": 0.95,
+  "emission": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "emission_strength": 0.0,
+  "alpha": 1.0,
+  "texture": "CharredUnderRags.png",
+  "used_by": [
+   "EmberKeeper"
+  ],
+  "texture_size": [
+   256,
+   256
+  ]
+ },
+ {
+  "name": "Ember | burst flash",
+  "asset": "BurstFlash",
+  "color": [
+   0.5,
+   0.46,
+   0.32
+  ],
+  "metallic": 0.0,
+  "roughness": 0.4,
+  "emission": [
+   1.0,
+   0.9,
+   0.62
+  ],
+  "emission_strength": 1.2,
+  "alpha": 0.78,
+  "texture": null,
+  "used_by": [
+   "EmberKeeperFireball"
+  ]
+ },
+ {
+  "name": "Ember | burst halo",
+  "asset": "BurstHalo",
+  "color": [
+   0.5,
+   0.3,
+   0.1
+  ],
+  "metallic": 0.0,
+  "roughness": 0.4,
+  "emission": [
+   1.0,
+   0.62,
+   0.24
+  ],
+  "emission_strength": 1.05,
+  "alpha": 0.26,
+  "texture": null,
+  "used_by": [
+   "EmberKeeperFireball"
+  ]
+ },
+ {
+  "name": "Ember | burst fire hot",
+  "asset": "BurstFireHot",
+  "color": [
+   0.5,
+   0.34,
+   0.05
+  ],
+  "metallic": 0.0,
+  "roughness": 0.4,
+  "emission": [
+   1.0,
+   0.68,
+   0.1
+  ],
+  "emission_strength": 1.1,
+  "alpha": 0.72,
+  "texture": null,
+  "used_by": [
+   "EmberKeeperFireball"
+  ]
+ },
+ {
+  "name": "Ember | burst fire",
+  "asset": "BurstFire",
+  "color": [
+   0.5,
+   0.13,
+   0.006
+  ],
+  "metallic": 0.0,
+  "roughness": 0.4,
+  "emission": [
+   1.0,
+   0.26,
+   0.012
+  ],
+  "emission_strength": 1.1,
+  "alpha": 0.52,
+  "texture": null,
+  "used_by": [
+   "EmberKeeperFireball"
+  ]
+ },
+ {
+  "name": "Ember | burst fire deep",
+  "asset": "BurstFireDeep",
+  "color": [
+   0.42,
+   0.028,
+   0.003
+  ],
+  "metallic": 0.0,
+  "roughness": 0.4,
+  "emission": [
+   0.9,
+   0.055,
+   0.005
+  ],
+  "emission_strength": 1.05,
+  "alpha": 0.4,
+  "texture": null,
+  "used_by": [
+   "EmberKeeperFireball"
+  ]
+ },
+ {
+  "name": "Ember | burst soot",
+  "asset": "BurstSoot",
+  "color": [
+   0.04,
+   0.034,
+   0.031
+  ],
+  "metallic": 0.0,
+  "roughness": 1.0,
+  "emission": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "emission_strength": 0.0,
+  "alpha": 0.58,
+  "texture": null,
+  "used_by": [
+   "EmberKeeperFireball"
+  ]
+ }
+]

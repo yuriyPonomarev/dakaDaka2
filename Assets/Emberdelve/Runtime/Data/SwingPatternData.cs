@@ -125,6 +125,24 @@ namespace Emberdelve.Data
         [Header("Enemy use")]
         [Tooltip("Distance from the target (m) an ENEMY starts this attack from: x = nearest (closer, it steps back first), y = farthest (0 = the enemy's attack range). For attacks whose animation carries the body forward, so the lunge does not pass through the target.")]
         public Vector2 enemyStartDistance = Vector2.zero;
+        [Tooltip("ENEMY only: metres the monster's root travels forward along the committed direction, against the normalized time of its attack clip (the time the visual shows). Empty = it stands its ground. The code moves the body; the clip has no travel of its own (a leap).")]
+        public AnimationCurve enemyTravel = new AnimationCurve();
+        [Tooltip("ENEMY only: the travel stops this far (m) in front of the target's centre, and at walls.")]
+        [Min(0f)] public float enemyTravelStop = 0.7f;
+        public bool HasEnemyTravel => enemyTravel != null && enemyTravel.length >= 2;
+        [Tooltip("ENEMY only: the travel carries the body through the target instead of stopping before it (walls still stop it).")]
+        public bool enemyPassThrough = false;
+        [Tooltip("ENEMY only: index of the attack (pattern) chained straight after this one, without the usual pause between attacks. -1 = none.")]
+        public int enemyFollowUp = -1;
+        [Tooltip("ENEMY only: this attack's own clip timeline, in normalized time of its clip: x = end of the wind-up pose, y = start of the blow, z = end of the blow, w = end of the recovery. x <= 0 = the shared sword timeline (EnemyAttackPhase).")]
+        public Vector4 enemyClipWindows = Vector4.zero;
+        [Tooltip("ENEMY only, with clip windows: seconds of the telegraph kept for the last of the wind-up (x..y of the windows).")]
+        [Min(0f)] public float enemyChopLeadSeconds = 0.14f;
+        [Tooltip("ENEMY only, with clip windows: the Animator state that plays this attack, and its clip length (s).")]
+        public string enemyStateName = "";
+        [Min(0.05f)] public float enemyClipSeconds = 1f;
+        public bool HasEnemyClipWindows => enemyClipWindows.x > 0f && enemyClipWindows.y >= enemyClipWindows.x
+            && enemyClipWindows.z > enemyClipWindows.y && enemyClipWindows.w >= enemyClipWindows.z;
 
         [Header("Geometry")]
         [Tooltip("Effective reach = (weapon.reach + weapon.hitSphereRadius) * reachScale, measured from the eye to the farthest point the swept segment can touch.")]

@@ -85,6 +85,25 @@ namespace Emberdelve.AI
             }
         }
 
+        /// <summary>
+        /// A caster's throw clip (EnemyData.IsCaster) in normalized clip time: the windup plays the clip up to the release at its own pace
+        /// (no hold), the release moves a little past it, the recovery plays the rest to the end. <paramref name="release"/> is the
+        /// clip's release fraction.
+        /// </summary>
+        public float CasterNormalizedTime(float release)
+        {
+            release = Mathf.Clamp(release, 0.05f, 0.95f);
+            float released = release + (1f - release) * 0.06f;
+            float t = Mathf.Clamp01(Elapsed / Mathf.Max(0.02f, Duration));
+            switch (Phase)
+            {
+                case 1: return Mathf.Lerp(0f, release, t);
+                case 2: return Mathf.Lerp(release, released, t);
+                case 3: return Mathf.Lerp(released, 1f, t);
+                default: return 0f;
+            }
+        }
+
         /// <summary>End of the bow clip's hold after the release; the bow is lowered from here to ArcherRecoveryEnd.</summary>
         public const float ArcherHoldEnd = 0.62f;
 
@@ -129,6 +148,32 @@ namespace Emberdelve.AI
                 return new EnemyAttackPhase(4, status.Elapsed - stoppedAt, status.Timing.WallRecoil, Mathf.Lerp(recoilFrom, recoilTo, contact));
             }
             return new EnemyAttackPhase(3, status.Elapsed - status.Timing.ActiveEnd, status.Timing.Recovery);
+        }
+
+        /// <summary>
+        /// Normalized clip time of an attack with its own timeline (<see cref="Emberdelve.Data.SwingPatternData.enemyClipWindows"/>):
+        /// the wind-up pose over the telegraph but its last lead seconds, the rest of the wind-up in them, the blow over the active window,
+        /// the recovery after it. Without its own windows it is the shared sword timeline of <paramref name="variant"/>.
+        /// </summary>
+        public float NormalizedTime(Emberdelve.Data.SwingPatternData pattern, int variant, float age = 0f)
+        {
+            if (pattern == null || !pattern.HasEnemyClipWindows) return NormalizedTime(age, false, variant);
+            Vector4 w = pattern.enemyClipWindows;
+            float fraction = Mathf.Clamp01((Elapsed + Mathf.Max(0f, age)) / Mathf.Max(0.02f, Duration));
+            switch (Phase)
+            {
+                case 1:
+                {
+                    float lead = Mathf.Clamp(pattern.enemyChopLeadSeconds / Mathf.Max(0.02f, Duration), 0f, 0.5f);
+                    float split = 1f - lead;
+                    return fraction < split ? Mathf.Lerp(0f, w.x, fraction / Mathf.Max(1e-4f, split))
+                        : Mathf.Lerp(w.x, w.y, (fraction - split) / Mathf.Max(1e-4f, lead));
+                }
+                case 2: return Mathf.Lerp(w.y, w.z, fraction);
+                case 3: return Mathf.Lerp(w.z, w.w, fraction);
+                case 4: return Mathf.Lerp(RecoilStart, 0f, fraction);
+                default: return 0f;
+            }
         }
 
         public float NormalizedTime(float age = 0f, bool club = false, int variant = 0)

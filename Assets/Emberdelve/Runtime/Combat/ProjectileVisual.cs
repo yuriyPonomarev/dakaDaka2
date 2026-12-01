@@ -18,6 +18,8 @@ namespace Emberdelve.Combat
         private float _visualLength;
         private float _stuckFor;
         private bool _authorityDriven;
+        private IProjectileBurst _burst;
+        private bool _finished;
 
         public Vector3 TipPosition => transform.position + transform.forward * (_visualLength * 0.5f);
 
@@ -27,6 +29,18 @@ namespace Emberdelve.Combat
 
             Vector3 delta = end - start;
             if (delta.sqrMagnitude < 0.0001f) return null;
+
+            if (weapon.projectilePrefab != null)
+            {
+                // A spell projectile (a monster's fireball): its own model, placed by its centre, bursting where the flight ends.
+                GameObject model = Instantiate(weapon.projectilePrefab);
+                model.name = weapon.projectilePrefab.name + "_Visual";
+                ProjectileVisual flying = model.AddComponent<ProjectileVisual>();
+                flying.Configure(start, delta.normalized, end, Mathf.Max(2f, weapon.projectileSpeed), 0f);
+                flying._authorityDriven = authorityDriven;
+                flying._burst = model.GetComponent<IProjectileBurst>();
+                return flying;
+            }
 
             float length = Mathf.Max(0.2f, weapon.projectileLength);
             GameObject arrow = CreateModel(weapon, length);
@@ -142,9 +156,20 @@ namespace Emberdelve.Combat
             SetTipPose(position, direction);
         }
 
-        public void FinishAuthoritative(Vector3 position)
+        /// <summary>Ends the flight at <paramref name="position"/>. A spell model bursts there (it then removes itself); an arrow is removed.</summary>
+        /// <param name="onBody">The flight ended in a body, a guard or a shield (a burst on a body leaves no fire on the floor).</param>
+        /// <param name="burst">False when the flight is dropped without an impact (the authority is going away).</param>
+        public void FinishAuthoritative(Vector3 position, bool onBody = false, bool burst = true)
         {
+            if (_finished) return;
+            _finished = true;
             SetTipPose(position, transform.forward);
+            if (burst && _burst != null)
+            {
+                Destroy(this);
+                _burst.Burst(position, onBody);
+                return;
+            }
             Destroy(gameObject);
         }
 

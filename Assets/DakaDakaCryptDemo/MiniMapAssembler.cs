@@ -39,6 +39,11 @@ namespace DakaDaka.CryptDemo
         public EnemyData archer, bellKeeper;
         public GameObject archerVisual, bellKeeperVisual;
         public int maxBellKeepers = 2;
+        [Tooltip("Owner, 1 Dec 2026: the skeleton mage (fireballs in an arc) holds the second ordinary post of rooms 1, 5, 9...; the dagger widow the first post of rooms 3, 7, 11...")]
+        public EnemyData emberKeeper, templeWidow;
+        public GameObject emberKeeperVisual, templeWidowVisual;
+        [Tooltip("Owner, 1 Dec 2026: the old skeleton with the one-handed sword (the servitor sentry) is taken off the map; the posts it held stay empty. On = raise it again.")]
+        public bool raiseServitors = false;
         public Transform playerRig;
         public Transform exitPortal;
 
@@ -269,7 +274,7 @@ namespace DakaDaka.CryptDemo
             var parent = new GameObject("Enemies").transform;
             parent.SetParent(_root, false);
             FieldInfo tolerance = typeof(EnemyAgent).GetField("waypointTolerance", BindingFlags.Instance | BindingFlags.NonPublic);
-            int made = 0, skipped = 0, archers = 0, keepers = 0;
+            int made = 0, skipped = 0, archers = 0, keepers = 0, mages = 0, widows = 0, empty = 0;
             // a bell's alarm reaches the whole room it rings in: the mini-map's rooms are ModuleSize across
             int moduleCells = Mathf.Max(1, Mathf.RoundToInt(MiniMapPlanner.ModuleSize / Mathf.Max(0.01f, Nav.cellSize)));
             for (int c = 0; c < placed.Length; c++)
@@ -295,13 +300,19 @@ namespace DakaDaka.CryptDemo
                     if (agent == null) { skipped++; continue; }
                     agent.AlarmModuleCells = moduleCells;
                     agent.transform.rotation = Quaternion.Euler(0f, p.yaw + 90f * plan.cellTurns[c], 0f);
+                        else if (ordinary == 2 && c % 4 == 1 && emberKeeper != null && emberKeeperVisual != null)
+                        { kind = emberKeeper; visual = emberKeeperVisual; name = "Ember Keeper " + p.name; mages++; }
+                        else if (ordinary == 1 && c % 4 == 3 && templeWidow != null && templeWidowVisual != null)
+                        { kind = templeWidow; visual = templeWidowVisual; name = "Temple Widow " + p.name; widows++; }
                     // the raid turns for the next waypoint 0.85 m early, which cuts corners on this 1 m grid
                     if (tolerance != null) tolerance.SetValue(agent, 0.25f);
                     if (agent.GetComponent<HealthComponent>() == null) agent.gameObject.AddComponent<HealthComponent>();
+                    if (kind == servitor && !raiseServitors) { empty++; continue; }
                     made++;
                 }
             }
-            return made + " monsters (" + archers + " archers, " + keepers + " bell keepers)" + (skipped > 0 ? ", " + skipped + " skipped" : "") + ".";
+            return made + " monsters (" + archers + " archers, " + keepers + " bell keepers, " + mages + " ember keepers, " + widows + " temple widows)"
+                + (empty > 0 ? ", " + empty + " servitor posts left empty" : "") + (skipped > 0 ? ", " + skipped + " skipped" : "") + ".";
         }
 
         private void DoorwayLamps(PlannedSocket s, MiniMapModuleData[] placed, List<CryptDemoLamps.Lamp> into)

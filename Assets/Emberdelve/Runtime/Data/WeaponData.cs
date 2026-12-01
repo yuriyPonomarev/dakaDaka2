@@ -204,6 +204,16 @@ namespace Emberdelve.Data
         [Tooltip("Damage scale by AIR TIME (seconds since launch, not distance): keys ascend by time, linear between them, held at the first/last key outside. Applied after location and the defender's guard/armor. Empty = no air-time falloff (the legacy range falloff above applies). Reference: a recurve bow does about 0.7x after 0.5 s.")]
         public ProjectileFalloffKey[] projectileFalloff = new ProjectileFalloffKey[0];
 
+        [Header("Spell projectile (a monster's fireball)")]
+        [Tooltip("Model flown instead of the arrow. If it carries an IProjectileBurst it bursts where the flight ends; otherwise it is removed there. Empty = the arrow. Presentation only.")]
+        public GameObject projectilePrefab;
+        [Tooltip("> 0: the slowest launch; the launch speed is then picked per throw between this and Projectile Speed by the attack's charge (0..1), so a caster can lob on a fixed angle at any range. 0 = always Projectile Speed.")]
+        [Min(0f)] public float projectileSpeedMin = 0f;
+        [Tooltip("Radius (m) round the end of the flight that takes splash damage, wherever the flight ended (a body, a wall, the floor). 0 = no splash.")]
+        [Range(0f, 6f)] public float projectileSplashRadius = 0f;
+        [Tooltip("Splash damage at the centre of the burst, of this weapon's damage type; it falls off linearly to half at the rim. A body the projectile hit directly takes no splash. Walls between the burst and a body stop it.")]
+        [Min(0f)] public float projectileSplashDamage = 0f;
+
         [Header("Defense capability")]
         [Tooltip("Shield role hard-forbids Parry: a shield can only ever block.")]
         public DefenseRole defenseRole = DefenseRole.Weapon;

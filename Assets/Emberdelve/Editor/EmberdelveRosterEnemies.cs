@@ -228,7 +228,7 @@ namespace Emberdelve.EditorTools
             finally { EditorSceneManager.ClosePreviewScene(preview); }
         }
 
-        private static Dictionary<string, AnimationClip> Clips(string fbxPath)
+        internal static Dictionary<string, AnimationClip> Clips(string fbxPath)
         {
             var clips = AssetDatabase.LoadAllAssetsAtPath(fbxPath).OfType<AnimationClip>().Where(a => !a.name.StartsWith("__preview__"))
                 .ToDictionary(a => a.name);
@@ -236,17 +236,17 @@ namespace Emberdelve.EditorTools
             return clips.Count > 0 ? clips : null;
         }
 
-        private static Newtonsoft.Json.Linq.JObject ClipMeta(string relative)
+        internal static Newtonsoft.Json.Linq.JObject ClipMeta(string relative)
         {
             string file = Path.Combine(Path.GetDirectoryName(Application.dataPath), relative);
             if (!File.Exists(file)) { Debug.LogError("[Emberdelve][Roster] missing " + relative); return null; }
             return (Newtonsoft.Json.Linq.JObject)Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(file))["clips"];
         }
 
-        private static float Speed(Newtonsoft.Json.Linq.JObject meta, string clip) =>
+        internal static float Speed(Newtonsoft.Json.Linq.JObject meta, string clip) =>
             meta[clip]?["ground_speed_mps"] != null ? (float)meta[clip]["ground_speed_mps"] : LocomotionGait.WalkStride;
 
-        private static AnimatorController NewController(string path, bool alarm)
+        internal static AnimatorController NewController(string path, bool alarm)
         {
             AssetDatabase.DeleteAsset(path);
             AnimatorController c = AnimatorController.CreateAnimatorControllerAtPath(path);
@@ -260,7 +260,7 @@ namespace Emberdelve.EditorTools
             return c;
         }
 
-        private static AnimatorState State(AnimatorStateMachine sm, string name, AnimationClip clip, Vector3 at, string speedParameter = null)
+        internal static AnimatorState State(AnimatorStateMachine sm, string name, AnimationClip clip, Vector3 at, string speedParameter = null)
         {
             if (clip == null) throw new InvalidOperationException("Missing clip for state " + name);
             AnimatorState state = sm.AddState(name, at);
@@ -269,7 +269,7 @@ namespace Emberdelve.EditorTools
             return state;
         }
 
-        private static AnimatorStateTransition Link(AnimatorState from, AnimatorState to, float duration)
+        internal static AnimatorStateTransition Link(AnimatorState from, AnimatorState to, float duration)
         {
             AnimatorStateTransition t = from.AddTransition(to);
             t.hasExitTime = false;
@@ -278,13 +278,13 @@ namespace Emberdelve.EditorTools
             return t;
         }
 
-        private static AnimatorStateTransition Cond(AnimatorStateTransition t, (string parameter, AnimatorConditionMode mode, float threshold) c)
+        internal static AnimatorStateTransition Cond(AnimatorStateTransition t, (string parameter, AnimatorConditionMode mode, float threshold) c)
         {
             t.AddCondition(c.mode, c.threshold, c.parameter);
             return t;
         }
 
-        private static void Exit(AnimatorState from, AnimatorState to, float exitTime, float duration)
+        internal static void Exit(AnimatorState from, AnimatorState to, float exitTime, float duration)
         {
             AnimatorStateTransition t = from.AddTransition(to);
             t.hasExitTime = true;
@@ -292,7 +292,7 @@ namespace Emberdelve.EditorTools
             t.duration = duration;
         }
 
-        private static void Locomotion(AnimatorState idle, AnimatorState walk, AnimatorState run)
+        internal static void Locomotion(AnimatorState idle, AnimatorState walk, AnimatorState run)
         {
             Cond(Link(idle, walk, .12f), (EnemyVisualDriver.SpeedParameter, AnimatorConditionMode.Greater, .2f));
             Cond(Link(idle, run, .12f), (EnemyVisualDriver.SpeedParameter, AnimatorConditionMode.Greater, LocomotionGait.RunFrom));
@@ -302,7 +302,7 @@ namespace Emberdelve.EditorTools
             Cond(Link(run, idle, .12f), (EnemyVisualDriver.SpeedParameter, AnimatorConditionMode.Less, .1f));
         }
 
-        private static AnimatorStateTransition Any(AnimatorStateMachine sm, AnimatorState to, float duration, string trigger)
+        internal static AnimatorStateTransition Any(AnimatorStateMachine sm, AnimatorState to, float duration, string trigger)
         {
             AnimatorStateTransition t = sm.AddAnyStateTransition(to);
             t.duration = duration;
@@ -312,7 +312,7 @@ namespace Emberdelve.EditorTools
             return t;
         }
 
-        private static void AnyDeath(AnimatorStateMachine sm, AnimatorState death)
+        internal static void AnyDeath(AnimatorStateMachine sm, AnimatorState death)
         {
             AnimatorStateTransition t = sm.AddAnyStateTransition(death);
             t.duration = .1f;

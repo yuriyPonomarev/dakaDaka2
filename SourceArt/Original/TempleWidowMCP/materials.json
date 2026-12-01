@@ -1,0 +1,130 @@
+[
+ {
+  "name": "DungeonSkeleton_Albedo",
+  "asset": "TempleWidowDungeonSkeletonAlbedo",
+  "metallic": 0.0,
+  "roughness": 0.78,
+  "color": null,
+  "base_map": "TempleWidowDungeonSkeletonAlbedo_BaseColor.png",
+  "normal_map": null,
+  "roughness_map": null,
+  "cutout": false,
+  "double_sided": true,
+  "texture_size": [
+   256,
+   256
+  ]
+ },
+ {
+  "name": "TW_Leather",
+  "asset": "TempleWidowLeather",
+  "metallic": 0.0,
+  "roughness": 0.7,
+  "color": [
+   0.2,
+   0.11,
+   0.06
+  ],
+  "base_map": null,
+  "normal_map": null,
+  "roughness_map": null,
+  "cutout": false,
+  "double_sided": false
+ },
+ {
+  "name": "TW_Brass",
+  "asset": "TempleWidowBrass",
+  "metallic": 1.0,
+  "roughness": 0.45,
+  "color": [
+   0.55,
+   0.38,
+   0.15
+  ],
+  "base_map": null,
+  "normal_map": null,
+  "roughness_map": null,
+  "cutout": false,
+  "double_sided": false
+ },
+ {
+  "name": "TW_Hood_Aged",
+  "asset": "TempleWidowHoodAged",
+  "metallic": 0.0,
+  "roughness": 0.5,
+  "color": null,
+  "base_map": "TempleWidowHoodAged_BaseColor.png",
+  "normal_map": "TempleWidowHoodAged_Normal.png",
+  "roughness_map": "TempleWidowHoodAged_Roughness.png",
+  "cutout": true,
+  "double_sided": true,
+  "texture_size": [
+   1024,
+   1024
+  ]
+ },
+ {
+  "name": "TW_Steel",
+  "asset": "TempleWidowSteel",
+  "metallic": 1.0,
+  "roughness": 0.42,
+  "color": [
+   0.42,
+   0.4,
+   0.37
+  ],
+  "base_map": null,
+  "normal_map": null,
+  "roughness_map": null,
+  "cutout": false,
+  "double_sided": false
+ },
+ {
+  "name": "TW_Grip",
+  "asset": "TempleWidowGrip",
+  "metallic": 0.0,
+  "roughness": 0.8,
+  "color": [
+   0.12,
+   0.07,
+   0.04
+  ],
+  "base_map": null,
+  "normal_map": null,
+  "roughness_map": null,
+  "cutout": false,
+  "double_sided": false
+ },
+ {
+  "name": "TW_Mantle_Aged",
+  "asset": "TempleWidowMantleAged",
+  "metallic": 0.0,
+  "roughness": 0.5,
+  "color": null,
+  "base_map": "TempleWidowMantleAged_BaseColor.png",
+  "normal_map": "TempleWidowMantleAged_Normal.png",
+  "roughness_map": "TempleWidowMantleAged_Roughness.png",
+  "cutout": true,
+  "double_sided": true,
+  "texture_size": [
+   1024,
+   1024
+  ]
+ },
+ {
+  "name": "TW_Pants_Aged",
+  "asset": "TempleWidowPantsAged",
+  "metallic": 0.0,
+  "roughness": 0.5,
+  "color": null,
+  "base_map": "TempleWidowPantsAged_BaseColor.png",
+  "normal_map": "TempleWidowPantsAged_Normal.png",
+  "roughness_map": "TempleWidowPantsAged_Roughness.png",
+  "cutout": false,
+  "double_sided": true,
+  "texture_size": [
+   1024,
+   1024
+  ]
+ }
+]

@@ -1,0 +1,6 @@
+BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International.
+Source: https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html
+License: https://creativecommons.org/licenses/by/4.0/
+Skeletal geometry adapted from DakaDaka's rigged V4 anatomy, reduced, trimmed inside the staff mitten, 14 of 28 teeth removed.
+Costume, crozier, brazier, fire, ball of lightning, burst and all motion authored for the Ember Keeper (Tools/Art/EmberKeeper); walk and fall legs start from the V4 clip archive.
+Hood adapted from the owner-supplied Meshy_AI_rogue_hood_20261130_generate.fbx (SourceArt/References/EmberKeeper): fitted to the V4 skull, reduced to 3,237 triangles, bound to head and chest. Its Meshy usage terms are the owner's to confirm.

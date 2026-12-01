@@ -98,6 +98,12 @@ namespace Emberdelve.AI
             _attackCooldownLeft = Mathf.Min(_attackCooldownLeft, RefusedRetrySeconds);
         }
 
+        /// <summary>A chained attack (a combo's next blow): the pause between attacks is skipped once.</summary>
+        public void ClearAttackCooldown()
+        {
+            _attackCooldownLeft = 0f;
+        }
+
         /// <summary>Seconds before a monster whose strike was refused may wind up again.</summary>
         public const float RefusedRetrySeconds = 0.25f;
 

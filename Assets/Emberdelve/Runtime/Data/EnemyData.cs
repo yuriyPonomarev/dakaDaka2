@@ -21,6 +21,10 @@ namespace Emberdelve.Data
         public bool IsCinderWarden => enemyId == CinderWardenId;
         public const string ArcherVisual = "Archer";
         public const string BellKeeperVisual = "BellKeeper";
+        public const string EmberKeeperId = "ember_keeper";
+        public const string EmberKeeperVisual = "EmberKeeper";
+        public const string TempleWidowId = "temple_widow";
+        public const string TempleWidowVisual = "TempleWidow";
         /// <summary>A non-combatant alarm monster (the Bell Keeper): it never attacks, flees from players and rings a bell that rouses every monster in its module.</summary>
         public bool IsAlarmRinger => ringsAlarm;
         /// <summary>A ranged undead: its attack weapon is a projectile weapon (a bow), so it keeps its distance and shoots instead of swinging.</summary>
@@ -36,6 +40,8 @@ namespace Emberdelve.Data
         {
             if (enemy != null && enemy.IsCinderWarden) return CinderWardenVisual;
             if (enemy != null && enemy.IsAlarmRinger) return BellKeeperVisual;
+            if (enemy != null && enemy.enemyId == EmberKeeperId) return EmberKeeperVisual;
+            if (enemy != null && enemy.enemyId == TempleWidowId) return TempleWidowVisual;
             if (enemy != null && enemy.IsArcher) return ArcherVisual;
             if (enemy != null && enemy.isElite) return "Warrior";
             return (spawnIndex & 1) == 0 ? "Minion" : "Rogue";
@@ -61,6 +67,20 @@ namespace Emberdelve.Data
         public float rangedMaxDistance = 14f;
         [Tooltip("Closer than this (m) the archer flees instead of drawing, unless it is cornered (then it shoots anyway).")]
         public float rangedFleeDistance = 3.5f;
+
+        [Header("Caster (a ranged undead that throws a spell; the Ember Keeper)")]
+        [Tooltip("> 0: the throw leaves at this angle above the horizontal and its launch speed is solved for the target (a lob); the weapon's speed range bounds it. 0 = the archer's flattest arc at the weapon's speed.")]
+        [Range(0f, 70f)] public float castLaunchAngle = 0f;
+        [Tooltip("> 0: the caster's own timeline: the attack clip plays at its own pace, the windup up to Cast Release Fraction, a short release, then this many seconds of recovery. 0 = the bow timeline (draw, hold at full draw, release, lower).")]
+        [Min(0f)] public float castRecoverySeconds = 0f;
+        [Tooltip("Normalized time of the release in the caster's attack clip.")]
+        [Range(0.05f, 0.95f)] public float castReleaseFraction = 0.58f;
+        [Tooltip("> 0: the caster also throws underhand (its \"AttackUnderhand\" state) on this steeper launch angle, chosen per throw with Cast Underhand Chance.")]
+        [Range(0f, 75f)] public float castUnderhandAngle = 0f;
+        [Range(0.05f, 0.95f)] public float castUnderhandReleaseFraction = 0.62f;
+        [Range(0f, 1f)] public float castUnderhandChance = 0.5f;
+        /// <summary>A ranged undead with its own throw (not a bow): see the caster fields.</summary>
+        public bool IsCaster => IsArcher && castRecoverySeconds > 0f;
 
         [Header("Alarm (Bell Keeper only; our design, no reference counterpart)")]
         [Tooltip("Never attacks; on seeing or hearing a player it flees and rings, rousing every monster in its dungeon module.")]

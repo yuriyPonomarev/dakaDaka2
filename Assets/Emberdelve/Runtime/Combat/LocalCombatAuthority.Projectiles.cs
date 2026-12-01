@@ -124,6 +124,8 @@ namespace Emberdelve.Combat
             public int Steps;
             public int Serial;
             public float Radius;
+            /// <summary>Set when the flight ends: it ended in a body, a guard or a shield (presentation reads it).</summary>
+            public bool EndedOnBody;
             public float DamageMultiplier;
             public float FlatDamageBonus;
             public int MaxTargets = 1;
@@ -149,6 +151,8 @@ namespace Emberdelve.Combat
             AttackIntent resolved = new AttackIntent(instigator.CombatId, instigator.Kind, weapon, intent.Charge,
                 origin, direction, range, intent.Sequence, Now);
             FlightDefaults(resolved.Origin, resolved.Direction, range, weapon, out float speed, out float radius);
+            // A thrown spell picks its launch speed by the charge between the weapon's slowest and fastest throw (a lob at any range).
+            if (weapon.projectileSpeedMin > 0f) speed = Mathf.Lerp(Mathf.Min(weapon.projectileSpeedMin, speed), speed, Mathf.Clamp01(intent.Charge));
             ProjectileFlight flight = new ProjectileFlight
             {
                 InstigatorId = instigator.CombatId,
@@ -461,7 +465,7 @@ namespace Emberdelve.Combat
                 for (int s = 0; s < steps && !finished; s++) finished = StepProjectile(flight);
                 if (finished)
                 {
-                    if (flight.Visual != null) flight.Visual.FinishAuthoritative(flight.Position);
+                    if (flight.Visual != null) flight.Visual.FinishAuthoritative(flight.Position, flight.EndedOnBody);
                     _projectiles.RemoveAt(i);
                     if (flight.SkillGroup != null)
                     {
@@ -610,6 +614,11 @@ namespace Emberdelve.Combat
 
         private void EndProjectile(ProjectileFlight flight, ProjectileEndReason reason, int targetId)
         {
+            flight.EndedOnBody = reason == ProjectileEndReason.Body || reason == ProjectileEndReason.Blade
+                || reason == ProjectileEndReason.Shield || reason == ProjectileEndReason.WeaponGuard;
+            if (flight.Weapon != null && flight.Weapon.projectileSplashRadius > 0f && flight.Weapon.projectileSplashDamage > 0f)
+                ApplyProjectileSplash(flight, reason == ProjectileEndReason.RangeExhausted || reason == ProjectileEndReason.TimeExpired
+                    ? flight.Position : flight.ImpactPoint, targetId);
             ProjectileEnded?.Invoke(new ProjectileEndReport(flight.Serial, flight.InstigatorId, reason, targetId,
                 flight.Origin, flight.Position, flight.ImpactPoint, flight.Steps,
                 flight.Steps * ProjectileBallistics.StepSeconds, flight.Traveled));
@@ -873,6 +882,47 @@ namespace Emberdelve.Combat
             return best;
         }
 
+        /// <summary>Bodies the splash of the last spell projectile reached (observability for gates and reviews).</summary>
+        public int LastSplashTargets { get; private set; }
+
+        /// <summary>
+        /// Splash of a spell projectile (a monster's fireball) where its flight ended: every hostile, living body whose centre lies within
+        /// the weapon's splash radius and in clear line from the burst takes the weapon's splash damage, of the weapon's damage type,
+        /// falling off linearly to half at the rim, plus the weapon's damage over time (a burn). The body the projectile hit directly is
+        /// skipped (its hit was the impact). Reference: the skeleton mage's fireball deals an extra radius hit besides the impact
+        /// (Id_MonsterEffect_SkeletonMage_Attack_Damage_Radius); the radius itself is not decoded, ours is weapon data.
+        /// </summary>
+        private void ApplyProjectileSplash(ProjectileFlight flight, Vector3 centre, int directTargetId)
+        {
+            LastSplashTargets = 0;
+            WeaponData weapon = flight.Weapon;
+            if (!CombatRegistry.TryGet(flight.InstigatorId, out ICombatEntity instigator)) return;
+            float radius = weapon.projectileSplashRadius;
+            int levelMask = config != null ? config.levelMask.value : Physics.DefaultRaycastLayers;
+            Vector3 lifted = centre + Vector3.up * 0.15f;           // off the floor the flight ended on
+            var all = CombatRegistry.All;
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (!(all[i] is ICombatEntity target) || target.IsDead || target.CombatId == directTargetId) continue;
+                if (!CombatTeams.AreHostile(instigator, target)) continue;
+                Vector3 body = target.CombatCenter;
+                float distance = Vector3.Distance(centre, body);
+                if (distance > radius) continue;
+                if (Physics.Linecast(lifted, body, levelMask, QueryTriggerInteraction.Ignore)) continue;
+                float amount = weapon.projectileSplashDamage * Mathf.Lerp(1f, 0.5f, distance / Mathf.Max(0.01f, radius));
+                Vector3 direction = body - centre;
+                direction = direction.sqrMagnitude > 1e-4f ? direction.normalized : Vector3.down;
+                var damage = new DamageInfo(amount, body, direction, centre, instigator.CombatId, instigator.Kind, weapon.damageType,
+                    false, false, 0f, HitLocation.Unspecified, 0f, false, true);
+                target.ApplyDamage(damage);
+                NoteDamageTaken(target, damage);
+                StatusSpec burn = weapon.HitDotSpec;
+                if (!burn.IsNone && !target.IsDead && target is IStatusTarget statusTarget) statusTarget.ApplyStatus(burn, instigator.CombatId);
+                PublishProjectileFeedback(instigator, target, body, damage);
+                LastSplashTargets++;
+            }
+        }
+
         private void ApplyProjectileImpact(ProjectileFlight flight, ICombatEntity target,
             Vector3 point, bool bladeContact, Vector3 segmentStart, float segmentLength, float airTime, bool shieldContact, bool weaponContact)
         {
@@ -941,7 +991,7 @@ namespace Emberdelve.Combat
             for (int i = 0; i < _projectiles.Count; i++)
             {
                 ProjectileVisual visual = _projectiles[i].Visual;
-                if (visual != null) visual.FinishAuthoritative(visual.transform.position);
+                if (visual != null) visual.FinishAuthoritative(visual.transform.position, false, false);
             }
             _projectiles.Clear();
             _projectileSkillGroups.Clear();

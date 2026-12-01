@@ -1,0 +1,65 @@
+{
+  "source": {
+    "bones": 50,
+    "meshes": 12,
+    "triangles": 14840,
+    "clips": {
+      "Guard": [
+        1.0,
+        91.0
+      ],
+      "Run": [
+        1.0,
+        35.0
+      ],
+      "LeapStrike": [
+        1.0,
+        97.0
+      ],
+      "SpinSlash": [
+        1.0,
+        121.0
+      ],
+      "HookUppercut": [
+        1.0,
+        70.0
+      ],
+      "Hit": [
+        1.0,
+        37.0
+      ],
+      "Death": [
+        1.0,
+        121.0
+      ]
+    }
+  },
+  "fbx": {
+    "bones": 50,
+    "meshes": 12,
+    "triangles": 14804,
+    "clips": [
+      "Skeleton_v4.001|Death",
+      "Skeleton_v4.001|Guard",
+      "Skeleton_v4.001|Hit",
+      "Skeleton_v4.001|HookUppercut",
+      "Skeleton_v4.001|LeapStrike",
+      "Skeleton_v4.001|Run",
+      "Skeleton_v4.001|SpinSlash"
+    ]
+  },
+  "glb": {
+    "bones": 50,
+    "meshes": 12,
+    "triangles": 14804,
+    "clips": [
+      "Death.001",
+      "Guard.001",
+      "Hit.001",
+      "HookUppercut.001",
+      "LeapStrike.001",
+      "Run.001",
+      "SpinSlash.001"
+    ]
+  }
+}

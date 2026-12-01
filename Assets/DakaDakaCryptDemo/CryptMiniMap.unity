@@ -5953,6 +5953,10 @@ MonoBehaviour:
   boss: {fileID: 11400000, guid: d4eef92b2cbef824da73360700983950, type: 2}
   servitorVisual: {fileID: 2787718006622255508, guid: 260038ce0cbe4684c8ba5c9283d326c3, type: 3}
   bossVisual: {fileID: 305438079075971963, guid: e807ad91be7cd7d4b8a75f995dfcccf3, type: 3}
+  emberKeeper: {fileID: 11400000, guid: 1f8b3ee3e341fbf4cb93c8cc1f1a8094, type: 2}
+  templeWidow: {fileID: 11400000, guid: 6f88ed838d3dc8843b05430b4de7885e, type: 2}
+  emberKeeperVisual: {fileID: 4155746109568230647, guid: 50b01d861c011ff429f6e0edc367ea99, type: 3}
+  templeWidowVisual: {fileID: 412059652297805704, guid: 87356eba7abc7604c8989d5407324419, type: 3}
   playerRig: {fileID: 607966042}
   exitPortal: {fileID: 942449247}
   lamps: {fileID: 17674114}

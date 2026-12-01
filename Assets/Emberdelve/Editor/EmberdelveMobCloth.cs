@@ -22,6 +22,7 @@ namespace Emberdelve.EditorTools
             public string prefabPath, folder, anchorBone, rendererPrefix;
             public string gridName = GridName;      // one grid per cloth; a monster may carry several
             public bool ringAroundAnchor;           // columns radiate from the anchor bone's axis instead of the cloth's own middle
+            public bool anchorPointsDown;           // the anchor bone points down the cloth (a shin): the grid is turned over so its top is the bone's root
             public int columns = 16;
             public float rowSpacing = .12f;
             public float pinDepth = .05f;           // the pinned row sits this far below the top of the cloth
@@ -242,6 +243,12 @@ namespace Emberdelve.EditorTools
                 });
             }
             if (sources.Count == 0) throw new InvalidOperationException("No renderer named " + spec.rendererPrefix + "*");
+            // A bone that points down the cloth (a shin, from the knee to the ankle): the grid frame is the anchor's turned half over about
+            // its forward axis, so the grid's up is the bone's root and the cloth hangs from there. Everything below is in the grid frame.
+            Quaternion gridTurn = spec.anchorPointsDown ? Quaternion.AngleAxis(180f, Vector3.forward) : Quaternion.identity;
+            if (spec.anchorPointsDown)
+                foreach (var source in sources)
+                    for (int i = 0; i < source.onAnchor.Length; i++) source.onAnchor[i] = Quaternion.Inverse(gridTurn) * source.onAnchor[i];
             var everything = sources.SelectMany(s => s.onAnchor).ToArray();
 
             // Grid: rows down from just below the top of the cloth, columns around the cloth's own middle at each height. Cloth
@@ -328,6 +335,7 @@ namespace Emberdelve.EditorTools
             var grid = new GameObject(spec.gridName).transform;
             grid.gameObject.layer = anchor.gameObject.layer;
             grid.SetParent(anchor, false);
+            grid.localRotation = gridTurn;
             var points = new Transform[count];
             var gridRest = new Vector3[count];
             var activeOrder = new List<int>();
@@ -336,14 +344,13 @@ namespace Emberdelve.EditorTools
                 if (!used[index]) continue;
                 var point = new GameObject($"ClothPoint_c{index % columns:00}_r{index / columns}").transform;
                 point.gameObject.layer = grid.gameObject.layer;
-                // Points hang straight under the anchor, so their local place is the anchor-frame position.
-                point.SetParent(anchor, false);
+                // Points hang straight under the grid, so their local place is the grid-frame position.
+                point.SetParent(grid, false);
                 point.localPosition = rest[index];
-                point.SetParent(grid, true);
                 points[index] = point;
                 activeOrder.Add(index);
             }
-            // The grid object sits at the anchor's origin, so the anchor frame and the points' parent frame are the same.
+            // The grid object sits at the anchor's origin (turned over for a downward bone), so the points' rest is in the grid frame.
             for (int index = 0; index < count; index++) if (used[index]) gridRest[index] = points[index].localPosition;
 
             var report = new Report { columns = columns, rows = rows, points = activeOrder.Count, renderers = sources.Count, top = top, bottom = bottom };
