@@ -557,7 +557,7 @@ namespace Emberdelve.EditorTools
                         if (inst == null) continue;
 
                         LootEntry entry = Array.Find(table.entries, e => e.item == d.Item);
-                        Check(entry != null && inst.Rarity == entry.affixRarity, table.tableId + "/" + seed + " cloak rarity follows its entry");
+                        Check(entry != null && (table.UsesRarityLadder ? table.LadderWeightOf(inst.Rarity) > 0 : inst.Rarity == entry.affixRarity), table.tableId + "/" + seed + " cloak rarity follows the table ladder (or its entry without one)");
                         Check(inst.Category == AffixCategory.Cloak, table.tableId + "/" + seed + " cloak instance category is Cloak");
                         AffixRarities.TryExpectedAffixCount(inst.Rarity, out int expected);
                         Check(inst.AffixCount == expected, table.tableId + "/" + seed + " " + inst.Rarity + " cloak has " + inst.AffixCount + " affixes, expected " + expected);

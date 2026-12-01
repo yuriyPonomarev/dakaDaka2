@@ -35,6 +35,9 @@ namespace Emberdelve.EditorTools
         // 26 Nov 2026 (Docs/Tasks/MESHY_ARMOR_20261126.md): the supply, ember and sealed tables gained the appended armor set (2/3/3 entries);
         // the rows were re-recorded again from the saved tables for that data change (run 20261126-014146-585). The shared issuer shifts the
         // minted counts of every later case, the hollow-servitor table itself is unchanged.
+        // 30 Nov 2026 (Docs/Tasks/LOOT_RARITY_LADDERS_20261130.md): supply, ember and sealed tables gained rarity ladders. Table lines,
+        // items, amounts and uids are unchanged (the ladder draws on its own stream); nine drop lines were re-recorded for their new
+        // tier and affixes from run 20261130-223943-783.
         private static readonly Dictionary<string, string> ExpectedTableLines = new Dictionary<string, string>
         {
             { "ember-a", "[R8b1][GOLDEN][TABLE] case=ember-a tableId=ember_chest seed=0x0123456789ABCDEF success=True reason=<none> mintedBefore=0 mintedAfter=5 dropCount=5" },
@@ -47,7 +50,7 @@ namespace Emberdelve.EditorTools
         private static readonly Dictionary<string, string> ExpectedNegativeLines = new Dictionary<string, string>
         {
             { "null-catalog-gear-table", "[R8b1][GOLDEN][NEGATIVE] name=null-catalog-gear-table tableId=ember_chest seed=0x000000A11CE55EED returned=False outputCount=0 mintedBefore=0 mintedAfter=0 reason=\"Loot_EmberChest: no item catalog was supplied, and this table drops gear: gear identities are only minted for definitions the run's item catalog owns\"" },
-            { "invalid-rarity-profile", "[R8b1][GOLDEN][NEGATIVE] name=invalid-rarity-profile tableId=ember_chest seed=0x000000001BADB002 returned=False outputCount=0 mintedBefore=0 mintedAfter=0 reason=\"Loot_EmberChest_R8b1CaptureClone: entry 0 declares rarity value 99, which is not a known rarity (0 Common, 1 Uncommon, 2 Rare, 3 Epic, 4 Legendary, 5 Unique, 6 Poor); an unknown rarity is refused, never read as Common\"" },
+            { "invalid-rarity-profile", "[R8b1][GOLDEN][NEGATIVE] name=invalid-rarity-profile tableId=ember_chest seed=0x000000001BADB002 returned=False outputCount=0 mintedBefore=0 mintedAfter=0 reason=\"Loot_EmberChest_R8b1CaptureClone: entry 0 declares rarity value 99, which is not a known rarity (0 Common, 1 Uncommon, 2 Rare, 3 Epic, 4 Legendary, 5 Unique); an unknown rarity is refused, never read as Common\"" },
             { "empty-entry-table", "[R8b1][GOLDEN][NEGATIVE] name=empty-entry-table tableId=supply_chest seed=0x00000000000E0017 returned=False outputCount=0 mintedBefore=0 mintedAfter=0 reason=\"Loot_SupplyChest_R8b1CaptureClone: loot table declares no entries\"" },
             { "null-output", "[R8b1][GOLDEN][NEGATIVE] name=null-output tableId=ember_chest seed=0x000000000BADCAFE returned=False outputCount=<null> mintedBefore=0 mintedAfter=0 reason=\"Loot_EmberChest: no output list to fill\"" }
         };
@@ -55,9 +58,9 @@ namespace Emberdelve.EditorTools
         {
             "[R8b1][GOLDEN][DROP] case=ember-a index=0 itemId=boiled_cuirass amount=1 rarity=Uncommon uid=07387a158fa44daa9573529b34a1d093 affixes=[affix_dexterity,dexterity,1]",
             "[R8b1][GOLDEN][DROP] case=ember-a index=1 itemId=ember_fang_blade amount=1 rarity=Uncommon uid=2eb7902f6d994ecca2d419334c4667ec affixes=[affix_intelligence,intelligence,1]",
-            "[R8b1][GOLDEN][DROP] case=ember-a index=2 itemId=arming_sword amount=1 rarity=Uncommon uid=e94c40019314488094bc574c2a2b4c72 affixes=[affix_mana_regen,mana_regen,0.2]",
-            "[R8b1][GOLDEN][DROP] case=ember-a index=3 itemId=padded_leggings amount=1 rarity=Uncommon uid=105bfcb87060458c8931545f4f9ea651 affixes=[affix_max_mana,max_mana,5]",
-            "[R8b1][GOLDEN][DROP] case=ember-a index=4 itemId=padded_gambeson amount=1 rarity=Uncommon uid=4edb84f94ff14bdea680d065cb73ece7 affixes=[affix_max_health,max_health,7]"
+            "[R8b1][GOLDEN][DROP] case=ember-a index=2 itemId=arming_sword amount=1 rarity=Rare uid=e94c40019314488094bc574c2a2b4c72 affixes=[affix_mana_regen,mana_regen,0.2;affix_melee_damage,melee_damage,4]",
+            "[R8b1][GOLDEN][DROP] case=ember-a index=3 itemId=padded_leggings amount=1 rarity=Uncommon uid=105bfcb87060458c8931545f4f9ea651 affixes=[affix_max_mana,max_mana,7]",
+            "[R8b1][GOLDEN][DROP] case=ember-a index=4 itemId=padded_gambeson amount=1 rarity=Rare uid=4edb84f94ff14bdea680d065cb73ece7 affixes=[affix_wisdom,wisdom,1;affix_charisma,charisma,3]"
         };
         private static readonly string[] ExpectedDrops_ember_b =
         {
@@ -70,22 +73,22 @@ namespace Emberdelve.EditorTools
         private static readonly string[] ExpectedDrops_sealed_a =
         {
             "[R8b1][GOLDEN][DROP] case=sealed-a index=0 itemId=ashen_relic amount=1 rarity=Common uid=<none> affixes=[]",
-            "[R8b1][GOLDEN][DROP] case=sealed-a index=1 itemId=emberbulwark_shield amount=1 rarity=Rare uid=e3c4b82acb9548598028babe93685d04 affixes=[affix_wisdom,wisdom,2;affix_dexterity,dexterity,3]",
-            "[R8b1][GOLDEN][DROP] case=sealed-a index=2 itemId=plate_legs amount=1 rarity=Rare uid=f8317f99cda4409c921d99f3172d8bac affixes=[affix_charisma,charisma,3;affix_dexterity,dexterity,2]",
-            "[R8b1][GOLDEN][DROP] case=sealed-a index=3 itemId=emberthread_mantle amount=1 rarity=Rare uid=9f342b5a1ebc4e0fb97f89de6e3f1828 affixes=[affix_wisdom,wisdom,1;affix_strength,strength,1]"
+            "[R8b1][GOLDEN][DROP] case=sealed-a index=1 itemId=emberbulwark_shield amount=1 rarity=Epic uid=e3c4b82acb9548598028babe93685d04 affixes=[affix_wisdom,wisdom,2;affix_dexterity,dexterity,3;affix_charisma,charisma,3]",
+            "[R8b1][GOLDEN][DROP] case=sealed-a index=2 itemId=plate_legs amount=1 rarity=Epic uid=f8317f99cda4409c921d99f3172d8bac affixes=[affix_constitution,constitution,2;affix_wisdom,wisdom,1;affix_strength,strength,1]",
+            "[R8b1][GOLDEN][DROP] case=sealed-a index=3 itemId=emberthread_mantle amount=1 rarity=Epic uid=9f342b5a1ebc4e0fb97f89de6e3f1828 affixes=[affix_intelligence,intelligence,3;affix_move_speed,move_speed,0.12;affix_max_health,max_health,7]"
         };
         private static readonly string[] ExpectedDrops_sealed_b =
         {
             "[R8b1][GOLDEN][DROP] case=sealed-b index=0 itemId=ashen_relic amount=1 rarity=Common uid=<none> affixes=[]",
-            "[R8b1][GOLDEN][DROP] case=sealed-b index=1 itemId=emberthread_mantle amount=1 rarity=Rare uid=235a17e7adbf427bb7e9ff7484731d95 affixes=[affix_intelligence,intelligence,1;affix_wisdom,wisdom,2]",
-            "[R8b1][GOLDEN][DROP] case=sealed-b index=2 itemId=barbute amount=1 rarity=Rare uid=0f774d5ee9934ae994aa3f71e1f9a4ea affixes=[affix_armor,armor,3;affix_intelligence,intelligence,1]",
+            "[R8b1][GOLDEN][DROP] case=sealed-b index=1 itemId=emberthread_mantle amount=1 rarity=Epic uid=235a17e7adbf427bb7e9ff7484731d95 affixes=[affix_intelligence,intelligence,1;affix_wisdom,wisdom,2;affix_armor,armor,3]",
+            "[R8b1][GOLDEN][DROP] case=sealed-b index=2 itemId=barbute amount=1 rarity=Epic uid=0f774d5ee9934ae994aa3f71e1f9a4ea affixes=[affix_intelligence,intelligence,1;affix_armor,armor,1;affix_mana_regen,mana_regen,0.2]",
             "[R8b1][GOLDEN][DROP] case=sealed-b index=3 itemId=ember_coin amount=11 rarity=Common uid=<none> affixes=[]"
         };
         private static readonly string[] ExpectedDrops_supply_a =
         {
             "[R8b1][GOLDEN][DROP] case=supply-a index=0 itemId=blood_draught amount=1 rarity=Common uid=<none> affixes=[]",
             "[R8b1][GOLDEN][DROP] case=supply-a index=1 itemId=arrow_bundle amount=1 rarity=Common uid=<none> affixes=[]",
-            "[R8b1][GOLDEN][DROP] case=supply-a index=2 itemId=cloth_trousers amount=1 rarity=Common uid=1bcac4d81b234f3c991a77554620b3dd affixes=[]",
+            "[R8b1][GOLDEN][DROP] case=supply-a index=2 itemId=cloth_trousers amount=1 rarity=Uncommon uid=1bcac4d81b234f3c991a77554620b3dd affixes=[affix_dexterity,dexterity,1]",
             "[R8b1][GOLDEN][DROP] case=supply-a index=3 itemId=ember_coin amount=2 rarity=Common uid=<none> affixes=[]"
         };
         private static readonly string[] ExpectedDrops_hollow_a =

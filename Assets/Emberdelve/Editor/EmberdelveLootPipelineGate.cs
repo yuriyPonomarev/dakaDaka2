@@ -377,7 +377,7 @@ namespace Emberdelve.EditorTools
                 foreach (LootDrop d in a)
                 {
                     w[d.Item.itemId] = (w.ContainsKey(d.Item.itemId) ? w[d.Item.itemId] : 0) + d.Amount;
-                    if (d.Instance != null) { wardenGear++; if (d.Instance.AffixCount == 1) wardenGearAffix1++; }
+                    if (d.Instance != null) { wardenGear++; if (warden.dropTable.LadderWeightOf(d.Instance.Rarity) > 0 && AffixRarities.TryExpectedAffixCount(d.Instance.Rarity, out int tierCount) && d.Instance.AffixCount == tierCount) wardenGearAffix1++; }
                 }
                 foreach (LootDrop d in b) sv[d.Item.itemId] = (sv.ContainsKey(d.Item.itemId) ? sv[d.Item.itemId] : 0) + d.Amount;
             }
@@ -387,8 +387,9 @@ namespace Emberdelve.EditorTools
                       "; servitor: coin " + Rate(sv, _coin) + " draught " + Rate(sv, _draught) + " arrows " + Rate(sv, _arrows));
             Check(Math.Abs(Rate(w, _relic) - 0.68) < 0.035 && Math.Abs(Rate(w, _draught) - 0.68) < 0.035, "Warden drops about 0.68 relics and 0.68 draughts per kill (was 90% under the legacy rule)");
             Check(Math.Abs(Rate(w, _coin) - 0.90) < 0.035, "Warden drops about 0.90 coins per kill");
-            Check(Math.Abs(Rate(w, _boots) - 0.39) < 0.035, "Warden drops about 0.39 Uncommon Footpad Boots per kill");
-            Check(wardenGear > 0 && wardenGear == wardenGearAffix1, "every Warden gear drop is an Uncommon instance with exactly one rolled affix");
+            Check(Math.Abs(Rate(w, _boots) - 0.39) < 0.035, "Warden drops about 0.39 Footpad Boots per kill");
+            // 30 Nov 2026: the Warden table has a rarity ladder (reference Monsters_SubBosses: Uncommon 7250, Rare 2500, Epic 250).
+            Check(wardenGear > 0 && wardenGear == wardenGearAffix1, "every Warden gear drop takes a tier from its ladder and carries that tier's affix count");
             Check(Math.Abs(Rate(sv, _coin) - 0.533) < 0.035 && Math.Abs(Rate(sv, _draught) - 0.533) < 0.035 && Math.Abs(Rate(sv, _arrows) - 0.533) < 0.035,
                 "Servitor keeps the legacy expectation of about 0.53 units of each item per kill");
         }

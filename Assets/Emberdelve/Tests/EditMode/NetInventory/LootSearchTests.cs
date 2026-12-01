@@ -82,7 +82,7 @@ namespace Emberdelve.Net.Tests
         [Test]
         public void RaritySetsTheSearchTime()
         {
-            Assert.That(LootSearchRules.SecondsFor((int)AffixRarity.Poor), Is.LessThan(LootSearchRules.SecondsFor((int)AffixRarity.Common)));
+            Assert.That(LootSearchRules.SecondsFor((int)AffixRarity.Uncommon), Is.GreaterThan(LootSearchRules.SecondsFor((int)AffixRarity.Common)));
             Assert.That(LootSearchRules.SecondsFor((int)AffixRarity.Rare), Is.GreaterThan(LootSearchRules.SecondsFor((int)AffixRarity.Uncommon)));
             Assert.That(LootSearchRules.SecondsFor((int)AffixRarity.Legendary), Is.GreaterThan(LootSearchRules.SecondsFor((int)AffixRarity.Epic)));
             Assert.That(LootSearchRules.SecondsFor(99), Is.EqualTo(LootSearchRules.SecondsFor((int)AffixRarity.Common)));

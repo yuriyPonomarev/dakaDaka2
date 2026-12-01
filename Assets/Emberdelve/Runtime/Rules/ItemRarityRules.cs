@@ -4,15 +4,16 @@ namespace Emberdelve.Items
 {
     /// <summary>
     /// D3a: the rarity ladder as pure rules over the STORED integer (what a snapshot, a packet or an asset holds).
-    /// Decision C7 (Docs/Design/DND_PARITY.md): Poor, Common, Uncommon, Rare, Epic, Legendary, Unique - Artifact is
-    /// skipped. The stored ints are STABLE and append-only: Common=0, Uncommon=1, Rare=2 (the original ladder, never
-    /// reinterpreted), then Epic=3, Legendary=4, Unique=5 and finally Poor=6 (Poor sits BELOW Common, so its stored
-    /// int is not its rank).
+    /// Owner decision, 30 November 2026: six tiers - Common (white), Uncommon (green), Rare (blue), Epic (purple),
+    /// Legendary (orange), Unique (red). No Poor below Common and no Artifact above Unique. The stored ints are STABLE
+    /// and append-only: Common=0, Uncommon=1, Rare=2 (the original ladder, never reinterpreted), Epic=3, Legendary=4,
+    /// Unique=5. The int 6 belonged to the removed Poor tier, which no authored table ever dropped; it stays retired
+    /// (<see cref="RetiredPoor"/>), is refused like any unknown int and must never be reused for a new tier.
     ///
-    /// Because of that, a stored int is an identity and never an order. Everything that sorts, compares or asks "is at
-    /// least Rare" goes through <see cref="TryOrdinal"/> (Poor 0, Common 1, Uncommon 2, Rare 3, Epic 4, Legendary 5,
-    /// Unique 6) and never compares two raw ints with a relational operator. Membership is a lookup in the declared
-    /// table, not a numeric range, so an unknown int (7, 99, -1) is a refusal and is never clamped or coerced.
+    /// Today a stored int equals its rank, but callers still treat it as an identity: everything that sorts, compares
+    /// or asks "is at least Rare" goes through <see cref="TryOrdinal"/> (Common 0 .. Unique 5) and never compares two
+    /// raw ints with a relational operator. Membership is a lookup in the declared table, not a numeric range, so an
+    /// unknown int (6, 99, -1) is a refusal and is never clamped or coerced.
     ///
     /// No UnityEngine and no other Emberdelve assembly: the Runtime enum <c>AffixRarity</c> is a thin typed view over
     /// these same ints, and the EditMode tests exercise this class directly.
@@ -25,10 +26,12 @@ namespace Emberdelve.Items
         public const int StoredEpic = 3;
         public const int StoredLegendary = 4;
         public const int StoredUnique = 5;
-        public const int StoredPoor = 6;
+
+        /// <summary>The int the removed Poor tier used. Refused like any unknown int; never reuse it.</summary>
+        public const int RetiredPoor = 6;
 
         /// <summary>Number of tiers on the ladder.</summary>
-        public const int TierCount = 7;
+        public const int TierCount = 6;
 
         /// <summary>The largest number of rolled affixes any tier carries (Unique).</summary>
         public const int MaxAffixCount = 5;
@@ -36,18 +39,18 @@ namespace Emberdelve.Items
         // Index = ordinal (low to high). Value = the stored int of that tier.
         private static readonly int[] StoredByOrdinal =
         {
-            StoredPoor, StoredCommon, StoredUncommon, StoredRare, StoredEpic, StoredLegendary, StoredUnique
+            StoredCommon, StoredUncommon, StoredRare, StoredEpic, StoredLegendary, StoredUnique
         };
 
-        // Index = ordinal. Poor 0, Common 0, Uncommon 1, Rare 2, Epic 3, Legendary 4, Unique 5 (C7).
-        private static readonly int[] AffixCountByOrdinal = { 0, 0, 1, 2, 3, 4, 5 };
+        // Index = ordinal. Common 0, Uncommon 1, Rare 2, Epic 3, Legendary 4, Unique 5.
+        private static readonly int[] AffixCountByOrdinal = { 0, 1, 2, 3, 4, 5 };
 
         private static readonly string[] NameByOrdinal =
         {
-            "Poor", "Common", "Uncommon", "Rare", "Epic", "Legendary", "Unique"
+            "Common", "Uncommon", "Rare", "Epic", "Legendary", "Unique"
         };
 
-        /// <summary>The stored int of the tier at this rank (0 = Poor .. 6 = Unique). False outside 0..6.</summary>
+        /// <summary>The stored int of the tier at this rank (0 = Common .. 5 = Unique). False outside 0..5.</summary>
         public static bool TryStoredAtOrdinal(int ordinal, out int stored)
         {
             if (ordinal < 0 || ordinal >= TierCount)
@@ -60,7 +63,7 @@ namespace Emberdelve.Items
             return true;
         }
 
-        /// <summary>The rank of a stored int (Poor 0 .. Unique 6). False, with ordinal -1, for an unknown int.</summary>
+        /// <summary>The rank of a stored int (Common 0 .. Unique 5). False, with ordinal -1, for an unknown int.</summary>
         public static bool TryOrdinal(int stored, out int ordinal)
         {
             for (int i = 0; i < StoredByOrdinal.Length; i++)
@@ -74,7 +77,7 @@ namespace Emberdelve.Items
             return false;
         }
 
-        /// <summary>True for exactly the seven declared stored ints.</summary>
+        /// <summary>True for exactly the six declared stored ints.</summary>
         public static bool IsKnownStored(int stored)
         {
             return TryOrdinal(stored, out _);
@@ -98,7 +101,7 @@ namespace Emberdelve.Items
             return TryCompare(stored, minimum, out int comparison) && comparison >= 0;
         }
 
-        /// <summary>Rolled affixes a tier carries: 0/0/1/2/3/4/5. False with count -1 for an unknown int, never 0.</summary>
+        /// <summary>Rolled affixes a tier carries: 0/1/2/3/4/5. False with count -1 for an unknown int, never 0.</summary>
         public static bool TryExpectedAffixCount(int stored, out int count)
         {
             if (!TryOrdinal(stored, out int ordinal))
@@ -119,7 +122,7 @@ namespace Emberdelve.Items
 
         /// <summary>Human list of the stored ints for refusal messages (identical wording everywhere).</summary>
         public const string StoredLegend =
-            "0 Common, 1 Uncommon, 2 Rare, 3 Epic, 4 Legendary, 5 Unique, 6 Poor";
+            "0 Common, 1 Uncommon, 2 Rare, 3 Epic, 4 Legendary, 5 Unique";
     }
 
     /// <summary>
@@ -127,9 +130,9 @@ namespace Emberdelve.Items
     /// matchmaking use). Compute and display only - nothing reads it for a rule.
     ///
     /// score = sum over the occupied slots of points(rarity) x slotWeight. Points follow the ladder's rank:
-    /// Poor 1, Common 2, Uncommon 3, Rare 5, Epic 8, Legendary 13, Unique 21 (a Fibonacci run, so one better item
-    /// is always worth more than a step up on a low-value slot). An empty slot contributes 0, which is why even a
-    /// Poor item scores more than nothing. Slot weights belong to the caller (the Runtime maps its equipment slots
+    /// Common 2, Uncommon 3, Rare 5, Epic 8, Legendary 13, Unique 21 (a Fibonacci run, so one better item
+    /// is always worth more than a step up on a low-value slot). An empty slot contributes 0, so even a
+    /// Common item scores more than nothing. Slot weights belong to the caller (the Runtime maps its equipment slots
     /// to weights) so this class never learns the slot enum and D3b can add slots without touching it.
     /// </summary>
     public static class GearScoreRules
@@ -143,8 +146,8 @@ namespace Emberdelve.Items
         /// <summary>Hard cap on slots in one calculation; keeps the total far from int overflow.</summary>
         public const int MaxSlots = 64;
 
-        // Index = ordinal (Poor .. Unique).
-        private static readonly int[] PointsByOrdinal = { 1, 2, 3, 5, 8, 13, 21 };
+        // Index = ordinal (Common .. Unique). Points per tier unchanged when Poor (1 point) was removed.
+        private static readonly int[] PointsByOrdinal = { 2, 3, 5, 8, 13, 21 };
 
         /// <summary>Points of one tier. False (points 0) for an unknown stored int.</summary>
         public static bool TryPoints(int storedRarity, out int points)

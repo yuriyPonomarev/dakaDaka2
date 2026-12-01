@@ -35,7 +35,6 @@ namespace Emberdelve.Items
         {
             switch ((AffixRarity)rarity)
             {
-                case AffixRarity.Poor: return 0.35f;
                 case AffixRarity.Common: return 0.45f;
                 case AffixRarity.Uncommon: return 0.6f;
                 case AffixRarity.Rare: return 0.8f;

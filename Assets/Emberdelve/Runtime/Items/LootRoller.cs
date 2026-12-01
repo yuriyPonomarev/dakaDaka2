@@ -134,7 +134,7 @@ namespace Emberdelve.Items
 
             if (expected == 0)
             {
-                // Poor and Common are fixed stats only: no affix pool is consulted and no randomness is consumed.
+                // Common is fixed stats only: no affix pool is consulted and no randomness is consumed.
                 records = new AffixRecord[0];
                 reason = null;
                 return true;
@@ -197,7 +197,7 @@ namespace Emberdelve.Items
 
             if (expected == 0)
             {
-                // Poor and Common carry no rolled affixes, so no gear category is needed and none is claimed.
+                // Common carries no rolled affixes, so no gear category is needed and none is claimed.
                 reason = null;
                 return true;
             }

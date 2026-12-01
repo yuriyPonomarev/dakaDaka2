@@ -330,15 +330,17 @@ namespace Emberdelve.Data
     }
 
     /// <summary>
-    /// Item rarity: the D3a ladder from decision C7 (Docs/Design/DND_PARITY.md) on top of the original
-    /// Common/Uncommon/Rare of Docs/Design/ITEM_AFFIXES.md. The numeric values are what saves, packets and assets
-    /// store, so they are STABLE and append-only: Common=0, Uncommon=1, Rare=2 never change meaning, Epic=3,
-    /// Legendary=4 and Unique=5 are appended, and Poor=6 is appended LAST even though Poor ranks below Common.
+    /// Item rarity: the six-tier ladder the owner set on 30 November 2026 - Common (white), Uncommon (green),
+    /// Rare (blue), Epic (purple), Legendary (orange), Unique (red) - on top of the original Common/Uncommon/Rare of
+    /// Docs/Design/ITEM_AFFIXES.md. The numeric values are what saves, packets and assets store, so they are STABLE
+    /// and append-only: Common=0, Uncommon=1, Rare=2 never change meaning, Epic=3, Legendary=4 and Unique=5 are
+    /// appended. 6 belonged to the removed Poor tier and stays retired
+    /// (<see cref="Emberdelve.Items.ItemRarityRules.RetiredPoor"/>).
     ///
-    /// The value is therefore an identity, never an order. Never compare two AffixRarity values with a relational
+    /// Treat the value as an identity, not an order. Never compare two AffixRarity values with a relational
     /// operator and never sort by (int): use <see cref="AffixRarities.Ordinal"/>, <see cref="AffixRarities.Compare"/> or
-    /// <see cref="AffixRarities.IsAtLeast"/>, which rank Poor &lt; Common &lt; Uncommon &lt; Rare &lt; Epic &lt; Legendary &lt;
-    /// Unique. There is no Artifact tier (C7). This is the affix layer's own enum: no existing ItemKind/EquipmentSlot/
+    /// <see cref="AffixRarities.IsAtLeast"/>, which rank Common &lt; Uncommon &lt; Rare &lt; Epic &lt; Legendary &lt;
+    /// Unique. There is no Poor and no Artifact tier. This is the affix layer's own enum: no existing ItemKind/EquipmentSlot/
     /// SkillStat numeric value is changed.
     /// </summary>
     public enum AffixRarity
@@ -349,7 +351,6 @@ namespace Emberdelve.Data
         Epic = 3,
         Legendary = 4,
         Unique = 5,
-        Poor = 6,
     }
 
     /// <summary>
@@ -359,16 +360,16 @@ namespace Emberdelve.Data
     /// </summary>
     public static class AffixRarities
     {
-        /// <summary>Number of tiers (7).</summary>
+        /// <summary>Number of tiers (6).</summary>
         public const int TierCount = Emberdelve.Items.ItemRarityRules.TierCount;
 
         /// <summary>Most affixes any tier rolls (5, Unique).</summary>
         public const int MaxAffixCount = Emberdelve.Items.ItemRarityRules.MaxAffixCount;
 
-        /// <summary>Every tier from lowest to highest rank (Poor first, Unique last).</summary>
+        /// <summary>Every tier from lowest to highest rank (Common first, Unique last).</summary>
         public static readonly AffixRarity[] ByRank =
         {
-            AffixRarity.Poor, AffixRarity.Common, AffixRarity.Uncommon, AffixRarity.Rare,
+            AffixRarity.Common, AffixRarity.Uncommon, AffixRarity.Rare,
             AffixRarity.Epic, AffixRarity.Legendary, AffixRarity.Unique,
         };
 
@@ -384,7 +385,7 @@ namespace Emberdelve.Data
             return Emberdelve.Items.ItemRarityRules.IsKnownStored(rawRarity);
         }
 
-        /// <summary>Rank of a tier: Poor 0, Common 1, Uncommon 2, Rare 3, Epic 4, Legendary 5, Unique 6. False for an unknown value.</summary>
+        /// <summary>Rank of a tier: Common 0, Uncommon 1, Rare 2, Epic 3, Legendary 4, Unique 5. False for an unknown value.</summary>
         public static bool TryOrdinal(AffixRarity rarity, out int ordinal)
         {
             return Emberdelve.Items.ItemRarityRules.TryOrdinal((int)rarity, out ordinal);
@@ -396,7 +397,7 @@ namespace Emberdelve.Data
             return TryOrdinal(rarity, out int ordinal) ? ordinal : -1;
         }
 
-        /// <summary>The tier at a rank (0 Poor .. 6 Unique). False outside 0..6.</summary>
+        /// <summary>The tier at a rank (0 Common .. 5 Unique). False outside 0..5.</summary>
         public static bool TryFromOrdinal(int ordinal, out AffixRarity rarity)
         {
             if (Emberdelve.Items.ItemRarityRules.TryStoredAtOrdinal(ordinal, out int stored))
@@ -437,13 +438,13 @@ namespace Emberdelve.Data
             return TryExpectedAffixCount(rarity, out int count) && count > 0;
         }
 
-        /// <summary>Display name ("Poor" .. "Unique"); "Unknown" for an unknown value.</summary>
+        /// <summary>Display name ("Common" .. "Unique"); "Unknown" for an unknown value.</summary>
         public static string Name(AffixRarity rarity)
         {
             return Emberdelve.Items.ItemRarityRules.Name((int)rarity);
         }
 
-        /// <summary>0/0/1/2/3/4/5 (Poor..Unique). An unknown rarity returns false with count -1, never 0.</summary>
+        /// <summary>0/1/2/3/4/5 (Common..Unique). An unknown rarity returns false with count -1, never 0.</summary>
         public static bool TryExpectedAffixCount(AffixRarity rarity, out int count)
         {
             return Emberdelve.Items.ItemRarityRules.TryExpectedAffixCount((int)rarity, out count);

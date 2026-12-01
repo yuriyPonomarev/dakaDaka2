@@ -12,7 +12,7 @@ using Emberdelve.UI;
 namespace Emberdelve.EditorTools
 {
     /// <summary>
-    /// D3a gate: the rarity ladder (Poor, Common, Uncommon, Rare, Epic, Legendary, Unique), its affix counts, stable
+    /// D3a gate: the rarity ladder (Common, Uncommon, Rare, Epic, Legendary, Unique - the owner's six tiers), its affix counts, stable
     /// stored ints and tier ordinals, the version 1 to 2 snapshot migration, the loot-table rarity ladder, the colours
     /// and the gear score. Edit-mode only, no scene. Every expected value is a literal written down independently of
     /// the code under test (the snapshot documents and their SHA-256 checksums were produced outside Unity).
@@ -57,7 +57,7 @@ namespace Emberdelve.EditorTools
             return made;
         }
 
-        /// <summary>Counts every draw, so "Poor and Common consume no randomness" is observable.</summary>
+        /// <summary>Counts every draw, so "Common consumes no randomness" is observable.</summary>
         private sealed class CountingRng : ILootRng
         {
             private readonly DeterministicRng _inner;
@@ -106,7 +106,6 @@ namespace Emberdelve.EditorTools
                 case AffixRarity.Epic: return 3;
                 case AffixRarity.Legendary: return 4;
                 case AffixRarity.Unique: return 5;
-                case AffixRarity.Poor: return 6;
                 default: return -999;
             }
         }
@@ -115,13 +114,12 @@ namespace Emberdelve.EditorTools
         {
             switch (rarity)
             {
-                case AffixRarity.Poor: return 0;
-                case AffixRarity.Common: return 1;
-                case AffixRarity.Uncommon: return 2;
-                case AffixRarity.Rare: return 3;
-                case AffixRarity.Epic: return 4;
-                case AffixRarity.Legendary: return 5;
-                case AffixRarity.Unique: return 6;
+                case AffixRarity.Common: return 0;
+                case AffixRarity.Uncommon: return 1;
+                case AffixRarity.Rare: return 2;
+                case AffixRarity.Epic: return 3;
+                case AffixRarity.Legendary: return 4;
+                case AffixRarity.Unique: return 5;
                 default: return -999;
             }
         }
@@ -130,7 +128,6 @@ namespace Emberdelve.EditorTools
         {
             switch (rarity)
             {
-                case AffixRarity.Poor: return 0;
                 case AffixRarity.Common: return 0;
                 case AffixRarity.Uncommon: return 1;
                 case AffixRarity.Rare: return 2;
@@ -172,12 +169,13 @@ namespace Emberdelve.EditorTools
 
         private static void LadderTable()
         {
-            Check(Enum.GetValues(typeof(AffixRarity)).Length == 7, "exactly seven tiers");
-            Check(Array.IndexOf(Enum.GetNames(typeof(AffixRarity)), "Artifact") < 0, "there is no Artifact tier (C7)");
+            Check(Enum.GetValues(typeof(AffixRarity)).Length == 6, "exactly six tiers");
+            Check(Array.IndexOf(Enum.GetNames(typeof(AffixRarity)), "Artifact") < 0, "there is no Artifact tier");
+            Check(Array.IndexOf(Enum.GetNames(typeof(AffixRarity)), "Poor") < 0, "there is no Poor tier (removed by the owner, 30 Nov 2026)");
             Check((int)AffixRarity.Common == 0 && (int)AffixRarity.Uncommon == 1 && (int)AffixRarity.Rare == 2 &&
-                  (int)AffixRarity.Epic == 3 && (int)AffixRarity.Legendary == 4 && (int)AffixRarity.Unique == 5 &&
-                  (int)AffixRarity.Poor == 6, "stored ints are stable: Common 0, Uncommon 1, Rare 2, Epic 3, Legendary 4, Unique 5, Poor 6");
-            Check(AffixRarities.TierCount == 7 && AffixRarities.MaxAffixCount == 5 && AffixRarities.ByRank.Length == 7, "tier count 7, most affixes 5");
+                  (int)AffixRarity.Epic == 3 && (int)AffixRarity.Legendary == 4 && (int)AffixRarity.Unique == 5,
+                  "stored ints are stable: Common 0, Uncommon 1, Rare 2, Epic 3, Legendary 4, Unique 5");
+            Check(AffixRarities.TierCount == 6 && AffixRarities.MaxAffixCount == 5 && AffixRarities.ByRank.Length == 6, "tier count 6, most affixes 5");
 
             for (int i = 0; i < AffixRarities.ByRank.Length; i++)
             {
@@ -191,22 +189,18 @@ namespace Emberdelve.EditorTools
                 Check(AffixRarities.RollsAffixes(tier) == (AffixCountOf(tier) > 0), tier + " RollsAffixes");
             }
 
-            Check(!AffixRarities.TryFromOrdinal(-1, out _) && !AffixRarities.TryFromOrdinal(7, out _), "ordinals outside 0..6 map to nothing");
+            Check(!AffixRarities.TryFromOrdinal(-1, out _) && !AffixRarities.TryFromOrdinal(6, out _), "ordinals outside 0..5 map to nothing");
 
-            // Ordering is by ordinal; the raw int order is different (Poor is stored last), which is the whole point.
-            AffixRarity[] byRawInt = (AffixRarity[])AffixRarities.ByRank.Clone();
-            Array.Sort(byRawInt, (a, b) => ((int)a).CompareTo((int)b));
-            Check(byRawInt[byRawInt.Length - 1] == AffixRarity.Poor && byRawInt[0] == AffixRarity.Common, "a sort by raw int puts Poor last (so raw ints must never be compared)");
-            AffixRarity[] shuffled = { AffixRarity.Epic, AffixRarity.Poor, AffixRarity.Unique, AffixRarity.Common, AffixRarity.Rare, AffixRarity.Legendary, AffixRarity.Uncommon };
+            AffixRarity[] shuffled = { AffixRarity.Epic, AffixRarity.Unique, AffixRarity.Common, AffixRarity.Rare, AffixRarity.Legendary, AffixRarity.Uncommon };
             Array.Sort(shuffled, AffixRarities.Compare);
             bool sorted = true;
             for (int i = 0; i < shuffled.Length; i++) if (shuffled[i] != AffixRarities.ByRank[i]) sorted = false;
-            Check(sorted, "sorting with AffixRarities.Compare gives Poor, Common, Uncommon, Rare, Epic, Legendary, Unique");
+            Check(sorted, "sorting with AffixRarities.Compare gives Common, Uncommon, Rare, Epic, Legendary, Unique");
 
             bool pairsOk = true;
-            for (int i = 0; i < 7; i++)
+            for (int i = 0; i < 6; i++)
             {
-                for (int k = 0; k < 7; k++)
+                for (int k = 0; k < 6; k++)
                 {
                     int expected = i == k ? 0 : (i < k ? -1 : 1);
                     int actual = AffixRarities.Compare(AffixRarities.ByRank[i], AffixRarities.ByRank[k]);
@@ -215,13 +209,13 @@ namespace Emberdelve.EditorTools
                     if (AffixRarities.IsAtLeast(AffixRarities.ByRank[i], AffixRarities.ByRank[k]) != (i >= k)) pairsOk = false;
                 }
             }
-            Check(pairsOk, "Compare and IsAtLeast agree with the ordinal for all 49 pairs");
-            Check(AffixRarities.IsAtLeast(AffixRarity.Poor, AffixRarity.Common) == false && AffixRarities.IsAtLeast(AffixRarity.Common, AffixRarity.Poor), "Poor is below Common although 6 > 0");
+            Check(pairsOk, "Compare and IsAtLeast agree with the ordinal for all 36 pairs");
 
             AffixRarity unknown = (AffixRarity)7;
             Check(!AffixRarities.IsKnown(unknown) && !AffixRarities.IsKnownValue(7) && !AffixRarities.IsKnownValue(-1) && !AffixRarities.IsKnownValue(99), "7, -1 and 99 are not rarities");
+            Check(!AffixRarities.IsKnown((AffixRarity)6) && !AffixRarities.IsKnownValue(6) && AffixRarities.Name((AffixRarity)6) == "Unknown", "6, the retired Poor int, is not a rarity");
             Check(AffixRarities.Ordinal(unknown) == -1 && !AffixRarities.TryExpectedAffixCount(unknown, out int unknownCount) && unknownCount == -1, "an unknown tier has no rank and no count (never 0)");
-            Check(!AffixRarities.IsAtLeast(unknown, AffixRarity.Poor) && AffixRarities.Compare(unknown, AffixRarity.Poor) < 0 && AffixRarities.Name(unknown) == "Unknown", "an unknown tier never counts as at least Poor and sorts below it");
+            Check(!AffixRarities.IsAtLeast(unknown, AffixRarity.Common) && AffixRarities.Compare(unknown, AffixRarity.Common) < 0 && AffixRarities.Name(unknown) == "Unknown", "an unknown tier never counts as at least Common and sorts below it");
             Check(!AffixRarities.RollsAffixes(unknown), "an unknown tier rolls nothing");
         }
 
@@ -352,8 +346,8 @@ namespace Emberdelve.EditorTools
                 fixedByItem[item.itemId] = fixedText;
             }
 
-            Check(totalRolls == gear.Count * 7 * SeedsPerCase, "every roll in the sweep ran (" + totalRolls + ")");
-            Check(oneOfEachTier.Count == 7, "one boots instance per tier was kept for the colour checks");
+            Check(totalRolls == gear.Count * 6 * SeedsPerCase, "every roll in the sweep ran (" + totalRolls + ")");
+            Check(oneOfEachTier.Count == 6, "one boots instance per tier was kept for the colour checks");
             return oneOfEachTier;
         }
 
@@ -408,16 +402,16 @@ namespace Emberdelve.EditorTools
             minted = issuer.MintedCount;
             Check(!issuer.TryCreateInstance(boots, 1, AffixRarity.Unique, fourRecords, full, out ItemInstance bad, out reason) && bad == null && Has(reason, "expects 5"), "Unique with four records is refused: " + reason);
             Check(!issuer.TryCreateInstance(boots, 1, AffixRarity.Legendary, fiveRecords, full, out bad, out reason) && Has(reason, "expects 4"), "Legendary with five records is refused: " + reason);
-            Check(!issuer.TryCreateInstance(boots, 1, AffixRarity.Poor, oneRecord, full, out bad, out reason) && Has(reason, "expects 0"), "Poor with a record is refused: " + reason);
             Check(!issuer.TryCreateInstance(boots, 1, AffixRarity.Common, oneRecord, full, out bad, out reason) && Has(reason, "expects 0"), "Common with a record is refused: " + reason);
-            Check(issuer.TryCreateInstance(boots, 1, AffixRarity.Poor, null, full, out ItemInstance poor, out reason) && poor.Rarity == AffixRarity.Poor && poor.AffixCount == 0, "Poor with none is accepted: " + reason);
+            Check(issuer.TryCreateInstance(boots, 1, AffixRarity.Common, null, full, out ItemInstance common, out reason) && common.Rarity == AffixRarity.Common && common.AffixCount == 0, "Common with none is accepted: " + reason);
             AffixRecord duplicate = fiveRecords[0];
             AffixRecord[] repeated = { duplicate, duplicate, fiveRecords[1] };
             Check(!issuer.TryCreateInstance(boots, 1, AffixRarity.Epic, repeated, full, out bad, out reason) && Has(reason, "duplicate"), "Epic with a repeated affix is refused: " + reason);
             AffixRecord[] sameKey = { fiveRecords[0], new AffixRecord(fiveRecords[1].Id, fiveRecords[0].StatKey, fiveRecords[1].Value), fiveRecords[2] };
             Check(!issuer.TryCreateInstance(boots, 1, AffixRarity.Epic, sameKey, full, out bad, out reason), "Epic with a repeated stat key (wrong id/key pair) is refused: " + reason);
             Check(!issuer.TryCreateInstance(boots, 1, (AffixRarity)7, null, full, out bad, out reason) && Has(reason, "unknown rarity"), "an unknown tier is refused at creation: " + reason);
-            Check(issuer.MintedCount == minted + 1, "no refusal minted an identity (only the accepted Poor item did)");
+            Check(!issuer.TryCreateInstance(boots, 1, (AffixRarity)ItemRarityRules.RetiredPoor, null, full, out bad, out reason) && Has(reason, "unknown rarity"), "the retired Poor int 6 is refused at creation: " + reason);
+            Check(issuer.MintedCount == minted + 1, "no refusal minted an identity (only the accepted Common item did)");
         }
 
         private static bool Has(string reason, string part)
@@ -457,20 +451,21 @@ namespace Emberdelve.EditorTools
             Check(!ContainerSnapshot.TryFromJson(BagV1.Replace("\"rarity\":2", "\"rarity\":3"), out _, out reason) && Has(reason, "integrity"), "an old save with a tier edited in is caught by the checksum first: " + reason);
 
             // ---- unknown tiers are rejected by the validator; known new tiers are not
-            foreach (int tier in new[] { 7, 8, 99, -1, 2147483647 })
+            foreach (int tier in new[] { 6, 7, 8, 99, -1, 2147483647 })
             {
                 ContainerSnapshot tampered = current.Clone();
                 tampered.entries[2].item.rarity = tier;
                 tampered.Seal();
                 Check(!ContainerSnapshotValidator.TryValidate(tampered, catalog, null, ContainerKinds.Bag, out _, out reason) && Has(reason, "not a known rarity"), "unknown tier " + tier + " is rejected: " + reason);
             }
-            Check(!new ItemSnapshot { rarity = 7 }.TryGetRarity(out _, out reason) && new ItemSnapshot { rarity = 6 }.TryGetRarity(out AffixRarity six, out _) && six == AffixRarity.Poor, "ItemSnapshot.TryGetRarity: 7 is unknown, 6 is Poor");
+            Check(!new ItemSnapshot { rarity = 7 }.TryGetRarity(out _, out reason) && !new ItemSnapshot { rarity = 6 }.TryGetRarity(out _, out reason) &&
+                  new ItemSnapshot { rarity = 5 }.TryGetRarity(out AffixRarity five, out _) && five == AffixRarity.Unique, "ItemSnapshot.TryGetRarity: 6 (retired Poor) and 7 are unknown, 5 is Unique");
 
             // ---- every new tier round-trips through a container, JSON and the validator
             ItemIdentityIssuer issuer = ItemIdentityIssuer.CreateLocalTrusted();
-            ContainerSnapshot all = new ContainerSnapshot { kind = ContainerKinds.Bag, containerId = "bag", width = 30, height = 6, entries = new ContainerEntry[7] };
+            ContainerSnapshot all = new ContainerSnapshot { kind = ContainerKinds.Bag, containerId = "bag", width = 30, height = 6, entries = new ContainerEntry[6] };
             List<ItemInstance> made = new List<ItemInstance>();
-            for (int i = 0; i < 7; i++)
+            for (int i = 0; i < 6; i++)
             {
                 AffixRarity tier = AffixRarities.ByRank[i];
                 ItemData item = gear[i % gear.Count];
@@ -479,28 +474,28 @@ namespace Emberdelve.EditorTools
                 all.entries[i] = new ContainerEntry { slot = "", x = i * 3, y = 0, item = instance != null ? instance.ToSnapshot() : null };
             }
             all.Seal();
-            Check(ContainerSnapshotValidator.TryValidate(all, catalog, null, ContainerKinds.Bag, out validated, out reason), "a bag holding one item of each of the seven tiers validates: " + reason);
+            Check(ContainerSnapshotValidator.TryValidate(all, catalog, null, ContainerKinds.Bag, out validated, out reason), "a bag holding one item of each of the six tiers validates: " + reason);
             string json = all.ToJson();
             Check(ContainerSnapshot.TryFromJson(json, out ContainerSnapshot parsed, out reason) && parsed.ToJson() == json, "and round-trips through JSON byte for byte: " + reason);
             bool allRestored = parsed != null;
-            for (int i = 0; allRestored && i < 7; i++)
+            for (int i = 0; allRestored && i < 6; i++)
             {
                 allRestored = ItemInstance.TryRestore(parsed.entries[i].item, authority, out ItemInstance restored, out reason) && made[i] != null &&
                               restored.Uid == made[i].Uid && restored.Rarity == AffixRarities.ByRank[i] && SameRecords(ToArray(made[i].Affixes), restored.Affixes);
             }
             Check(allRestored, "each restored item keeps its uid, tier and exact rolls: " + reason);
 
-            // ---- the count rule holds in a snapshot too (rank order: entry 0 is Poor, entry 6 is Unique)
+            // ---- the count rule holds in a snapshot too (rank order: entry 0 is Common, entry 5 is Unique)
             if (parsed == null) return;
             ContainerSnapshot short5 = parsed.Clone();
-            Check(short5.entries[0].item.rarity == 6 && short5.entries[6].item.rarity == 5 && short5.entries[6].item.affixes.Length == 5, "the container holds Poor (stored 6) first and Unique (stored 5, five affixes) last");
-            short5.entries[6].item.affixes = new[] { short5.entries[6].item.affixes[0], short5.entries[6].item.affixes[1], short5.entries[6].item.affixes[2], short5.entries[6].item.affixes[3] };
+            Check(short5.entries[0].item.rarity == 0 && short5.entries[5].item.rarity == 5 && short5.entries[5].item.affixes.Length == 5, "the container holds Common (stored 0) first and Unique (stored 5, five affixes) last");
+            short5.entries[5].item.affixes = new[] { short5.entries[5].item.affixes[0], short5.entries[5].item.affixes[1], short5.entries[5].item.affixes[2], short5.entries[5].item.affixes[3] };
             short5.Seal();
             Check(!ContainerSnapshotValidator.TryValidate(short5, catalog, null, ContainerKinds.Bag, out _, out reason) && Has(reason, "expects 5"), "a Unique entry with four affixes is rejected: " + reason);
-            ContainerSnapshot poorWithAffix = parsed.Clone();
-            poorWithAffix.entries[0].item.affixes = new[] { poorWithAffix.entries[6].item.affixes[0] };
-            poorWithAffix.Seal();
-            Check(!ContainerSnapshotValidator.TryValidate(poorWithAffix, catalog, null, ContainerKinds.Bag, out _, out reason) && Has(reason, "expects 0"), "a Poor entry carrying an affix is rejected: " + reason);
+            ContainerSnapshot commonWithAffix = parsed.Clone();
+            commonWithAffix.entries[0].item.affixes = new[] { commonWithAffix.entries[5].item.affixes[0] };
+            commonWithAffix.Seal();
+            Check(!ContainerSnapshotValidator.TryValidate(commonWithAffix, catalog, null, ContainerKinds.Bag, out _, out reason) && Has(reason, "expects 0"), "a Common entry carrying an affix is rejected: " + reason);
         }
 
         // ------------------------------------------------------------------ 6. the loot table ladder
@@ -565,11 +560,10 @@ namespace Emberdelve.EditorTools
             for (int i = 0; i < affixes.Length; i++) affixes[i] = catalog.Affixes[i];
 
             // entry-level tiers
-            LootEntry poorEntry = Entry(gear[0], 1, 1, 1, 1, AffixRarity.Poor);
-            Check(!poorEntry.RequestsRolledGear && Entry(gear[0], 1, 1, 1, 1, AffixRarity.Common).RequestsRolledGear == false &&
+            Check(Entry(gear[0], 1, 1, 1, 1, AffixRarity.Common).RequestsRolledGear == false &&
                   Entry(gear[0], 1, 1, 1, 1, AffixRarity.Uncommon).RequestsRolledGear && Entry(gear[0], 1, 1, 1, 1, AffixRarity.Epic).RequestsRolledGear &&
                   Entry(gear[0], 1, 1, 1, 1, AffixRarity.Unique).RequestsRolledGear && !Entry(gear[0], 1, 1, 1, 1, (AffixRarity)99).RequestsRolledGear,
-                "Poor and Common request no affixes, Uncommon..Unique do, an unknown tier is not rolled gear");
+                "Common requests no affixes, Uncommon..Unique do, an unknown tier is not rolled gear");
 
             foreach (AffixRarity tier in AffixRarities.ByRank)
             {
@@ -586,12 +580,12 @@ namespace Emberdelve.EditorTools
             }
 
             // ladder: distribution, determinism, isolation
-            RarityWeight[] weights = Ladder(10, 25, 25, 15, 10, 10, 5);
+            RarityWeight[] weights = Ladder(35, 25, 15, 10, 10, 5);
             LootTable table = MakeTable(catalog, affixes, weights);
             Check(table.Validate().Count == 0, "the ladder table validates: " + string.Join("; ", table.Validate()));
             Check(table.UsesRarityLadder && table.RarityLadderTotalWeight == 100 && table.RequestsRolledGear, "ladder properties: used, total 100, requests rolled gear");
 
-            LootTable reversed = MakeTable(catalog, affixes, new[] { weights[6], weights[5], weights[4], weights[3], weights[2], weights[1], weights[0] });
+            LootTable reversed = MakeTable(catalog, affixes, new[] { weights[5], weights[4], weights[3], weights[2], weights[1], weights[0] });
             LootTable plain = MakeTable(catalog, affixes, null);
 
             Dictionary<AffixRarity, int> seen = new Dictionary<AffixRarity, int>();
@@ -625,17 +619,17 @@ namespace Emberdelve.EditorTools
             Check(units > 300, "the ladder produced gear units (" + units + ")");
             bool everyTier = true;
             foreach (AffixRarity tier in AffixRarities.ByRank) if (!seen.ContainsKey(tier) || seen[tier] < 3) everyTier = false;
-            Check(everyTier, "every one of the seven tiers is produced by the ladder over 300 seeds");
+            Check(everyTier, "every one of the six tiers is produced by the ladder over 300 seeds");
             Check(countsOk && affixOk, "every ladder drop carries exactly its tier's affix count with distinct keys");
             Check(deterministic, "the same seed gives the same tiers and rolls");
             Check(orderFree, "the order the rungs were authored in does not change a seed's outcome");
             Check(shapeSame, "which items and amounts drop is identical with and without a ladder (the shape stream is untouched)");
-            Check(seen.ContainsKey(AffixRarity.Common) && seen[AffixRarity.Common] > seen[AffixRarity.Unique], "weights matter: Common (25) is more frequent than Unique (5)");
+            Check(seen.ContainsKey(AffixRarity.Common) && seen[AffixRarity.Common] > seen[AffixRarity.Unique], "weights matter: Common (35) is more frequent than Unique (5)");
 
             // ---- bad ladders are refused, whole, with a reason, and publish nothing
             ExpectRefusal(catalog, affixes, new[] { new RarityWeight((AffixRarity)99, 5), new RarityWeight(AffixRarity.Common, 5) }, "known rarity", "an unknown tier on a rung");
             ExpectRefusal(catalog, affixes, new[] { new RarityWeight(AffixRarity.Rare, 5), new RarityWeight(AffixRarity.Rare, 5) }, "twice", "a tier listed twice");
-            ExpectRefusal(catalog, affixes, Ladder(0, 0, 0, 0, 0, 0, 0), "no positive weight", "a ladder with no weight");
+            ExpectRefusal(catalog, affixes, Ladder(0, 0, 0, 0, 0, 0), "no positive weight", "a ladder with no weight");
             ExpectRefusal(catalog, affixes, new[] { new RarityWeight(AffixRarity.Common, LootTable.MaxLadderWeight + 1) }, "outside", "an oversized weight");
             ExpectRefusal(catalog, affixes, new[] { new RarityWeight(AffixRarity.Common, -1), new RarityWeight(AffixRarity.Rare, 4) }, "outside", "a negative weight");
             AffixDefinition[] four = { affixes[0], affixes[1], affixes[2], affixes[3] };
@@ -645,18 +639,18 @@ namespace Emberdelve.EditorTools
             LootTable carriedOnly = Make<LootTable>();
             carriedOnly.tableId = "ladder_gate_carried";
             carriedOnly.entries = new[] { Entry(Find(catalog, "ember_coin"), 1, 1, 1, 1, AffixRarity.Common) };
-            carriedOnly.rarityLadder = Ladder(1, 1, 1, 1, 1, 1, 1);
+            carriedOnly.rarityLadder = Ladder(1, 1, 1, 1, 1, 1);
             carriedOnly.affixCatalog = affixes;
             bool flagged = false;
             foreach (string problem in carriedOnly.Validate()) if (Has(problem, "drops no worn gear")) flagged = true;
             Check(flagged, "a ladder on a table that drops no gear is a validation problem");
 
-            // a ladder that is only Poor/Common needs no affix catalog at all
-            LootTable lowOnly = MakeTable(catalog, new AffixDefinition[0], Ladder(1, 1, 0, 0, 0, 0, 0));
+            // a ladder that is only Common needs no affix catalog at all
+            LootTable lowOnly = MakeTable(catalog, new AffixDefinition[0], Ladder(1, 0, 0, 0, 0, 0));
             List<LootDrop> lowDrops = new List<LootDrop>();
             bool lowValid = lowOnly.Validate().Count == 0;
             bool lowRolled = lowOnly.TryRollSeeded(3UL, lowDrops, catalog, ItemIdentityIssuer.CreateLocalTrusted(), out string lowReason);
-            Check(lowValid && lowRolled, "a Poor/Common-only ladder rolls with no affix catalog: " + lowReason);
+            Check(lowValid && lowRolled, "a Common-only ladder rolls with no affix catalog: " + lowReason);
         }
 
         private static void ExpectRefusal(ItemCatalog catalog, AffixDefinition[] affixes, RarityWeight[] ladder, string part, string label)
@@ -677,11 +671,10 @@ namespace Emberdelve.EditorTools
 
         private static void Colours(List<ItemInstance> oneOfEachTier)
         {
-            Color poor = ItemTooltip.RarityColor(AffixRarity.Poor), common = ItemTooltip.RarityColor(AffixRarity.Common), uncommon = ItemTooltip.RarityColor(AffixRarity.Uncommon);
+            Color common = ItemTooltip.RarityColor(AffixRarity.Common), uncommon = ItemTooltip.RarityColor(AffixRarity.Uncommon);
             Color rare = ItemTooltip.RarityColor(AffixRarity.Rare), epic = ItemTooltip.RarityColor(AffixRarity.Epic), legendary = ItemTooltip.RarityColor(AffixRarity.Legendary);
             Color unique = ItemTooltip.RarityColor(AffixRarity.Unique);
 
-            Check(Mathf.Abs(poor.r - poor.g) < 0.02f && Mathf.Abs(poor.g - poor.b) < 0.02f && poor.r > 0.4f && poor.r < 0.7f, "Poor is grey");
             Check(common.r >= 0.95f && common.g >= 0.95f && common.b >= 0.95f, "Common is white");
             Check(uncommon.g > uncommon.r + 0.3f && uncommon.g > uncommon.b + 0.3f, "Uncommon is green");
             Check(rare.b > rare.r + 0.3f && rare.b > rare.g + 0.2f, "Rare is blue");
@@ -689,18 +682,19 @@ namespace Emberdelve.EditorTools
             Check(legendary.r > 0.9f && legendary.g > 0.4f && legendary.g < 0.7f && legendary.b < 0.3f, "Legendary is orange");
             Check(unique.r > 0.8f && unique.g < 0.35f && unique.b < 0.35f && legendary.g > unique.g + 0.2f, "Unique is red (owner, 30 Nov 2026)");
 
-            Color[] all = { poor, common, uncommon, rare, epic, legendary, unique };
+            Color[] all = { common, uncommon, rare, epic, legendary, unique };
             bool distinct = true;
             for (int i = 0; i < all.Length; i++) for (int k = i + 1; k < all.Length; k++) if (Distance(all[i], all[k]) < 0.1f) distinct = false;
-            Check(distinct, "all seven colours are pairwise distinct");
+            Check(distinct, "all six colours are pairwise distinct");
             Check(ItemTooltip.RarityColor((AffixRarity)7) == ItemTooltip.NeutralColor && ItemTooltip.RarityName((AffixRarity)7) == "Unknown", "an unknown tier is painted neutral, never as a real tier");
+            Check(ItemTooltip.RarityColor((AffixRarity)6) == ItemTooltip.NeutralColor && ItemTooltip.RarityName((AffixRarity)6) == "Unknown", "the retired Poor int is painted neutral, never grey");
 
             Color panel = new Color(0.055f, 0.05f, 0.045f, 1f);
             bool readable = true;
             foreach (Color c in all) if (ItemTooltip.ContrastRatio(c, panel) < 4.5f) readable = false;
             Check(readable, "every tier colour is readable on the panel (contrast >= 4.5)");
 
-            Check(oneOfEachTier.Count == 7, "seven tooltips to check");
+            Check(oneOfEachTier.Count == 6, "six tooltips to check");
             foreach (ItemInstance instance in oneOfEachTier)
             {
                 ItemTooltipModel model = ItemTooltip.ForInstance(instance);
@@ -718,12 +712,12 @@ namespace Emberdelve.EditorTools
 
         private static void GearScoreChecks()
         {
-            int[] poorToUnique = { 1, 2, 3, 5, 8, 13, 21 };
-            for (int i = 0; i < 7; i++)
+            int[] commonToUnique = { 2, 3, 5, 8, 13, 21 };
+            for (int i = 0; i < 6; i++)
             {
-                Check(GearScoreRules.TryPoints(StoredOf(AffixRarities.ByRank[i]), out int points) && points == poorToUnique[i], AffixRarities.ByRank[i] + " is worth " + poorToUnique[i] + " points");
+                Check(GearScoreRules.TryPoints(StoredOf(AffixRarities.ByRank[i]), out int points) && points == commonToUnique[i], AffixRarities.ByRank[i] + " is worth " + commonToUnique[i] + " points");
             }
-            Check(!GearScoreRules.TryPoints(7, out int none) && none == 0 && !GearScoreRules.TryPoints(-1, out none), "an unknown tier has no points");
+            Check(!GearScoreRules.TryPoints(7, out int none) && none == 0 && !GearScoreRules.TryPoints(-1, out none) && !GearScoreRules.TryPoints(6, out none), "an unknown tier (including the retired 6) has no points");
 
             Check(GearScore.SlotWeight(EquipmentSlot.Weapon) == 2 && GearScore.SlotWeight(EquipmentSlot.OffHand) == 1 && GearScore.SlotWeight(EquipmentSlot.Head) == 1 &&
                   GearScore.SlotWeight(EquipmentSlot.Chest) == 1 && GearScore.SlotWeight(EquipmentSlot.Legs) == 1 && GearScore.SlotWeight(EquipmentSlot.Back) == 1 &&
@@ -734,9 +728,8 @@ namespace Emberdelve.EditorTools
             int e = GearScoreRules.EmptySlot;
             Check(Score(new[] { e, e, e, e, e, e }, weights) == 0, "nothing worn scores 0");
             Check(Score(new[] { 0, 0, 0, 0, 0, 0 }, weights) == 14, "six Common pieces score 14 (2*2 + 5*2)");
-            Check(Score(new[] { 6, 6, 6, 6, 6, 6 }, weights) == 7, "six Poor pieces score 7 - more than nothing, less than Common");
             Check(Score(new[] { 5, 5, 5, 5, 5, 5 }, weights) == 147, "six Unique pieces score 147 (2*21 + 5*21)");
-            Check(Score(new[] { 2, e, 6, 3, 1, 4 }, weights) == 35, "Rare weapon 10 + Poor head 1 + Epic chest 8 + Uncommon legs 3 + Legendary back 13 = 35");
+            Check(Score(new[] { 2, e, 0, 3, 1, 4 }, weights) == 36, "Rare weapon 10 + Common head 2 + Epic chest 8 + Uncommon legs 3 + Legendary back 13 = 36");
             Check(Score(new[] { 2, e, e, e, e, e }, weights) == 10 && Score(new[] { e, 2, e, e, e, e }, weights) == 5, "the same Rare piece is worth 10 as the weapon and 5 off hand");
             Check(Score(new[] { 7, 0, 0, 0, 0, 0 }, weights) == -1 && Score(new[] { 0, 0 }, new[] { 1 }) == -1 && Score(new[] { 0 }, new[] { 0 }) == -1 && Score(new[] { 0 }, new[] { 11 }) == -1,
                 "an unknown tier, a length mismatch or a bad weight refuses the whole score (no partial total)");

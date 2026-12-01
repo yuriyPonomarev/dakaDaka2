@@ -47,7 +47,7 @@ namespace Emberdelve.Items
     /// Format (schemaVersion 4; D3c): kind, containerId, grid width/height (0x0 for equipment), entries (canonically
     /// ordered: grid entries by row then column, equipment entries by slot number) and a checksum. Version 2 is the
     /// same layout as version 1; what it adds is the meaning of the item "rarity" int: the stored ladder is now
-    /// Common 0, Uncommon 1, Rare 2, Epic 3, Legendary 4, Unique 5, Poor 6, and 7 or more is refused. A version 1
+    /// Common 0, Uncommon 1, Rare 2, Epic 3, Legendary 4, Unique 5 (6 was Poor until the owner removed that tier on 30 Nov 2026 and is now refused like any unknown int). A version 1
     /// document is migrated while it is parsed (its checksum is verified under the version 1 rule first, its rarities
     /// must be 0..2 because nothing else existed then, and the result is re-sealed as version 2) - old saves load
     /// with every item, rarity and rolled affix exactly as written.
@@ -562,7 +562,7 @@ namespace Emberdelve.Items
         }
 
         /// <summary>
-        /// D3a: version 1 to 2 changes no field. The meaning of the rarity int grew (3 Epic, 4 Legendary, 5 Unique, 6 Poor
+        /// D3a: version 1 to 2 changes no field. The meaning of the rarity int grew (3 Epic, 4 Legendary, 5 Unique, and the since-removed 6 Poor
         /// were appended), and version 1 could only ever have written 0 Common, 1 Uncommon or 2 Rare - so a version 1
         /// document naming any other tier was not written by version 1 and is refused rather than reinterpreted. A
         /// wrapper has no entries of its own; its containers are upgraded (and checked) when they are read.

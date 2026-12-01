@@ -116,6 +116,7 @@ namespace Emberdelve.EditorTools
             BuildEnemies();
             ApplyEnemySwings();
             ApplyEnemyDropTables();
+            EmberdelveRarityLadders.Apply();
             BuildLayout();
             EnsureArcherData();
             ApplyChestSpawns();

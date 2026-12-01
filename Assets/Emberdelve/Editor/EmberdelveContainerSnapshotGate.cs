@@ -874,9 +874,9 @@ namespace Emberdelve.EditorTools
             ContainerSnapshot lateTier = BagClone();
             GearEntry(lateTier, "emberthread_mantle", 2).item.rarity = 3;
             RefuseJson("a version 1 bag that names Epic", AsVersion1(lateTier).ToJson(), "did not exist in schema version 1");
-            ContainerSnapshot poorTier = BagClone();
-            GearEntry(poorTier, "emberthread_mantle", 2).item.rarity = 6;
-            RefuseJson("a version 1 bag that names Poor", AsVersion1(poorTier).ToJson(), "did not exist in schema version 1");
+            ContainerSnapshot retiredPoor = BagClone();
+            GearEntry(retiredPoor, "emberthread_mantle", 2).item.rarity = 6;
+            RefuseJson("a version 1 bag that names the retired Poor int 6", AsVersion1(retiredPoor).ToJson(), "did not exist in schema version 1");
 
             // The same document written at the current version is structurally readable; the validator then judges the tier.
             ContainerSnapshot epicWrongCount = BagClone();
@@ -887,6 +887,10 @@ namespace Emberdelve.EditorTools
             GearEntry(unknownTier, "emberthread_mantle", 2).item.rarity = 7;
             unknownTier.Seal();
             RefuseBag("an unknown tier 7", unknownTier, "not a known rarity");
+            ContainerSnapshot retiredPoorCurrent = BagClone();
+            GearEntry(retiredPoorCurrent, "emberthread_mantle", 2).item.rarity = ItemRarityRules.RetiredPoor;
+            retiredPoorCurrent.Seal();
+            RefuseBag("the retired Poor int 6 at the current version", retiredPoorCurrent, "not a known rarity");
 
             // loadout wrapper at version 1 (both containers at version 1)
             LoadoutSnapshot oldLoadout = loadout0.Clone();

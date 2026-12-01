@@ -52,6 +52,13 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 31aa064f69c86f341980114c8c9cb52c, type: 2}
   - {fileID: 11400000, guid: 3579720142dff794ea198e20f860c7af, type: 2}
   - {fileID: 11400000, guid: 3351b2f852c7b3f44bc5be8c30396cd9, type: 2}
+  rarityLadder:
+  - rarity: 1
+    weight: 7250
+  - rarity: 2
+    weight: 2500
+  - rarity: 3
+    weight: 250
   maxRolls: 3
   guaranteeFirstEntry: 0
   nothingWeight: 3

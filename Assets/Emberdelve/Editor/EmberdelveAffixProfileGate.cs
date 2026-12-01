@@ -132,7 +132,8 @@ namespace Emberdelve.EditorTools
                         var inst = d.Instance;
                         Check(inst.Quantity == 1 && d.Amount == 1, "gear unit is quantity 1");
                         LootEntry entry = Array.Find(table.entries, x => x.item == d.Item);
-                        Check(entry != null && inst.Rarity == entry.affixRarity, $"{table.tableId}/{seed} rarity matches entry");
+                        // With a rarity ladder (30 Nov 2026) the tier comes from a ladder rung with weight; without one it is the entry tier.
+                        Check(entry != null && (table.UsesRarityLadder ? table.LadderWeightOf(inst.Rarity) > 0 : inst.Rarity == entry.affixRarity), $"{table.tableId}/{seed} rarity matches the ladder or the entry");
                         AffixRarities.TryExpectedAffixCount(inst.Rarity, out int expected);
                         Check(inst.AffixCount == expected, $"{table.tableId}/{seed} {d.Item.itemId} affix count {inst.AffixCount}=={expected}");
                         var keys = new HashSet<AffixStatKey>();
@@ -174,10 +175,15 @@ namespace Emberdelve.EditorTools
                         if (d.Instance == null) continue;
                         var keys = new HashSet<AffixStatKey>();
                         foreach (var rec in d.Instance.Affixes) keys.Add(rec.StatKey);
-                        if (d.Item == EmberdelveAssetLibrary.Cuirass) { seenCuirass++; Check(d.Instance.AffixCount == 1 && keys.Count == 1, $"{table.tableId}/{seed} cuirass has exactly 1 affix (got {d.Instance.AffixCount})"); }
-                        else if (d.Item == EmberdelveAssetLibrary.FangBlade) { seenBlade++; Check(d.Instance.AffixCount == 1 && keys.Count == 1, $"{table.tableId}/{seed} blade has exactly 1 affix (got {d.Instance.AffixCount})"); }
-                        else if (d.Item == EmberdelveAssetLibrary.ShieldItem) { seenShield++; Check(d.Instance.AffixCount == 2 && keys.Count == 2, $"{table.tableId}/{seed} shield has 2 distinct affix keys (got {d.Instance.AffixCount}/{keys.Count})"); }
-                        else if (d.Item == EmberdelveAssetLibrary.Boots) { seenBoots++; Check(d.Instance.AffixCount == 0, $"{table.tableId}/{seed} Common boots have 0 affixes (got {d.Instance.AffixCount})"); }
+                        // 30 Nov 2026: these tables carry rarity ladders, so the tier (not the item) fixes the count.
+                        if (d.Item == EmberdelveAssetLibrary.Cuirass) seenCuirass++;
+                        else if (d.Item == EmberdelveAssetLibrary.FangBlade) seenBlade++;
+                        else if (d.Item == EmberdelveAssetLibrary.ShieldItem) seenShield++;
+                        else if (d.Item == EmberdelveAssetLibrary.Boots) seenBoots++;
+                        else continue;
+                        AffixRarities.TryExpectedAffixCount(d.Instance.Rarity, out int tierCount);
+                        Check(table.LadderWeightOf(d.Instance.Rarity) > 0 && d.Instance.AffixCount == tierCount && keys.Count == tierCount,
+                            $"{table.tableId}/{seed} {d.Item.itemId} is a ladder tier ({d.Instance.Rarity}) with {tierCount} distinct affixes (got {d.Instance.AffixCount}/{keys.Count})");
                     }
                 }
             }

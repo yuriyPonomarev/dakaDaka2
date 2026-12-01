@@ -209,7 +209,7 @@ namespace Emberdelve.EditorTools
                 Check(keys.Count == 9, jewelry.itemId + " has 9 distinct eligible affix keys (>= 5, enough for a Unique): " + keys.Count);
                 for (int i = 0; i < 5; i++)
                 {
-                    AffixRarity tier = AffixRarities.ByRank[i + 1];
+                    AffixRarity tier = AffixRarities.ByRank[i + 1]; // Uncommon .. Unique
                     Check(LootRoller.TryRoll(jewelry, 1, tier, authority, DeterministicRng.FromInt(40 + i), ItemIdentityIssuer.CreateLocalTrusted(), out ItemInstance rolled, out string rollReason) && rolled.Category == AffixCategory.Jewelry,
                         jewelry.itemId + " rolls as " + tier + " in the Jewelry family: " + rollReason);
                 }

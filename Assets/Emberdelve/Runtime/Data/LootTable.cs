@@ -21,8 +21,8 @@ namespace Emberdelve.Data
         [Min(0)] public int weight = 1;
         [Min(1)] public int maxCopies = 1;
 
-        [Tooltip("The rarity this entry is rolled at. Poor (6) and Common (0) roll no affixes and consume no affix " +
-                 "RNG and keep the item's own fixed stats. Uncommon (1), Rare (2), Epic (3), Legendary (4) and Unique " +
+        [Tooltip("The rarity this entry is rolled at. Common (0) rolls no affixes, consumes no affix " +
+                 "RNG and keeps the item's own fixed stats. Uncommon (1), Rare (2), Epic (3), Legendary (4) and Unique " +
                  "(5) roll 1/2/3/4/5 accepted affixes from this table's catalog. When the table declares a rarity " +
                  "ladder, a worn-gear unit takes its rarity from the ladder instead and this field is only a baseline. " +
                  "Rarity says nothing about whether the drop is a concrete " +
@@ -36,9 +36,9 @@ namespace Emberdelve.Data
         public int EffectiveCopies => Mathf.Max(1, maxCopies);
 
         /// <summary>The affix question, and only the affix question: true when this entry declares a tier that
-        /// rolls at least one affix (Uncommon and above) from the table's catalog. Poor and Common roll none, and an
+        /// rolls at least one affix (Uncommon and above) from the table's catalog. Common rolls none, and an
         /// unknown value is not "rolled gear" (the validators refuse it separately). It deliberately does NOT
-        /// say whether the drop is a concrete item - Poor/Common gear is a concrete item too, and carried goods
+        /// say whether the drop is a concrete item - Common gear is a concrete item too, and carried goods
         /// never roll affixes at any rarity.</summary>
         public bool RequestsRolledGear => AffixRarities.RollsAffixes(affixRarity);
 
@@ -171,7 +171,7 @@ namespace Emberdelve.Data
         }
 
         /// <summary>
-        /// One ladder draw: a tier chosen with the ladder weights, walking the tiers in rank order (Poor first). Exactly
+        /// One ladder draw: a tier chosen with the ladder weights, walking the tiers in rank order (Common first). Exactly
         /// one <c>Next(total)</c> is consumed. False (tier Common) when there is no usable ladder.
         /// </summary>
         public bool TryPickLadderRarity(ILootRng random, out AffixRarity picked)

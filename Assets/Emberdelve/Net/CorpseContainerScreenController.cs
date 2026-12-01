@@ -548,8 +548,8 @@ namespace Emberdelve.Net
                     {
                         _poppedAt[entry.entryId] = Time.unscaledTime;
                         LootRevealPop.Play(image.rectTransform, flash);
-                        // One cue per redraw, for the best item found in it (poor ranks lowest).
-                        int rank = rarity == AffixRarity.Poor ? -1 : (int)rarity;
+                        // One cue per redraw, for the best item found in it (by ladder rank, never by raw int).
+                        int rank = AffixRarities.Ordinal(rarity);
                         if (!foundCue.HasValue || rank > foundRarity)
                         {
                             foundRarity = rank;

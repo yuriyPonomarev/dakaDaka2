@@ -185,8 +185,8 @@ namespace Emberdelve.Data
                 if (requestsGearInstances && ladderRollsAffixes) requestsRolledAffixes = true;
             }
 
-            // Only a rarity that actually rolls affixes needs an affix catalog. Poor and Common gear roll none, so a
-            // table with no catalog authored at all can still mint Poor/Common gear identities - it just may not
+            // Only a rarity that actually rolls affixes needs an affix catalog. Common gear rolls none, so a
+            // table with no catalog authored at all can still mint Common gear identities - it just may not
             // pretend to roll Uncommon or better gear.
             if (requestsRolledAffixes && table.AffixCatalogCount == 0)
             {

@@ -8,20 +8,19 @@ namespace Emberdelve.Rules.Tests
     /// <summary>D3a: the rarity ladder as pure rules over the stored int. Expected values are literals, not read back from the code under test.</summary>
     public sealed class ItemRarityRulesTests
     {
-        // stored int, ordinal (Poor 0 .. Unique 6), rolled affixes, name
+        // stored int, ordinal (Common 0 .. Unique 5), rolled affixes, name. The owner's six tiers (30 Nov 2026).
         private static readonly object[][] Ladder =
         {
-            new object[] { 6, 0, 0, "Poor" },
-            new object[] { 0, 1, 0, "Common" },
-            new object[] { 1, 2, 1, "Uncommon" },
-            new object[] { 2, 3, 2, "Rare" },
-            new object[] { 3, 4, 3, "Epic" },
-            new object[] { 4, 5, 4, "Legendary" },
-            new object[] { 5, 6, 5, "Unique" },
+            new object[] { 0, 0, 0, "Common" },
+            new object[] { 1, 1, 1, "Uncommon" },
+            new object[] { 2, 2, 2, "Rare" },
+            new object[] { 3, 3, 3, "Epic" },
+            new object[] { 4, 4, 4, "Legendary" },
+            new object[] { 5, 5, 5, "Unique" },
         };
 
         [Test]
-        public void TheSevenStoredIntsAreStable()
+        public void TheSixStoredIntsAreStable()
         {
             Assert.That(ItemRarityRules.StoredCommon, Is.EqualTo(0));
             Assert.That(ItemRarityRules.StoredUncommon, Is.EqualTo(1));
@@ -29,8 +28,8 @@ namespace Emberdelve.Rules.Tests
             Assert.That(ItemRarityRules.StoredEpic, Is.EqualTo(3));
             Assert.That(ItemRarityRules.StoredLegendary, Is.EqualTo(4));
             Assert.That(ItemRarityRules.StoredUnique, Is.EqualTo(5));
-            Assert.That(ItemRarityRules.StoredPoor, Is.EqualTo(6));
-            Assert.That(ItemRarityRules.TierCount, Is.EqualTo(7));
+            Assert.That(ItemRarityRules.RetiredPoor, Is.EqualTo(6));
+            Assert.That(ItemRarityRules.TierCount, Is.EqualTo(6));
             Assert.That(ItemRarityRules.MaxAffixCount, Is.EqualTo(5));
         }
 
@@ -51,6 +50,7 @@ namespace Emberdelve.Rules.Tests
             }
         }
 
+        [TestCase(6)]
         [TestCase(7)]
         [TestCase(8)]
         [TestCase(99)]
@@ -67,7 +67,7 @@ namespace Emberdelve.Rules.Tests
             Assert.That(ItemRarityRules.Name(stored), Is.EqualTo("Unknown"));
             Assert.That(ItemRarityRules.TryCompare(stored, ItemRarityRules.StoredCommon, out int comparison), Is.False);
             Assert.That(comparison, Is.EqualTo(0));
-            Assert.That(ItemRarityRules.IsAtLeast(stored, ItemRarityRules.StoredPoor), Is.False);
+            Assert.That(ItemRarityRules.IsAtLeast(stored, ItemRarityRules.StoredCommon), Is.False);
         }
 
         [Test]
@@ -75,35 +75,30 @@ namespace Emberdelve.Rules.Tests
         {
             Assert.That(ItemRarityRules.TryStoredAtOrdinal(-1, out int stored), Is.False);
             Assert.That(stored, Is.EqualTo(-1));
-            Assert.That(ItemRarityRules.TryStoredAtOrdinal(7, out _), Is.False);
+            Assert.That(ItemRarityRules.TryStoredAtOrdinal(6, out _), Is.False);
         }
 
         [Test]
-        public void PoorIsBelowCommonEvenThoughItsStoredIntIsHigher()
+        public void CommonIsTheBottomOfTheLadderAndTheRetiredPoorIntIsNoTier()
         {
-            Assert.That(ItemRarityRules.StoredPoor > ItemRarityRules.StoredCommon, Is.True, "premise: Poor is stored last");
-            Assert.That(ItemRarityRules.TryCompare(ItemRarityRules.StoredPoor, ItemRarityRules.StoredCommon, out int comparison), Is.True);
-            Assert.That(comparison, Is.LessThan(0));
-            Assert.That(ItemRarityRules.IsAtLeast(ItemRarityRules.StoredPoor, ItemRarityRules.StoredCommon), Is.False);
-            Assert.That(ItemRarityRules.IsAtLeast(ItemRarityRules.StoredCommon, ItemRarityRules.StoredPoor), Is.True);
+            Assert.That(ItemRarityRules.TryStoredAtOrdinal(0, out int lowest), Is.True);
+            Assert.That(lowest, Is.EqualTo(ItemRarityRules.StoredCommon));
+            Assert.That(ItemRarityRules.IsKnownStored(ItemRarityRules.RetiredPoor), Is.False);
+            Assert.That(ItemRarityRules.Name(ItemRarityRules.RetiredPoor), Is.EqualTo("Unknown"));
+            Assert.That(ItemRarityRules.TryCompare(ItemRarityRules.RetiredPoor, ItemRarityRules.StoredCommon, out _), Is.False);
         }
 
         [Test]
-        public void SortingByOrdinalGivesTheLadderOrderAndSortingByStoredIntDoesNot()
+        public void SortingByTierGivesTheLadderOrder()
         {
-            int[] stored = { 3, 6, 5, 0, 2, 4, 1 };
-
-            int[] byStored = (int[])stored.Clone();
-            Array.Sort(byStored);
-            Assert.That(byStored, Is.EqualTo(new[] { 0, 1, 2, 3, 4, 5, 6 }), "raw ints sort Poor (6) last");
-
+            int[] stored = { 3, 5, 0, 2, 4, 1 };
             int[] byTier = (int[])stored.Clone();
             Array.Sort(byTier, (a, b) =>
             {
                 Assert.That(ItemRarityRules.TryCompare(a, b, out int c), Is.True);
                 return c;
             });
-            Assert.That(byTier, Is.EqualTo(new[] { 6, 0, 1, 2, 3, 4, 5 }), "Poor, Common, Uncommon, Rare, Epic, Legendary, Unique");
+            Assert.That(byTier, Is.EqualTo(new[] { 0, 1, 2, 3, 4, 5 }), "Common, Uncommon, Rare, Epic, Legendary, Unique");
         }
 
         [Test]
@@ -144,7 +139,6 @@ namespace Emberdelve.Rules.Tests
         private static readonly int[] Weights = { 2, 1, 1, 1, 1, 1 }; // Weapon, OffHand, Head, Chest, Legs, Back
         private const int E = GearScoreRules.EmptySlot;
 
-        [TestCase(6, 1)]
         [TestCase(0, 2)]
         [TestCase(1, 3)]
         [TestCase(2, 5)]
@@ -157,6 +151,7 @@ namespace Emberdelve.Rules.Tests
             Assert.That(points, Is.EqualTo(expected));
         }
 
+        [TestCase(6)]
         [TestCase(7)]
         [TestCase(-1)]
         [TestCase(99)]
@@ -183,9 +178,8 @@ namespace Emberdelve.Rules.Tests
         {
             Assert.That(Total(new[] { E, E, E, E, E, E }), Is.EqualTo(0), "nothing worn");
             Assert.That(Total(new[] { 0, 0, 0, 0, 0, 0 }), Is.EqualTo(14), "six Common: 2*2 + 5*2");
-            Assert.That(Total(new[] { 6, 6, 6, 6, 6, 6 }), Is.EqualTo(7), "six Poor: 1*2 + 5*1");
             Assert.That(Total(new[] { 5, 5, 5, 5, 5, 5 }), Is.EqualTo(147), "six Unique: 21*2 + 21*5");
-            Assert.That(Total(new[] { 2, E, 6, 3, 1, 4 }), Is.EqualTo(35), "Rare 10 + Poor 1 + Epic 8 + Uncommon 3 + Legendary 13");
+            Assert.That(Total(new[] { 2, E, 0, 3, 1, 4 }), Is.EqualTo(36), "Rare 10 + Common 2 + Epic 8 + Uncommon 3 + Legendary 13");
         }
 
         [Test]

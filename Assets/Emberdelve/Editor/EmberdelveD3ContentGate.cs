@@ -198,9 +198,12 @@ namespace Emberdelve.EditorTools
                 ItemInstance item = bag.InstanceAt(i);
                 if (item == null) continue;
                 identities.Add(item);
-                if (item.Definition.itemId == "graspwrap_gloves") Check(item.Rarity == AffixRarity.Common && item.Affixes.Count == 0, "common gloves keep their fixed armor without random affixes");
-                if (item.Definition.itemId == "emberbead_necklace") Check(item.Rarity == AffixRarity.Uncommon && item.Affixes.Count == 1, "the necklace has exactly one rolled affix");
-                if (item.Definition.itemId == "cinder_band_ring") Check(item.Rarity == AffixRarity.Rare && item.Affixes.Count == 2, "the ring has exactly two rolled affixes");
+                // 30 Nov 2026: the jeweler cache has a rarity ladder (reference Accessory_OrnateSmall_N_Mid: Rare, Epic, Legendary),
+                // so each piece takes a ladder tier and carries exactly that tier's rolled affixes.
+                string id = item.Definition.itemId;
+                if (id == "graspwrap_gloves" || id == "emberbead_necklace" || id == "cinder_band_ring")
+                    Check(AffixRarities.IsAtLeast(item.Rarity, AffixRarity.Rare) && AffixRarities.TryExpectedAffixCount(item.Rarity, out int tierCount) && item.Affixes.Count == tierCount,
+                        id + " is " + item.Rarity + " from the cache ladder with exactly " + item.Affixes.Count + " rolled affixes");
             }
             Check(identities.Count == 3, "all three gear drops have individual identities");
             int units = bag.TotalUnits;
