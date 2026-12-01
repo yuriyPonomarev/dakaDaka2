@@ -8360,15 +8360,15 @@ MonoBehaviour:
   rows: 7
   ring: 1
   clearance: 0.015
-  gravityScale: 0.6
+  gravityScale: 0.06
   followRate:
   - 0
   - 18
-  - 8
-  - 5
-  - 4
-  - 4
-  - 4
+  - 0.8
+  - 0.5
+  - 0.4
+  - 0.4
+  - 0.4
   capsules:
   - boneA: {fileID: 7572899474285963962}
     boneB: {fileID: 5244418585731274113}

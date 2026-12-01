@@ -36,7 +36,9 @@ using Object = UnityEngine.Object;
 public static class RangedBehaviourReview
 {
     private const string Pending = "DakaDaka.RangedBehaviourReview.Pending", ExitCode = "DakaDaka.RangedBehaviourReview.Exit";
-    public const string Output = "Logs/acceptance/ranged-behaviour-20261201";
+    /// <summary>`--cloth-close`: the same run filmed 3 m beside the monster at hip height, for its cloth.</summary>
+    public static bool ClothClose => Environment.GetCommandLineArgs().Contains("--cloth-close");
+    public static string Output => ClothClose ? "Logs/acceptance/cloth-loose-20261201" : "Logs/acceptance/ranged-behaviour-20261201";
 
     static RangedBehaviourReview()
     {
@@ -415,7 +417,8 @@ public sealed class RangedBehaviourReviewRunner : MonoBehaviour
         if (focus != null)
         {
             Vector3 m = focus.transform.position, eye, look; float fov;
-            if (patrolView) { eye = patrolEye; look = m + Vector3.up * 0.9f; fov = 50f; }
+            if (RangedBehaviourReview.ClothClose) CloseFrame(m, out eye, out look, out fov);
+            else if (patrolView) { eye = patrolEye; look = m + Vector3.up * 0.9f; fov = 50f; }
             else Frame(m, player.transform.position, out eye, out look, out fov);
             float dt = Time.deltaTime;
             if (snapCamera || dt <= 0f) { camPos = eye; camLook = look; camFov = fov; snapCamera = false; }
@@ -466,6 +469,31 @@ public sealed class RangedBehaviourReviewRunner : MonoBehaviour
         float half = Mathf.Max(Vector3.Angle(forward, monster + Vector3.up - eye), Vector3.Angle(forward, playerAt + Vector3.up - eye)) + 9f;
         float aspect = view.aspect > 0.1f ? view.aspect : 16f / 9f;
         fov = Mathf.Clamp(2f * Mathf.Atan(Mathf.Tan(half * Mathf.Deg2Rad) / aspect) * Mathf.Rad2Deg, 30f, 72f);
+    }
+
+    /// <summary>
+    /// Close look at the monster's cloth: 3 m off its front three-quarter at hip height, on the side it already holds unless the
+    /// other is clearly more open, pulled in before walls.
+    /// </summary>
+    private void CloseFrame(Vector3 monster, out Vector3 eye, out Vector3 look, out float fov)
+    {
+        Vector3 facing = Vector3.ProjectOnPlane(focus.transform.forward, Vector3.up).normalized;
+        Vector3 centre = monster + Vector3.up * 1.0f;
+        float bestScore = float.MinValue, chosen = camSide;
+        eye = centre;
+        foreach (float s in new[] { camSide, -camSide })
+        {
+            Vector3 toward = Quaternion.Euler(0f, 65f * s, 0f) * facing * 3f + Vector3.up * 0.3f;
+            float reach = Physics.SphereCast(centre, 0.25f, toward.normalized, out RaycastHit wall, toward.magnitude, level, QueryTriggerInteraction.Ignore)
+                ? Mathf.Max(0.8f, wall.distance - 0.2f) : toward.magnitude;
+            float score = reach + (s == camSide ? 1f : 0f);
+            if (score <= bestScore) continue;
+            bestScore = score; chosen = s;
+            eye = centre + toward.normalized * reach;
+        }
+        camSide = chosen;
+        look = monster + Vector3.up * 0.85f;
+        fov = 50f;
     }
 
     /// <summary>A straight open floor from 1 m out to <paramref name="reach"/> along <paramref name="direction"/> with no steps or
@@ -553,7 +581,7 @@ public sealed class RangedBehaviourReviewRunner : MonoBehaviour
         var movie = ScriptableObject.CreateInstance<MovieRecorderSettings>();
         movie.name = "Ranged behaviour"; movie.Enabled = true;
         movie.ImageInputSettings = new GameViewInputSettings { OutputWidth = 1280, OutputHeight = 720 };
-        movie.EncoderSettings = new CoreEncoderSettings { Codec = CoreEncoderSettings.OutputCodec.MP4, EncodingQuality = CoreEncoderSettings.VideoEncodingQuality.High };
+        movie.EncoderSettings = new CoreEncoderSettings { Codec = CoreEncoderSettings.OutputCodec.MP4, EncodingQuality = RangedBehaviourReview.ClothClose ? CoreEncoderSettings.VideoEncodingQuality.Medium : CoreEncoderSettings.VideoEncodingQuality.High };
         movie.CaptureAudio = true; movie.OutputFile = Path.Combine(Output, file).Replace('\\', '/');
         config.AddRecorderSettings(movie); config.SetRecordModeToManual(); config.FrameRate = 30; config.CapFrameRate = true;
         recorder = new RecorderController(config); recorder.PrepareRecording();

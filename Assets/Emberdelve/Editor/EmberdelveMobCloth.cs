@@ -46,6 +46,33 @@ namespace Emberdelve.EditorTools
                 $"cloth {top:F2}..{bottom:F2} m on the anchor, capsules " + string.Join(", ", capsules.Select(c => $"{c.bones} {c.radius * 100f:F1} cm"));
         }
 
+        /// <summary>
+        /// Loose swing for a monster's hanging cloth (owner, 1 Dec 2026: the archer's and the fire mage's cloth looked static, then
+        /// "do the same for every monster, the knight too"; at the old pull the hem kept within 2-3 cm of the drape while
+        /// walking). From the second free row down the pull back to the drape and the gravity are both cut to a share: the sag at
+        /// rest (gravity over pull) stays as modelled, while walking, turning and running swing the hem 4-8 times further
+        /// (mirror probe `Tools/Art/ClothSwingProbe.cs`). A tenth for most cloth.
+        /// </summary>
+        public const float LooseShare = .1f;
+        public const float LooseGravity = .06f;       // .6 x LooseShare
+        /// <summary>The Bell Keeper's knee-long cape and stole: at a tenth the cape flew 80 cm off the drape running and stayed
+        /// caught 30 cm up the body after a run.</summary>
+        public const float LongCapeShare = .2f;
+        public const float LongCapeGravity = .12f;    // .6 x LongCapeShare
+        /// <summary>Trouser legs round a shin: at .3 and below the cuff wraps round the shin and stays there.</summary>
+        public const float TrouserShare = .5f;
+
+        /// <summary>Per-row pull with every row from the second free one down cut to <see cref="LooseShare"/>.</summary>
+        public static float[] LooseRows(params float[] rates) => LooseRowsBy(LooseShare, rates);
+
+        /// <summary>Per-row pull with every row from the second free one down cut to <paramref name="share"/>.</summary>
+        public static float[] LooseRowsBy(float share, params float[] rates)
+        {
+            var loose = (float[])rates.Clone();
+            for (int row = 2; row < loose.Length; row++) loose[row] *= share;
+            return loose;
+        }
+
         public static Spec OathbrokenTabard => new Spec
         {
             prefabPath = EmberdelveOathbrokenKnight.PrefabPath,
@@ -56,8 +83,8 @@ namespace Emberdelve.EditorTools
             rowSpacing = .13f,
             pinDepth = .05f,
             // Near the belt the panels keep their cut; lower down they swing freely and only drift back to the drape.
-            followRate = new[] { 0f, 18f, 8f, 5f, 4f, 4f, 4f, 4f },
-            gravityScale = .6f,
+            followRate = LooseRows(0f, 18f, 8f, 5f, 4f, 4f, 4f, 4f),
+            gravityScale = LooseGravity,
             capsules = new[] { ("UpperLeg_L", "LowerLeg_L"), ("LowerLeg_L", "Foot_L"), ("UpperLeg_R", "LowerLeg_R"), ("LowerLeg_R", "Foot_R") },
         };
 
@@ -78,8 +105,8 @@ namespace Emberdelve.EditorTools
             columns = 12,
             rowSpacing = .1f,
             pinDepth = .05f,
-            followRate = new[] { 0f, 18f, 8f, 5f, 4f },
-            gravityScale = .6f,
+            followRate = LooseRows(0f, 18f, 8f, 5f, 4f),
+            gravityScale = LooseGravity,
             capsules = Legs,
         };
 
@@ -96,8 +123,8 @@ namespace Emberdelve.EditorTools
             columns = 12,
             rowSpacing = .11f,
             pinDepth = .12f,
-            followRate = new[] { 0f, 14f, 7f, 5f, 4f, 4f, 4f, 4f },
-            gravityScale = .6f,
+            followRate = LooseRows(0f, 14f, 7f, 5f, 4f, 4f, 4f, 4f),
+            gravityScale = LooseGravity,
             capsules = new[] { ("Chest", "Neck"), ("Spine", "Chest"), ("UpperArm_L", "LowerArm_L"), ("LowerArm_L", "Hand_L"),
                 ("UpperLeg_L", "LowerLeg_L"), ("UpperLeg_R", "LowerLeg_R") },
         };
@@ -118,8 +145,8 @@ namespace Emberdelve.EditorTools
             columns = 12,
             rowSpacing = .14f,
             pinDepth = .12f,
-            followRate = new[] { 0f, 14f, 7f, 5f, 4f, 4f, 4f, 4f },
-            gravityScale = .6f,
+            followRate = LooseRowsBy(LongCapeShare, 0f, 14f, 7f, 5f, 4f, 4f, 4f, 4f),
+            gravityScale = LongCapeGravity,
             capsules = new[] { ("Chest", "Neck"), ("Spine", "Chest"), ("UpperArm_L", "LowerArm_L"), ("LowerArm_L", "Hand_L"),
                 ("UpperArm_R", "LowerArm_R"), ("LowerArm_R", "Hand_R"), ("UpperLeg_L", "LowerLeg_L"), ("UpperLeg_R", "LowerLeg_R") },
             // the belt linen is skinned to the thighs and would be measured as thigh
@@ -139,8 +166,8 @@ namespace Emberdelve.EditorTools
             columns = 12,
             rowSpacing = .13f,
             pinDepth = .14f,
-            followRate = new[] { 0f, 14f, 7f, 5f, 4f, 4f, 4f, 4f, 4f, 4f },
-            gravityScale = .6f,
+            followRate = LooseRowsBy(LongCapeShare, 0f, 14f, 7f, 5f, 4f, 4f, 4f, 4f, 4f, 4f),
+            gravityScale = LongCapeGravity,
             capsules = new[] { ("Chest", "Neck"), ("Spine", "Chest"), ("UpperLeg_L", "LowerLeg_L"), ("LowerLeg_L", "Foot_L"),
                 ("UpperLeg_R", "LowerLeg_R") },
             // thighs wide enough to keep the stole outside the belt linen that hangs over them, not as wide as the linen hangs

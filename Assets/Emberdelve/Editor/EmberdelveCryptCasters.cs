@@ -373,8 +373,9 @@ namespace Emberdelve.EditorTools
                 columns = 12,
                 rowSpacing = .14f,
                 pinDepth = .30f,
-                followRate = new[] { 0f, 14f, 7f, 5f, 4f, 4f, 4f, 4f, 4f, 4f, 4f },
-                gravityScale = .6f,
+                // loose: at the old pull the robe kept within 2 cm of the drape at the keeper's slow walk (owner: "looks static")
+                followRate = EmberdelveMobCloth.LooseRows(0f, 14f, 7f, 5f, 4f, 4f, 4f, 4f, 4f, 4f, 4f),
+                gravityScale = EmberdelveMobCloth.LooseGravity,
                 capsules = new[] { ("Chest", "Neck"), ("Spine", "Chest"), ("UpperArm_L", "LowerArm_L"), ("LowerArm_L", "Hand_L"),
                     ("UpperArm_R", "LowerArm_R"), ("LowerArm_R", "Hand_R"), ("UpperLeg_L", "LowerLeg_L"), ("LowerLeg_L", "Foot_L"),
                     ("UpperLeg_R", "LowerLeg_R"), ("LowerLeg_R", "Foot_R") },
@@ -434,8 +435,8 @@ namespace Emberdelve.EditorTools
                 columns = 12,
                 rowSpacing = .10f,
                 pinDepth = .14f,
-                followRate = new[] { 0f, 14f, 7f, 5f, 4f, 4f, 4f },
-                gravityScale = .6f,
+                followRate = EmberdelveMobCloth.LooseRows(0f, 14f, 7f, 5f, 4f, 4f, 4f),
+                gravityScale = EmberdelveMobCloth.LooseGravity,
                 capsules = new[] { ("Chest", "Neck"), ("Spine", "Chest"), ("UpperArm_L", "LowerArm_L"), ("UpperArm_R", "LowerArm_R") },
             }));
             // The wide trouser legs below the knee (cut off by export.py) sway round each shin; the cuff is pulled back to the
@@ -454,8 +455,8 @@ namespace Emberdelve.EditorTools
                     columns = 10,
                     rowSpacing = .08f,
                     pinDepth = .05f,
-                    followRate = new[] { 0f, 16f, 9f, 7f, 7f, 9f, 12f },
-                    gravityScale = .5f,
+                    followRate = EmberdelveMobCloth.LooseRowsBy(EmberdelveMobCloth.TrouserShare, 0f, 16f, 9f, 7f, 7f, 9f, 12f),
+                    gravityScale = .5f * EmberdelveMobCloth.TrouserShare,
                     capsules = new[] { ("LowerLeg_" + side, "Foot_" + side) },
                     capsuleRadius = new[] { .05f },
                 }));

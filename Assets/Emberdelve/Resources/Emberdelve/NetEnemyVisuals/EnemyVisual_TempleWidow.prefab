@@ -330,13 +330,13 @@ MonoBehaviour:
   rows: 5
   ring: 1
   clearance: 0.015
-  gravityScale: 0.6
+  gravityScale: 0.06
   followRate:
   - 0
   - 14
-  - 7
-  - 5
-  - 4
+  - 0.7
+  - 0.5
+  - 0.4
   capsules:
   - boneA: {fileID: 1769600399818280458}
     boneB: {fileID: 2739634417427387204}
@@ -519,15 +519,15 @@ MonoBehaviour:
   rows: 7
   ring: 1
   clearance: 0.015
-  gravityScale: 0.5
+  gravityScale: 0.25
   followRate:
   - 0
   - 16
-  - 9
-  - 7
-  - 7
-  - 9
-  - 12
+  - 4.5
+  - 3.5
+  - 3.5
+  - 4.5
+  - 6
   capsules:
   - boneA: {fileID: 1734910526693669925}
     boneB: {fileID: 564703295511035383}
@@ -695,15 +695,15 @@ MonoBehaviour:
   rows: 7
   ring: 1
   clearance: 0.015
-  gravityScale: 0.5
+  gravityScale: 0.25
   followRate:
   - 0
   - 16
-  - 9
-  - 7
-  - 7
-  - 9
-  - 12
+  - 4.5
+  - 3.5
+  - 3.5
+  - 4.5
+  - 6
   capsules:
   - boneA: {fileID: 7415258823365048243}
     boneB: {fileID: 8386490266539408342}

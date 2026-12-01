@@ -6,7 +6,7 @@ On 28 November, realistic low-poly became the project standard for models and an
 
 Character motion agents now start from the [external motion rules](AI-Pipeline/ASSET_STANDARDS.md#анимация-персонажей-из-внешних-источников). The [free KinemIQ walk trial on skeleton v4](Art/AI_CHARACTER_ANIMATION.md#проверенная-бесплатная-примерка-на-скелете-v4) includes a re-imported clip and a two-view preview.
 
-## Monster cloth with a frame budget: knight approved; archer and Bell Keeper baked (1 Dec)
+## Monster cloth with a frame budget: every monster's cloth loosened, the same at every frame rate (1 Dec)
 
 The greatsword knight's tabard is simulated on a 69-point grid under the hips (`Runtime/AI/MobClothSimulation.cs`). The grid is baked into his prefab by `Editor/EmberdelveMobCloth.cs`.
 - One budget (`Runtime/AI/ClothBudget.cs`) runs every monster cloth. On High, the 6 nearest seen cloths within 12 m run every frame and the next 10 within 25 m every second frame. Low runs 2 and 4. Off, unseen, a headless server and batch runs simulate nothing.
@@ -30,6 +30,16 @@ Skeleton archer and Bell Keeper:
 - They are split off in Blender with byte-identical textures and unchanged export counts. They are baked by `EmberdelveRosterEnemies`.
 - On the mirror, at 30 Hz, nothing enters the body while alive. Every simulated cloth stretches less than its authored skin.
 - In Play, two cloths per monster cost 0.15-0.17 ms. [Archer video](../Logs/acceptance/mob-cloth-pilot/archer-cloth-minimap.mp4) · [Bell Keeper video](../Logs/acceptance/mob-cloth-pilot/bellkeeper-cloth-minimap.mp4).
+
+Loose cloth, the same at every frame rate (1 Dec, owner: the mage's and then the archer's cloth looked static):
+- Measured with `Tools/Art/ClothSwingProbe.cs` (Edit Mode on a mirror, the solver's own step). At the old pull back to the drape, a walking archer's hem stayed within 2.3 cm on average (4.8 at most) and the mage's within 1.2 (2.3). At 144 Hz the cloth was twice as stiff again, and the game runs uncapped with vSync off.
+- The archer's skirt and cape and the mage's robe now have the pull and the gravity cut to a tenth from the second free row down (`EmberdelveMobCloth.LooseRows`, `LooseGravity`). The rest shape stays as modelled (1-2 cm). Walking archer 8 cm on average and 17 at most, turning 21/29, running 16/41. Mage walking 6/10, turning 19/24.
+- `MobClothSimulation` steps at most every 1/60 s; between steps the points ride with their bone. The pull, the body friction and the soft links are scaled to the step length. All five monster cloths now measure the same from 30 to 240 Hz. At 30 and 60 Hz the knight's numbers are identical to before. Shorter steps alone had left the widow's trouser cuff hooked round her shin at 90-200 Hz.
+- Play on the mirror, camera 3 m beside the monster (`RangedBehaviourReview --cloth-close`): [close-up video](../Logs/acceptance/cloth-loose-20261201/cloth-loose-closeup.mp4) (archer, then mage; a 22 MB copy for the phone beside it). Checked by the log and frame strips, not frame by frame. Awaiting the owner's look.
+- Then the owner asked for the same on every monster, the knight too. Shares: a tenth for the knight's tabard and the widow's mantle; a fifth for the Bell Keeper's knee-long cape and stole (at a tenth the cape flew 80 cm running and stayed caught 30 cm up the body); a half for the widow's trouser legs (at 0.3 the cuff wraps round the shin and stays). Knight walking 14/30 cm, turning 23/30, running 14/29, rest 0.8. Bell Keeper walking 6/14, turning 14/18, running 16/50, rest 5 (as before: his cape is modelled partly inside the thigh capsules). Widow walking 6/19, running 8/28, rest 1. All the same from 30 to 240 Hz with no catches.
+- The knight's copy in the masonry demo scene (`CryptDemoMasonry.unity`, another session's uncommitted build) got the same two values by hand; its builder copies the knight prefab, so a rebuild keeps them.
+- `MobClothTests` 10/10: the walking test covers the archer, the mage, the Bell Keeper and the widow; the knight's Advance must swing over 15 cm; "flew off" means over 0.9 m (the loose tabard flares 76 cm in the spin; its hem is 0.8 m long).
+- Play on the mirror, all five fighting close up (`KnightClothReview.RunShowcaseAndExit`, now any test mirror): [video](../Logs/acceptance/cloth-loose-20261201/cloth-showcase-loose.mp4), a 28 MB copy for the phone beside it. Largest offsets in fights: archer 69 cm, mage 58, widow 56, knight 36; the Bell Keeper 105 while rising from the floor (his stole whips out). Checked by the log and frame strips, not frame by frame. Awaiting the owner's look.
 
 Open:
 - The archer and Bell Keeper visuals carry their cloth in the working checkout (baked 1 Dec after the Editor's recovery dialog).

@@ -25,12 +25,12 @@ Every monster import with hanging cloth (skirt, tabard, cape) connects it to the
    - `ringAroundAnchor` for a cape that wraps the torso;
    - `columns` × rows giving 40-100 points;
    - the pinned-row depth (shoulder or belt parts above it keep their authored skin);
-   - the row follow rates;
+   - the row follow rates and gravity: for cloth that should swing freely, wrap the rates in `LooseRows` and use `LooseGravity` (the archer's and the Ember Keeper's cloth); full rates keep it close to the drape (the knight's tabard);
    - body capsules between bone pairs: the legs, plus the arm and chest for capes.
    Copy the nearest existing spec: `OathbrokenTabard`, `SaltmarshSkirt`, `SaltmarshMantle`, `BellKeeperCape` or `BellKeeperStole`.
 3. Call the bake from the prefab builder right after it saves the prefab. Examples: `EmberdelveOathbrokenKnight` and `EmberdelveRosterEnemies.BuildArcherVisual`. A rebuild must never drop the cloth. Add a menu item for a manual rebake.
 4. Read the bake log line: renderers, grid points and capsule radii. Each radius is measured from the body skinned to that bone, leaving every `Cloth_*` renderer out. A skeleton's limbs give the 4 cm minimum. A capsule much wider than the limb it stands for means other clothes skinned to that bone were measured. The Bell Keeper's belt linen, skinned to the thighs, made a 15 cm thigh. Fix such a capsule with `capsuleRadius`. A grid far outside 40-100 points means the spec needs another look.
-5. Step the clips in Edit Mode at 30 Hz with `MobClothSimulation.Simulate`. Check four things:
+5. Step the clips in Edit Mode at 30 Hz with `MobClothSimulation.Simulate`, or walk the visual with `Tools/Art/ClothSwingProbe.cs` on a mirror (it prints how far the hem moves). The solver behaves alike at every frame rate. Check four things:
    - no NaN;
    - no point inside a leg or arm capsule while standing or moving;
    - the cloth settles back to within a few centimetres in Idle;

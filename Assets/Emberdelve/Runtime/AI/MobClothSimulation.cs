@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace Emberdelve.AI
@@ -82,12 +83,14 @@ namespace Emberdelve.AI
         private float[] _px, _py, _pz, _vx, _vy, _vz, _sx, _sy, _sz, _tx, _ty, _tz, _bx, _by, _bz, _follow;
         private Vector3[] _shownLocal; private Quaternion[] _shownRotation;
         private int[] _linkA, _linkB; private float[] _linkLength, _linkStretch, _linkCompress;
+        private float[] _stepStretch, _stepCompress; private float _strengthStep = -1f;
+        private float[] _strengthKinds, _strengthKindsNow; private int[] _stretchKind, _compressKind;
         private Vector3[] _capA, _capB, _capABefore, _capBBefore;
         private float[] _cax, _cay, _caz, _cdx, _cdy, _cdz, _cInverse, _cRadius;
         private Transform _actor;
         private EnemyAgent _agent;
         private Vector3 _lastAnchor;
-        private float _pending, _weight, _deadFor;
+        private float _pending, _weight, _deadFor, _owed;
         private ClothTier _tier = ClothTier.Off;
 
         public Transform Anchor => anchor;
@@ -224,6 +227,17 @@ namespace Emberdelve.AI
         {
             if (_actor == null) FindActor();
             float scale = Scale();
+            Vector3 anchorNow = anchor.position;
+            bool jumped = (anchorNow - _lastAnchor).sqrMagnitude > TeleportDistance * TeleportDistance * scale * scale;
+            bool settle = !_live || jumped || float.IsNaN(_px[_n - 1]);
+            if (!settle && deltaTime > 1e-6f)
+            {
+                // Above 60 Hz the cloth steps at most every 1/60 s (a reduced cloth too), over the time owed since its last step;
+                // between steps the points ride with the anchor bone (they are its children). Steps of 1/60 s or longer behave alike; shorter ones
+                // still caught a cuff round the widow's shin at 90-200 Hz (mirror probe, 1 Dec 2026), never at 30 or 60 Hz.
+                _owed += Mathf.Min(deltaTime, MaxFrame);
+                if (_owed < MaxStep * 0.999f) return;
+            }
             Matrix4x4 place = anchor.localToWorldMatrix;
             for (int slot = 0; slot < _n; slot++)
             {
@@ -235,19 +249,22 @@ namespace Emberdelve.AI
                 _capA[index] = capsules[index].boneA.TransformPoint(capsules[index].localA);
                 _capB[index] = capsules[index].boneB.TransformPoint(capsules[index].localB);
             }
-            Vector3 anchorNow = anchor.position;
-            bool jumped = (anchorNow - _lastAnchor).sqrMagnitude > TeleportDistance * TeleportDistance * scale * scale;
-            if (!_live || jumped || float.IsNaN(_px[_n - 1])) Settle();
+            if (settle) { Settle(); _owed = 0f; }
             else if (deltaTime > 1e-6f)
             {
-                float frame = Mathf.Min(deltaTime, MaxFrame);
-                int steps = Mathf.Clamp(Mathf.CeilToInt(frame / MaxStep), 1, reduced ? ReducedSubsteps : FullSubsteps);
+                float frame = Mathf.Min(_owed, MaxFrame);
+                _owed = 0f;
+                int steps = Mathf.Clamp(Mathf.FloorToInt(frame / MaxStep + 1e-3f), 1, reduced ? ReducedSubsteps : FullSubsteps);
                 int iterations = reduced ? ReducedIterations : FullIterations;
                 float step = frame / steps;
+                // The pull moves the point and so feeds its velocity: it acts as a spring of stiffness rate / step. Scaled by
+                // step / MaxStep it is the same spring for every step length (as tuned at the 1/60 s step a 30 or 60 Hz frame
+                // uses); unscaled, a 144 Hz frame made the cloth twice as stiff as at 30 Hz (mirror probe, 1 Dec 2026).
+                float stepShare = step / MaxStep;
                 for (int row = 0; row < rows; row++)
                 {
                     float rate = followRate != null && row < followRate.Length ? followRate[row] : 0f;
-                    _follow[row] = rate > 0f ? 1f - Mathf.Exp(-rate * step) : 0f;
+                    _follow[row] = rate > 0f ? 1f - Mathf.Exp(-rate * step * stepShare) : 0f;
                 }
                 float floor = _actor != null ? _actor.position.y + FloorClearance * scale : float.NegativeInfinity;
                 Vector3 carried = (anchorNow - _lastAnchor) / frame;
@@ -324,6 +341,11 @@ namespace Emberdelve.AI
             for (int row = 2; row < rows; row++) for (int column = 0; column < columns; column++) Link(Slot(row - 2, column), Slot(row, column), 0f, 0.22f);
             for (int row = 1; row < rows; row++) for (int column = 0; column < columns; column++) Link(Slot(row, column), Slot(row, column + 2), 0f, 0.18f);
             _linkA = a.ToArray(); _linkB = b.ToArray(); _linkLength = length.ToArray(); _linkStretch = stretch.ToArray(); _linkCompress = compress.ToArray();
+            _stepStretch = new float[_linkA.Length]; _stepCompress = new float[_linkA.Length]; _strengthStep = -1f;
+            // A handful of distinct strengths: rescaling them per step costs a few powers, not two per link.
+            var kinds = stretch.Concat(compress).Distinct().ToList();
+            _strengthKinds = kinds.ToArray(); _strengthKindsNow = new float[kinds.Count];
+            _stretchKind = stretch.Select(s => kinds.IndexOf(s)).ToArray(); _compressKind = compress.Select(s => kinds.IndexOf(s)).ToArray();
 
             var kept = new List<Capsule>();
             if (capsules != null) foreach (var capsule in capsules) if (capsule.boneA != null && capsule.boneB != null) kept.Add(capsule);
@@ -390,7 +412,24 @@ namespace Emberdelve.AI
             }
 
             int[] linkA = _linkA, linkB = _linkB;
-            float[] linkLength = _linkLength, linkStretch = _linkStretch, linkCompress = _linkCompress;
+            // A link's strength is its share of the error removed per pass at the 1/60 s step; more steps a second would make
+            // soft links stiffer, so the share is rescaled to the step.
+            if (Math.Abs(step - _strengthStep) > 0.01f * step)
+            {
+                _strengthStep = step;
+                float share = step / MaxStep;
+                for (int kind = 0; kind < _strengthKinds.Length; kind++)
+                {
+                    float strength = _strengthKinds[kind];
+                    _strengthKindsNow[kind] = strength >= 1f ? 1f : strength <= 0f ? 0f : 1f - Mathf.Pow(1f - strength, share);
+                }
+                for (int link = 0; link < _stepStretch.Length; link++)
+                {
+                    _stepStretch[link] = _strengthKindsNow[_stretchKind[link]];
+                    _stepCompress[link] = _strengthKindsNow[_compressKind[link]];
+                }
+            }
+            float[] linkLength = _linkLength, linkStretch = _stepStretch, linkCompress = _stepCompress;
             int links = linkA.Length;
             for (int pass = 0; pass < iterations; pass++)
                 for (int link = 0; link < links; link++)
@@ -424,7 +463,8 @@ namespace Emberdelve.AI
                 _cRadius[capsule] = capsules[capsule].radius * scale + clearance * scale;
             }
 
-            float keep = 1f - ContactFriction;
+            // Per 1/60 s step, like the pull: unscaled, more steps a second would hold the cloth on the body harder.
+            float keep = Mathf.Pow(1f - ContactFriction, step / MaxStep);
             float inverseStep = 1f / step;
             float[] follow = _follow;
             for (int slot = pinnedCount; slot < n; slot++)

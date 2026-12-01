@@ -7,6 +7,9 @@
 //    and attacks, so the tabard is seen moving through the real game path at 30 fps.
 // KnightClothReview.RunMiniMap() instead opens the default map (CryptMiniMap), which spawns the knight from his prefab at
 // run start (no rebuild needed), and records only the close look at its boss knight.
+// KnightClothReview.RunShowcaseAndExit() records every monster cloth in turn on the default map from a batch launch on any
+// test mirror (`Unity.exe -projectPath <mirror> -executeMethod KnightClothReview.RunShowcaseAndExit --ember-profile-dir
+// <mirror>/Logs/acceptance/<run>/profile`) and exits when done.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -31,6 +34,8 @@ public static class KnightClothReview
     private const string Pending = "DakaDaka.KnightClothReview";
     public const string KnightPrefab = "Assets/Emberdelve/Art/Models/Original/OathbrokenKnight/OathbrokenKnight-AnimationStudy.prefab";
 
+    private const string ExitCode = "DakaDaka.KnightClothReview.Exit";
+
     static KnightClothReview()
     {
         EditorApplication.playModeStateChanged += state =>
@@ -39,6 +44,23 @@ public static class KnightClothReview
             SessionState.SetBool(Pending, false);
             new GameObject("KnightClothReview").AddComponent<KnightClothReviewRunner>();
         };
+        EditorApplication.update += ExitWhenDone;
+    }
+
+    /// <summary>Launched with -executeMethod, the Editor exits once the review has left Play.</summary>
+    private static void ExitWhenDone()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode || !SessionState.GetBool(ExitCode, false)) return;
+        if (KnightClothReviewRunner.Status == "starting") return;
+        SessionState.EraseBool(ExitCode);
+        EditorApplication.Exit(KnightClothReviewRunner.Status == "DONE" ? 0 : 1);
+    }
+
+    /// <summary>The showcase of every monster cloth from a batch launch: exits when done.</summary>
+    public static void RunShowcaseAndExit()
+    {
+        SessionState.SetBool(ExitCode, true);
+        RunShowcase();
     }
 
     public const string MiniMapKey = "DakaDaka.KnightClothReview.MiniMap";
@@ -70,8 +92,9 @@ public static class KnightClothReview
 
     private static string Run(bool miniMap, bool closeUp)
     {
-        if (!Application.dataPath.Replace('\\', '/').EndsWith("/DakaDaka_ci/Assets", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Review runs only on DakaDaka_ci");
+        string data = Application.dataPath.Replace('\\', '/');
+        if (!data.EndsWith("/DakaDaka_ci/Assets", StringComparison.OrdinalIgnoreCase) && !data.StartsWith("D:/DakaDaka_mirrors/", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Review runs only on a test mirror (DakaDaka_ci or the D:/DakaDaka_mirrors pool)");
         KnightClothReviewRunner.Status = "starting";
         KnightClothReviewRunner.Prefab = AssetDatabase.LoadAssetAtPath<GameObject>(KnightPrefab);
         SessionState.SetString("DakaDaka.KnightClothReview.Optimization", CompilationPipeline.codeOptimization.ToString());
@@ -352,21 +375,25 @@ public sealed class KnightClothReviewRunner : MonoBehaviour
     private IEnumerator Showcase(PlayerRig player)
     {
         bool Has(EnemyAgent e, Func<string, bool> grid) => e.GetComponentsInChildren<MobClothSimulation>().Any(c => grid(c.Anchor.name));
-        EnemyAgent archer = null, keeper = null, knight = null;
-        for (float until = Time.realtimeSinceStartup + 30; Time.realtimeSinceStartup < until && (archer == null || keeper == null || knight == null);)
+        EnemyAgent archer = null, keeper = null, knight = null, mage = null, widow = null;
+        for (float until = Time.realtimeSinceStartup + 30; Time.realtimeSinceStartup < until && (archer == null || keeper == null || knight == null || mage == null || widow == null);)
         {
             var all = Object.FindObjectsByType<EnemyAgent>(FindObjectsSortMode.None);
             archer = all.FirstOrDefault(e => Has(e, n => n.EndsWith("_Skirt")));
             keeper = all.FirstOrDefault(e => Has(e, n => n.EndsWith("_Cape")));
             knight = all.FirstOrDefault(e => Has(e, n => n == "MobClothGrid"));
+            mage = all.FirstOrDefault(e => Has(e, n => n.EndsWith("_Robe")));
+            widow = all.FirstOrDefault(e => Has(e, n => n.Contains("_Trouser")));
             yield return null;
         }
-        Note($"archer {archer?.name}, bell keeper {keeper?.name}, knight {knight?.name}; quality {ClothBudget.Quality}, can simulate {ClothBudget.CanSimulate}");
+        Note($"archer {archer?.name}, bell keeper {keeper?.name}, knight {knight?.name}, mage {mage?.name}, widow {widow?.name}; " +
+             $"quality {ClothBudget.Quality}, can simulate {ClothBudget.CanSimulate}");
         for (int i = 0; i < 10; i++) yield return null;
         var kit = TestKit.Instance ?? throw new InvalidOperationException("test kit missing");
         kit.SetDamageNumbersOnly(true);
         kit.ToggleGod();
-        var cast = new[] { (archer, "Скелет-лучник: юбка и накидка на одно плечо"), (keeper, "Звонарь: накидка и стола"), (knight, "Рыцарь с двуручником: табард") }
+        var cast = new[] { (archer, "Скелет-лучник: юбка и накидка на одно плечо"), (mage, "Скелет-маг (Хранитель углей): длинная ряса"),
+                (keeper, "Звонарь: накидка и стола"), (widow, "Храмовая вдова: накидка и штанины"), (knight, "Рыцарь с двуручником: табард") }
             .Where(t => t.Item1 != null).ToArray();
         // The vault is lit and open: every monster plays on the knight's post, one at a time.
         Vector3 stage = knight != null ? knight.transform.position : cast[0].Item1.transform.position;
@@ -392,7 +419,7 @@ public sealed class KnightClothReviewRunner : MonoBehaviour
 
         int level = LayerMask.GetMask(Emberdelve.Core.GameConfig.LevelLayerName);
         var cc = player.GetComponent<CharacterController>();
-        StartRecording("cloth-showcase");
+        StartRecording("cloth-showcase-loose");
         foreach (var (monster, title) in cast)
         {
             monster.transform.SetPositionAndRotation(stage, facing);
@@ -434,7 +461,7 @@ public sealed class KnightClothReviewRunner : MonoBehaviour
         recorder.StopRecording(); recorder = null;
         Object.Destroy(captionHost);
         kit.SetDamageNumbersOnly(false);
-        File.WriteAllLines(Path.Combine(Output, "play-log-showcase.txt"), log);
+        File.WriteAllLines(Path.Combine(Output, "play-log-showcase-loose.txt"), log);
         EditorApplication.isPlaying = false;
     }
 

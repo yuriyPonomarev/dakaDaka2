@@ -131,8 +131,12 @@ namespace Emberdelve.Visual.Tests
                         }
                     }
                     Assert.That(deepest, Is.LessThan(.002f), state + ": a cloth point went into a leg");
-                    Assert.That(swing, Is.LessThan(.6f), state + ": the cloth flew off");
-                    if (state == "Advance" || state == "Attack") Assert.That(swing, Is.GreaterThan(.05f), state + ": the cloth did not move");
+                    // The loose tabard flares out in the spin (76 cm); its hem, 0.8 m below the belt, cannot swing further than
+                    // about 0.95 m from its drape unless the cloth came apart.
+                    Assert.That(swing, Is.LessThan(.9f), state + ": the cloth flew off");
+                    // Loose since 1 Dec (owner: the same as the archer and the mage); at the old pull Advance swung 6 cm.
+                    if (state == "Advance") Assert.That(swing, Is.GreaterThan(.15f), state + ": the cloth hardly moved");
+                    if (state == "Attack") Assert.That(swing, Is.GreaterThan(.05f), state + ": the cloth did not move");
                     if (state == "Idle") Assert.That(settled, Is.LessThan(.03f), "standing still the tabard hangs in its modelled drape");
                 }
                 // A log line per frame (Unity's LookRotation complains about short vectors) would cost more than the cloth.
@@ -143,6 +147,88 @@ namespace Emberdelve.Visual.Tests
                 Application.logMessageReceived -= Count;
                 Object.DestroyImmediate(knight);
             }
+        }
+
+        /// <summary>
+        /// Walks a roster visual with its locomotion parameters, turns it, then stands it still. Returns the largest offset of a
+        /// hem point (the lowest point of every column) from the modelled drape while moving and of any point after standing 4 s
+        /// (the loose cloth swings out for a couple of seconds after a stop, as hanging cloth does).
+        /// </summary>
+        private static (float moving, float standing, float meanHem) WalkTurnAndStand(string prefabPath, float metresPerSecond, float frameRate = 30f)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+            Assert.That(prefab, Is.Not.Null, prefabPath);
+            var body = Object.Instantiate(prefab);
+            try
+            {
+                var animator = body.GetComponentInChildren<Animator>();
+                animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                animator.Rebind();
+                animator.Update(0f);
+                var cloths = body.GetComponentsInChildren<MobClothSimulation>();
+                Assert.That(cloths, Is.Not.Empty, prefabPath + " has no cloth");
+                foreach (var cloth in cloths) { cloth.ResetToRest(); cloth.Simulate(0f); }
+                var strides = body.GetComponentInChildren<LocomotionStrides>();
+                float dt = 1f / frameRate, moving = 0f, standing = 0f, hemSum = 0f;
+                int hemFrames = 0;
+                foreach (var (seconds, speed, turn) in new[] { (2.5f, metresPerSecond, 0f), (.8f, metresPerSecond, 120f), (1f, metresPerSecond, 0f), (4f, 0f, 0f) })
+                {
+                    animator.SetFloat(EnemyVisualDriver.SpeedParameter, speed);
+                    LocomotionGait.Resolve(body.transform.forward * speed, body.transform.forward, strides != null ? strides.StrideFor(false) : 1f, 1f, out float rate, out _);
+                    animator.SetFloat(LocomotionGait.ScaleParameter, rate);
+                    for (float time = 0f; time < seconds - 1e-4f; time += dt)
+                    {
+                        body.transform.rotation = Quaternion.Euler(0f, turn / seconds * dt, 0f) * body.transform.rotation;
+                        body.transform.position += body.transform.forward * speed * dt;
+                        animator.Update(dt);
+                        standing = 0f;
+                        foreach (var cloth in cloths)
+                        {
+                            cloth.Simulate(dt);
+                            var lowest = new Dictionary<int, int>();
+                            for (int slot = 0; slot < cloth.PointCount; slot++)
+                            {
+                                int column = cloth.GridIndex(slot) % cloth.Columns;
+                                if (!lowest.TryGetValue(column, out int was) || cloth.GridIndex(slot) > cloth.GridIndex(was)) lowest[column] = slot;
+                                standing = Mathf.Max(standing, Vector3.Distance(cloth.Point(slot), cloth.RestPoint(slot)));
+                            }
+                            if (speed > 0f)
+                            {
+                                float hem = 0f;
+                                foreach (int slot in lowest.Values) hem = Mathf.Max(hem, Vector3.Distance(cloth.Point(slot), cloth.RestPoint(slot)));
+                                moving = Mathf.Max(moving, hem); hemSum += hem; hemFrames++;
+                            }
+                        }
+                    }
+                }
+                return (moving, standing, hemSum / Mathf.Max(1, hemFrames));
+            }
+            finally { Object.DestroyImmediate(body); }
+        }
+
+        [Test]
+        public void TheClothSwingsAlikeAtSixtyAndAHundredFortyFourFramesASecond()
+        {
+            // The pull back to the drape feeds the point's velocity and soft links and body friction act once per sub-step:
+            // unscaled by the sub-step, the archer's hem swung half as far at 144 Hz as at 60 Hz (both sample the walk finely).
+            float slow = WalkTurnAndStand(EmberdelveMobCloth.ArcherVisualPath, 1f, 60f).meanHem;
+            float fast = WalkTurnAndStand(EmberdelveMobCloth.ArcherVisualPath, 1f, 144f).meanHem;
+            Assert.That(fast / slow, Is.InRange(.8f, 1.25f), $"hem swing {slow * 100f:F1} cm at 60 Hz, {fast * 100f:F1} cm at 144 Hz");
+        }
+
+        // Owner, 1 Dec 2026: the mage's and the archer's cloth looked static, then "the same for every monster, the knight
+        // too". At the old pull the hems kept within 5-6 cm of the drape on this walk. At rest the cloth may lean on a leg
+        // (body friction holds it) but must not sag: cutting only the pull left it 7-10 cm off. The Bell Keeper's cape is
+        // modelled partly inside his thigh capsules: it rested 6.6 cm off its drape before the change (probe) and 7.2 here.
+        [TestCase("EnemyVisual_Archer", 1f, .05f)]
+        [TestCase("EnemyVisual_EmberKeeper", .45f, .05f)]
+        [TestCase("EnemyVisual_BellKeeper", .88f, .08f)]
+        [TestCase("EnemyVisual_TempleWidow", 2f, .05f)]
+        public void EveryMonstersClothSwingsWhileItWalksAndHangsAsModelledAtRest(string visual, float metresPerSecond, float restLimit)
+        {
+            var result = WalkTurnAndStand("Assets/Emberdelve/Resources/Emberdelve/NetEnemyVisuals/" + visual + ".prefab", metresPerSecond);
+            Assert.That(result.moving, Is.GreaterThan(.12f), $"{visual}: hem swung {result.moving * 100f:F1} cm");
+            Assert.That(result.standing, Is.LessThan(restLimit), $"{visual}: cloth hangs {result.standing * 100f:F1} cm off its drape at rest");
         }
 
         [Test]
