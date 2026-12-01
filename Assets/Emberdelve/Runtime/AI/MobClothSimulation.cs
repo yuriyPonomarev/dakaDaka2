@@ -26,8 +26,8 @@ namespace Emberdelve.AI
     /// <see cref="ClothBudget"/> drives every instance from one place and limits how many are simulated.
     /// The solver keeps its state in flat float arrays over the existing points only: the player runs on Mono, where
     /// this is several times cheaper than Vector3 arithmetic over the full grid.
+    /// A monster may carry several (a skirt on the hips and a cape on the chest), one per baked grid.
     /// </summary>
-    [DisallowMultipleComponent]
     public sealed class MobClothSimulation : MonoBehaviour
     {
         public const int Revision = 2;

@@ -48,11 +48,17 @@ public static class KnightClothReview
     /// <summary>No crowd: the camera stays beside the crypt demo knight at hip height while he fights, HUD hidden.</summary>
     public static bool CloseUp => SessionState.GetBool(CloseUpKey, false);
 
-    public static string RunMiniMap() => Run(true, false);
+    public const string ArcherKey = "DakaDaka.KnightClothReview.Archer";
+    /// <summary>Default map, the skeleton archer (skirt and cape cloth) instead of the knight, close-up camera, HUD hidden.</summary>
+    public static bool Archer => SessionState.GetBool(ArcherKey, false);
 
-    public static string RunCloseUp() => Run(false, true);
+    public static string RunMiniMap() { SessionState.SetBool(ArcherKey, false); return Run(true, false); }
 
-    public static string Run() => Run(false, false);
+    public static string RunArcher() { SessionState.SetBool(ArcherKey, true); return Run(true, false); }
+
+    public static string RunCloseUp() { SessionState.SetBool(ArcherKey, false); return Run(false, true); }
+
+    public static string Run() { SessionState.SetBool(ArcherKey, false); return Run(false, false); }
 
     private static string Run(bool miniMap, bool closeUp)
     {
@@ -216,7 +222,8 @@ public sealed class KnightClothReviewRunner : MonoBehaviour
     {
         var look = player.GetComponent<Emberdelve.Movement.PlayerLook>();
         var visual = knight.GetComponentInChildren<OathbrokenKnightVisual>();
-        var cloth = knight.GetComponentInChildren<MobClothSimulation>();
+        var cloths = knight.GetComponentsInChildren<MobClothSimulation>();
+        var cloth = cloths[0];
         string lastState = null; int full = 0, frames = 0;
         float stateSwing = 0f, maxSwing = 0f, costSum = 0f, costMax = 0f;
         for (float start = Time.time; Time.time - start < seconds;)
@@ -234,15 +241,16 @@ public sealed class KnightClothReviewRunner : MonoBehaviour
             yield return null;
             frames++; if (cloth.Tier == ClothTier.Full) full++;
             costSum += ClothBudget.LastMilliseconds; costMax = Mathf.Max(costMax, ClothBudget.LastMilliseconds);
-            for (int slot = 0; slot < cloth.PointCount; slot++)
-            {
-                float off = Vector3.Distance(cloth.Point(slot), cloth.RestPoint(slot));
-                stateSwing = Mathf.Max(stateSwing, off); maxSwing = Mathf.Max(maxSwing, off);
-            }
+            foreach (var each in cloths)
+                for (int slot = 0; slot < each.PointCount; slot++)
+                {
+                    float off = Vector3.Distance(each.Point(slot), each.RestPoint(slot));
+                    stateSwing = Mathf.Max(stateSwing, off); maxSwing = Mathf.Max(maxSwing, off);
+                }
         }
         if (lastState != null) Note($"  cloth moved up to {stateSwing * 100f:F1} cm from the drape in {lastState}");
         Note($"close look: cloth full tier in {full} of {frames} frames, largest offset from the drape {maxSwing * 100f:F1} cm, " +
-             $"cloth cost {costSum / Math.Max(1, frames):F3} ms mean, {costMax:F3} ms max per frame (one knight registered: {ClothBudget.Registered})");
+             $"cloth cost {costSum / Math.Max(1, frames):F3} ms mean, {costMax:F3} ms max per frame ({cloths.Length} cloths on him, {ClothBudget.Registered} registered)");
     }
 
     /// <summary>Default map: the boss knight is spawned from his prefab by the map assembler; the player is put in front of
@@ -252,7 +260,8 @@ public sealed class KnightClothReviewRunner : MonoBehaviour
         EnemyAgent knight = null;
         for (float until = Time.realtimeSinceStartup + 30; Time.realtimeSinceStartup < until && knight == null;)
         {
-            knight = Object.FindObjectsByType<EnemyAgent>(FindObjectsSortMode.None).FirstOrDefault(e => e.GetComponentInChildren<MobClothSimulation>() != null);
+            knight = Object.FindObjectsByType<EnemyAgent>(FindObjectsSortMode.None).FirstOrDefault(e =>
+                e.GetComponentsInChildren<MobClothSimulation>().Any(c => KnightClothReview.Archer ? c.Anchor.name.EndsWith("_Skirt") : !c.Anchor.name.EndsWith("_Skirt")));
             if (knight == null) yield return null;
         }
         if (knight == null) throw new InvalidOperationException("no monster with cloth on the mini-map");
@@ -283,8 +292,33 @@ public sealed class KnightClothReviewRunner : MonoBehaviour
         cc.enabled = true;
         Physics.SyncTransforms();
 
-        StartRecording("knight-cloth-minimap");
         Vector3 offset = Vector3.ProjectOnPlane(spot.Value - home, Vector3.up).normalized;
+        if (KnightClothReview.Archer)
+        {
+            // He shoots at a player 4.6 m away; halfway through the player steps in to 2.5 m, so he turns and runs.
+            foreach (var canvas in Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None))
+                if (canvas.isRootCanvas && canvas.enabled) canvas.enabled = false;
+            StartRecording("archer-cloth-minimap");
+            yield return CloseLook(kit, player, knight, home + Quaternion.Euler(0f, 70f, 0f) * offset * 2.3f + Vector3.up * 1.15f, 0f, level, 12f, true);
+            Vector3 now = knight.transform.position;
+            Vector3 to = Vector3.ProjectOnPlane(player.transform.position - now, Vector3.up).normalized;
+            Vector3? near = Floor(now + to * 2.5f + Vector3.up * .8f, level);
+            if (near != null)
+            {
+                cc.enabled = false;
+                player.transform.position = near.Value + Vector3.up * .05f;
+                cc.enabled = true;
+                Physics.SyncTransforms();
+                Note("player stepped in to 2.5 m");
+            }
+            yield return CloseLook(kit, player, knight, knight.transform.position + Quaternion.Euler(0f, 70f, 0f) * to * 2.3f + Vector3.up * 1.15f, 0f, level, 14f, true);
+            recorder.StopRecording(); recorder = null;
+            kit.SetDamageNumbersOnly(false);
+            File.WriteAllLines(Path.Combine(Output, "play-log-archer.txt"), log);
+            EditorApplication.isPlaying = false;
+            yield break;
+        }
+        StartRecording("knight-cloth-minimap");
         float angle = Mathf.Atan2(offset.x, offset.z) * Mathf.Rad2Deg + 50f;
         Vector3 camera = home + Quaternion.Euler(0f, 50f, 0f) * offset * 3.8f + Vector3.up * 1.6f;
         yield return CloseLook(kit, player, knight, camera, angle, level, 24f);

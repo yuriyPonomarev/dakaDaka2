@@ -6,13 +6,14 @@ On 28 November, realistic low-poly became the project standard for models and an
 
 Character motion agents now start from the [external motion rules](AI-Pipeline/ASSET_STANDARDS.md#анимация-персонажей-из-внешних-источников). The [free KinemIQ walk trial on skeleton v4](Art/AI_CHARACTER_ANIMATION.md#проверенная-бесплатная-примерка-на-скелете-v4) includes a re-imported clip and a two-view preview.
 
-## Monster cloth with a frame budget, Oathbroken Knight pilot (1 Dec, awaiting owner review)
+## Monster cloth with a frame budget: knight approved, archer baked on the mirror (1 Dec)
 
 The greatsword knight's tabard is simulated on a 69-point grid under the hips (`Runtime/AI/MobClothSimulation.cs`). The grid is baked into his prefab by `Editor/EmberdelveMobCloth.cs`.
 - One budget (`Runtime/AI/ClothBudget.cs`) runs every monster cloth. On High, the 6 nearest seen cloths within 12 m run every frame and the next 10 within 25 m every second frame. Low runs 2 and 4. Off, unseen, a headless server and batch runs simulate nothing.
 - The budget cuts the full tier itself above 0.75 ms a frame.
 - The cloth is presentation only.
 - The default map spawns the knight from his prefab, so the cloth is there with no rebuild.
+- The owner approved the knight's cloth on 1 Dec. No further cloth tests or profiling for now.
 
 Evidence:
 - Mirror EditMode: `MobClothTests` 5/5, `OathbrokenGreatswordTests` 4/4, `OathbrokenKnightMixamoTests` 1/1.
@@ -20,12 +21,21 @@ Evidence:
 - The hem moves 20-31 cm in attacks and advances and settles in idle.
 - [Report and limits](Tasks/MOB_CLOTH_20261201.md) · [close-up video](../Logs/acceptance/mob-cloth-pilot/knight-cloth-closeup.mp4).
 
+Pipeline step:
+- The import instructions now include connecting cloth: [Blender](AI-Pipeline/BLENDER_WORKFLOW.md#hanging-cloth-that-unity-simulates) and [Unity](AI-Pipeline/UNITY_IMPORT_WORKFLOW.md#simulated-cloth).
+- `bake_game.py cloth=<spec.json>` keeps cloth out of the merged game mesh.
+
+Skeleton archer (Saltmarsh Archer):
+- The skirt (51 points, hips) and the one-shoulder cape (54 points, chest) are split off in Blender with identical textures and export counts. They are baked by `EmberdelveMobCloth.BakeSaltmarshArcher`, which `EmberdelveRosterEnemies.BuildArcherVisual` calls.
+- On the mirror, in Edit Mode at 30 Hz, nothing enters the body while alive. The cloth stretches less than the imported skin in every clip; in the shot the cape is x2.06 against x6.83.
+- In Play both cloths cost 0.16-0.17 ms. [Video](../Logs/acceptance/mob-cloth-pilot/archer-cloth-minimap.mp4).
+
 Open:
-- Owner review.
+- Bake the archer in the working checkout: copy the Game FBX, run `import_unity.csx`, then the roster build. The working Editor is stuck on its "Recovering Scene Backups" dialog, so `Assets` still has the merged FBX.
+- The archer session to commit its own files.
+- Owner review of the archer.
 - Rebuild `CryptDemo.unity` after the mini-map session's sentry prefab change lands. The scene keeps an old copy of the knight.
 - A settings entry for the quality.
-- Profiling of bone writes and a player build.
-- Cloth for the other robed monsters.
 
 ## Low-poly fire and light particles in the crypt scenes (30 Nov, committed, owner approved the recorded Play pass)
 

@@ -20,6 +20,8 @@ namespace Emberdelve.EditorTools
         public sealed class Spec
         {
             public string prefabPath, folder, anchorBone, rendererPrefix;
+            public string gridName = GridName;      // one grid per cloth; a monster may carry several
+            public bool ringAroundAnchor;           // columns radiate from the anchor bone's axis instead of the cloth's own middle
             public int columns = 16;
             public float rowSpacing = .12f;
             public float pinDepth = .05f;           // the pinned row sits this far below the top of the cloth
@@ -56,8 +58,57 @@ namespace Emberdelve.EditorTools
             capsules = new[] { ("UpperLeg_L", "LowerLeg_L"), ("LowerLeg_L", "Foot_L"), ("UpperLeg_R", "LowerLeg_R"), ("LowerLeg_R", "Foot_R") },
         };
 
+        public const string ArcherVisualPath = "Assets/Emberdelve/Resources/Emberdelve/NetEnemyVisuals/EnemyVisual_Archer.prefab";
+        private const string ArcherCloth = "Assets/Emberdelve/Art/Models/Original/SaltmarshArcher/Cloth";
+        private static readonly (string, string)[] Legs =
+            { ("UpperLeg_L", "LowerLeg_L"), ("LowerLeg_L", "Foot_L"), ("UpperLeg_R", "LowerLeg_R"), ("LowerLeg_R", "Foot_R") };
+
+        /// <summary>Saltmarsh Archer: eight split linen panels and four hanging tongues around the hips (Blender
+        /// `Cloth_Skirt`, split off the game mesh by `Tools/Art/SkeletonMotion/bake_game.py`).</summary>
+        public static Spec SaltmarshSkirt => new Spec
+        {
+            prefabPath = ArcherVisualPath,
+            folder = ArcherCloth,
+            anchorBone = "Hips",
+            rendererPrefix = "Cloth_Skirt",
+            gridName = GridName + "_Skirt",
+            columns = 12,
+            rowSpacing = .1f,
+            pinDepth = .05f,
+            followRate = new[] { 0f, 18f, 8f, 5f, 4f },
+            gravityScale = .6f,
+            capsules = Legs,
+        };
+
+        /// <summary>Saltmarsh Archer: the torn one-shoulder cape down the back (Blender `Cloth_Mantle`). The shoulder
+        /// part above the pinned row keeps its authored skin on the chest and the bow arm.</summary>
+        public static Spec SaltmarshMantle => new Spec
+        {
+            prefabPath = ArcherVisualPath,
+            folder = ArcherCloth,
+            anchorBone = "Chest",
+            rendererPrefix = "Cloth_Mantle",
+            gridName = GridName + "_Mantle",
+            ringAroundAnchor = true,
+            columns = 12,
+            rowSpacing = .11f,
+            pinDepth = .12f,
+            followRate = new[] { 0f, 14f, 7f, 5f, 4f, 4f, 4f, 4f },
+            gravityScale = .6f,
+            capsules = new[] { ("Chest", "Neck"), ("Spine", "Chest"), ("UpperArm_L", "LowerArm_L"), ("LowerArm_L", "Hand_L"),
+                ("UpperLeg_L", "LowerLeg_L"), ("UpperLeg_R", "LowerLeg_R") },
+        };
+
         [MenuItem("Emberdelve/Art/Bake Oathbroken Knight Tabard Cloth")]
         public static void BakeOathbrokenTabard() => Debug.Log("[Mob cloth] Oathbroken Knight tabard: " + Bake(OathbrokenTabard));
+
+        /// <summary>Skirt and cape of the Saltmarsh Archer visual (the in-game skeleton archer). The roster rebuild calls it.</summary>
+        [MenuItem("Emberdelve/Art/Bake Saltmarsh Archer Cloth")]
+        public static void BakeSaltmarshArcher()
+        {
+            Debug.Log("[Mob cloth] Saltmarsh Archer skirt: " + Bake(SaltmarshSkirt));
+            Debug.Log("[Mob cloth] Saltmarsh Archer cape: " + Bake(SaltmarshMantle));
+        }
 
         public static Report Bake(Spec spec)
         {
@@ -92,7 +143,9 @@ namespace Emberdelve.EditorTools
 
         private static Report BakeInto(GameObject root, Spec spec)
         {
-            foreach (var old in root.GetComponentsInChildren<MobClothSimulation>(true)) UnityEngine.Object.DestroyImmediate(old);
+            // Only this cloth's earlier bake goes; other cloths on the same monster stay.
+            foreach (var old in root.GetComponentsInChildren<MobClothSimulation>(true))
+                if (old.Anchor == null || old.Anchor.name == spec.gridName) UnityEngine.Object.DestroyImmediate(old);
             var anchor = root.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == spec.anchorBone)
                          ?? throw new InvalidOperationException("No anchor bone " + spec.anchorBone);
 
@@ -134,7 +187,7 @@ namespace Emberdelve.EditorTools
             {
                 float height = y0 - row * spec.rowSpacing;
                 var band = everything.Where(p => Mathf.Abs(p.y - height) <= spec.rowSpacing * .5f).ToArray();
-                middles[row] = band.Length == 0 ? (row > 0 ? middles[row - 1] : Vector2.zero)
+                middles[row] = spec.ringAroundAnchor || band.Length == 0 ? (row > 0 && !spec.ringAroundAnchor ? middles[row - 1] : Vector2.zero)
                     : new Vector2((band.Min(p => p.x) + band.Max(p => p.x)) * .5f, (band.Min(p => p.z) + band.Max(p => p.z)) * .5f);
             }
             Vector2 MiddleAt(float height)
@@ -199,9 +252,9 @@ namespace Emberdelve.EditorTools
                 rest[index] = above + Vector3.down * ((row - r) * spec.rowSpacing);
             }
 
-            var oldGrid = anchor.Find(GridName);
+            var oldGrid = anchor.Find(spec.gridName);
             if (oldGrid != null) UnityEngine.Object.DestroyImmediate(oldGrid.gameObject);
-            var grid = new GameObject(GridName).transform;
+            var grid = new GameObject(spec.gridName).transform;
             grid.gameObject.layer = anchor.gameObject.layer;
             grid.SetParent(anchor, false);
             var points = new Transform[count];
