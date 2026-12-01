@@ -60,6 +60,12 @@ MonoBehaviour:
   - weaponId: oathbroken_greatsword
     reason: 'enemy only: the Oathbroken Knight''s greatsword is part of its own skinned
       model (OathbrokenKnight-GreatSword.fbx, SwordSocket), no view model'
+  - weaponId: ember_keeper_fireball
+    reason: 'enemy only: the Ember Keeper''s thrown fireball flies as its own projectile
+      model (WeaponData.projectilePrefab, EmberKeeperFireball.prefab), no view model'
+  - weaponId: widow_daggers
+    reason: 'enemy only: the Temple Widow''s daggers are part of her own skinned model
+      (TempleWidow.fbx), no view model'
   spareModels:
   - ornate_medieval_mace
   - ornate_war_hammer

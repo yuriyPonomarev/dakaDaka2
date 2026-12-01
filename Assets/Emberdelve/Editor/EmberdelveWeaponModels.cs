@@ -79,6 +79,8 @@ namespace Emberdelve.EditorTools
             new[] { "unarmed_fists", "bare hands: no model; the first-person arms show empty hands and the swing is the fist punch" },
             new[] { "hollow_claw", "enemy-only weapon, there is no claw model; keeps its current visual" },
             new[] { "oathbroken_greatsword", "enemy only: the Oathbroken Knight's greatsword is part of its own skinned model (OathbrokenKnight-GreatSword.fbx, SwordSocket), no view model" },
+            new[] { "ember_keeper_fireball", "enemy only: the Ember Keeper's thrown fireball flies as its own projectile model (WeaponData.projectilePrefab, EmberKeeperFireball.prefab), no view model" },
+            new[] { "widow_daggers", "enemy only: the Temple Widow's daggers are part of her own skinned model (TempleWidow.fbx), no view model" },
         };
 
         /// <summary>Imported weapon models no WeaponData uses (kept for later weapons; the war hammer is the Warrior enemy's weapon).</summary>
