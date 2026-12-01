@@ -82,8 +82,9 @@ Open:
   - They patrol instead of lying dormant.
   - On sight they close to their range and shoot standing. They never move between shots unless the player comes close.
   - Inside the flee distance they turn away and run (walking once outside it) to their minimum distance, then turn back and shoot standing.
-  - If they cannot gain 0.3 m in 0.8 s (plus the time to cover 0.6 m at their speed), or have nowhere to go, they shoot from where they stand and try again after the shot. A run is capped at 8 s.
+  - If they cannot gain 0.3 m in 0.8 s (plus the time to cover 0.6 m at their speed), or have nowhere to go, they shoot from where they stand and try again after the shot. A run is capped at 8 s. The gain counts from the closest the player has come since the last gain, so a player who follows for a moment and stops no longer forces a point-blank shot (seen in the recording).
   - A close player who drops out of sight is waited for, facing the way the player went, until memory runs out. Before this the archer walked back, saw the player, ran again and circled.
+  - A player lost from sight within range is turned to for 1.5 s before it follows. In the recording the archer walked off with the player behind it and ran back toward the last-seen spot before it turned and shot.
   - A player who leaves the range or the sight line is followed until they are 1.5 m inside the range again.
   - The cooldown strafe is gone.
   Reference tree names: `BT_Common_ConditionalTopPriorityAction_Flee` (`BTT_CheckWallToCanMove`, `BTT_RotateWithOptions`, `BTT_MoveWithOptions`), `BT_Common_Combat_DoTracking_Move_Ground`, `BT_Common_Peace_Patrol_FromTargetLocation`. Distances are ours: no parameters were decoded.
@@ -98,6 +99,12 @@ Open:
   - At 3 m it turns, runs past 5 m and walks to 7.7 m (a wall), then turns and shoots standing.
   - When the player is 20 m away it follows to 12.5 m and shoots.
   Fire mage: it patrols, and at 3 m walks off to 4.4 m (a wall) and casts standing. The previous probe's circling (17 m run while staying 4 m from the player) is gone.
+- Recorded Play video (owner asked, 1 Dec): `Logs/acceptance/ranged-behaviour-20261201/ranged-behaviour.mp4`, made with `Tools/Art/RangedBehaviourReview.cs` on mirror ci3. It has a side camera on the player body and Russian captions. Archer at Urns_Keeper:
+  - It patrols, closes from 15.5 m to 12.5 m and shoots standing (0 m moved in 7 s).
+  - Player at 4 m: it runs, then walks to 7.2 m (a wall) and shoots.
+  - Player backs off to 14 m: it follows to 12.4 m and shoots.
+  Fire mage, moved by the tool from its Chapel post (no open approach) to an open post: it patrols, walks from 16.5 m to 11.5 m and casts standing; from 2.3 m it walks off to 4.6 m (a wall) and casts; it follows back to 11.5 m.
+  Tests on mirror ci3: Level suite 257/257, with the two new archer tests.
 - The Bell Keeper is over the 20k triangle budget (74k).
 
 ## Low-poly fire and light particles in the crypt scenes (30 Nov, committed, owner approved the recorded Play pass)

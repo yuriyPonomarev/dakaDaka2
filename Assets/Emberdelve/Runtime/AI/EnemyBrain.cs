@@ -392,12 +392,17 @@ namespace Emberdelve.AI
         /// <summary>Seconds a lost sight line still counts as seeing the target for the archer's run-or-turn decision (never for a draw).</summary>
         public const float ArcherSightGrace = 0.5f;
         /// <summary>Seconds without gaining <see cref="ArcherFleeGain"/> of distance after which a breakaway is given up, plus the time the
-        /// monster needs to cover twice that gain at its own speed (a slow fire mage first has to turn and get going).</summary>
+        /// monster needs to cover twice that gain at its own speed (a slow fire mage first has to turn and get going). The gain counts
+        /// from the closest the player has come since the last one.</summary>
         public const float ArcherFleeStall = 0.8f;
         public const float ArcherFleeGain = 0.3f;
         /// <summary>A following archer stops this far inside its range, so it does not stop and start at the edge.</summary>
         public const float ArcherApproachMargin = 1.5f;
-        private float _fleeBest, _fleeProgressAt;
+        /// <summary>Seconds an archer that lost sight of a player within its range stands and turns to where it last saw them before
+        /// it follows.</summary>
+        public const float ArcherTurnBack = 1.5f;
+        private float _unseenSince = -1f;
+        private float _fleeLow, _fleeProgressAt;
         private bool _approaching;
         private bool _holdUntilDraw;   // gave up a breakaway: it shoots before it tries again
         private float FleeWalkSpeed => Mathf.Max(_data.patrolSpeed, _data.chaseSpeed * 0.6f);
@@ -458,6 +463,8 @@ namespace Emberdelve.AI
             bool justBehind = !visible && target != null && (sinceSeen <= ArcherSightGrace || sinceSeen <= ArcherBehindMemory
                 && HitScanner.HasLineOfSight(self + Vector3.up * 1.35f, targetCenter, _levelMask, 0.3f));
             bool seen = visible || justBehind;
+            if (seen) _unseenSince = -1f;
+            else if (_unseenSince < 0f) _unseenSince = now;
 
             // Owner design (1 Dec 2026) for the archer and the mage: shoot standing from range; never move between shots unless
             // the player comes close; then turn away and walk or run off, turn back once clear and shoot standing again; follow a
@@ -469,12 +476,16 @@ namespace Emberdelve.AI
             if (!inside) _holdUntilDraw = false;
             if (_fleeSince < 0f)
             {
-                if (inside && canFlee && !_holdUntilDraw) { _fleeSince = now; _fleeBest = distance; _fleeProgressAt = now; }
+                if (inside && canFlee && !_holdUntilDraw) { _fleeSince = now; _fleeLow = distance; _fleeProgressAt = now; }
             }
             else if (!seen || distance >= _data.rangedMinDistance) _fleeSince = -1f;          // clear of the player, or lost sight of the player
             else
             {
-                if (distance > _fleeBest + ArcherFleeGain) { _fleeBest = distance; _fleeProgressAt = now; }
+                // Ground gained counts from the closest the player has come since the last gain. Counted from where the run began,
+                // a player who followed for half a second and stopped made it give up and shoot at point blank (mirror recording,
+                // 1 Dec 2026); one who keeps up with it still does.
+                if (distance < _fleeLow) _fleeLow = distance;
+                else if (distance > _fleeLow + ArcherFleeGain) { _fleeLow = distance; _fleeProgressAt = now; }
                 // Nowhere to go, no ground gained for a while (a wall, a corner, a pursuer as fast as it is), or out of time:
                 // it gives up running and shoots from where it stands.
                 float stall = ArcherFleeStall + 2f * ArcherFleeGain / Mathf.Max(0.1f, inside ? _data.chaseSpeed : FleeWalkSpeed);
@@ -502,7 +513,11 @@ namespace Emberdelve.AI
                 Vector3 destination = visible ? targetCenter : _lastKnownPosition;
                 // A hidden player who was close is waited for, facing the way the player went, until its memory runs out. Walking
                 // up to the player only brought it inside its flee distance again, and it ran round in a loop (mirror probe, 1 Dec 2026).
-                if (!seen && DistanceXZ(self, destination) < _data.rangedMinDistance)
+                // One lost within its range is first turned to where it was last seen: an archer that walked off with the player behind
+                // it ran back toward that spot before it turned and shot (mirror recording, 1 Dec 2026). Turning round usually finds
+                // the player again; a player still hidden after that is followed.
+                float toLast = DistanceXZ(self, destination);
+                if (!seen && (toLast < _data.rangedMinDistance || toLast <= maxRange && now - _unseenSince <= ArcherTurnBack))
                 {
                     _approaching = false;
                     return new BrainOrder(self, 0f, false, destination);

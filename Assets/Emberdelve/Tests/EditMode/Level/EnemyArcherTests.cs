@@ -173,6 +173,61 @@ namespace Emberdelve.Level.Tests
         }
 
         [Test]
+        public void APlayerWhoFollowsForAMomentAndStopsDoesNotEndTheBreakaway()
+        {
+            // Mirror recording (1 Dec 2026): the player followed the fleeing archer for half a second and stopped; counting the ground
+            // it gained from where its run began, the archer gave up and shot at point blank. It counts from the closest the player came.
+            _data.sightCone = 360f;
+            EnemyBrain brain = Brain();
+            float now = 600f;
+            Vector3 self = Base, player = Base + new Vector3(0f, 0f, 3f);
+            float drewAt = -1f;
+            for (int i = 0; i < 60 && drewAt < 0f; i++)
+            {
+                now += 0.1f;
+                BrainOrder order = brain.Tick(0.1f, now, self, (self - player).normalized, new Target { Center = player + Vector3.up * 1.15f });
+                if (brain.IsWindingUp) { drewAt = Flat(self, player); break; }
+                Vector3 step = Vector3.ProjectOnPlane(order.MoveTo - self, Vector3.up);
+                if (order.Speed > 0f && step.sqrMagnitude > 1e-6f) self += step.normalized * Mathf.Min(step.magnitude, order.Speed * 0.1f);
+                // The player follows at 4 m/s for 0.6 s, then stands.
+                Vector3 chase = Vector3.ProjectOnPlane(self - player, Vector3.up);
+                if (i < 6 && chase.magnitude > 1f) player += chase.normalized * 0.4f;
+            }
+            Assert.That(drewAt, Is.GreaterThanOrEqualTo(_data.rangedMinDistance - 0.5f), "it kept going to its distance before it drew");
+        }
+
+        [Test]
+        public void AnArcherThatLosesSightOfAPlayerInRangeTurnsBeforeItFollows()
+        {
+            // Mirror recording (1 Dec 2026): having walked off with the player behind it, the archer lost sight of the player 7 m away
+            // and ran back toward where it last saw them before it turned and shot. In range, it first stands and turns.
+            _data.sightCone = 120f; _data.memoryDuration = 10f;
+            EnemyBrain brain = Brain();
+            float now = 700f;
+            Target player = At(9f);
+            bool drew = false;
+            for (int i = 0; i < 40; i++)
+            {
+                now += 0.1f;
+                brain.Tick(0.1f, now, Base, Vector3.forward, player);
+                if (brain.IsWindingUp) drew = true;
+                else if (drew) break;
+            }
+            Assert.That(drew, Is.True, "it shot at the player in range");
+            // It faces away: the player is out of its sight cone from now on.
+            float turnedAt = now, movedAt = -1f;
+            for (int i = 0; i < 70 && movedAt < 0f; i++)
+            {
+                now += 0.1f;
+                BrainOrder order = brain.Tick(0.1f, now, Base, Vector3.back, player);
+                if (order.Speed > 0f && Flat(order.MoveTo, Base) > 0.05f) movedAt = now;
+            }
+            Assert.That(movedAt, Is.GreaterThan(0f), "a player it cannot find again is followed in the end");
+            Assert.That(movedAt - turnedAt, Is.GreaterThan(EnemyBrain.ArcherBehindMemory + EnemyBrain.ArcherTurnBack - 0.2f),
+                "it stood and turned before it followed");
+        }
+
+        [Test]
         public void AnArcherNeverWalksBackToACloseHiddenPlayer()
         {
             // Mirror probe (1 Dec 2026): having run out of a close player's sight, the archer followed the player back inside its
