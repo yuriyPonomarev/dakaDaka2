@@ -6,7 +6,7 @@ On 28 November, realistic low-poly became the project standard for models and an
 
 Character motion agents now start from the [external motion rules](AI-Pipeline/ASSET_STANDARDS.md#анимация-персонажей-из-внешних-источников). The [free KinemIQ walk trial on skeleton v4](Art/AI_CHARACTER_ANIMATION.md#проверенная-бесплатная-примерка-на-скелете-v4) includes a re-imported clip and a two-view preview.
 
-## Monster cloth with a frame budget: knight approved; archer and Bell Keeper checked on the mirror (1 Dec)
+## Monster cloth with a frame budget: knight approved; archer and Bell Keeper baked (1 Dec)
 
 The greatsword knight's tabard is simulated on a 69-point grid under the hips (`Runtime/AI/MobClothSimulation.cs`). The grid is baked into his prefab by `Editor/EmberdelveMobCloth.cs`.
 - One budget (`Runtime/AI/ClothBudget.cs`) runs every monster cloth. On High, the 6 nearest seen cloths within 12 m run every frame and the next 10 within 25 m every second frame. Low runs 2 and 4. Off, unseen, a headless server and batch runs simulate nothing.
@@ -32,7 +32,7 @@ Skeleton archer and Bell Keeper:
 - In Play, two cloths per monster cost 0.15-0.17 ms. [Archer video](../Logs/acceptance/mob-cloth-pilot/archer-cloth-minimap.mp4) · [Bell Keeper video](../Logs/acceptance/mob-cloth-pilot/bellkeeper-cloth-minimap.mp4).
 
 Open:
-- The bake into the working checkout's archer and Bell Keeper visuals. The working Editor is stuck on its "Recovering Scene Backups" dialog. Steps are in the report; until then the committed visuals carry no cloth.
+- The archer and Bell Keeper visuals carry their cloth in the working checkout (baked 1 Dec after the Editor's recovery dialog).
 - Owner review of both videos.
 - Rebuild `CryptDemo.unity` after the mini-map session's sentry prefab change lands. The scene keeps an old copy of the knight.
 - A settings entry for the quality.

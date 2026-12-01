@@ -48,6 +48,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: -7683646261693332245, guid: 1c99ce1690dfcdd43b18266d0257c6f8, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 682f2039b4a608349b4ae1b9cc725a75, type: 2}
     - target: {fileID: 919132149155446097, guid: 1c99ce1690dfcdd43b18266d0257c6f8, type: 3}
       propertyPath: m_Name
       value: BellKeeperTailored
@@ -56,6 +60,10 @@ PrefabInstance:
       propertyPath: m_Controller
       value: 
       objectReference: {fileID: 9100000, guid: bf7107cd06063ac49b3861f82c449b4b, type: 2}
+    - target: {fileID: 8574863250663676822, guid: 1c99ce1690dfcdd43b18266d0257c6f8, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 682f2039b4a608349b4ae1b9cc725a75, type: 2}
     - target: {fileID: 8772455596401873247, guid: 1c99ce1690dfcdd43b18266d0257c6f8, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
