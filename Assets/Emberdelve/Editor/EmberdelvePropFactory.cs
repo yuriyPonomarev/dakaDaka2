@@ -87,7 +87,7 @@ namespace Emberdelve.EditorTools
 
         private static ChestVisualSet.Entry NewEntry(ChestVariant variant, GameObject model, Color tint)
         {
-            return new ChestVisualSet.Entry { variant = variant, model = model, tint = tint, lidNameContains = "lid", frontSign = 1f, openAngle = 105f };
+            return new ChestVisualSet.Entry { variant = variant, model = model, tint = tint, lidNameContains = "lid", frontSign = 1f, openAngle = 60f };
         }
 
         // ---------------------------------------------------------------- scatter

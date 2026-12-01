@@ -7,25 +7,24 @@ namespace Emberdelve.Level
     /// V2 presentation only: swings the model's lid open when the chest reports Opened. It reads
     /// <see cref="ChestInteractable.Opened"/> and never writes chest state. The lid is re-parented under a hinge pivot at its
     /// rear-bottom edge (found from the lid's own bounds), because the model's pivot is not the hinge. Same speed and sign as
-    /// the blockout lid (150 deg/s, rotating about X so the front edge rises).
+    /// the blockout lid (ChestLidMotion: a latch hitch, an eased swing with a small settle; rotating about X so the front edge rises).
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class ChestVisualDriver : MonoBehaviour
     {
-        private const float DegreesPerSecond = 150f;
-
         [SerializeField] private ChestInteractable chest;
         [SerializeField] private Transform hinge;
-        [SerializeField] private float openAngle = 105f;
+        [SerializeField] private float openAngle = 60f;
 
         private float _angle;
+        private float _seconds;
         private bool _preview;
 
         public Transform Hinge => hinge;
         public float CurrentAngle => _angle;
         public bool HasLid => hinge != null;
 
-        public void Configure(ChestInteractable owner, Transform lid, float frontSign, float angle)
+        public void Configure(ChestInteractable owner, Transform lid, float frontSign, float angle, bool pivotIsHinge = false)
         {
             chest = owner;
             openAngle = Mathf.Max(0f, angle);
@@ -42,6 +41,7 @@ namespace Emberdelve.Level
             Vector3 front = transform.forward * Mathf.Sign(frontSign == 0f ? 1f : frontSign);
             float depth = Mathf.Abs(Vector3.Dot(bounds.extents, new Vector3(Mathf.Abs(front.x), 0f, Mathf.Abs(front.z))));
             Vector3 point = new Vector3(bounds.center.x, bounds.min.y, bounds.center.z) - front * depth;
+            if (pivotIsHinge) point = lid.position;   // the model puts the lid's origin on the hinge line
 
             GameObject pivot = new GameObject("LidHinge");
             pivot.transform.SetParent(transform, true);
@@ -55,9 +55,11 @@ namespace Emberdelve.Level
             if (hinge == null) return;
 
             bool open = _preview || (chest != null && chest.Opened);
-            if (!open || _angle >= openAngle) return;
+            if (!open || _seconds >= ChestLidMotion.Seconds) return;
 
-            _angle = Mathf.Min(openAngle, _angle + Time.deltaTime * DegreesPerSecond);
+            // Eased like the blockout lid (ChestLidMotion); a chest that was already open when this replica saw it is shown open.
+            _seconds = chest != null && chest.OpenedWithoutAnimation && !_preview ? ChestLidMotion.Seconds : _seconds + Time.deltaTime;
+            _angle = ChestLidMotion.Angle(_seconds, openAngle);
             hinge.localRotation = Quaternion.Euler(-_angle, 0f, 0f);
         }
 

@@ -61,6 +61,10 @@ namespace Emberdelve.Level
         public Data.LootTable lootTable;
         public Material bodyMaterial;
         public Material lidMaterial;
+        [Tooltip("Model turn in degrees (0 or 180: the collider box stays axis aligned). Negative: the spawner picks it from the walls.")]
+        public float yaw = -1f;
+        [Tooltip("World X/Z metres from the cell centre (a chest moved off a wall so its lid can swing open). Zero in authored layouts.")]
+        public Vector2 offset;
     }
 
     /// <summary>

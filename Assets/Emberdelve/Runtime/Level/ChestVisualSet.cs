@@ -29,7 +29,11 @@ namespace Emberdelve.Level
             [Tooltip("+1 when the model's front (where the lid opens towards) is local +Z, -1 when it is -Z.")]
             public float frontSign = 1f;
             [Tooltip("Degrees the lid swings open.")]
-            public float openAngle = 105f;
+            public float openAngle = 60f;
+            [Tooltip("Multiplies the chest's size (collider and model together). 1 = the variant's standard box.")]
+            public float sizeScale = 1f;
+            [Tooltip("The lid's own origin lies on the hinge line (models authored that way). Off: the hinge is guessed at the rear-bottom of the lid's bounds, which sits too low when something hangs below the lid's front edge.")]
+            public bool lidPivotIsHinge;
         }
 
         public Entry[] entries = new Entry[0];
@@ -45,9 +49,25 @@ namespace Emberdelve.Level
             return null;
         }
 
+        /// <summary>
+        /// A scene that brings its own chest models (the low-poly crypt maps) sets this before its chests are spawned and
+        /// clears it when it goes away; everything else keeps the shared set from Resources.
+        /// </summary>
+        public static ChestVisualSet Override { get; set; }
+
+        /// <summary>The size multiplier this set gives a chest kind (1 when the set has no model for it), kept within 0.5-2.5.</summary>
+        public static float SizeScaleFor(ChestVisualSet set, ChestVariant variant)
+        {
+            Entry entry = set != null ? set.Find(variant) : null;
+            // an entry saved before the field existed reads 0: that means the standard size, not half of it
+            return entry != null && entry.sizeScale > 0f ? Mathf.Clamp(entry.sizeScale, 0.5f, 2.5f) : 1f;
+        }
+
+        public static float SizeScaleFor(ChestVariant variant) => SizeScaleFor(Load(), variant);
+
         public static ChestVisualSet Load()
         {
-            return Resources.Load<ChestVisualSet>(ResourcePath);
+            return Override != null ? Override : Resources.Load<ChestVisualSet>(ResourcePath);
         }
 
         /// <summary>
@@ -109,7 +129,7 @@ namespace Emberdelve.Level
 
             Transform lidTransform = FindLid(visual.transform, entry.lidNameContains);
             ChestVisualDriver driver = visual.AddComponent<ChestVisualDriver>();
-            driver.Configure(chest, lidTransform, entry.frontSign, entry.openAngle);
+            driver.Configure(chest, lidTransform, entry.frontSign, entry.openAngle, entry.lidPivotIsHinge);
             return visual;
         }
 

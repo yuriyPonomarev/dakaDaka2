@@ -47,6 +47,18 @@ namespace DakaDaka.CryptDemo
         public Transform playerRig;
         public Transform exitPortal;
 
+        [Header("Chests")]
+        [Tooltip("Low-poly chest models of this map, handed to the chest spawner while the map lives (ChestVisualSet.Override).")]
+        public ChestVisualSet chestVisuals;
+        [Tooltip("Loot table of each chest kind. A kind without a table is not placed (Supply falls back to the chest template's).")]
+        public LootTable supplyTable, emberTable, sealedTable, jewelerTable;
+        [Tooltip("Chests stood against north or south walls in addition to every module's authored chest spot.")]
+        public int extraChests = 14;
+        [Tooltip("Wall spots are added beyond extraChests until the map holds this many chests (authored spots that are not clear drop out).")]
+        public int targetChests = 24;
+        [Tooltip("Fewest cells between two chests; half of it (plus one) from the start, the exit and every monster post.")]
+        public int chestSpacing = 6;
+
         [Header("Light")]
         public CryptDemoLamps lamps;
         public CryptMiniMapLamps stream;
@@ -63,8 +75,14 @@ namespace DakaDaka.CryptDemo
         void Awake()
         {
             if (!Application.isPlaying) return;
+            if (chestVisuals != null) ChestVisualSet.Override = chestVisuals;
             int s = seed != 0 ? seed : (int)(System.DateTime.UtcNow.Ticks & 0x7FFFFFFF) | 1;
             Debug.Log("[MiniMap] " + Assemble(s, true), this);
+        }
+
+        void OnDestroy()
+        {
+            if (chestVisuals != null && ChestVisualSet.Override == chestVisuals) ChestVisualSet.Override = null;
         }
 
         /// <summary>Removes the last assembled map (edit-mode previews).</summary>
@@ -219,21 +237,10 @@ namespace DakaDaka.CryptDemo
             Layout.playerStartCell = startCell;
             Layout.playerSpawns.Clear(); Layout.playerSpawns.Add(startCell);
             Layout.extractionCell = Layout.CellFromWorld(exit);
-            Layout.chestSpawns.Clear();
-            int chestSeed = 401 + (mapSeed & 0xFFFF), lostChests = 0;
-            for (int c = 0; c < cells; c++)
-                foreach (Vector3 lp in placed[c].chests)
-                {
-                    Vector3 wp = plan.CellCentre(c) + rot[c] * lp;
-                    Vector2Int cell = Layout.CellFromWorld(wp);
-                    if (!reach.Contains(new VectorInt(cell.x, cell.y))) { lostChests++; continue; }
-                    if (chestTemplate != null)
-                        Layout.chestSpawns.Add(new ChestSpawnSpec { cell = cell, variant = chestTemplate.variant, seed = chestSeed++, lootTable = chestTemplate.lootTable,
-                            bodyMaterial = chestTemplate.bodyMaterial, lidMaterial = chestTemplate.lidMaterial });
-                }
+            string chests = PlaceChests(plan, placed, rot, reach, start, exit, mapSeed, levelMask);
             bool exitReachable = reach.Contains(Nav.CellFromWorld(exit));
             report.Append("nav " + reach.Count + " cells reachable, exit " + (exitReachable ? "reachable" : "NOT REACHABLE") +
-                          ", " + Layout.chestSpawns.Count + " chests" + (lostChests > 0 ? " (" + lostChests + " unreachable skipped)" : "") + ". ");
+                          ", " + chests + ". ");
 
             if (exitPortal != null)
             {
@@ -293,21 +300,21 @@ namespace DakaDaka.CryptDemo
                     {
                         ordinary++;
                         if (ordinary == 2 && c % 2 == 0 && archer != null && archerVisual != null) { kind = archer; visual = archerVisual; name = "Archer " + p.name; archers++; }
-                        else if (ordinary == 3 && keepers < maxBellKeepers && bellKeeper != null && bellKeeperVisual != null)
-                        { kind = bellKeeper; visual = bellKeeperVisual; name = "Bell Keeper " + p.name; keepers++; }
-                    }
-                    EnemyAgent agent = EnemyAgent.CreateForFloor(kind, Nav, config, director, parent, wp, visual, name);
-                    if (agent == null) { skipped++; continue; }
-                    agent.AlarmModuleCells = moduleCells;
-                    agent.transform.rotation = Quaternion.Euler(0f, p.yaw + 90f * plan.cellTurns[c], 0f);
                         else if (ordinary == 2 && c % 4 == 1 && emberKeeper != null && emberKeeperVisual != null)
                         { kind = emberKeeper; visual = emberKeeperVisual; name = "Ember Keeper " + p.name; mages++; }
                         else if (ordinary == 1 && c % 4 == 3 && templeWidow != null && templeWidowVisual != null)
                         { kind = templeWidow; visual = templeWidowVisual; name = "Temple Widow " + p.name; widows++; }
+                        else if (ordinary == 3 && keepers < maxBellKeepers && bellKeeper != null && bellKeeperVisual != null)
+                        { kind = bellKeeper; visual = bellKeeperVisual; name = "Bell Keeper " + p.name; keepers++; }
+                    }
+                    if (kind == servitor && !raiseServitors) { empty++; continue; }
+                    EnemyAgent agent = EnemyAgent.CreateForFloor(kind, Nav, config, director, parent, wp, visual, name);
+                    if (agent == null) { skipped++; continue; }
+                    agent.AlarmModuleCells = moduleCells;
+                    agent.transform.rotation = Quaternion.Euler(0f, p.yaw + 90f * plan.cellTurns[c], 0f);
                     // the raid turns for the next waypoint 0.85 m early, which cuts corners on this 1 m grid
                     if (tolerance != null) tolerance.SetValue(agent, 0.25f);
                     if (agent.GetComponent<HealthComponent>() == null) agent.gameObject.AddComponent<HealthComponent>();
-                    if (kind == servitor && !raiseServitors) { empty++; continue; }
                     made++;
                 }
             }
@@ -328,6 +335,290 @@ namespace DakaDaka.CryptDemo
                 into.Add(new CryptDemoLamps.Lamp { position = s.position + inward * 1.9f + Vector3.up * 2.3f, tint = new Vector3(0.95f, 0.6f, 0.28f), falloff = 0.75f,
                     flicker = 3.3f + (s.position.x + s.position.z) * 0.01f, boxMin = centre + new Vector3(-r, -0.5f, -r), boxMax = centre + new Vector3(r, h, r) });
             }
+        }
+
+        // ------------------------------------------------------------------ chests
+
+        /// <summary>
+        /// Chests of every kind (owner, 30 Nov 2026: more chests over the whole low-poly map). Every module's authored spot
+        /// stays; extra spots stand against a north or south wall (the spawner turns a chest only 0 or 180 degrees), with
+        /// the cells either side and two rows in front open, a wall behind, floor under and head room above, away from the
+        /// start, the exit, monster posts and other chests, and only where the chest does not cut any reachable cell off.
+        /// Richer kinds lie deeper: spots are ranked by walking distance from the start, sealed chests take the deepest,
+        /// jeweler caches and ember chests the deeper two thirds, supply chests the rest. Same seed, same chests.
+        /// </summary>
+        private string PlaceChests(MiniMapPlan plan, MiniMapModuleData[] placed, Quaternion[] rot, HashSet<VectorInt> reach,
+            Vector3 start, Vector3 exit, int mapSeed, int levelMask)
+        {
+            Layout.chestSpawns.Clear();
+            Physics.SyncTransforms();
+            _chestScale = 1f;
+            foreach (ChestVariant kind in System.Enum.GetValues(typeof(ChestVariant)))
+            {
+                Vector3 size = ChestSpawner.SizeFor(kind) * ChestVisualSet.SizeScaleFor(chestVisuals, kind);
+                _chestScale = Mathf.Max(_chestScale, Mathf.Max(size.x / 1.35f, Mathf.Max(size.z / 0.95f, size.y / 1.05f)));
+            }
+            int cells = plan.width * plan.height, lost = 0;
+            VectorInt startCell = Nav.CellFromWorld(start);
+            var avoid = new List<VectorInt> { startCell, Nav.CellFromWorld(exit) };
+            for (int c = 0; c < cells; c++)
+                foreach (var p in placed[c].posts) avoid.Add(Nav.CellFromWorld(plan.CellCentre(c) + rot[c] * p.position));
+
+            Dictionary<VectorInt, List<Vector3>> clutter = CollectClutter();
+            var shifts = new Dictionary<VectorInt, float>();
+            int crowded = 0;
+            var spots = new List<VectorInt>();
+            for (int c = 0; c < cells; c++)
+                foreach (Vector3 lp in placed[c].chests)
+                {
+                    VectorInt cell = Nav.CellFromWorld(plan.CellCentre(c) + rot[c] * lp);
+                    if (!reach.Contains(cell)) { lost++; continue; }
+                    if (!TryClearShift(cell, reach, clutter, levelMask, out float shift)) { crowded++; continue; }
+                    shifts[cell] = shift;
+                    spots.Add(cell);
+                }
+
+            var candidates = new List<VectorInt>();
+            foreach (VectorInt cell in reach)
+                if (IsWallSpot(cell, reach, levelMask) && TryClearShift(cell, reach, clutter, levelMask, out float shift))
+                {
+                    candidates.Add(cell);
+                    shifts[cell] = shift;
+                }
+            candidates.Sort((a, b) => a.x != b.x ? a.x.CompareTo(b.x) : a.y.CompareTo(b.y));   // a HashSet has no stable order
+            var random = new System.Random(mapSeed ^ 0x3C5E57);
+            for (int i = candidates.Count - 1; i > 0; i--) { int j = random.Next(i + 1); (candidates[i], candidates[j]) = (candidates[j], candidates[i]); }
+            var blocked = new HashSet<VectorInt>(spots);
+            int open = Connected(reach, blocked, startCell), added = 0;
+            int wanted = Mathf.Max(extraChests, targetChests - spots.Count);
+            foreach (VectorInt cell in candidates)
+            {
+                if (added >= wanted) break;
+                if (Near(cell, spots, chestSpacing) || Near(cell, avoid, chestSpacing / 2 + 1)) continue;
+                blocked.Add(cell);
+                int after = Connected(reach, blocked, startCell);
+                if (after != open - 1) { blocked.Remove(cell); continue; }   // it would cut some cells off
+                open = after;
+                spots.Add(cell);
+                added++;
+            }
+
+            Dictionary<VectorInt, int> depth = Distances(reach, startCell);
+            int DepthOf(VectorInt v) => depth.TryGetValue(v, out int d) ? d : 0;
+            spots.Sort((a, b) => DepthOf(b).CompareTo(DepthOf(a)));                              // deepest first
+            int n = spots.Count;
+            var kinds = new ChestVariant[n];
+            int k = 0;
+            for (int i = 0; i < (sealedTable != null ? Mathf.Max(1, n / 10) : 0) && k < n; i++) kinds[k++] = ChestVariant.Sealed;
+            var window = new List<int>();
+            for (int i = k; i < k + (n - k) * 2 / 3; i++) window.Add(i);
+            for (int i = window.Count - 1; i > 0; i--) { int j = random.Next(i + 1); (window[i], window[j]) = (window[j], window[i]); }
+            int jewelers = jewelerTable != null ? Mathf.Max(2, n / 7) : 0, embers = emberTable != null ? Mathf.Max(3, n / 3) : 0;
+            for (int i = k; i < n; i++) kinds[i] = ChestVariant.Supply;
+            for (int w = 0; w < window.Count; w++)
+            {
+                if (w < jewelers) kinds[window[w]] = ChestVariant.Jeweler;
+                else if (w < jewelers + embers) kinds[window[w]] = ChestVariant.Ember;
+            }
+
+            int chestSeed = 401 + (mapSeed & 0xFFFF);
+            var counts = new int[4];
+            for (int i = 0; i < n; i++)
+            {
+                LootTable table = TableFor(kinds[i]);
+                if (table == null) continue;
+                VectorInt cell = spots[i];
+                bool northOpen = reach.Contains(new VectorInt(cell.x, cell.y + 1));
+                float moved = shifts.TryGetValue(cell, out float s) ? s : 0f;
+                Layout.chestSpawns.Add(new ChestSpawnSpec
+                {
+                    cell = new Vector2Int(cell.x, cell.y), variant = kinds[i], seed = chestSeed++, lootTable = table,
+                    bodyMaterial = chestTemplate != null ? chestTemplate.bodyMaterial : null,
+                    lidMaterial = chestTemplate != null ? chestTemplate.lidMaterial : null,
+                    yaw = northOpen ? 0f : 180f,
+                    offset = new Vector2(0f, northOpen ? moved : -moved),
+                });
+                counts[(int)kinds[i]]++;
+            }
+            return Layout.chestSpawns.Count + " chests (" + counts[(int)ChestVariant.Supply] + " supply, " + counts[(int)ChestVariant.Ember] + " ember, " +
+                   counts[(int)ChestVariant.Jeweler] + " jeweler, " + counts[(int)ChestVariant.Sealed] + " sealed; " + added + " against walls)" +
+                   (lost > 0 ? ", " + lost + " authored spots unreachable" : "") +
+                   (crowded > 0 ? ", " + crowded + " authored spots not clear" : "");
+        }
+
+        // The largest chest (Sealed, 1.35 x 0.95 x 1.05 m) decides the room every spot must have, so any kind fits it.
+        // Measured for the standard sealed chest (1.35 x 0.95 x 1.05 m) and multiplied by _chestScale: the largest chest of
+        // this map's set relative to that one, once the set's per-kind sizeScale is applied (1 Dec: chests made bigger).
+        private float _chestScale = 1f;
+        private float ClearHalfWidth => 0.70f * _chestScale;
+        private float ClearHalfDepth => 0.48f * _chestScale;
+        private float ClearHeight => 1.08f * _chestScale;
+        private const float FloorGap = 0.05f;      // the floor itself is not clutter
+        private const float WallGap = 0.02f;       // the chest's back may touch the wall behind it
+        // The lid hinges on the back top edge and opens 95 degrees (LowPolyChestVisualSet), so its top swings back past the
+        // hinge by about its height plus a tenth of its depth (0.45 m for the sealed lid) and up to about 1.6 m: that space must be free too.
+        // Smaller chests hinge further forward than the largest box's back (the jeweler cache by 0.28 m), so the zone reaches
+        // LidForward past that back as well.
+        private float LidReach => 0.50f * _chestScale;
+        private float LidForward => 0.35f * _chestScale;
+        private float LidLow => 0.50f * _chestScale;
+        private float LidHigh => 1.75f * _chestScale;
+        private float MaxShift => 0.55f * _chestScale;
+        private const float ShiftStep = 0.05f;
+
+        /// <summary>
+        /// The chest's box at a spot, in world space: centred on the cell, its front toward the open side (north when north is
+        /// reachable), its back shortened by <see cref="WallGap"/> so the wall it stands against does not count.
+        /// </summary>
+        private Bounds ChestBox(VectorInt cell, HashSet<VectorInt> reach, float shift, bool lid)
+        {
+            Vector3 centre = Nav.CellCenter(cell.x, cell.y);
+            float front = reach.Contains(new VectorInt(cell.x, cell.y + 1)) ? 1f : -1f;
+            // z measured toward the front; the body, or the space behind its hinge that the opening lid swings through
+            float zMin = lid ? -ClearHalfDepth + shift - LidReach : -ClearHalfDepth + WallGap + shift;
+            float zMax = lid ? -ClearHalfDepth + shift + LidForward : ClearHalfDepth + shift;
+            if (front < 0f) { float t = zMin; zMin = -zMax; zMax = -t; }
+            var min = new Vector3(centre.x - ClearHalfWidth, lid ? LidLow : FloorGap, centre.z + zMin);
+            var max = new Vector3(centre.x + ClearHalfWidth, lid ? LidHigh : ClearHeight, centre.z + zMax);
+            var box = new Bounds();
+            box.SetMinMax(min, max);
+            return box;
+        }
+
+        /// <summary>
+        /// The smallest move off the wall (0 to <see cref="MaxShift"/> m toward the open side) at which both the chest and
+        /// the space its lid swings through are clear. False when there is none.
+        /// </summary>
+        private bool TryClearShift(VectorInt cell, HashSet<VectorInt> reach, Dictionary<VectorInt, List<Vector3>> clutter, int levelMask, out float shift)
+        {
+            for (shift = 0f; shift <= MaxShift + 0.001f; shift += ShiftStep)
+                if (IsClear(ChestBox(cell, reach, shift, false), cell, clutter, levelMask) && IsClear(ChestBox(cell, reach, shift, true), cell, clutter, levelMask))
+                    return true;
+            shift = 0f;
+            return false;
+        }
+
+        /// <summary>
+        /// True when nothing of the assembled map stands where the chest would: no level collider in its box, and no vertex
+        /// of any mesh inside it either (rubble, offerings and other dressing often have no collider; the stone chunk found
+        /// inside an opened chest on 30 Nov 2026 was one of them).
+        /// </summary>
+        private bool IsClear(Bounds box, VectorInt cell, Dictionary<VectorInt, List<Vector3>> clutter, int levelMask)
+        {
+            // every layer: dressing such as coffins, plinths and candelabra has colliders off the level layer
+            foreach (Collider hit in Physics.OverlapBox(box.center, box.extents, Quaternion.identity, Physics.AllLayers, QueryTriggerInteraction.Ignore))
+                if (playerRig == null || !hit.transform.IsChildOf(playerRig)) return false;
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    if (!clutter.TryGetValue(new VectorInt(cell.x + dx, cell.y + dy), out List<Vector3> points)) continue;
+                    for (int i = 0; i < points.Count; i++) if (box.Contains(points[i])) return false;
+                }
+            return true;
+        }
+
+        /// <summary>
+        /// Every mesh vertex of the assembled map between the floor and chest height, bucketed by nav cell. Floors and
+        /// ceilings fall outside the height band; a mesh that cannot be read contributes the corners of its bounds when
+        /// it is small (dressing), and nothing when it is large (its colliders speak for it).
+        /// </summary>
+        private Dictionary<VectorInt, List<Vector3>> CollectClutter()
+        {
+            var clutter = new Dictionary<VectorInt, List<Vector3>>();
+            void Add(Vector3 w)
+            {
+                if (w.y <= FloorGap || w.y >= LidHigh) return;
+                VectorInt key = Nav.CellFromWorld(w);
+                if (!clutter.TryGetValue(key, out List<Vector3> list)) clutter[key] = list = new List<Vector3>();
+                list.Add(w);
+            }
+            if (_root == null) return clutter;
+            foreach (MeshFilter filter in _root.GetComponentsInChildren<MeshFilter>(true))
+            {
+                Mesh mesh = filter.sharedMesh;
+                var renderer = filter.GetComponent<MeshRenderer>();
+                if (mesh == null || renderer == null) continue;
+                Bounds b = renderer.bounds;
+                if (b.max.y <= FloorGap || b.min.y >= LidHigh) continue;
+                if (!mesh.isReadable)
+                {
+                    if (b.size.magnitude > 1.5f) continue;
+                    for (int i = 0; i < 8; i++)
+                        Add(new Vector3((i & 1) == 0 ? b.min.x : b.max.x, (i & 2) == 0 ? b.min.y : b.max.y, (i & 4) == 0 ? b.min.z : b.max.z));
+                    Add(b.center);
+                    continue;
+                }
+                Matrix4x4 m = filter.transform.localToWorldMatrix;
+                Vector3[] vertices = mesh.vertices;
+                for (int i = 0; i < vertices.Length; i++) Add(m.MultiplyPoint3x4(vertices[i]));
+            }
+            return clutter;
+        }
+
+        private LootTable TableFor(ChestVariant kind)
+        {
+            switch (kind)
+            {
+                case ChestVariant.Ember: return emberTable;
+                case ChestVariant.Sealed: return sealedTable;
+                case ChestVariant.Jeweler: return jewelerTable;
+                default: return supplyTable != null ? supplyTable : chestTemplate != null ? chestTemplate.lootTable : null;
+            }
+        }
+
+        private bool IsWallSpot(VectorInt c, HashSet<VectorInt> reach, int levelMask)
+        {
+            bool north = reach.Contains(new VectorInt(c.x, c.y + 1)), south = reach.Contains(new VectorInt(c.x, c.y - 1));
+            if (north == south) return false;                       // a wall on exactly one of the two sides
+            int front = north ? 1 : -1;
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                if (!reach.Contains(new VectorInt(c.x + dx, c.y))) return false;              // room for its width
+                if (!reach.Contains(new VectorInt(c.x + dx, c.y + front))) return false;      // three clear rows in front
+                if (!reach.Contains(new VectorInt(c.x + dx, c.y + 2 * front))) return false;
+                if (!reach.Contains(new VectorInt(c.x + dx, c.y + 3 * front))) return false;     // it may move up to 0.55 m off the wall
+            }
+            Vector3 centre = Nav.CellCenter(c.x, c.y);
+            centre.y = 0f;
+            if (!Physics.Raycast(centre + Vector3.up * 0.5f, new Vector3(0f, 0f, -front), 1.0f, levelMask, QueryTriggerInteraction.Ignore)) return false;
+            if (!Physics.Raycast(centre + Vector3.up * 0.5f, Vector3.down, out RaycastHit floor, 0.8f, levelMask, QueryTriggerInteraction.Ignore) ||
+                Mathf.Abs(floor.point.y) > 0.12f) return false;
+            if (Physics.Raycast(centre + Vector3.up * 0.1f, Vector3.up, Mathf.Max(2.2f, LidHigh + 0.3f), levelMask, QueryTriggerInteraction.Ignore)) return false;
+            return true;
+        }
+
+        private static bool Near(VectorInt cell, List<VectorInt> others, int cells)
+        {
+            for (int i = 0; i < others.Count; i++)
+                if (Mathf.Abs(others[i].x - cell.x) < cells && Mathf.Abs(others[i].y - cell.y) < cells) return true;
+            return false;
+        }
+
+        /// <summary>Cells of <paramref name="reach"/> still connected to the start (4-neighbour) with the blocked cells removed.</summary>
+        private static int Connected(HashSet<VectorInt> reach, HashSet<VectorInt> blocked, VectorInt start)
+        {
+            return Distances(reach, start, blocked).Count;
+        }
+
+        private static Dictionary<VectorInt, int> Distances(HashSet<VectorInt> reach, VectorInt start, HashSet<VectorInt> blocked = null)
+        {
+            var dist = new Dictionary<VectorInt, int>();
+            if (!reach.Contains(start) || (blocked != null && blocked.Contains(start))) return dist;
+            var q = new Queue<VectorInt>();
+            dist[start] = 0; q.Enqueue(start);
+            while (q.Count > 0)
+            {
+                VectorInt c = q.Dequeue();
+                int d = dist[c] + 1;
+                for (int i = 0; i < 4; i++)
+                {
+                    var nb = new VectorInt(c.x + (i == 0 ? 1 : i == 1 ? -1 : 0), c.y + (i == 2 ? 1 : i == 3 ? -1 : 0));
+                    if (dist.ContainsKey(nb) || !reach.Contains(nb) || (blocked != null && blocked.Contains(nb))) continue;
+                    dist[nb] = d;
+                    q.Enqueue(nb);
+                }
+            }
+            return dist;
         }
 
         private static HashSet<VectorInt> Reach(NavGridData grid, Vector3 from)

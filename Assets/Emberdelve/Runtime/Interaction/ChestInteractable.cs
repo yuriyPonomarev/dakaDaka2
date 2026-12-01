@@ -31,6 +31,8 @@ namespace Emberdelve.Interaction
         Ember = 1,
         /// <summary>Sealed until the run has proven itself: only opens once the player has recovered enough value.</summary>
         Sealed = 2,
+        /// <summary>A small jeweler's casket (jewelry table). Opened with a short hold, like an Ember chest.</summary>
+        Jeweler = 3,
     }
 
     /// <summary>
@@ -87,8 +89,12 @@ namespace Emberdelve.Interaction
         private int _takenValue;
         private int _leftBehind;
         private float _lidAngle;
+        private float _lidSeconds;
 
-        private const float LidOpenAngle = 115f;
+        private const float LidOpenAngle = 60f;
+
+        /// <summary>True when this replica learned the chest was already open (late join): its lids appear open at once.</summary>
+        public bool OpenedWithoutAnimation { get; private set; }
 
         public ChestVariant Variant => variant;
         public LootTable LootTable => lootTable;
@@ -166,7 +172,7 @@ namespace Emberdelve.Interaction
             {
                 if (variant == ChestVariant.Supply) return 0f;
                 if (holdSecondsOverride > 0f) return holdSecondsOverride;
-                return variant == ChestVariant.Sealed ? SealedHoldSeconds : EmberHoldSeconds;
+                return variant == ChestVariant.Sealed ? SealedHoldSeconds : EmberHoldSeconds;   // Ember and Jeweler
             }
         }
 
@@ -188,10 +194,11 @@ namespace Emberdelve.Interaction
 
         private void Update()
         {
-            if (lid == null || !_opened) return;
-            if (_lidAngle >= LidOpenAngle) return;
+            if (lid == null || !Opened) return;
+            if (_lidSeconds >= ChestLidMotion.Seconds) return;
 
-            _lidAngle = Mathf.Min(LidOpenAngle, _lidAngle + Time.deltaTime * 150f);
+            _lidSeconds = OpenedWithoutAnimation ? ChestLidMotion.Seconds : _lidSeconds + Time.deltaTime;
+            _lidAngle = ChestLidMotion.Angle(_lidSeconds, LidOpenAngle);
             lid.localRotation = Quaternion.Euler(-_lidAngle, 0f, 0f);
         }
 
@@ -351,12 +358,14 @@ namespace Emberdelve.Interaction
         {
             if (!string.Equals(ChestId, chestId, System.StringComparison.Ordinal) || remainingUnits < 0 || (opened && !rolled)) return false;
             bool startsOpening = !immediate && _replicatedStateKnown && !_replicatedOpened && opened;
+            // A chest that was already open before this replica knew about it is shown open, not opened again.
+            if (opened && !_replicatedOpened && !startsOpening) OpenedWithoutAnimation = true;
             _replicatedStateKnown = true;
             _replicatedRolled = rolled;
             _replicatedOpened = opened;
             _replicatedRemainingUnits = remainingUnits;
             _opened = opened;
-            if (startsOpening) WorldAudio.Play(WorldSound.ChestOpen, transform.position);
+            if (startsOpening) WorldAudio.Play(ChestLidMotion.OpenSound(variant), transform.position);
             return true;
         }
 
@@ -451,7 +460,7 @@ namespace Emberdelve.Interaction
                 }
                 LootContainer = model;
                 _remaining.Clear(); // Registry now owns the exact roll, never roll or grant it a second time.
-                if (!_opened) WorldAudio.Play(WorldSound.ChestOpen, transform.position);
+                if (!_opened) WorldAudio.Play(ChestLidMotion.OpenSound(variant), transform.position);
                 _opened = true;
                 AdvanceStateRevision();
                 containers.OpenLoot(actor, _containerId);
@@ -516,7 +525,7 @@ namespace Emberdelve.Interaction
                 leftUnits += unpaid;
             }
 
-            if (!_opened) WorldAudio.Play(WorldSound.ChestOpen, transform.position);
+            if (!_opened) WorldAudio.Play(ChestLidMotion.OpenSound(variant), transform.position);
             _opened = true;
             AdvanceStateRevision();
 

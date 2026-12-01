@@ -158,8 +158,8 @@ namespace Emberdelve.Level
                 if (spec == null || spec.lootTable == null) continue;
 
                 visualCounts.TryGetValue(spec.variant, out int visualIndex);
-                _chests.Add(CreateChest(spec, root.transform, layout.CellCenterWorld(spec.cell), ChestName(spec, i, _floorNumber),
-                    lootHost, presentationOnly, FacingYaw(layout, walkable, spec.cell), (visualIndex & 1) != 0));
+                _chests.Add(CreateChest(spec, root.transform, layout.CellCenterWorld(spec.cell) + new Vector3(spec.offset.x, 0f, spec.offset.y), ChestName(spec, i, _floorNumber),
+                    lootHost, presentationOnly, spec.yaw >= 0f ? spec.yaw : FacingYaw(layout, walkable, spec.cell), (visualIndex & 1) != 0));
                 visualCounts[spec.variant] = visualIndex + 1;
             }
 
@@ -170,7 +170,7 @@ namespace Emberdelve.Level
             MonoBehaviour lootHost, bool presentationOnly, float yaw, bool useAlternate)
         {
             int interactLayer = LayerMask.NameToLayer(GameConfig.InteractLayerName);
-            Vector3 size = SizeFor(spec.variant);
+            Vector3 size = SizeFor(spec.variant) * ChestVisualSet.SizeScaleFor(spec.variant);   // the active set may enlarge a kind
 
             GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cube);
             body.name = name;
@@ -219,6 +219,7 @@ namespace Emberdelve.Level
             {
                 case ChestVariant.Ember: return new Vector3(1.25f, 0.85f, 0.85f);
                 case ChestVariant.Sealed: return new Vector3(1.35f, 1.05f, 0.95f);
+                case ChestVariant.Jeweler: return new Vector3(0.62f, 0.42f, 0.42f);
                 default: return new Vector3(1.05f, 0.7f, 0.7f);
             }
         }

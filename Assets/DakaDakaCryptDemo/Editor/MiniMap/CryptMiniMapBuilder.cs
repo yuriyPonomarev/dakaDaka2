@@ -199,22 +199,28 @@ namespace DakaDaka.CryptDemo.EditorTools
                 asm.config = config;
                 asm.layoutTemplate = layout;
                 asm.chestTemplate = raidLayout != null && raidLayout.chestSpawns != null && raidLayout.chestSpawns.Count > 0 ? raidLayout.chestSpawns[0] : null;
+                // low-poly chests of every kind (owner, 30 Nov 2026): models, and one loot table per kind
+                asm.chestVisuals = CryptChestVisuals.Ensure();
+                asm.supplyTable = AssetDatabase.LoadAssetAtPath<LootTable>(Data + "/Loot_SupplyChest.asset");
+                asm.emberTable = AssetDatabase.LoadAssetAtPath<LootTable>(Data + "/Loot_EmberChest.asset");
+                asm.sealedTable = AssetDatabase.LoadAssetAtPath<LootTable>(Data + "/Loot_SealedChest.asset");
+                asm.jewelerTable = AssetDatabase.LoadAssetAtPath<LootTable>(Data + "/Loot_JewelerCache.asset");
                 asm.servitor = servitor;
                 asm.servitorVisual = enemyVisual;
                 asm.archer = AssetDatabase.LoadAssetAtPath<EnemyData>(Data + "/Enemy_HollowBowman.asset");
                 asm.archerVisual = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Resources/Emberdelve/NetEnemyVisuals/EnemyVisual_Archer.prefab");
                 asm.bellKeeper = AssetDatabase.LoadAssetAtPath<EnemyData>(Data + "/Enemy_BellKeeper.asset");
                 asm.bellKeeperVisual = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Resources/Emberdelve/NetEnemyVisuals/EnemyVisual_BellKeeper.prefab");
+                asm.emberKeeper = AssetDatabase.LoadAssetAtPath<EnemyData>(Data + "/Enemy_EmberKeeper.asset");
+                asm.emberKeeperVisual = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Resources/Emberdelve/NetEnemyVisuals/EnemyVisual_EmberKeeper.prefab");
+                asm.templeWidow = AssetDatabase.LoadAssetAtPath<EnemyData>(Data + "/Enemy_TempleWidow.asset");
+                asm.templeWidowVisual = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Resources/Emberdelve/NetEnemyVisuals/EnemyVisual_TempleWidow.prefab");
                 asm.boss = AssetDatabase.LoadAssetAtPath<EnemyData>(KnightDataPath);
                 asm.bossVisual = AssetDatabase.LoadAssetAtPath<GameObject>(KnightPrefabPath);
                 asm.playerRig = rig.transform;
                 asm.exitPortal = portal.transform;
                 asm.lamps = lamps;
                 asm.stream = stream;
-                asm.emberKeeper = AssetDatabase.LoadAssetAtPath<EnemyData>(Data + "/Enemy_EmberKeeper.asset");
-                asm.emberKeeperVisual = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Resources/Emberdelve/NetEnemyVisuals/EnemyVisual_EmberKeeper.prefab");
-                asm.templeWidow = AssetDatabase.LoadAssetAtPath<EnemyData>(Data + "/Enemy_TempleWidow.asset");
-                asm.templeWidowVisual = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Resources/Emberdelve/NetEnemyVisuals/EnemyVisual_TempleWidow.prefab");
 
                 // ---- check a few seeds in the editor (plan, placement, doors, navigation), then keep the scene empty
                 foreach (int s in new[] { previewSeed, previewSeed + 1, previewSeed + 2 })

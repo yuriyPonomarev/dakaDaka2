@@ -19,18 +19,18 @@ MonoBehaviour:
     tint: {r: 1, g: 1, b: 1, a: 1}
     lidNameContains: lid
     frontSign: 1
-    openAngle: 105
+    openAngle: 60
   - variant: 1
     model: {fileID: 4938561443651280130, guid: 39841c97b47e8874c88c157ea9c0e03f, type: 3}
     alternateModel: {fileID: 2238051028052414848, guid: d88627c7372810c4db0ba5de82567488, type: 3}
     tint: {r: 1, g: 1, b: 1, a: 1}
     lidNameContains: lid
     frontSign: 1
-    openAngle: 105
+    openAngle: 60
   - variant: 2
     model: {fileID: 4796864602086273553, guid: 297b7b42501e962449a8bbde58df66ea, type: 3}
     alternateModel: {fileID: 0}
     tint: {r: 1, g: 1, b: 1, a: 1}
     lidNameContains: lid
     frontSign: 1
-    openAngle: 105
+    openAngle: 60
