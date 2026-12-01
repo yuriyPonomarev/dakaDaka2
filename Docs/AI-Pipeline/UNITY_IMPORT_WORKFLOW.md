@@ -27,15 +27,15 @@ Every monster import with hanging cloth (skirt, tabard, cape) connects it to the
    - the pinned-row depth (shoulder or belt parts above it keep their authored skin);
    - the row follow rates;
    - body capsules between bone pairs: the legs, plus the arm and chest for capes.
-   Copy the nearest existing spec: `OathbrokenTabard`, `SaltmarshSkirt` or `SaltmarshMantle`.
+   Copy the nearest existing spec: `OathbrokenTabard`, `SaltmarshSkirt`, `SaltmarshMantle`, `BellKeeperCape` or `BellKeeperStole`.
 3. Call the bake from the prefab builder right after it saves the prefab. Examples: `EmberdelveOathbrokenKnight` and `EmberdelveRosterEnemies.BuildArcherVisual`. A rebuild must never drop the cloth. Add a menu item for a manual rebake.
-4. Read the bake log line: renderers, grid points and capsule radii. A capsule clamped to its 4 cm minimum, or a grid far outside 40-100 points, means the spec or the model needs another look.
+4. Read the bake log line: renderers, grid points and capsule radii. Each radius is measured from the body skinned to that bone, leaving every `Cloth_*` renderer out. A skeleton's limbs give the 4 cm minimum. A capsule much wider than the limb it stands for means other clothes skinned to that bone were measured. The Bell Keeper's belt linen, skinned to the thighs, made a 15 cm thigh. Fix such a capsule with `capsuleRadius`. A grid far outside 40-100 points means the spec needs another look.
 5. Step the clips in Edit Mode at 30 Hz with `MobClothSimulation.Simulate`. Check four things:
    - no NaN;
    - no point inside a leg or arm capsule while standing or moving;
    - the cloth settles back to within a few centimetres in Idle;
    - edge stretch no worse than the imported skin on the same clip.
-   `MobClothTests` and the archer numbers in the report are the reference.
+   `MobClothTests` and the archer and Bell Keeper numbers in the report are the reference. A piece that stretches more than its authored skin is better left skinned. The Bell Keeper's 27 cm belt linen, which follows the thighs, is one example. Leave it out of the `cloth=` spec.
 6. Look at it in motion on the mirror (`Tools/Art/OathbrokenKnight/KnightClothReview.cs` records a close-up), and record the result in the asset's report.
 
 The cloth is presentation only. `ClothBudget` decides per frame which monsters simulate, so there is nothing to wire for the network or the server.

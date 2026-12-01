@@ -66,8 +66,11 @@ namespace Emberdelve.EditorTools
             Any(sm, hit, .05f, EnemyVisualDriver.HitTrigger);
             AnyDeath(sm, death);
             EditorUtility.SetDirty(c);
-            return SaveVisual("Archer", ArcherDir + "SaltmarshArcher.fbx", ArcherDir + "SaltmarshArcher.mat", c,
-                Speed(meta, "Walk"), Speed(meta, "Run"), null);
+            if (!SaveVisual("Archer", ArcherDir + "SaltmarshArcher.fbx", ArcherDir + "SaltmarshArcher.mat", c,
+                Speed(meta, "Walk"), Speed(meta, "Run"), null)) return false;
+            // The skirt and cape grids live on the saved visual, so every rebuild bakes them again.
+            EmberdelveMobCloth.BakeSaltmarshArcher();
+            return true;
         }
 
         // ------------------------------------------------------------------ bell keeper
@@ -176,8 +179,11 @@ namespace Emberdelve.EditorTools
                 var times = entry["bell_strikes"]?["frames"]?.Select(t => Mathf.Clamp01((float)t / (frames - 1))).ToArray() ?? new float[0];
                 strikes.Add(new BellRingerAudio.StateStrikes { state = state, times = times });
             }
-            return SaveVisual(EnemyData.BellKeeperVisual, BellDir + "BellKeeperTailored.fbx", BellDir + "BellKeeperTailored.mat", c,
-                Speed(meta, "SlowWalk"), Speed(meta, "FleeRing"), strikes.ToArray());
+            if (!SaveVisual(EnemyData.BellKeeperVisual, BellDir + "BellKeeperTailored.fbx", BellDir + "BellKeeperTailored.mat", c,
+                Speed(meta, "SlowWalk"), Speed(meta, "FleeRing"), strikes.ToArray())) return false;
+            // The cape and stole grids live on the saved visual, so every rebuild bakes them again.
+            EmberdelveMobCloth.BakeBellKeeper();
+            return true;
         }
 
         // ------------------------------------------------------------------ shared

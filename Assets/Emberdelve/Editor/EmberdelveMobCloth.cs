@@ -29,6 +29,8 @@ namespace Emberdelve.EditorTools
             public float gravityScale = 1f;
             public float[] followRate;              // per row, 1/s
             public (string a, string b)[] capsules; // body capsules between bone origins, radius measured from the body
+            public float[] capsuleRadius;           // per capsule, > 0 fixes the radius instead of measuring it (a body whose
+                                                    // other clothes are skinned to that bone would measure the clothes)
             public float capsulePercentile = .9f;
             public float minimumCapsule = .04f, defaultCapsule = .08f;
         }
@@ -99,6 +101,51 @@ namespace Emberdelve.EditorTools
                 ("UpperLeg_L", "LowerLeg_L"), ("UpperLeg_R", "LowerLeg_R") },
         };
 
+        public const string BellKeeperVisualPath = "Assets/Emberdelve/Resources/Emberdelve/NetEnemyVisuals/EnemyVisual_BellKeeper.prefab";
+        private const string BellKeeperCloth = "Assets/Emberdelve/Art/Models/Original/BellKeeperTailored/Cloth";
+
+        /// <summary>Bell Keeper: the torn linen shoulder cape to the knees (Blender `Cloth_Cape`). It wraps the torso, so
+        /// its columns radiate from the chest bone; the shoulder part above the pinned row keeps its authored skin.</summary>
+        public static Spec BellKeeperCape => new Spec
+        {
+            prefabPath = BellKeeperVisualPath,
+            folder = BellKeeperCloth,
+            anchorBone = "Chest",
+            rendererPrefix = "Cloth_Cape",
+            gridName = GridName + "_Cape",
+            ringAroundAnchor = true,
+            columns = 12,
+            rowSpacing = .14f,
+            pinDepth = .12f,
+            followRate = new[] { 0f, 14f, 7f, 5f, 4f, 4f, 4f, 4f },
+            gravityScale = .6f,
+            capsules = new[] { ("Chest", "Neck"), ("Spine", "Chest"), ("UpperArm_L", "LowerArm_L"), ("LowerArm_L", "Hand_L"),
+                ("UpperArm_R", "LowerArm_R"), ("LowerArm_R", "Hand_R"), ("UpperLeg_L", "LowerLeg_L"), ("UpperLeg_R", "LowerLeg_R") },
+            // the belt linen is skinned to the thighs and would be measured as thigh
+            capsuleRadius = new[] { 0f, 0f, 0f, 0f, 0f, 0f, .06f, .06f },
+        };
+
+        /// <summary>Bell Keeper: the long folded stole down the front to the shins (Blender `Cloth_Stole`), a narrow strip
+        /// hanging from the chest over the left leg.</summary>
+        public static Spec BellKeeperStole => new Spec
+        {
+            prefabPath = BellKeeperVisualPath,
+            folder = BellKeeperCloth,
+            anchorBone = "Chest",
+            rendererPrefix = "Cloth_Stole",
+            gridName = GridName + "_Stole",
+            ringAroundAnchor = true,
+            columns = 12,
+            rowSpacing = .13f,
+            pinDepth = .14f,
+            followRate = new[] { 0f, 14f, 7f, 5f, 4f, 4f, 4f, 4f, 4f, 4f },
+            gravityScale = .6f,
+            capsules = new[] { ("Chest", "Neck"), ("Spine", "Chest"), ("UpperLeg_L", "LowerLeg_L"), ("LowerLeg_L", "Foot_L"),
+                ("UpperLeg_R", "LowerLeg_R") },
+            // thighs wide enough to keep the stole outside the belt linen that hangs over them, not as wide as the linen hangs
+            capsuleRadius = new[] { 0f, 0f, .08f, 0f, .08f },
+        };
+
         [MenuItem("Emberdelve/Art/Bake Oathbroken Knight Tabard Cloth")]
         public static void BakeOathbrokenTabard() => Debug.Log("[Mob cloth] Oathbroken Knight tabard: " + Bake(OathbrokenTabard));
 
@@ -106,8 +153,32 @@ namespace Emberdelve.EditorTools
         [MenuItem("Emberdelve/Art/Bake Saltmarsh Archer Cloth")]
         public static void BakeSaltmarshArcher()
         {
-            Debug.Log("[Mob cloth] Saltmarsh Archer skirt: " + Bake(SaltmarshSkirt));
-            Debug.Log("[Mob cloth] Saltmarsh Archer cape: " + Bake(SaltmarshMantle));
+            BakeIfSplit(SaltmarshSkirt, "Saltmarsh Archer skirt");
+            BakeIfSplit(SaltmarshMantle, "Saltmarsh Archer cape");
+        }
+
+        /// <summary>Cape and stole of the Bell Keeper visual. The roster rebuild calls it. The short belt linen stays on its
+        /// authored thigh skin: simulated, it stretched more than the skin did (1 Dec 2026).</summary>
+        [MenuItem("Emberdelve/Art/Bake Bell Keeper Cloth")]
+        public static void BakeBellKeeper()
+        {
+            BakeIfSplit(BellKeeperCape, "Bell Keeper cape");
+            BakeIfSplit(BellKeeperStole, "Bell Keeper stole");
+        }
+
+        /// <summary>
+        /// Bakes the cloth when the imported model carries it as its own renderer. A model exported before its cloth was split
+        /// off (`bake_game.py cloth=`) keeps its authored skin, so the visual still builds; the log says what to re-export.
+        /// </summary>
+        private static void BakeIfSplit(Spec spec, string label)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(spec.prefabPath);
+            if (prefab == null || !prefab.GetComponentsInChildren<SkinnedMeshRenderer>(true).Any(r => r.name.StartsWith(spec.rendererPrefix, StringComparison.Ordinal)))
+            {
+                Debug.LogWarning($"[Mob cloth] {label}: no {spec.rendererPrefix} renderer in {spec.prefabPath}; re-export the game model with bake_game.py cloth=<spec> to simulate it.");
+                return;
+            }
+            Debug.Log($"[Mob cloth] {label}: " + Bake(spec));
         }
 
         public static Report Bake(Spec spec)
@@ -387,8 +458,13 @@ namespace Emberdelve.EditorTools
         {
             var named = new Dictionary<string, Transform>();
             foreach (var t in root.GetComponentsInChildren<Transform>(true)) if (!named.ContainsKey(t.name)) named.Add(t.name, t);
+            // Only the body measures a capsule: every cloth (this one, and any other cloth of the monster, baked or not) is left out,
+            // or a loose panel weighted to a thigh would make that thigh's capsule as wide as the panel hangs.
             var cloth = new HashSet<SkinnedMeshRenderer>(sources.Select(s => s.renderer));
-            var bodies = root.GetComponentsInChildren<SkinnedMeshRenderer>(true).Where(r => !cloth.Contains(r) && r.sharedMesh != null).ToArray();
+            foreach (var other in root.GetComponentsInChildren<MobClothSimulation>(true))
+                if (other.Renderers != null) foreach (var r in other.Renderers) if (r is SkinnedMeshRenderer s) cloth.Add(s);
+            var bodies = root.GetComponentsInChildren<SkinnedMeshRenderer>(true)
+                .Where(r => !cloth.Contains(r) && !r.name.StartsWith("Cloth_", StringComparison.Ordinal) && r.sharedMesh != null).ToArray();
             var baked = new Mesh();
             var distances = new Dictionary<Transform, List<float>>();
             var segments = new List<(Transform a, Transform b)>();
@@ -421,6 +497,9 @@ namespace Emberdelve.EditorTools
                 var list = distances[boneA];
                 list.Sort();
                 float radius = list.Count > 20 ? list[Mathf.Clamp(Mathf.RoundToInt(list.Count * spec.capsulePercentile), 0, list.Count - 1)] : spec.defaultCapsule;
+                int specIndex = Array.FindIndex(spec.capsules, c => c.a == boneA.name && c.b == boneB.name);
+                if (spec.capsuleRadius != null && specIndex >= 0 && specIndex < spec.capsuleRadius.Length && spec.capsuleRadius[specIndex] > 0f)
+                    radius = spec.capsuleRadius[specIndex];
                 foreach (int index in activeOrder)
                 {
                     if (index < columns) continue;

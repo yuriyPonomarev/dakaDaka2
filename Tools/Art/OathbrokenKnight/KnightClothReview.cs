@@ -48,17 +48,21 @@ public static class KnightClothReview
     /// <summary>No crowd: the camera stays beside the crypt demo knight at hip height while he fights, HUD hidden.</summary>
     public static bool CloseUp => SessionState.GetBool(CloseUpKey, false);
 
-    public const string ArcherKey = "DakaDaka.KnightClothReview.Archer";
-    /// <summary>Default map, the skeleton archer (skirt and cape cloth) instead of the knight, close-up camera, HUD hidden.</summary>
-    public static bool Archer => SessionState.GetBool(ArcherKey, false);
+    public const string TargetKey = "DakaDaka.KnightClothReview.Target";
+    /// <summary>Grid name suffix of the roster monster to record on the default map instead of the knight ("_Skirt" the
+    /// skeleton archer, "_Cape" the Bell Keeper); empty for the knight. Close-up camera, HUD hidden.</summary>
+    public static string Target => SessionState.GetString(TargetKey, "");
+    public static bool Archer => Target.Length > 0;
 
-    public static string RunMiniMap() { SessionState.SetBool(ArcherKey, false); return Run(true, false); }
+    public static string RunMiniMap() { SessionState.SetString(TargetKey, ""); return Run(true, false); }
 
-    public static string RunArcher() { SessionState.SetBool(ArcherKey, true); return Run(true, false); }
+    public static string RunArcher() { SessionState.SetString(TargetKey, "_Skirt"); return Run(true, false); }
 
-    public static string RunCloseUp() { SessionState.SetBool(ArcherKey, false); return Run(false, true); }
+    public static string RunBellKeeper() { SessionState.SetString(TargetKey, "_Cape"); return Run(true, false); }
 
-    public static string Run() { SessionState.SetBool(ArcherKey, false); return Run(false, false); }
+    public static string RunCloseUp() { SessionState.SetString(TargetKey, ""); return Run(false, true); }
+
+    public static string Run() { SessionState.SetString(TargetKey, ""); return Run(false, false); }
 
     private static string Run(bool miniMap, bool closeUp)
     {
@@ -261,7 +265,7 @@ public sealed class KnightClothReviewRunner : MonoBehaviour
         for (float until = Time.realtimeSinceStartup + 30; Time.realtimeSinceStartup < until && knight == null;)
         {
             knight = Object.FindObjectsByType<EnemyAgent>(FindObjectsSortMode.None).FirstOrDefault(e =>
-                e.GetComponentsInChildren<MobClothSimulation>().Any(c => KnightClothReview.Archer ? c.Anchor.name.EndsWith("_Skirt") : !c.Anchor.name.EndsWith("_Skirt")));
+                e.GetComponentsInChildren<MobClothSimulation>().Any(c => KnightClothReview.Archer ? c.Anchor.name.EndsWith(KnightClothReview.Target) : c.Anchor.name == "MobClothGrid"));
             if (knight == null) yield return null;
         }
         if (knight == null) throw new InvalidOperationException("no monster with cloth on the mini-map");
@@ -295,10 +299,12 @@ public sealed class KnightClothReviewRunner : MonoBehaviour
         Vector3 offset = Vector3.ProjectOnPlane(spot.Value - home, Vector3.up).normalized;
         if (KnightClothReview.Archer)
         {
-            // He shoots at a player 4.6 m away; halfway through the player steps in to 2.5 m, so he turns and runs.
+            // The archer shoots at a player 4.6 m away, the Bell Keeper rings; halfway through the player steps in to 2.5 m,
+            // so either turns and runs.
             foreach (var canvas in Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None))
                 if (canvas.isRootCanvas && canvas.enabled) canvas.enabled = false;
-            StartRecording("archer-cloth-minimap");
+            string stem = KnightClothReview.Target == "_Cape" ? "bellkeeper" : "archer";
+            StartRecording(stem + "-cloth-minimap");
             yield return CloseLook(kit, player, knight, home + Quaternion.Euler(0f, 70f, 0f) * offset * 2.3f + Vector3.up * 1.15f, 0f, level, 12f, true);
             Vector3 now = knight.transform.position;
             Vector3 to = Vector3.ProjectOnPlane(player.transform.position - now, Vector3.up).normalized;
@@ -314,7 +320,7 @@ public sealed class KnightClothReviewRunner : MonoBehaviour
             yield return CloseLook(kit, player, knight, knight.transform.position + Quaternion.Euler(0f, 70f, 0f) * to * 2.3f + Vector3.up * 1.15f, 0f, level, 14f, true);
             recorder.StopRecording(); recorder = null;
             kit.SetDamageNumbersOnly(false);
-            File.WriteAllLines(Path.Combine(Output, "play-log-archer.txt"), log);
+            File.WriteAllLines(Path.Combine(Output, "play-log-" + stem + ".txt"), log);
             EditorApplication.isPlaying = false;
             yield break;
         }
