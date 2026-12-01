@@ -130,6 +130,10 @@ MonoBehaviour:
     enemy: {fileID: 11400000, guid: 289eb24c5d86a96429c04c6b30b3868a, type: 2}
   - cell: {x: 6, y: 18}
     enemy: {fileID: 11400000, guid: 289eb24c5d86a96429c04c6b30b3868a, type: 2}
+  - cell: {x: 4, y: 11}
+    enemy: {fileID: 11400000, guid: abb40057f7307974da006c2f63feca59, type: 2}
+  - cell: {x: 13, y: 11}
+    enemy: {fileID: 11400000, guid: abb40057f7307974da006c2f63feca59, type: 2}
   torches:
   - cell: {x: 3, y: 2}
     height: 2.5

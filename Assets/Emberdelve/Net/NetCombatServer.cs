@@ -807,6 +807,7 @@ namespace Emberdelve.Net
             if (entity.IsDead) flags |= EnemyPresentationWire.DeadFlag;
             else if (agent != null && agent.IsDormant) flags |= EnemyPresentationWire.DormantFlag;
             else if (agent != null && agent.IsWaking) flags |= EnemyPresentationWire.WakingFlag;
+            if (agent != null && agent.IsRingingAlarm && !entity.IsDead) flags |= EnemyPresentationWire.AlarmFlag;
             return new EnemyPresentationWire
             {
                 Version = EnemyPresentationWire.CurrentVersion,
@@ -849,6 +850,7 @@ namespace Emberdelve.Net
         {
             if (agent == null) return 0;
             if (agent.UsesCinderClub) return EnemyPresentationWire.CinderWardenKind;
+            if (agent.IsAlarmRinger) return EnemyPresentationWire.BellKeeperKind;
             EnemyVisualDriver driver = agent.GetComponentInChildren<EnemyVisualDriver>(true);
             RuntimeAnimatorController controller = driver != null && driver.Animator != null ? driver.Animator.runtimeAnimatorController : null;
             string name = controller != null ? controller.name : string.Empty;

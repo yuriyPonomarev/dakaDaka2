@@ -2214,7 +2214,7 @@ namespace Emberdelve.EditorTools
             Bowman.maxHealth = 55;
             Bowman.attackWeapon = BoneBow;
             Bowman.attackRange = 14f;
-            Bowman.attackWindup = 1.1f;       // the draw: the visible telegraph
+            Bowman.attackWindup = 1.8f;       // arrow from the quiver and the draw (EnemyAttackPhase.ArcherDrawSeconds 1.6 + 0.2 s held): the telegraph
             Bowman.attackCooldown = 2.6f;
             Bowman.attackTelegraphHeight = 0f;
             Bowman.patrolSpeed = 1f;
@@ -2226,9 +2226,9 @@ namespace Emberdelve.EditorTools
             Bowman.hearingRange = 9f;
             Bowman.memoryDuration = 6f;
             Bowman.investigateTime = 3.5f;
-            Bowman.rangedMinDistance = 6f;
+            Bowman.rangedMinDistance = 8f;    // a player inside the flee distance makes it run back out to here, then shoot (owner, 30 Nov)
             Bowman.rangedMaxDistance = 14f;
-            Bowman.rangedFleeDistance = 3.5f;
+            Bowman.rangedFleeDistance = 5f;
             Bowman.lootTable = servitor.lootTable;
             Bowman.lootRolls = 2;
             Bowman.lootDropChance = 0.8f;

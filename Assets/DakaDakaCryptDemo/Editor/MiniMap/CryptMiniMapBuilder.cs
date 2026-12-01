@@ -201,6 +201,10 @@ namespace DakaDaka.CryptDemo.EditorTools
                 asm.chestTemplate = raidLayout != null && raidLayout.chestSpawns != null && raidLayout.chestSpawns.Count > 0 ? raidLayout.chestSpawns[0] : null;
                 asm.servitor = servitor;
                 asm.servitorVisual = enemyVisual;
+                asm.archer = AssetDatabase.LoadAssetAtPath<EnemyData>(Data + "/Enemy_HollowBowman.asset");
+                asm.archerVisual = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Resources/Emberdelve/NetEnemyVisuals/EnemyVisual_Archer.prefab");
+                asm.bellKeeper = AssetDatabase.LoadAssetAtPath<EnemyData>(Data + "/Enemy_BellKeeper.asset");
+                asm.bellKeeperVisual = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Resources/Emberdelve/NetEnemyVisuals/EnemyVisual_BellKeeper.prefab");
                 asm.boss = AssetDatabase.LoadAssetAtPath<EnemyData>(KnightDataPath);
                 asm.bossVisual = AssetDatabase.LoadAssetAtPath<GameObject>(KnightPrefabPath);
                 asm.playerRig = rig.transform;

@@ -50,12 +50,16 @@ namespace Emberdelve.Tests.NetInventory
             GameObject archer = NetEnemyViews.LoadVisual(EnemyPresentationWire.ArcherKind);
             Assert.That(archer, Is.Not.Null, "the archer visual is in Resources");
             Assert.That(archer.name, Does.EndWith("_Archer"), "the archer kind is not clamped to another body");
-            Assert.That(archer.GetComponent<Emberdelve.AI.EnemyBowRig>(), Is.Not.Null, "the proxy carries the bow rig");
+            Assert.That(archer.GetComponentInChildren<Animator>(true), Is.Not.Null, "the Saltmarsh Archer carries its bow, arrow and quiver in its own mesh");
+            GameObject keeper = NetEnemyViews.LoadVisual(EnemyPresentationWire.BellKeeperKind);
+            Assert.That(keeper, Is.Not.Null);
+            Assert.That(keeper.name, Does.EndWith("_BellKeeper"));
+            Assert.That(keeper.GetComponent<Emberdelve.AI.BellRingerAudio>(), Is.Not.Null, "the bell strikes follow the proxy's animator");
             Assert.That(NetEnemyViews.LoadVisual(EnemyPresentationWire.CinderWardenKind).name, Does.EndWith("_CinderWarden"));
             Assert.That(NetEnemyViews.LoadVisual(200).name, Does.EndWith("_Minion"), "an unknown kind falls back to the Minion");
         }
 
-        [TestCase(6)]
+        [TestCase(7)]
         [TestCase(255)]
         public void RejectsUnsupportedVisualKinds(byte kind)
         {

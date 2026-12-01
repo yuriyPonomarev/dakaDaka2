@@ -274,6 +274,7 @@ namespace Emberdelve.Net
         private int _lastAnimatorStateHash;
         private EnemyBowRig _bowRig;
         private bool IsArcherVisual => _visualKind == EnemyPresentationWire.ArcherKind;
+        private static readonly int AlarmedHash = Animator.StringToHash(BellRingerAudio.AlarmedParameter);
 
         public void SetIdentity(int enemyId, byte visualKind)
         {
@@ -352,6 +353,7 @@ namespace Emberdelve.Net
             _dormant = state.IsDormant;
             _waking = state.IsWaking;
             _wakeElapsed = state.WakeElapsed;
+            if (HasParameter(AlarmedHash, AnimatorControllerParameterType.Bool)) _animator.SetBool(AlarmedHash, state.IsAlarmed && !state.IsDead);
             if (state.IsDead) { SetDead(); return; }
             if (_dormant || _waking) { LogAction(_dormant ? "Dormant" : "Wake"); ApplyRestClock(); return; }
             ApplyRestClock();

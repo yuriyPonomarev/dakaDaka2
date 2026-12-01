@@ -209,6 +209,51 @@ namespace Emberdelve.AI
         /// <summary>A bowman: its attack weapon is ranged, so it draws and looses arrows through the projectile authority instead of swinging.</summary>
         public bool IsArcher => data != null && data.IsArcher;
 
+        /// <summary>A Bell Keeper: no attack; while it remembers a player it rings and rouses its module.</summary>
+        public bool IsAlarmRinger => data != null && data.IsAlarmRinger;
+        public bool IsRingingAlarm => IsAlarmRinger && !IsDead && _brain != null && _brain.IsRinging;
+        /// <summary>Alarm calls made and monsters roused by them (diagnostics and gates).</summary>
+        public int AlarmCalls { get; private set; }
+        public int MonstersRoused { get; private set; }
+
+        /// <summary>
+        /// Which dungeon module a point lies in: the modular plan tiles the floor's navigation grid into 18 x 18-cell modules from its
+        /// origin. Monsters on another floor (another grid) never share a module.
+        /// </summary>
+        public static bool SameModule(NavGridData grid, Vector3 a, NavGridData otherGrid, Vector3 b, int moduleCells = DungeonModuleCells)
+        {
+            if (grid == null || otherGrid != grid) return false;
+            float sizeX = Mathf.Max(1, moduleCells) * Mathf.Max(0.01f, grid.cellSize);
+            Vector3 da = a - grid.origin, db = b - grid.origin;
+            return Mathf.FloorToInt(da.x / sizeX) == Mathf.FloorToInt(db.x / sizeX) && Mathf.FloorToInt(da.z / sizeX) == Mathf.FloorToInt(db.z / sizeX);
+        }
+
+        /// <summary>Cells along one side of a dungeon module (DungeonModulePlan.ModuleWidthCells).</summary>
+        public const int DungeonModuleCells = 18;
+
+        /// <summary>
+        /// Cells along one side of the module this monster's alarm reaches. The raid plan uses 18; a map with other rooms
+        /// (the crypt mini-map's 32 m modules) sets its own span when it raises the monster.
+        /// </summary>
+        public int AlarmModuleCells { get; set; } = DungeonModuleCells;
+
+        /// <summary>Wakes every living monster in this monster's module and sends it at <paramref name="threat"/>. Returns how many were roused.</summary>
+        public int RaiseAlarm(Vector3 threat)
+        {
+            int roused = 0;
+            var all = CombatRegistry.All;
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (!(all[i] is EnemyAgent other) || other == this || other.IsDead || other._brain == null) continue;
+                if (!SameModule(navGrid, transform.position, other.navGrid, other.transform.position, AlarmModuleCells)) continue;
+                other._brain.NotifyAlarm(threat, Time.time);
+                roused++;
+            }
+            AlarmCalls++;
+            MonstersRoused += roused;
+            return roused;
+        }
+
         /// <summary>Arrows this archer has loosed that the authority accepted.</summary>
         public int ArrowsLoosed { get; private set; }
 
@@ -475,9 +520,9 @@ namespace Emberdelve.AI
 
             // D1c4: the telegraph is the ground projection of the swing pattern (its yaw range at its effective reach). A weapon
             // without a pattern cannot attack any more (the arc-less claw path is closed for pose providers); warn once.
-            if (!IsArcher && AttackPatternAt(0) == null)
+            if (!IsArcher && !IsAlarmRinger && AttackPatternAt(0) == null)
                 Debug.LogWarning("[EnemyAgent] " + data.displayName + ": the attack weapon has no swing pattern, so this monster cannot attack.", this);
-            ApplyTelegraph(0);
+            if (!IsAlarmRinger) ApplyTelegraph(0);
             IsRuntimeInitialized = true;
             return true;
         }
@@ -786,6 +831,9 @@ namespace Emberdelve.AI
             }
             _wasWindingUp = windingNow;
             if (_telegraph != null && _telegraphVariant != AttackVariantIndex && (windingNow || _swingId != 0)) ApplyTelegraph(AttackVariantIndex);
+
+            if (IsAlarmRinger && _brain.ConsumeAlarmCall())
+                RaiseAlarm(target != null ? target.CombatCenter : _brain.LastKnownPosition);
 
             // D1c4: the windup was the telegraph; its end begins the authority's swept swing along the committed direction.
             // Whether it lands is the sweep's business (arc, reach, walls), not a wedge check made here.

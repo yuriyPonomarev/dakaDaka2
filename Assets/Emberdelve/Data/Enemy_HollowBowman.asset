@@ -18,14 +18,20 @@ MonoBehaviour:
   maxHealth: 55
   attackWeapon: {fileID: 11400000, guid: 943a88c0d41cd87409889a283d599e30, type: 2}
   attackRange: 14
-  attackWindup: 1.1
+  attackWindup: 1.8
   attackCooldown: 2.6
   attackTelegraphHeight: 0
   attackTelegraphCone: 120
   telegraphColor: {r: 1, g: 0.32, b: 0.18, a: 1}
-  rangedMinDistance: 6
+  rangedMinDistance: 8
   rangedMaxDistance: 14
-  rangedFleeDistance: 3.5
+  rangedFleeDistance: 5
+  ringsAlarm: 0
+  alarmInterval: 1.5
+  alarmSafeDistance: 14
+  wakeDurationOverride: 0
+  meleeRetreatDistance: 0
+  meleeRetreatSpeed: 0
   patrolSpeed: 1
   chaseSpeed: 2.4
   patrolRadius: 5

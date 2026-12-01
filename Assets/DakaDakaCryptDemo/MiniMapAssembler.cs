@@ -35,6 +35,10 @@ namespace DakaDaka.CryptDemo
         public ChestSpawnSpec chestTemplate;
         public EnemyData servitor, boss;
         public GameObject servitorVisual, bossVisual;
+        [Tooltip("The second ordinary post of every other room holds an archer; the third, in up to maxBellKeepers rooms, a Bell Keeper.")]
+        public EnemyData archer, bellKeeper;
+        public GameObject archerVisual, bellKeeperVisual;
+        public int maxBellKeepers = 2;
         public Transform playerRig;
         public Transform exitPortal;
 
@@ -265,23 +269,39 @@ namespace DakaDaka.CryptDemo
             var parent = new GameObject("Enemies").transform;
             parent.SetParent(_root, false);
             FieldInfo tolerance = typeof(EnemyAgent).GetField("waypointTolerance", BindingFlags.Instance | BindingFlags.NonPublic);
-            int made = 0, skipped = 0;
+            int made = 0, skipped = 0, archers = 0, keepers = 0;
+            // a bell's alarm reaches the whole room it rings in: the mini-map's rooms are ModuleSize across
+            int moduleCells = Mathf.Max(1, Mathf.RoundToInt(MiniMapPlanner.ModuleSize / Mathf.Max(0.01f, Nav.cellSize)));
             for (int c = 0; c < placed.Length; c++)
+            {
+                int ordinary = 0;
                 foreach (var p in placed[c].posts)
                 {
                     Vector3 wp = plan.CellCentre(c) + rot[c] * p.position;
                     if (!reach.Contains(Nav.CellFromWorld(wp))) { skipped++; continue; }
                     bool isBoss = p.boss && boss != null && bossVisual != null;
-                    EnemyAgent agent = EnemyAgent.CreateForFloor(isBoss ? boss : servitor, Nav, config, director, parent, wp,
-                        isBoss ? bossVisual : servitorVisual, p.name);
+                    EnemyData kind = servitor;
+                    GameObject visual = servitorVisual;
+                    string name = p.name;
+                    if (isBoss) { kind = boss; visual = bossVisual; }
+                    else
+                    {
+                        ordinary++;
+                        if (ordinary == 2 && c % 2 == 0 && archer != null && archerVisual != null) { kind = archer; visual = archerVisual; name = "Archer " + p.name; archers++; }
+                        else if (ordinary == 3 && keepers < maxBellKeepers && bellKeeper != null && bellKeeperVisual != null)
+                        { kind = bellKeeper; visual = bellKeeperVisual; name = "Bell Keeper " + p.name; keepers++; }
+                    }
+                    EnemyAgent agent = EnemyAgent.CreateForFloor(kind, Nav, config, director, parent, wp, visual, name);
                     if (agent == null) { skipped++; continue; }
+                    agent.AlarmModuleCells = moduleCells;
                     agent.transform.rotation = Quaternion.Euler(0f, p.yaw + 90f * plan.cellTurns[c], 0f);
                     // the raid turns for the next waypoint 0.85 m early, which cuts corners on this 1 m grid
                     if (tolerance != null) tolerance.SetValue(agent, 0.25f);
                     if (agent.GetComponent<HealthComponent>() == null) agent.gameObject.AddComponent<HealthComponent>();
                     made++;
                 }
-            return made + " monsters" + (skipped > 0 ? ", " + skipped + " skipped" : "") + ".";
+            }
+            return made + " monsters (" + archers + " archers, " + keepers + " bell keepers)" + (skipped > 0 ? ", " + skipped + " skipped" : "") + ".";
         }
 
         private void DoorwayLamps(PlannedSocket s, MiniMapModuleData[] placed, List<CryptDemoLamps.Lamp> into)

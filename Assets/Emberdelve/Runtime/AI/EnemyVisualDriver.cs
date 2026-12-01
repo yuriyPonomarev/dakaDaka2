@@ -55,6 +55,8 @@ namespace Emberdelve.AI
         private bool _dead;
         private bool _hasParameters;
         private int _speedHash, _attackSpeedHash, _attackHash, _hitHash, _deadHash;
+        private int _alarmedHash;
+        private bool _hasAlarmed;
 
         public Animator Animator => animator;
 
@@ -85,9 +87,13 @@ namespace Emberdelve.AI
             _bowRig = GetComponent<EnemyBowRig>();
             _strides = GetComponent<LocomotionStrides>();
             _locoScaleHash = Animator.StringToHash(LocomotionGait.ScaleParameter);
+            _alarmedHash = Animator.StringToHash(BellRingerAudio.AlarmedParameter);
             if (animator != null)
                 foreach (AnimatorControllerParameter p in animator.parameters)
+                {
                     if (p.nameHash == _locoScaleHash && p.type == AnimatorControllerParameterType.Float) _hasLocoScale = true;
+                    if (p.nameHash == _alarmedHash && p.type == AnimatorControllerParameterType.Bool) _hasAlarmed = true;
+                }
         }
 
         private void Start()
@@ -165,6 +171,7 @@ namespace Emberdelve.AI
             _speed = Mathf.Lerp(_speed, raw, blend);
             _velocity = Vector3.Lerp(_velocity, delta / dt, blend);
             animator.SetFloat(_speedHash, _speed);
+            if (_hasAlarmed) animator.SetBool(_alarmedHash, _agent.IsRingingAlarm);
 
             EnemyAttackPhase phase = _agent.AttackPresentation;
             ApplyGait(phase.Phase == 0, dt);

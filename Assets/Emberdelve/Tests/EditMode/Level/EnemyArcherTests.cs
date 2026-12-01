@@ -150,6 +150,29 @@ namespace Emberdelve.Level.Tests
         }
 
         [Test]
+        public void AnArcherThatBrokeAwayKeepsRunningToItsMinimumDistanceThenShoots()
+        {
+            // Owner request (30 Nov): a player who comes close makes the archer break the distance, then it shoots again.
+            EnemyBrain brain = Brain();
+            float now = 200f;
+            BrainOrder order = brain.Tick(0.1f, now, Base, Vector3.forward, At(3f));
+            Assert.That(order.Speed, Is.GreaterThan(0f), "inside the flee distance it runs");
+            Assert.That(Flat(order.FaceTowards, At(3f).Center), Is.GreaterThan(Flat(Base, At(3f).Center)), "it turns and runs instead of backing away");
+            // Now at 5 m: past the flee distance but short of the minimum, ready to shoot. It keeps running instead of drawing.
+            for (int i = 0; i < 5; i++)
+            {
+                now += 0.1f;
+                order = brain.Tick(0.1f, now, Base, Vector3.forward, At(5f));
+                Assert.That(brain.IsWindingUp, Is.False, "it does not stop to draw before the distance is restored");
+                Assert.That(order.Speed, Is.GreaterThan(0f));
+            }
+            // Distance restored: it draws on the next ticks.
+            now += 0.1f; brain.Tick(0.1f, now, Base, Vector3.forward, At(9f));
+            now += 0.1f; brain.Tick(0.1f, now, Base, Vector3.forward, At(9f));
+            Assert.That(brain.IsWindingUp, Is.True, "back at its distance it draws again");
+        }
+
+        [Test]
         public void LosingTheTargetBreaksTheDrawWithoutAShot()
         {
             EnemyBrain brain = Brain();
@@ -199,11 +222,12 @@ namespace Emberdelve.Level.Tests
         [Test]
         public void BowClockHoldsTheFullDrawThroughALongWindupThenReleasesAndLowers()
         {
-            var draw = new EnemyAttackPhase(1, 0f, 1.1f);
+            const float windup = 1.8f;   // Hollow Bowman: arrow from the quiver and the draw, then 0.2 s held
+            var draw = new EnemyAttackPhase(1, 0f, windup);
             Assert.That(draw.ArcherNormalizedTime(), Is.EqualTo(0f));
-            var drawn = new EnemyAttackPhase(1, EnemyAttackPhase.ArcherDrawSeconds, 1.1f);
+            var drawn = new EnemyAttackPhase(1, EnemyAttackPhase.ArcherDrawSeconds, windup);
             Assert.That(drawn.ArcherNormalizedTime(), Is.EqualTo(EnemyAttackPhase.ArcherDrawEnd).Within(1e-4f));
-            var held = new EnemyAttackPhase(1, 1.05f, 1.1f);
+            var held = new EnemyAttackPhase(1, windup - 0.05f, windup);
             Assert.That(held.ArcherNormalizedTime(), Is.EqualTo(EnemyAttackPhase.ArcherDrawEnd).Within(1e-4f), "the rest of the windup holds the full draw");
             Assert.That(EnemyAttackPhase.ArcherBowDraw(EnemyAttackPhase.ArcherDrawEnd), Is.EqualTo(1f).Within(1e-4f));
             Assert.That(EnemyAttackPhase.ArcherBowDraw(EnemyAttackPhase.ArcherDrawStart), Is.EqualTo(0f));

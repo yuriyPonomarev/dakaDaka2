@@ -132,6 +132,20 @@ namespace Emberdelve.AI
             _patrolTarget = _patrolPoints[0];
         }
 
+        /// <summary>
+        /// A Bell Keeper in this module rang: wake if asleep and head for the player it rang about, remembering the spot as freshly heard so
+        /// the chase does not lapse straight back into a patrol. The player is acquired normally once it is within perception.
+        /// </summary>
+        public void NotifyAlarm(Vector3 at, float now)
+        {
+            if (_state == EnemyState.Dead || _data.IsAlarmRinger) return;
+            _lastKnownPosition = at;
+            _lastHeardAt = now;
+            _lastSeenAt = Mathf.Max(_lastSeenAt, now - _data.memoryDuration * 0.5f);
+            if (_state == EnemyState.Dormant) BeginWake();
+            else if (_state == EnemyState.Patrol || _state == EnemyState.Investigate) _state = EnemyState.Chase;
+        }
+
         public void NotifyDamaged(DamageInfo damage)
         {
             _lastKnownPosition = damage.SourcePosition;
@@ -211,6 +225,7 @@ namespace Emberdelve.AI
                     return TickMoveTo(self, _lastKnownPosition, _data.patrolSpeed);
 
                 case EnemyState.Chase:
+                    if (_data.IsAlarmRinger) return TickRinger(self, targetAlive ? target : null, targetCenter, visible, dt, now);
                     return TickChase(self, facing, targetAlive ? target : null, targetCenter, visible, dt, now);
 
                 case EnemyState.Attack:
@@ -368,7 +383,7 @@ namespace Emberdelve.AI
 
         /// <summary>Seconds an archer keeps backing away from a target inside its flee distance before it draws at point blank anyway (a
         /// faster player who follows it would otherwise keep it from ever shooting).</summary>
-        public const float ArcherFleeBudget = 1.5f;
+        public const float ArcherFleeBudget = 2.5f;
         private float _fleeSince = -1f;
 
         private static readonly float[] RetreatAngles = { 0f, 35f, -35f, 70f, -70f, 110f, -110f };
@@ -422,13 +437,18 @@ namespace Emberdelve.AI
 
             if (visible && distance <= maxRange)
             {
-                bool tooClose = distance < _data.rangedFleeDistance;
+                // A player inside the flee distance makes the archer break away until it is back at its preferred minimum distance
+                // (owner request, 30 Nov: break the distance, then shoot again). The flee budget still ends it, so a faster pursuer
+                // gets a point-blank arrow instead of an archer that never shoots.
                 bool canFlee = TryRetreatPoint(self, self - targetCenter, ArcherRetreatStep, out Vector3 fleePoint);
-                if (tooClose && canFlee) { if (_fleeSince < 0f) _fleeSince = now; }
-                else _fleeSince = -1f;
+                bool inside = distance < _data.rangedFleeDistance;
+                if (_fleeSince < 0f) { if (inside && canFlee) _fleeSince = now; }
+                else if (distance >= _data.rangedMinDistance || !canFlee) _fleeSince = -1f;   // distance restored, or nowhere to go
                 bool fledTooLong = _fleeSince >= 0f && now - _fleeSince > ArcherFleeBudget;
-                IsCornered = tooClose && (!canFlee || fledTooLong);
-                if (_attackCooldownLeft <= 0f && (!tooClose || IsCornered))
+                bool disengaging = _fleeSince >= 0f && !fledTooLong;
+                IsCornered = inside && (!canFlee || fledTooLong);
+                if (fledTooLong && !inside) _fleeSince = -1f;
+                if (_attackCooldownLeft <= 0f && (!disengaging || IsCornered))
                 {
                     // Ready and clear: the draw starts on the next tick.
                     _state = EnemyState.Attack;
@@ -438,8 +458,9 @@ namespace Emberdelve.AI
                     return new BrainOrder(self, 0f, false, targetCenter);
                 }
 
-                if (distance < _data.rangedMinDistance && canFlee)
-                    return new BrainOrder(fleePoint, _data.chaseSpeed, false, targetCenter);
+                // It turns and runs (it does not back away facing the player), then turns back to draw.
+                if ((disengaging || distance < _data.rangedMinDistance) && canFlee)
+                    return new BrainOrder(fleePoint, _data.chaseSpeed, false, fleePoint);
                 if (_attackCooldownLeft > 0f && TryStrafePoint(self, targetCenter, now, out Vector3 strafe))
                     return new BrainOrder(strafe, _data.patrolSpeed * 1.4f, false, targetCenter);
                 return new BrainOrder(self, 0f, false, targetCenter);
@@ -486,6 +507,48 @@ namespace Emberdelve.AI
             if (_attackConsumed) return faceOnly;
             _attackConsumed = true;
             return new BrainOrder(self, 0f, true, targetCenter);
+        }
+
+        // ------------------------------------------------------------------ alarm ringer (Bell Keeper)
+        // Our design (no reference counterpart): it never attacks. While it remembers a player it rings, flees until the player is
+        // alarmSafeDistance away, and every alarmInterval asks the agent to rouse the monsters of its module.
+
+        private float _alarmCooldownLeft;
+        private bool _alarmCallDue;
+
+        /// <summary>True while a ringer is raising the alarm (it remembers a player).</summary>
+        public bool IsRinging => _data.IsAlarmRinger && _state == EnemyState.Chase;
+
+        /// <summary>One alarm call is due; the agent consumes it and rouses its module.</summary>
+        public bool ConsumeAlarmCall()
+        {
+            bool due = _alarmCallDue;
+            _alarmCallDue = false;
+            return due;
+        }
+
+        private BrainOrder TickRinger(Vector3 self, ICombatEntity target, Vector3 targetCenter, bool visible, float dt, float now)
+        {
+            if (target == null || (!visible && now - Mathf.Max(_lastSeenAt, _lastHeardAt) > _data.memoryDuration))
+            {
+                _state = EnemyState.Investigate;
+                _investigateUntil = now + Mathf.Max(0.5f, _data.investigateTime);
+                _alarmCooldownLeft = 0f;
+                return BrainOrder.Hold(self);
+            }
+
+            _alarmCooldownLeft -= dt;
+            if (_alarmCooldownLeft <= 0f)
+            {
+                _alarmCallDue = true;
+                _alarmCooldownLeft = Mathf.Max(0.25f, _data.alarmInterval);
+            }
+
+            Vector3 threat = visible ? targetCenter : _lastKnownPosition;
+            if (DistanceXZ(self, threat) < _data.alarmSafeDistance
+                && TryRetreatPoint(self, self - threat, ArcherRetreatStep, out Vector3 flee))
+                return new BrainOrder(flee, _data.chaseSpeed, false, flee);
+            return new BrainOrder(self, 0f, false, threat);
         }
 
         private BrainOrder TickMoveTo(Vector3 self, Vector3 destination, float speed)

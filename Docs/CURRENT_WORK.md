@@ -37,6 +37,30 @@ Open:
 - Rebuild `CryptDemo.unity` after the mini-map session's sentry prefab change lands. The scene keeps an old copy of the knight.
 - A settings entry for the quality.
 
+## Saltmarsh Archer and Bell Keeper in the game (30 Nov - 1 Dec, committed 1 Dec, awaiting owner review)
+
+Owner asked for animations of the two roster skeletons, then for them in the game.
+- Archer clips: Idle, Walk, DrawArrow (from the back quiver), Aim, AimHold, Shoot (authored release), Hit, Death.
+- Bell Keeper clips: Idle, SlowWalk, LookAround, Alarm, RingOverhead, FleeRing. The clapper is a simulated pendulum with recorded strikes.
+- Bodies come from the retargeted v4 archive. Both are baked to one URP Lit atlas, apart from the simulated cloth.
+- The archer is the Hollow Bowman's visual. He breaks the distance when a player comes inside 5 m, then shoots again.
+- The Bell Keeper (`Enemy_BellKeeper`) never attacks. He flees, rings, and every 1.5 s rouses the monsters of his module.
+- Presentation wire v7 and protocol 54.
+- Both have spawn records in the Ashen Halls layout. The mini-map assembler places archers and up to two Bell Keepers.
+
+[Report, files and open items](Tasks/ARCHER_BELLKEEPER_MOTION_20261130.md).
+
+Evidence:
+- Mirror EditMode on 1 Dec: `BellKeeperTests` 5/5, `EnemyArcherTests` 14/14, `NetEnemyPresentationWireTests` 26/26.
+
+Not committed: `CryptMiniMap.unity` (it also carries the chest work). Until that scene is rebuilt and committed, the committed mini-map places no archers or Bell Keepers.
+
+Open:
+- Owner look in the game.
+- Network gates.
+- The archer's breakaway in tight rooms (seen to gain only 0.5 m once).
+- The Bell Keeper is over the 20k triangle budget (74k).
+
 ## Low-poly fire and light particles in the crypt scenes (30 Nov, committed, owner approved the recorded Play pass)
 
 Owner asked for light and fire particles in the low-poly style. `Assets/DakaDakaCryptDemo/CryptFireParticles.cs` finds every authored faceted flame at scene start and adds flame shards, ember cubes, dithered smoke and lit pixel dust (`CryptParticle.shader`, same shader lamps, shafts and mist); candles excluded, fires beyond 30 m off. No builder or scene changed. Recorded Play in CryptMiniMap on the mirror passed; video and details in [CRYPT_FIRE_PARTICLES_20261130](Tasks/CRYPT_FIRE_PARTICLES_20261130.md).

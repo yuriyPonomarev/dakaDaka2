@@ -550,6 +550,13 @@ namespace Emberdelve.Tests.Visual
                 for (int spawn = 0; spawn < 4; spawn++)
                 {
                     string variant = EmberdelveEnemyVisualFactory.VariantFor(data, spawn);
+                    if (data.IsCinderWarden || data.IsArcher || data.IsAlarmRinger)
+                    {
+                        // Original models with their own builders (Cinder Warden, Saltmarsh Archer, Bell Keeper): one body, its net visual in Resources.
+                        Assert.IsNotNull(Resources.Load<GameObject>("Emberdelve/NetEnemyVisuals/EnemyVisual_" + variant), variant + " has its net visual");
+                        Assert.AreEqual(EnemyData.VisualVariantFor(data, 0), variant, data.name + " never alternates bodies");
+                        continue;
+                    }
                     Assert.IsNotNull(EmberdelveEnemyVisualFactory.Find(variant), variant + " is a built variant");
                     if (data.isElite) Assert.AreEqual("Warrior", variant);
                     else Assert.AreEqual((spawn & 1) == 0 ? "Minion" : "Rogue", variant);

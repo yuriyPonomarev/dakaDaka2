@@ -165,9 +165,12 @@ namespace Emberdelve.EditorTools
             return ok;
         }
 
-        /// <summary>Rebuilds only the skeleton archer visual (controller with the generated bow clip, prefab, Resources copy).</summary>
+        /// <summary>Rebuilds only the skeleton archer visual. Since 30 Nov it is the original Saltmarsh Archer (EmberdelveRosterEnemies); the
+        /// mannequin archer with the procedural bow is no longer built.</summary>
         internal static bool EnsureArcherVariant()
         {
+            if (AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Art/Models/Original/SaltmarshArcher/SaltmarshArcher.fbx") != null)
+                return EmberdelveRosterEnemies.BuildArcherVisual();
             if (!EmberdelveQuaterniusImport.EnsureConfigured()) return false;
             EmberdelveWeaponModels.EnsureAll(false);
             EmberdelveUndeadMaterials.EnsureAll();

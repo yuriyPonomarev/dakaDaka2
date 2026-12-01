@@ -66,7 +66,7 @@ namespace Emberdelve.AI
         public const float ArcherRecoveryEnd = 0.92f;
 
         /// <summary>Seconds of the windup spent raising and drawing; a longer windup holds the full draw for the remainder.</summary>
-        public const float ArcherDrawSeconds = 0.75f;
+        public const float ArcherDrawSeconds = 1.6f;   // the Saltmarsh Archer's bow clip takes the arrow from the quiver before it draws
 
         /// <summary>Presentation seconds of the release (phase 2) and of lowering the bow (phase 3) after the server launched the arrow.</summary>
         public const float ArcherReleaseSeconds = 0.08f;

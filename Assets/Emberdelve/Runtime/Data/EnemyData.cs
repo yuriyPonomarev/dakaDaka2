@@ -20,6 +20,9 @@ namespace Emberdelve.Data
         public bool isElite = false;
         public bool IsCinderWarden => enemyId == CinderWardenId;
         public const string ArcherVisual = "Archer";
+        public const string BellKeeperVisual = "BellKeeper";
+        /// <summary>A non-combatant alarm monster (the Bell Keeper): it never attacks, flees from players and rings a bell that rouses every monster in its module.</summary>
+        public bool IsAlarmRinger => ringsAlarm;
         /// <summary>A ranged undead: its attack weapon is a projectile weapon (a bow), so it keeps its distance and shoots instead of swinging.</summary>
         public bool IsArcher => attackWeapon != null && attackWeapon.IsRanged;
         public float BodyScale => IsCinderWarden ? 1.50f : isElite ? 1.25f : 1f;
@@ -32,6 +35,7 @@ namespace Emberdelve.Data
         public static string VisualVariantFor(EnemyData enemy, int spawnIndex)
         {
             if (enemy != null && enemy.IsCinderWarden) return CinderWardenVisual;
+            if (enemy != null && enemy.IsAlarmRinger) return BellKeeperVisual;
             if (enemy != null && enemy.IsArcher) return ArcherVisual;
             if (enemy != null && enemy.isElite) return "Warrior";
             return (spawnIndex & 1) == 0 ? "Minion" : "Rogue";
@@ -57,6 +61,14 @@ namespace Emberdelve.Data
         public float rangedMaxDistance = 14f;
         [Tooltip("Closer than this (m) the archer flees instead of drawing, unless it is cornered (then it shoots anyway).")]
         public float rangedFleeDistance = 3.5f;
+
+        [Header("Alarm (Bell Keeper only; our design, no reference counterpart)")]
+        [Tooltip("Never attacks; on seeing or hearing a player it flees and rings, rousing every monster in its dungeon module.")]
+        public bool ringsAlarm = false;
+        [Tooltip("Seconds between alarm calls while it rings (each call wakes and sends the module's monsters at the player).")]
+        [Min(0.25f)] public float alarmInterval = 1.5f;
+        [Tooltip("It keeps fleeing until the nearest player is this far away (m), then rings standing.")]
+        [Min(2f)] public float alarmSafeDistance = 14f;
 
         [Header("Movement")]
         [Min(0f)] public float wakeDurationOverride;
