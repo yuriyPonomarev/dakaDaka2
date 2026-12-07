@@ -12,7 +12,7 @@ namespace Emberdelve.Player
         private PotionDrinkPresentation _drink;
         private float _drinkRaise;
         private Transform _right, _left, _rightElbow, _leftElbow, _rightShoulder, _leftShoulder;
-        private Transform _rightClavicle, _leftClavicle, _neck;
+        private Transform _rightClavicle, _leftClavicle, _neck, _head;
         // The second hand of a two-handed grip: its knuckles and finger joints (index, middle, ring, little x three joints).
         private Transform _leftIndex, _leftLittle, _leftMiddle;
         private readonly Transform[] _leftFingers=new Transform[12];
@@ -103,7 +103,7 @@ namespace Emberdelve.Player
             _models=WeaponViewModelSet.Load();
             _right=_left=_rightElbow=_leftElbow=_rightShoulder=_leftShoulder=_spine=null;
             _hips=_lowerSpine=_leftUpperLeg=_leftLowerLeg=_leftFoot=_rightUpperLeg=_rightLowerLeg=_rightFoot=null;
-            _rightClavicle=_leftClavicle=_neck=null; _leftIndex=_leftLittle=_leftMiddle=null;
+            _rightClavicle=_leftClavicle=_neck=_head=null; _leftIndex=_leftLittle=_leftMiddle=null;
             _index=_little=_middle=null; _holdWeight=0f; _swivelSet=false; _twistSet=false; _secondSet=false; _switch=1f; _poseSource=0; _rightArm=default; _leftArm=default;
             var animator=model.GetComponentInChildren<Animator>();
             _anatomy=HumanJointRanges.Body.From(animator);
@@ -115,6 +115,8 @@ namespace Emberdelve.Player
                 _spine=animator.GetBoneTransform(HumanBodyBones.Chest) ?? animator.GetBoneTransform(HumanBodyBones.Spine);
                 _rightClavicle=animator.GetBoneTransform(HumanBodyBones.RightShoulder); _leftClavicle=animator.GetBoneTransform(HumanBodyBones.LeftShoulder);
                 _neck=animator.GetBoneTransform(HumanBodyBones.Neck) ?? animator.GetBoneTransform(HumanBodyBones.Head);
+                _head=animator.GetBoneTransform(HumanBodyBones.Head);
+                _headVolume=HeadVolume.Measure(model,animator);
                 _hips=animator.GetBoneTransform(HumanBodyBones.Hips); _lowerSpine=animator.GetBoneTransform(HumanBodyBones.Spine);
                 _leftUpperLeg=animator.GetBoneTransform(HumanBodyBones.LeftUpperLeg); _leftLowerLeg=animator.GetBoneTransform(HumanBodyBones.LeftLowerLeg);
                 _leftFoot=animator.GetBoneTransform(HumanBodyBones.LeftFoot); _rightUpperLeg=animator.GetBoneTransform(HumanBodyBones.RightUpperLeg);
@@ -190,6 +192,7 @@ namespace Emberdelve.Player
         private void Replace(ref GameObject target,ref Renderer[] renderers,WeaponData weapon,bool main)
         {
             if(target!=null) { target.SetActive(false); Discard(target); } target=null; renderers=null;
+            if(main) _outline=null;
             if(weapon==null || weapon.isUnarmed) return;
             var entry=_models!=null ? _models.Find(weapon.weaponId) : null;
             if(entry!=null)
@@ -206,6 +209,7 @@ namespace Emberdelve.Player
             target.name=main ? "RemoteMainHand" : "RemoteOffHand";
             foreach(var collider in target.GetComponentsInChildren<Collider>()) Discard(collider);
             renderers=target.GetComponentsInChildren<Renderer>(true);
+            if(main) _outline=OutlineOf(target,out _outlineReach);
         }
         private static void Visibility(Renderer[] renderers,bool visible)
         {
@@ -760,6 +764,211 @@ namespace Emberdelve.Player
         /// instead (owner, 7 Dec 2026: halfway between keeping the 30 and leaning as far as the reference).</summary>
         public const float TrunkBackGivenUp=.5f;
 
+        /// <summary>Room (metres) kept off the head as worn by the weapon's outline (its own outermost vertices), by the fist
+        /// round the grip (the handle's line <see cref="FistReach"/> either way of the grip), and by the blade's line (about half a
+        /// blade's width).</summary>
+        public const float OutlineHeadRoom=.005f, FistHeadRoom=.035f, FistReach=.05f, BladeHeadRoom=.02f;
+        /// <summary>Most vertices a weapon's outline keeps; past it, of the vertices in each slab this long (metres) along the
+        /// weapon, the outermost along each of the head's directions stand for it.</summary>
+        public const int OutlineMost=512; public const float OutlineSlab=.05f;
+
+        /// <summary>How far (metres) the last pose moved the sword hand to keep the weapon off the head (0 when it was clear).</summary>
+        public float HeadPush { get; private set; }
+
+        private HeadVolume _headVolume;
+        // The main weapon's outline in its own frame and its farthest point from the grip.
+        private Vector3[] _outline; private float _outlineReach;
+
+        // The weapon's outline in its own frame: its vertices (OutlineMost at most; past it, of those in each OutlineSlab along
+        // the blade, its up, the outermost along each of HeadVolume.Directions). Null when no mesh of it can be read.
+        private static Vector3[] OutlineOf(GameObject target,out float reach)
+        {
+            reach=0f;
+            Transform root=target.transform;
+            var slabs=new Dictionary<int,List<Vector3>>();
+            foreach(var filter in target.GetComponentsInChildren<MeshFilter>())
+            {
+                Mesh mesh=filter.sharedMesh;
+                if(mesh==null || !mesh.isReadable || filter.GetComponent<MeshRenderer>()==null) continue;
+                foreach(Vector3 v in mesh.vertices)
+                {
+                    Vector3 p=root.InverseTransformPoint(filter.transform.TransformPoint(v));
+                    int slab=Mathf.FloorToInt(p.y/OutlineSlab);
+                    if(!slabs.TryGetValue(slab,out var list)) slabs[slab]=list=new List<Vector3>();
+                    list.Add(p);
+                }
+            }
+            if(slabs.Count==0) return null;
+            var kept=new HashSet<Vector3>();
+            foreach(var list in slabs.Values) kept.UnionWith(list);
+            if(kept.Count>OutlineMost)
+            {
+                kept.Clear();
+                foreach(var list in slabs.Values)
+                    foreach(Vector3 d in HeadVolume.Directions)
+                    {
+                        Vector3 best=list[0]; float most=float.MinValue;
+                        foreach(Vector3 p in list) { float x=Vector3.Dot(d,p); if(x>most) { most=x; best=p; } }
+                        kept.Add(best);
+                    }
+            }
+            var points=new Vector3[kept.Count]; kept.CopyTo(points);
+            foreach(Vector3 p in points) reach=Mathf.Max(reach,p.magnitude);
+            return points;
+        }
+
+        /// <summary>
+        /// The head as worn (helmet, hood, jaw) in the head bone's frame: the convex shell of the vertices that hang from the head,
+        /// the jaw and the eyes, held as their farthest reach along 26 directions (the faces, edges and corners of a cube), the
+        /// planes' corners eased by a smooth maximum. Measured once on the body's own meshes when it is bound (7 Dec 2026: the
+        /// Warrior's helmet 18 x 25 x 27 cm, the Archer's hood 32 x 26 x 30 cm); a body whose meshes cannot be read has none,
+        /// and its weapon is not kept off.
+        /// </summary>
+        public struct HeadVolume
+        {
+            /// <summary>The 26 directions, head bone frame.</summary>
+            public static readonly Vector3[] Directions=BuildDirections();
+            /// <summary>Metres the planes' corners are eased over.</summary>
+            public const float Ease=.005f;
+            /// <summary>The farthest vertex along each of <see cref="Directions"/>.</summary>
+            public float[] Reach;
+            public bool Valid => Reach!=null;
+
+            private static Vector3[] BuildDirections()
+            {
+                var list=new List<Vector3>();
+                for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++) for(int z=-1;z<=1;z++)
+                    if(x!=0 || y!=0 || z!=0) list.Add(new Vector3(x,y,z).normalized);
+                return list.ToArray();
+            }
+
+            /// <summary>Signed distance (metres) from a point in the head bone's frame to the shell (the farthest of its planes,
+            /// smoothly); negative inside.</summary>
+            public float Distance(Vector3 p)
+            {
+                float most=float.MinValue;
+                for(int i=0;i<Directions.Length;i++) most=Mathf.Max(most,Vector3.Dot(Directions[i],p)-Reach[i]);
+                float sum=0f;
+                for(int i=0;i<Directions.Length;i++) sum+=Mathf.Exp((Vector3.Dot(Directions[i],p)-Reach[i]-most)/Ease);
+                return most+Ease*Mathf.Log(sum);
+            }
+
+            /// <summary>The way out from a point (the distance's gradient), head bone frame.</summary>
+            public Vector3 Outward(Vector3 p)
+            {
+                float most=float.MinValue;
+                for(int i=0;i<Directions.Length;i++) most=Mathf.Max(most,Vector3.Dot(Directions[i],p)-Reach[i]);
+                Vector3 way=Vector3.zero;
+                for(int i=0;i<Directions.Length;i++) way+=Directions[i]*Mathf.Exp((Vector3.Dot(Directions[i],p)-Reach[i]-most)/Ease);
+                return way.normalized;
+            }
+
+            /// <summary>The head volume of a body: its skinned meshes' vertices weighted most to the head, jaw or eyes, and the
+            /// rigid meshes hung under the head, as the body stands.</summary>
+            public static HeadVolume Measure(GameObject model,Animator animator)
+            {
+                var volume=new HeadVolume();
+                Transform head=animator!=null && animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.Head) : null;
+                if(head==null || model==null) return volume;
+                var bones=new HashSet<Transform>();
+                foreach(HumanBodyBones b in new[]{HumanBodyBones.Head,HumanBodyBones.Jaw,HumanBodyBones.LeftEye,HumanBodyBones.RightEye})
+                { Transform t=animator.GetBoneTransform(b); if(t!=null) bones.Add(t); }
+                Quaternion back=Quaternion.Inverse(head.rotation);
+                var points=new List<Vector3>();
+                Mesh baked=null;
+                foreach(var skin in model.GetComponentsInChildren<SkinnedMeshRenderer>())
+                {
+                    Mesh mesh=skin.sharedMesh;
+                    if(mesh==null || !mesh.isReadable || !skin.enabled) continue;
+                    Transform[] skinBones=skin.bones;
+                    var isHead=new bool[skinBones.Length]; bool any=false;
+                    for(int i=0;i<skinBones.Length;i++) any|=isHead[i]=skinBones[i]!=null && bones.Contains(skinBones[i]);
+                    if(!any) continue;
+                    BoneWeight[] weights=mesh.boneWeights;
+                    if(baked==null) baked=new Mesh();
+                    skin.BakeMesh(baked,true);
+                    Vector3[] vertices=baked.vertices;
+                    Matrix4x4 m=Matrix4x4.TRS(skin.transform.position,skin.transform.rotation,Vector3.one);
+                    for(int i=0;i<vertices.Length && i<weights.Length;i++)
+                    {
+                        BoneWeight w=weights[i];
+                        int bone=w.boneIndex0; float most=w.weight0;
+                        if(w.weight1>most) { bone=w.boneIndex1; most=w.weight1; }
+                        if(w.weight2>most) { bone=w.boneIndex2; most=w.weight2; }
+                        if(w.weight3>most) bone=w.boneIndex3;
+                        if(bone>=0 && bone<isHead.Length && isHead[bone]) points.Add(back*(m.MultiplyPoint3x4(vertices[i])-head.position));
+                    }
+                }
+                if(baked!=null) Discard(baked);
+                foreach(var filter in head.GetComponentsInChildren<MeshFilter>())
+                {
+                    var shown=filter.GetComponent<MeshRenderer>();
+                    if(filter.sharedMesh==null || !filter.sharedMesh.isReadable || shown==null || !shown.enabled) continue;
+                    foreach(Vector3 v in filter.sharedMesh.vertices) points.Add(back*(filter.transform.TransformPoint(v)-head.position));
+                }
+                if(points.Count<8) return volume;
+                var reach=new float[Directions.Length];
+                for(int i=0;i<reach.Length;i++)
+                {
+                    float far=float.MinValue;
+                    foreach(Vector3 p in points) far=Mathf.Max(far,Vector3.Dot(Directions[i],p));
+                    reach[i]=far;
+                }
+                volume.Reach=reach;
+                return volume;
+            }
+        }
+
+        /// <summary>
+        /// How far (world) a weapon held with its fist's centre at <paramref name="centre"/> and turned <paramref name="weapon"/>
+        /// must move, its turn kept, to pass the head as worn with room to spare: its outline <see cref="OutlineHeadRoom"/> off it,
+        /// the fist <see cref="FistHeadRoom"/>, the blade's line <see cref="BladeHeadRoom"/>; zero when it does. A key pose
+        /// measured on the reference's body can carry the weapon closer to its face than our heads (helmet, hood) leave room
+        /// for: owner, 7 Dec 2026, the riposte's wind-up crossed the Warrior's helmet by 1.1-1.4 cm for 4-5 frames from 0.22 s,
+        /// with the crossguard's end (8 cm across the blade). Checked on the hand as solved, not the key's: a hilt held as a disc
+        /// round the key's blade pushed the second cut 8 cm where its crossguard pointed away and the wrist's limit kept the
+        /// blade itself clear; the turn carried from the last frame lagged the riposte's wind-up by 2 cm.
+        /// </summary>
+        private Vector3 OffHead(Vector3 centre,Quaternion weapon,float length)
+        {
+            if(_head==null || !_headVolume.Valid) return Vector3.zero;
+            Quaternion turn=_head.rotation, back=Quaternion.Inverse(turn), held=back*weapon;
+            Vector3 along=held*Vector3.up, c=back*(centre-_head.position), start=c;
+            for(int pass=0;pass<3;pass++)
+            {
+                // Along a line the shell's distance is convex: its least by golden-section search.
+                Vector3 fist=Least(c,along,-FistReach,FistReach), tip=Least(c,along,FistReach,length);
+                float shortBy=FistHeadRoom-_headVolume.Distance(fist); Vector3 near=fist; bool across=true;
+                float s=BladeHeadRoom-_headVolume.Distance(tip);
+                if(s>shortBy) { shortBy=s; near=tip; }
+                // The distance changes no faster than the point moves: an outline all farther than its reach is clear.
+                if(_outline!=null && _headVolume.Distance(c)-_outlineReach<OutlineHeadRoom)
+                    foreach(Vector3 p in _outline)
+                    {
+                        Vector3 q=c+held*p;
+                        s=OutlineHeadRoom-_headVolume.Distance(q);
+                        if(s>shortBy) { shortBy=s; near=q; across=false; }
+                    }
+                if(shortBy<=1e-4f) break;
+                // Out from the nearest point; a line's across it (along it nothing changes).
+                Vector3 outward=_headVolume.Outward(near);
+                if(across) { Vector3 flat=Vector3.ProjectOnPlane(outward,along); if(flat.sqrMagnitude>1e-6f) outward=flat.normalized; }
+                c+=outward*shortBy;
+            }
+            return turn*(c-start);
+        }
+
+        // The point of the weapon's line between `from` and `to` metres along it nearest the head shell.
+        private Vector3 Least(Vector3 grip,Vector3 along,float from,float to)
+        {
+            for(int i=0;i<24;i++)
+            {
+                float a=from+(to-from)*.382f, b=from+(to-from)*.618f;
+                if(_headVolume.Distance(grip+along*a)<_headVolume.Distance(grip+along*b)) to=b; else from=a;
+            }
+            return grip+along*((from+to)*.5f);
+        }
+
         private bool PoseFromTable(Transform t)
         {
             if(!BodySwordMotion.Covers(_main)) { _table.Hold=0f; _cantShiftSet=false; return false; }
@@ -785,7 +994,7 @@ namespace Emberdelve.Player
             if(keyedShoulders && !shield && _leftClavicle!=null) { Remember(_leftClavicle); SwingMotion.TurnClavicle(_leftClavicle,_leftShoulder,pose.LeftShoulder.x,pose.LeftShoulder.y,w,ChestNow); }
             Remember(_rightShoulder); Remember(_rightElbow); Remember(_right);
             Quaternion shoulder=_rightShoulder.localRotation, elbow=_rightElbow.localRotation, hand=_right.localRotation;
-            CarryTo(grip,blade,1f,eye+aim*pose.Elbow,aim*pose.RightFingers,aim*pose.RightPalm,keyedShoulders ? eye+aim*pose.RightShoulderJoint : (Vector3?)null);
+            CarryTo(grip,blade,1f,eye+aim*pose.Elbow,aim*pose.RightFingers,aim*pose.RightPalm,keyedShoulders ? eye+aim*pose.RightShoulderJoint : (Vector3?)null,keepOffHead:true);
             // The handle's lean the solve shifted it to (see CantShiftFor); the other path's easing goes on from here.
             _cantWanted=_cant=GripCant+_cantShift; _cantEased=_cant; _cantGoal=_cant; _cantT=1f; _cantSpeed=_cantShiftSpeed;
             if(w<1f)
@@ -1526,7 +1735,7 @@ namespace Emberdelve.Player
         /// bend and its sideways bend each inside their ranges (see <see cref="SolveWrist"/>). With <paramref name="keyShoulder"/>
         /// (the reference's shoulder, world) the elbow's swing is read on the reference's own arm (see <see cref="ElbowSure"/>).
         /// </summary>
-        private void CarryTo(Vector3 grip,Vector3 blade,float reach,Vector3? elbowWanted,Vector3 handFingers,Vector3 handPalm,Vector3? keyShoulder=null)
+        private void CarryTo(Vector3 grip,Vector3 blade,float reach,Vector3? elbowWanted,Vector3 handFingers,Vector3 handPalm,Vector3? keyShoulder=null,bool keepOffHead=false)
         {
             _handKeyed=false;
             if(handFingers.sqrMagnitude>1e-6f && handPalm.sqrMagnitude>1e-6f)
@@ -1634,6 +1843,26 @@ namespace Emberdelve.Player
                 if(pass==2) break;
                 Vector3 normal=Vector3.Cross(fingers,knuckles);
                 wristTarget=target-(fingers*palm.x+knuckles*palm.y+normal*palm.z);
+            }
+            // With keepOffHead the weapon as this hand will hold it is kept off the head (see OffHead): the fist's centre moved
+            // and the wrist solved again for it, its turn being known only now.
+            if(keepOffHead)
+            {
+                Vector3 asked=target;
+                for(int fix=0;fix<3;fix++)
+                {
+                    Vector3 shown=BladeInHand(knuckles,fingers,GripCant+(_handKeyed ? _cantShiftNext : _cantShift));
+                    Vector3 away=OffHead(target,Quaternion.LookRotation(shown,Vector3.Cross(shown,fingers))*Quaternion.Euler(90,0,0),_modelLength);
+                    if(away.sqrMagnitude<1e-8f) break;
+                    target+=away; wristTarget=target;
+                    for(int pass=0;pass<3;pass++)
+                    {
+                        SolveWrist(shoulder,wristTarget,upper,lower,_swivelSet ? HintFrame*_elbowDir : hint,outward,0f,blade,out fingers,out knuckles,out bend,out twist,effort,final:true);
+                        if(pass==2) break;
+                        wristTarget=target-(fingers*palm.x+knuckles*palm.y+Vector3.Cross(fingers,knuckles)*palm.z);
+                    }
+                }
+                HeadPush=Vector3.Distance(asked,target);
             }
             _twist=_twistNext; _side=_sideNext; _shownTwist=_shownTwistNext; _twistSpeed=_twistSpeedNext; _twistSet=true;
             if(_handKeyed) { _cantShift=_cantShiftNext; _cantShiftSpeed=_cantShiftSpeedNext; _cantShiftSet=true; }

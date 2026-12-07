@@ -145,6 +145,19 @@ namespace Emberdelve.EditorTools
             finally { _onlyPrefix = null; }
         }
 
+        /// <summary>
+        /// Only the clips whose names start with the argument after <c>-emberClips</c> (default <c>AM_Crossbow_Stand_</c>: the
+        /// crossbow's shot and reload), with their frames. Test mirror only.
+        /// </summary>
+        public static void ExportClipsWithFramesBatch()
+        {
+            string[] args = System.Environment.GetCommandLineArgs();
+            int at = System.Array.IndexOf(args, "-emberClips");
+            _onlyPrefix = at >= 0 && at + 1 < args.Length ? args[at + 1] : "AM_Crossbow_Stand_";
+            try { ExportAllWithFramesBatch(); }
+            finally { _onlyPrefix = null; }
+        }
+
         /// <summary>Every weapon's clips: the arming sword, the hollow bow (Longbow's), the ember crossbow (Crossbow's).</summary>
         public static void ExportAllBatch()
         {

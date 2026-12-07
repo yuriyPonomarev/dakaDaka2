@@ -11,7 +11,8 @@ namespace Emberdelve.EditorTools
     /// sparse vertices). Every renderer of the body is baked as it stands; each triangle belongs to the body part of the bone
     /// that weighs most on it (a rigid mesh to the bone it hangs from); held items are the meshes hanging below a hand that are
     /// not the hand. A pair of parts passes through each other where a triangle edge of one crosses a triangle of the other;
-    /// the depth is how far the deepest crossing vertex lies behind the other part's surface.
+    /// the depth is how far the deepest crossing vertex inside the other part lies from its surface (a crossing with no vertex
+    /// inside, a thin edge grazing, reads 0).
     /// Parts that meet at a joint (upper arm and forearm, trunk and upper arm, trunk and thigh...) are not paired.
     /// </summary>
     public sealed class EmberdelveBodyContacts
@@ -265,18 +266,22 @@ namespace Emberdelve.EditorTools
                     }
                 }
                 if (crossings == 0) continue;
-                depth = Mathf.Max(DepthBehind(pa, ta, crossingA, pb, tb, (int)b), DepthBehind(pb, tb, crossingB, pa, ta, (int)a));
+                depth = Mathf.Max(DepthBehind(pa, ta, crossingA, pb, tb, (int)b, bb), DepthBehind(pb, tb, crossingB, pa, ta, (int)a, ba));
                 hits.Add(new Hit { A = a, B = b, Crossings = crossings, Depth = depth });
             }
             return hits;
         }
 
-        // The deepest vertex of the crossing triangles of one part that lies behind the other part's nearest surface.
-        // The nearest surface is looked for in the grid cells within NearReach of the vertex first; a vertex with nothing that
-        // near (a deep crossing of a large triangle) is measured against every triangle of the other part.
-        private float DepthBehind(List<Vector3> points, List<int> tris, HashSet<int> crossing, List<Vector3> otherPoints, List<int> otherTris, int otherPart)
+        // The deepest vertex of the crossing triangles of one part that lies inside the other part: its depth is the distance to
+        // the other part's nearest surface. The nearest surface is looked for in the grid cells within NearReach of the vertex
+        // first; a vertex with nothing that near (a deep crossing of a large triangle) is measured against every triangle of the
+        // other part. "Behind the nearest surface" alone misjudged a vertex far from the other part (7 Dec 2026: the far end of a
+        // long blade face read 50 cm inside the head, its nearest point on the head part's open neck rim), so a vertex behind the
+        // surface counts only inside the other part's bounds and when most of three rays from it cross that part an odd number of
+        // times (InsidePart). Deepest first; the first one inside gives the depth.
+        private float DepthBehind(List<Vector3> points, List<int> tris, HashSet<int> crossing, List<Vector3> otherPoints, List<int> otherTris, int otherPart, Bounds otherBounds)
         {
-            float deepest = 0f;
+            _behind.Clear();
             var near = new Vector3(NearReach, NearReach, NearReach);
             foreach (int i in crossing)
                 for (int k = 0; k < 3; k++)
@@ -292,9 +297,60 @@ namespace Emberdelve.EditorTools
                         for (int j = 0; j < otherTris.Count; j += 3) _nearby.Add(j);
                         Nearest(v, _nearby, otherPoints, otherTris, ref best, ref closest, ref normal);
                     }
-                    if (best < float.MaxValue && Vector3.Dot(v - closest, normal) < 0f) deepest = Mathf.Max(deepest, Mathf.Sqrt(best));
+                    if (best < float.MaxValue && Vector3.Dot(v - closest, normal) < 0f) _behind.Add((Mathf.Sqrt(best), v));
                 }
-            return deepest;
+            if (_behind.Count == 0) return 0f;
+            _behind.Sort((x, y) => y.Depth.CompareTo(x.Depth));
+            int tried = 0;
+            foreach (var (depth, v) in _behind)
+            {
+                if (!otherBounds.Contains(v)) continue;
+                if (InsidePart(v, otherPoints, otherTris)) return depth;
+                if (++tried >= MaxInsideTests) break;
+            }
+            return 0f;
+        }
+
+        private readonly List<(float Depth, Vector3 Point)> _behind = new List<(float, Vector3)>();
+        /// <summary>Vertices behind the surface tried with rays, deepest first, before the pair is called a graze (depth 0).</summary>
+        private const int MaxInsideTests = 48;
+        // Three directions off the axes (a ray along an axis can run through the shared edges of a box-like low-poly mesh).
+        private static readonly Vector3[] InsideRays = { new Vector3(.91f, .31f, .27f).normalized, new Vector3(-.29f, .33f, .90f).normalized, new Vector3(-.31f, -.91f, -.27f).normalized };
+
+        /// <summary>
+        /// Whether the point is inside the part: at least two of three rays from it cross the part's triangles an odd number of times.
+        /// A part's mesh is open where it meets the next part (the head at the neck, the trunk at the neck, arms and legs); one ray
+        /// may leave through such an opening, the vote keeps the answer.
+        /// </summary>
+        private static bool InsidePart(Vector3 v, List<Vector3> points, List<int> tris)
+        {
+            int odd = 0;
+            for (int r = 0; r < InsideRays.Length; r++)
+            {
+                Vector3 dir = InsideRays[r];
+                int crossings = 0;
+                for (int j = 0; j < tris.Count; j += 3)
+                    if (RayCrosses(v, dir, points[tris[j]], points[tris[j + 1]], points[tris[j + 2]])) crossings++;
+                if ((crossings & 1) == 1 && ++odd >= 2) return true;
+                if (odd + (InsideRays.Length - 1 - r) < 2) return false;
+            }
+            return false;
+        }
+
+        // Möller-Trumbore, both faces: does the ray from `o` along `d` cross the triangle ahead of `o`?
+        private static bool RayCrosses(Vector3 o, Vector3 d, Vector3 a, Vector3 b, Vector3 c)
+        {
+            Vector3 e1 = b - a, e2 = c - a, p = Vector3.Cross(d, e2);
+            float det = Vector3.Dot(e1, p);
+            if (det > -1e-12f && det < 1e-12f) return false;
+            float inv = 1f / det;
+            Vector3 s = o - a;
+            float u = Vector3.Dot(s, p) * inv;
+            if (u < 0f || u > 1f) return false;
+            Vector3 q = Vector3.Cross(s, e1);
+            float w = Vector3.Dot(d, q) * inv;
+            if (w < 0f || u + w > 1f) return false;
+            return Vector3.Dot(e2, q) * inv > 0f;
         }
 
         private static void Nearest(Vector3 v, List<int> candidates, List<Vector3> otherPoints, List<int> otherTris, ref float best, ref Vector3 closest, ref Vector3 normal)
