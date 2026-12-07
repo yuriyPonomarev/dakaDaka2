@@ -260,7 +260,7 @@ namespace Emberdelve.EditorTools
         private static bool CloseUp, CloseLeft;
         private static Vector3 CloseFrom = new Vector3(0.75f, 0.3f, 0.95f);
 
-        private static void OverlayArms(Animator animator, AnimationClip arms, AnimationClip baseClip, float baseTime)
+        internal static void OverlayArms(Animator animator, AnimationClip arms, AnimationClip baseClip, float baseTime)
         {
             if (animator == null || arms == null || !animator.isHuman) return;
             EmberdelveFirstPersonArms.Evaluate(animator, arms, 0.3f * arms.length);
@@ -276,7 +276,7 @@ namespace Emberdelve.EditorTools
             for (int i = 0; i < keep.Count; i++) keep[i].localRotation = rotations[i];
         }
 
-        private static AnimationClip FindClip(Animator animator, string state)
+        internal static AnimationClip FindClip(Animator animator, string state)
         {
             if (animator == null || animator.runtimeAnimatorController == null) return null;
             AnimationClip partial = null;

@@ -48,6 +48,13 @@ namespace Emberdelve.Player
             public Vector3 BothHandsOffset;
             /// <summary>How far below the eye line the point of a thrust is aimed (a body thrusts from the chest, not from the eyes).</summary>
             public float ThrustDrop;
+            /// <summary>
+            /// A cut marked <see cref="SwingPatternData.crossBodyCut"/> (<see cref="SampleCrossBody"/>; a zero chord = not supported):
+            /// where the raised hand waits on the weapon side and on the off side, where the strike starts from each, how long the
+            /// strike's chord is and how far forward the hand drives at its middle.
+            /// </summary>
+            public Vector3 CrossRaised, CrossRaisedOffSide, CrossStart, CrossStartOffSide;
+            public float CrossChord, CrossDrive;
         }
 
         /// <summary>The player's own view: the path crosses the screen below its centre, close to the camera.</summary>
@@ -56,7 +63,10 @@ namespace Emberdelve.Player
           CockBesideCamera = true, CockPoint = new Vector3(0.52f, 0.24f, 0.20f), CockOffSide = new Vector3(-0.05f, -0.42f, 0.20f), CockAbove = new Vector3(0.34f, 0.44f, 0.22f),
           OffSideHighStart = new Vector3(-0.28f, 0.10f, 0f),
           ThrustCock = new Vector3(0.36f, -0.24f, 0.10f), ThrustEnd = new Vector3(0.10f, -0.15f, 0.64f),
-          ThrustCockOffSide = new Vector3(-0.26f, -0.30f, 0.14f), ThrustEndOffSide = new Vector3(-0.18f, -0.15f, 0.62f) };
+          ThrustCockOffSide = new Vector3(-0.26f, -0.30f, 0.14f), ThrustEndOffSide = new Vector3(-0.18f, -0.15f, 0.62f),
+          CrossRaised = new Vector3(0.25f, 0.13f, 0.24f), CrossRaisedOffSide = new Vector3(-0.33f, 0.03f, 0.18f),
+          CrossStart = new Vector3(0.16f, 0.08f, 0.40f), CrossStartOffSide = new Vector3(-0.19f, 0.10f, 0.32f),
+          CrossChord = 0.88f, CrossDrive = 0.24f };
 
         /// <summary>The player's own view with both hands on the handle: a narrower path; drawn back, the hands wait low on the weapon side, below the picture (up beside the head the second forearm lies across the whole view).</summary>
         public static readonly Frame FirstPersonTwoHanded = new Frame
@@ -170,6 +180,12 @@ namespace Emberdelve.Player
                 blade = (target - hand + Vector3.up * (0.25f * before)).normalized;
                 return true;
             }
+            if (frame.CockBesideCamera && pattern.crossBodyCut && frame.CrossChord > 0f)
+            {
+                weight = 1f;
+                SampleCrossBody(frame, timing, time, travel, pattern.offSideStart && travel.x > 0.3f, inside, after, out hand, out blade);
+                return true;
+            }
             if (frame.CockBesideCamera)
             {
                 // The player's own view, after the reference recording read frame by frame (first attack 3.9-4.6 s):
@@ -240,6 +256,57 @@ namespace Emberdelve.Player
             float lag = u < 0f ? 1f + 0.6f * before : Mathf.Lerp(1f, -0.9f, inside) - 0.4f * after;
             blade = (-travel * lag + Vector3.up * 0.75f + Vector3.forward * (0.2f + 0.6f * inside - 0.5f * before)).normalized;
             return true;
+        }
+
+        // ---- A cut across the whole body, the player's own view (SwingPatternData.crossBodyCut) --------------------------------
+        // Laid out after the reference's first-person arming sword (measured from its montages, Tasks/
+        // DARKER_PLAYER_ANIMATION_REFERENCE_20261205.md, sections 3-4); the motion itself is ours:
+        //  - wind-up: the hand rises on the side the cut starts from and stays in the picture (the off side waits at its edge), the
+        //    blade laid flat back over the shoulder; just before the strike it comes forward with the blade pointing straight back;
+        //  - strike: the hand drives forward (furthest out at the middle) and crosses the whole body to below the far side; the blade
+        //    swings up over the starting side, then forward and down along the cut;
+        //  - after the strike the hand carries on down and back towards the body, out of the picture.
+        /// <summary>Part of the strike at which the blade is up over the starting side.</summary>
+        public const float CrossOverAt = 0.33f;
+
+        private static void SampleCrossBody(in Frame frame, in SwingTiming timing, float time, Vector3 travel, bool offSide,
+            float inside, float after, out Vector3 hand, out Vector3 blade)
+        {
+            float side = offSide ? -1f : 1f;
+            Vector3 raised = offSide ? frame.CrossRaisedOffSide : frame.CrossRaised;
+            Vector3 start = offSide ? frame.CrossStartOffSide : frame.CrossStart;
+            Vector3 end = start + new Vector3(travel.x, travel.y, 0f) * frame.CrossChord + Vector3.back * 0.06f;
+            // The blade first stands up (behind the hand on the off side), then lies back over the shoulder: turned straight from a
+            // forward-leaning blade to the laid one it would sweep across the middle of the picture.
+            Vector3 rising = (offSide ? new Vector3(0.20f, 0.55f, -0.80f) : new Vector3(-0.25f, 0.95f, -0.20f)).normalized;
+            Vector3 laid = (offSide ? new Vector3(0.50f, -0.08f, -0.86f) : new Vector3(-0.88f, 0.05f, -0.47f)).normalized;
+            Vector3 back = new Vector3(-0.06f * side, 0.20f, -0.98f).normalized;
+            Vector3 over = new Vector3(0.60f * side, 0.78f, 0f).normalized;
+            Vector3 through = new Vector3(travel.x * 0.55f, -0.55f, 0.75f).normalized;
+            if (time < timing.Windup)
+            {
+                // Raised at once (the caller carries the hand up from wherever it was), then brought forward to the start.
+                float k = timing.Windup > 0f ? Mathf.Clamp01(time / timing.Windup) : 1f;
+                float thrown = Mathf.Clamp01((k - CockAt) / (1f - CockAt));
+                hand = Vector3.Lerp(raised, start, thrown * thrown);
+                blade = k < CockAt ? Vector3.Slerp(rising, laid, Mathf.SmoothStep(0f, 1f, k / CockAt))
+                    : Vector3.Slerp(laid, back, Mathf.SmoothStep(0f, 1f, thrown));
+                blade.Normalize();
+                return;
+            }
+            // Across at an even pace, sinking a little late, driven forward through the middle.
+            hand = Vector3.Lerp(start, end, inside);
+            hand.y = Mathf.Lerp(start.y, end.y, Mathf.Pow(inside, 1.3f));
+            hand.z += frame.CrossDrive * Mathf.Sin(Mathf.PI * inside);
+            hand += (travel * 0.08f + Vector3.down * 0.12f + Vector3.back * 0.15f) * after;
+            if (inside < CrossOverAt) blade = Vector3.Slerp(back, over, Mathf.SmoothStep(0f, 1f, inside / CrossOverAt));
+            else
+            {
+                float q = (inside - CrossOverAt) / (1f - CrossOverAt);
+                blade = Vector3.Slerp(over, through, 1f - (1f - q) * (1f - q));
+            }
+            // After the strike the point keeps falling with the hand.
+            blade = Vector3.Slerp(blade, new Vector3(travel.x * 0.4f, -0.8f, 0.3f).normalized, 0.6f * after).normalized;
         }
 
         // ---- A weapon held in both hands, the player's own view ----------------------------------------------------------------
@@ -325,6 +392,69 @@ namespace Emberdelve.Player
             float reach = -(hand.z - GirdleNeutralReach) * GirdleReachGain;
             return Mathf.Clamp(toward + reach, -GirdleYawLimit, GirdleYawLimit);
         }
+
+        /// <summary>
+        /// Swings a collar bone towards the point its hand is going to, read on the chest (<paramref name="chest"/>: right, up,
+        /// forward). The shoulder rises and falls with the hand's height and comes forward or goes back with its bearing, each
+        /// part eased into <see cref="ClavicleLimit"/> (tanh: no corner). The bearing is counted from straight ahead, so
+        /// the only place it is undefined is behind the back, which no hand reaches, and it fades out as the hand comes
+        /// over or under the shoulder.
+        /// The turn straight from the shoulder's line to the hand's flipped its axis as a hand crossed the face to the other side
+        /// (owner, 7 Dec 2026: no jerk anywhere; the second cut threw the shoulder 10 cm in a frame at 0.20 s).
+        /// </summary>
+        public static void SwingClavicle(Transform clavicle, Transform upperArm, Vector3 handTarget, float weight, Quaternion chest)
+        {
+            if (clavicle == null || upperArm == null || weight <= 0f) return;
+            Quaternion back = Quaternion.Inverse(chest);
+            Vector3 now = back * (upperArm.position - clavicle.position), wanted = back * (handTarget - clavicle.position);
+            if (now.sqrMagnitude < 1e-6f || wanted.sqrMagnitude < 1e-6f) return;
+            float side = now.x >= 0f ? 1f : -1f;
+            float flatNow = new Vector2(now.x, now.z).magnitude, flatWanted = new Vector2(wanted.x, wanted.z).magnitude;
+            float rise = (Mathf.Atan2(wanted.y, flatWanted) - Mathf.Atan2(now.y, flatNow)) * Mathf.Rad2Deg;
+            // Bearing from straight ahead, + towards this shoulder's side: the shoulder comes forward as the hand goes ahead or across.
+            float bearingNow = Mathf.Atan2(side * now.x, now.z) * Mathf.Rad2Deg, bearingWanted = Mathf.Atan2(side * wanted.x, wanted.z) * Mathf.Rad2Deg;
+            float level = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(2f * flatWanted / wanted.magnitude));
+            float forward = (bearingNow - bearingWanted) * level;
+            float e = rise * ClavicleFollow, p = forward * ClavicleFollow, m = Mathf.Sqrt(e * e + p * p);
+            if (m < 1e-4f) return;
+            float scale = ClavicleLimit * Tanh(m / ClavicleLimit) / m * Mathf.Clamp01(weight);
+            e *= scale; p *= scale;
+            // The shoulder's line turned by those parts (on the chest), the collar bone turned the least that does it.
+            float yaw = (bearingNow - p) * Mathf.Deg2Rad, pitch = Mathf.Atan2(now.y, flatNow) + e * Mathf.Deg2Rad;
+            Vector3 to = new Vector3(side * Mathf.Sin(yaw) * Mathf.Cos(pitch), Mathf.Sin(pitch), Mathf.Cos(yaw) * Mathf.Cos(pitch));
+            clavicle.rotation = Quaternion.FromToRotation(chest * now.normalized, chest * to) * clavicle.rotation;
+        }
+
+        /// <summary>
+        /// Most a collar bone turns (degrees) from where the animation holds it for a key's shoulder (eased in by tanh). The
+        /// reference lifts its bow shoulder 38 degrees into the guard; elevation of the shoulder girdle reaches about 45.
+        /// </summary>
+        public const float ClavicleKeyLimit = 45f;
+
+        /// <summary>
+        /// Turns a collar bone so its shoulder line (collar bone to shoulder joint), read on the chest (<paramref name="chest"/>:
+        /// right, up, forward), rises by <paramref name="rise"/> degrees and turns its bearing from straight ahead towards its
+        /// side by <paramref name="bearing"/> degrees (negative: forward), as a key's shoulder does from rest; the two together
+        /// eased into <see cref="ClavicleKeyLimit"/>. Without it the bow's guard asked the arm for a hand ten centimetres past
+        /// its reach and the arm locked straight (owner, 7 Dec 2026: no jerk anywhere).
+        /// </summary>
+        public static void TurnClavicle(Transform clavicle, Transform upperArm, float rise, float bearing, float weight, Quaternion chest)
+        {
+            if (clavicle == null || upperArm == null || weight <= 0f) return;
+            Vector3 now = Quaternion.Inverse(chest) * (upperArm.position - clavicle.position);
+            if (now.sqrMagnitude < 1e-6f) return;
+            float side = now.x >= 0f ? 1f : -1f;
+            float flatNow = new Vector2(now.x, now.z).magnitude;
+            float m = Mathf.Sqrt(rise * rise + bearing * bearing);
+            if (m < 1e-4f) return;
+            float scale = ClavicleKeyLimit * Tanh(m / ClavicleKeyLimit) / m * Mathf.Clamp01(weight);
+            float yaw = (Mathf.Atan2(side * now.x, now.z) * Mathf.Rad2Deg + bearing * scale) * Mathf.Deg2Rad;
+            float pitch = Mathf.Atan2(now.y, flatNow) + rise * scale * Mathf.Deg2Rad;
+            Vector3 to = new Vector3(side * Mathf.Sin(yaw) * Mathf.Cos(pitch), Mathf.Sin(pitch), Mathf.Cos(yaw) * Mathf.Cos(pitch));
+            clavicle.rotation = Quaternion.FromToRotation(chest * now.normalized, chest * to) * clavicle.rotation;
+        }
+
+        private static float Tanh(float v) { if (v > 9f) return 1f; if (v < -9f) return -1f; float x = Mathf.Exp(2f * v); return (x - 1f) / (x + 1f); }
 
         /// <summary>Swings a collar bone towards the point its hand is going to (within <see cref="ClavicleLimit"/>).</summary>
         public static void SwingClavicle(Transform clavicle, Transform upperArm, Vector3 handTarget, float weight)

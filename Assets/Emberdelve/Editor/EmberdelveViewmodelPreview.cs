@@ -270,7 +270,7 @@ namespace Emberdelve.EditorTools
             return sheetPath;
         }
 
-        private static void SwitchOffRetro(List<ScriptableRendererFeature> switched)
+        internal static void SwitchOffRetro(List<ScriptableRendererFeature> switched)
         {
             UniversalRenderPipelineAsset asset = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
             if (asset == null) return;

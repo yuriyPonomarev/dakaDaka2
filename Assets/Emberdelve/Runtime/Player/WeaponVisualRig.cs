@@ -613,15 +613,27 @@ namespace Emberdelve.Player
             if (!_crossbow) return;
             float p = float.IsNaN(progress) || float.IsInfinity(progress) ? 0f : Mathf.Clamp01(progress);
             float pull = loaded ? 1f : reloading ? Mathf.SmoothStep(0f, 1f, (p - .2f) / .3f) : 0f;
-            Vector3 nock = new Vector3(0f, .05f * pull, Mathf.Lerp(-.025f, -.22f, pull));
+            SetCrossbowShown(pull, loaded ? 1f : reloading && p >= .5f ? Mathf.SmoothStep(0f, 1f, (p - .5f) / .25f) : -1f);
+        }
+
+        /// <summary>Where the crossbow string's middle is (weapon-local) when drawn this far (0 at rest, 1 cocked).</summary>
+        public static Vector3 CrossbowNock(float pull) => new Vector3(0f, .05f * pull, Mathf.Lerp(-.025f, -.22f, pull));
+
+        /// <summary>
+        /// The crossbow's string drawn this far (0..1) and its bolt: below 0 not shown, 0..1 from above the groove into it. A body's
+        /// reload sets these from the reference's own timing (<see cref="BodyRangedMotion.CrossbowReloadPull"/>).
+        /// </summary>
+        public void SetCrossbowShown(float pull, float bolt)
+        {
+            if (!_crossbow) return;
+            pull = float.IsNaN(pull) ? 0f : Mathf.Clamp01(pull);
+            Vector3 nock = CrossbowNock(pull);
             PoseString(_stringLeft, new Vector3(-_stringTip.x, _stringTip.y, _stringTip.z), nock);
             PoseString(_stringRight, _stringTip, nock);
             if (_arrow != null)
             {
-                bool seating = reloading && p >= .5f;
-                _arrow.gameObject.SetActive(loaded || seating);
-                float seat = loaded ? 1f : Mathf.SmoothStep(0f, 1f, (p - .5f) / .25f);
-                _arrow.localPosition = Vector3.Lerp(new Vector3(0f, .12f, -.06f), new Vector3(0f, .05f, -.22f + _arrow.localScale.z * .5f), seat);
+                _arrow.gameObject.SetActive(bolt >= 0f);
+                _arrow.localPosition = Vector3.Lerp(new Vector3(0f, .12f, -.06f), new Vector3(0f, .05f, -.22f + _arrow.localScale.z * .5f), Mathf.Clamp01(bolt));
             }
         }
 

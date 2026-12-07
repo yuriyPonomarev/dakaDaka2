@@ -159,6 +159,8 @@ namespace Emberdelve.Data
         public Material trailMaterial;
         [Tooltip("The player's own view: a cut falling towards the weapon side starts high on the OFF side (the rapier's diagonal from the left) instead of above the weapon side.")]
         public bool offSideStart;
+        [Tooltip("The player's own view: a cut across the whole body. The wind-up keeps the hand in the picture, raised on the side the cut starts from with the blade laid flat back over the shoulder; the strike drives forward and crosses to below the far side (the reference arming sword, Tasks/DARKER_PLAYER_ANIMATION_REFERENCE_20261205.md). Off: the hand is drawn out of the picture and the strike stays short.")]
+        public bool crossBodyCut;
 
         [Header("Rest pose (before windup / after recovery)")]
         public Vector3 restBase = new Vector3(0.26f, -0.20f, 0.30f);
