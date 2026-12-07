@@ -6,6 +6,104 @@ On 28 November, realistic low-poly became the project standard for models and an
 
 Character motion agents now start from the [external motion rules](AI-Pipeline/ASSET_STANDARDS.md#анимация-персонажей-из-внешних-источников). The [free KinemIQ walk trial on skeleton v4](Art/AI_CHARACTER_ANIMATION.md#проверенная-бесплатная-примерка-на-скелете-v4) includes a re-imported clip and a two-view preview.
 
+## Reference animation rules and skills (7 Dec, committed)
+
+- **What was studied.** The owner asked for every reference character animation to be studied and rules and skills drawn from it. The inventory on D: covers 2,039 montages and 3,041 sequences (`D:/DarkAndDarker-study/AnimInventory/`).
+- **Rules.** [Reference animation rules](Art/REFERENCE_ANIMATION_RULES.md), linked from AGENTS.md, `.claude/rules` and `.cursor/rules`.
+- **Skills.** Four new skills: `dakadaka-reference-timing`, `dakadaka-motion-qa`, `dakadaka-weapon-body-port`, `dakadaka-mob-animation`. `dakadaka-combat-animation` gained a step 0. All are in the registry, with `.claude/skills` junctions, including the two older animation skills.
+- **Tools.** New in `Tools/DarkerReference`: `anim_inventory.py`, `timing_card.py`, `motion_qa.py`, `aim_offset_study.py` (README section).
+- **Checks.**
+  - The tools were run against the export on D:.
+  - The links resolve.
+  - No Unity run: no game code changed. The planner selects everything only because the new Python tools are unmapped.
+- **Gaze lean on other players' bodies (owner, option b: as far as the reference).**
+  - What it does: other players' and bots' bodies now lean their pelvis and spine towards the view, with the reference's shares, the feet kept planted.
+  - Code: `Runtime/Player/BodyAimOffset.cs`, `RemoteWeaponPresentation.LeanWithGaze`. Back, the owner chose the halfway between (a) our 30° with the rest in the neck and (b) the reference's lean: the trunk gives the neck half of what lies past −30° (`TrunkBackGivenUp`) and never bends past −45° (`HumanJointRanges`, was −30, −60 under (b)); weapon keys keep −30 (`KeyTrunkBack`).
+  - How the hands stay on the weapon: after the lean, the pose's frame is the level frame carried by the bone the arms hang from (as the reference's arms ride on spine_03). The elbow hints, the chest frame the arms read and a utility item's place go with it. The pelvis leans back only as far as the hips' range allows, measured after the legs are re-solved; the lower spine takes the rest. Details: [the weapon-body-port skill](../.agents/skills/dakadaka-weapon-body-port/SKILL.md#наклон-за-взглядом).
+  - Checks: `BodyAimOffsetTests`; a look sweep (0 → +85 → −85, up to 130°/s, standing and in guard) in the anatomy audit, so `AnatomyRangeTests` cover it; outside renders `OURS_*_Look` (`ExportLookWithFramesBatch`).
+  - Results:
+    - Full `Emberdelve.Tests.Visual` run `Logs/runs/20261207-052917-284` (ci2): 371 tests, 12 failed. These are the same 12 that fail in the 6 Dec baseline `20261206-225920-982`. With the halfway lean: `Logs/runs/20261207-100915-442` (DakaDaka_ci), the same 371 and 12, and the same single look contact.
+    - Halfway lean at +85 (Warrior, ready): pelvis 31° back, the trunk from the pelvis 45° back from its level pose (54 under (b)), the neck 8.6°, the face at 84.9°. At +45 nothing is cut.
+    - `BodyAimOffsetTests` 5/5. `BodiesTurnTheirHandsWithoutFlips` passes, the look included.
+    - The look sweep adds no joint-range fault. Before the fixes it added hip −42°, SpineSide 50°, arm roll 99–179°, wrist faults, hand flips, and a bow 43 cm off the hand.
+    - One look contact remains: the free left hand brushes the left thigh, 2.9 cm, for 3 frames while bowing to −85. It is gone once the bow is held.
+    - Renders and a 30 fps video: `Logs/review/look-gaze-20261207/` (from the review mirror's `class-model-clips/OURS_*_Look`).
+  - **The riposte's head contact: nothing accumulates.** A probe (the arming sword's riposte after 1 s ready and 0.5 s guard, at 48 phases of the idle clip under the body, no look) shows the blade crossing the head mesh in every phase: 4–7 frames from 0.217 s, 100–160 crossing triangles, the blade's line 11–12 cm from the head's centre. The audit's depth for it reads either 1.4–2.3 cm (the real one) or 49.6–49.9 cm, depending only on the idle phase: `EmberdelveBodyContacts.DepthBehind` measures every vertex of a crossing blade triangle, and the far end of the long blade face (about 50 cm away) counts as behind the head when the nearest head triangle faces away from it. The look sweep only moved the idle phase at the riposte (the audit's idle runs on its total clock). Open: the riposte's wind-up clips the head by about 2 cm (its keys), and the depth should count only vertices inside the other part.
+  - No network change: the view pitch was already in every pose snapshot. Not checked: Play mode, NetCombat.
+- **Committed 7 Dec** (owner: commit after the halfway lean), in two commits: the third-person body pose with the gaze lean, then these rules, skills, study reports and offline tools. The body commit carries the earlier uncommitted third-person work it needs to compile (body motion keys, joint ranges, hand-over, crossbow lever, anatomy audit and contacts; checked by compiling HEAD plus those files with Unity's compiler). The first-person pass, the class bodies, their data and the other sections below stay uncommitted.
+- **Open: one crossbow finding.** One ours-only `motion_qa` finding remains: the crossbow reload turns the right hand 49° in one frame at 0.133 s.
+
+## Player first-person attack, eye and reaction pass (5 Dec, uncommitted)
+
+The owner asked to implement the reference study's proposals in order ([study and status](../Tasks/DARKER_PLAYER_ANIMATION_REFERENCE_20261205.md), sections 7-8). Done: arming sword cross-body strikes (`SwingPatternData.crossBodyCut`, cut 2 from the upper left), combat eye translation applied to rendering only (`CombatEyeMotion`, `CombatEyeView`), block and parried reactions in the measured directions (`CombatReactionPose`). Gates Hands, Visual, SweptMelee, ProjectileBlock pass; EditMode has the same 11 failures outside this slice. Variants of the ready pose and one-handed guard: `Logs/review/pose-variants/`.
+
+6 Dec: the owner picked "ready C, guard C" (`FirstPersonArmsDriver.SwordReadyHand/Rotation`, `GuardBladePose.GuardHandPosition/GuardBladeRotation`; the guard also moves the authority block volume). Run `Logs/runs/20261206-012708-146` (DakaDaka_ci): Hands 92/0, SweptMelee 1201/0, NetCombat 395/0, Visual 216/0 (marked FAIL only by a bus-connection line in the log), EditMode the same 11 failures; ProjectileBlock 207/8. Seven of the eight were the riposte probe at 5 % of the blade: it struck from beside the defender's head, now raised to the hilt, and grazed the head volume 2 mm before the blade, so the probe now strikes from the front (gate file); rerun `Logs/runs/20261206-020355-530`: ProjectileBlock 210/1, Visual 216/0, Hands 92/0. The eighth is real: guard C's blade lies at face height and a frontal arrow at the chest passes 0.40 m from it (catch radius 0.24), so the 25 Nov rule "a raised sword stops a frontal arrow at the chest" no longer holds. The owner then had the tip lowered to 30 degrees (`GuardBladeRotation` Euler(30, −38, 0); the chest arrow now passes 0.22 m from the blade): run `Logs/runs/20261206-032522-705` (D:/DakaDaka_mirrors/ci2) ProjectileBlock 210/0, Hands 92/0, Visual 216/0, SweptMelee 1201/0, EditMode `Emberdelve.Tests.Visual` 359 with the same 9 earlier failures; NetCombat not rerun (DakaDaka_ci and the review mirror hold stale `Temp/UnityLockfile` files left by two batch runs that stopped on a compile error at 03:23; the guard says to leave them, owner to decide). The owner also asked to see the fight from outside: `EmberdelveOpponentView.RenderOutside` puts a bot's body (archer body, same sword) against the player's and renders it from the side and over the bot's shoulder (`Logs/review/duel-outside-20261206/`); strikes now stop where the authority's own path meets the guard volume (`ContactShare`), in the first-person duel too. Duel seen by the opponent: `Logs/review/opponent-view-20261206/` (`EmberdelveOpponentView`). Combo videos with the new defaults and correct timing: `Logs/review/combo-video-20261206/` (the 5 Dec MP4s had zero timestamps, fixed in `Tools/Art/assemble_combo_video.py`).
+
+6 Dec, later: the owner said the reference's characters attack and block differently and asked for them to be carried over exactly, seen from outside. The body of every player and bot with a one-handed arming sword now takes its strikes, guard and block/parried reactions from `BodySwordMotion` (sparse key poses measured from the reference's third-person montages: grip, blade direction, both elbows, free hand, pelvis, chest and head turn at the phase marks; our own timing, Hermite interpolation and IK; no animation file copied, the reference data stays on D:). `RemoteWeaponPresentation.PoseFromTable` turns the hips with the feet planted, splits the rest over spine and chest, and holds the blade exactly; other weapons keep the earlier presentation. Hands 92/0 on the current runtime code (`Logs/runs/20261206-042154-153`, ci2). Review: reference against ours from one camera at the same phases (`Logs/review/dad-motion-compare-20261206/`, video and three sheets), the outside duel rendered again (`Logs/review/duel-outside-dad-20261206/`, 30 fps). Details, limits and open choices: [study section 9](../Tasks/DARKER_PLAYER_ANIMATION_REFERENCE_20261205.md#9-body-attacks-and-blocks-from-the-reference-6-december-2026-uncommitted). Not run: Visual, SweptMelee, EditMode Visual, NetCombat and the phase sheet render, because all four mirrors (DakaDaka_ci, review, ci2, ci3) now hold stale `Temp/UnityLockfile` files left by aborted batch runs of this pass (no Editor process holds them; the guard says to leave them, owner to decide).
+
+6 Dec, night (owner asleep, [study section 10](../Tasks/DARKER_PLAYER_ANIMATION_REFERENCE_20261205.md#10-whole-body-joint-ranges-stick-comparison-bow-and-crossbow-6-december-2026-uncommitted)): the joint ranges and contact rules now hold on the body path (`HumanJointRanges` in `RemoteWeaponPresentation.PoseStance`, whole-body stance keys from `body_keys.py`), an audit covers every body, first-person pose and clip (`EmberdelveAnatomyAudit`), bow and crossbow shoot, reload, guard and block from the reference's keys (`BodyRangedMotion`), stick skeletons are exported and compared with the reference for 24 clips (`Logs/review/stick-bones/compare_final/`: mean key-joint distance 1.6–5.3 cm per clip, the riposte 11.6 cm, its cause fixed in the keys since), and the low-poly Warrior and Archer (`Tools/Art/LowPolyPlayers`, `EmberdelveLowPolyClassVisuals`) are now the two classes' bodies. Not verified: the re-export after the riposte/thrust key fix, the anatomy audit on the new bodies (its first run stopped on a skinned renderer whose weights point past its bones; the contacts now name and skip it), the model videos (`ExportAllWithFramesBatch`), Visual, SweptMelee, EditMode Visual, NetCombat. All four mirrors then held stale `Temp/UnityLockfile` files (no process held them; three were stalled pre-fix audits stopped after two hours).
+
+6 Dec, day:
+- Mirror locks: the owner had the guard fixed. `Tools/MirrorGuard.ps1` now removes a lock no process holds when no Unity has the mirror open; a held lock still refuses.
+- Invisible bodies: the low-poly bodies were invisible in the game and in the renders because the builder's `CopySerialized` saved meshes without vertices. Fixed, and the builder now re-reads every mesh from disk.
+- Detailed models: at the owner's request the Warrior (muscular, 19,102 triangles) and the Archer (lean, 19,586) were rebuilt. Details are in [study section 10](../Tasks/DARKER_PLAYER_ANIMATION_REFERENCE_20261205.md#detailed-models-about-20k-triangles-each-6-december-2026-owner-request).
+- Clip videos from outside: `Logs/review/class-model-clips/`.
+
+6 Dec, evening (details in [the study](../Tasks/DARKER_PLAYER_ANIMATION_REFERENCE_20261205.md), section 10, "Hands on the weapons"):
+- Hands on the weapons: the bow and crossbow stay in the bow hand through the guard and blocks, and the fists close. The review renders recompute skinning per step (the Archer's "missing" animation was a stale skin).
+- Class hands: the Warrior wears `Gloves_Metal` and the Archer `Gloves_Leather` (owner). Triangles: 28,538 and 25,230, over the owner's 20k; the owner decides.
+- Crossbow reload: the crossbow slides along its axis and the goat's-foot lever (`CrossbowGoatsFoot`) is drawn. Palm timeline: right fist 0.3–0.6 cm from the lever over 1.2–2.4 s; left hand 3.9–4.1 cm under the prod. `RangedHoldTests` 3/3.
+- First-person regression fixed. The night's `KeepInRange(0, true)` turned the sword hand, so the blade left the damage path (44 `FirstPersonSwingTests`). Now only the elbow moves.
+- Runs:
+  - `Logs/runs/20261206-225920-982` (DakaDaka_ci): EditMode `Emberdelve.Tests.Visual` 365 with 12 failures (the 9 earlier ones and the 3 new `AnatomyRangeTests`), Hands 92/0.
+  - `Logs/runs/20261206-224529-871` (ci2): Visual 216/0, SweptMelee 1201/0 (before the fix).
+  - `Logs/runs/20261206-230918-475`: NetCombat 395/0, flagged FAIL only by NullReferenceExceptions in URP's SSAO stripper during the player build.
+  - The run before that (`20261206-224853-080`) missed one check: the stunned enemy's swing came after the gate's 20 s window.
+- Jerks in the strikes (owner: "меч дёргается на последнем кадре тычка… ни в одной атаке"). Fixed in `RemoteWeaponPresentation`; details in the study, "Jerks in the strikes":
+  - the thrust's hand flip;
+  - the riposte's elbow jump;
+  - the blade drifting after the thrust (the hand was turned for one wrist position and drawn at another);
+  - the recovery's 19° forearm step and the grip shift;
+  - the great sword's second hand rolling over its handle;
+  - the jump from the guard into a strike.
+  The sword video `Logs/review/class-model-clips/warrior_arming_sword.mp4` shows none of them, frame by frame. `AnatomyRangeTests.BodiesTurnTheirHandsWithoutFlips` passes; it adds a jump-and-return measure (`HandJerk`).
+  - Runs: `Logs/runs/20261207-000400-764`, EditMode Visual 366 with 12 failures, the same 12 as before. `Logs/runs/20261207-000400-775`, NetCombat 395/0, flagged FAIL only by the SSAO stripper NREs.
+  - Open: the great sword's second arm is solved without joint ranges. Its fist now rolls instead of flipping, which shows as a new `WristBend L` fault over 23 frames.
+- The 3 `AnatomyRangeTests` were written at night and fail on their first run. Findings:
+  - joints past their ranges in the body strikes and blocks (wrist side bend in the heavy block, hip roll in the guard, two-handed forearm turn);
+  - first-person wrists in the overhead and two-handed strikes;
+  - the Warrior's upper arms through the head part, 5–9 cm over nearly every frame (likely the aventail under the pauldrons; not confirmed).
+
+7 Dec, no jerk anywhere (owner: "на 0.87 тоже рывок меча… движения оружия и тела должны быть плавные на всех участках"). Every clip was scanned at 30 Hz on the exported sticks against the reference. Details are in the study, under "No jerk anywhere".
+- Thrust at 0.87 s: the handle now shifts in the fist inside the solve (`CantShiftFor`, with no corner at its ends), not a frame late.
+- Soft ends:
+  - every arm's reach (`ArmReach`);
+  - the ankle's range (`EaseIntoRange`);
+  - the riposte's free elbow across the chest (`FreeElbowAcross`).
+- Bow guard: the shoulder now lifts (`SwingMotion.TurnClavicle`).
+- Crossbow reload: the knee no longer flips (`HipRollAtHinge`).
+- Second cut's wind-up: the sword keys carry the reference's shoulder joint and shoulder angles.
+- Starts from a standstill: strikes, guard raises and lowerings, and reloads run on `BodySwordMotion.EasedClock`. It ramps to the clip's pace and makes up the time where the clip moves slowly.
+- The crossbow's shot and the bow's release go on from the aim and the hold (`PoseHandOver` start).
+- Left, with reasons in the study:
+  - the fist turning on its handle in the thrust's lunge and the riposte (the key asks for more wrist than ours has);
+  - the blocks' smooth start;
+  - the riposte's stepping toes sliding (our foot is shorter in proportion);
+  - the crossbow reload's opening flick (`motion_qa.py`'s one finding, at 0.133 s).
+- Runs:
+  - Hands PASS: `Logs/runs/20261207-054132-532`.
+  - EditMode `Emberdelve.Tests.Visual`, 371 tests: `Logs/runs/20261207-054507-599` (ci2). The same 12 failures as before, and `BodiesTurnTheirHandsWithoutFlips` passes.
+  - The anatomy audit ran to its end.
+- Videos: `Logs/review/class-model-clips/*.mp4`.
+
+Next:
+1. The owner reviews the three clip videos for jerks (the crossbow reload's start and a heel lift placed from the ball are the candidates for the next pass), and decides:
+   - whether the Archer keeps the back quiver or the weapon's hip quiver (both show now);
+   - the proportions: our shoulders sit 7–10 cm lower than the reference's;
+   - whether the bow grows.
+2. Run on one mirror at a time: Visual, SweptMelee and NetCombat (the anatomy audit and EditMode Visual ran on 7 Dec).
+3. Commit the slice when it is accepted.
+
 ## Monster cloth with a frame budget: every monster's cloth loosened, the same at every frame rate (1 Dec)
 
 The greatsword knight's tabard is simulated on a 69-point grid under the hips (`Runtime/AI/MobClothSimulation.cs`). The grid is baked into his prefab by `Editor/EmberdelveMobCloth.cs`.

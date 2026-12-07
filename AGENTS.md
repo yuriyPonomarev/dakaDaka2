@@ -98,6 +98,8 @@ Playable builds follow accepted integration, not every edit. Network guide: Docs
 
 For AI-generated, captured or library character motion, follow the [character animation rules](Docs/AI-Pipeline/ASSET_STANDARDS.md#анимация-персонажей-из-внешних-источников) and [service and prompting guide](Docs/Art/AI_CHARACTER_ANIMATION.md) before choosing a source or retargeting a clip.
 
+For any character, weapon or mob animation and its timing, follow the [reference animation rules](Docs/Art/REFERENCE_ANIMATION_RULES.md) (owner request, 7 December 2026): timing from the reference montage through a timing card, the shared reaction template, body layers, and the motion check against the reference before review.
+
 Use [the Blender-to-Unity pipeline](Docs/AI-Pipeline/README.md) for asset briefs, authoring, review, export and isolated import proof. The [project skill registry](Docs/AI-Pipeline/SKILLS_REGISTRY.md) links the specialized workflows. Follow the Unity project and visual-verification rules above.
 
 ## Art direction and anatomy

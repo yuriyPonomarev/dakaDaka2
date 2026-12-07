@@ -1,0 +1,16 @@
+---
+description: Author, change, port or review character, weapon or mob animation, its timing, or its first- or third-person presentation in DakaDaka.
+alwaysApply: false
+---
+
+# Reference animation rules
+
+Follow the [reference animation rules](../../Docs/Art/REFERENCE_ANIMATION_RULES.md) (owner request, 7 December 2026):
+
+- Take timing only from the reference montage (hit window, transition, combo close, input enables, guard ready, segment play rates), never from clip length: start with a timing card (`.agents/skills/dakadaka-reference-timing`).
+- An attack without a transition mark ends its recovery at our pattern's end; the rest of the clip is the way back to ready.
+- Block, deflect, deflected and guard timing is one shared template for every weapon; a new weapon changes the pose, not the timing.
+- Legs come from locomotion, the upper body from the weapon, the gaze lean is a mesh-space layer on the pelvis and spine; the player's root never moves in attacks. Mobs: long wind-up, retimed by segment rate, homing until the strike, additive flinch.
+- Trail, whoosh and damage share one window. Hands go on our weapon's own contact points.
+- "Matches the reference" needs the montage name and the tool output; say "not measured" otherwise.
+- Before a review run `Tools/DarkerReference/motion_qa.py` with `--ref` (`.agents/skills/dakadaka-motion-qa`); port a weapon's body motion with `.agents/skills/dakadaka-weapon-body-port`, mobs with `.agents/skills/dakadaka-mob-animation`.
