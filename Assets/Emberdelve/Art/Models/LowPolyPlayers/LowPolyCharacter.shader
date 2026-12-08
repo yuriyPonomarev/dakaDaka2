@@ -1,6 +1,6 @@
 // Low-poly player characters (EmberdelveLowPolyClassVisuals). The look of "DakaDaka/Crypt Demo/Faceted Surface" for a
 // skinned mesh: vertex-colour albedo (rgb in the crypt convention, i.e. sRGB-encoded), vertex-colour alpha = surface
-// kind / 10 (2 metal, 5 cloth and leather, 6 skin), flat facets, the CryptDemoLamps lamps, torch and haze.
+// kind / 10 (1 wood, 2 metal, 5 cloth and leather, 6 skin), flat facets, the CryptDemoLamps lamps, torch and haze.
 // What differs from the crypt shader, and why this file exists:
 //   * the grain is keyed to the REST position (TEXCOORD1), not to the object-space position, which on a
 //     SkinnedMeshRenderer is the skinned position and makes the grain swim while the character moves;
@@ -13,6 +13,8 @@ Shader "DakaDaka/Low Poly Character"
     {
         _Grain ("Grain strength", Range(0, 2)) = 1
         _UrpLight ("URP light gain", Range(0, 2)) = 1
+        _Speckle ("Facet speckle (normal tilt)", Range(0, 2)) = 0.45
+        _SpeckleCell ("Speckle cell, in pixels", Range(0.5, 4)) = 2
     }
     SubShader
     {
@@ -24,6 +26,8 @@ Shader "DakaDaka/Low Poly Character"
         CBUFFER_START(UnityPerMaterial)
             float _Grain;
             float _UrpLight;
+            float _Speckle;
+            float _SpeckleCell;
         CBUFFER_END
         ENDHLSL
 
@@ -162,6 +166,20 @@ Shader "DakaDaka/Low Poly Character"
                 float len2 = dot(n, n);
                 n = len2 > 1e-20 ? n * rsqrt(len2) : normalize(p.normal);
                 if (dot(n, p.normal) < 0) n = -n;
+
+                // speckle: the per-pixel facet tilt the preview renders get from float precision 4 km out (owner liked it,
+                // 7 Dec), made deliberate and stable. Each cell of the rest position, about _SpeckleCell pixels across, tilts
+                // the normal at random; cell sizes are powers of two with the two nearest blended, so the dots stay on the
+                // surface while the camera and the character move. Meshes without a rest position (TEXCOORD1 constant) get none.
+                float restPixel = max(length(ddx(p.rest)), length(ddy(p.rest)));
+                float cellLevel = log2(max(restPixel, 1e-7) * _SpeckleCell);
+                float level0 = floor(cellLevel), levelBlend = cellLevel - level0;
+                float3 cell0 = floor(p.rest / exp2(level0)), cell1 = floor(p.rest / exp2(level0 + 1));
+                float3 tilt = lerp(float3(lpHash(cell0), lpHash(cell0 + 19.19), lpHash(cell0 + 47.47)),
+                                   float3(lpHash(cell1), lpHash(cell1 + 19.19), lpHash(cell1 + 47.47)), levelBlend) * 2 - 1;
+                tilt /= sqrt(levelBlend*levelBlend + (1-levelBlend)*(1-levelBlend));   // the blend keeps the spread
+                tilt -= n * dot(tilt, n);
+                n = normalize(n + _Speckle * (restPixel > 1e-7 ? 1.0 : 0.0) * tilt);
                 n *= IS_FRONT_VFACE(face, 1.0, -1.0);
 
                 float kind = round(p.color.a*10);
@@ -192,6 +210,10 @@ Shader "DakaDaka/Low Poly Character"
                     light += _CryptTorch*float3(.47,.32,.20)*pow(saturate(dot(n,normalize(viewDir+towardTorch))),14)*flicker;
                     sheen = float3(.14,.20,.26)*saturate(n.y+.24) + float3(.16,.22,.24)*pow(1-saturate(dot(n,viewDir)),3);
                     light += sheen;
+                }
+                if (kind == 1) {
+                    // wood (weapon hafts and stocks), as CryptDemoSurface.shader: cells long along the rest y, the part's grain axis
+                    albedo *= lerp(1, .80+.22*lpHash(floor(coord*float3(22,7,32))), _Grain);
                 }
                 if (kind == 5) {
                     // woven cloth and leather: a coarse weave the crypt shader takes from its atlas
