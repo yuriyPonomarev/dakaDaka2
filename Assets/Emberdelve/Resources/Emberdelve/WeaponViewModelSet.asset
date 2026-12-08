@@ -66,6 +66,9 @@ MonoBehaviour:
   - weaponId: widow_daggers
     reason: 'enemy only: the Temple Widow''s daggers are part of her own skinned model
       (TempleWidow.fbx), no view model'
+  - weaponId: skeleton_great_axe
+    reason: 'enemy only: the skeleton axeman''s great axe is part of its own skinned
+      model (SkeletonAxeman.fbx), no view model'
   spareModels:
   - ornate_medieval_mace
   - ornate_war_hammer

@@ -1187,7 +1187,7 @@ namespace Emberdelve.EditorTools
         {
             var kinds = new HashSet<string>(StringComparer.Ordinal);
             MatchCollection matches = Regex.Matches(log ?? string.Empty,
-                @"(?:combat-)?enemy-presentation id=\d+ kind=(?<kind>Minion|Rogue|Warrior|Mage)");
+                @"(?:combat-)?enemy-presentation id=\d+ kind=(?<kind>Minion|Rogue|Warrior|Mage|SkeletonAxeman)");
             for (int i = 0; i < matches.Count; i++) kinds.Add(matches[i].Groups["kind"].Value);
             return kinds;
         }

@@ -36,6 +36,12 @@ namespace Emberdelve.AI
         private bool _phaseDriven;
         private bool _restDriven;
         private bool _releasing;
+        /// <summary>The skeleton axeman plays its attack clip out after the recovery (the way back to ready) instead of blending to idle.</summary>
+        private bool _tail;
+        /// <summary>Ground speed (m/s) above which a body still playing its way back hands over to locomotion.</summary>
+        public const float TailBreakSpeed = 0.6f;
+        /// <summary>Blend from a broken-off way back into locomotion (s).</summary>
+        public const float TailBreakBlend = 0.3f;
         private float _blendInUntil;
         private float _lastTarget;
         private const float AttackBlendIn = 0.12f;
@@ -201,11 +207,15 @@ namespace Emberdelve.AI
                 _bowRig.SetRaise(archer ? EnemyAttackPhase.ArcherBowRaise(bowTime) : 0f);
                 _bowRig.SetDraw(archer && phase.Phase == 1 ? EnemyAttackPhase.ArcherBowDraw(bowTime) : 0f);
             }
+            bool fullTail = !archer && !caster && !_agent.UsesCinderClub && _agent.Data != null && _agent.Data.enemyId == Emberdelve.Data.EnemyData.SkeletonAxemanId;
             if (phase.Phase != 0)
             {
+                _tail = false;
                 // Recovery hands the body back to idle with a long blend instead of holding the lunge and snapping at its end.
                 // A caster's throw plays its own recovery almost to the end before the body is handed back.
-                bool releaseNow = phase.Phase == 3 && phase.Duration > 0.05f && phase.Elapsed >= phase.Duration * (caster ? 0.85f : RecoveryHoldFraction);
+                // The skeleton axeman scrubs its recovery to the end and then plays the rest of the clip (reference rule: an attack's clip after
+                // its recovery is the way back to ready), so it never releases early.
+                bool releaseNow = !fullTail && phase.Phase == 3 && phase.Duration > 0.05f && phase.Elapsed >= phase.Duration * (caster ? 0.85f : RecoveryHoldFraction);
                 if (_releasing || releaseNow)
                 {
                     if (!_releasing)
@@ -270,10 +280,28 @@ namespace Emberdelve.AI
             }
             else
             {
-                if (_phaseDriven)
+                if (_phaseDriven && fullTail)
+                {
+                    // the attack state plays on at clip speed from the recovery's end; its exit transition hands it to Idle at the clip's end
+                    _tail = true;
+                    animator.SetFloat(_attackSpeedHash, 1f);
+                }
+                else if (_phaseDriven)
                 {
                     animator.SetFloat(_attackSpeedHash, 1f);
                     animator.CrossFadeInFixedTime("Idle", 0.22f);
+                }
+                else if (_tail)
+                {
+                    // break the way back off into locomotion once the body moves (a chase), with a soft blend
+                    AnimatorStateInfo state = animator.GetCurrentAnimatorStateInfo(0);
+                    bool inAttack = !animator.IsInTransition(0) && !state.IsName("Idle") && !state.IsName("Walk") && !state.IsName("Run");
+                    if (!inAttack) _tail = false;
+                    else if (_speed > TailBreakSpeed)
+                    {
+                        _tail = false;
+                        animator.CrossFadeInFixedTime("Idle", TailBreakBlend);
+                    }
                 }
                 else if (_releasing)
                 {

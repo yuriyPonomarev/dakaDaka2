@@ -320,8 +320,9 @@ namespace Emberdelve.AI
         /// <summary>The swing pattern this monster's attack weapon swings (its first pattern), or null for a weapon without one.</summary>
         public SwingPatternData AttackPattern => AttackPatternAt(AttackVariantIndex);
 
-        /// <summary>The target is nearer than the pending attack may start from: pick, at random, one of the attacks
-        /// that may start at this distance. False when none can (the pending one is then made anyway).</summary>
+        /// <summary>The target is nearer than the pending attack may start from, or farther than its band's far edge: pick, at random,
+        /// one of the attacks that may start at this distance (a band with no far edge, y &lt;= x, fits any distance beyond its near edge).
+        /// False when none can (the pending one is then made anyway).</summary>
         private bool RepickForDistance(float distance)
         {
             WeaponData weapon = data != null ? data.attackWeapon : null;
@@ -332,13 +333,16 @@ namespace Emberdelve.AI
             foreach (int index in EnemyAttackChoice.UsableIndices(weapon))
             {
                 SwingPatternData pattern = AttackPatternAt(index);
-                if (pattern != null && pattern.enemyStartDistance.x <= distance) fitting.Add(index);
+                if (pattern != null && pattern.enemyStartDistance.x <= distance && !BeyondBand(pattern, distance)) fitting.Add(index);
             }
             if (fitting.Count == 0) return false;
             if (_variantRandom == null) _variantRandom = new System.Random(unchecked(System.Environment.TickCount * 397 + _combatId * 7919));
             _pendingVariant = fitting[_variantRandom.Next(fitting.Count)];
             return true;
         }
+
+        private static bool BeyondBand(SwingPatternData pattern, float distance) =>
+            pattern.enemyStartDistance.y > pattern.enemyStartDistance.x && distance > pattern.enemyStartDistance.y;
 
         /// <summary>Number of attacks this monster can choose between (the attack weapon's patterns; the Cinder Warden's club has one).</summary>
         public int AttackVariantCount
@@ -572,7 +576,8 @@ namespace Emberdelve.AI
                 minYaw = -half; maxYaw = half;
                 return;
             }
-            if (!UsesCinderClub && !data.IsOathbrokenKnight && variant == EnemyAttackPhase.OverheadVariant)
+            // the skeleton axeman's attack 1 is its sweep, measured from its own clip: its yaw range is the wedge
+            if (!UsesCinderClub && !data.IsOathbrokenKnight && data.enemyId != EnemyData.SkeletonAxemanId && variant == EnemyAttackPhase.OverheadVariant)
             {
                 float strip = OverheadStripHalfAngle(pattern, data.attackWeapon);
                 minYaw = -strip; maxYaw = strip;
@@ -834,7 +839,7 @@ namespace Emberdelve.AI
                 {
                     Vector3 apart = target.CombatCenter - transform.position;
                     apart.y = 0f;
-                    if (apart.magnitude < chosen.enemyStartDistance.x) RepickForDistance(apart.magnitude);
+                    if (apart.magnitude < chosen.enemyStartDistance.x || BeyondBand(chosen, apart.magnitude)) RepickForDistance(apart.magnitude);
                 }
             }
             _wasWindingUp = windingNow;

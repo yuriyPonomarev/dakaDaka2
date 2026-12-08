@@ -470,7 +470,7 @@ namespace Emberdelve.EditorTools
         /// <see cref="EnemyVisualDriver"/>, blood and measured strides. Skinned bounds are measured over every clip and hung on the
         /// armature, because the effect bones that clips shrink to nothing would otherwise carry them.
         /// </summary>
-        private static bool SaveVisual(string variant, string fbxPath, AnimatorController controller, float walkStride, float runStride,
+        internal static bool SaveVisual(string variant, string fbxPath, AnimatorController controller, float walkStride, float runStride,
             IEnumerable<AnimationClip> clips, Action<GameObject> extra)
         {
             GameObject fbx = AssetDatabase.LoadAssetAtPath<GameObject>(fbxPath);
@@ -508,7 +508,7 @@ namespace Emberdelve.EditorTools
             finally { EditorSceneManager.ClosePreviewScene(preview); }
         }
 
-        private static void FitBounds(GameObject model, IEnumerable<AnimationClip> clips)
+        internal static void FitBounds(GameObject model, IEnumerable<AnimationClip> clips)
         {
             var skins = model.GetComponentsInChildren<SkinnedMeshRenderer>(true);
             if (skins.Length == 0) return;

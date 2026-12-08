@@ -274,6 +274,9 @@ namespace Emberdelve.Net
         private int _lastAnimatorStateHash;
         private EnemyBowRig _bowRig;
         private bool IsArcherVisual => _visualKind == EnemyPresentationWire.ArcherKind;
+        private bool IsAxemanVisual => _visualKind == EnemyPresentationWire.SkeletonAxemanKind;
+        /// <summary>The axeman's attack clip playing on after its recovery (the way back to ready), as on the server's visual driver.</summary>
+        private bool _axemanTail;
         private static readonly int AlarmedHash = Animator.StringToHash(BellRingerAudio.AlarmedParameter);
 
         public void SetIdentity(int enemyId, byte visualKind)
@@ -384,6 +387,7 @@ namespace Emberdelve.Net
             if (_animator == null || _dead || _dormant || _waking) return;
             if (_attackPhase.Phase != 0)
             {
+                _axemanTail = false;
                 float age = NetworkManager.Singleton != null
                     ? (float)System.Math.Max(0d, NetworkManager.Singleton.ServerTime.Time - _phaseSampleTime)
                     : Time.unscaledTime - _phaseReceivedAt;
@@ -404,9 +408,37 @@ namespace Emberdelve.Net
                     }
                     return;
                 }
+                if (IsAxemanVisual)
+                {
+                    // Each of the axeman's attacks plays its own clip on its own windows (SkeletonAxemanTimeline, mirrored from its patterns).
+                    SwingPatternData own = SkeletonAxemanTimeline.Pattern(_attackVariant);
+                    if (own != null && _animator.HasState(0, Animator.StringToHash(own.enemyStateName)))
+                    {
+                        _animator.Play(own.enemyStateName, 0, _attackPhase.NormalizedTime(own, _attackVariant, age));
+                        return;
+                    }
+                }
                 bool club = _visualKind == EnemyPresentationWire.CinderWardenKind;
                 int variant = !club && _attackVariant == EnemyAttackPhase.OverheadVariant && HasOverheadState() ? EnemyAttackPhase.OverheadVariant : 0;
                 _animator.Play(EnemyAttackPhase.StateName(variant), 0, _attackPhase.NormalizedTime(age, club, variant));
+            }
+            else if (_phaseDriven && IsAxemanVisual)
+            {
+                // the attack state plays on at clip speed; its exit transition hands it to Idle at the clip's end (EnemyVisualDriver)
+                _phaseDriven = false;
+                _axemanTail = true;
+                _animator.SetFloat(AttackSpeedHash, 1f);
+            }
+            else if (_axemanTail)
+            {
+                AnimatorStateInfo state = _animator.GetCurrentAnimatorStateInfo(0);
+                bool inAttack = !_animator.IsInTransition(0) && !state.IsName("Idle") && !state.IsName("Walk") && !state.IsName("Run");
+                if (!inAttack) _axemanTail = false;
+                else if (_visualSpeed > EnemyVisualDriver.TailBreakSpeed)
+                {
+                    _axemanTail = false;
+                    _animator.CrossFadeInFixedTime("Idle", EnemyVisualDriver.TailBreakBlend);
+                }
             }
             else if (_phaseDriven)
             {

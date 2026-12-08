@@ -59,7 +59,34 @@ namespace Emberdelve.Tests.NetInventory
             Assert.That(NetEnemyViews.LoadVisual(200).name, Does.EndWith("_Minion"), "an unknown kind falls back to the Minion");
         }
 
-        [TestCase(7)]
+        [Test]
+        public void SkeletonAxemanKindIsNamedAndPlaysItsOwnAttackClips()
+        {
+            Assert.That(EnemyPresentationWire.SkeletonAxemanKind, Is.EqualTo((byte)10));
+            Assert.That(EnemyPresentationWire.MaxVisualKind, Is.EqualTo(EnemyPresentationWire.SkeletonAxemanKind));
+            Assert.That(EnemyPresentationWire.NameOfVisual(EnemyPresentationWire.SkeletonAxemanKind), Is.EqualTo("SkeletonAxeman"));
+            GameObject prefab = NetEnemyViews.LoadVisual(EnemyPresentationWire.SkeletonAxemanKind);
+            Assert.That(prefab, Is.Not.Null);
+            Assert.That(prefab.name, Does.EndWith("_SkeletonAxeman"));
+            Animator animator = prefab.GetComponentInChildren<Animator>(true);
+            for (int i = 0; i < Emberdelve.AI.SkeletonAxemanTimeline.Count; i++)
+            {
+                Emberdelve.Data.SwingPatternData own = Emberdelve.AI.SkeletonAxemanTimeline.Pattern(i);
+                Assert.That(own.HasEnemyClipWindows, Is.True, own.enemyStateName);
+                bool found = false;
+                foreach (var layer in ((UnityEditor.Animations.AnimatorController)animator.runtimeAnimatorController).layers)
+                    foreach (var state in layer.stateMachine.states)
+                        if (state.state.name == own.enemyStateName)
+                        {
+                            found = true;
+                            Assert.That(state.state.motion.averageDuration, Is.EqualTo(own.enemyClipSeconds).Within(.03f), own.enemyStateName + " clip length");
+                        }
+                Assert.That(found, Is.True, own.enemyStateName + " state");
+            }
+            Assert.That(EnemyPresentationWire.MaxAttackVariant + 1, Is.GreaterThanOrEqualTo(Emberdelve.AI.SkeletonAxemanTimeline.Count), "the three attacks fit");
+        }
+
+        [TestCase(11)]
         [TestCase(255)]
         public void RejectsUnsupportedVisualKinds(byte kind)
         {
@@ -100,6 +127,7 @@ namespace Emberdelve.Tests.NetInventory
         [TestCase("Warrior")]
         [TestCase("Mage")]
         [TestCase("Archer")]
+        [TestCase("SkeletonAxeman")]
         public void ResourcesContainEachBoundSkeletonController(string variant)
         {
             GameObject prefab = Resources.Load<GameObject>("Emberdelve/NetEnemyVisuals/EnemyVisual_" + variant);

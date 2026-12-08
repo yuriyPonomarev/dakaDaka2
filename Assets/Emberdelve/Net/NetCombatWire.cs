@@ -343,13 +343,15 @@ namespace Emberdelve.Net
     /// <summary>Versioned server-authored enemy presentation state. Gameplay decisions and health stay exclusively on the server.</summary>
     public struct EnemyPresentationWire : INetworkSerializable
     {
-        public const byte CurrentVersion = 7;   // v7: the Bell Keeper visual kind and its alarm flag. v6: the skeleton archer visual kind
-        /// <summary>Highest attack variant a client will animate (0 = diagonal chop, 1 = vertical overhead).</summary>
-        public const byte MaxAttackVariant = 1;
+        public const byte CurrentVersion = 10;  // v10: the skeleton axeman visual kind (kinds 7-9 are taken by other enemies' visuals). v7: the Bell Keeper visual kind and its alarm flag. v6: the skeleton archer visual kind
+        /// <summary>Highest attack variant a client will animate (0 = diagonal chop, 1 = vertical overhead). The skeleton axeman's are
+        /// 0 = cleave, 1 = sweep, 2 = rising sweep.</summary>
+        public const byte MaxAttackVariant = 2;
         public const byte CinderWardenKind = 4;
         public const byte ArcherKind = 5;
         public const byte BellKeeperKind = 6;
-        public const byte MaxVisualKind = BellKeeperKind;
+        public const byte SkeletonAxemanKind = 10;
+        public const byte MaxVisualKind = SkeletonAxemanKind;
         public const byte WindingUpFlag = 1;
         public const byte DeadFlag = 2;
         public const byte DormantFlag = 4;
@@ -382,7 +384,7 @@ namespace Emberdelve.Net
         public bool IsAlarmed => (Flags & AlarmFlag) != 0;
         public static string NameOfVisual(byte kind) => kind switch
         {
-            0 => "Minion", 1 => "Rogue", 2 => "Warrior", 3 => "Mage", CinderWardenKind => "CinderWarden", ArcherKind => "Archer", BellKeeperKind => "BellKeeper", _ => "Unknown"
+            0 => "Minion", 1 => "Rogue", 2 => "Warrior", 3 => "Mage", CinderWardenKind => "CinderWarden", ArcherKind => "Archer", BellKeeperKind => "BellKeeper", SkeletonAxemanKind => "SkeletonAxeman", _ => "Unknown"
         };
         public string VisualKindName => NameOfVisual(VisualKind);
         public bool IsValid => Version == CurrentVersion && Enemy > 0 && VisualKind <= MaxVisualKind && (Flags & ~KnownFlags) == 0 &&

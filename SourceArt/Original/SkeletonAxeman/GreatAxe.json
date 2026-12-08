@@ -1,0 +1,29 @@
+{
+ "triangles": 1620,
+ "vertices": 880,
+ "faces": 792,
+ "length_m": 1.461,
+ "blade_depth_from_haft_m": 0.2801,
+ "back_spike_m": 0.162,
+ "head_height_m": 0.434,
+ "thickness_max_m": 0.0471,
+ "grip_z_m": 0.335,
+ "wrap_m": [
+  0.175,
+  0.495
+ ],
+ "slide_m": [
+  0.56,
+  0.98
+ ],
+ "materials": [
+  "Axe | blackened forged iron",
+  "Axe | etched blade iron",
+  "Axe | honed edge",
+  "Axe | aged ash haft",
+  "Axe | dark leather wrap",
+  "Axe | rawhide lashing"
+ ],
+ "validate_fixed_problems": false,
+ "outward_normals_share": 0.973
+}

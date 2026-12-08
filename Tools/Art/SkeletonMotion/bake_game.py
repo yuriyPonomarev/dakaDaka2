@@ -45,6 +45,9 @@ def deformed_by_rig(o):
 
 
 parts = [o for o in scene.objects if deformed_by_rig(o)]
+# a review file may carry the clay material override of its contact sheets: it would bake every channel to nothing
+for vl in scene.view_layers:
+    vl.material_override = None
 rig.animation_data.action = None
 for pb in rig.pose.bones:
     pb.location = (0, 0, 0)
