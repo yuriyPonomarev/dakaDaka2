@@ -1,0 +1,5 @@
+BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International.
+Source: https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html
+License: https://creativecommons.org/licenses/by/4.0/
+Skeletal geometry adapted from DakaDaka's rigged V4 anatomy, reduced and trimmed inside the staff glove. Costume, staff, cresset, fireball and casting motion authored for Cinder Sacristan.
+Hood adapted from the owner-supplied Meshy_AI_rogue_hood_20261130_generate.fbx. Fitted to the V4 skull, simplified and bound to the head and chest.

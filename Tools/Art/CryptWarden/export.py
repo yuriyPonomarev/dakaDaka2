@@ -20,7 +20,7 @@ bpy.ops.wm.open_mainfile(filepath=str(base/(stem+'.blend')),use_scripts=False)
 scene = bpy.context.scene
 rig = bpy.data.objects['Crypt_Warden']
 body = bpy.data.objects['AnatomicalSkeleton']
-ground = bpy.data.objects['Studio floor']
+bone_count = len(rig.data.bones)
 parts = [o for o in scene.objects if o.type=='MESH' and not o.name.startswith('Studio ')]
 gear = {name:[o for o in parts if o.name.startswith(p)] for name,p in (
     ('helmet','Kettle helm'),('pauldron','Right pauldron'),('cloth','Madder'),('greaves','Greave'),
@@ -96,7 +96,7 @@ for ext in ('glb','fbx'):
     else:
         bpy.ops.import_scene.fbx(filepath=path,use_image_search=False)
     arm=next(o for o in bpy.context.scene.objects if o.type=='ARMATURE')
-    assert len(arm.data.bones)==50
+    assert len(arm.data.bones)==bone_count,(ext,len(arm.data.bones),bone_count)
     skin=bpy.data.objects.get('AnatomicalSkeleton')
     assert skin is not None and len(skin.vertex_groups)>=48
     for name,clip in motions.items():
@@ -122,4 +122,4 @@ for ext in ('glb','fbx'):
     assert count <= measurements['triangle_limit'], (ext,count)
     results[ext]={'bones':len(arm.data.bones),'triangles':count,'pose_socket_error_m':error,'dimensions_m':buckets}
     print('ROUNDTRIP',ext,results[ext],flush=True)
-((motion_dir if animated else review)/'verification.json').write_text(json.dumps({'fitting_pose_contacts':contacts,'exports':results,'motion_clips':len(motions)},indent=2)+'\n')
+((motion_dir if animated else review)/'verification.json').write_text(json.dumps({'contacts':contacts,'exports':results,'motion_clips':len(motions)},indent=2)+'\n')

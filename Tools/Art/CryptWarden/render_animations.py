@@ -27,13 +27,30 @@ camera.data.type = 'ORTHO'
 scene.view_settings.exposure = -.12
 
 pilot = '--pilot' in sys.argv
+refresh = '--refresh-shield' in sys.argv
+if refresh:
+    frame_list = (Path(sys.argv[sys.argv.index('--refresh-frames')+1])
+                  if '--refresh-frames' in sys.argv else PROOF/'corrected-reel-frames.json')
+    original = (Path(sys.argv[sys.argv.index('--refresh-from')+1]).resolve()
+                if '--refresh-from' in sys.argv else PROOF/'before-shield-clearance.blend')
+    corrected = {name:set(frames) for name,frames in json.loads(frame_list.read_text()).items()}
+else:
+    corrected = {}
+current={name:bpy.data.actions[name] for _,group in GROUPS for name in group}
+prior={}
+if refresh:
+    names=sorted(corrected)
+    with bpy.data.libraries.load(str(original),link=False) as (data,loaded):
+        loaded.actions=names
+    prior=dict(zip(names,loaded.actions))
+
 pictures = PROOF/('pilot' if pilot else 'frames')
 pictures.mkdir(parents=True,exist_ok=True)
 ordered, spans = [], []
 for category, names in GROUPS:
     for name in names:
-        action=bpy.data.actions[name]
-        set_action(rig,action)
+        action=current[name]
+        set_action(rig,prior.get(name,action))
         last=round(action.frame_range[1])
         steps=range(1,last+1,2)
         if pilot:
@@ -68,6 +85,9 @@ for category, names in GROUPS:
         if name in ('Dead','Shot_and_Slow_Fall_Backward'):
             camera.data.ortho_scale=max(camera.data.ortho_scale,3.96)
         first=len(ordered)+1
+        if name in prior:
+            set_action(rig,action)
+        regenerated=0
         for index,f in enumerate(frames):
             scene.frame_set(f)
             local=hips[max(0,index-3):index+4]
@@ -77,12 +97,14 @@ for category, names in GROUPS:
             camera.rotation_euler=(-direction).to_track_quat('-Z','Y').to_euler()
             dst=pictures/(f'{name}-{f:04d}.jpg' if pilot else f'{len(ordered)+1:05d}.jpg')
             scene.render.filepath=str(dst)
-            bpy.ops.render.render(write_still=True)
+            if not refresh or not dst.exists() or f in corrected.get(name,()):
+                bpy.ops.render.render(write_still=True)
+                regenerated+=1
             ordered.append(dst.name)
         if not pilot:
             ordered.extend([ordered[-1]]*8)
         spans.append({'clip':name,'category':category,'first':first,'end':len(ordered)+1})
-        print('REEL',name,len(frames),len(ordered),flush=True)
+        print('REEL',name,len(frames),len(ordered),'rendered',regenerated,flush=True)
 
 if not pilot:
     edit=bpy.data.scenes.new('Crypt Warden | all fitted clips')
@@ -118,5 +140,8 @@ if not pilot:
     edit.render.ffmpeg.constant_rate_factor='HIGH'
     edit.render.filepath=str(PROOF/'CryptWarden-All-Animations.mp4')
     bpy.ops.render.render(animation=True,scene=edit.name)
+
+    if refresh:
+        assert sum(len(frames) for frames in corrected.values())>0
     output={'fps':FPS,'frames':len(ordered),'seconds':len(ordered)/FPS,'clips':spans}
     (PROOF/'video-timeline.json').write_text(json.dumps(output,indent=2)+'\n',encoding='utf-8')

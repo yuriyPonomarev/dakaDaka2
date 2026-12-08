@@ -20,6 +20,9 @@ OUT.mkdir(exist_ok=True)
 PROOF.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(ROOT / 'Tools/Art/BellKeeper'))
 from motion import Pose
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from armor_steel import apply_cuirass_steel
+from armor_chips import apply_armor_chips
 
 # A 1.90 m figure scaled from the full-height concept gives ~0.49 m across
 # the upper/lower shield rim and ~0.48 m from pommel to tip in projection.
@@ -317,12 +320,12 @@ def texture(m, source, label=None, data=False):
     t = m.node_tree.nodes.new('ShaderNodeTexImage')
     t.image = im
     return t
-def metal(label, key, shade, aged=False):
+def metal(label, key, shade):
     m = material(label,shade,.60,.83)
     tree = m.node_tree
     sh = tree.nodes.get('Principled BSDF')
     maps = SOURCE/'OathbrokenKnight/PBR'
-    if key == 'cuirass' or aged:
+    if key == 'cuirass':
         def map_pixels(filename,data=False):
             src = bpy.data.images.load(str(maps/filename),check_existing=True)
             if data:
@@ -330,10 +333,10 @@ def metal(label, key, shade, aged=False):
             arr = np.empty(len(src.pixels),dtype=np.float32)
             src.pixels.foreach_get(arr)
             return arr.reshape(src.size[1],src.size[0],4)[:,:,:3]
-        tint = (.68,.61,.50) if aged else (.82,.79,.74)
+        tint = (.82,.79,.74)
         rgb = map_pixels(f'{key}-basecolor.png')*np.array(tint)
         packed = map_pixels(f'{key}-metalrough.png',True).copy()
-        packed[:,:,1] += .21 if aged else .13
+        packed[:,:,1] += .13
         packed[:,:,2] *= .88
         albedo = texture(m,rgb,label+' | albedo')
         mr = texture(m,packed,label+' | roughness and metal',data=True)
@@ -351,7 +354,6 @@ def metal(label, key, shade, aged=False):
     return m
 
 iron = metal('Warden | oxidised forged iron','iron',(.23,.21,.18))
-helm_iron = metal('Warden | aged armour iron','iron',(.18,.15,.12),aged=True)
 dark_iron = metal('Warden | dark shield iron','cuirass',(.16,.16,.15))
 edge = metal('Warden | worn folded edge','edge',(.39,.31,.23))
 blade_mat = metal('Warden | blade flats','sword',(.40,.40,.39))
@@ -470,10 +472,10 @@ def helmet_thickness(point):
     radial = V((local.x,local.y,0)).normalized()
     return head_transform.to_quaternion() @ (-radial*.002+V((0,0,-.004)))
 open_plate('Kettle helm | pinched crown and round rolled brim',helmet,helmet_thickness,
-           helm_iron,'Helmet','Head',wrap=True,uv=helmet_uv,inside_mat=liner)
+           iron,'Helmet','Head',wrap=True,uv=helmet_uv,inside_mat=liner)
 crest = head_transform @ (center+V((-.006,.037,.091)))
 mesh('Kettle helm | forged pointed crown',helmet[0]+[crest],
-     [(i,(i+1)%spokes,spokes) for i in range(spokes)],[helm_iron],'Helmet',bone='Head')
+     [(i,(i+1)%spokes,spokes) for i in range(spokes)],[iron],'Helmet',bone='Head')
 for i in (3,9,15,20,27):
     point = helmet[4][i]
     radial = (point-sum(helmet[4],V())/spokes).normalized()
@@ -523,7 +525,7 @@ lame = pauldron_rows([
 for name,rows in (('faceted cap and turned top flange',cap),('single articulated lame',lame)):
     uv = [(i/(len(angles)-1),j/(len(rows)-1)) for j in range(len(rows)) for i in range(len(angles))]
     open_plate(f'Right pauldron | {name}',rows,lambda p: -.0045*shoulder_radius(p),
-               helm_iron,'Shoulder','UpperArm_R',uv=uv,inside_mat=liner)
+               iron,'Shoulder','UpperArm_R',uv=uv,inside_mat=liner)
 # A broad bevel follows the two distinct edges of the outer lip.
 lip = [[p+shoulder_radius(p)*lift for p in cap[j]] for j,lift in ((-3,.003),(-2,.0035),(-1,.002))]
 open_plate('Right pauldron | chamfered lower lip',lip,lambda p: -.002*shoulder_radius(p),
@@ -1109,6 +1111,9 @@ for obj in categories['Helmet']:
         collapse_mesh(obj,.76)
 
 bpy.context.view_layer.update()
+apply_cuirass_steel(assets)
+apply_armor_chips(assets)
+
 for ob in (*assets,body):
     ob.data.calc_loop_triangles()
 

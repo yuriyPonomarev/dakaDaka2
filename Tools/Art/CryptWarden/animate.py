@@ -97,13 +97,13 @@ def body_capsules(joints,up):
     def add(a,b,r):
         specs.append((a,b,r))
     joint = joints.__getitem__
-    add(joint('Hips')+up*.025,joint('Spine'),.139)
+    add(joint('Hips')+up*.025,joint('Spine'),.180)
     add(joint('Spine'),joint('Chest'),.155)
     add(joint('Chest'),joint('Neck')-up*.035,.139)
     add(joint('Head')+up*.035,joint('Head')+up*.16,.135)
     for side in ('R','L'):
         add(joint('UpperLeg_'+side),joint('LowerLeg_'+side),.077)
-        add(joint('LowerLeg_'+side),joint('Foot_'+side),.075)
+        add(joint('LowerLeg_'+side),joint('Foot_'+side),.086)
         add(joint('Foot_'+side),joint('Toes_'+side),.047)
         add(joint('Chest')+up*.05,joint('UpperArm_'+side),.059)
     return specs
@@ -123,9 +123,15 @@ def shield_fit(rig,joints,transforms,front,up,left,center,specs,previous,name):
     options.extend(anchor+left*x+front*y+up*z for x in (0,.09,.20) for y in (0,.09)
                    for z in (-.04,.06,.17))
     elbows,root,old_elbow,old_wrist=arm_frames(rig,joints,side,options,left-up*.36)
+    if name in FALLS:
+        options.extend(anchor+UP*y+left*.12 for y in (.10,.21,.31))
+        elbows,root,old_elbow,old_wrist=arm_frames(rig,joints,side,options,left-up*.36)
     rotations=[]
-    for direction in (front,unit(front+left*.39),unit(front+left*.76),unit(front+left*.58+up*.31),
-                      unit(front+left*.26-up*.44)):
+    normals=[front,unit(front+left*.39),unit(front+left*.76),unit(front+left*.58+up*.31),
+             unit(front+left*.26-up*.44)]
+    if name in FALLS:
+        normals.extend((unit(front*.4+UP*.9),unit(left*.35+UP*.94)))
+    for direction in normals:
         for roll in (-.48,-.12,.29):
             axis=unit(up+left*roll+front*.06)
             rotations.append(frame_rotation(direction,axis))
@@ -139,7 +145,8 @@ def shield_fit(rig,joints,transforms,front,up,left,center,specs,previous,name):
     e,w,org=array(e),array(w),array(org)
     qm = array([p.to_matrix() for p in q])
     palm=array([p@palm_dir for p in h])
-    a,b,radius=pack_capsules(specs)
+    a,b,radius=pack_capsules(specs+[(joints['UpperArm_R'],joints['LowerArm_R'],.048),
+                                   (joints['LowerArm_R'],joints['Hand_R'],.063)])
     # A thin disk has peripheral points outside torso even when its middle
     # is near a shoulder; test the finite disk, not an infinite plane.
     probes=(a[:,None,:]+(b-a)[:,None,:]*np.linspace(0,1,6)[None,:,None]).reshape(-1,3)
@@ -152,9 +159,9 @@ def shield_fit(rig,joints,transforms,front,up,left,center,specs,previous,name):
     cost+=.24*(1-qm[:,:,1]@array(front))
     # The blade/disc may be at floor level in the last fall frames.
     floor=org[:,2]+.08*qm[:,2,1]-.037*qm[:,2,2]-.333*np.hypot(qm[:,2,0],qm[:,2,2])
-    cost+=45*np.maximum(0,.004-floor)**2
+    cost+=160*np.maximum(0,.012-floor)**2
     if previous is not None:
-        cost+=.21*(1-qm[:,:,1]@array(previous@V((0,1,0))))
+        cost+=.46*(1-qm[:,:,1]@array(previous@V((0,1,0))))
     index=int(cost.argmin())
     return frames[index]
 
@@ -212,7 +219,7 @@ def sword_fit(rig,joints,transforms,front,up,left,center,specs,shield,raw,previo
     cost+=1.7*np.linalg.norm(w-old_wrist,axis=-1)**2+.65*np.linalg.norm(e-old_elbow,axis=-1)**2
     cost+=(.72 if swings else .51)*(1-qm[:,:,2]@array(desired))
     if previous is not None:
-        cost+=.31*(1-qm[:,:,2]@array(previous@UP))
+        cost+=.55*(1-qm[:,:,2]@array(previous@UP))
     return frames[int(cost.argmin())]
 
 def apply_arm(rig,joints,raw_matrices,side,choice):
