@@ -12,6 +12,7 @@ These workflows are project-scoped under `.agents/skills/<name>/SKILL.md`. Autho
 | `dakadaka-weapon-modeler` | Weapon/shield geometry, axes, grips and cameras | Blender, item assets, Unity |
 | `dakadaka-first-person-arms` | Forearms, grip constraints, equipment clearance | Blender, Hands and Visual checks |
 | `dakadaka-dungeon-kit` | Modular crypt geometry, join depths and door/stair motion | Blender, project references, Unity mirror |
+| [dakadaka-environment-style](../../.agents/skills/dakadaka-environment-style/SKILL.md) | Crypt environment style: masonry forms, the demo's stone colours and lamps ([rule](../Art/ENVIRONMENT_STYLE.md)) | CryptDemoBuilder, review-mirror walkthroughs, walk_compare.py |
 | `dakadaka-character-rigging` | Rig structure, weights, retargeting and sockets | Blender, Unity ModelImporter |
 | [dakadaka-combat-animation](../../.agents/skills/dakadaka-combat-animation/SKILL.md) | Author full-body motion, locomotion, equipment carry and transitions | Blender, clip data, Unity mirror |
 | [dakadaka-motion-reference](../../.agents/skills/dakadaka-motion-reference/SKILL.md) | Annotate every source video frame with a full-body skeleton and compare the sampled rig pose | Video frames, timed landmarks, paired renders |

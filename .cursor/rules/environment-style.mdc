@@ -1,0 +1,13 @@
+---
+description: Build, change or review crypt environment architecture (walls, floors, ceilings, vaults, arches, piers, stairs, parapets, tombs, rubble) or its stone colour and light in DakaDaka.
+alwaysApply: false
+---
+
+# Crypt environment style
+
+Follow the [environment style rule](../../Docs/Art/ENVIRONMENT_STYLE.md) through the [environment style skill](../../.agents/skills/dakadaka-environment-style/SKILL.md) (owner decision, 1 December 2026):
+
+- Forms from the low-poly test crypt: every stone a separate eased block. Coursed running-bond walls, floors, ceilings, vaults, parapets and stairs; no stone monoliths longer than a stone. Eleven-voussoir arches with a keystone and no imposts. Piers of stacked stones, no round columns.
+- Stone material and light from the crypt demo: the Faceted Surface shader with the demo's vertex-colour palettes, one module mesh, no stone textures or URP Lit architecture. `CryptDemoLamps` lamps boxed to their rooms, warm pools, cool window shafts, the demo's torch, ambient and mist.
+- Mini-map (revision 2, owner, 2 December 2026): the new form only on vertical stone walls; floors, ceilings, vaults, arches, piers and props keep the demo's forms, with the demo's material and light (no stone detail, no light gains). No room may be a dead end (`MiniMapRules.noDeadEnds`).
+- Compare against `CryptDemoMasonry.unity` on one camera route and keep its light levels. Record new owner decisions in the rule with a new revision.
