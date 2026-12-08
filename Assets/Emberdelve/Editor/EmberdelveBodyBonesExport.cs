@@ -84,6 +84,40 @@ namespace Emberdelve.EditorTools
             new Clip("OURS_Sword_Look_Guard", Kind.LookGuard, 0f),
         };
 
+        // The rapier (BodySwordMotion.Rapier) in the archer's hand. Our chain's strikes are named after the reference montage
+        // their body comes from where it is that montage's own place in the chain; the other two are ours (OURS_Rapier_*) and
+        // compare with the montage named in BodySwordMotion.RapierKeys.cs (the thrust from the left: the body of Stand_Attack_01,
+        // its hand on our own path; the diagonal down to the left: Guard_Attack_01; the diagonal down to the right: Stand_Attack_02).
+        private static readonly Clip[] RapierClips =
+        {
+            new Clip("Rapier_Ready", Kind.Ready, 2f),
+            new Clip("AM_Rapier_Stand_Attack_01", Kind.Strike, 0f, 0),
+            new Clip("OURS_Rapier_Thrust_Left", Kind.Strike, 0f, 1),
+            new Clip("OURS_Rapier_Diagonal_RL", Kind.Strike, 0f, 2),
+            new Clip("OURS_Rapier_Diagonal_LR", Kind.Strike, 0f, 3),
+            new Clip("AM_Rapier_Guard_Attack_01", Kind.Riposte, 0f),
+            new Clip("AM_Rapier_Guard", Kind.Guard, 2f),
+            new Clip("AM_Rapier_Block_Weak", Kind.Block, 0f, 0, CombatReactionKind.BlockWeak),
+            new Clip("AM_Rapier_Block_Mid", Kind.Block, 0f, 0, CombatReactionKind.BlockMid),
+            new Clip("AM_Rapier_Block_Heavy", Kind.Block, 0f, 0, CombatReactionKind.BlockHeavy),
+            new Clip("AM_Rapier_Deflected", Kind.Deflected, 0f),
+        };
+
+        /// <summary>The rapier's clips only (Class_Archer's body), with their frames when <c>-emberFrames</c> is given. Test mirror only.</summary>
+        public static void ExportRapierBatch()
+        {
+            var switched = new List<UnityEngine.Rendering.Universal.ScriptableRendererFeature>();
+            bool frames = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-emberFrames") >= 0;
+            if (frames) EmberdelveViewmodelPreview.SwitchOffRetro(switched);
+            _renderFrames = frames;
+            try { ExportSword("Assets/Emberdelve/Data/Class_Archer.asset", "ember_rapier", RapierClips); }
+            finally
+            {
+                _renderFrames = false;
+                foreach (var feature in switched) if (feature != null) feature.SetActive(true);
+            }
+        }
+
         // The bow's and the crossbow's reference clips (Longbow, Crossbow): ours runs the same states on the reference's clock
         // (the draw's charge over the reference's 2.0 s draw, its hold to 3.467 s, the release; a reload's progress up to the
         // reference's reload event, then its way back), so the shapes compare frame by frame.
@@ -136,6 +170,8 @@ namespace Emberdelve.EditorTools
         }
 
         private static string _onlyPrefix;
+        /// <summary>With <c>-emberCloseBow</c>: both cameras follow the bow's handle from 0.9 m (the bow hand on the grip).</summary>
+        private static bool _closeOnBow;
 
         /// <summary>Only our look sweeps (OURS_*_Look*) with their frames: the lean towards the view seen from outside. Test mirror only.</summary>
         public static void ExportLookWithFramesBatch()
@@ -154,8 +190,9 @@ namespace Emberdelve.EditorTools
             string[] args = System.Environment.GetCommandLineArgs();
             int at = System.Array.IndexOf(args, "-emberClips");
             _onlyPrefix = at >= 0 && at + 1 < args.Length ? args[at + 1] : "AM_Crossbow_Stand_";
+            _closeOnBow = System.Array.IndexOf(args, "-emberCloseBow") >= 0;
             try { ExportAllWithFramesBatch(); }
-            finally { _onlyPrefix = null; }
+            finally { _onlyPrefix = null; _closeOnBow = false; }
         }
 
         /// <summary>Every weapon's clips: the arming sword, the hollow bow (Longbow's), the ember crossbow (Crossbow's).</summary>
@@ -263,16 +300,19 @@ namespace Emberdelve.EditorTools
         }
 
         [MenuItem("Emberdelve/Debug/Export Body Stick Bones (Arming Sword)")]
-        public static void Export()
+        public static void Export() => ExportSword("Assets/Emberdelve/Data/Class_Warrior.asset", "arming_sword", SwordClips);
+
+        // A one-handed sword's clips on a class body (the warrior's arming sword, the archer's rapier).
+        private static void ExportSword(string classPath, string weaponId, Clip[] clips)
         {
             if (EditorApplication.isPlaying) { Debug.LogError("[StickBones] leave Play mode first"); return; }
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            var data = AssetDatabase.LoadAssetAtPath<CharacterClassData>("Assets/Emberdelve/Data/Class_Warrior.asset");
-            WeaponData sword = EmberdelveAnatomyAudit.Melee().First(w => w.weaponId == "arming_sword");
+            var data = AssetDatabase.LoadAssetAtPath<CharacterClassData>(classPath);
+            WeaponData sword = EmberdelveAnatomyAudit.Melee().First(w => w.weaponId == weaponId);
             Directory.CreateDirectory(Folder);
             var tuning = new CombatFlowTuning();
             int written = 0;
-            foreach (Clip clip in SwordClips)
+            foreach (Clip clip in clips)
             {
                 if (_onlyPrefix != null && !clip.Name.StartsWith(_onlyPrefix)) continue;
                 using (var run = new Run(data.characterVisual, sword, _renderFrames ? Path.Combine(FramesFolder, clip.Name) : null))
@@ -464,6 +504,14 @@ namespace Emberdelve.EditorTools
 
             private void RenderFrame(int index)
             {
+                BowPresentation bow = _closeOnBow ? _root.GetComponentInChildren<BowPresentation>() : null;
+                if (bow != null)
+                {
+                    Vector3 grip = bow.transform.position;
+                    _front.transform.SetPositionAndRotation(grip + new Vector3(.42f, .22f, .74f), Quaternion.LookRotation(-new Vector3(.42f, .22f, .74f)));
+                    _side.transform.SetPositionAndRotation(grip + new Vector3(-.88f, .12f, .05f), Quaternion.LookRotation(-new Vector3(-.88f, .12f, .05f)));
+                    _front.fieldOfView = _side.fieldOfView = 24f;
+                }
                 _front.Render();
                 _side.Render();
                 RenderTexture.active = _frontTarget;

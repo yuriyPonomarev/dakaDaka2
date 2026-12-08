@@ -1,13 +1,13 @@
 """Fit the plate gauntlet arms onto the in-game first-person skeleton (CryptWarriorHero, Unity humanoid names).
 
-  Tools/Art/AssetPipeline/Invoke-Blender.ps1 Tools/Art/FirstPersonHands/fit_crypt_delver.py
+  Tools/Art/AssetPipeline/Invoke-Blender.ps1 Tools/Art/FirstPersonHands/fit_crypt_delver.py [Metal|Leather|Velvet]
 
 The hand (with fingers and thumb) is placed as one rigid piece on the target wrist and palm plane and scaled by the
 wrist-to-middle-knuckle ratio; the forearm is stretched along its axis to the target forearm length. The target
 finger joints are moved to our joints (the Unity build moves the prefab's finger bones the same way), so fingers keep
-their anatomy and bend at their own knuckles. Writes SourceArt/Original/FirstPersonHands/PlateGauntletArms.{fbx,blend,json}.
+their anatomy and bend at their own knuckles. Writes SourceArt/Original/FirstPersonHands/<Stem>.{fbx,blend,json}; the stem is given per glove set in SETS below.
 """
-import bpy, bmesh, json
+import bpy, bmesh, json, sys
 from mathutils import Vector as V, Matrix
 from pathlib import Path
 
@@ -15,10 +15,16 @@ ROOT = Path(__file__).resolve().parents[3]
 SRC = ROOT / 'SourceArt' / 'Original' / 'FirstPersonHands' / 'FirstPersonHands.blend'
 TARGET = ROOT / 'Assets' / 'Emberdelve' / 'Art' / 'Models' / 'Meshy' / 'CryptDelver' / 'CryptWarriorHero.fbx'
 OUT = ROOT / 'SourceArt' / 'Original' / 'FirstPersonHands'
-MESHES = ['Hands_Bare_R', 'Hands_Bare_L', 'Gloves_Metal_R', 'Gloves_Metal_L']
+# glove set -> (output stem, bare-skin faces wholly beyond this y are inside the glove and removed; None keeps all skin)
+SETS = {'Metal': ('PlateGauntletArms', -0.025),       # full under-glove from the wrist
+        'Leather': ('LeatherGloveArms', None),        # fingerless: the fingers stay bare
+        'Velvet': ('VelvetGloveArms', -0.008)}        # fitted full-finger glove from the wrist
+args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+SET = args[0] if args else 'Metal'
+STEM, HIDDEN_SKIN_Y = SETS[SET]
+MESHES = ['Hands_Bare_R', 'Hands_Bare_L', f'Gloves_{SET}_R', f'Gloves_{SET}_L']
 DIGITS = ['Thumb', 'Index', 'Middle', 'Ring', 'Little']
 SEGS = ['Proximal', 'Intermediate', 'Distal']
-HIDDEN_SKIN_Y = -0.025   # bare faces wholly beyond this (toward the fingers) are inside the gauntlet: removed
 
 bpy.ops.wm.open_mainfile(filepath=str(SRC))
 rig = bpy.data.objects['FirstPersonArmsRig']
@@ -78,7 +84,7 @@ objs = []
 for name in MESHES:
     ob = bpy.data.objects[name]
     me = ob.data
-    if name.startswith('Hands_Bare'):
+    if name.startswith('Hands_Bare') and HIDDEN_SKIN_Y is not None:
         bm = bmesh.new()
         bm.from_mesh(me)
         dead = [f for f in bm.faces if all(v.co.y > HIDDEN_SKIN_Y for v in f.verts)]
@@ -103,7 +109,7 @@ for name in MESHES:
 with bpy.context.temp_override(active_object=objs[0], object=objs[0], selected_objects=objs, selected_editable_objects=objs):
     bpy.ops.object.join()
 arms = objs[0]
-arms.name = arms.data.name = 'PlateGauntletArms'
+arms.name = arms.data.name = STEM
 arms.parent = None
 arms.matrix_world = Matrix.Identity(4)
 
@@ -138,12 +144,12 @@ report['triangles'] = sum(len(p.vertices) - 2 for p in arms.data.polygons)
 report['materials'] = [m.name for m in arms.data.materials]
 report['moved_finger_joints'] = len(new_heads)
 report['joint_shift_mm'] = {n: round((new_heads[n] - theirs[n][0]).length * 1000, 1) for n in sorted(new_heads)}
-bpy.ops.wm.save_as_mainfile(filepath=str(OUT / 'PlateGauntletArms.blend'))
+bpy.ops.wm.save_as_mainfile(filepath=str(OUT / (STEM + '.blend')))
 bpy.ops.object.select_all(action='DESELECT')
 tgt.select_set(True)
 arms.select_set(True)
-bpy.ops.export_scene.fbx(filepath=str(OUT / 'PlateGauntletArms.fbx'), use_selection=True, object_types={'ARMATURE', 'MESH'},
+bpy.ops.export_scene.fbx(filepath=str(OUT / (STEM + '.fbx')), use_selection=True, object_types={'ARMATURE', 'MESH'},
                          add_leaf_bones=False, axis_forward='-Z', axis_up='Y', apply_scale_options='FBX_SCALE_ALL',
                          bake_anim=False, use_triangles=True, mesh_smooth_type='FACE')
-(OUT / 'PlateGauntletArms.json').write_text(json.dumps(report, indent=2))
+(OUT / (STEM + '.json')).write_text(json.dumps(report, indent=2))
 print('FIT', json.dumps({k: v for k, v in report.items() if k != 'joint_shift_mm'}))

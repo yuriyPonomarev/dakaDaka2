@@ -41,7 +41,7 @@ namespace Emberdelve.Player
             go.layer = weapon.gameObject.layer;
             go.transform.SetParent(weapon, false);
             var lever = go.AddComponent<CrossbowGoatsFoot>();
-            Renderer iron = Find(weapon, "Crossbow_Trigger"), leather = Find(weapon, "Crossbow_Grip");
+            Renderer iron = Find(weapon, "Crossbow_Trigger"), leather = Find(weapon, "Crossbow_Limb_Center");
             Material ironMaterial = iron != null ? iron.sharedMaterial : null, leatherMaterial = leather != null ? leather.sharedMaterial : ironMaterial;
             lever._shaft = lever.Part("Shaft", ironMaterial, leather);
             lever._grip = lever.Part("Grip", leatherMaterial, leather);

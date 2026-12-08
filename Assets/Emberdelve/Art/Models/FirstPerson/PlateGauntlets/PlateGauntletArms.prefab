@@ -1803,6 +1803,7 @@ MonoBehaviour:
   restPosition: {x: 0, y: 0, z: 0}
   wallReach: 1.1
   maxWallPush: 0.45
+  drawWornGloves: 0
 --- !u!1 &7174335393805338600
 GameObject:
   m_ObjectHideFlags: 0

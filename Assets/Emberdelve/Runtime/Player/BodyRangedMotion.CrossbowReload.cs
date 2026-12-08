@@ -13,12 +13,12 @@ namespace Emberdelve.Player
     /// its grip to 1.10 s, regrips 18 cm forward under the prod (1.10-1.23 s) and back (2.40-2.50 s); the right hand holds the
     /// lever's handle 31-33 cm from its claw while the claw rides the string, about 7 cm behind it.
     ///
-    /// Our crossbow differs: its pistol grip hangs under the prod, so its prod stands where the reference's grip is and the whole
+    /// Our crossbow differs: it was laid out round a pistol grip under the prod (removed, owner, 7 Dec 2026), so its prod stands where the reference's grip is and the whole
     /// weapon sat 30 cm lower along its axis than the reference's while the reference stood it upright, the hands up at the
     /// reference's prod and lever and ours on nothing. Adaptation (ours): the crossbow slides 30 cm along its axis while it is
     /// lowered and tilted (0.43-1.10 s), so its string stands where the reference's does, and slides back while it is raised; the
     /// left hand moves with it, takes our prod at the reference's regrip and keeps it until the raise (the reference's second
-    /// regrip, back to its grip, would put ours behind our pistol grip); the right hand keeps the reference's own path from the
+    /// regrip, back to its grip, would put ours behind where our pistol grip was); the right hand keeps the reference's own path from the
     /// moment it leaves the stock, so it holds the lever (<see cref="CrossbowGoatsFoot"/>) and seats the bolt.
     /// </summary>
     public static partial class BodyRangedMotion

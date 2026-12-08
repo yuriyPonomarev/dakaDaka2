@@ -89,11 +89,15 @@ namespace Emberdelve.Player
     {
         public static readonly Vector3 RootRestPosition = new Vector3(0.26f, -0.20f, 0.30f);
         public static readonly Quaternion RootRestRotation = Quaternion.Euler(-8f, 12f, 14f);
-        // One-handed guard stance (a high "ox" ward): the hilt is held beside the head, the blade points forward and down so the
-        // tip is about waist height straight ahead. The first-person hand is placed exactly here, so the visible sword and the
-        // authority's block volume are the same thing.
-        public static readonly Vector3 GuardHandPosition = new Vector3(0.24f, -0.02f, 0.42f);
-        public static readonly Quaternion GuardBladeRotation = Quaternion.Euler(30f, -14f, 0f);
+        // One-handed guard stance: the fist at eye height on the right, the blade laid across the front towards the left and a
+        // little down, between our earlier high "ox" ward (tip forward and down to the waist) and the reference's blade flat
+        // across the view (owner's pick "guard C", 6 Dec 2026; reference grip (0.30, 0.03, 0.31), blade yaw -60, pitch -3, in
+        // Tasks/DARKER_PLAYER_ANIMATION_REFERENCE_20261205.md, section 5). Its tip is dropped to the earlier ward's 30 degrees
+        // (owner, 6 Dec 2026): at the picked 16 the blade ran at face height and a frontal arrow at the chest passed 0.40 m from
+        // it; at 30 the tip ends 0.47 m below the eyes and that arrow passes 0.22 m from it, inside ProjectileCatchRadius.
+        // The first-person hand is placed exactly here, so the visible sword and the authority's block volume are the same thing.
+        public static readonly Vector3 GuardHandPosition = new Vector3(0.27f, 0.01f, 0.36f);
+        public static readonly Quaternion GuardBladeRotation = Quaternion.Euler(30f, -38f, 0f);
         // Two-handed guard stance (the Dark and Darker hanging parry, the user's capture): the hands and the cross-guard are above and
         // left of the view, the blade enters at the top-left corner and runs diagonally down so its tip ends just right of and below
         // the crosshair (viewport about 0.56, 0.43).
@@ -115,7 +119,7 @@ namespace Emberdelve.Player
         /// value: the blade box is 5.5 cm wide and, seen from the front, lies beside the body's middle line, so an arrow aimed at
         /// the chest of a guarding swordsman always slipped past it ("arrows are not parried", user, 25 Nov 2026). With this
         /// radius the one-handed guard covers the face and the chest of its holder against a shot from the front (the hilt is
-        /// 0.22 m beside the eyes, the tip 0.5 m below them); legs, flanks and the back stay open. Melee contact keeps the exact
+        /// 0.23 m beside the eyes, the tip 0.47 m below them and 0.24 m left); legs, flanks and the back stay open. Melee contact keeps the exact
         /// box, and a shot straight into the hand on the grip is still a hit on the arm.
         /// </summary>
         public const float ProjectileCatchRadius = 0.24f;

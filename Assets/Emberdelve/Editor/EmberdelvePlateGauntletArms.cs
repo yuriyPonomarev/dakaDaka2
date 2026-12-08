@@ -10,20 +10,31 @@ using Object = UnityEngine.Object;
 namespace Emberdelve.EditorTools
 {
     /// <summary>
-    /// First-person arms in plate gauntlets. The mesh is authored in Blender (Tools/Art/FirstPersonHands/build.py) and fitted
-    /// onto the Crypt Delver skeleton (fit_crypt_delver.py). This builder copies the Crypt Delver arms prefab (avatar, controller,
-    /// grips and driver settings stay), moves its finger joints to the authored knuckles, rebinds the authored mesh to its bones
-    /// and points the WeaponViewModelSet at the copy. The Crypt Delver prefab itself is not changed.
+    /// First-person arms per player class: plate gauntlets (warrior), fingerless leather gloves (archer) and velvet mage gloves
+    /// (mage). Each mesh is authored in Blender (Tools/Art/FirstPersonHands/build.py) and fitted onto the Crypt Delver skeleton
+    /// (fit_crypt_delver.py with the glove set). For each variant this builder copies the Crypt Delver arms prefab (avatar,
+    /// controller, grips and driver settings stay), moves its finger joints to the authored knuckles, rebinds the authored mesh to
+    /// its bones and turns off the worn-glove overlay (the gloves are part of the mesh). Install writes the class table and the
+    /// default arms of the WeaponViewModelSet. The Crypt Delver prefab itself is not changed.
     /// </summary>
     public sealed class EmberdelvePlateGauntletArms : AssetPostprocessor
     {
-        public const string Folder = "Assets/Emberdelve/Art/Models/FirstPerson/PlateGauntlets";
+        public sealed class Variant
+        {
+            public string classId, folder, stem, materialPrefix;
+            public string Source => "SourceArt/Original/FirstPersonHands/" + stem + ".fbx";
+            public string ModelPath => folder + "/" + stem + ".fbx";
+            public string MeshPath => folder + "/" + stem + ".asset";
+            public string PrefabPath => folder + "/" + stem + ".prefab";
+        }
+
+        private const string ModelsRoot = "Assets/Emberdelve/Art/Models/FirstPerson/";
         public const string MaterialFolder = EmberdelveFirstPersonArms.MaterialFolder;
-        public const string MaterialPrefix = "PlateGauntlet_";
-        public const string Source = "SourceArt/Original/FirstPersonHands/PlateGauntletArms.fbx";
-        public const string ModelPath = Folder + "/PlateGauntletArms.fbx";
-        public const string MeshPath = Folder + "/PlateGauntletArms.asset";
-        public const string PrefabPath = Folder + "/PlateGauntletArms.prefab";
+        public static readonly Variant Plate = new Variant { classId = "warrior", folder = ModelsRoot + "PlateGauntlets", stem = "PlateGauntletArms", materialPrefix = "PlateGauntlet_" };
+        public static readonly Variant Leather = new Variant { classId = "archer", folder = ModelsRoot + "LeatherGloves", stem = "LeatherGloveArms", materialPrefix = "LeatherGlove_" };
+        public static readonly Variant Velvet = new Variant { classId = "mage", folder = ModelsRoot + "VelvetGloves", stem = "VelvetGloveArms", materialPrefix = "VelvetGlove_" };
+        public static readonly Variant[] Variants = { Plate, Leather, Velvet };
+        public const string PrefabPath = ModelsRoot + "PlateGauntlets/PlateGauntletArms.prefab";
 
         private static readonly string[] Digits = { "Thumb", "Index", "Middle", "Ring", "Little" };
         private static readonly string[] Segments = { "Proximal", "Intermediate", "Distal" };
@@ -36,11 +47,18 @@ namespace Emberdelve.EditorTools
                 { "FP_Nail", (new Color(0.80f, 0.63f, 0.56f), 0.40f, 0f) },
                 { "FP_Iron", (new Color(0.46f, 0.46f, 0.47f), 0.42f, 0.92f) },
                 { "FP_LeatherDark", (new Color(0.10f, 0.07f, 0.05f), 0.72f, 0f) },
+                { "FP_Leather", (new Color(0.33f, 0.19f, 0.10f), 0.62f, 0f) },
+                { "FP_LeatherPanel", (new Color(0.22f, 0.12f, 0.06f), 0.55f, 0f) },
+                { "FP_Brass", (new Color(0.66f, 0.48f, 0.20f), 0.38f, 1f) },
+                { "FP_Velvet", (new Color(0.15f, 0.018f, 0.045f), 0.90f, 0f) },
+                { "FP_Gold", (new Color(1.0f, 0.77f, 0.34f), 0.36f, 1f) },
+                { "FP_SilkLining", (new Color(0.62f, 0.50f, 0.28f), 0.42f, 0f) },
+                { "FP_Sapphire", (new Color(0.10f, 0.26f, 0.78f), 0.08f, 0f) },
             };
 
         private void OnPreprocessModel()
         {
-            if (assetPath != ModelPath) return;
+            if (!Variants.Any(v => v.ModelPath == assetPath)) return;
             var importer = (ModelImporter)assetImporter;
             importer.animationType = ModelImporterAnimationType.Generic;
             importer.avatarSetup = ModelImporterAvatarSetup.NoAvatar;
@@ -54,17 +72,34 @@ namespace Emberdelve.EditorTools
             importer.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription;
         }
 
-        [MenuItem("Emberdelve/Visual/Build Plate Gauntlet Arms")]
-        public static void MenuBuild() { Debug.Log("[PlateGauntletArms] " + Build(true)); }
+        [MenuItem("Emberdelve/Visual/Build Class Glove Arms")]
+        public static void MenuBuild() { Debug.Log("[ClassGloveArms] " + Build(true)); }
 
+        /// <summary>Builds the three class arms; install points the WeaponViewModelSet's class table (and default: plate) at them.</summary>
         public static string Build(bool install)
         {
-            if (!File.Exists(Source)) throw new FileNotFoundException(Source);
-            EmberdelveVisualSetup.EnsureFolder(Folder);
-            File.Copy(Source, ModelPath, true);
-            AssetDatabase.ImportAsset(ModelPath, ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
-            var model = AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath);
-            if (model == null) throw new InvalidOperationException("Import failed: " + ModelPath);
+            var report = Variants.Select(v => v.stem + ": " + Build(v)).ToList();
+            if (install)
+            {
+                WeaponViewModelSet set = WeaponViewModelSet.Load();
+                set.armsPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(Plate.PrefabPath);
+                set.classArms = Variants.Select(v => new WeaponViewModelSet.ClassArms
+                    { classId = v.classId, prefab = AssetDatabase.LoadAssetAtPath<GameObject>(v.PrefabPath) }).ToArray();
+                EditorUtility.SetDirty(set);
+                AssetDatabase.SaveAssets();
+                report.Add("installed: default plate; " + string.Join(", ", Variants.Select(v => v.classId + " -> " + v.stem)));
+            }
+            return string.Join("\n", report);
+        }
+
+        public static string Build(Variant variant)
+        {
+            if (!File.Exists(variant.Source)) throw new FileNotFoundException(variant.Source);
+            EmberdelveVisualSetup.EnsureFolder(variant.folder);
+            File.Copy(variant.Source, variant.ModelPath, true);
+            AssetDatabase.ImportAsset(variant.ModelPath, ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(variant.ModelPath);
+            if (model == null) throw new InvalidOperationException("Import failed: " + variant.ModelPath);
 
             GameObject ours = Object.Instantiate(model);
             GameObject root = PrefabUtility.LoadPrefabContents(EmberdelveMeshyCharacter.ArmsPrefab);
@@ -135,14 +170,14 @@ namespace Emberdelve.EditorTools
                 }).ToArray();
                 Matrix4x4 toLocal = target.transform.worldToLocalMatrix;
 
-                Mesh mesh = AssetDatabase.LoadAssetAtPath<Mesh>(MeshPath);
+                Mesh mesh = AssetDatabase.LoadAssetAtPath<Mesh>(variant.MeshPath);
                 if (mesh == null)
                 {
                     mesh = new Mesh();
-                    AssetDatabase.CreateAsset(mesh, MeshPath);
+                    AssetDatabase.CreateAsset(mesh, variant.MeshPath);
                 }
                 mesh.Clear();
-                mesh.name = "PlateGauntletArms";
+                mesh.name = variant.stem;
                 mesh.indexFormat = v.Length > 65535 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
                 mesh.vertices = world.Select(p => toLocal.MultiplyPoint3x4(p)).ToArray();
                 mesh.normals = worldNormals.Select(d => toLocal.MultiplyVector(d).normalized).ToArray();
@@ -156,7 +191,7 @@ namespace Emberdelve.EditorTools
                 {
                     mesh.SetTriangles(src.GetTriangles(s), s);
                     string key = s < imported.Length && imported[s] != null ? imported[s].name : "";
-                    materials[s] = EnsureMaterial(key);
+                    materials[s] = EnsureMaterial(key, variant.materialPrefix);
                 }
                 mesh.RecalculateBounds();
                 mesh.RecalculateTangents();
@@ -166,20 +201,15 @@ namespace Emberdelve.EditorTools
                 target.sharedMesh = mesh;
                 target.sharedMaterials = materials;
                 target.localBounds = mesh.bounds;
-                target.gameObject.name = "PlateGauntletArms";
-                PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
-
-                string installed = "not installed";
-                if (install)
-                {
-                    WeaponViewModelSet set = WeaponViewModelSet.Load();
-                    set.armsPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
-                    EditorUtility.SetDirty(set);
-                    installed = "installed in WeaponViewModelSet";
-                }
+                target.gameObject.name = variant.stem;
+                // The gloves are modelled into the arms: an equipped glove item must not be drawn over them in first person.
+                var driver = new SerializedObject(root.GetComponent<FirstPersonArmsDriver>());
+                driver.FindProperty("drawWornGloves").boolValue = false;
+                driver.ApplyModifiedPropertiesWithoutUndo();
+                PrefabUtility.SaveAsPrefabAsset(root, variant.PrefabPath);
                 AssetDatabase.SaveAssets();
                 return $"joints compared {compared}, worst {worst * 1000f:0.00} mm; finger joints moved {moved}; " +
-                       $"triangles {mesh.triangles.Length / 3}, vertices {mesh.vertexCount}, materials {string.Join("/", materials.Select(m => m.name))}; {installed}";
+                       $"triangles {mesh.triangles.Length / 3}, vertices {mesh.vertexCount}, materials {string.Join("/", materials.Select(m => m.name))}";
             }
             finally
             {
@@ -250,16 +280,16 @@ namespace Emberdelve.EditorTools
             return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
 
-        private static Material EnsureMaterial(string name)
+        private static Material EnsureMaterial(string name, string prefix)
         {
             if (!Looks.TryGetValue(name, out var look)) throw new InvalidOperationException("Unknown authored material '" + name + "'.");
-            string asset = MaterialPrefix + name.Replace("FP_", "");
+            string asset = prefix + name.Replace("FP_", "");
             string path = MaterialFolder + "/" + asset + ".mat";
             Texture2D texture = EnsureGrit(MaterialFolder + "/" + asset + ".png", look.color.gamma, name.Aggregate(17, (h, c) => h * 31 + c));
             var material = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (material == null)
             {
-                material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                material = new Material(Shader.Find("Emberdelve/Lit Speckle"));
                 AssetDatabase.CreateAsset(material, path);
             }
             material.name = asset;

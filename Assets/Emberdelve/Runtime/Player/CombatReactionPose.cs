@@ -5,11 +5,14 @@ namespace Emberdelve.Player
 {
     /// <summary>
     /// First-person presentation of a combat reaction (<see cref="CombatReactionState"/>): how far the weapon hand (or the shield) is
-    /// knocked out of its pose, in the aim frame (x right, y up, z forward), at a point of the reaction. The reference plays these as
-    /// upper-body montages whose bone tracks are not decodable, so the shapes are ours:
-    /// - a held hit pushes the guard back toward the face and tips the blade back, harder for a mid / heavy hit;
-    /// - a parried attacker's weapon bounces back and up, blade thrown back over the shoulder;
-    /// - a broken guard is knocked down and out to the weapon side (a shield down and out to the left).
+    /// knocked out of its pose, in the aim frame (x right, y up, z forward), at a point of the reaction. The directions follow the
+    /// reference's first-person block and parry montages, measured from the guard grip (Tasks/DARKER_PLAYER_ANIMATION_REFERENCE_20261205.md,
+    /// section 5); the sizes and the envelope are ours:
+    /// - a held hit pushes the guard down as well as back: a light one barely, a mid one well down and in with the point tipped
+    ///   down, a heavy one throws it down past the hip, out of the picture, with the point flung up;
+    /// - a parried attacker's weapon drops below the picture (the eye lurches forward and down with it, CombatEyeMotion);
+    /// - a broken guard is knocked down and out to the weapon side (a shield down and out to the left): our own, no reference clip.
+    /// A shield's held hit keeps its own push (straight back against the strap).
     /// The push rises fast, holds, and eases back over the end of the lockout, so the hands are back in their pose when the player
     /// can act again. Only the shown hands move: the authority's guard volume is the weapon rig's and is unchanged.
     /// </summary>
@@ -27,6 +30,10 @@ namespace Emberdelve.Player
         /// <summary>Share of the reaction the push takes to build, and the share at its end over which it eases back.</summary>
         public const float Attack = 0.12f, Release = 0.55f;
 
+        /// <summary>Peak push of the weapon hand by a held hit (light, mid, heavy) and by a parried attack (aim frame, m).</summary>
+        public static readonly Vector3 BlockWeakPush = new Vector3(-0.01f, -0.02f, -0.03f), BlockMidPush = new Vector3(-0.03f, -0.16f, -0.11f),
+            BlockHeavyPush = new Vector3(-0.03f, -0.45f, -0.40f), DeflectedDrop = new Vector3(-0.04f, -0.36f, -0.06f);
+
         /// <summary>The same offset at <paramref name="keep"/> of its strength (0 = none, 1 = unchanged).</summary>
         public static Offset Scale(in Offset offset, float keep)
         {
@@ -41,7 +48,8 @@ namespace Emberdelve.Player
             };
         }
 
-        public static Offset Sample(in CombatReactionState state, bool shieldHeld)
+        /// <param name="rangedGuard">A bow or crossbow held up as a guard: it keeps the plain push back against the hands.</param>
+        public static Offset Sample(in CombatReactionState state, bool shieldHeld, bool rangedGuard = false)
         {
             Offset o = Offset.None;
             if (!state.IsActive) return o;
@@ -57,18 +65,23 @@ namespace Emberdelve.Player
                 case CombatReactionKind.BlockHeavy:
                 {
                     float level = state.Kind == CombatReactionKind.BlockHeavy ? 1f : state.Kind == CombatReactionKind.BlockMid ? 0.65f : 0.35f;
-                    Vector3 push = new Vector3(0f, 0.012f, -0.11f) * level;
                     if (shieldHeld) o.Left = new Vector3(-0.015f, 0.02f, -0.12f) * level * w;
+                    else if (rangedGuard)
+                    {
+                        o.Right = new Vector3(0f, 0.012f, -0.11f) * level * w;
+                        o.RightTurn = Quaternion.Euler(-16f * level * w, 0f, 6f * level * w);
+                    }
                     else
                     {
-                        o.Right = push * w;
-                        o.RightTurn = Quaternion.Euler(-16f * level * w, 0f, 6f * level * w);
+                        bool heavy = state.Kind == CombatReactionKind.BlockHeavy, mid = state.Kind == CombatReactionKind.BlockMid;
+                        o.Right = (heavy ? BlockHeavyPush : mid ? BlockMidPush : BlockWeakPush) * w;
+                        o.RightTurn = heavy ? Quaternion.Euler(-25f * w, 0f, 8f * w) : Quaternion.Euler((mid ? 12f : 4f) * w, 0f, 0f);
                     }
                     break;
                 }
                 case CombatReactionKind.Deflected:
-                    o.Right = new Vector3(0.07f, 0.09f, -0.15f) * w;
-                    o.RightTurn = Quaternion.Euler(-38f * w, 12f * w, -22f * w);
+                    o.Right = DeflectedDrop * w;
+                    o.RightTurn = Quaternion.Euler(10f * w, -8f * w, 0f);
                     break;
                 case CombatReactionKind.GuardBroken:
                     if (shieldHeld) o.Left = new Vector3(-0.09f, -0.17f, -0.05f) * w;

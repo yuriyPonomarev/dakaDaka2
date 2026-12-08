@@ -28,7 +28,9 @@ namespace Emberdelve.Player
     }
 
     /// <summary>
-    /// Union of tight boxes around each short undrawn limb span and actual grip wraps.
+    /// Union of tight boxes around each short undrawn limb span and the grip (the boxes enclose the wrapped grip and
+    /// window of <see cref="BowRiserGeometry"/>; the riser's fades past them are wider than the limb boxes, x +-.0295
+    /// against the limb root's +-.025, and stay presentation only).
     /// A local approximation of the tapered hexagonal wood, not a triangle-exact collider.
     /// No volume spans the open bow interior; strings and ammunition are never armor.
     /// </summary>

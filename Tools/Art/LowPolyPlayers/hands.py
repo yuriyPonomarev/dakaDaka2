@@ -81,7 +81,7 @@ def dorsal_of(pos, sgn):
 class Fit:
     """Per-bone matrices source -> rig for one hand side."""
 
-    def __init__(self, R, sfx, log=None):
+    def __init__(self, R, sfx, log=None, perp=None):
         S = load_source()
         self.sfx = sfx
         word = SIDE_WORD[sfx]
@@ -112,7 +112,9 @@ class Fit:
         self.M[word + "LowerArm"] = Matrix.Translation(E_t) @ (Ra @ Sx).to_4x4() @ Matrix.Translation(-E_o)
         self.forearm_stretch = k
         self.elbow, self.wrist = E_t, W_t
-        # fingers: head on the rig joint, towards the next one
+        # fingers: head on the rig joint, towards the next one; across: FINGER_PERP, or with perp="hand" the palm's own scale
+        # (the archer's bare fingers, owner 7 Dec 2026: kept at the source's width they looked like straws beside the palm)
+        across = self.hand_scale if perp == "hand" else (FINGER_PERP if perp is None else perp)
         self.seg = {}
         for d in DIGITS:
             ratios = []
@@ -133,7 +135,7 @@ class Fit:
                 Rb = frame(a_t, dt) @ frame(a_o, do).transposed()
                 Rprev = Rb
                 ka = L_t / L_o
-                Sm = Matrix.Identity(3) * FINGER_PERP + (ka - FINGER_PERP) * Matrix(((a_o.x * a_o.x, a_o.x * a_o.y, a_o.x * a_o.z), (a_o.y * a_o.x, a_o.y * a_o.y, a_o.y * a_o.z), (a_o.z * a_o.x, a_o.z * a_o.y, a_o.z * a_o.z)))
+                Sm = Matrix.Identity(3) * across + (ka - across) * Matrix(((a_o.x * a_o.x, a_o.x * a_o.y, a_o.x * a_o.z), (a_o.y * a_o.x, a_o.y * a_o.y, a_o.y * a_o.z), (a_o.z * a_o.x, a_o.z * a_o.y, a_o.z * a_o.z)))
                 self.M[word + d + sg] = Matrix.Translation(h_t) @ (Rb @ Sm).to_4x4() @ Matrix.Translation(-h_o)
                 self.seg[bn[d + sg]] = (h_t, h_t + a_t * L_t)
         if log:
@@ -201,14 +203,14 @@ def convert_weights(w, p, sfx, fw):
     return rigmod.clean_weights(out)
 
 
-def fitted_part(R, B, sfx, objname, palette, rng, keep=None, log=None, tag=None):
+def fitted_part(R, B, sfx, objname, palette, rng, keep=None, log=None, tag=None, perp=None):
     """One source object fitted onto the body at `sfx`: a Mesh with weights, per-face colour and kind.
 
     keep(face_index, fitted verts of the face) -> bool lets the caller leave faces out (skin hidden inside a glove).
     """
     S = load_source()
     src = S[objname]
-    fit = Fit(R, sfx)
+    fit = Fit(R, sfx, perp=perp)
     fw = ForearmWeights(B, sfx)
     pts = [fit.place(p, w) for p, w in zip(src["v"], src["w"])]
     m = Mesh(objname)
@@ -351,7 +353,7 @@ def archer_gloves(K, worn, rng):
     out = []
     PLACED["Archer"] = {}
     for sfx in SIDES:
-        g = fitted_part(R, B, sfx, "Gloves_Leather_" + sfx[1], pal, rng)
+        g = fitted_part(R, B, sfx, "Gloves_Leather_" + sfx[1], pal, rng, perp="hand")
         g.name = "glove" + sfx
         _push_clear(g, sfx, g.fit, tree, 0, print_log, "Archer", clear=0.004)
         # the bare fingers: the skin of the hand model that the glove does not cover
@@ -365,7 +367,7 @@ def archer_gloves(K, worn, rng):
                     return True        # at least one corner out in the air: the face shows
             return False
 
-        s = fitted_part(R, B, sfx, "Hands_Bare_" + sfx[1], pal, rng, keep=bare)
+        s = fitted_part(R, B, sfx, "Hands_Bare_" + sfx[1], pal, rng, keep=bare, perp="hand")
         s.name = "fingers" + sfx
         PLACED["Archer"][sfx] = (g, s)
         out += [g, s]

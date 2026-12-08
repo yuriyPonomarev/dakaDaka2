@@ -43,6 +43,12 @@ At the owner's request the first-person arms in Unity were switched to the plate
 - Knuckle spikes after the rebuild: [Blender](../../../Logs/acceptance/first-person-hands/spikes/Metal_closein_f01.png), [Unity grip](../../../Logs/acceptance/first-person-hands/unity-spikes/2-grip-side.png); `WeaponViewModelTests.Arms*` 5/5 again.
 - [Unity frames](../../../Logs/acceptance/first-person-hands/unity-final/PlateGauntlets-Unity.png): bow, two-handed sword, and four close views of the sword grip (game driver and idle pose). Before/after stills are in `Logs/acceptance/first-person-hands/unity/`.
 
+## Arms by player class (30 Nov)
+
+The owner asked for the first-person arms to follow the player class: warrior in plate gauntlets, archer in the fingerless leather gloves, mage in the velvet gloves. `fit_crypt_delver.py <Metal|Leather|Velvet>` fits each set to the in-game skeleton (bare skin removed inside the glove, kept on the leather glove's open fingers). `Emberdelve/Visual/Build Class Glove Arms` builds `PlateGauntletArms`, `LeatherGloveArms` (9,184 triangles) and `VelvetGloveArms` (8,308) under `Art/Models/FirstPerson/`. It writes `WeaponViewModelSet.classArms` (warrior, archer, mage) and keeps the plate arms as the default for any other class. `ClassLoadout` creates the arms of the applied class and rebuilds them when the class changes. These prefabs set `FirstPersonArmsDriver.drawWornGloves` off: an equipped Hands item (Graspwrap Gloves) is no longer drawn over them in first person. Bodies seen by other players are unchanged. There is no mage class yet, so the velvet arms wait for `classId: mage`.
+
+Working Editor, Edit Mode: new `WeaponViewModelTests.ClassArms_WearTheClassGloves_AndDoNotDrawWornGlovesOverThem` passes, with all five `Arms*` tests. The same three unrelated failures as before (Warrior enemy facing, `Weapon_RustyHammer`, `cinder_club`). [Frames per class](../../../Logs/acceptance/first-person-hands/class-arms/ClassArms.png): sword, bow and torch in first person, and the sword grip close up. Not yet: Play with a class switch, mirror Hands/Visual gates.
+
 ## Not done
 
 - Only the plate gauntlets are in the game, and they are always shown: the arms do not yet change with the equipped hand item (an equipped glove item is still drawn over them by `EquippedArmorView`). The leather and velvet sets are not in Unity. Not seen in Play or in motion; mirror gates Hands/Visual were not run.

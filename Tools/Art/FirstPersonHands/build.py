@@ -315,15 +315,19 @@ PALM = [(-0.006, .001, .0282, .0160, .000, 0), (0.020, .002, .0350, .0156, .0005
         (0.074, .003, .0415, .0142, .0015, -8), (0.090, .002, .0400, .0128, .0020, -10)]
 
 FINGERS = {
-    # base (MCP), phalanx lengths, half sizes (rx, rz) at MCP, PIP, DIP, tip; yaw toward the thumb; flex MCP/PIP/DIP
-    'Index':  dict(base=V((-.027, .094, .003)), L=(.040, .024, .020), r=((.0094, .0090), (.0090, .0080), (.0080, .0068), (.0074, .0060)), yaw=6, flex=(6, 12, 7)),
-    'Middle': dict(base=V((-.0065, .098, .004)), L=(.045, .028, .021), r=((.0096, .0092), (.0093, .0082), (.0082, .0070), (.0076, .0062)), yaw=0, flex=(8, 15, 8)),
-    'Ring':   dict(base=V((.0135, .094, .003)),  L=(.042, .026, .020), r=((.0090, .0087), (.0088, .0078), (.0078, .0066), (.0072, .0060)), yaw=-5, flex=(10, 17, 9)),
-    'Little': dict(base=V((.0315, .085, .001)),  L=(.034, .020, .018), r=((.0078, .0076), (.0075, .0068), (.0068, .0058), (.0063, .0053)), yaw=-11, flex=(12, 19, 10)),
+    # base (MCP), phalanx lengths, half sizes (rx, rz) at MCP, PIP, DIP, tip; yaw toward the thumb; flex MCP/PIP/DIP.
+    # Girth (owner, 7 Dec 2026: "fingers like straws"): the middle and end phalanges taper little and are nearly as deep as
+    # wide, after the reference's player gloves (Tools/DarkerReference/finger_study.py: index middle phalanx 20.9 x 22.2 mm,
+    # end 19.1 x 19.8 mm, little 18.3 x 18.2 and 16.7 x 15.5 mm); the knuckle widths stay (their spacing is the finger's).
+    # The fused hand's remesh takes about an eighth off a finger's width, so these sit that much above the target.
+    'Index':  dict(base=V((-.027, .094, .003)), L=(.040, .024, .020), r=((.0094, .0096), (.0095, .0096), (.0089, .0088), (.0082, .0076)), yaw=6, flex=(6, 12, 7)),
+    'Middle': dict(base=V((-.0065, .098, .004)), L=(.045, .028, .021), r=((.0096, .0098), (.0094, .0098), (.0088, .0090), (.0081, .0078)), yaw=0, flex=(8, 15, 8)),
+    'Ring':   dict(base=V((.0135, .094, .003)),  L=(.042, .026, .020), r=((.0090, .0094), (.0094, .0094), (.0088, .0085), (.0081, .0073)), yaw=-5, flex=(10, 17, 9)),
+    'Little': dict(base=V((.0315, .085, .001)),  L=(.034, .020, .018), r=((.0080, .0084), (.0086, .0084), (.0082, .0077), (.0075, .0067)), yaw=-11, flex=(12, 19, 10)),
 }
 THUMB = dict(cmc=V((-.018, .018, -.004)),
              dirs=(V((-.60, .76, -.22)), V((-.50, .85, -.16)), V((-.40, .90, -.13))),
-             L=(.046, .034, .029), r=((.0128, .0118), (.0112, .0102), (.0104, .0090), (.0100, .0082), (.0090, .0072)), roll=-1.0)
+             L=(.046, .034, .029), r=((.0128, .0118), (.0116, .0106), (.0114, .0104), (.0114, .0100), (.0106, .0090)), roll=-1.0)
 DIGITS = ['Thumb', 'Index', 'Middle', 'Ring', 'Little']
 
 
@@ -584,6 +588,42 @@ def override(ob):
     return bpy.context.temp_override(active_object=ob, object=ob, selected_objects=[ob], selected_editable_objects=[ob])
 
 
+def remesh_faults(ob):
+    """Digits the remesh lost (wrist-local right hand): an end phalanx that does not reach its tip joint, or a middle or end
+    phalanx narrower than 0.85 of its modelled width at its middle."""
+    faults = []
+    for name in DIGITS:
+        st, pts, dirs = digit_stations(name)
+        a, d, L = pts[2], dirs[2], (pts[3] - pts[2]).length
+        reach = 0.0
+        for v in ob.data.vertices:
+            r = v.co - a
+            t = r.dot(d)
+            if -0.01 < t < L + 0.02 and (r - d * t).length < 0.011:
+                reach = max(reach, t)
+        if reach < L:
+            faults.append('%s tip %.1f/%.1f mm' % (name, reach * 1000, L * 1000))
+        for seg in (1, 2):
+            a, d, L = pts[seg], dirs[seg], (pts[seg + 1] - pts[seg]).length
+            c = a + d * (0.5 * L)
+            near = min(st, key=lambda q: (q[0] - c).length)
+            x, rx = near[1], near[3]
+            # The section through the middle of the phalanx: where the mesh's edges cross the plane across it there.
+            xs = []
+            co = ob.data.vertices
+            for e in ob.data.edges:
+                p0, p1 = co[e.vertices[0]].co, co[e.vertices[1]].co
+                s0, s1 = (p0 - c).dot(d), (p1 - c).dot(d)
+                if s0 * s1 < 0:
+                    q = p0.lerp(p1, s0 / (s0 - s1)) - c
+                    if q.length < 1.6 * rx:
+                        xs.append(q.dot(x))
+            width = max(xs) - min(xs) if xs else 0.0
+            if width < 0.85 * 2 * rx:
+                faults.append('%s %s %.1f/%.1f mm wide' % (name, ('', 'middle', 'end')[seg], width * 1000, 2000 * rx))
+    return faults
+
+
 def fuse(parts, coll):
     bm = bmesh.new()
     for po in parts.values():
@@ -610,12 +650,30 @@ def fuse(parts, coll):
     dec.ratio = 0.08
     with override(ob):
         bpy.ops.object.modifier_apply(modifier='pre')
-    with override(ob):
-        res = bpy.ops.object.quadriflow_remesh(target_faces=HAND_FACES * 2, use_mesh_symmetry=False, use_preserve_sharp=False,
-                                               use_preserve_boundary=False, smooth_normals=False, seed=3, mode='FACES')
-    print('QUADRIFLOW', res, len(ob.data.polygons), 'faces')
+    # QuadriFlow can drop a thin fingertip or flatten a finger (7 Dec 2026: the little finger's end, the ring finger to two
+    # thirds of its width): seeds are tried until every digit is whole; if none is, the one with the fewest faults.
+    collapsed = ob.data.copy()
+    tried = []
+    for seed in list(range(3, 15)) + [None]:
+        if seed is None:
+            seed = min(tried, key=lambda x: x[1])[0]
+        if seed != 3:
+            old = ob.data
+            ob.data = collapsed.copy()
+            bpy.data.meshes.remove(old)
+        with override(ob):
+            res = bpy.ops.object.quadriflow_remesh(target_faces=HAND_FACES * 2, use_mesh_symmetry=False, use_preserve_sharp=False,
+                                                   use_preserve_boundary=False, smooth_normals=False, seed=seed, mode='FACES')
+        faults = remesh_faults(ob)
+        print('QUADRIFLOW', res, len(ob.data.polygons), 'faces, seed', seed, 'faults', faults)
+        if len(ob.data.polygons) > HAND_FACES * 3:
+            faults = faults + ['not remeshed']
+        if not faults or len(tried) == 12:
+            break
+        tried.append((seed, len(faults)))
     if len(ob.data.polygons) > HAND_FACES * 3:
         raise RuntimeError('QuadriFlow did not remesh the fused hand')
+    bpy.data.meshes.remove(collapsed)
     ob.select_set(False)
     return ob
 

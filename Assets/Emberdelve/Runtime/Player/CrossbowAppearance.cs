@@ -54,7 +54,7 @@ namespace Emberdelve.Player
         /// <summary>
         /// Shows the generated crossbow (WeaponViewModelSet.crossbowModel, fitted in the editor by EmberdelveMeshyWeapons.BuildCrossbow)
         /// over the procedural one: the stock, prod, trigger and their fittings stop rendering (the model has its own trigger lever), the
-        /// pistol grip, string, bolt and muzzle stay, and the string hangs from the model's prod tips. Cosmetic only: no part, guard box or grip point moves.
+        /// string, bolt and muzzle stay, and the string hangs from the model's prod tips. Cosmetic only: no part, guard box or grip point moves.
         /// Returns false (and changes nothing) when no fitted model is set.
         /// </summary>
         public static bool UseModel(Transform model, WeaponVisualRig rig)
@@ -77,10 +77,6 @@ namespace Emberdelve.Player
                 var renderer = child.GetComponent<Renderer>();
                 if (renderer != null) renderer.enabled = false;
             }
-            // The fitted stock sits about 2 cm above the pistol grip box: a leather-wrapped mount closes the gap (cosmetic, no guard surface).
-            var grip = model.Find("Crossbow_Grip");
-            var gripRenderer = grip != null ? grip.GetComponent<Renderer>() : null;
-            if (gripRenderer != null) Detail(model, "GripMount", new Vector3(0f, -.04f, -.006f), new Vector3(.048f, .04f, .07f), gripRenderer.sharedMaterial);
             if (rig != null) rig.SetCrossbowStringTip(set.crossbowStringTip);
             return true;
         }

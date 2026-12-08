@@ -1,8 +1,8 @@
 {
-  "nails": 10,
+  "nails": 12,
   "objects": {
     "Hands_Bare_R": {
-      "triangles": 2802,
+      "triangles": 3088,
       "materials": [
         "FP_Skin",
         "FP_Nail"
@@ -10,7 +10,7 @@
       "groups": 17
     },
     "Hands_Bare_L": {
-      "triangles": 2802,
+      "triangles": 3088,
       "materials": [
         "FP_Skin",
         "FP_Nail"
@@ -18,7 +18,7 @@
       "groups": 17
     },
     "Gloves_Metal_R": {
-      "triangles": 6018,
+      "triangles": 6114,
       "materials": [
         "FP_Iron",
         "FP_LeatherDark"
@@ -26,7 +26,7 @@
       "groups": 17
     },
     "Gloves_Metal_L": {
-      "triangles": 6018,
+      "triangles": 6114,
       "materials": [
         "FP_Iron",
         "FP_LeatherDark"
@@ -34,7 +34,7 @@
       "groups": 17
     },
     "Gloves_Leather_R": {
-      "triangles": 1790,
+      "triangles": 1870,
       "materials": [
         "FP_Leather",
         "FP_LeatherPanel",
@@ -43,7 +43,7 @@
       "groups": 17
     },
     "Gloves_Leather_L": {
-      "triangles": 1790,
+      "triangles": 1870,
       "materials": [
         "FP_Leather",
         "FP_LeatherPanel",
@@ -52,7 +52,7 @@
       "groups": 17
     },
     "Gloves_Velvet_R": {
-      "triangles": 2512,
+      "triangles": 2612,
       "materials": [
         "FP_Velvet",
         "FP_Gold",
@@ -62,7 +62,7 @@
       "groups": 17
     },
     "Gloves_Velvet_L": {
-      "triangles": 2512,
+      "triangles": 2612,
       "materials": [
         "FP_Velvet",
         "FP_Gold",
@@ -73,10 +73,10 @@
     }
   },
   "sets": {
-    "Bare": 5604,
-    "Metal": 12036,
-    "Leather": 3580,
-    "Velvet": 5024
+    "Bare": 6176,
+    "Metal": 12228,
+    "Leather": 3740,
+    "Velvet": 5224
   },
   "bones": 35
 }

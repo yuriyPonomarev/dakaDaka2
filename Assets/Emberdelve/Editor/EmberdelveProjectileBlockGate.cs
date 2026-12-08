@@ -817,7 +817,10 @@ namespace Emberdelve.EditorTools
 
             void ProbePlayerRiposte(float bladeFraction, bool expectedBonus, bool leaveUnspent = false, float advance = 10f)
             {
-                // Cross the actual guarding player's blade sideways at a known hilt-to-tip position.
+                // Cross the actual guarding player's blade square to it at a known hilt-to-tip position, coming from an attacker in
+                // front: the defender's backward direction with its part along the blade removed. (Crossing in the blade's own
+                // sideways axis started the stroke beside the defender's head once the one-handed guard brought the hilt up to the
+                // face, "guard C", 6 Dec 2026, and the head volume was reached 2 mm before the blade.)
                 // No synthetic NoteBlock call: the sweep must earn the grant on the authority.
                 pattern.reachInset = 0f;
                 pattern.contactWindow = 0.02f;
@@ -825,7 +828,7 @@ namespace Emberdelve.EditorTools
                 _clock += advance; _authority.StepSwings();
                 ResetHealth(); _defender.SetGuardHeld(true);
                 Vector3 contact = blade.Center + blade.Rotation * Vector3.forward * ((bladeFraction - 0.5f) * blade.HalfExtents.z * 2f);
-                Vector3 direction = blade.Rotation * Vector3.right;
+                Vector3 direction = Vector3.ProjectOnPlane(-_defender.AimDirection.normalized, blade.Rotation * Vector3.forward).normalized;
                 Shooter attacker = MakeShooter(contact - direction * 0.8f, direction, weapon);
                 try
                 {

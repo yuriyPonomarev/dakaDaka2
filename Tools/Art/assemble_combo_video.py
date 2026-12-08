@@ -6,6 +6,7 @@ Usage: python -I Tools/Art/assemble_combo_video.py <frames-root> <out-dir>
 import json
 import pathlib
 import sys
+from fractions import Fraction
 
 import av
 
@@ -22,12 +23,16 @@ def open_stream(path, width, height):
     out = av.open(str(path), mode="w")
     stream = out.add_stream("libx264", rate=30)
     stream.width, stream.height, stream.pix_fmt = width, height, "yuv420p"
-    stream.options = {"crf": "18", "preset": "medium"}
+    # Capped so a review video stays under the 30 MB a phone takes.
+    stream.options = {"crf": "20", "preset": "medium", "maxrate": "2500k", "bufsize": "5000k"}
     return out, stream
 
 
-def write(stream, out, frame):
-    for packet in stream.encode(frame.reformat(width=stream.width, height=stream.height, format="yuv420p")):
+def write(stream, out, frame, index):
+    # Frames decoded from PNG all carry pts 0; give each its place at 30 fps, or the video lasts one frame.
+    shown = frame.reformat(width=stream.width, height=stream.height, format="yuv420p")
+    shown.pts, shown.time_base = index, Fraction(1, 30)
+    for packet in stream.encode(shown):
         out.mux(packet)
 
 
@@ -42,6 +47,7 @@ def main():
     dest.mkdir(parents=True, exist_ok=True)
     folders = [root / name for name in ORDER if (root / name).is_dir()]
     combined = None
+    combined_count = 0
     report = {}
     for folder in folders:
         count = 0
@@ -51,9 +57,10 @@ def main():
                 single = open_stream(dest / (folder.name + ".mp4"), frame.width, frame.height)
                 if combined is None:
                     combined = open_stream(dest / "all.mp4", frame.width, frame.height)
-            write(single[1], single[0], frame)
-            write(combined[1], combined[0], frame)
+            write(single[1], single[0], frame, count)
+            write(combined[1], combined[0], frame, combined_count)
             count += 1
+            combined_count += 1
         if single:
             close(*single)
         report[folder.name] = {"frames": count, "seconds": round(count / 30, 2)}

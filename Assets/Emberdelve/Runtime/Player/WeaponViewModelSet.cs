@@ -45,6 +45,27 @@ namespace Emberdelve.Player
         public string[] spareModels = new string[0];
         [Tooltip("The first-person arms (Humanoid rig, arms-only skinned mesh, Animator with the seven viewmodel states).")]
         public GameObject armsPrefab;
+
+        [Serializable]
+        public sealed class ClassArms
+        {
+            [Tooltip("CharacterClassData.classId these arms dress.")]
+            public string classId;
+            [Tooltip("Arms prefab of the same contract as armsPrefab (the class's gloves are part of the mesh).")]
+            public GameObject prefab;
+        }
+
+        [Tooltip("First-person arms per player class; a class without an entry uses armsPrefab.")]
+        public ClassArms[] classArms = new ClassArms[0];
+
+        /// <summary>The first-person arms of <paramref name="classId"/>, or <see cref="armsPrefab"/> when the class has none.</summary>
+        public GameObject ArmsFor(string classId)
+        {
+            if (classArms != null && !string.IsNullOrEmpty(classId))
+                for (int i = 0; i < classArms.Length; i++)
+                    if (classArms[i] != null && classArms[i].classId == classId && classArms[i].prefab != null) return classArms[i].prefab;
+            return armsPrefab;
+        }
         [Tooltip("Generated crossbow model fitted over the procedural crossbow's guard parts (cosmetic only); null keeps the blockout look.")]
         public GameObject crossbowModel;
         [Tooltip("Where the fitted model's prod tips are, in the crossbow root frame: the procedural string runs from here to the nut.")]

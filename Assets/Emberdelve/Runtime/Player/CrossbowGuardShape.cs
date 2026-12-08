@@ -48,9 +48,9 @@ namespace Emberdelve.Player
         // Project-authored guard pose, not a measured original animation.
         public static readonly Vector3 RaisedPosition = new Vector3(0f, -.1f, .55f);
         public static readonly Quaternion RaisedRotation = Quaternion.Euler(-65f, 0f, 0f);
+        // No pistol grip (owner, 7 Dec 2026: "what pistol grip on a crossbow?"): the right hand holds the stock, as the reference's does.
         private static readonly CrossbowGuardPart[] Parts = {
             new CrossbowGuardPart("Crossbow_Stock", new Vector3(0,-.025f,.10f), new Vector3(.07f,.09f,.52f), Quaternion.identity),
-            new CrossbowGuardPart("Crossbow_Grip", new Vector3(0,-.15f,-.01f), new Vector3(.065f,.20f,.08f), Quaternion.Euler(-12f,0,0), CrossbowPartMaterial.Grip),
             new CrossbowGuardPart("Crossbow_Limb", Vector3.zero, new Vector3(.52f,.045f,.07f), Quaternion.identity),
             new CrossbowGuardPart("Crossbow_Limb_Center", new Vector3(0,0,.03f), new Vector3(.12f,.075f,.10f), Quaternion.identity, CrossbowPartMaterial.Grip),
             new CrossbowGuardPart("Crossbow_Trigger", new Vector3(0,-.12f,.10f), new Vector3(.018f,.08f,.025f), Quaternion.identity, CrossbowPartMaterial.Edge)

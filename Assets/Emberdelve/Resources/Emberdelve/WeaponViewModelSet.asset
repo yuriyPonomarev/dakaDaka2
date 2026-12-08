@@ -75,5 +75,12 @@ MonoBehaviour:
   - long_sword
   - antique_estoc
   armsPrefab: {fileID: 7039879977590775560, guid: 33656f12c8e1c1b49b71c5906342f926, type: 3}
+  classArms:
+  - classId: warrior
+    prefab: {fileID: 7039879977590775560, guid: 33656f12c8e1c1b49b71c5906342f926, type: 3}
+  - classId: archer
+    prefab: {fileID: 5630674409647829952, guid: e936e29da0098e347a3e264af8bfd1ae, type: 3}
+  - classId: mage
+    prefab: {fileID: 2145252293012408543, guid: 3e1360709930573418a7bbef50658f65, type: 3}
   crossbowModel: {fileID: 4371734327675430864, guid: f50d14900de0d3941847bcd23415e5b8, type: 3}
   crossbowStringTip: {x: 0.24989998, y: 0, z: -0.025000015}

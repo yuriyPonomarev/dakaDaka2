@@ -66,9 +66,14 @@ namespace Emberdelve.Player
         /// <summary>The pattern's guard base (every melee pattern authors the same rest base).</summary>
         public static readonly Vector3 PatternRest = new Vector3(0.26f, -0.20f, 0.30f);
 
-        /// <summary>Cosmetic sword ready pose of the first-person hand (aim frame) and its blade direction (rig frame, blade along forward).</summary>
-        public static readonly Vector3 SwordReadyHand = new Vector3(0.25f, -0.36f, 0.52f);
-        public static readonly Quaternion SwordReadyRotation = Quaternion.Euler(-28f, -8f, 0f);
+        /// <summary>
+        /// Cosmetic sword ready pose of the first-person hand (aim frame) and its blade direction (rig frame, blade along forward):
+        /// the fist low on the right, the blade held up and leaning a little left, between our earlier forward-leaning pose and the
+        /// reference's upright one (owner's pick "ready C", 6 Dec 2026, from EmberdelvePoseVariants; reference numbers in
+        /// Tasks/DARKER_PLAYER_ANIMATION_REFERENCE_20261205.md, section 3).
+        /// </summary>
+        public static readonly Vector3 SwordReadyHand = new Vector3(0.24f, -0.32f, 0.46f);
+        public static readonly Quaternion SwordReadyRotation = Quaternion.Euler(-55f, -14f, 0f);
         public static readonly Quaternion ShieldGuardSwordRotation = Quaternion.Euler(-20f, -20f, 0f);
         /// <summary>Where the sword hand goes while a shield blocks: down and to the right, out of the frame (the shield alone is seen).</summary>
         public static readonly Vector3 SwordShieldGuardHand = new Vector3(0.40f, -0.70f, 0.36f);
@@ -173,6 +178,8 @@ namespace Emberdelve.Player
         private WeaponViewModelSet _set;
         private PlayerRig _rig;
         private EquippedArmorView _gloves;
+        [Tooltip("Draw an equipped Hands item over these arms. Off for arms whose gloves are part of the mesh (class arms).")]
+        [SerializeField] private bool drawWornGloves = true;
         private Camera _camera;
         private Transform _frame;
         private WeaponVisualRig _visual;
@@ -230,13 +237,14 @@ namespace Emberdelve.Player
         /// when this rig is not the local, camera-carrying player (clones for other players, servers and tools get none) or the
         /// data asset / prefab is missing. Nothing is created outside play mode.
         /// </summary>
-        public static FirstPersonArmsDriver Create(Transform anchor, PlayerRig rig, Camera camera, WeaponViewModelSet set)
+        public static FirstPersonArmsDriver Create(Transform anchor, PlayerRig rig, Camera camera, WeaponViewModelSet set, string classId = null)
         {
-            if (anchor == null || rig == null || set == null || set.armsPrefab == null) return null;
+            GameObject prefab = set != null ? set.ArmsFor(classId) : null;
+            if (anchor == null || rig == null || prefab == null) return null;
             if (!Application.isPlaying || !rig.IsLocallyControlled) return null;
             if (camera == null || !camera.isActiveAndEnabled) return null;
 
-            GameObject instance = Instantiate(set.armsPrefab, anchor, false);
+            GameObject instance = Instantiate(prefab, anchor, false);
             instance.name = "FirstPersonArms";
             FirstPersonArmsDriver driver = instance.GetComponent<FirstPersonArmsDriver>();
             if (driver == null) { Destroy(instance); return null; }
@@ -252,9 +260,12 @@ namespace Emberdelve.Player
             _set = set;
             _levelMask = LayerMask.GetMask(GameConfig.LevelLayerName);
             if (animator == null) animator = GetComponentInChildren<Animator>(true);
-            _gloves = GetComponent<EquippedArmorView>() ?? gameObject.AddComponent<EquippedArmorView>();
-            _gloves.Bind(rig != null ? rig.Equipment : null, handsOnly: true);
-            _gloves.Refresh();
+            if (drawWornGloves)
+            {
+                _gloves = GetComponent<EquippedArmorView>() ?? gameObject.AddComponent<EquippedArmorView>();
+                _gloves.Bind(rig != null ? rig.Equipment : null, handsOnly: true);
+                _gloves.Refresh();
+            }
             transform.localPosition = restPosition;
             transform.localRotation = Quaternion.identity;
             if (rig != null) _lastRigPosition = rig.transform.position;
@@ -658,10 +669,13 @@ namespace Emberdelve.Player
             // A combat reaction (held hit, parried attack, broken guard) knocks the shown hands out of their pose for its lockout.
             bool reactShield = _offHand != null || (_rig != null && _rig.Defense.HasShield);
             CombatReactionState reactionState = _rig != null ? _rig.CombatReaction : CombatReactionState.None;
-            _reaction = CombatReactionPose.Sample(reactionState, reactShield);
+            _reaction = CombatReactionPose.Sample(reactionState, reactShield, _mainData != null && _mainData.IsRanged);
             // A block reaction still allows the riposte: the player's own swing takes the hands back from the push.
             if (reactionState.IsBlock) _reaction = CombatReactionPose.Scale(_reaction, 1f - _swingWeight);
-            Pose(frame, _camera, localBase, localRotation, _guardBlend, bob + _joltRight + _reaction.Right, bob + _joltLeft + _reaction.Left);
+            // The body carries the eye in combat (lean into a strike, drop into the guard, pushed by a reaction): the picture is
+            // rendered from there and the arms go with it, so every pose keeps its place in the picture (CombatEyeMotion).
+            Vector3 eye = StepCombatEye(shown, shownPattern, shownTiming, shownTime, reactionState, reactShield, dt);
+            Pose(frame, _camera, localBase, localRotation, _guardBlend, bob + eye + _joltRight + _reaction.Right, bob + eye + _joltLeft + _reaction.Left);
             UpdateViewTrail();
         }
 
@@ -687,8 +701,35 @@ namespace Emberdelve.Player
         private CutBlend _cut;
         private CombatReactionPose.Offset _reaction = CombatReactionPose.Offset.None;
 
-        /// <summary>The reaction offset applied this frame (observability for gates and the review tools).</summary>
-        public CombatReactionPose.Offset ReactionOffset => _reaction;
+        /// <summary>The reaction offset applied this frame (observability for gates; the review tools set it before posing a still).</summary>
+        public CombatReactionPose.Offset ReactionOffset { get => _reaction; set => _reaction = value; }
+
+        private CombatEyeMotion.Follower _eye;
+        private CombatEyeView _eyeView;
+        private Vector3 _eyeShift, _eyeSwing;
+        /// <summary>The eye offset this frame (aim frame; observability for the review tools).</summary>
+        public Vector3 CombatEye => _eye.Value;
+
+        private Vector3 StepCombatEye(bool shown, SwingPatternData pattern, in SwingTiming timing, float time, in CombatReactionState reaction, bool shield, float dt)
+        {
+            bool twoHanded = _mainData != null && _mainData.twoHanded;
+            bool melee = _mainData != null && !_mainData.IsRanged && _utilityItem == null;
+            // A combo waiting for its next step keeps the lean of the strike it ended on.
+            if (shown) _eyeSwing = CombatEyeMotion.Swing(pattern, timing, time, twoHanded);
+            else if (_visual == null || !_visual.IsChainHolding) _eyeSwing = Vector3.zero;
+            Vector3 target = melee ? _eyeSwing + CombatEyeMotion.Guard(_guardBlend, shield, twoHanded) : Vector3.zero;
+            target += CombatEyeMotion.Reaction(reaction);
+            if (_rig != null && _rig.IsDead) target = Vector3.zero;
+            _eyeShift = _eye.Step(target, dt);
+            if (_eyeView == null && Application.isPlaying && _rig != null) _eyeView = CombatEyeView.For(_camera);
+            if (_eyeView != null) _eyeView.Offset = _eyeShift;
+            return _eyeShift;
+        }
+
+        private void OnDisable()
+        {
+            if (_eyeView != null) _eyeView.Offset = Vector3.zero;
+        }
 
         /// <summary>The torch's own ready framing (aim frame): its long burning head needs it lower and further out than a sword.</summary>
         public static readonly Vector3 TorchReadyHand = new Vector3(.30f, -.40f, .60f);
@@ -817,7 +858,7 @@ namespace Emberdelve.Player
             if (_clavL != null) _clavL.localRotation = _clavRestL;
             model.localScale = Vector3.one * modelScale;
             Vector3 mid = (_upperR.position + _upperL.position) * 0.5f;
-            model.position += frame.TransformPoint(ShoulderCenter) - mid;
+            model.position += frame.TransformPoint(ShoulderCenter + _eyeShift) - mid;
 
             if (_mainData != null && _mainData.CanCrossbowGuard && _visual != null)
             {
@@ -981,6 +1022,10 @@ namespace Emberdelve.Player
                         SolveArmWithWrist(_upperR, _lowerR, _handR, gripRight, gripPosition, gripRotation, frame.rotation * rightPole);
                     }
                 }
+                // Only the elbow may move to keep the wrist and the forearm in range: the held item is where the pattern and the
+                // guard put it (the drawn blade is the damage blade and the block box), so the hand is not turned (before the
+                // second hand takes the handle).
+                KeepInRange(0);
                 if (_mainHand != null) _mainHand.transform.localScale = Vector3.one * HeldScale;
             }
 
@@ -1054,6 +1099,8 @@ namespace Emberdelve.Player
                 ShareForearmTwist(_lowerR, _handR, _restHandInForearmR);
             if (gripLeft != null && (_offHand != null || (_mainData != null && _mainData.twoHanded)))
                 ShareForearmTwist(_lowerL, _handL, _restHandInForearmL);
+            // The left hand holds a handle, a strap or its own pose: only its elbow may move to keep the wrist in range.
+            KeepInRange(1);
         }
 
         // Handle axis is the knuckle row (little -> index), not an arbitrary world axis
@@ -1194,36 +1241,141 @@ namespace Emberdelve.Player
                         rotation = gripPoseOverride.nativeBowRotations[i];
                     _poseBones[index].localRotation = rotation;
                 }
+            // Last: every finger joint back inside its anatomical range (owner, 7 Dec 2026: no finger bent inside out).
+            _fingerLimits ??= FingerJointLimits.For(animator);
+            _fingerLimits?.Apply();
         }
 
-        public static readonly Vector3 CrossbowRightGrip = new Vector3(0f, -.15f, -.01f);
-        /// <summary>Left palm under the fitted model's prod mount (26 Nov 2026; was z .24 under the longer blockout stock).</summary>
-        public static readonly Vector3 CrossbowSupportGrip = new Vector3(0f, -.06f, .09f);
+        private FingerJointLimits _fingerLimits;
+
+        /// <summary>
+        /// The right fist round the stock over the trigger lever, 18 cm behind the prod (owner, 7 Dec 2026: no pistol grip). That is
+        /// where the bodies' right hand closes on the stock in the reference's hold (AM_Crossbow Stand_Idle key: wrist 25.5 cm behind
+        /// the crossbow's origin; the fist about 18 cm, estimated from the hand's length).
+        /// </summary>
+        public static readonly Vector3 CrossbowRightGrip = new Vector3(0f, 0f, -.18f);
+        /// <summary>
+        /// How the right fist turns on the stock, held from below as a rifle's stock: the knuckles along it, index forward and a little
+        /// up; the palm under it, turned 20 degrees towards it from the right; the fingers wrap up its left side, the thumb over it, so
+        /// the forearm comes from below and behind (ours; the reference's palm faces the stock's side, which in first person put our
+        /// wrist above the stock and the forearm across the view).
+        /// </summary>
+        public static readonly Quaternion CrossbowRightGripRotation = Quaternion.LookRotation(new Vector3(-.935f, -.338f, .107f), new Vector3(0f, .30f, .95f));
+        /// <summary>
+        /// Where the left hand holds the tiller (owner, 7 Dec 2026: fix the grip): its middle knuckle under the tiller's left half, a
+        /// finger's thickness below it, 9 cm behind the prod's bridle. The fingers' first bones then take the tiller's underside, the
+        /// next ones close up its right side and stop at the flight deck, and the thumb lies along its left side. The reference holds its fore-end about 15 cm further
+        /// forward (AM_Crossbow Stand_Idle key: left wrist 5.8 cm left, 4.5 cm under and 11.2 cm ahead of the crossbow's origin); on
+        /// our model that place is the stirrup's open loop, and the tiller ends 2.5 cm past the prod (fitted model cut every 2 cm,
+        /// 7 Dec 2026), so the hand takes the tiller behind the prod instead.
+        /// </summary>
+        public static readonly Vector3 CrossbowSupportKnuckle = new Vector3(-.012f, -.039f, -.075f);
+        /// <summary>Degrees the support hand's fingers are lifted from the reference's turn towards its palm (the key's fingers dip 12 degrees; ours dip 4, so the straight fingers pass under the tiller before they close).</summary>
+        public const float CrossbowSupportLift = 8f;
+        /// <summary>
+        /// Degrees the support hand's fingers are turned from the reference's across the tiller, about the palm (ours: at the key's
+        /// 44 degrees off the tiller the fingers bent over its upper edge instead of round it).
+        /// </summary>
+        public const float CrossbowSupportAcross = 50f;
+        /// <summary>
+        /// How the left hand turns under the tiller, in the crossbow's frame: the reference's ready hold (BodyRangedMotion.CrossbowReady,
+        /// AM_Crossbow Stand_Idle) read in its weapon's frame - fingers forward and to the right, 44 degrees off the tiller, palm up -
+        /// with <see cref="CrossbowSupportLift"/> and <see cref="CrossbowSupportAcross"/>. Grip frame: forward from the wrist to the
+        /// middle knuckle, up the knuckle line (little to index).
+        /// </summary>
+        public static readonly Quaternion CrossbowSupportRotation = SupportTurnFromKey();
+        /// <summary>Where the support thumb points (crossbow frame): forward along the tiller's lower left side and under the prod's left limb; higher, it meets the limb.</summary>
+        public static readonly Vector3 CrossbowSupportThumbAim = new Vector3(-.065f, -.039f, .012f);
+        /// <summary>
+        /// The support grip in the crossbow's frame for the arms as built (the closed middle finger's ring centre with the knuckle at
+        /// <see cref="CrossbowSupportKnuckle"/>); the pose computes it from each body's own hand, this is the class bodies' value within 1 cm.
+        /// </summary>
+        public static readonly Vector3 CrossbowSupportGrip = new Vector3(.019f, -.018f, -.063f);
+        /// <summary>The left elbow's side for the crossbow's support hold: further out than <see cref="LeftPole"/>, so the forearm comes in under the tiller from the left.</summary>
+        private static readonly Vector3 CrossbowLeftPole = new Vector3(-1f, -.45f, -.3f);
+
+        private static Quaternion SupportTurnFromKey()
+        {
+            BodyRangedMotion.Pose key = BodyRangedMotion.CrossbowReady.Pose;
+            Quaternion toCrossbow = Quaternion.Inverse(Quaternion.LookRotation(key.Ahead, key.Up));
+            Vector3 fingers = toCrossbow * key.LeftFingers;
+            // The key's palm direction is the back of the hand (fingers x knuckle line for a left hand, as body_keys.py measures it).
+            Vector3 palm = -(toCrossbow * key.LeftPalm);
+            Vector3 knuckles = Vector3.Cross(fingers, palm).normalized;   // little to index
+            Quaternion turn = Quaternion.LookRotation(Vector3.ProjectOnPlane(fingers, knuckles), knuckles);
+            // Turning about the knuckle line by a positive angle moves the fingers towards the palm; about the palm (up), to the right.
+            turn = Quaternion.AngleAxis(CrossbowSupportLift, knuckles) * turn;
+            Vector3 up = Vector3.Cross(turn * Vector3.up, turn * Vector3.forward);   // knuckles x fingers: out of the left palm
+            return Quaternion.AngleAxis(CrossbowSupportAcross, up.normalized) * turn;
+        }
+
+        /// <summary>
+        /// Signed distance (world units) from a point to the crossbow's tiller, prod mount, prod and bolt, rounded boxes measured on
+        /// the fitted model (cm, crossbow frame): the tiller x -2.1..2.4, y -2.0..2.8 from the butt to z 3.5; the prod's mount and
+        /// bridle x -3..3, y -3.1..3.4, z 3.5..10.5; the prod's limbs out to x +-12 (their recurve from there back to the tips is
+        /// left out), y -2.7..3.2, z 6.4..8.8; the bolt x -0.6..0.6, y 4.4..5.6, z -22..28. The support hand's fingers close on it.
+        /// </summary>
+        public static float CrossbowStockDistance(Transform crossbow, Vector3 world)
+        {
+            Vector3 p = crossbow.InverseTransformPoint(world);
+            float d = Mathf.Min(RoundedBox(p, new Vector3(.0015f, .004f, -.21f), new Vector3(.0225f, .024f, .245f), .006f),
+                Mathf.Min(Mathf.Min(RoundedBox(p, new Vector3(0f, .0015f, .07f), new Vector3(.03f, .0325f, .035f), .006f),
+                        RoundedBox(p, new Vector3(0f, .0025f, .076f), new Vector3(.12f, .0235f, .006f), .006f)),
+                    RoundedBox(p, new Vector3(0f, .05f, .03f), new Vector3(.006f, .006f, .25f), .005f)));
+            return d * crossbow.lossyScale.x;
+        }
+
+        /// <summary>
+        /// <see cref="CrossbowStockDistance"/> with the flight deck kept clear: the string's and the bolt's path over the tiller (x -2.1..2.4,
+        /// from the tiller's top to 2.5 cm over the bolt, the drawn string's latch to the prod) counts as solid, so the support fingers
+        /// stop on the tiller's side rather than lie across the bolt.
+        /// </summary>
+        public static float CrossbowFingerDistance(Transform crossbow, Vector3 world)
+        {
+            Vector3 p = crossbow.InverseTransformPoint(world);
+            float deck = RoundedBox(p, new Vector3(.0015f, .056f, -.095f), new Vector3(.0225f, .028f, .13f), .006f) * crossbow.lossyScale.x;
+            return Mathf.Min(CrossbowStockDistance(crossbow, world), deck);
+        }
+
+        private static float RoundedBox(Vector3 p, Vector3 centre, Vector3 half, float radius)
+        {
+            Vector3 d = p - centre;
+            Vector3 q = new Vector3(Mathf.Abs(d.x), Mathf.Abs(d.y), Mathf.Abs(d.z)) - half + Vector3.one * radius;
+            return Vector3.Max(q, Vector3.zero).magnitude + Mathf.Min(Mathf.Max(q.x, Mathf.Max(q.y, q.z)), 0f) - radius;
+        }
 
         /// <summary>Original-authored support/string pull/bolt seating motion; no gameplay clock or ammunition changes.</summary>
-        public static Vector3 CrossbowLeftGrip(bool reloading, float progress)
+        public static Vector3 CrossbowLeftGrip(bool reloading, float progress) => CrossbowLeftGrip(reloading, progress, CrossbowSupportGrip);
+
+        private static Vector3 CrossbowLeftGrip(bool reloading, float progress, Vector3 support)
         {
-            if (!reloading || float.IsNaN(progress) || float.IsInfinity(progress)) return CrossbowSupportGrip;
+            if (!reloading || float.IsNaN(progress) || float.IsInfinity(progress)) return support;
             float p = Mathf.Clamp01(progress);
             Vector3 stringGrip = new Vector3(0f, 0f, -.025f);
             Vector3 pulledString = new Vector3(0f, 0f, -.22f);
             Vector3 boltSeat = new Vector3(0f, .045f, .18f);
-            if (p < .2f) return Vector3.Lerp(CrossbowSupportGrip, stringGrip, Mathf.SmoothStep(0f, 1f, p / .2f));
+            if (p < .2f) return Vector3.Lerp(support, stringGrip, Mathf.SmoothStep(0f, 1f, p / .2f));
             if (p < .5f) return Vector3.Lerp(stringGrip, pulledString, Mathf.SmoothStep(0f, 1f, (p - .2f) / .3f));
             if (p < .75f) return Vector3.Lerp(pulledString, boltSeat, Mathf.SmoothStep(0f, 1f, (p - .5f) / .25f));
-            return Vector3.Lerp(boltSeat, CrossbowSupportGrip, Mathf.SmoothStep(0f, 1f, (p - .75f) / .25f));
+            return Vector3.Lerp(boltSeat, support, Mathf.SmoothStep(0f, 1f, (p - .75f) / .25f));
         }
 
         public void PoseCrossbow(Transform frame, Transform crossbow, bool reloading, float reloadProgress, bool guarding = false)
         {
             if (!ResolveBones() || frame == null || crossbow == null) return;
             PoseFingers(false, 0f);
+            // Both palms as their mesh was bound: the humanoid pose leaves the knuckles about twice as far apart (BowHandFit.PalmRest).
+            if (_crossbowPalms == null || _crossbowPalmsFrom != animator)
+            {
+                _crossbowPalms = new[] { BowHandFit.PalmRest(animator, true), BowHandFit.PalmRest(animator, false) };
+                _crossbowPalmsFrom = animator;
+            }
+            foreach (BowHandFit.PalmBone[] palm in _crossbowPalms)
+                foreach (BowHandFit.PalmBone bone in palm) bone.Apply();
             EnsureWeaponGrips();
             // The procedural weapon stays in its physical pose; only the mannequin follows it.
             SolveArmWithWrist(_upperR, _lowerR, _handR, gripRight, crossbow.TransformPoint(CrossbowRightGrip),
-                crossbow.rotation * Quaternion.Euler(-12f, 0f, 0f), frame.rotation * RightPole);
-            // Calibrated grip +Z runs wrist-to-fingers. At rest fingers point up around the stock,
-            // keeping the wrist below the sightline. Raised guard retains the reachable overhead grip.
+                crossbow.rotation * CrossbowRightGripRotation, frame.rotation * RightPole);
             float turn = 0f;
             if (reloading && !float.IsNaN(reloadProgress) && !float.IsInfinity(reloadProgress))
             {
@@ -1233,8 +1385,38 @@ namespace Emberdelve.Player
                 turn = Mathf.SmoothStep(0f, 1f, p / .2f)
                     * (1f - Mathf.SmoothStep(0f, 1f, (p - .75f) / .25f));
             }
-            SolveArmWithWrist(_upperL, _lowerL, _handL, _leftWeaponGrip, crossbow.TransformPoint(CrossbowLeftGrip(reloading, reloadProgress)),
-                crossbow.rotation * Quaternion.Euler(guarding ? 90f : Mathf.Lerp(-90f, 25f, turn), 0f, 0f), frame.rotation * LeftPole);
+            // At rest and in the guard the left palm cradles the tiller from below (the reference's turn); the reload turns the hand
+            // over the stock (calibrated grip +Z runs wrist to fingers).
+            Quaternion cradle = crossbow.rotation * CrossbowSupportRotation;
+            Vector3 support = crossbow.InverseTransformPoint(SupportGripFor(crossbow.TransformPoint(CrossbowSupportKnuckle), cradle));
+            SolveArmWithWrist(_upperL, _lowerL, _handL, _leftWeaponGrip, crossbow.TransformPoint(CrossbowLeftGrip(reloading, reloadProgress, support)),
+                Quaternion.Slerp(cradle, crossbow.rotation * Quaternion.Euler(25f, 0f, 0f), turn),
+                frame.rotation * Vector3.Lerp(CrossbowLeftPole, LeftPole, turn));
+            // Then the thumb lies along the tiller's left side and the fingers close on it; the reload's fist takes over as the hand turns.
+            Transform middle = animator.GetBoneTransform(HumanBodyBones.LeftMiddleProximal);
+            Transform thumb = animator.GetBoneTransform(HumanBodyBones.LeftThumbProximal), thumbNext = animator.GetBoneTransform(HumanBodyBones.LeftThumbIntermediate);
+            if (thumb != null && thumbNext != null && turn < 1f)
+                thumb.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(thumbNext.position - thumb.position,
+                    crossbow.TransformPoint(CrossbowSupportThumbAim) - thumb.position), 1f - turn) * thumb.rotation;
+            _fingerLimits ??= FingerJointLimits.For(animator);
+            if (_fingerLimits != null && middle != null && turn < 1f)
+                _fingerLimits.Wrap(false, point => CrossbowFingerDistance(crossbow, point),
+                    SupportFingerRadius * Vector3.Distance(_handL.position, middle.position), 1f - turn);
+        }
+
+        private BowHandFit.PalmBone[][] _crossbowPalms;
+        private Animator _crossbowPalmsFrom;
+
+        /// <summary>A finger's half thickness as a share of the hand's length from the wrist to the middle knuckle (first-person hands: 9-10 mm on 95-115 mm).</summary>
+        public const float SupportFingerRadius = .09f;
+
+        /// <summary>Where the left grip goes so that the middle knuckle is at <paramref name="knuckle"/> with the grip turned <paramref name="grip"/>; both are rigid in the hand.</summary>
+        private Vector3 SupportGripFor(Vector3 knuckle, Quaternion grip)
+        {
+            Transform middle = animator != null ? animator.GetBoneTransform(HumanBodyBones.LeftMiddleProximal) : null;
+            if (middle == null || _leftWeaponGrip == null) return knuckle;
+            Vector3 inGrip = Quaternion.Inverse(_leftWeaponGrip.rotation) * (middle.position - _leftWeaponGrip.position);
+            return knuckle - grip * inGrip;
         }
 
         public void PoseBowGuard(Transform frame, BowPresentation bow)
@@ -1281,6 +1463,31 @@ namespace Emberdelve.Player
         private Vector3 _bowHandLocal;
         private float _bowHandOn, _bowCant;
         private bool _bowHandSet;
+        private Transform _bowHold;
+        private BowHandFit.Grip _bowGrip;
+
+        /// <summary>The bow hand's hold point (a child of the left hand, <see cref="BowHandFit.HoldPoint"/>), placed this frame; null before a bow pose.</summary>
+        public Transform BowHold => _bowHold;
+
+        // Puts the left hand's hold point on the hand and says where on the bow it goes; false on a rig without finger bones.
+        private bool PlaceBowHold(out Vector3 onBow)
+        {
+            onBow = default;
+            if (animator == null || _handL == null) return false;
+            if (_bowGrip == null || _bowGrip.Hand != _handL) _bowGrip = BowHandFit.Grip.For(animator, true);
+            if (_bowGrip == null) return false;
+            // The knuckles where the glove's mesh has them (the avatar spreads them to twice as far apart).
+            _bowGrip.RestPalm();
+            if (!_bowGrip.HoldPoint(out Vector3 point, out Quaternion handFrame, out float indexAbove)) return false;
+            if (_bowHold == null)
+            {
+                _bowHold = new GameObject("BowHold_L").transform;
+                _bowHold.SetParent(_handL, false);
+            }
+            _bowHold.SetPositionAndRotation(point, handFrame);
+            onBow = BowHandFit.GripOnBow(indexAbove);
+            return true;
+        }
 
         public void PoseBow(Transform frame, BowPresentation bow, float draw, float reload = -1f)
         {
@@ -1294,8 +1501,16 @@ namespace Emberdelve.Player
             bow.transform.localPosition = BowReloadDrop * _bowCant;
             bow.transform.localRotation = Quaternion.Euler(BowReloadCantEuler * _bowCant);
             bow.SetDraw(stringDraw);
+            // The bow hand on the riser's grip as other players' bodies hold it (BowHandFit): the riser through the palm, the index
+            // under the shelf, the knuckles turned towards the target; then its fingers closed onto the leather.
+            if (PlaceBowHold(out Vector3 holdOnBow))
+            {
+                SolveArmWithWrist(_upperL, _lowerL, _handL, _bowHold, bow.transform.TransformPoint(holdOnBow),
+                    bow.transform.rotation * BowHandFit.FrameOnBow, frame.rotation * LeftPole);
+                _bowGrip.Close(bow.transform);
+            }
             // Bow handle and string are vertical; the sword's +90-degree mapping is wrong here.
-            SolveArmWithWrist(_upperL, _lowerL, _handL, _leftWeaponGrip, bow.transform.position,
+            else SolveArmWithWrist(_upperL, _lowerL, _handL, _leftWeaponGrip, bow.transform.position,
                 bow.transform.rotation, frame.rotation * LeftPole);
             if (_stringGrip == null)
             {
@@ -1486,6 +1701,63 @@ namespace Emberdelve.Player
             lower.rotation = Quaternion.FromToRotation(hand.position - lower.position, wrist - lower.position) * lower.rotation;
 
             hand.rotation = handRotation;
+        }
+
+        // ---- anatomical ranges (HumanJointRanges) -----------------------------------------------------------
+
+        private HumanJointRanges.Body _anatomy;
+        private readonly float[] _readings = new float[HumanJointRanges.MotionCount * 2];
+        private readonly float[] _elbowSwing = new float[2];
+        // The hand against the forearm. The shoulder's ranges are not read here: the arms hang from the camera, not from a chest.
+        private static readonly HumanJointRanges.Motion[] HandMotions = { HumanJointRanges.Motion.Forearm, HumanJointRanges.Motion.WristBend, HumanJointRanges.Motion.WristSide };
+        /// <summary>Price of an elbow swing (per degree), and of changing it from the last frame's, against a degree squared past a range.</summary>
+        public const float ElbowSwingPrice = .02f, ElbowSwingChangePrice = .02f;
+
+        private float HandOverflow(int side)
+        {
+            HumanJointRanges.Measure(_anatomy, _readings);
+            float sum = 0f;
+            foreach (HumanJointRanges.Motion motion in HandMotions)
+            {
+                float value = _readings[HumanJointRanges.Slot(motion, side)];
+                if (float.IsNaN(value)) continue;
+                float beyond = HumanJointRanges.For(motion).Beyond(value);
+                sum += beyond * beyond;
+            }
+            return sum;
+        }
+
+        /// <summary>
+        /// After an arm is solved: swings the elbow about the shoulder-wrist line (the hand stays where and how it is) to where the
+        /// forearm and the wrist are inside their ranges, or nearest them. The hand is never turned: on 6 Dec 2026 turning the
+        /// sword hand back into range turned the blade 3-41 degrees off the pattern's damage blade in 44 FirstPersonSwingTests
+        /// cases. A wrist still past its range is the pattern's or the pose's to change (EmberdelveAnatomyAudit lists them).
+        /// </summary>
+        private void KeepInRange(int side)
+        {
+            if (_anatomy == null) _anatomy = HumanJointRanges.Body.From(animator);
+            if (_anatomy == null) return;
+            Transform upper = side == 0 ? _upperR : _upperL, lower = side == 0 ? _lowerR : _lowerL, hand = side == 0 ? _handR : _handL;
+            if (upper == null || lower == null || hand == null || !_anatomy.HasHand(side)) return;
+            float now = HandOverflow(side);
+            if (now <= 0f) { _elbowSwing[side] = 0f; return; }
+            Vector3 axis = hand.position - upper.position;
+            if (axis.sqrMagnitude > 1e-8f)
+            {
+                axis.Normalize();
+                Quaternion upperStart = upper.rotation, handStart = hand.rotation;
+                float best = 0f, bestCost = now + ElbowSwingChangePrice * Mathf.Abs(_elbowSwing[side]);
+                for (int i = -9; i <= 9; i++)
+                {
+                    if (i == 0) continue;
+                    float swing = i * 10f;
+                    upper.rotation = Quaternion.AngleAxis(swing, axis) * upperStart; hand.rotation = handStart;
+                    float cost = HandOverflow(side) + ElbowSwingPrice * Mathf.Abs(swing) + ElbowSwingChangePrice * Mathf.Abs(swing - _elbowSwing[side]);
+                    if (cost < bestCost) { bestCost = cost; best = swing; }
+                }
+                upper.rotation = Quaternion.AngleAxis(best, axis) * upperStart; hand.rotation = handStart;
+                _elbowSwing[side] = best;
+            }
         }
 
         // ---- forearm twist ---------------------------------------------------------------------------------

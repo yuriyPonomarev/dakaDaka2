@@ -32,6 +32,9 @@ MonoBehaviour:
   impactZones: []
   hitSlowMultiplier: 1
   hitSlowDuration: 0
+  hitDotKind: 0
+  hitDotDamage: 0
+  hitDotDuration: 0
   heldMoveSpeedPenalty: 0
   impactPower: 10
   impactResist: 15
@@ -56,7 +59,11 @@ MonoBehaviour:
   projectileLength: 0.8
   projectileTrailMaterial: {fileID: 2100000, guid: f7920b32ca5c58345afaa7b757cc9827, type: 2}
   recoveredAmmo: {fileID: 0}
+  armorPenetration: 0
   drawTime: 1
+  drawMoveMultiplier: 0.55
+  reloadMoveMultiplier: 1
+  releaseRecoverySeconds: 0
   minChargeToFire: 0.2
   minChargeDamageScale: 1
   magazineSize: 0
