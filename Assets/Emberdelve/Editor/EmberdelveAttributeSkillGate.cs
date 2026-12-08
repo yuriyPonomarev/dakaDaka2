@@ -174,8 +174,16 @@ namespace Emberdelve.EditorTools
             /// <summary>Distance from the muzzle to an archer host. The bow's falloff starts at 18 m, so every host below sits in its flat band.</summary>
             private const float ShotDistance = 10f;
 
-            /// <summary>Standoff for the Hollow Servitor: inside its authored 2.2 m attack range, outside a dodge.</summary>
-            private const float EnemyStandoff = 1.8f;
+            /// <summary>
+            /// How far inside the Hollow Servitor's authored attack range (<c>EnemyData.attackRange</c>) the gate stands it: where a
+            /// chasing servitor that has just come into range starts its blow. The range is read from the asset, because a literal
+            /// went stale: the 20 Nov 2026 bake of the claw from the visible weapon cut the range from 2.2 to 1.7 m, and a servitor
+            /// left at the old 1.8 m never wound up. The servitor must already stand in range; the measurement never waits on it walking.
+            /// </summary>
+            private const float EnemyStandoffInsideRange = 0.1f;
+
+            /// <summary>Where the servitor's claw landed at the first WIS level; the later levels must land at the same place.</summary>
+            private HitLocation? _enemyHitLocation;
 
             /// <summary>Real seconds left between two attacks from the same instigator so the authority's own weapon clock (cooldown x 0.8 grace) is not the thing that fails a measurement.</summary>
             private const float WeaponAttackSpacing = 1.1f;
@@ -1542,6 +1550,7 @@ namespace Emberdelve.EditorTools
                 if (_cleaned) return;
                 _cleaned = true;
 
+                EnemyAttackChoice.Override = -1;
                 UnhookPlayerDamage();
                 UnsubscribeTargets();
                 _captured.Clear();
@@ -1762,8 +1771,16 @@ namespace Emberdelve.EditorTools
                 rig.transform.position = _warriorSpawn;
                 rig.transform.rotation = Quaternion.LookRotation(Vector3.forward);
 
+                // The claw has two attacks since 24 Nov 2026 (the diagonal claw_slash and the vertical claw_overhead), chosen at
+                // random per swing. Pin the diagonal, as EnemySweepGate does, so the three hits are the same swing at every WIS.
+                EnemyAttackChoice.Override = 0;
+
+                float standoff = _servitor.attackRange - EnemyStandoffInsideRange;
+                Check(standoff > 0.5f && standoff < _servitor.attackRange,
+                    $"the servitor stands {standoff:F2} m from the warrior, inside its authored {_servitor.attackRange:F2} m attack range");
+
                 GameObject enemyObject = new GameObject("U2A5_Enemy_Servitor");
-                enemyObject.transform.position = _warriorSpawn + new Vector3(0f, 0f, EnemyStandoff);
+                enemyObject.transform.position = _warriorSpawn + new Vector3(0f, 0f, standoff);
                 enemyObject.transform.rotation = Quaternion.LookRotation(-Vector3.forward);
                 int enemyLayer = LayerMask.NameToLayer(GameConfig.EnemyLayerName);
                 if (enemyLayer >= 0) enemyObject.layer = enemyLayer;
@@ -1782,10 +1799,12 @@ namespace Emberdelve.EditorTools
                 CheckClose("the enemy's outgoing multiplier is status-only (1)", 1f, _enemy.GetOutgoingDamageMultiplier(_claw),
                     "an entity with no six-attribute component contributes no attribute factor at all");
 
+                _enemyHitLocation = null;
                 yield return TakeEnemyHit("servitor claw against the warrior at WIS 10", 0, 10, 1f);
                 yield return TakeEnemyHit("servitor claw against the warrior at WIS 18 (WIS gear worn)", 8, 18, 1.16f);
                 yield return TakeEnemyHit("servitor claw against the warrior at WIS 8 (cursed WIS gear)", -2, 8, 0.95f);
 
+                EnemyAttackChoice.Override = -1;
                 UnequipAll(rig);
                 if (_enemy != null) _enemy.enabled = false;
                 enemyObject.SetActive(false);
@@ -1822,12 +1841,13 @@ namespace Emberdelve.EditorTools
                 float healthBefore = rig.CurrentHealth;
 
                 // D1c4: the claw is a swept swing now, so the hit lands where the blade first touches the victim (the hit-location
-                // table), not at a flat 15. A claw aimed at the victim's centre line from 1.8 m touches the arm and the torso volumes
-                // within a few millimetres of depth of each other, and which one wins depends on the rig's exact height and the
-                // sample grid, so the gate does NOT pin Body vs Arms from a prediction here (the exact predictor-vs-authority equality
+                // table), not at a flat 15. Since the 20 Nov 2026 bake from the visible weapon the claw is a diagonal chop from over the
+                // attacker's right shoulder, and from inside its range it first meets the head (the old flat arc at chest height met the
+                // arm and the torso volumes within a few millimetres of depth of each other). Which volume wins depends on the rig's exact
+                // height and the sample grid, so the gate does NOT pin the location from a prediction here (the exact predictor-vs-authority equality
                 // is pinned in EnemySweepGate on static volumes). It pins what this gate is about: the damage is 15 x the literal
-                // factor of the location the authority reports, once, unaffected by the victim's WIS; the location is a torso or arm
-                // contact. The prediction is only logged.
+                // factor of the location the authority reports, once, unaffected by the victim's WIS; the location is an upper-body
+                // contact (head, torso or an arm) and the same at every WIS the victim wears. The prediction is only logged.
                 float windupDeadline = Time.time + ResolveTimeout;
                 while (_enemy != null && !_enemy.IsWindingUp && Time.time < windupDeadline) yield return null;
                 HitLocation predictedLocation = HitLocation.Body;
@@ -1859,7 +1879,13 @@ namespace Emberdelve.EditorTools
                         $"{label}: attributed to the enemy agent that swung it ({damage.SourceKind} #{damage.SourceCombatId})");
                     Check(damage.Type == _claw.damageType, $"{label}: the damage type still comes from the claw definition ({damage.Type})");
                     CheckClose($"{label}: resolved damage", 15f * factor, damage.Amount, $"15 base damage x the {hitLocation} location factor, no attribute factor, no block");
-                    Check(damage.Location == HitLocation.Body || damage.Location == HitLocation.Arms, $"{label}: a claw at the centre line touches the torso or an arm ({damage.Location})");
+                    Check(damage.Location == HitLocation.Head || damage.Location == HitLocation.Body || damage.Location == HitLocation.Arms,
+                        $"{label}: the chop from over the shoulder lands on the upper body: the head, the torso or an arm ({damage.Location})");
+                    if (_enemyHitLocation.HasValue)
+                        Check(damage.Location == _enemyHitLocation.Value,
+                            $"{label}: the claw lands where it landed at WIS 10 ({_enemyHitLocation.Value}), because WIS gear moves no hit volume ({damage.Location})");
+                    else
+                        _enemyHitLocation = damage.Location;
                     Check(!damage.Blocked && damage.Headshot == (hitLocation == HitLocation.Head) && damage.BlockReduction <= 0f,
                         $"{label}: unguarded hit, so no block touched it and Headshot is true only for a Head contact");
                 }
