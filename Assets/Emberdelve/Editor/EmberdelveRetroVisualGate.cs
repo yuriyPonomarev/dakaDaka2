@@ -215,7 +215,7 @@ namespace Emberdelve.EditorTools
                     for (int m = 0; m < materials.Length; m++)
                     {
                         string path = materials[m] != null ? AssetDatabase.GetAssetPath(materials[m]) : "";
-                        if (!path.StartsWith(EmberdelvePolyHavenImport.MaterialsFolder(asset.id) + "/") || materials[m].shader == null || materials[m].shader.name != "Universal Render Pipeline/Lit") badMaterial++;
+                        if (!path.StartsWith(EmberdelvePolyHavenImport.MaterialsFolder(asset.id) + "/") || materials[m].shader == null || materials[m].shader.name != "Emberdelve/Lit Speckle") badMaterial++;
                     }
                 }
             }
@@ -280,7 +280,7 @@ namespace Emberdelve.EditorTools
                                 && material.HasProperty("_ZWrite") && material.GetFloat("_ZWrite") == 0f
                                 && material.HasProperty("_BaseMap") && material.GetTexture("_BaseMap") != null;
                         }
-                        else ok &= material != null && material.shader != null && material.shader.name == "Universal Render Pipeline/Lit";
+                        else ok &= material != null && material.shader != null && material.shader.name == "Emberdelve/Lit Speckle";
                     }
                 }
 

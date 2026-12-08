@@ -424,7 +424,7 @@ namespace Emberdelve.EditorTools
             string path = Folder + "/Materials/" + name + ".mat";
             Material m = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (m != null) return m;
-            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            Shader shader = Shader.Find("Emberdelve/Lit Speckle");
             if (shader == null) throw new InvalidOperationException("[PrimitiveProps] URP Lit shader not found");
             m = new Material(shader);
             m.name = name;

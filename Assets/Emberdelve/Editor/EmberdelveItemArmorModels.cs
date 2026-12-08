@@ -233,7 +233,7 @@ namespace Emberdelve.EditorTools
         {
             string path=Art+"/"+name+".mat";
             var material=AssetDatabase.LoadAssetAtPath<Material>(path);
-            if(material==null){material=new Material(Shader.Find("Universal Render Pipeline/Lit"));AssetDatabase.CreateAsset(material,path);}
+            if(material==null){material=new Material(Shader.Find("Emberdelve/Lit Speckle"));AssetDatabase.CreateAsset(material,path);}
             const int n=256;
             var albedo=new Texture2D(n,n,TextureFormat.RGBA32,true,false){name=name+"Albedo",wrapMode=TextureWrapMode.Repeat};
             var normal=new Texture2D(n,n,TextureFormat.RGBA32,true,true){name=name+"Normal",wrapMode=TextureWrapMode.Repeat};
@@ -404,7 +404,7 @@ namespace Emberdelve.EditorTools
         {
             string path=Art+"/"+name+".mat";
             var material=AssetDatabase.LoadAssetAtPath<Material>(path);
-            if(material==null){material=new Material(Shader.Find("Universal Render Pipeline/Lit"));AssetDatabase.CreateAsset(material,path);}
+            if(material==null){material=new Material(Shader.Find("Emberdelve/Lit Speckle"));AssetDatabase.CreateAsset(material,path);}
             const int n=256;
             var albedo=new Texture2D(n,n,TextureFormat.RGBA32,true,false){name=name+"Albedo",wrapMode=TextureWrapMode.Repeat};
             var normal=new Texture2D(n,n,TextureFormat.RGBA32,true,true){name=name+"Normal",wrapMode=TextureWrapMode.Repeat};

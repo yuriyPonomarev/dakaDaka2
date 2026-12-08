@@ -82,7 +82,7 @@ namespace Emberdelve.EditorTools
 
         private static Shader Lit()
         {
-            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            Shader shader = Shader.Find("Emberdelve/Lit Speckle");
             if (shader == null) Debug.LogError("[Emberdelve][Undead] URP Lit shader not found.");
             return shader;
         }

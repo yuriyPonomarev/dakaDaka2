@@ -310,7 +310,7 @@ namespace Emberdelve.EditorTools
                 string matPath = MaterialsFolder(id) + "/" + matName + ".mat";
                 Material material = AssetDatabase.LoadAssetAtPath<Material>(matPath);
                 bool created = material == null;
-                if (created) material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                if (created) material = new Material(Shader.Find("Emberdelve/Lit Speckle"));
 
                 material.SetTexture("_BaseMap", diffuse != null ? AssetDatabase.LoadAssetAtPath<Texture2D>(folder + diffuse) : null);
                 material.SetColor("_BaseColor", new Color(AlbedoLift, AlbedoLift, AlbedoLift, 1f));
@@ -362,7 +362,7 @@ namespace Emberdelve.EditorTools
             string matPath = MaterialsFolder(id) + "/" + matName + ".mat";
             Material material = AssetDatabase.LoadAssetAtPath<Material>(matPath);
             bool created = material == null;
-            if (created) material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            if (created) material = new Material(Shader.Find("Emberdelve/Lit Speckle"));
             material.SetFloat("_Surface", 1f);
             material.SetFloat("_Blend", 0f);
             material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);

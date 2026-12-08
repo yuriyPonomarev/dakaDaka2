@@ -91,7 +91,7 @@ namespace Emberdelve.EditorTools
         {
             string path=Art+"/"+name+".mat";
             var m=AssetDatabase.LoadAssetAtPath<Material>(path);
-            if(m==null){m=new Material(Shader.Find("Universal Render Pipeline/Lit"));AssetDatabase.CreateAsset(m,path);}
+            if(m==null){m=new Material(Shader.Find("Emberdelve/Lit Speckle"));AssetDatabase.CreateAsset(m,path);}
             // Fine deterministic material grain, not a flat colour on a toy silhouette.
             var t=new Texture2D(128,128,TextureFormat.RGB24,false); var pixels=new Color[128*128];
             var random=new System.Random(19);

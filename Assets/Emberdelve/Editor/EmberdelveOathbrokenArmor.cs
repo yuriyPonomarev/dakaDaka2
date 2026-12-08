@@ -30,7 +30,7 @@ namespace Emberdelve.EditorTools
         [MenuItem("Emberdelve/Art/Rebuild Oathbroken Knight Armor Preview")]
         public static void Rebuild()
         {
-            var shader = Shader.Find("Universal Render Pipeline/Lit");
+            var shader = Shader.Find("Emberdelve/Lit Speckle");
             if (shader == null) throw new InvalidOperationException("The armor finish needs the URP Lit shader.");
 
             var materials = new Dictionary<string, Material>();

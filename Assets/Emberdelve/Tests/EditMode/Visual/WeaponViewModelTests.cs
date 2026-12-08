@@ -95,7 +95,7 @@ namespace Emberdelve.Tests.Visual
                     for (int m = 0; m < materials.Length; m++)
                     {
                         Assert.IsNotNull(materials[m], renderers[r].name);
-                        Assert.AreEqual("Universal Render Pipeline/Lit", materials[m].shader.name, renderers[r].name);
+                        Assert.AreEqual("Emberdelve/Lit Speckle", materials[m].shader.name, renderers[r].name);
                         Assert.IsNotNull(materials[m].GetTexture("_BaseMap"), renderers[r].name + " has an albedo");
                     }
                 }
@@ -147,6 +147,45 @@ namespace Emberdelve.Tests.Visual
             WeaponViewModelSet set = Set();
             Assert.IsNotNull(set.armsPrefab, "arms prefab");
             return (GameObject)PrefabUtility.InstantiatePrefab(set.armsPrefab);
+        }
+
+        [Test]
+        public void ClassArms_WearTheClassGloves_AndDoNotDrawWornGlovesOverThem()
+        {
+            WeaponViewModelSet set = WeaponViewModelSet.Load();
+            Assert.IsNotNull(set);
+            var expected = new Dictionary<string, string>
+            {
+                // Warrior and archer: the arms of their own third-person body (owner, 7 Dec 2026); the mage has no body yet.
+                { "warrior", "WarriorBodyArms" }, { "archer", "ArcherBodyArms" }, { "mage", "VelvetGloveArms" },
+            };
+            foreach (var pair in expected)
+            {
+                GameObject arms = set.ArmsFor(pair.Key);
+                Assert.IsNotNull(arms, pair.Key);
+                Assert.AreEqual(pair.Value, arms.name, pair.Key + " arms");
+                var driver = new SerializedObject(arms.GetComponent<FirstPersonArmsDriver>());
+                Assert.IsFalse(driver.FindProperty("drawWornGloves").boolValue, pair.Key + ": the gloves are part of the mesh");
+            }
+            Assert.AreSame(set.armsPrefab, set.ArmsFor("no_such_class"), "an unknown class keeps the default arms");
+            Assert.AreSame(set.armsPrefab, set.ArmsFor(null));
+            foreach (string path in new[] { "Assets/Emberdelve/Data/Class_Warrior.asset", "Assets/Emberdelve/Data/Class_Archer.asset" })
+            {
+                var data = AssetDatabase.LoadAssetAtPath<CharacterClassData>(path);
+                Assert.IsNotNull(data, path);
+                Assert.IsTrue(expected.ContainsKey(data.classId), path + " has class arms");
+                // The same parts and material as the class's third-person body.
+                var body = new Dictionary<string, Material>();
+                foreach (var renderer in data.characterVisual.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                    if (renderer.gameObject.activeSelf) body[renderer.name] = renderer.sharedMaterial;
+                var parts = set.ArmsFor(data.classId).GetComponentsInChildren<SkinnedMeshRenderer>(true);
+                Assert.Greater(parts.Length, 1, data.classId + ": skin and covering");
+                foreach (var part in parts)
+                {
+                    Assert.IsTrue(body.TryGetValue(part.name, out Material material), data.classId + ": first-person part '" + part.name + "' is a part of the body");
+                    Assert.AreSame(material, part.sharedMaterial, data.classId + "/" + part.name + ": the body's material");
+                }
+            }
         }
 
         [Test]
@@ -247,7 +286,7 @@ namespace Emberdelve.Tests.Visual
                 Material[] materials = skinned.sharedMaterials;
                 for (int m = 0; m < materials.Length; m++)
                 {
-                    Assert.AreEqual("Universal Render Pipeline/Lit", materials[m].shader.name);
+                    Assert.AreEqual("Emberdelve/Lit Speckle", materials[m].shader.name);
                     Assert.IsNotNull(materials[m].GetTexture("_BaseMap"));
                     StringAssert.StartsWith(EmberdelveFirstPersonArms.MaterialFolder, AssetDatabase.GetAssetPath(materials[m]));
                 }

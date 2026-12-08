@@ -108,7 +108,7 @@ namespace Emberdelve.Player
 
         private static Material Surface(string name, Color color, float metallic, float smoothness)
         {
-            var material = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = name };
+            var material = new Material(Shader.Find("Emberdelve/Lit Speckle")) { name = name };
             material.SetColor("_BaseColor", color);
             material.SetFloat("_Metallic", metallic);
             material.SetFloat("_Smoothness", smoothness);

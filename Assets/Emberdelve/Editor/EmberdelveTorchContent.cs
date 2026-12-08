@@ -157,7 +157,7 @@ namespace Emberdelve.EditorTools
             const string folder="Assets/Emberdelve/Art/Materials/HandheldTorch"; Folder(folder);
             string path=folder+"/"+name+".mat";
             var material=AssetDatabase.LoadAssetAtPath<Material>(path);
-            if(material==null) { material=new Material(Shader.Find("Universal Render Pipeline/Lit")); AssetDatabase.CreateAsset(material,path); }
+            if(material==null) { material=new Material(Shader.Find("Emberdelve/Lit Speckle")); AssetDatabase.CreateAsset(material,path); }
             material.SetColor("_BaseColor",color); material.SetFloat("_Smoothness",.15f);
             if(emissive) { material.EnableKeyword("_EMISSION"); material.SetColor("_EmissionColor",color*2f); }
             EditorUtility.SetDirty(material); return material;

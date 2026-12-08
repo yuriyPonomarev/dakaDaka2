@@ -155,7 +155,7 @@ namespace Emberdelve.EditorTools
             Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (material == null)
             {
-                material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                material = new Material(Shader.Find("Emberdelve/Lit Speckle"));
                 AssetDatabase.CreateAsset(material, path);
             }
             material.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(textures + "/base_color.png"));

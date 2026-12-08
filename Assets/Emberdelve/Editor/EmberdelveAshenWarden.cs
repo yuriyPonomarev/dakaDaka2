@@ -223,7 +223,7 @@ namespace Emberdelve.EditorTools
         private static void ApplyMaterials(GameObject model)
         {
             EmberdelveVisualSetup.EnsureFolder(MaterialFolder);
-            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            Shader shader = Shader.Find("Emberdelve/Lit Speckle");
             if (shader == null) throw new InvalidOperationException("URP Lit is missing.");
             var materials = new Dictionary<string, Material>();
             foreach (var surface in Surface)

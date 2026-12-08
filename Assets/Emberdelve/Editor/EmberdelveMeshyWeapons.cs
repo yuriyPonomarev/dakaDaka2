@@ -70,7 +70,7 @@ namespace Emberdelve.EditorTools
             string packedPath = textures + "/" + PackedName;
             if (AssetDatabase.LoadAssetAtPath<Texture2D>(packedPath) == null) WritePacked(textures, packedPath);
 
-            material = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = Path.GetFileNameWithoutExtension(path) };
+            material = new Material(Shader.Find("Emberdelve/Lit Speckle")) { name = Path.GetFileNameWithoutExtension(path) };
             material.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(textures + "/base_color.png"));
             material.SetColor("_BaseColor", Color.white);
             material.SetTexture("_BumpMap", AssetDatabase.LoadAssetAtPath<Texture2D>(textures + "/normal.png"));

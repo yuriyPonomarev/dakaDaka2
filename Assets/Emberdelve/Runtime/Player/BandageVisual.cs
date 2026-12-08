@@ -75,7 +75,7 @@ namespace Emberdelve.Player
 
         private static Material Cloth(string name, Color color)
         {
-            var material = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = name };
+            var material = new Material(Shader.Find("Emberdelve/Lit Speckle")) { name = name };
             material.SetColor("_BaseColor", color);
             material.SetFloat("_Smoothness", .06f);
             material.SetFloat("_Metallic", 0);

@@ -337,7 +337,7 @@ namespace Emberdelve.EditorTools
 
             Material material = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
             bool create = material == null;
-            if (create) material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            if (create) material = new Material(Shader.Find("Emberdelve/Lit Speckle"));
             material.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(texturePath));
             material.SetColor("_BaseColor", Color.white);
             material.SetFloat("_Smoothness", smoothness);

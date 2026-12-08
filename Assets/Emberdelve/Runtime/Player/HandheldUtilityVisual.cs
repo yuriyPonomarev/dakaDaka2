@@ -42,7 +42,7 @@ namespace Emberdelve.Player
             if (item.worldMaterial != null) renderer.sharedMaterial=item.worldMaterial;
             else
             {
-                if (_fallback == null) _fallback=new Material(Shader.Find("Universal Render Pipeline/Lit")) {name="Utility fallback"};
+                if (_fallback == null) _fallback=new Material(Shader.Find("Emberdelve/Lit Speckle")) {name="Utility fallback"};
                 renderer.sharedMaterial=_fallback;
                 var properties=new MaterialPropertyBlock(); properties.SetColor("_BaseColor",item.iconColor); renderer.SetPropertyBlock(properties);
             }

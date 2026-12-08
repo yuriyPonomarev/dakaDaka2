@@ -1,6 +1,11 @@
 Shader "DakaDaka/Crypt Study/Faceted Stone and Cloth"
 {
-    Properties { _Standard ("Embroidered standard", 2D) = "white" {} }
+    Properties
+    {
+        _Standard ("Embroidered standard", 2D) = "white" {}
+        _Speckle ("Facet speckle (normal tilt, FacetSpeckle.hlsl)", Range(0, 2)) = 0.45
+        _SpeckleCell ("Speckle cell, in pixels", Range(0.5, 4)) = 2
+    }
     SubShader
     {
         Tags { "RenderType"="Opaque" "Queue"="Geometry" "RenderPipeline"="UniversalPipeline" }
@@ -15,6 +20,8 @@ Shader "DakaDaka/Crypt Study/Faceted Stone and Cloth"
             #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
             TEXTURE2D(_Standard);
             SAMPLER(sampler_Standard);
+            float _Speckle, _SpeckleCell;
+            #include "Assets/Emberdelve/Art/Shaders/FacetSpeckle.hlsl"
             struct Input { float4 vertex:POSITION; float3 normal:NORMAL; float4 color:COLOR; float2 uv:TEXCOORD0; };
             struct Pixel { float4 pos:SV_POSITION; float3 world:TEXCOORD0; float3 normal:TEXCOORD1; float4 color:COLOR; float2 uv:TEXCOORD2; float3 local:TEXCOORD3; };
             float3 sampleStandard(float2 uv) {
@@ -89,6 +96,7 @@ Shader "DakaDaka/Crypt Study/Faceted Stone and Cloth"
             {
                 float3 n = normalize(p.normal);
                 float kind = round(p.color.a*10);
+                n = EmberFacetSpeckle(n, p.local, kind == 4 ? 0 : _Speckle, _SpeckleCell);   // facet speckle, not on flames
                 float3 albedo = p.color.rgb;
                 float3 coord = p.local;
                 if (kind == 0) {

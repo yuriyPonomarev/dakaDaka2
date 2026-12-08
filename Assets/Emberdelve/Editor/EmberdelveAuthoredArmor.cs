@@ -865,7 +865,7 @@ namespace Emberdelve.EditorTools
         {
             string path = Art + "/" + name + ".mat";
             var material = AssetDatabase.LoadAssetAtPath<Material>(path);
-            if (material == null) { material = new Material(Shader.Find("Universal Render Pipeline/Lit")); AssetDatabase.CreateAsset(material, path); }
+            if (material == null) { material = new Material(Shader.Find("Emberdelve/Lit Speckle")); AssetDatabase.CreateAsset(material, path); }
             var colours = new Color[size * size]; var heights = new float[size * size]; var normals = new Color[size * size];
             for (int y = 0; y < size; y++)
                 for (int x = 0; x < size; x++)

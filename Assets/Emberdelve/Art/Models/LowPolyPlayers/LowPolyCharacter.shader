@@ -73,6 +73,8 @@ Shader "DakaDaka/Low Poly Character"
             struct LpInput { float4 vertex:POSITION; float3 normal:NORMAL; float4 color:COLOR; float3 rest:TEXCOORD1; };
             struct LpPixel { float4 pos:SV_POSITION; float3 world:TEXCOORD0; float3 normal:TEXCOORD1; float4 color:COLOR; float3 rest:TEXCOORD2; };
 
+            #include "Assets/Emberdelve/Art/Shaders/FacetSpeckle.hlsl"
+
             float lpHash(float3 p)
             {
                 p = frac(p * .1031);
@@ -171,15 +173,8 @@ Shader "DakaDaka/Low Poly Character"
                 // 7 Dec), made deliberate and stable. Each cell of the rest position, about _SpeckleCell pixels across, tilts
                 // the normal at random; cell sizes are powers of two with the two nearest blended, so the dots stay on the
                 // surface while the camera and the character move. Meshes without a rest position (TEXCOORD1 constant) get none.
-                float restPixel = max(length(ddx(p.rest)), length(ddy(p.rest)));
-                float cellLevel = log2(max(restPixel, 1e-7) * _SpeckleCell);
-                float level0 = floor(cellLevel), levelBlend = cellLevel - level0;
-                float3 cell0 = floor(p.rest / exp2(level0)), cell1 = floor(p.rest / exp2(level0 + 1));
-                float3 tilt = lerp(float3(lpHash(cell0), lpHash(cell0 + 19.19), lpHash(cell0 + 47.47)),
-                                   float3(lpHash(cell1), lpHash(cell1 + 19.19), lpHash(cell1 + 47.47)), levelBlend) * 2 - 1;
-                tilt /= sqrt(levelBlend*levelBlend + (1-levelBlend)*(1-levelBlend));   // the blend keeps the spread
-                tilt -= n * dot(tilt, n);
-                n = normalize(n + _Speckle * (restPixel > 1e-7 ? 1.0 : 0.0) * tilt);
+                // Shared with every other surface shader through FacetSpeckle.hlsl.
+                n = EmberFacetSpeckle(n, p.rest, _Speckle, _SpeckleCell);
                 n *= IS_FRONT_VFACE(face, 1.0, -1.0);
 
                 float kind = round(p.color.a*10);

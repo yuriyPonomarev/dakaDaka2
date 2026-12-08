@@ -290,7 +290,7 @@ namespace Emberdelve.EditorTools
             bool created = material == null;
             if (created)
             {
-                Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+                Shader shader = Shader.Find("Emberdelve/Lit Speckle");
                 if (shader == null) shader = Shader.Find("Universal Render Pipeline/Unlit");
                 if (shader == null)
                 {

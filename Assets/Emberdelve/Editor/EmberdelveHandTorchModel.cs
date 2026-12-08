@@ -146,7 +146,7 @@ namespace Emberdelve.EditorTools
             normals.SetPixels(bumps);normals.Apply(true);
             string path=Art+"/"+name+".mat";
             var material=AssetDatabase.LoadAssetAtPath<Material>(path);
-            if(material==null){material=new Material(Shader.Find("Universal Render Pipeline/Lit"));AssetDatabase.CreateAsset(material,path);}
+            if(material==null){material=new Material(Shader.Find("Emberdelve/Lit Speckle"));AssetDatabase.CreateAsset(material,path);}
             material.SetColor("_BaseColor",Color.white);
             material.SetTexture("_BaseMap",SaveTexture(albedo,name+"Albedo"));
             material.SetTexture("_BumpMap",SaveTexture(normals,name+"Normal"));material.EnableKeyword("_NORMALMAP");

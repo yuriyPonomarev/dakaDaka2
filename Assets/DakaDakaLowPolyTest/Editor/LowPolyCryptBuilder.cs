@@ -434,7 +434,7 @@ namespace DakaDaka.LowPolyTest.EditorTools
 
         private static Material Lit(string name, Texture2D tex, Color color, float smoothness = 0f, float metallic = 0f, Color? emission = null, bool twoSided = false)
         {
-            var m = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = name };
+            var m = new Material(Shader.Find("Emberdelve/Lit Speckle")) { name = name };
             if (tex != null) m.SetTexture("_BaseMap", tex);
             m.SetColor("_BaseColor", color);
             m.SetFloat("_Smoothness", smoothness);

@@ -265,7 +265,7 @@ namespace Emberdelve.Tests.Visual
                     for (int m = 0; m < materials.Length; m++)
                     {
                         Assert.IsNotNull(materials[m], renderers[r].name + " material " + m);
-                        Assert.AreEqual("Universal Render Pipeline/Lit", materials[m].shader.name, renderers[r].name);
+                        Assert.AreEqual("Emberdelve/Lit Speckle", materials[m].shader.name, renderers[r].name);
                         string path = AssetDatabase.GetAssetPath(materials[m]);
                         StringAssert.StartsWith(EmberdelveUndeadMaterials.Folder + "/", path, renderers[r].name + " uses an undead material");
                         Texture map = materials[m].GetTexture("_BaseMap");
@@ -506,7 +506,7 @@ namespace Emberdelve.Tests.Visual
         {
             Material rust = AssetDatabase.LoadAssetAtPath<Material>(EmberdelveUndeadMaterials.RustyMetalPath);
             Assert.IsNotNull(rust);
-            Assert.AreEqual("Universal Render Pipeline/Lit", rust.shader.name);
+            Assert.AreEqual("Emberdelve/Lit Speckle", rust.shader.name);   // URP Lit with the facet speckle
             Assert.Greater(rust.GetFloat("_Metallic"), 0.2f);
             Assert.IsNotNull(rust.GetTexture("_BaseMap"));
         }
@@ -550,9 +550,10 @@ namespace Emberdelve.Tests.Visual
                 for (int spawn = 0; spawn < 4; spawn++)
                 {
                     string variant = EmberdelveEnemyVisualFactory.VariantFor(data, spawn);
-                    if (data.IsCinderWarden || data.IsArcher || data.IsAlarmRinger || data.enemyId == EnemyData.TempleWidowId || data.enemyId == EnemyData.SkeletonAxemanId)
+                    if (data.IsCinderWarden || data.IsArcher || data.IsAlarmRinger || data.enemyId == EnemyData.TempleWidowId || data.enemyId == EnemyData.SkeletonAxemanId || data.IsOathbrokenKnight)
                     {
-                        // Original models with their own builders (Cinder Warden, Saltmarsh Archer and Ember Keeper, Bell Keeper, Temple Widow, skeleton axeman):
+                        // Original models with their own builders (Cinder Warden, Saltmarsh Archer and Ember Keeper, Bell Keeper, Temple Widow,
+                        // the Oathbroken Knight since he became a network boss on 2 Dec 2026):
                         // one body, its net visual in Resources.
                         Assert.IsNotNull(Resources.Load<GameObject>("Emberdelve/NetEnemyVisuals/EnemyVisual_" + variant), variant + " has its net visual");
                         Assert.AreEqual(EnemyData.VisualVariantFor(data, 0), variant, data.name + " never alternates bodies");

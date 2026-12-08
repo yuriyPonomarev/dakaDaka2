@@ -384,7 +384,7 @@ namespace Emberdelve.EditorTools
             }
             if (material == null)
             {
-                material = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = id + "_Surface" };
+                material = new Material(Shader.Find("Emberdelve/Lit Speckle")) { name = id + "_Surface" };
                 AssetDatabase.CreateAsset(material, path);
             }
             material.SetTexture("_BaseMap", Required<Texture2D>(Folder + "/" + id + "/Albedo.png"));

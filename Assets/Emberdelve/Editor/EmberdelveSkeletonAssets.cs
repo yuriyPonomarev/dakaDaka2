@@ -40,7 +40,7 @@ namespace Emberdelve.EditorTools
             var material = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (material == null)
             {
-                material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                material = new Material(Shader.Find("Emberdelve/Lit Speckle"));
                 AssetDatabase.CreateAsset(material, path);
             }
             Color tint = name == "Warrior" ? new Color(0.58f, 0.53f, 0.44f) :

@@ -181,7 +181,7 @@ namespace Emberdelve.EditorTools
                 pixels[y * 64 + x] = new Color(v, v * .97f, v * .92f);
             }
             checker.SetPixels(pixels); checker.Apply(true);
-            material = new Material(Shader.Find("Universal Render Pipeline/Lit")) { hideFlags = HideFlags.HideAndDontSave };
+            material = new Material(Shader.Find("Emberdelve/Lit Speckle")) { hideFlags = HideFlags.HideAndDontSave };
             material.SetTexture("_BaseMap", checker); material.SetColor("_BaseColor", Color.white);
             material.SetTextureScale("_BaseMap", new Vector2(60f, 60f)); material.SetFloat("_Smoothness", .05f);
             var floor = GameObject.CreatePrimitive(PrimitiveType.Plane);
