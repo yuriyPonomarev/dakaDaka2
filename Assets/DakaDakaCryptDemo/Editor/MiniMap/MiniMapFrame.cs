@@ -27,12 +27,27 @@ namespace DakaDaka.CryptDemo.EditorTools
     // - Light: m.Lamp boxes stop at the module's own walls (light does not leak through stone); m.Pool, m.Shaft for haze.
     // - Budget: <= 120k triangles per module including the shell (~35k with a paved floor). Report it from the build
     //   log. A chamfered Box/Block costs 44 triangles, an unchamfered one (bevel 0) 12: use bevel 0 for small or far bits.
+    //   (1 Dec 2026: the owner has set no triangle limit; the 120k above is an agent's note. Modules are now built in the
+    //   masonry rules of Docs/Art/ENVIRONMENT_STYLE.md: Skin, Box, Ring, Vault, Tile and Hexa draw coursed eased stones,
+    //   about 2-3x the triangles; a box with bevel 0 stays one plain block.)
     // ===================================================================================================================
     public static partial class CryptDemoBuilder
     {
         private enum Socket { Wall, Open, Collapsed }
 
         private const float ModuleHalf = 16f, WallInner = 15.5f, SocketOffset = 8f, DoorHalf = 1f, DoorSpring = 1.7f;
+
+        /// <summary>
+        /// Mini-map lamp levels (owner, 1 Dec 2026: the map's light should match the masonry test crypt). Measured on
+        /// Edit Mode stills of 20 module views against the test crypt's 12 stops (centre of frame): mean 0.075 -> 0.135
+        /// (test crypt 0.137), warm pixels 20 % -> 49 % (54 %). Warm tint gain, warm falloff factor (below 1 reaches
+        /// further), cool tint gain; big fires (tint peak >= 2.5, the braziers) keep the demo's values as in the test crypt.
+        /// </summary>
+        public static float MiniWarmGain = 1.2f, MiniWarmReach = 0.35f, MiniCoolGain = 1f;
+        /// <summary>Hanging lanterns and chandeliers carry their room as the test crypt's corona does: their own gain and
+        /// falloff factor (set while <see cref="miniHighLamp"/> is on).</summary>
+        public static float MiniHighGain = 1.8f, MiniHighReach = 0.2f;
+        private static bool miniHighLamp;
 
         private sealed class MiniModule
         {
@@ -54,6 +69,8 @@ namespace DakaDaka.CryptDemo.EditorTools
             /// <summary>Fallen stones heaped at the wall foot on the entry plane (turn off where the floor there is not at y = 0).</summary>
             public bool footRubble = true;
             public readonly List<CryptDemoLamps.Lamp> lamps = new List<CryptDemoLamps.Lamp>();
+            /// <summary>Per lamp: the fitting's light in the raid's palette (DungeonLightPalette.Kind), -1 by tint (raid look).</summary>
+            public readonly List<int> lampKinds = new List<int>();
             public readonly List<CryptDemoLamps.Pool> pools = new List<CryptDemoLamps.Pool>();
             public readonly List<CryptDemoLamps.Shaft> shafts = new List<CryptDemoLamps.Shaft>();
             public readonly List<CryptDemoLamps.Fog> fogs = new List<CryptDemoLamps.Fog>();
@@ -67,18 +84,34 @@ namespace DakaDaka.CryptDemo.EditorTools
 
             public Vector3 W(float x, float y, float z) { return c + new Vector3(x, y, z); }
             public Vector3 W(Vector3 local) { return c + local; }
-            public void Solid(string name, Vector3 localA, Vector3 localB) { AddSolid(id + "_" + name, W(localA), W(localB)); }
+            // a dry run (MDryRun: a removed piece still uses up its random numbers) adds no colliders, lights or props
+            public void Solid(string name, Vector3 localA, Vector3 localB) { if (mDry) return; AddSolid(id + "_" + name, W(localA), W(localB)); }
 
             public void Lamp(Vector3 local, Vector3 tint, float falloff, float flicker, Vector3 boxMin, Vector3 boxMax)
             {
+                if (mDry) return;
+                // light levels of the environment style (Docs/Art/ENVIRONMENT_STYLE.md): warm fire reaches further and
+                // burns brighter than first authored, so the map's rooms come to the test crypt's levels
+                bool warm = tint.x > tint.z;
+                // braziers and other big fires (tint peak 2.5 and up) keep the demo's own values, as in the test crypt
+                bool bigFire = warm && Mathf.Max(tint.x, Mathf.Max(tint.y, tint.z)) >= 2.5f;
+                if (miniHighLamp && warm) { tint *= MiniHighGain; falloff *= MiniHighReach; }
+                else if (!bigFire)
+                {
+                    tint *= warm ? MiniWarmGain : MiniCoolGain;
+                    if (warm) falloff *= MiniWarmReach;
+                }
                 lamps.Add(new CryptDemoLamps.Lamp { position = W(local), tint = tint, falloff = falloff, flicker = flicker, boxMin = W(boxMin), boxMax = W(boxMax) });
+                lampKinds.Add(raidLampKind);
             }
             public void Pool(Vector3 local, Vector3 radii, float strength, float flicker = 0f)
             {
+                if (mDry) return;
                 pools.Add(new CryptDemoLamps.Pool { centre = W(local), radii = radii, strength = strength, flicker = flicker });
             }
             public void Shaft(Vector3 local, Vector3 radii, Vector2 slope, float strength)
             {
+                if (mDry) return;
                 shafts.Add(new CryptDemoLamps.Shaft { centre = W(local), radii = radii, slope = slope, strength = strength });
             }
             /// <summary>
@@ -88,6 +121,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             /// </summary>
             public void Fog(Vector3 local, Vector3 radii, float density, float drift = 1f)
             {
+                if (mDry) return;
                 fogs.Add(new CryptDemoLamps.Fog { centre = W(local), radii = radii, density = density, drift = drift });
             }
             /// <summary>A monster post. <paramref name="boss"/>: the Oathbroken Knight instead of a Hollow Servitor.</summary>
@@ -96,6 +130,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             /// <summary>Places a harvested study prop (castMat for the Warrior/Archer casts, stone otherwise).</summary>
             public GameObject Put(string name, Mesh mesh, Vector3 local, float yaw, float scale = 1f, bool cast = false)
             {
+                if (mDry) return null;
                 if (mesh == null) { Debug.LogWarning("[MiniMap] missing prop mesh for " + name); return null; }
                 return Prop(props, name, mesh, cast ? castMat : stoneMat, W(local), Quaternion.Euler(0, yaw, 0), scale);
             }
@@ -171,6 +206,16 @@ namespace DakaDaka.CryptDemo.EditorTools
             Vector3 h = size * 0.5f;
             Vector3 P(float x, float y, float z) { return centre + q * new Vector3(x * h.x, y * h.y, z * h.z); }
             Hexa(g, new[] { P(-1, -1, -1), P(1, -1, -1), P(1, -1, 1), P(-1, -1, 1), P(-1, 1, -1), P(1, 1, -1), P(1, 1, 1), P(-1, 1, 1) }, col, bevel);
+        }
+
+        /// <summary>Builds pieces added after the module's first design with their own random numbers, so the builder's
+        /// generator, and every module built after this one, keeps its old sequence.</summary>
+        private static void MiniOwnRandom(int seed, System.Action build)
+        {
+            System.Random saved = rng;
+            rng = new System.Random(seed);
+            try { build(); }
+            finally { rng = saved; }
         }
 
         private static Quaternion Tumble(float maxTilt) { return Quaternion.Euler(R(-maxTilt, maxTilt), R(0f, 360f), R(-maxTilt, maxTilt)); }

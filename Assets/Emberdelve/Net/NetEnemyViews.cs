@@ -273,10 +273,42 @@ namespace Emberdelve.Net
         private int _overheadHash;
         private int _lastAnimatorStateHash;
         private EnemyBowRig _bowRig;
+        // The Oathbroken Knight animates itself (OathbrokenKnightVisual: Mixamo clips, its own controller without parameters); the proxy only
+        // hands it the server's state each frame. Its tabard cloth rides on the visual untouched.
+        private OathbrokenKnightVisual _knight;
+        private bool _presented;
+        private uint _hitSequence;
         private bool IsArcherVisual => _visualKind == EnemyPresentationWire.ArcherKind;
+        private bool IsKeeperVisual => _visualKind == EnemyPresentationWire.EmberKeeperKind;
+        private bool IsWidowVisual => _visualKind == EnemyPresentationWire.TempleWidowKind;
         private bool IsAxemanVisual => _visualKind == EnemyPresentationWire.SkeletonAxemanKind;
         /// <summary>The axeman's attack clip playing on after its recovery (the way back to ready), as on the server's visual driver.</summary>
         private bool _axemanTail;
+
+        // The Ember Keeper's throws (Enemy_EmberKeeper: castReleaseFraction / castUnderhandReleaseFraction), by wire variant 0 / 1.
+        private const float KeeperOverhandRelease = 0.58064514f;
+        private const float KeeperUnderhandRelease = 0.617647f;
+        private const string KeeperUnderhandState = "AttackUnderhand";
+        private const string WidowSpinState = "Spin";
+        private static SwingPatternData _widowSpin;
+
+        // The widow's spinning leap clip timeline (Pattern_WidowSpin), mirrored: the client has no pattern assets.
+        private static SwingPatternData WidowSpin
+        {
+            get
+            {
+                if (_widowSpin == null)
+                {
+                    _widowSpin = ScriptableObject.CreateInstance<SwingPatternData>();
+                    _widowSpin.hideFlags = HideFlags.HideAndDontSave;
+                    _widowSpin.enemyClipWindows = new Vector4(.26f, .40f, .65f, 1f);
+                    _widowSpin.enemyChopLeadSeconds = .28f;
+                    _widowSpin.enemyStateName = WidowSpinState;
+                    _widowSpin.enemyClipSeconds = 2f;
+                }
+                return _widowSpin;
+            }
+        }
         private static readonly int AlarmedHash = Animator.StringToHash(BellRingerAudio.AlarmedParameter);
 
         public void SetIdentity(int enemyId, byte visualKind)
@@ -310,6 +342,7 @@ namespace Emberdelve.Net
             bool wasDead = _dead;
             for (int i = transform.childCount - 1; i >= 0; i--) Object.Destroy(transform.GetChild(i).gameObject);
             _animator = null;
+            _knight = null;
             _dead = false;
             if (prefab == null)
             {
@@ -331,6 +364,8 @@ namespace Emberdelve.Net
             if (blood != null) Object.Destroy(blood.gameObject);
             SetVisualAnimator(visual.GetComponentInChildren<Animator>());
             _bowRig = visual.GetComponent<EnemyBowRig>();
+            _knight = _visualKind == EnemyPresentationWire.OathbrokenKnightKind ? visual.GetComponentInChildren<OathbrokenKnightVisual>(true) : null;
+            if (_knight != null) _knight.BindProxy(transform);
             _strides = visual.GetComponent<LocomotionStrides>();
             _hasLocoScale = false;
             if (_animator != null)
@@ -345,8 +380,11 @@ namespace Emberdelve.Net
             var footsteps = GetComponent<Emberdelve.Feedback.WorldFootsteps>();
             if (footsteps != null) footsteps.Audible = !state.IsDead && !state.IsDormant && !state.IsWaking;
             // An archer's release is heard from its arrow's shot event (NetCombatFx.OnShot); the proxy only voices melee swings.
-            if (!initial && !state.IsDead && state.AttackPhase == 2 && _attackPhase.Phase != 2 && !IsArcherVisual)
+            if (!initial && !state.IsDead && state.AttackPhase == 2 && _attackPhase.Phase != 2 && !IsArcherVisual && !IsKeeperVisual)
                 Emberdelve.Feedback.WorldAudio.PlayAttached(Emberdelve.Feedback.WorldSound.Swing, transform, Vector3.up, .8f);
+            // The keeper's charge cue runs from the start of its windup and ends in the throw (as EnemyVisualDriver does offline).
+            if (!initial && !state.IsDead && IsKeeperVisual && state.AttackPhase == 1 && _attackPhase.Phase != 1)
+                Emberdelve.Feedback.WorldAudio.PlayAttached(Emberdelve.Feedback.WorldSound.FireballCharge, transform, Vector3.up * 1.5f, .9f);
             bool starting = state.AttackPhase != 0 && (_attackPhase.Phase == 0 || initial);
             _attackPhase = new EnemyAttackPhase(state.AttackPhase, state.PhaseElapsed, state.PhaseDuration, state.RecoilStart);
             _attackVariant = state.AttackVariant;
@@ -356,8 +394,16 @@ namespace Emberdelve.Net
             _dormant = state.IsDormant;
             _waking = state.IsWaking;
             _wakeElapsed = state.WakeElapsed;
+            _hitSequence = state.HitSequence;
+            _presented = true;
             if (HasParameter(AlarmedHash, AnimatorControllerParameterType.Bool)) _animator.SetBool(AlarmedHash, state.IsAlarmed && !state.IsDead);
             if (state.IsDead) { SetDead(); return; }
+            if (_knight != null)
+            {
+                if (starting) LogAction("Attack");
+                ApplyAttackClock();
+                return;
+            }
             if (_dormant || _waking) { LogAction(_dormant ? "Dormant" : "Wake"); ApplyRestClock(); return; }
             ApplyRestClock();
             if (starting) LogAction("Attack");
@@ -376,14 +422,27 @@ namespace Emberdelve.Net
 
         private bool ApplyRestClock()
         {
+            if (_knight != null) return false; // the knight's own visual poses its wake and its idle
             float age = NetworkManager.Singleton != null
                 ? (float)System.Math.Max(0d, NetworkManager.Singleton.ServerTime.Time - _phaseSampleTime)
                 : Time.unscaledTime - _phaseReceivedAt;
             return EnemyDormantPose.Apply(_animator, _dormant, _waking, _wakeElapsed + age, ref _restDriven);
         }
 
+        private void PushKnightState()
+        {
+            if (_knight == null || !_presented || _dead) return;
+            float age = NetworkManager.Singleton != null
+                ? (float)System.Math.Max(0d, NetworkManager.Singleton.ServerTime.Time - _phaseSampleTime)
+                : Time.unscaledTime - _phaseReceivedAt;
+            // Extrapolate within the current phase only (OathbrokenKnightVisual.AttackTime clamps it to the phase).
+            var aged = new EnemyAttackPhase(_attackPhase.Phase, _attackPhase.Elapsed + (_attackPhase.Phase != 0 ? age : 0f), _attackPhase.Duration, _attackPhase.RecoilStart);
+            _knight.SetProxyState(_waking, _wakeElapsed + age, aged, _attackVariant, _hitSequence);
+        }
+
         private void ApplyAttackClock()
         {
+            if (_knight != null) { PushKnightState(); return; }
             if (_animator == null || _dead || _dormant || _waking) return;
             if (_attackPhase.Phase != 0)
             {
@@ -406,6 +465,27 @@ namespace Emberdelve.Net
                         _bowRig.SetRaise(EnemyAttackPhase.ArcherBowRaise(bowTime));
                         _bowRig.SetDraw(_attackPhase.Phase == 1 ? EnemyAttackPhase.ArcherBowDraw(bowTime) : 0f);
                     }
+                    return;
+                }
+                if (IsKeeperVisual)
+                {
+                    // A caster's throw: overhand or underhand, each its own state, the clip played to the release at its own pace.
+                    bool underhand = _attackVariant == 1 && _animator.HasState(0, Animator.StringToHash(KeeperUnderhandState));
+                    var aged = new EnemyAttackPhase(_attackPhase.Phase, _attackPhase.Elapsed + age, _attackPhase.Duration, _attackPhase.RecoilStart);
+                    _animator.Play(underhand ? KeeperUnderhandState : EnemyAttackPhase.DiagonalState, 0,
+                        aged.CasterNormalizedTime(underhand ? KeeperUnderhandRelease : KeeperOverhandRelease));
+                    return;
+                }
+                if (IsWidowVisual)
+                {
+                    // Hook (0) on the shared sword timeline, leap (1) on the overhead timeline, spin (2) on its own clip windows.
+                    if (_attackVariant == 2 && _animator.HasState(0, Animator.StringToHash(WidowSpinState)))
+                    {
+                        _animator.Play(WidowSpinState, 0, _attackPhase.NormalizedTime(WidowSpin, 2, age));
+                        return;
+                    }
+                    int widowVariant = _attackVariant == 1 && HasOverheadState() ? EnemyAttackPhase.OverheadVariant : 0;
+                    _animator.Play(EnemyAttackPhase.StateName(widowVariant), 0, _attackPhase.NormalizedTime(age, false, widowVariant));
                     return;
                 }
                 if (IsAxemanVisual)
@@ -465,12 +545,13 @@ namespace Emberdelve.Net
             _dormant = _waking = false;
             _pendingHits.Discard();
             _deathAt = Time.unscaledTime;
+            if (_knight != null) _knight.SetProxyDead();
             if (_animator != null)
             {
-                if (HasParameter(AttackHash, AnimatorControllerParameterType.Trigger)) _animator.ResetTrigger(AttackHash);
+                if (_knight == null && HasParameter(AttackHash, AnimatorControllerParameterType.Trigger)) _animator.ResetTrigger(AttackHash);
                 if (HasParameter(HitHash, AnimatorControllerParameterType.Trigger)) _animator.ResetTrigger(HitHash);
-                _animator.SetFloat(SpeedHash, 0f);
-                if (HasParameter(DeadHash, AnimatorControllerParameterType.Bool))
+                if (_knight == null) _animator.SetFloat(SpeedHash, 0f);
+                if (_knight == null && HasParameter(DeadHash, AnimatorControllerParameterType.Bool))
                 {
                     _animator.SetBool(DeadHash, true);
                     LogAction("Death");
@@ -541,7 +622,7 @@ namespace Emberdelve.Net
                 return;
             }
             if (ApplyRestClock()) return;
-            if (_animator != null)
+            if (_animator != null && _knight == null)
             {
                 float requestedSpeed = Time.unscaledTime - _previousSnapshotTime <= StaleSnapshotSeconds ? _snapshotSpeed : 0f;
                 float blend = 1f - Mathf.Exp(-8f * Time.unscaledDeltaTime);

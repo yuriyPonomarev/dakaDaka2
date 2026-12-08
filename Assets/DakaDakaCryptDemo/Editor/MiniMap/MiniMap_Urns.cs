@@ -6,7 +6,8 @@ namespace DakaDaka.CryptDemo.EditorTools
     {
         // ===================================================================================================================
         // URN CHAMBER (module centre world (96,0,32)). Local frame: +X east, +Z north. Open sockets: W z=-8 (landing x -15.5..-13,
-        // z -9.5..-6.5) and S x=+8 (landing x 6.5..9.5, z -15.5..-13). The rest is plain wall (the map's north-east corner).
+        // z -9.5..-6.5), S x=+8 (landing x 6.5..9.5, z -15.5..-13), E z-+8 and N x-+8 (the north pair owner, 2 Dec 2026: no dead-end rooms:
+        // under the gallery deck, the niche wall broken for them, its piers clear of the doorways).
         //
         // Plan: brick barrel vault (axis Z, springs at y 6.5, apex 9). Ground floor y=0 with a floor opening (the burial well
         // x 3..9, z 1.875..7.875) railed on W, S, E and part of N; stair down on its west side (17 treads, 0.25 deep, edges at
@@ -255,8 +256,9 @@ namespace DakaDaka.CryptDemo.EditorTools
             UrnNiches(m, V3(-15.5f, 0f, 0f), Z, X, -5.0f, 14.9f);
             UrnNiches(m, V3(0f, 0f, -15.5f), X, Z, -14.9f, 5.0f);
             UrnNiches(m, V3(0f, 0f, -15.5f), X, Z, 10.2f, 13.0f);
-            UrnNiches(m, V3(0f, 0f, 15.5f), X, -Z, -14.9f, -5.6f);
-            UrnNiches(m, V3(0f, 0f, 15.5f), X, -Z, 0.4f, 13.0f);
+            UrnNiches(m, V3(0f, 0f, 15.5f), X, -Z, -14.9f, -9.8f);
+            UrnNiches(m, V3(0f, 0f, 15.5f), X, -Z, 0.4f, 5.8f);
+            UrnNiches(m, V3(0f, 0f, 15.5f), X, -Z, 10.2f, 13.0f);
         }
 
         // ------------------------------------------------------------------ gallery level (y = +3.6)
@@ -303,7 +305,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             UrnFasciaX(m, -0.5f, 13.2f, 13.2f, 13.3f);
             UrnFasciaZ(m, 13.2f, 13.3f, -8.875f, 13.3f);
 
-            foreach (float px in new[] { -11.5f, -8.4f, -5.5f, 0.2f, 3.6f, 7.2f, 10.2f }) UrnPier(m, px, 12.9f);
+            foreach (float px in new[] { -11.5f, -10.0f, -5.5f, 0.2f, 3.2f, 6.2f, 10.2f }) UrnPier(m, px, 12.9f);
             foreach (float pz in new[] { -8.4f, -5.0f, -1.6f, 1.8f, 5.2f, 8.6f, 12.9f }) UrnPier(m, 12.9f, pz);
 
             // railings on the room side of the decks (the collapse at x -5..-0.5 is left open)

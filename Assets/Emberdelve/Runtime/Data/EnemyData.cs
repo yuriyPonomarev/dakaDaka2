@@ -27,6 +27,7 @@ namespace Emberdelve.Data
         public const string TempleWidowVisual = "TempleWidow";
         public const string SkeletonAxemanId = "skeleton_axeman";
         public const string SkeletonAxemanVisual = "SkeletonAxeman";
+        public const string OathbrokenKnightVisualVariant = "OathbrokenKnight";
         /// <summary>A non-combatant alarm monster (the Bell Keeper): it never attacks, flees from players and rings a bell that rouses every monster in its module.</summary>
         public bool IsAlarmRinger => ringsAlarm;
         /// <summary>A ranged undead: its attack weapon is a projectile weapon (a bow), so it keeps its distance and shoots instead of swinging.</summary>
@@ -40,6 +41,7 @@ namespace Emberdelve.Data
         /// </summary>
         public static string VisualVariantFor(EnemyData enemy, int spawnIndex)
         {
+            if (enemy != null && enemy.IsOathbrokenKnight) return OathbrokenKnightVisualVariant;
             if (enemy != null && enemy.IsCinderWarden) return CinderWardenVisual;
             if (enemy != null && enemy.IsAlarmRinger) return BellKeeperVisual;
             if (enemy != null && enemy.enemyId == EmberKeeperId) return EmberKeeperVisual;

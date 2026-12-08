@@ -11,6 +11,31 @@ namespace Emberdelve.EditorTools
     {
         // Reconstruct the server's deterministic plan from its seed and authored prefabs in an
         // independent editor scene. Do not use the server's reported player positions as expectations.
+        /// <summary>
+        /// Rebuilds a mini-map floor (the raid's rooms since 2 Dec 2026) in <paramref name="scene"/> with its raid-hosted
+        /// MiniMapAssembler, from the same plan the server sent, without monsters. <paramref name="root"/> holds what was built.
+        /// </summary>
+        public static bool TryBuildMiniMapFloor(Scene scene, DungeonModulePlan plan, DungeonModuleCatalog catalog, DungeonLayoutData source,
+            out DungeonLayoutData layout, out GameObject root, out string reason)
+        {
+            layout = null; root = null;
+            DakaDaka.CryptDemo.MiniMapAssembler host = null;
+            foreach (GameObject r in scene.GetRootGameObjects())
+            {
+                host = r.GetComponentInChildren<DakaDaka.CryptDemo.MiniMapAssembler>(true);
+                if (host != null) break;
+            }
+            if (host == null || !host.raidHosted) { reason = "the scene has no raid-hosted mini-map assembler"; return false; }
+            if (!MiniMapRaidPlan.TryReplan(plan, catalog.Modules, out DakaDaka.CryptDemo.MiniMapPlan mini, out reason)) return false;
+            root = new GameObject("GateMiniMapFloor");
+            SceneManager.MoveGameObjectToScene(root, scene);
+            var floor = new DakaDaka.CryptDemo.MiniMapAssembler.RaidFloor { parent = root.transform, template = source, authority = false };
+            string built = host.AssembleForRaid(mini, floor);
+            if (!floor.ok) { reason = "mini-map floor rebuild failed: " + built; return false; }
+            layout = host.Layout;
+            return true;
+        }
+
         public static bool TryExpectedModularSpawns(int seed, string expectedHash, out Vector3[] spawns, out string reason)
         {
             spawns = null;
@@ -37,6 +62,14 @@ namespace Emberdelve.EditorTools
                 if (!DungeonModulePlanner.TryCreate(seed, catalog.Modules, out DungeonModulePlan plan, out reason)) return false;
                 if (!string.Equals(plan.LayoutHash, expectedHash, StringComparison.Ordinal))
                 { reason = "reconstructed plan hash differs from server"; return false; }
+                if (MiniMapRaidPlan.IsMiniMapCatalog(catalog.Modules))
+                {
+                    // the mini-map floor: rebuilt from the same plan by the scene's raid-hosted MiniMapAssembler
+                    if (!TryBuildMiniMapFloor(scene, plan, catalog, source, out DungeonLayoutData mini, out root, out reason)) return false;
+                    spawns = new Vector3[mini.playerSpawns.Count];
+                    for (int i = 0; i < spawns.Length; i++) spawns[i] = mini.PlayerSpawnWorld(i);
+                    return true;
+                }
                 scratch = UnityEngine.Object.Instantiate(source);
                 scratch.origin = origin;
                 scratch.gridWidth = DungeonModulePlan.Width * DungeonModulePlan.ModuleWidthCells;

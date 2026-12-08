@@ -7,6 +7,13 @@ Shader "DakaDaka/Crypt Demo/Faceted Surface"
     {
         _Standard ("Atlas or embroidered cloth", 2D) = "white" {}
         _FlameScale ("Flame sway", Float) = 0.40
+        [ToggleUI] _StoneDetail ("Stone relief, cracks, wear and moss (CryptStoneDetail.hlsl)", Float) = 0
+        _Relief ("Stone relief", Float) = 1.2
+        _Cracks ("Share of 0.7 m cells with a crack", Float) = 0.35
+        _Wear ("Worn patches", Float) = 0.6
+        _Moss ("Moss", Float) = 0.6
+        _Speckle ("Facet speckle (normal tilt, FacetSpeckle.hlsl)", Range(0, 2)) = 0.45
+        _SpeckleCell ("Speckle cell, in pixels", Range(0.5, 4)) = 2
     }
     SubShader
     {
@@ -18,6 +25,8 @@ Shader "DakaDaka/Crypt Demo/Faceted Surface"
         CBUFFER_START(UnityPerMaterial)
             float4 _Standard_ST;
             float _FlameScale;
+            float _StoneDetail, _Relief, _Cracks, _Wear, _Moss;
+            float _Speckle, _SpeckleCell;
         CBUFFER_END
 
         float3 bendFlame(float3 pos, float2 uv, float kind, float t)
@@ -45,6 +54,8 @@ Shader "DakaDaka/Crypt Demo/Faceted Surface"
 
             TEXTURE2D(_Standard);
             SAMPLER(sampler_Standard);
+            #include "CryptStoneDetail.hlsl"
+            #include "Assets/Emberdelve/Art/Shaders/FacetSpeckle.hlsl"
 
             #define LAMPS 64
             #define POOLS 8
@@ -67,8 +78,8 @@ Shader "DakaDaka/Crypt Demo/Faceted Surface"
             float _CryptFogCount;        // dense cool fog banks (mini-map); 0 in the older demo scenes
             float _CryptTorch;
 
-            struct Input { float4 vertex:POSITION; float3 normal:NORMAL; float4 color:COLOR; float2 uv:TEXCOORD0; };
-            struct Pixel { float4 pos:SV_POSITION; float3 world:TEXCOORD0; float3 normal:TEXCOORD1; float4 color:COLOR; float2 uv:TEXCOORD2; float3 local:TEXCOORD3; };
+            struct Input { float4 vertex:POSITION; float3 normal:NORMAL; float4 color:COLOR; float2 uv:TEXCOORD0; float3 rest:TEXCOORD1; };
+            struct Pixel { float4 pos:SV_POSITION; float3 world:TEXCOORD0; float3 normal:TEXCOORD1; float4 color:COLOR; float2 uv:TEXCOORD2; float3 local:TEXCOORD3; float3 rest:TEXCOORD4; };
 
             float3 sampleStandard(float2 uv)
             {
@@ -91,10 +102,17 @@ Shader "DakaDaka/Crypt Demo/Faceted Surface"
                 return .97 + .055*sin(5.8*t+seed) + .032*sin(11.3*t+seed*1.7) + .021*sin(18.1*t+seed*.81);
             }
 
+            // Reach (owner, 30 Nov): light carries further while the near pool stays about as bright as before, so the
+            // gain drops as the falloff softens. Held torch: same at 1 m, +40 % at 3 m, +55 % at 5 m. Room lamps: about
+            // 1.3x the reach. Shared with CryptParticle.shader / CryptDemoSurface.shader.
+            #define LAMP_REACH .6
+            #define LAMP_GAIN .85
+            #define TORCH_FALLOFF .25
+            #define TORCH_GAIN .75
             float3 lamp(float3 p, float3 n, float3 source, float3 tint, float falloff)
             {
                 float3 d = source-p;
-                return tint * (.065 + .935*saturate(dot(n,normalize(d)))) / (1 + dot(d,d)*falloff);
+                return tint * (.065 + .935*saturate(dot(n,normalize(d)))) / (1 + dot(d,d)*falloff*LAMP_REACH);
             }
 
             // Integral of a parabolic density inside an ellipsoid, clipped at the opaque fragment.
@@ -151,6 +169,11 @@ Shader "DakaDaka/Crypt Demo/Faceted Surface"
             {
                 float3 n = normalize(p.normal);
                 float kind = round(p.color.a*10);
+                // facet speckle (owner, 8 Dec 2026), as on the low-poly characters: cells of the rest position where the mesh
+                // carries one in TEXCOORD1 (skinned low-poly bodies), else of the object position (static meshes; a missing
+                // channel reads as zero). Not on flames (kind 4).
+                float3 speckleAt = max(length(ddx(p.rest)), length(ddy(p.rest))) > 1e-7 ? p.rest : p.local;
+                n = EmberFacetSpeckle(n, speckleAt, kind == 4 ? 0 : _Speckle, _SpeckleCell);
                 float3 albedo = p.color.rgb;
                 float3 coord = p.local;
                 if (kind == 0) {
@@ -160,13 +183,14 @@ Shader "DakaDaka/Crypt Demo/Faceted Surface"
                     albedo *= .72 + .22*worn + .16*grit + .11*hashCell(floor(cells/11));
                     albedo *= lerp(float3(.85,.92,.97),float3(1.06,1,.90),worn);
                     albedo += .033*step(.91,grit) - .025*step(.94,hashCell(cells+9));
+                    if (_StoneDetail > .5 && p.uv.y > .5) StoneDetail(coord, n, albedo, _Relief, _Cracks, _Wear, _Moss);
                 }
                 if (kind == 1) albedo *= .80+.22*hashCell(floor(coord*float3(22,7,32)));
                 float3 viewDir = normalize(eyePos-p.world);
                 float3 towardTorch = normalize(torchPos-p.world);
                 float flicker = pulse(t,1.3);
                 float3 light = float3(.162,.196,.233)*(.84+.16*n.y);
-                light += _CryptTorch * lamp(p.world,n,torchPos,float3(1.51,.94,.59)*flicker,.60);
+                light += _CryptTorch * lamp(p.world,n,torchPos,float3(1.51,.94,.59)*TORCH_GAIN*flicker,TORCH_FALLOFF/LAMP_REACH);
                 int count = (int)min(_CryptLampCount, LAMPS);
                 for (int i = 0; i < count; i++)
                 {
@@ -175,7 +199,7 @@ Shader "DakaDaka/Crypt Demo/Faceted Surface"
                     if (inside <= 0) continue;
                     float seed = _CryptLamp64Tint[i].w;
                     float beat = seed > 0 ? pulse(t, seed) : 1;
-                    light += inside * lamp(p.world, n, _CryptLamp64Pos[i].xyz, _CryptLamp64Tint[i].rgb*beat, _CryptLamp64Pos[i].w);
+                    light += inside * lamp(p.world, n, _CryptLamp64Pos[i].xyz, _CryptLamp64Tint[i].rgb*beat*LAMP_GAIN, _CryptLamp64Pos[i].w);
                 }
                 if (kind == 2 || kind == 8) {
                     float pit = hashCell(floor(coord*100));
@@ -243,6 +267,7 @@ Shader "DakaDaka/Crypt Demo/Faceted Surface"
                 p.normal = TransformObjectToWorldNormal(v.normal);
                 p.color = v.color;
                 p.uv = v.uv;
+                p.rest = v.rest;
                 return p;
             }
 

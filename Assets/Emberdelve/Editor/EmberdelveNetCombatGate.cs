@@ -1187,7 +1187,8 @@ namespace Emberdelve.EditorTools
         {
             var kinds = new HashSet<string>(StringComparer.Ordinal);
             MatchCollection matches = Regex.Matches(log ?? string.Empty,
-                @"(?:combat-)?enemy-presentation id=\d+ kind=(?<kind>Minion|Rogue|Warrior|Mage|SkeletonAxeman)");
+                // every named presentation kind (the raid's rooms are the mini-map's since 2 Dec 2026: archers, casters, keepers, the knight)
+                @"(?:combat-)?enemy-presentation id=\d+ kind=(?<kind>Minion|Rogue|Warrior|Mage|CinderWarden|Archer|BellKeeper|EmberKeeper|TempleWidow|OathbrokenKnight|SkeletonAxeman)");
             for (int i = 0; i < matches.Count; i++) kinds.Add(matches[i].Groups["kind"].Value);
             return kinds;
         }

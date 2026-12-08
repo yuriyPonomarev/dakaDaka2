@@ -29,8 +29,17 @@ namespace Emberdelve.AI
         private string _state;
         private float _advanceSeconds;
         private float _retreatSeconds;
+        private float _aggroSeconds = 1f;
+        // Client proxy mode (NetEnemyProxy): there is no EnemyAgent, so the proxy hands this state over each frame.
+        private Transform _proxyBody;
+        private bool _proxyPrimed, _proxyHitSeen, _proxyDead, _proxyWaking;
+        private float _proxyWakeElapsed;
+        private EnemyAttackPhase _proxyPhase;
+        private int _proxyVariant;
+        private uint _proxyHitSequence;
 
         public string PresentedState => _state;
+        public bool IsProxyDriven => _proxyBody != null;
 
         private void Awake()
         {
@@ -39,16 +48,101 @@ namespace Emberdelve.AI
             _agent = GetComponentInParent<EnemyAgent>();
             if (_agent == null || _animator.runtimeAnimatorController == null) { enabled = false; return; }
             _lastPosition = _agent.transform.position;
+            ReadClipLengths();
+        }
+
+        private void ReadClipLengths()
+        {
             foreach (var clip in _animator.runtimeAnimatorController.animationClips)
             {
                 if (clip.name == Advance) _advanceSeconds = clip.length;
                 if (clip.name == Retreat) _retreatSeconds = clip.length;
+                if (clip.name == Aggro) _aggroSeconds = clip.length;
             }
+        }
+
+        /// <summary>Client view: take the state from <paramref name="body"/> (the proxy, which eases to the server's position) and from
+        /// <see cref="SetProxyState"/> instead of an EnemyAgent. Does nothing for a visual that has an agent.</summary>
+        public void BindProxy(Transform body)
+        {
+            if (_agent != null || body == null) return;
+            _animator = GetComponent<Animator>();
+            if (_animator == null || _animator.runtimeAnimatorController == null) return;
+            _animator.applyRootMotion = false;
+            _proxyBody = body;
+            _proxyPrimed = false;
+            ReadClipLengths();
+            enabled = true;
+        }
+
+        /// <summary>The server's presentation for this frame: <paramref name="phase"/> is already aged to the render time. The first call only
+        /// seeds the hit baseline, so a joiner does not flinch for past hits.</summary>
+        public void SetProxyState(bool waking, float wakeElapsed, in EnemyAttackPhase phase, int variant, uint hitSequence)
+        {
+            _proxyWaking = waking;
+            _proxyWakeElapsed = wakeElapsed;
+            _proxyPhase = phase;
+            _proxyVariant = Mathf.Clamp(variant, 0, 2);
+            _proxyHitSequence = hitSequence;
+            if (!_proxyHitSeen) { _proxyHitSeen = true; _damageSequence = hitSequence; }
+        }
+
+        public void SetProxyDead() { _proxyDead = true; }
+
+        private void ProxyFrame()
+        {
+            float dt = Time.deltaTime;
+            Vector3 position = _proxyBody.position;
+            if (!_proxyPrimed) { _proxyPrimed = true; _lastPosition = position; }
+            Vector3 moved = position - _lastPosition;
+            _lastPosition = position;
+            if (moved.sqrMagnitude > 4f) moved = Vector3.zero; // a snap, not a stride
+
+            if (_proxyDead) { Play(Death); return; }
+            if (_damageSequence != _proxyHitSequence) { _damageSequence = _proxyHitSequence; _hitPending = true; }
+            if (_proxyWaking)
+            {
+                _animator.speed = 1f;
+                _animator.Play(Aggro, 0, Mathf.Clamp01(_proxyWakeElapsed / Mathf.Max(.02f, _aggroSeconds)));
+                _state = Aggro;
+                return;
+            }
+            if (_proxyPhase.Phase != 0) { PlayAttack(_proxyPhase, _proxyVariant); return; }
+            PlayRest(moved, _proxyBody.forward, dt);
+        }
+
+        private void PlayAttack(EnemyAttackPhase phase, int variant)
+        {
+            string state = AttackState(variant);
+            if (_state != state)
+            {
+                _state = state;
+                _attackState = Animator.StringToHash(state);
+            }
+            _animator.speed = 1f;
+            _animator.Play(_attackState, 0, AttackTime(phase, contactWindows[variant], variant));
+        }
+
+        private void PlayRest(Vector3 moved, Vector3 forward, float dt)
+        {
+            if (_hitPending)
+            {
+                _hitPending = false;
+                _hitUntil = Time.time + hitSeconds;
+                if (_state == Hit) _state = null;
+            }
+            if (Time.time < _hitUntil) { Play(Hit); return; }
+            moved.y = 0f;
+            string locomotion = Locomotion(moved, forward, dt);
+            float speed = dt > 0f ? moved.magnitude / dt : 0f;
+            float strideSeconds = locomotion == Advance ? _advanceSeconds : _retreatSeconds;
+            Play(locomotion, locomotion == Idle ? 1f : Mathf.Clamp(speed * strideSeconds / 1.68f, .5f, 1.75f));
         }
 
         private void LateUpdate()
         {
-            if (_agent == null || _agent.Brain == null) return;
+            if (_agent == null) { if (_proxyBody != null) ProxyFrame(); return; }
+            if (_agent.Brain == null) return;
             float dt = Time.deltaTime;
             Vector3 moved = _agent.transform.position - _lastPosition;
             _lastPosition = _agent.transform.position;
@@ -73,30 +167,11 @@ namespace Emberdelve.AI
             EnemyAttackPhase phase = _agent.AttackPresentation;
             if (phase.Phase != 0)
             {
-                int variant = _agent.AttackVariantIndex;
-                string state = AttackState(variant);
-                if (_state != state)
-                {
-                    _state = state;
-                    _attackState = Animator.StringToHash(state);
-                }
-                _animator.speed = 1f;
-                _animator.Play(_attackState, 0, AttackTime(phase, contactWindows[variant], variant));
+                PlayAttack(phase, _agent.AttackVariantIndex);
                 return;
             }
 
-            if (_hitPending)
-            {
-                _hitPending = false;
-                _hitUntil = Time.time + hitSeconds;
-                if (_state == Hit) _state = null;
-            }
-            if (Time.time < _hitUntil) { Play(Hit); return; }
-            moved.y = 0f;
-            string locomotion = Locomotion(moved, _agent.transform.forward, dt);
-            float speed = dt > 0f ? moved.magnitude / dt : 0f;
-            float strideSeconds = locomotion == Advance ? _advanceSeconds : _retreatSeconds;
-            Play(locomotion, locomotion == Idle ? 1f : Mathf.Clamp(speed * strideSeconds / 1.68f, .5f, 1.75f));
+            PlayRest(moved, _agent.transform.forward, dt);
         }
 
         public static string Locomotion(Vector3 displacement, Vector3 forward, float dt)

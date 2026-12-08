@@ -26,6 +26,7 @@ namespace DakaDaka.CryptDemo.EditorTools
         //  - GALLERY y = +4 over the SW room x[-15.5,-6.5] z[-15.5,-2] (+ x[-15.5,-12.125] z[-2,-0.25]), rail toward the
         //    chasm, two cells x[-15.5,-11.5] at z[-15.5,-10.2] and z[-9.8,-4.7] (ceiling 8).
         //  - Collapsed west socket z-8: shell rubble in the SW room (kept clear).
+        //  - Doorways S x-8, S x+8 and N x-8 kept free of furniture (owner, 2 Dec 2026: no dead-end rooms).
         // ===================================================================================================================
         private const float TorDeep = -6f, TorLip = 4f, TorFace = 6.5f, TorBack = 7f, TorGal = 4f, TorRoof = 5f;
 
@@ -476,10 +477,10 @@ namespace DakaDaka.CryptDemo.EditorTools
 
             TorRack(m, V3(-11.3f, 0f, 13.3f), 0f, true);
             TorWheel(m, V3(-14.5f, 0f, 12.0f), 90f);
-            TorBrazierIrons(m, V3(-8.3f, 0f, 14.4f), mn, mx);
+            TorBrazierIrons(m, V3(-9.2f, 0f, 11.9f), mn, mx);
             KitTable(m, V3(-14.2f, 0f, 14.4f), 0f, 1.4f, 0.7f);
             KitCandles(m, V3(-14.2f, 0.8f, 14.4f), 0.1f, 3, mn, mx);
-            TorShackles(m, V3(-9.2f, 1.8f, 15.5f), 0f);
+            TorShackles(m, V3(-10.3f, 1.8f, 15.5f), 0f);
             TorShackles(m, V3(-12.6f, 1.8f, 15.5f), 0f);
             KitHangingLantern(m, V3(-11.25f, 3.4f, 10.8f), V3(-11.25f, 4.58f, 10.8f), mn, mx);
             KitWallTorch(m, V3(-15.5f, 2.3f, 5.0f), 270f, mn, mx);
@@ -536,13 +537,13 @@ namespace DakaDaka.CryptDemo.EditorTools
             TorStretch(m, V3(-11.0f, 0f, -13.8f), 0f, 2.0f, 0.8f);
             KitCandles(m, V3(-10.6f, 0.82f, -13.8f), 0.1f, 3, mn, mx);
             TorRack(m, V3(-10.3f, 0f, -3.9f), 0f, true);
-            TorBrazierIrons(m, V3(-8.2f, 0f, -12.7f), mn, mx);
+            TorBrazierIrons(m, V3(-9.0f, 0f, -10.6f), mn, mx);
             TorShackles(m, V3(-12.5f, 1.7f, -2.3f), 180f);
             KitHangingLantern(m, V3(-11.25f, 2.3f, -9.5f), V3(-11.25f, 3.58f, -9.5f), mn, mx);
             KitHangingLantern(m, V3(-11.25f, 2.3f, -6.0f), V3(-11.25f, 3.58f, -6.0f), mn, mx);
-            KitWallTorch(m, V3(-9.0f, 2.1f, -15.5f), 180f, mn, mx);
-            KitBarrel(m, V3(-8.0f, 0f, -14.8f), 0f);
-            KitCrate(m, V3(-8.9f, 0f, -14.9f), -15f);
+            KitWallTorch(m, V3(-11.0f, 2.1f, -15.5f), 180f, mn, mx);
+            KitBarrel(m, V3(-14.9f, 0f, -10.9f), 0f);
+            KitCrate(m, V3(-14.8f, 0f, -9.9f), -15f);
             TorCorpse(m, V3(-8.8f, 0.08f, -7.2f), 100f);
             KitBonePile(m, V3(-12.0f, 0f, -5.8f), 0.35f);
         }
@@ -577,11 +578,11 @@ namespace DakaDaka.CryptDemo.EditorTools
             TorWheel(m, V3(14.8f, 0f, -5.8f), 90f);
             TorStretch(m, V3(13.0f, 0f, -14.4f), 0f, 2.0f, 0.9f);
             KitCandles(m, V3(12.6f, 0.82f, -14.4f), 0.1f, 3, mn, mx);
-            TorBrazierIrons(m, V3(8.3f, 0f, -14.2f), mn, mx);
+            TorBrazierIrons(m, V3(10.4f, 0f, -14.4f), mn, mx);
             TorShackles(m, V3(15.5f, 1.8f, -13.0f), 90f);
             KitHangingLantern(m, V3(11.25f, 3.4f, -3.0f), V3(11.25f, 4.58f, -3.0f), mn, mx);
             KitWallTorch(m, V3(15.5f, 2.3f, -2.0f), 90f, mn, mx);
-            KitWallTorch(m, V3(TorBack, 2.3f, -14.6f), 270f, mn, mx);
+            KitWallTorch(m, V3(TorBack, 2.3f, -13.4f), 270f, mn, mx);
             KitWallTorch(m, V3(TorBack, 2.3f, -5.2f), 270f, mn, mx);
             TorCorpse(m, V3(13.4f, 0.08f, -7.4f), 20f);
             KitBonePile(m, V3(9.0f, 0f, -6.4f), 0.4f);
@@ -789,7 +790,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             DetWallBaseDebris(m, V3(-11f, 0f, -15.5f), S, 6f);
             DetFloorDebris(m, V3(-12.5f, 0f, -6f), V3(-9.5f, 0f, -4.6f), 1.5f);
             DetIronGrate(m, V3(-12.2f, 0f, -11.0f), 1f, 1f);
-            DetMossFloor(m, V3(-9.0f, 0f, -15.0f), 0.9f);
+            DetMossFloor(m, V3(-10.4f, 0f, -15.0f), 0.9f);
             DetWebStrands(m, V3(-15.5f, 2.5f, -15.5f), E, S, 0.8f);
 
             // ---- SE room: fallen vault, roots, puddle

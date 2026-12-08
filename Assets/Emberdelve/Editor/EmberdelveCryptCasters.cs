@@ -65,7 +65,8 @@ namespace Emberdelve.EditorTools
             WeaponData bow = AssetDatabase.LoadAssetAtPath<WeaponData>(Data + "Weapon_BoneBow.asset");
             GameObject model = AssetDatabase.LoadAssetAtPath<GameObject>(KeeperDir + "EmberKeeperFireball.prefab");
             if (bow == null || model == null) { Debug.LogError("[Emberdelve][CryptCasters] Weapon_BoneBow or EmberKeeperFireball.prefab missing."); return null; }
-            string path = Data + "Weapon_EmberKeeperFireball.asset";
+            // under Resources so network clients find the keeper's fireball by id (NetCombatFx.SpellWeapon)
+            string path = "Assets/Emberdelve/Resources/Emberdelve/NetWeapons/Weapon_EmberKeeperFireball.asset";
             WeaponData ball = AssetDatabase.LoadAssetAtPath<WeaponData>(path);
             if (ball == null)
             {

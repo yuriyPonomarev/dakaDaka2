@@ -16,6 +16,8 @@ namespace Emberdelve.Interaction
     public interface IDoorAiAuthority
     {
         bool RequestEnemyDoorOpen(string doorId);
+        /// <summary>A server-owned adventurer bot opens a door as a player would (any door but a secret wall).</summary>
+        bool RequestAdventurerDoorOpen(string doorId);
     }
 
     /// <summary>A server-authoritative hinged doorway. Its stable id is derived from the two adjacent plan cells.</summary>
@@ -191,6 +193,14 @@ namespace Emberdelve.Interaction
         public bool OpenAuthoritatively()
         {
             if (_open || !AllowsEnemyOpening) return false;
+            SetOpen(true);
+            return true;
+        }
+
+        /// <summary>The authority opens this door for a server-owned adventurer bot: players' rules, so monster-only bans do not apply.</summary>
+        public bool OpenForAdventurerAuthoritatively()
+        {
+            if (_open || secret) return false;
             SetOpen(true);
             return true;
         }

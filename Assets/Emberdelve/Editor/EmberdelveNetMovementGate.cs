@@ -941,6 +941,14 @@ namespace Emberdelve.EditorTools
                 if (source == null || catalog == null) { reason = "layout or module catalog missing"; return false; }
                 if (!DungeonModulePlanner.TryCreate(seed, catalog.Modules, out DungeonModulePlan plan, out reason)) return false;
                 if (!string.Equals(plan.LayoutHash, expectedHash, StringComparison.Ordinal)) { reason = "plan hash mismatch"; return false; }
+                if (MiniMapRaidPlan.IsMiniMapCatalog(catalog.Modules))
+                {
+                    // the mini-map floor: its run layout (rooms per module, 1 m cells) rebuilt from the same plan
+                    if (!EmberdelveModularSpawnProof.TryBuildMiniMapFloor(scene, plan, catalog, source, out DungeonLayoutData mini, out GameObject built, out reason)) return false;
+                    result = UnityEngine.Object.Instantiate(mini);
+                    if (built != null) UnityEngine.Object.DestroyImmediate(built);
+                    return true;
+                }
                 result = UnityEngine.Object.Instantiate(source);
                 result.origin = serialized.FindProperty("mapOrigin").vector3Value;
                 result.gridWidth = DungeonModulePlan.Width * DungeonModulePlan.ModuleWidthCells;

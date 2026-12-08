@@ -10,8 +10,10 @@ namespace Emberdelve.Level.Tests
 {
     public sealed class StagedDungeonFloorTests
     {
+        // Staged floors are floors 2-3 (floor 1 is the crypt mini-map's floor since 2 Dec 2026 and is not staged): the
+        // floor-2 catalog is the one the game stages from the raid's source layout.
         private DungeonModuleCatalog Catalog => AssetDatabase.LoadAssetAtPath<DungeonModuleCatalog>(
-            "Assets/Emberdelve/Resources/Emberdelve/DungeonModuleCatalog.asset");
+            "Assets/Emberdelve/Resources/" + RoyaleFloorCatalogs.ResourceFor(2) + ".asset");
         private DungeonLayoutData Layout => AssetDatabase.LoadAssetAtPath<DungeonLayoutData>(
             "Assets/Emberdelve/Data/DungeonLayout_AshenHalls.asset");
 

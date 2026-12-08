@@ -301,9 +301,10 @@ namespace Emberdelve.Combat.Tests
                         Assert.That(LoadoutSnapshot.Capture(bot.Inventory, bot.Equipment).ToJson(), Is.EqualTo(carriedKit));
                         bool Prepare(int floor, out string why)
                         {
-                            var catalog = Resources.Load<DungeonModuleCatalog>("Emberdelve/DungeonModuleCatalog");
+                            // as the game: the destination's own catalog, staged from the raid's source layout under floor 1
+                            if (!RoyaleFloorCatalogs.TryLoad(floor, out var catalog, out why)) return false;
                             if (!DungeonModulePlanner.TryCreate(7930, catalog.Modules, out var plan, out why)) return false;
-                            return coordinator.TryPrepare(floor, map.RuntimeLayout, catalog, plan, new Vector3(1000, 0, 1000), out why);
+                            return coordinator.TryPrepare(floor, map.StagingTemplate, catalog, plan, new Vector3(1000, 0, 1000), out why);
                         }
                         bool Spawn(int floor, int party, out PlayerRig rig, out string why)
                         {
@@ -386,14 +387,15 @@ namespace Emberdelve.Combat.Tests
             List<PlayerRig> actors, GameObject prefab, CharacterClassData character, int capacity, int seed)
         {
             var coordinator = director.FloorCoordinator;
-            var catalog = AssetDatabase.LoadAssetAtPath<DungeonModuleCatalog>("Assets/Emberdelve/Resources/Emberdelve/DungeonModuleCatalog.asset");
             bool ready = false, failPrepare = true, failSpawn = true;
             int spawnCalls = 0;
             bool Prepare(int floor, out string reason)
             {
                 if (failPrepare) { failPrepare = false; reason = "Transient map failure"; return false; }
+                // as the game: the destination's own catalog, staged from the raid's source layout under floor 1
+                if (!RoyaleFloorCatalogs.TryLoad(floor, out var catalog, out reason)) return false;
                 if (!DungeonModulePlanner.TryCreate(unchecked(seed + floor * 7919), catalog.Modules, out var plan, out reason)) return false;
-                return coordinator.TryPrepare(floor, initial.RuntimeLayout, catalog, plan, new Vector3(floor * 1000, 0, 1000), out reason);
+                return coordinator.TryPrepare(floor, initial.StagingTemplate, catalog, plan, new Vector3(floor * 1000, 0, 1000), out reason);
             }
             bool Spawn(int floor, int party, out PlayerRig bot, out string reason)
             {

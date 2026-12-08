@@ -162,7 +162,8 @@ namespace Emberdelve.Combat.Tests
         [TestCase(2043687868)]
         public void PreparedMapOwnsArrivalPositionAndPreservesCarriedItems(int seed)
         {
-            var catalog = AssetDatabase.LoadAssetAtPath<DungeonModuleCatalog>("Assets/Emberdelve/Resources/Emberdelve/DungeonModuleCatalog.asset");
+            // floor 2 is staged from its own catalog (floor 1 is the crypt mini-map's floor since 2 Dec 2026)
+            Assert.True(RoyaleFloorCatalogs.TryLoad(2, out var catalog, out var catalogReason), catalogReason);
             var layout = AssetDatabase.LoadAssetAtPath<DungeonLayoutData>("Assets/Emberdelve/Data/DungeonLayout_AshenHalls.asset");
             Assert.True(DungeonModulePlanner.TryCreate(seed, catalog.Modules, out var plan, out var reason), reason);
             var coordinator = _director.FloorCoordinator;

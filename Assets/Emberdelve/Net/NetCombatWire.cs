@@ -343,13 +343,17 @@ namespace Emberdelve.Net
     /// <summary>Versioned server-authored enemy presentation state. Gameplay decisions and health stay exclusively on the server.</summary>
     public struct EnemyPresentationWire : INetworkSerializable
     {
-        public const byte CurrentVersion = 10;  // v10: the skeleton axeman visual kind (kinds 7-9 are taken by other enemies' visuals). v7: the Bell Keeper visual kind and its alarm flag. v6: the skeleton archer visual kind
-        /// <summary>Highest attack variant a client will animate (0 = diagonal chop, 1 = vertical overhead). The skeleton axeman's are
-        /// 0 = cleave, 1 = sweep, 2 = rising sweep.</summary>
+        public const byte CurrentVersion = 10;  // v10: the skeleton axeman visual kind. v9: the Oathbroken Knight visual kind (the crypt boss). v8: the Ember Keeper and Temple Widow visual kinds, attack variants up to 2. v7: the Bell Keeper visual kind and its alarm flag. v6: the skeleton archer visual kind
+        /// <summary>Highest attack variant a client will animate (0 = diagonal chop, 1 = vertical overhead). The Ember Keeper's throws are
+        /// 0 = overhand, 1 = underhand; the Temple Widow's are 0 = hook, 1 = leap, 2 = spinning leap; the skeleton axeman's are 0 = cleave,
+        /// 1 = sweep, 2 = rising sweep.</summary>
         public const byte MaxAttackVariant = 2;
         public const byte CinderWardenKind = 4;
         public const byte ArcherKind = 5;
         public const byte BellKeeperKind = 6;
+        public const byte EmberKeeperKind = 7;
+        public const byte TempleWidowKind = 8;
+        public const byte OathbrokenKnightKind = 9;
         public const byte SkeletonAxemanKind = 10;
         public const byte MaxVisualKind = SkeletonAxemanKind;
         public const byte WindingUpFlag = 1;
@@ -384,7 +388,7 @@ namespace Emberdelve.Net
         public bool IsAlarmed => (Flags & AlarmFlag) != 0;
         public static string NameOfVisual(byte kind) => kind switch
         {
-            0 => "Minion", 1 => "Rogue", 2 => "Warrior", 3 => "Mage", CinderWardenKind => "CinderWarden", ArcherKind => "Archer", BellKeeperKind => "BellKeeper", SkeletonAxemanKind => "SkeletonAxeman", _ => "Unknown"
+            0 => "Minion", 1 => "Rogue", 2 => "Warrior", 3 => "Mage", CinderWardenKind => "CinderWarden", ArcherKind => "Archer", BellKeeperKind => "BellKeeper", EmberKeeperKind => "EmberKeeper", TempleWidowKind => "TempleWidow", OathbrokenKnightKind => "OathbrokenKnight", SkeletonAxemanKind => "SkeletonAxeman", _ => "Unknown"
         };
         public string VisualKindName => NameOfVisual(VisualKind);
         public bool IsValid => Version == CurrentVersion && Enemy > 0 && VisualKind <= MaxVisualKind && (Flags & ~KnownFlags) == 0 &&

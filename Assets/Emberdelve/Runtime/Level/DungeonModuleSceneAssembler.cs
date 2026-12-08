@@ -65,6 +65,15 @@ namespace Emberdelve.Level
         }
         private RoyalePartyMode? _royaleSpawnMode;
         private HashSet<Vector2Int> _reachableNav;
+        // the crypt mini-map's modules as this floor (owner, 2 Dec 2026): built by the scene's MiniMapAssembler
+        private bool _miniMapFloor;
+        private static readonly Vector2Int[] RaidNavSteps = { Vector2Int.up, Vector2Int.right, Vector2Int.down, Vector2Int.left };
+        // the mini-map floor's 1 m grid: its own reachability (and the monsters' paths) step diagonally too
+        private static readonly Vector2Int[] MiniMapNavSteps = { Vector2Int.up, Vector2Int.right, Vector2Int.down, Vector2Int.left,
+            new Vector2Int(1, 1), new Vector2Int(1, -1), new Vector2Int(-1, 1), new Vector2Int(-1, -1) };
+        private Vector3 _miniExit;
+        private float _miniExitYaw;
+        private DakaDaka.CryptDemo.MiniMapAssembler.RaidFloor _miniFloor;
         private EnemyAgent[] _initialEnemies = Array.Empty<EnemyAgent>();
         private bool _initialAiSuppressed;
         private LootPickup[] _initialLoot = Array.Empty<LootPickup>();
@@ -181,6 +190,9 @@ namespace Emberdelve.Level
         }
 
         public DungeonLayoutData RuntimeLayout => _runtimeLayout;
+        /// <summary>The layout later floors are staged from: the raid's own source layout under a mini-map floor (its runtime
+        /// layout has 1 m cells and the mini-map's origin; the raid's floor rooms need 2 m cells), else the runtime layout.</summary>
+        public DungeonLayoutData StagingTemplate => _miniMapFloor && sourceLayout != null ? sourceLayout : _runtimeLayout;
         public NavGridData RuntimeNavGrid => _runtimeNav;
         public string AppliedLayoutHash => _appliedHash;
         public bool RuntimeMapValidationComplete => !string.IsNullOrEmpty(_appliedHash) && _runtimeLayout != null && _runtimeNav != null;
@@ -195,6 +207,7 @@ namespace Emberdelve.Level
             { reason = "development fixture requested by a non-development build"; return false; }
             if (!RuntimeMapValidationComplete || _moduleRoots[0] == null || _spawnAnchors[0] == null)
             { reason = "the modular entry room is not installed"; return false; }
+            if (_miniMapFloor) return TryGetMiniMapCombatPair(out first, out second, out reason);
 
             Vector3 center = _spawnAnchors[0].position;
             Vector3[] axes = { _moduleRoots[0].right.normalized, _moduleRoots[0].forward.normalized };
@@ -215,6 +228,99 @@ namespace Emberdelve.Level
 
             reason = "entry module has no tested pair of clear, non-overlapping combat positions";
             return false;
+        }
+
+        /// <summary>
+        /// The mini-map floor's start module (the Cemetery, with its burial pit in the middle): two reachable cells of the
+        /// start room 18 m apart (within 0.05 m; the ranged gate's data-derived shooting distance, as the raid's pair) joined by a
+        /// straight walkable line on one level (no pit between), both capsules clear and in sight of each other, the first
+        /// found in a fixed scan from the start cell outward, so every run of a seed picks the same pair.
+        /// </summary>
+        private bool TryGetMiniMapCombatPair(out Vector3 first, out Vector3 second, out string reason)
+        {
+            first = default; second = default; reason = string.Empty;
+            RoomSpec room = _runtimeLayout.rooms[0];
+            Vector2Int start = _runtimeLayout.playerStartCell;
+            var cells = new List<Vector2Int>();
+            for (int y = room.minCell.y; y <= room.maxCell.y; y++)
+                for (int x = room.minCell.x; x <= room.maxCell.x; x++)
+                {
+                    var cell = new Vector2Int(x, y);
+                    if (_reachableNav != null && _reachableNav.Contains(cell)) cells.Add(cell);
+                }
+            cells.Sort((a, b) =>
+            {
+                int d = (a - start).sqrMagnitude.CompareTo((b - start).sqrMagnitude);
+                return d != 0 ? d : (a.y != b.y ? a.y.CompareTo(b.y) : a.x.CompareTo(b.x));
+            });
+            Physics.SyncTransforms();
+            // of every valid pair, the one with the most open floor around both ends (up to 3 m; the first found wins a tie)
+            int bestOpen = -1;
+            for (int i = 0; i < cells.Count && i < 400 && bestOpen < 3; i++)
+            {
+                int openA = MiniMapOpenRadius(cells[i]);
+                if (openA <= bestOpen || openA < 1) continue;
+                Vector3 a = _runtimeLayout.CellCenterWorld(cells[i]) + Vector3.up * 0.15f;
+                if (!IsCombatFixtureCapsuleClear(a)) continue;
+                for (int j = 0; j < cells.Count; j++)
+                {
+                    float d = (cells[j] - cells[i]).magnitude * _runtimeLayout.CellSize;
+                    if (Mathf.Abs(d - 18f) > 0.05f) continue; // the gate accepts 0.1 m around its 18 m
+                    int open = Mathf.Min(openA, MiniMapOpenRadius(cells[j]));
+                    if (open <= bestOpen || open < 1) continue;
+                    Vector3 b = _runtimeLayout.CellCenterWorld(cells[j]) + Vector3.up * 0.15f;
+                    if (Mathf.Abs(b.y - a.y) > 0.3f || !MiniMapLevelWalk(cells[i], cells[j])) continue;
+                    if (!IsCombatFixtureCapsuleClear(b) || !HasCombatFixtureLineOfSight(a, b)) continue;
+                    first = a; second = b; bestOpen = open;
+                    if (bestOpen >= 3) break;
+                }
+            }
+            if (bestOpen >= 1) return true;
+            reason = "the mini-map's start module has no clear pair of combat positions 18 m apart";
+            return false;
+        }
+
+        /// <summary>
+        /// How many rings of cells around this one (0-3) are all reachable and within 0.1 m of its height: 1 keeps walls and
+        /// drops 1.5 m away, 3 keeps them 3.5 m away (a parry next to a wall in the 2 Dec runs never met the swing).
+        /// </summary>
+        private int MiniMapOpenRadius(Vector2Int centre)
+        {
+            float h0 = MiniMapHeight(centre);
+            for (int r = 1; r <= 3; r++)
+                for (int dy = -r; dy <= r; dy++)
+                    for (int dx = -r; dx <= r; dx++)
+                    {
+                        if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dy)) != r) continue;
+                        var cell = new Vector2Int(centre.x + dx, centre.y + dy);
+                        if (_reachableNav == null || !_reachableNav.Contains(cell) || !(Mathf.Abs(MiniMapHeight(cell) - h0) <= 0.1f)) return r - 1;
+                    }
+            return 3;
+        }
+
+        /// <summary>
+        /// Every cell on the straight line between two cells is reachable and within 0.1 m of the first cell's height: the
+        /// duel happens on one flat floor.
+        /// </summary>
+        private bool MiniMapLevelWalk(Vector2Int from, Vector2Int to)
+        {
+            if (_runtimeNav == null || _runtimeNav.surfaceHeights == null) return false;
+            float h0 = MiniMapHeight(from);
+            int steps = Mathf.CeilToInt((to - from).magnitude * 2f);
+            for (int k = 0; k <= steps; k++)
+            {
+                Vector2 p = Vector2.Lerp(from, to, steps == 0 ? 0f : k / (float)steps);
+                var cell = new Vector2Int(Mathf.RoundToInt(p.x), Mathf.RoundToInt(p.y));
+                if (_reachableNav == null || !_reachableNav.Contains(cell) || !(Mathf.Abs(MiniMapHeight(cell) - h0) <= 0.1f)) return false;
+            }
+            return true;
+        }
+
+        private float MiniMapHeight(Vector2Int c)
+        {
+            if (_runtimeNav == null || _runtimeNav.surfaceHeights == null) return float.NaN;
+            int index = c.y * _runtimeNav.width + c.x;
+            return c.x >= 0 && c.x < _runtimeNav.width && index >= 0 && index < _runtimeNav.surfaceHeights.Length ? _runtimeNav.surfaceHeights[index] : float.NaN;
         }
 
         private static bool IsCombatFixtureCapsuleClear(Vector3 rootPosition)
@@ -387,6 +493,7 @@ namespace Emberdelve.Level
             foreach (DungeonModulePlacement placement in plan.Placements)
                 if (placement.ModuleIndex < 0 || placement.ModuleIndex >= catalog.Modules.Length)
                 { reason = "module index is not available in the floor catalog"; return false; }
+            if (!_stagedFloor && MiniMapRaidPlan.IsMiniMapCatalog(catalog.Modules)) return ApplyMiniMapPlan(plan, out reason);
             DungeonModulePlacement centerPlacement = plan.At(1, 1);
             if (centerPlacement.ModuleIndex < 0 || centerPlacement.ModuleIndex >= catalog.Modules.Length ||
                 catalog.Modules[centerPlacement.ModuleIndex] == null ||
@@ -471,10 +578,152 @@ namespace Emberdelve.Level
             return true;
         }
 
+        /// <summary>
+        /// The floor from the crypt mini-map's modules: the scene's <see cref="DakaDaka.CryptDemo.MiniMapAssembler"/>
+        /// (raid-hosted) re-plans the seed, which must give this plan's placements, then builds the modules, doorways
+        /// (doors with ids from the doorway order), navigation at 1 m and the run layout (a spawn in every module, chests,
+        /// the monsters of the mini-map's room rules, raised by the authority only), and the exit at the Vault's portal.
+        /// </summary>
+        private bool ApplyMiniMapPlan(DungeonModulePlan plan, out string reason)
+        {
+            reason = string.Empty;
+            var host = FindFirstObjectByType<DakaDaka.CryptDemo.MiniMapAssembler>(FindObjectsInactive.Include);
+            if (host == null || !host.raidHosted) { reason = "the scene has no raid-hosted mini-map assembler for the mini-map catalog"; return false; }
+            if (sourceLayout == null) { reason = "source layout is missing"; return false; }
+            if (plan.LayoutHash == _appliedHash) return ValidateAppliedRuntimeState(plan, out reason);
+            if (!string.IsNullOrEmpty(_appliedHash))
+            { reason = "an installed floor cannot be replaced in place; stage a separate floor"; return false; }
+            if (!MiniMapRaidPlan.TryReplan(plan, catalog.Modules, out DakaDaka.CryptDemo.MiniMapPlan mini, out reason)) return false;
+            if (!NetRole.IsClientOnly)
+            {
+                var authority = FindFirstObjectByType<RunDirector>(FindObjectsInactive.Include);
+                if (authority == null) { reason = "RunDirector is missing"; return false; }
+                if (authority.RoyaleMode != plan.RoyaleMode
+                    && (!plan.RoyaleMode.HasValue || !authority.ConfigureRoyale(plan.RoyaleMode.Value)))
+                { reason = "Royale mode must match the authoritative plan before the run starts"; return false; }
+            }
+            _royaleSpawnMode = plan.RoyaleMode;
+            ClearGeneratedModules();
+            if (generatedRoot == null)
+            {
+                GameObject rootGo = new GameObject("Dungeon_Modules_Runtime");
+                rootGo.transform.SetParent(transform, false);
+                generatedRoot = rootGo.transform;
+            }
+            _miniFloor = new DakaDaka.CryptDemo.MiniMapAssembler.RaidFloor
+            {
+                parent = generatedRoot,
+                template = sourceLayout,
+                authority = !NetRole.IsClientOnly && !NetRole.EnemiesDisabled
+            };
+            string built = host.AssembleForRaid(mini, _miniFloor);
+            if (!_miniFloor.ok) { reason = "mini-map floor failed: " + built; ClearGeneratedModules(); return false; }
+            for (int i = 0; i < _moduleRoots.Length; i++)
+            {
+                _moduleRoots[i] = i < _miniFloor.moduleRoots.Count ? _miniFloor.moduleRoots[i] : null;
+                _spawnAnchors[i] = _moduleRoots[i];
+            }
+            _runtimeLayout = host.Layout;
+            _runtimeLayout.hideFlags = HideFlags.DontSave;
+            _runtimeNav = host.Nav;
+            _runtimeNav.hideFlags = HideFlags.DontSave;
+            _miniExit = _miniFloor.exit;
+            _miniExitYaw = _miniFloor.exitYaw;
+            _miniMapFloor = true;
+            _reachableNav = ReachableNavCells(_runtimeLayout.playerStartCell);
+            if (_royaleSpawnMode.HasValue && !TryPlaceRoyaleParties(out reason)) { ClearGeneratedModules(); return false; }
+            List<string> problems = _runtimeLayout.Validate();
+            if (problems.Count > 0) { reason = "mini-map gameplay layout is invalid: " + string.Join("; ", problems); ClearGeneratedModules(); return false; }
+            if (!ValidateNavConnectivity(_runtimeLayout, out reason)) { ClearGeneratedModules(); return false; }
+
+            // as the raid's own layout preparation: every process hands the director its run layout
+            RunDirector director = FindFirstObjectByType<RunDirector>(FindObjectsInactive.Include);
+            if (director == null) { reason = "RunDirector is missing"; ClearGeneratedModules(); return false; }
+            if (!director.SetRuntimeLayout(_runtimeLayout)) { reason = "RunDirector already started before module layout install"; ClearGeneratedModules(); return false; }
+            director.SetRuntimeDungeonSceneName(SceneManager.GetActiveScene().name);
+            DisableLegacyGeometry();
+            Emberdelve.Interaction.WorldLightInteractable.Install(generatedRoot);
+            if (!PlaceMiniMapActors(out reason)) { ClearGeneratedModules(); return false; }
+            if (!ValidateExtractionPlacement(out reason)) { ClearGeneratedModules(); return false; }
+            _appliedPlan = plan.WithRoyaleMode(plan.RoyaleMode);
+            _appliedHash = plan.LayoutHash;
+            if (director == null || director.Layout != _runtimeLayout || !director.CompleteRuntimeLayoutInstallation())
+            {
+                _appliedHash = string.Empty;
+                _appliedPlan = null;
+                reason = "RunDirector did not accept completed mini-map layout before run start";
+                ClearGeneratedModules();
+                return false;
+            }
+            // every process must place the same chests (their ids carry the cell): a short digest of the spawns to compare
+            unchecked
+            {
+                uint chestDigest = 2166136261u;
+                foreach (ChestSpawnSpec spec in _runtimeLayout.chestSpawns)
+                    chestDigest = (chestDigest ^ (uint)(spec.cell.x * 73856093 ^ spec.cell.y * 19349663 ^ (int)spec.variant * 83492791 ^
+                                                        Mathf.RoundToInt(spec.offset.y * 100f))) * 16777619u;
+                built += " chestDigest=" + chestDigest.ToString("X8");
+            }
+            Debug.Log("[DungeonModuleSceneAssembler] applied mini-map plan seed=" + plan.Seed + " hash=" + plan.LayoutHash + " | " + built, this);
+#if DEVELOPMENT_BUILD || UNITY_EDITOR
+            Debug.Log("[modular-proof] scene-applied hash=" + plan.LayoutHash + " modules=9 doors=" + _miniFloor.doors.Count +
+                      " closuresConsistent=true playerSpawns=" + _runtimeLayout.playerSpawns.Count +
+                      " extraction=active-at-cell:" + _runtimeLayout.extractionCell + " navConnected=true floor=mini-map", this);
+#endif
+            return true;
+        }
+
+        /// <summary>
+        /// Mini-map floor: the scene's own authored monsters give way to the mini-map's population (the host raised it
+        /// on the authority; the layout lists exactly those), the authored loot moves to its new cells, the player rig
+        /// to the first spawn and the extraction gate to the Vault's portal.
+        /// </summary>
+        private bool PlaceMiniMapActors(out string reason)
+        {
+            reason = string.Empty;
+            // the mini-map's population replaces the scene's authored monsters; with none raised (enemies off, or a client)
+            // the authored ones stay as the raid leaves them then: inert under their root (the door proof activates one)
+            if (_miniFloor.monsters.Count > 0)
+            {
+                var raised = new HashSet<EnemyAgent>(_miniFloor.monsters);
+                foreach (EnemyAgent authored in FindObjectsByType<EnemyAgent>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                    if (!raised.Contains(authored)) { authored.gameObject.SetActive(false); DestroyOwnedObject(authored.gameObject); }
+            }
+            LootPickup[] loot = FindObjectsByType<LootPickup>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            if (loot.Length > 0 && (_runtimeLayout.lootSpawns == null || _runtimeLayout.lootSpawns.Count < loot.Length))
+            { reason = "authored loot exceeds its mini-map placement records"; return false; }
+            for (int i = 0; i < loot.Length; i++)
+                loot[i].PlaceAt(_runtimeLayout.CellCenterWorld(_runtimeLayout.lootSpawns[i].cell) + Vector3.up * 0.45f);
+            PlayerRig sceneRig = FindFirstObjectByType<PlayerRig>(FindObjectsInactive.Include);
+            if (sceneRig != null) sceneRig.transform.position = _runtimeLayout.PlayerSpawnWorld(0) + Vector3.up * 0.15f;
+            var director = FindFirstObjectByType<RunDirector>(FindObjectsInactive.Include);
+            _initialAiSuppressed = !NetRole.IsClientOnly && director != null && !GameConfig.ShouldPopulateRaidWithAi(director.Config);
+            foreach (EnemyAgent monster in _miniFloor.monsters)
+            {
+                monster.ConfigureNavigationGrid(_runtimeNav);
+                if (_initialAiSuppressed) monster.gameObject.SetActive(false);
+            }
+            ExtractionPoint exit = FindFirstObjectByType<ExtractionPoint>(FindObjectsInactive.Include);
+            GameObject gate = GameObject.Find("Ember_Gate");
+            Transform moved = gate != null ? gate.transform : exit != null ? exit.transform : null;
+            if (moved != null) moved.SetPositionAndRotation(_miniExit, Quaternion.Euler(0f, _miniExitYaw, 0f));
+            _initialEnemies = _miniFloor.monsters.ToArray();
+            _initialLoot = loot;
+            Physics.SyncTransforms();
+            return true;
+        }
+
         private bool ValidateAppliedRuntimeState(DungeonModulePlan plan, out string reason)
         {
             if (_runtimeLayout == null || _runtimeNav == null)
             { reason = "modular runtime layout or navigation grid is missing"; return false; }
+            if (_miniMapFloor)
+            {
+                RunDirector miniDirector = FindFirstObjectByType<RunDirector>(FindObjectsInactive.Include);
+                if (miniDirector == null || miniDirector.Layout != _runtimeLayout || !miniDirector.RuntimeLayoutInstallationComplete)
+                { reason = "RunDirector has not committed the runtime mini-map layout"; return false; }
+                return ValidateNavConnectivity(_runtimeLayout, out reason) && ValidateExtractionPlacement(out reason);
+            }
             if (!DungeonDoorwaySpawner.ValidateBuilt(plan, _moduleRoots, out reason)) return false;
             if (_stagedFloor)
                 return ValidateClosureState(plan, out reason) && ValidateNavConnectivity(_runtimeLayout, out reason);
@@ -617,12 +866,16 @@ namespace Emberdelve.Level
             for (int room = 0; room < _runtimeLayout.rooms.Count; room++)
             {
                 RoomSpec bounds = _runtimeLayout.rooms[room];
-                for (int y = bounds.minCell.y; y <= bounds.maxCell.y; y++)
-                    for (int x = bounds.minCell.x; x <= bounds.maxCell.x; x++)
+                int stride = _miniMapFloor ? 2 : 1;   // the mini-map's 1 m grid: every second cell, the search size of the raid's 2 m grid
+                for (int y = bounds.minCell.y; y <= bounds.maxCell.y; y += stride)
+                    for (int x = bounds.minCell.x; x <= bounds.maxCell.x; x += stride)
                     {
                         var cell = new Vector2Int(x, y);
                         if (!IsReachableGroundCell(cell)) continue;
                         if (!TryFindClearSpawnCell(_runtimeLayout, _moduleRoots[room], cell, cell, cell, out _)) continue;
+                        // a mini-map floor's doorways and rubble stand outside the module roots, and its chests, loot and
+                        // monsters come later: the seat keeps clear of all of them, the same on every process
+                        if (_miniMapFloor && (NearPlacedContent(cell) || LandingBlocked(cell))) continue;
                         candidates.Add(cell); rooms.Add(room);
                     }
             }
@@ -777,6 +1030,41 @@ namespace Emberdelve.Level
             return true;
         }
 
+        /// <summary>
+        /// Within 2 m of a monster post or 1.5 m of a chest or loot the layout places (chests and loot are built after the
+        /// spawns, and a landing is refused on any collider): a party seat stays clear of them. Posts, chests and loot are
+        /// the same on every process (the authority's raised monsters are not), so the seats are too.
+        /// </summary>
+        private bool NearPlacedContent(Vector2Int cell)
+        {
+            float limit = 1.5f * 1.5f / (_runtimeLayout.CellSize * _runtimeLayout.CellSize);
+            bool Near(Vector2Int other) => (other - cell).sqrMagnitude < limit;
+            if (_miniFloor != null)
+            {
+                Vector3 seat = _runtimeLayout.CellCenterWorld(cell);
+                foreach (Vector3 post in _miniFloor.posts)
+                    if (new Vector2(post.x - seat.x, post.z - seat.z).sqrMagnitude < 2f * 2f) return true;   // a monster's body and turn
+            }
+            if (_runtimeLayout.chestSpawns != null)
+                foreach (ChestSpawnSpec spec in _runtimeLayout.chestSpawns) if (spec != null && Near(spec.cell)) return true;
+            if (_runtimeLayout.lootSpawns != null)
+                foreach (var spec in _runtimeLayout.lootSpawns) if (spec != null && Near(spec.cell)) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// The landing test the floor coordinator applies when a seat is taken (any non-trigger collider), without players and
+        /// monsters (the server alone has monsters; seats must be the same on every process, and posts are kept clear above).
+        /// </summary>
+        private bool LandingBlocked(Vector2Int cell)
+        {
+            Vector3 point = _runtimeLayout.CellCenterWorld(cell) + Vector3.up * .15f;
+            foreach (Collider hit in Physics.OverlapCapsule(point + Vector3.up * .38f, point + Vector3.up * 1.44f, .36f,
+                         Physics.AllLayers, QueryTriggerInteraction.Ignore))
+                if (hit != null && hit.GetComponentInParent<PlayerRig>() == null && hit.GetComponentInParent<EnemyAgent>() == null) return true;
+            return false;
+        }
+
         private bool IsReachableGroundCell(Vector2Int cell) => _reachableNav != null && _reachableNav.Contains(cell)
             && Mathf.Abs(_runtimeNav.CellCenter(cell.x, cell.y).y - _runtimeLayout.origin.y) <= .1f;
 
@@ -786,7 +1074,7 @@ namespace Emberdelve.Level
             if (_runtimeNav == null || !_runtimeNav.IsWalkable(start.x, start.y)) return reached;
             var queue = new Queue<Vector2Int>();
             queue.Enqueue(start); reached.Add(start);
-            Vector2Int[] offsets = { Vector2Int.up, Vector2Int.right, Vector2Int.down, Vector2Int.left };
+            Vector2Int[] offsets = _miniMapFloor ? MiniMapNavSteps : RaidNavSteps;
             while (queue.Count > 0)
             {
                 var cell = queue.Dequeue();
@@ -818,7 +1106,7 @@ namespace Emberdelve.Level
             Queue<Vector2Int> queue = new Queue<Vector2Int>();
             reached[start.x, start.y] = true;
             queue.Enqueue(start);
-            Vector2Int[] offsets = { Vector2Int.up, Vector2Int.right, Vector2Int.down, Vector2Int.left };
+            Vector2Int[] offsets = _miniMapFloor ? MiniMapNavSteps : RaidNavSteps;
             while (queue.Count > 0)
             {
                 Vector2Int cell = queue.Dequeue();
@@ -857,7 +1145,7 @@ namespace Emberdelve.Level
             ExtractionPoint point = FindFirstObjectByType<ExtractionPoint>(FindObjectsInactive.Include);
             if (point == null || !point.isActiveAndEnabled)
             { reason = "modular scene has no active extraction interactable"; return false; }
-            Vector3 expected = ModuleCenter(DungeonModulePlan.Width - 1, DungeonModulePlan.Height - 1, _runtimeLayout.CellSize);
+            Vector3 expected = _miniMapFloor ? _miniExit : ModuleCenter(DungeonModulePlan.Width - 1, DungeonModulePlan.Height - 1, _runtimeLayout.CellSize);
             Vector2 actualXZ = new Vector2(point.transform.position.x, point.transform.position.z);
             Vector2 expectedXZ = new Vector2(expected.x, expected.z);
             if (Vector2.Distance(actualXZ, expectedXZ) > 0.1f)
@@ -1130,6 +1418,17 @@ namespace Emberdelve.Level
 
         private void ClearGeneratedModules()
         {
+            if (_miniMapFloor && generatedRoot != null)
+            {
+                // a mini-map floor also put its doorways and monsters under the generated root
+                for (int c = generatedRoot.childCount - 1; c >= 0; c--)
+                {
+                    GameObject child = generatedRoot.GetChild(c).gameObject;
+                    child.SetActive(false);
+                    DestroyOwnedObject(child);
+                }
+            }
+            _miniMapFloor = false;
             for (int i = 0; i < _moduleRoots.Length; i++)
             {
                 if (_moduleRoots[i] != null)

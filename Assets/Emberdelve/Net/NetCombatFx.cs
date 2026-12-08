@@ -24,6 +24,9 @@ namespace Emberdelve.Net
     /// </summary>
     public static class NetCombatFx
     {
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetSpellLookup() { _spellWeapons = null; }
+
         private static readonly Dictionary<uint, NetArrowReplica> Replicas = new Dictionary<uint, NetArrowReplica>();
         private static readonly Dictionary<int, int> HitsOnPlayer = new Dictionary<int, int>();
         private static readonly Dictionary<int, int> BlockedOnPlayer = new Dictionary<int, int>();
@@ -69,7 +72,6 @@ namespace Emberdelve.Net
         {
             Shots++;
             // At the launch point: the carrier is the shooter for a player's arrow, but only the transport for an enemy archer's.
-            Emberdelve.Feedback.WorldAudio.Play(Emberdelve.Feedback.WorldSound.Bow, new Vector3(shot.OriginX, shot.OriginY, shot.OriginZ), .8f);
             Debug.Log(NetTuning.LogPrefix + "[client] server-shot id=" + IdOf(carrier) + " serial=" + shot.Serial + " weapon=" + Dash(shot.WeaponId) +
                       " charge=" + F(shot.Charge) + " speed=" + F(shot.Speed) + " gravity=" + F(shot.Gravity));
 
@@ -82,15 +84,55 @@ namespace Emberdelve.Net
                 foreach (var item in catalog.Items)
                     if (item != null && item.grantedWeapon != null && item.grantedWeapon.weaponId == shot.WeaponId)
                     { weapon = item.grantedWeapon; break; }
+            // An enemy's spell (the Ember Keeper's fireball) is not in any player's catalog: it is resolved by id from the client's own data.
+            if (weapon == null) weapon = SpellWeapon(shot.WeaponId);
+            Vector3 origin = new Vector3(shot.OriginX, shot.OriginY, shot.OriginZ);
+            bool spell = weapon != null && weapon.projectilePrefab != null;
+            // The fireball's charge cue ended in the throw (NetEnemyProxy); an arrow is loosed with the bow's sound.
+            if (!spell) Emberdelve.Feedback.WorldAudio.Play(Emberdelve.Feedback.WorldSound.Bow, origin, .8f);
             float length = weapon != null ? Mathf.Max(.2f, weapon.projectileLength) : .7f;
             GameObject body = new GameObject("NetArrowReplica_" + shot.Serial);
-            GameObject model = ProjectileVisual.CreateModel(weapon, length);
-            model.transform.SetParent(body.transform, false);
-            // Replica position is the authority's leading tip, not the model's center.
-            model.transform.localPosition = Vector3.back * (length * .5f);
+            GameObject model;
+            if (spell)
+            {
+                // The model is placed by its centre; it flies in the replica, then leaves it to burst where the server ended the flight.
+                model = Object.Instantiate(weapon.projectilePrefab);
+                model.name = weapon.projectilePrefab.name + "_Replica";
+                model.transform.SetParent(body.transform, false);
+                model.transform.localPosition = Vector3.zero;
+                model.transform.localRotation = Quaternion.identity;
+            }
+            else
+            {
+                model = ProjectileVisual.CreateModel(weapon, length);
+                model.transform.SetParent(body.transform, false);
+                // Replica position is the authority's leading tip, not the model's center.
+                model.transform.localPosition = Vector3.back * (length * .5f);
+            }
             NetArrowReplica replica = body.AddComponent<NetArrowReplica>();
+            replica.Model = spell ? model : null;
             replica.Begin(in shot);
             Replicas[shot.Serial] = replica;
+        }
+
+        private static Dictionary<string, Emberdelve.Data.WeaponData> _spellWeapons;
+
+        /// <summary>
+        /// An enemy's spell weapon by id, independent of any player's inventory: the weapons under Resources/Emberdelve/NetWeapons
+        /// (Weapon_EmberKeeperFireball), found once.
+        /// </summary>
+        private static Emberdelve.Data.WeaponData SpellWeapon(string weaponId)
+        {
+            if (string.IsNullOrEmpty(weaponId)) return null;
+            if (_spellWeapons == null)
+            {
+                _spellWeapons = new Dictionary<string, Emberdelve.Data.WeaponData>();
+                foreach (Emberdelve.Data.WeaponData candidate in Resources.LoadAll<Emberdelve.Data.WeaponData>("Emberdelve/NetWeapons"))
+                    if (candidate != null && candidate.projectilePrefab != null && !string.IsNullOrEmpty(candidate.weaponId))
+                        _spellWeapons[candidate.weaponId] = candidate;
+            }
+            _spellWeapons.TryGetValue(weaponId, out Emberdelve.Data.WeaponData weapon);
+            return weapon;
         }
 
         public static void OnFlightEnd(NetPlayerRig carrier, in CombatFlightEndWire end)
@@ -102,7 +144,19 @@ namespace Emberdelve.Net
                 Vector3 stop = new Vector3(end.X, end.Y, end.Z);
                 // The wire reports the exact stop but no reason. Only audible contact with local level geometry
                 // supplies a client wall cue; a range/time endpoint in open air stays silent.
-                if (Physics.CheckSphere(stop, .08f, LayerMask.GetMask(GameConfig.LevelLayerName), QueryTriggerInteraction.Ignore))
+                bool onLevel = Physics.CheckSphere(stop, .08f, LayerMask.GetMask(GameConfig.LevelLayerName), QueryTriggerInteraction.Ignore);
+                if (replica.Model != null)
+                {
+                    // A spell bursts instead of sticking: it leaves the replica and owns its lifetime and its burst sound.
+                    // The wire has no reason for the stop: off the level geometry counts as a body (a full sphere, no floor fire).
+                    GameObject model = replica.Model;
+                    replica.Model = null;
+                    model.transform.SetParent(null, true);
+                    IProjectileBurst burst = model.GetComponent<IProjectileBurst>();
+                    if (burst != null) burst.Burst(stop, !onLevel);
+                    else Object.Destroy(model);
+                }
+                else if (onLevel)
                     Emberdelve.Feedback.WorldAudio.Play(Emberdelve.Feedback.WorldSound.ArrowImpact, stop, .55f);
                 replica.Finish(stop);
             }
@@ -245,6 +299,9 @@ namespace Emberdelve.Net
         private float _maxTime;
         private float _accumulator;
         private bool _finished;
+
+        /// <summary>A spell model (a fireball) flying in this replica; it leaves at the flight's end to burst on its own.</summary>
+        public GameObject Model { get; set; }
 
         /// <summary>Seconds the replica has flown (fixed steps taken).</summary>
         public float Elapsed { get; private set; }

@@ -31,6 +31,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = stoneMat;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            if (miniRaidLook) RaidRenderer(mr);
             return go;
         }
 
@@ -53,7 +54,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             Skin(g, V3(-1.15f, 0f, 0.47f), X, Y, Z, 2.3f, 2.85f, 0.55f, 0.36f, Ashlar);
             var wall = PlugObject("Plug_Wall", g);
             PlugCollider(wall, V3(-1f, 0f, 0f), V3(1f, 2.7f, 0.5f), level);
-            PrefabUtility.SaveAsPrefabAsset(wall, PlugWallPath);
+            PrefabUtility.SaveAsPrefabAsset(wall, MiniPlugPath("Plug_Wall"));
             Object.DestroyImmediate(wall);
 
             // ---- rubble-stopped doorway: fallen blocks in the opening and a heap in the room
@@ -69,7 +70,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             var rubble = PlugObject("Plug_Rubble", g);
             PlugCollider(rubble, V3(-1f, 0f, 0f), V3(1f, 2.7f, 0.5f), level);
             PlugCollider(rubble, V3(-1.4f, 0f, 0.5f), V3(1.4f, 0.9f, 2.1f), level);
-            PrefabUtility.SaveAsPrefabAsset(rubble, PlugRubblePath);
+            PrefabUtility.SaveAsPrefabAsset(rubble, MiniPlugPath("Plug_Rubble"));
             Object.DestroyImmediate(rubble);
 
             // ---- door: lintel and boarded tympanum (static), plank leaf on a hinge at its west edge
@@ -118,7 +119,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             var interactable = door.AddComponent<DungeonDoorInteractable>();
             interactable.Configure("mm_door", hinge.transform, blocker.GetComponent<Collider>(), 95f);
             interactable.ForbidEnemyOpening();
-            PrefabUtility.SaveAsPrefabAsset(door, PlugDoorPath);
+            PrefabUtility.SaveAsPrefabAsset(door, MiniPlugPath("Plug_Door"));
             Object.DestroyImmediate(door);
             _ = leaf;
         }

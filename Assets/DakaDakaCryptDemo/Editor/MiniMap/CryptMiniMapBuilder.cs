@@ -35,6 +35,11 @@ namespace DakaDaka.CryptDemo.EditorTools
         public const string MiniScenePath = Root + "/CryptMiniMap.unity";
         public const string MiniGeneratedPath = Root + "/CryptMiniMap_Generated.asset";
         public const string MiniModulesFolder = Root + "/MiniMapModules";
+        /// <summary>The same map without the stone material pass (owner, 1 Dec 2026, to compare): its own scene, module
+        /// prefabs and generated asset, so the main mini-map is not touched.</summary>
+        public const string MiniNoDetailScenePath = Root + "/CryptMiniMap_NoDetail.unity";
+        private static string miniScenePath = MiniScenePath, miniGeneratedPath = MiniGeneratedPath, miniModulesFolder = MiniModulesFolder;
+        private static string MiniPlugPath(string name) { return miniModulesFolder + "/" + name + ".prefab"; }
 
         /// <summary>Study props harvested once per build, shared by every module.</summary>
         private static Kit miniKit;
@@ -63,19 +68,55 @@ namespace DakaDaka.CryptDemo.EditorTools
         [MenuItem("DakaDaka/Crypt Demo/Build Mini Map")]
         public static void BuildMiniMapMenu() { Debug.Log(BuildMiniMap(false)); }
 
-        public static string BuildMiniMap(bool keepOpen, int previewSeed = 1)
+        [MenuItem("DakaDaka/Crypt Demo/Build Mini Map (No Stone Detail)")]
+        public static void BuildMiniMapNoDetailMenu() { Debug.Log(BuildMiniMap(false, 1, false)); }
+
+        /// <summary>
+        /// <paramref name="stoneDetail"/> false: the same forms and light, without the last pass on the stone's material
+        /// (relief, cracks, wear, moss; study props keep their own colours), into CryptMiniMap_NoDetail.unity with its own
+        /// prefabs (MiniMapModules_NoDetail) and generated asset. That scene is not added to the build.
+        /// </summary>
+        public static string BuildMiniMap(bool keepOpen, int previewSeed = 1, bool stoneDetail = true)
+        {
+            miniScenePath = stoneDetail ? MiniScenePath : MiniNoDetailScenePath;
+            miniGeneratedPath = stoneDetail ? MiniGeneratedPath : Root + "/CryptMiniMap_NoDetail_Generated.asset";
+            miniModulesFolder = stoneDetail ? MiniModulesFolder : Root + "/MiniMapModules_NoDetail";
+            // neither map has the 1 Dec stone material pass (relief, cracks, wear, moss, study props re-toned)
+            mStoneLookOff = true;
+            // the main map (owner, 2 Dec 2026): the new form only on stone walls, the demo's own light and material;
+            // the comparison scene keeps the 1 Dec iteration's forms and light without the stone material pass
+            masonryWallsOnly = stoneDetail;
+            float wg = MiniWarmGain, wr = MiniWarmReach, cg = MiniCoolGain, hg = MiniHighGain, hr = MiniHighReach;
+            if (stoneDetail) { MiniWarmGain = 1f; MiniWarmReach = 1f; MiniCoolGain = 1f; MiniHighGain = 1f; MiniHighReach = 1f; }
+            // the stone detail pass (CryptStoneDetail) is off in both
+            try { return BuildMiniMapAt(keepOpen, previewSeed, false); }
+            finally
+            {
+                miniScenePath = MiniScenePath; miniGeneratedPath = MiniGeneratedPath; miniModulesFolder = MiniModulesFolder;
+                mStoneLookOff = false;
+                masonryWallsOnly = false;
+                MiniWarmGain = wg; MiniWarmReach = wr; MiniCoolGain = cg; MiniHighGain = hg; MiniHighReach = hr;
+            }
+        }
+
+        private static string BuildMiniMapAt(bool keepOpen, int previewSeed, bool stoneDetail)
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return "Leave Play mode first.";
             if (Shader.Find("DakaDaka/Crypt Demo/Faceted Surface") == null) return "The demo shader is not imported yet.";
             Scene previous = SceneManager.GetActiveScene();
-            Scene old = SceneManager.GetSceneByPath(MiniScenePath);
+            Scene old = SceneManager.GetSceneByPath(miniScenePath);
             if (old.IsValid() && old.isLoaded)
             {
                 if (SceneManager.sceneCount == 1) return "The mini-map scene is the only open scene; open another scene first.";
                 EditorSceneManager.CloseScene(old, true);
             }
 
-            raidStyle = false;
+            // the raid look (MiniMapRaidLook.cs) dresses the same modules in the raid's materials, flat
+            raidStyle = miniRaidLook;
+            // the crypt environment style (Docs/Art/ENVIRONMENT_STYLE.md, owner 1 Dec 2026): masonry forms in the demo's look
+            masonryStyle = !miniRaidLook;
+            masonryUrpLook = false;
+            MResetRandom();
             currentMat = 0;
             rng = new System.Random(20261130);
             generated = new List<UnityEngine.Object>();
@@ -93,18 +134,30 @@ namespace DakaDaka.CryptDemo.EditorTools
                 if (config == null || warrior == null || servitor == null) return "Raid data assets are missing.";
 
                 // generated assets: everything a prefab references must be an asset before the prefab is saved
-                if (AssetDatabase.LoadMainAssetAtPath(MiniGeneratedPath) != null) AssetDatabase.DeleteAsset(MiniGeneratedPath);
-                if (!AssetDatabase.IsValidFolder(MiniModulesFolder)) AssetDatabase.CreateFolder(Root, "MiniMapModules");
+                if (AssetDatabase.LoadMainAssetAtPath(miniGeneratedPath) != null) AssetDatabase.DeleteAsset(miniGeneratedPath);
+                if (!AssetDatabase.IsValidFolder(miniModulesFolder)) AssetDatabase.CreateFolder(Root, Path.GetFileName(miniModulesFolder));
                 stoneMat = MakeMaterial("CryptMiniMap_Stone", AssetDatabase.LoadAssetAtPath<Texture>(Study + "/ProcessionalStandard.png"), 0.40f);
+                if (stoneDetail) MStoneDetailOn(stoneMat);
                 castMat = MakeMaterial("CryptMiniMap_Cast", AssetDatabase.LoadAssetAtPath<Texture>(Study + "/Cast/CastPalette.png"), 0.40f);
                 handsMat = MakeMaterial("CryptMiniMap_Hands", AssetDatabase.LoadAssetAtPath<Texture>(Study + "/ProcessionalStandard.png"), 0.145f);
+                if (miniRaidLook)
+                {
+                    // props and casts in their own colours under URP light, as the raid's placeholder props
+                    stoneMat = RaidVertexMaterial("CryptMiniMap_Raid_Props", AssetDatabase.LoadAssetAtPath<Texture>(Study + "/ProcessionalStandard.png"));
+                    castMat = RaidVertexMaterial("CryptMiniMap_Raid_Cast", AssetDatabase.LoadAssetAtPath<Texture>(Study + "/Cast/CastPalette.png"));
+                }
                 var portalMat = new Material(Shader.Find("Universal Render Pipeline/Unlit")) { name = "CryptMiniMap_Portal" };
                 portalMat.SetColor("_BaseColor", new Color(0.35f, 0.85f, 0.95f, 1f));
-                AssetDatabase.CreateAsset(stoneMat, MiniGeneratedPath);
+                AssetDatabase.CreateAsset(stoneMat, miniGeneratedPath);
                 miniContainer = stoneMat;
                 AssetDatabase.AddObjectToAsset(castMat, stoneMat);
                 AssetDatabase.AddObjectToAsset(handsMat, stoneMat);
                 AssetDatabase.AddObjectToAsset(portalMat, stoneMat);
+                if (miniRaidLook)
+                {
+                    string missing = RaidArchMaterials(stoneMat);
+                    if (missing != null) return missing;
+                }
                 var layout = ScriptableObject.CreateInstance<DungeonLayoutData>();
                 layout.name = "CryptMiniMap_Layout";
                 layout.levelName = "Crypt";
@@ -118,6 +171,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                 RenderSettings.fog = false;
                 RenderSettings.defaultReflectionMode = UnityEngine.Rendering.DefaultReflectionMode.Custom;
                 RenderSettings.reflectionIntensity = 0f;
+                if (miniRaidLook) RaidEnvironment(null);
 
                 miniKit = LoadKit();
                 PersistAllGenerated();
@@ -129,7 +183,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                     int usable = ProbeSockets(i, config);
                     MiniMapModuleData data = BakeModule(i, usable, out int tris);
                     baked.Add(data);
-                    report.Append(" " + MiniCatalog[i].id + ": " + tris + " tris, doorways " + SocketList(usable) + (tris > 130000 ? " OVER BUDGET" : "") + ";");
+                    report.Append(" " + MiniCatalog[i].id + ": " + tris + " tris, doorways " + SocketList(usable) + (probeWhy.Length > 0 ? " (closed" + probeWhy + ")" : "") + ";");
                 }
                 BuildPlugPrefabs();
                 PersistAllGenerated();
@@ -142,7 +196,16 @@ namespace DakaDaka.CryptDemo.EditorTools
                 master.AddComponent<ResultScreenController>();
                 master.AddComponent<FeedbackDirector>();
                 PlayerRig rig = BuildPlayer(config, new Vector3(0f, 0.1f, 0f), out Camera camera);
-                BuildFirstPerson(camera, rig);
+                if (miniRaidLook) RaidEnvironment(camera);   // the raid's own arms are built at run start, as in the raid
+                if (miniRaidLook) new GameObject("Light_Budget").AddComponent<CryptLightBudget>();   // URP draws 32 additional lights in view
+                if (miniRaidLook && raidDustMat != null)
+                {
+                    // dust in the air around the camera, lit by the lamps
+                    var dust = new GameObject("Dust_Motes");
+                    CryptRaidDust.Configure(dust.AddComponent<ParticleSystem>(), raidDustMat);
+                    dust.AddComponent<CryptRaidDust>();
+                }
+                else BuildFirstPerson(camera, rig);
                 var camData = UnityEngine.Rendering.Universal.CameraExtensions.GetUniversalAdditionalCameraData(camera);
                 if (camData != null) camData.requiresDepthTexture = true; // soft fog particles where they meet the floor
                 var director = master.AddComponent<RunDirector>();
@@ -184,23 +247,29 @@ namespace DakaDaka.CryptDemo.EditorTools
                 SetRef(point, "portalRenderer", portal.GetComponent<MeshRenderer>());
 
                 // ---- lamps: the streamer hands the shader the nearest of the assembled map's lamps
-                var lampsGo = new GameObject("Lamps");
-                var lamps = lampsGo.AddComponent<CryptDemoLamps>();
-                var stream = lampsGo.AddComponent<CryptMiniMapLamps>();
+                // (the raid look lights with URP lamps baked into the modules: no shader lamps, no extra fills)
+                CryptDemoLamps lamps = null;
+                CryptMiniMapLamps stream = null;
+                if (!miniRaidLook)
+                {
+                    var lampsGo = new GameObject("Lamps");
+                    lamps = lampsGo.AddComponent<CryptDemoLamps>();
+                    stream = lampsGo.AddComponent<CryptMiniMapLamps>();
+                }
 
                 // ---- the assembler: chest loot and materials of the raid's first Ashen Halls chest
                 var raidLayout = AssetDatabase.LoadAssetAtPath<DungeonLayoutData>(Data + "/DungeonLayout_AshenHalls.asset");
                 var asm = new GameObject("MiniMap_Assembler").AddComponent<MiniMapAssembler>();
                 asm.modules = baked.ToArray();
-                asm.plugWall = AssetDatabase.LoadAssetAtPath<GameObject>(PlugWallPath);
-                asm.plugRubble = AssetDatabase.LoadAssetAtPath<GameObject>(PlugRubblePath);
-                asm.plugDoor = AssetDatabase.LoadAssetAtPath<GameObject>(PlugDoorPath);
+                asm.plugWall = AssetDatabase.LoadAssetAtPath<GameObject>(MiniPlugPath("Plug_Wall"));
+                asm.plugRubble = AssetDatabase.LoadAssetAtPath<GameObject>(MiniPlugPath("Plug_Rubble"));
+                asm.plugDoor = AssetDatabase.LoadAssetAtPath<GameObject>(MiniPlugPath("Plug_Door"));
                 asm.director = director;
                 asm.config = config;
                 asm.layoutTemplate = layout;
                 asm.chestTemplate = raidLayout != null && raidLayout.chestSpawns != null && raidLayout.chestSpawns.Count > 0 ? raidLayout.chestSpawns[0] : null;
                 // low-poly chests of every kind (owner, 30 Nov 2026): models, and one loot table per kind
-                asm.chestVisuals = CryptChestVisuals.Ensure();
+                asm.chestVisuals = miniRaidLook ? null : CryptChestVisuals.Ensure();   // the raid look keeps the raid's chests
                 asm.supplyTable = AssetDatabase.LoadAssetAtPath<LootTable>(Data + "/Loot_SupplyChest.asset");
                 asm.emberTable = AssetDatabase.LoadAssetAtPath<LootTable>(Data + "/Loot_EmberChest.asset");
                 asm.sealedTable = AssetDatabase.LoadAssetAtPath<LootTable>(Data + "/Loot_SealedChest.asset");
@@ -215,6 +284,8 @@ namespace DakaDaka.CryptDemo.EditorTools
                 asm.emberKeeperVisual = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Resources/Emberdelve/NetEnemyVisuals/EnemyVisual_EmberKeeper.prefab");
                 asm.templeWidow = AssetDatabase.LoadAssetAtPath<EnemyData>(Data + "/Enemy_TempleWidow.asset");
                 asm.templeWidowVisual = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Resources/Emberdelve/NetEnemyVisuals/EnemyVisual_TempleWidow.prefab");
+                asm.skeletonAxeman = AssetDatabase.LoadAssetAtPath<EnemyData>(Data + "/Enemy_SkeletonAxeman.asset");
+                asm.skeletonAxemanVisual = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Resources/Emberdelve/NetEnemyVisuals/EnemyVisual_SkeletonAxeman.prefab");
                 asm.boss = AssetDatabase.LoadAssetAtPath<EnemyData>(KnightDataPath);
                 asm.bossVisual = AssetDatabase.LoadAssetAtPath<GameObject>(KnightPrefabPath);
                 asm.playerRig = rig.transform;
@@ -231,11 +302,12 @@ namespace DakaDaka.CryptDemo.EditorTools
 
                 EditorUtility.SetDirty(layout);
                 AssetDatabase.SaveAssets();
-                EditorSceneManager.SaveScene(scene, MiniScenePath);
-                report.Insert(0, "Built " + MiniScenePath + " with " + baked.Count + " module prefabs.");
+                EditorSceneManager.SaveScene(scene, miniScenePath);
+                report.Insert(0, "Built " + miniScenePath + " with " + baked.Count + " module prefabs.");
             }
             finally
             {
+                masonryStyle = false;
                 miniKit = null;
                 miniContainer = null;
                 if (previous.IsValid() && previous.isLoaded) SceneManager.SetActiveScene(previous);
@@ -259,6 +331,8 @@ namespace DakaDaka.CryptDemo.EditorTools
             rng = new System.Random(20261130 + index * 7919); // the same module content in the probe and the bake
             return m;
         }
+
+        private static System.Text.StringBuilder probeWhy;
 
         /// <summary>Builds a module with all eight doorways open and returns the bits of those a body can use.</summary>
         private static int ProbeSockets(int index, GameConfig config)
@@ -312,21 +386,25 @@ namespace DakaDaka.CryptDemo.EditorTools
             }
             int usable = 0;
             var hits = new Collider[16];
+            probeWhy = new System.Text.StringBuilder();
             for (int s = 0; s < 8; s++)
             {
                 Vector3 p = MiniModule.SocketLocal(s / 2, s % 2), outward = SideOut(s / 2);
                 bool clear = true;
+                string blocker = null;
                 for (float d = 0.25f; d <= 2.26f && clear; d += 0.25f)
                 {
                     Vector3 f = p - outward * d;
                     int n = Physics.OverlapCapsuleNonAlloc(f + Vector3.up * 0.45f, f + Vector3.up * 1.7f, 0.3f, hits, mask, QueryTriggerInteraction.Ignore);
-                    for (int h = 0; h < n; h++) if (hits[h].transform.IsChildOf(collision.transform)) clear = false;
+                    for (int h = 0; h < n; h++) if (hits[h].transform.IsChildOf(collision.transform)) { clear = false; blocker = hits[h].name; }
                 }
                 Vector3 inner = p - outward * 2.5f;
                 int cx = Mathf.FloorToInt(inner.x + 16f), cz = Mathf.FloorToInt(inner.z + 16f);
                 bool joined = cx >= 0 && cz >= 0 && cx < 32 && cz < 32 && label[cz * 32 + cx] == best && grid.IsWalkable(cx, cz)
                               && Mathf.Abs(grid.surfaceHeights[cz * 32 + cx]) < 0.3f;
                 if (clear && joined) usable |= 1 << s;
+                // why a doorway is closed, for the build report
+                else probeWhy.Append(' ').Append(SocketList(1 << s)).Append(':').Append(!clear ? blocker : "off the main floor");
             }
 
             UnityEngine.Object.DestroyImmediate(root);
@@ -348,6 +426,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             var props = new GameObject("Props");
             props.transform.SetParent(root.transform, false);
             MiniModule m = NewMiniModule(index, props.transform, usable);
+            raidFlames.Clear();   // the probe built this module too
             MiniCatalog[index].build(m);
             MiniFogs(m);
             Shell(m);
@@ -370,6 +449,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             solids.RemoveRange(solidsBefore, solids.Count - solidsBefore);
             if (miniFogMat == null) miniFogMat = MiniFogMaterial(miniContainer);
             MiniFogBanks(root.transform, new[] { m }, miniFogMat);
+            if (miniRaidLook) RaidModule(root, m);
 
             var data = root.AddComponent<MiniMapModuleData>();
             data.moduleId = m.id;
@@ -386,8 +466,9 @@ namespace DakaDaka.CryptDemo.EditorTools
             data.hasStart = !float.IsNaN(m.start.x); if (data.hasStart) data.start = m.start;
             data.hasExit = !float.IsNaN(m.exit.x); if (data.hasExit) { data.exit = m.exit; data.exitYaw = m.exitYaw; }
 
+            if (miniRaidLook) RaidModuleDefinition(root, data);   // the raid's room passport (MiniMapRaidInstall.cs)
             PersistAllGenerated();
-            string path = MiniModulesFolder + "/" + m.id + ".prefab";
+            string path = miniModulesFolder + "/" + m.id + ".prefab";
             GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, path);
             UnityEngine.Object.DestroyImmediate(root);
             return prefab.GetComponent<MiniMapModuleData>();

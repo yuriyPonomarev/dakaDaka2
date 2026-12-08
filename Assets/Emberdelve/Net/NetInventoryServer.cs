@@ -637,6 +637,15 @@ namespace Emberdelve.Net
             return true;
         }
 
+        public bool RequestAdventurerDoorOpen(string doorId)
+        {
+            if (_network == null || !_network.IsServer || !DungeonDoorInteractable.IsValidDoorId(doorId) ||
+                !TryFindDoor(doorId, out DungeonDoorInteractable door) || !door.OpenForAdventurerAuthoritatively()) return false;
+            unchecked { _doorRevision++; }
+            BroadcastDoorState(door);
+            return true;
+        }
+
         private void LogDoorProof(ulong sender, string doorId, bool accepted, string reason, DungeonDoorInteractable door)
         {
             if (!_doorProofEnabled) return;

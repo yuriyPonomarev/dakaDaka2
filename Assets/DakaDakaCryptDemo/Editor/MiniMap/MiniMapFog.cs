@@ -47,7 +47,8 @@ namespace DakaDaka.CryptDemo.EditorTools
             var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
             var mat = new Material(shader) { name = "CryptMiniMap_FogPuff" };
             mat.SetTexture("_BaseMap", tex);
-            mat.SetColor("_BaseColor", new Color(0.42f, 0.58f, 0.72f, 1f));
+            // the raid look tints the banks to the raid's own fog (dim violet-grey, Emberdelve level fog 0.075/0.067/0.075)
+            mat.SetColor("_BaseColor", miniRaidLook ? new Color(0.17f, 0.16f, 0.18f, 1f) : new Color(0.42f, 0.58f, 0.72f, 1f));
             mat.SetFloat("_Surface", 1f);
             mat.SetFloat("_Blend", 0f);
             mat.SetOverrideTag("RenderType", "Transparent");

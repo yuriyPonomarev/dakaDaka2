@@ -17,6 +17,10 @@ namespace DakaDaka.CryptDemo
         [Min(1)] public int width = 3, height = 3;
         [Tooltip("Extra links beyond the spanning tree: loops, as in the network raid (28%).")]
         [Range(0f, 1f)] public float loopChance = 0.3f;
+        [Tooltip("Owner, 2 Dec 2026: no room is a dead end where its doorways allow a second way out. A room left with one link takes every other link its doorways allow, and arrangements that still leave a dead end are tried again (relaxed in the last quarter of the attempts).")]
+        public bool noDeadEnds = true;
+        [Tooltip("The network raid (owner, 2 Dec 2026): the start in cell 0 and the exit in the opposite corner, as the raid's plan requires.")]
+        public bool fixedCorners;
         [Tooltip("On a linked edge, each socket pair usable from both sides becomes a door with this chance ...")]
         [Range(0f, 1f)] public float doorChance = 0.6f;
         [Tooltip("... an open archway with this chance, and otherwise a rubble-stopped doorway. Every linked edge keeps at least one door or archway.")]
@@ -64,7 +68,8 @@ namespace DakaDaka.CryptDemo
     /// Docking rules: (1) the start module and the exit module are always on the map, the others fill the remaining
     /// cells in random order; (2) every module turns by a random quarter; (3) two neighbours can link only through a
     /// doorway both of them marked usable at the same spot; (4) all rooms join through a random spanning tree grown
-    /// from the start, plus random loops; (5) the exit lies at least minStartExitSteps links from the start.
+    /// from the start, plus random loops; with noDeadEnds every room has at least two links (owner, 2 Dec 2026);
+    /// (5) the exit lies at least minStartExitSteps links from the start.
     /// Door rules: see <see cref="MiniMapRules"/>; the map rim is always wall.
     /// </summary>
     public static class MiniMapPlanner
@@ -121,7 +126,15 @@ namespace DakaDaka.CryptDemo
                 var pool = new List<int>(normals);
                 Shuffle(pool, ref rng);
                 for (int i = 0; pick.Count < cells; i++) pick.Add(pool[i]);
-                Shuffle(pick, ref rng);
+                if (rules.fixedCorners)
+                {
+                    // start first, exit last, the rest shuffled between them
+                    var middle = pick.GetRange(2, pick.Count - 2);
+                    Shuffle(middle, ref rng);
+                    int startModule = pick[0], exitModule = pick[1];
+                    pick.Clear(); pick.Add(startModule); pick.AddRange(middle); pick.Add(exitModule);
+                }
+                else Shuffle(pick, ref rng);
                 int startCell = -1, exitCell = -1;
                 for (int c = 0; c < cells; c++)
                 {
@@ -167,6 +180,14 @@ namespace DakaDaka.CryptDemo
                     foreach (int n in Neighbours(c, w, h))
                         if (n > c && possible[c, n] && !linked[c, n] && rng.Next01() < rules.loopChance)
                             linked[c, n] = linked[n, c] = true;
+                if (rules.noDeadEnds)
+                {
+                    for (int c = 0; c < cells; c++)
+                        if (Degree(c, linked, w, h) < 2)
+                            foreach (int n in Neighbours(c, w, h))
+                                if (possible[c, n]) linked[c, n] = linked[n, c] = true;
+                    if (attempt < rules.attempts * 3 / 4 && DeadEnds(linked, w, h) > 0) continue;
+                }
                 int steps = Steps(startCell, exitCell, linked, w, h);
                 if (steps < minSteps) continue;
 
@@ -231,6 +252,21 @@ namespace DakaDaka.CryptDemo
             if (x < w - 1) yield return c + 1;
             if (y > 0) yield return c - w;
             if (y < h - 1) yield return c + w;
+        }
+
+        private static int Degree(int c, bool[,] linked, int w, int h)
+        {
+            int d = 0;
+            foreach (int n in Neighbours(c, w, h)) if (linked[c, n]) d++;
+            return d;
+        }
+
+        /// <summary>Rooms with a single link (a 1 x 1 map has none).</summary>
+        public static int DeadEnds(bool[,] linked, int w, int h)
+        {
+            int dead = 0;
+            for (int c = 0; c < w * h; c++) if (w * h > 1 && Degree(c, linked, w, h) < 2) dead++;
+            return dead;
         }
 
         private static int Steps(int from, int to, bool[,] linked, int w, int h)

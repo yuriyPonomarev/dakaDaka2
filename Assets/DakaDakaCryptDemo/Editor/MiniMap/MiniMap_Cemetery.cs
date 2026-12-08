@@ -81,7 +81,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             CemKerbRun(m, new Vector3(5.5f, 0f, 0f), Vector3.forward, Vector3.right, -5.5f, 5.5f, 99f, 99f);
             CemKerbRun(m, new Vector3(-5.5f, 0f, 0f), Vector3.forward, Vector3.left, -5.5f, 5.5f, 99f, 99f);
 
-            // ---- niche walls round the hall (gaps at the doorways: open E z-8, N x-8; collapsed E z+8, N x+8; west alcove)
+            // ---- niche walls round the hall (gaps at the doorways E z-+8, N x-+8 and W z-+8 (owner, 2 Dec 2026: no dead-end rooms); west alcove)
             CemNiches(m, new Vector3(15.5f, 0f, 0f), Vector3.forward, Vector3.left, -15f, -9.8f, 4);
             CemNiches(m, new Vector3(15.5f, 0f, 0f), Vector3.forward, Vector3.left, -6.2f, 5.8f, 4);
             CemNiches(m, new Vector3(15.5f, 0f, 0f), Vector3.forward, Vector3.left, 10.2f, 15f, 4);
@@ -89,8 +89,10 @@ namespace DakaDaka.CryptDemo.EditorTools
             CemNiches(m, new Vector3(0f, 0f, 15.5f), Vector3.right, Vector3.back, -6.2f, 5.8f, 4);
             CemNiches(m, new Vector3(0f, 0f, 15.5f), Vector3.right, Vector3.back, 10.2f, 15f, 4);
             CemNiches(m, new Vector3(0f, 0f, -15.5f), Vector3.right, Vector3.forward, -15f, 15f, 4);
-            CemNiches(m, new Vector3(-15.5f, 0f, 0f), Vector3.forward, Vector3.right, -15f, 1.8f, 4);
-            CemNiches(m, new Vector3(-15.5f, 0f, 0f), Vector3.forward, Vector3.right, 4.2f, 15f, 4);
+            CemNiches(m, new Vector3(-15.5f, 0f, 0f), Vector3.forward, Vector3.right, -15f, -9.8f, 4);
+            CemNiches(m, new Vector3(-15.5f, 0f, 0f), Vector3.forward, Vector3.right, -6.2f, 1.8f, 4);
+            CemNiches(m, new Vector3(-15.5f, 0f, 0f), Vector3.forward, Vector3.right, 4.2f, 5.8f, 4);
+            CemNiches(m, new Vector3(-15.5f, 0f, 0f), Vector3.forward, Vector3.right, 10.2f, 15f, 4);
             // west alcove: a lintel over the gap, the chest below
             CemBox(m, new Vector3(-15.5f, 0f, 0f), Vector3.forward, Vector3.right, 1.6f, 4.4f, 0f, 0.5f, 2.3f, 2.7f, Pick(Trim));
             m.Solid("AlcoveLintel", new Vector3(-15.5f, 2.3f, 1.6f), new Vector3(-15.0f, 2.7f, 4.4f));
@@ -181,7 +183,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             KitCoffin(m, new Vector3(-6.9f, 0f, 4.5f), 0f, false);
             KitCoffin(m, new Vector3(7.0f, 0f, -1.2f), 0f, true);
             KitCoffin(m, new Vector3(0f, 0f, -7.0f), 90f, false);
-            float[,] urns = { { 14.2f, -13.2f }, { 14.2f, -0.5f }, { -14.2f, -6.5f }, { 6.5f, -14.2f }, { 13f, 14.2f } };
+            float[,] urns = { { 14.2f, -13.2f }, { 14.2f, -0.5f }, { -14.2f, -4.9f }, { 6.5f, -14.2f }, { 13f, 14.2f } };
             for (int i = 0; i < urns.GetLength(0); i++)
                 KitUrnCluster(m, new Vector3(urns[i, 0], 0f, urns[i, 1]), 0.45f, 3);
             float[,] piles = { { 14.3f, -11.2f }, { 14.3f, 4.8f }, { -14.3f, -1f }, { -14.3f, 13f }, { -12f, 14.3f }, { 9.5f, -14.3f }, { 0f, -14.3f } };
@@ -200,7 +202,7 @@ namespace DakaDaka.CryptDemo.EditorTools
 
             // ---- monsters
             m.Post(new Vector3(9.5f, 0f, 5.5f), -90f, "Post_East");
-            m.Post(new Vector3(-12f, 0f, 10.5f), 90f, "Post_West");
+            m.Post(new Vector3(-11f, 0f, 9.6f), 90f, "Post_West");   // beside the W z+8 doorway, clear of the gallery pier
 
             // ---- light
             // moonlight through the roof holes (the only source-less lamps)
@@ -239,7 +241,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             DetWallCracks(m, new Vector3(-9f, 6.2f, 15.5f), nN, 10f, 2.6f, 3);
             DetWallCracks(m, new Vector3(4f, 3.5f, 15.5f), nN, 5f, 4.5f, 2);
             DetWallCracks(m, new Vector3(-15.5f, 6.2f, 10f), nW, 8f, 2.6f, 2);
-            DetWallCracks(m, new Vector3(-15.5f, 3.5f, -6f), nW, 6f, 4.5f, 2);
+            DetWallCracks(m, new Vector3(-15.5f, 3.5f, -3f), nW, 6f, 4.5f, 2);
             DetWallCracks(m, new Vector3(-9f, 3.5f, -15.5f), nS, 6f, 4.5f, 2);
             DetWallCracks(m, new Vector3(4f, 3.5f, -15.5f), nS, 6f, 4.5f, 2);
             DetFrieze(m, new Vector3(15.5f, 0f, 0f), nE, 28f, 3.4f, false);
@@ -253,11 +255,11 @@ namespace DakaDaka.CryptDemo.EditorTools
 
             // ---- water seeping down the niche walls: salt streaks and moss on the lining fronts, puddles at their feet
             DetSaltStain(m, new Vector3(15f, 0.4f, -2.5f), nE, 3f, 3.2f);
-            DetSaltStain(m, new Vector3(-15f, 0.4f, -8f), nW, 3f, 3.2f);
+            DetSaltStain(m, new Vector3(-15f, 0.4f, -12.4f), nW, 3f, 3.2f);   // off the W z-8 doorway
             DetSaltStain(m, new Vector3(5f, 0.4f, -15f), nS, 3f, 3.2f);
             DetSaltStain(m, new Vector3(-12.5f, 0.4f, 15f), nN, 3f, 3.2f);
             DetMossWall(m, new Vector3(15f, 0f, -2.5f), nE, 3f, 1.2f);
-            DetMossWall(m, new Vector3(-15f, 0f, -8f), nW, 3f, 1.2f);
+            DetMossWall(m, new Vector3(-15f, 0f, -4.4f), nW, 3f, 1.2f);
             DetMossWall(m, new Vector3(5f, 0f, -15f), nS, 3f, 1.2f);
             DetMossWall(m, new Vector3(-12.5f, 0f, 15f), nN, 3f, 1.2f);
             DetMossFloor(m, new Vector3(14.1f, 0f, -2.5f), 0.8f);
@@ -282,7 +284,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             // ---- foot debris, floor scatter, the alcove
             DetWallBaseDebris(m, new Vector3(15f, 0f, -1f), nE, 6f);
             DetWallBaseDebris(m, new Vector3(-12.5f, 0f, 15f), nN, 4f);
-            DetWallBaseDebris(m, new Vector3(-15f, 0f, -9f), nW, 5f);
+            DetWallBaseDebris(m, new Vector3(-15f, 0f, -12.6f), nW, 4f);
             DetWallBaseDebris(m, new Vector3(2f, 0f, -15f), nS, 6f);
             DetWallBaseDebris(m, new Vector3(-9f, gy, 15f), nN, 8f);
             DetFloorDebris(m, new Vector3(6f, 0f, -14.5f), new Vector3(14f, 0f, -11f), 1.5f);
@@ -293,12 +295,12 @@ namespace DakaDaka.CryptDemo.EditorTools
             DetRoots(m, new Vector3(-9.3f, 9f, 5.75f), 5f, 3);
             DetRoots(m, new Vector3(2.6f, 9f, 0f), 5f, 3);
             DetRoots(m, new Vector3(9.3f, 9f, -1.25f), 5f, 2);
-            DetStalactites(m, new Vector3(-14f, 3.8f, 9f), 1.0f, 3);
+            DetStalactites(m, new Vector3(-14f, 3.8f, 10.9f), 1.0f, 3);
             DetStalactites(m, new Vector3(-7f, 3.8f, 14f), 1.5f, 3);
             DetWebStrands(m, new Vector3(-5f, 9f, 15.5f), nN, Vector3.down, 1.6f);
             DetWebStrands(m, new Vector3(-15.5f, 8f, 15.5f), nW, nN, 1.6f);
             DetWebStrands(m, new Vector3(-12.5f, 3.8f, 15.5f), nN, Vector3.down, 1.0f);
-            DetWebStrands(m, new Vector3(-15.5f, 3.8f, 9.5f), nW, Vector3.down, 1.0f);
+            DetWebStrands(m, new Vector3(-15.5f, 3.8f, 11.2f), nW, Vector3.down, 1.0f);
 
             // ---- story: a dead grave robber with his pack leaning on a stump at the pit's south rim, an offering shrine at
             //      the north niche wall, rat nests on the gallery and in the pit
@@ -330,7 +332,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             Block(m.g, m.W(-14.5f, 3.55f, 6.0f), new Vector3(0.9f, 0.3f, 0.6f), Quaternion.Euler(20f, 25f, 35f), Pick(Ashlar), 0f);
             Block(m.g, m.W(-12.9f, 3.65f, 6.2f), new Vector3(0.6f, 0.25f, 0.5f), Quaternion.Euler(-25f, 70f, 10f), Pick(Ashlar), 0f);
             // piers with capitals
-            float[,] piers = { { -10f, 11.75f }, { -5f, 11.75f }, { -2.3f, 11.75f }, { -12.2f, 8.6f } };
+            float[,] piers = { { -10f, 11.75f }, { -5f, 11.75f }, { -2.3f, 11.75f }, { -12.2f, 10.3f } };
             for (int i = 0; i < piers.GetLength(0); i++)
             {
                 float px = piers[i, 0], pz = piers[i, 1];

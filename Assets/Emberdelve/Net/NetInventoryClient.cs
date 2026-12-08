@@ -523,7 +523,7 @@ namespace Emberdelve.Net
                 _buildingChestSnapshot = false;
                 _hasChestSnapshot = true;
                 _chestStateReady = ApplyChestSnapshotToScene();
-                if (!_chestStateReady) Debug.LogWarning("[Emberdelve][Inventory] chest snapshot did not match the local scene");
+                if (!_chestStateReady) Debug.LogWarning("[Emberdelve][Inventory] chest snapshot did not match the local scene: " + DescribeChestMismatch());
             }
         }
 
@@ -614,6 +614,23 @@ namespace Emberdelve.Net
                     !chest.ApplyReplicatedState(chest.ChestId, state.Rolled, state.Opened, state.RemainingUnits, immediate: true)) return false;
             }
             return true;
+        }
+
+        /// <summary>Counts and the first id each side lacks, for the mismatch warning.</summary>
+        private string DescribeChestMismatch()
+        {
+            ChestInteractable[] chests = FindObjectsByType<ChestInteractable>(FindObjectsSortMode.None);
+            var local = new HashSet<string>(StringComparer.Ordinal);
+            string localOnly = "-", snapshotOnly = "-";
+            for (int i = 0; i < chests.Length; i++)
+            {
+                if (chests[i] == null) continue;
+                local.Add(chests[i].ChestId);
+                if (localOnly == "-" && !_chestStates.ContainsKey(chests[i].ChestId)) localOnly = chests[i].ChestId + "@" + chests[i].transform.position;
+            }
+            foreach (string id in _chestStates.Keys)
+                if (!local.Contains(id)) { snapshotOnly = id; break; }
+            return "local=" + chests.Length + " snapshot=" + _chestStates.Count + " localOnly=" + localOnly + " snapshotOnly=" + snapshotOnly;
         }
 
         private static void EnsureClientChestPresentation()

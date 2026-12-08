@@ -5,6 +5,8 @@ Owner request: model low-poly map modules from location references, pick several
 "more ruin" and the same low-poly look (Processional Crypt study style, see `project-low-poly-style-preferred`).
 Owner approved the 3 x 2 plan on 30 Nov.
 
+1 Dec: owner asked for the mini-map in the unified environment style ([rule](../Art/ENVIRONMENT_STYLE.md)). The modules are now built in the masonry rules with the demo's material and lamps; layouts are unchanged (the masonry uses its own random generator and dry-runs the primitives it replaces). Numbers and evidence in `Docs/CURRENT_WORK.md` (crypt mini-map section) and `Logs/acceptance/minimap-masonry/`.
+
 Reference: [decoded module facts](CRYPT_MINIMAP_REFERENCE_20261130.md) (D = decoded, I = inference, N = not decodable).
 
 ## Plan (approved)
@@ -189,11 +191,16 @@ World-space unless stated. Read the bodies before use.
     counts if a 0.3 m body capsule passes from the wall 2.25 m into the room and the landing 2.5 m in joins the
     room's main entry-plane floor on the module's own nav grid. Result: Cemetery E- E+ N- N+, Corridors E+ N+ W-,
     Pyramid all 8, Library S- S+ E- E+, Chapel all 8, Vault S+ W-, PitHall E- E+ N- N+ W- W+, Torture E- E+ N+ W- W+,
-    Prison S- E-, Urns S+ E- W-. Unusable doorways are built as plain wall.
+    Prison S- E-, Urns S+ E- W-. Unusable doorways are built as plain wall. 2 Dec (owner: "some modules have no way
+    out into other modules"): Cemetery W-+, Library W-+, Urns N-+, Torture S-+ N-, PitHall S-+ opened (niche walls,
+    shelves, gallery piers and props moved), so now Cemetery 6, Library 6, Urns 6, PitHall 8, Torture 8; Prison and
+    Vault keep two doorways. The build report names what closes each remaining doorway.
   - Docking rules (`MiniMapPlanner`): start (Cemetery) and exit (Vault) always on the map, the others fill the
     remaining cells at random; random quarter turn each; neighbours can link only through a doorway usable on both
     sides at the same spot; random spanning tree from the start, then loops at 30%; exit at least 3 links from the
-    start (2 if no plan is found); up to 4000 attempts.
+    start (2 if no plan is found); up to 4000 attempts. 2 Dec, `noDeadEnds` (on): a room left with one link takes every
+    link its doorways allow, and arrangements that still leave a dead end are retried (relaxed in the last quarter of
+    the attempts). Over 400 seeds: maps with a dead end 378 -> 0, links per map 8.4 -> 10.2.
   - Door rules (`MiniMapRules`, editable on the assembler): on a linked edge each shared doorway is a door 60% /
     open archway 25% / rubble 15%, and every linked edge keeps at least one door or archway; on an unlinked edge
     rubble 40% / bricked 60%; a usable doorway without a partner (rim or neighbour has none) rubble 30% / bricked

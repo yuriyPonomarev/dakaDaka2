@@ -60,6 +60,31 @@ namespace Emberdelve.Tests.NetInventory
         }
 
         [Test]
+        public void CryptCasterKindsHaveTheirOwnVisualsAndNames()
+        {
+            Assert.That(EnemyPresentationWire.EmberKeeperKind, Is.EqualTo((byte)7));
+            Assert.That(EnemyPresentationWire.TempleWidowKind, Is.EqualTo((byte)8));
+            Assert.That(EnemyPresentationWire.NameOfVisual(EnemyPresentationWire.EmberKeeperKind), Is.EqualTo("EmberKeeper"));
+            Assert.That(EnemyPresentationWire.NameOfVisual(EnemyPresentationWire.TempleWidowKind), Is.EqualTo("TempleWidow"));
+            Assert.That(NetEnemyViews.LoadVisual(EnemyPresentationWire.EmberKeeperKind).name, Does.EndWith("_EmberKeeper"));
+            Assert.That(NetEnemyViews.LoadVisual(EnemyPresentationWire.TempleWidowKind).name, Does.EndWith("_TempleWidow"));
+            Assert.That(EnemyPresentationWire.MaxAttackVariant, Is.GreaterThanOrEqualTo((byte)2), "the widow's three attacks fit");
+        }
+
+        [Test]
+        public void OathbrokenKnightKindIsNamedAndLoadsItsOwnVisual()
+        {
+            Assert.That(EnemyPresentationWire.OathbrokenKnightKind, Is.EqualTo((byte)9));
+            Assert.That(EnemyPresentationWire.NameOfVisual(EnemyPresentationWire.OathbrokenKnightKind), Is.EqualTo("OathbrokenKnight"));
+            Assert.That(Emberdelve.Data.EnemyData.OathbrokenKnightVisualVariant, Is.EqualTo("OathbrokenKnight"));
+            GameObject prefab = NetEnemyViews.LoadVisual(EnemyPresentationWire.OathbrokenKnightKind);
+            Assert.That(prefab, Is.Not.Null);
+            Assert.That(prefab.name, Does.EndWith("_OathbrokenKnight"));
+            Assert.That(prefab.GetComponentInChildren<Emberdelve.AI.OathbrokenKnightVisual>(true), Is.Not.Null, "the proxy drives the knight's own presentation component");
+            Assert.That(prefab.GetComponentInChildren<Animator>(true).runtimeAnimatorController, Is.Not.Null);
+        }
+
+        [Test]
         public void SkeletonAxemanKindIsNamedAndPlaysItsOwnAttackClips()
         {
             Assert.That(EnemyPresentationWire.SkeletonAxemanKind, Is.EqualTo((byte)10));
@@ -127,6 +152,8 @@ namespace Emberdelve.Tests.NetInventory
         [TestCase("Warrior")]
         [TestCase("Mage")]
         [TestCase("Archer")]
+        [TestCase("EmberKeeper")]
+        [TestCase("TempleWidow")]
         [TestCase("SkeletonAxeman")]
         public void ResourcesContainEachBoundSkeletonController(string variant)
         {

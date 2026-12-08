@@ -25,6 +25,8 @@ namespace Emberdelve.Level
             reason = string.Empty;
             if (modules == null || modules.Count == 0) { reason = "module catalog is empty"; return false; }
             if (modules.Count > ushort.MaxValue + 1) { reason = "module catalog exceeds the 16-bit wire limit"; return false; }
+            // the crypt mini-map's modules as the raid's rooms (owner, 2 Dec 2026): planned by the mini-map's own planner
+            if (MiniMapRaidPlan.IsMiniMapCatalog(modules)) return MiniMapRaidPlan.TryCreate(seed, modules, out plan, out reason);
 
             HashSet<string> ids = new HashSet<string>(StringComparer.Ordinal);
             HashSet<DungeonModuleKind> combatKinds = new HashSet<DungeonModuleKind>();

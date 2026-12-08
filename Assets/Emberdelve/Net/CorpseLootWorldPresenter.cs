@@ -247,7 +247,7 @@ namespace Emberdelve.Net
             var view = body.AddComponent<CorpseWorldInteractable>();
             view.Configure(this, corpseId);
             Renderer renderer = body.GetComponent<Renderer>();
-            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            Shader shader = Shader.Find("Emberdelve/Lit Speckle");
             if (shader == null) shader = Shader.Find("Standard");
             if (renderer != null && shader != null)
             {

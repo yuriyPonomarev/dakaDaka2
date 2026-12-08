@@ -21,7 +21,8 @@ namespace DakaDaka.CryptDemo.EditorTools
         //    20 steps (rise 0.2 tread 0.25). Plank bridge z -1..1: west half x -6.625..-0.9, east half x 2.6..6.625, gap between,
         //    end rails on both halves. Winch/hoist frame on the north row (posts x -0.35 and 2.05, z 7.6), boom over the pit to
         //    z = 0, chains, hanging cage (x 0.85, z -0.4, y 1.0..3.2) inside the bridge gap.
-        //  - Landings at y = 0: W (-15.5..-13, z -9.5..-6.5), N (x -9.5..-6.5, z 13..15.5), E (13..15.5, z 6.5..9.5) are free hall floor.
+        //  - Landings at y = 0: W (-15.5..-13, z -9.5..-6.5), N (x -9.5..-6.5, z 13..15.5), E (13..15.5, z 6.5..9.5) are free hall floor;
+        //    so are both south landings (x -+9.5..-+6.5, z -15.5..-13: owner, 2 Dec 2026: no dead-end rooms).
         //  - Posts (y = 0): (-12.8,3.6) (11.8,-3.7) (2.5,12.6). Chest (14.3, 0, 0).
         // ===================================================================================================================
         private const float PitR = 6f, PitY = -6f, PitDeck = 4f, PitDo = 8.625f, PitDi = 6.625f;
@@ -702,12 +703,12 @@ namespace DakaDaka.CryptDemo.EditorTools
             PitCross(m, -1.5f, -13.8f, true);
 
             // stores along the south wall, broken cart
-            KitCart(m, new Vector3(-8.8f, 0f, -13.0f), 20f);
-            KitBarrel(m, new Vector3(-6.0f, 0f, -14.6f));
-            KitBarrel(m, new Vector3(-6.8f, 0f, -14.2f), 40f, true, false);
+            KitCart(m, new Vector3(-12.2f, 0f, -13.3f), 20f);
+            KitBarrel(m, new Vector3(-6.1f, 0f, -14.7f));
+            KitBarrel(m, new Vector3(-6.2f, 0f, -13.7f), 40f, true, false);
             KitCrate(m, new Vector3(-4.7f, 0f, -14.0f), 8f);
             KitCrate(m, new Vector3(-4.0f, 0f, -14.2f), -25f, 0.8f, true);
-            KitSack(m, new Vector3(-5.4f, 0f, -13.2f), 30f);
+            KitSack(m, new Vector3(-5.2f, 0f, -12.8f), 30f);
             KitCrate(m, new Vector3(11.0f, 0f, 13.9f), 15f);
             KitBarrel(m, new Vector3(10.3f, 0f, 14.6f), 0f, false, true);
 
@@ -802,9 +803,9 @@ namespace DakaDaka.CryptDemo.EditorTools
             // ---- extra light: wall torches, camp fire, pit candles, a lantern over the stair top
             KitWallTorch(m, new Vector3(-15.5f, 2.4f, -1.8f), 270f, PitHallMin, PitHallMax);
             KitWallTorch(m, new Vector3(15.5f, 2.4f, 3.0f), 90f, PitHallMin, PitHallMax);
-            KitWallTorch(m, new Vector3(7.2f, 2.4f, -15.5f), 180f, PitHallMin, PitHallMax);
+            KitWallTorch(m, new Vector3(5.4f, 2.4f, -15.5f), 180f, PitHallMin, PitHallMax);
             KitWallTorch(m, new Vector3(5.5f, 2.4f, 15.5f), 0f, PitHallMin, PitHallMax);
-            m.Lamp(new Vector3(7.2f, 0.7f, -13f), KitFireTint * 0.7f, 0.6f, 3.1f, PitHallMin, PitHallMax);
+            m.Lamp(new Vector3(12.4f, 0.7f, -13f), KitFireTint * 0.7f, 0.6f, 3.1f, PitHallMin, PitHallMax);   // the dead camp's fire
             KitCandles(m, new Vector3(2.4f, PitY, -5.0f), 0.2f, 5, PitLowMin, PitLowMax);
             KitCandles(m, new Vector3(-5.0f, -4.2f, 5.2f), 0.18f, 4, PitLowMin, PitLowMax);
             KitOilLamp(m, new Vector3(4.9f, PitY, 2.4f), PitLowMin, PitLowMax);
@@ -824,20 +825,20 @@ namespace DakaDaka.CryptDemo.EditorTools
             DetCarvedRunes(m, new Vector3(0f, 4.8f, 15.5f), Vector3.back, 2.4f, 1.4f);
             DetEmptySconce(m, new Vector3(-15.5f, 2.4f, 2.0f), Vector3.right);
             DetEmptySconce(m, new Vector3(15.5f, 2.4f, -3.0f), Vector3.left);
-            DetEmptySconce(m, new Vector3(-9.0f, 2.4f, -15.5f), Vector3.forward);
+            DetEmptySconce(m, new Vector3(-10.8f, 2.4f, -15.5f), Vector3.forward);
             DetWebStrands(m, new Vector3(-15.5f, 11.97f, -12f), Vector3.right, Vector3.down, 1.6f);
             DetWebStrands(m, new Vector3(15.5f, 11.97f, 11f), Vector3.left, Vector3.down, 1.6f);
             DetWebStrands(m, new Vector3(12f, 11.97f, 15.5f), Vector3.back, Vector3.down, 1.6f);
             DetWebStrands(m, new Vector3(-12f, 11.97f, -15.5f), Vector3.forward, Vector3.down, 1.6f);
 
             // ---- hall floor
-            DetWallBaseDebris(m, new Vector3(-8f, 0f, -15.5f), Vector3.forward, 5f);
-            DetWallBaseDebris(m, new Vector3(8f, 0f, -15.5f), Vector3.forward, 4f);
+            DetWallBaseDebris(m, new Vector3(-12.4f, 0f, -15.5f), Vector3.forward, 4f);
+            DetWallBaseDebris(m, new Vector3(12.2f, 0f, -15.5f), Vector3.forward, 3f);
             DetWallBaseDebris(m, new Vector3(-15.5f, 0f, 0f), Vector3.right, 4f);
             DetWallBaseDebris(m, new Vector3(-15.5f, 0f, 8f), Vector3.right, 4f);
             DetWallBaseDebris(m, new Vector3(15.5f, 0f, -12f), Vector3.left, 4f);
             DetFloorDebris(m, new Vector3(-14.5f, 0f, -5f), new Vector3(-11.5f, 0f, 1.5f), 1.2f);
-            DetFloorDebris(m, new Vector3(8f, 0f, -14f), new Vector3(13f, 0f, -10f), 1f);
+            DetFloorDebris(m, new Vector3(12f, 0f, -11.8f), new Vector3(14.8f, 0f, -9.6f), 1f);
             DetFloorDebris(m, new Vector3(4f, 0f, 8.5f), new Vector3(8f, 0f, 11.5f), 1f);
             DetFloorDebris(m, new Vector3(-14f, 0f, 8f), new Vector3(-9f, 0f, 13f), 1f);
             DetIronGrate(m, new Vector3(-2.5f, 0f, -11f), 0.8f, 1.2f);
@@ -876,7 +877,7 @@ namespace DakaDaka.CryptDemo.EditorTools
 
             // ---- story: a dead adventurer under the broken bridge (wall 0.4 m behind), a dead camp, two rat nests
             DetDeadAdventurer(m, new Vector3(0.9f, PitY, -PitR + 0.4f), 0f, false);
-            DetDeadCamp(m, new Vector3(7.2f, 0f, -13f), 0f);
+            DetDeadCamp(m, new Vector3(12.4f, 0f, -13.0f), 0f);
             DetRatNest(m, new Vector3(-14.7f, 0f, -5.4f));
             DetRatNest(m, new Vector3(5.0f, PitY, -5.0f));
         }

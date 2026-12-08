@@ -353,7 +353,7 @@ namespace Emberdelve.Level.Tests
         }
 
         [Test]
-        public void AuthoredResourcesCatalogContainsTenValidUniqueModulesAndCenterBridge()
+        public void AuthoredResourcesCatalogContainsTheTenMiniMapModulesWithoutDeadEnds()
         {
             const string catalogPath = "Assets/Emberdelve/Resources/Emberdelve/DungeonModuleCatalog.asset";
             DungeonModuleCatalog authoredCatalog = AssetDatabase.LoadAssetAtPath<DungeonModuleCatalog>(catalogPath);
@@ -378,9 +378,21 @@ namespace Emberdelve.Level.Tests
             }
             Assert.That(entries, Is.EqualTo(1));
             Assert.That(extractions, Is.EqualTo(1));
-            Assert.That(DungeonModulePlanner.TryCreate(2026, catalog.Modules, out DungeonModulePlan plan, out string reason), Is.True, reason);
-            Assert.That(plan.Validate(out reason), Is.True, reason);
-            Assert.That(catalog.Modules[plan.At(1, 1).ModuleIndex].Kind, Is.EqualTo(DungeonModuleKind.Bridge));
+            // owner, 2 Dec 2026: the raid's rooms are the crypt mini-map's modules, planned by the mini-map's planner (no centre bridge)
+            Assert.That(MiniMapRaidPlan.IsMiniMapCatalog(catalog.Modules), Is.True, "the floor catalog holds the mini-map's raid-look modules");
+            for (int seed = 2026; seed < 2046; seed++)
+            {
+                Assert.That(DungeonModulePlanner.TryCreate(seed, catalog.Modules, out DungeonModulePlan plan, out string reason), Is.True, reason);
+                Assert.That(plan.Validate(out reason), Is.True, reason);
+                Assert.That(catalog.Modules[plan.At(0, 0).ModuleIndex].Kind, Is.EqualTo(DungeonModuleKind.Entry));
+                Assert.That(catalog.Modules[plan.At(2, 2).ModuleIndex].Kind, Is.EqualTo(DungeonModuleKind.Extraction));
+                Assert.That(DungeonModulePlanCodec.TryDecode(DungeonModulePlanCodec.Encode(plan), catalog.Modules, out DungeonModulePlan decoded, out reason), Is.True, reason);
+                Assert.That(decoded.LayoutHash, Is.EqualTo(plan.LayoutHash));
+                Assert.That(MiniMapRaidPlan.TryReplan(decoded, catalog.Modules, out var mini, out reason), Is.True, reason);
+                var links = new int[9];
+                foreach (Vector2Int l in mini.links) { links[l.x]++; links[l.y]++; }
+                for (int c = 0; c < links.Length; c++) Assert.That(links[c], Is.GreaterThanOrEqualTo(2), "seed " + seed + ": room " + c + " is a dead end");
+            }
         }
 
         private void AssertDecodeRejected(byte[] payload)

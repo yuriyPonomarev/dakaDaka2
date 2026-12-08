@@ -1599,7 +1599,8 @@ namespace Emberdelve.Net
             _log("door-proof fixture id=" + _doorProofDoor.DoorId + " clientA=" + _doorProofActorA.ClientId +
                  " playerA=" + _doorProofActorA.PlayerId + " clientB=" + _doorProofActorB.ClientId +
                  " playerB=" + _doorProofActorB.PlayerId + " canA=True canB=True open=" + _doorProofDoor.IsOpen +
-                 " blocker=" + _doorProofDoor.BlockerEnabled + " revision=" + (_inventory != null ? _inventory.DoorRevision : 0));
+                 " blocker=" + _doorProofDoor.BlockerEnabled + " revision=" + (_inventory != null ? _inventory.DoorRevision : 0) +
+                 " secrets=" + Array.FindAll(candidates, door => door != null && door.IsSecret && !door.IsOpen).Length);
         }
 
         private bool TryPlaceDoorProofActor(NetIdentity actor, Vector3 preferredDirection, float lateral, out Vector3 placed, bool requireLineOfSightRay = false)
@@ -1771,6 +1772,7 @@ namespace Emberdelve.Net
             _doorProofAiRunning = true;
             _log("door-proof enemy-ai started id=" + _doorProofDoor.DoorId + " enemy=" + _doorProofAiEnemy.name +
                  " targetCombatId=" + _doorProofAiTargetCombatId + " closed=True revision=" + _inventory.DoorRevision +
+                 " enemyMayOpen=" + _doorProofDoor.AllowsEnemyOpening +
                  " enemyStart=" + enemyStart.ToString("F2", CultureInfo.InvariantCulture) +
                  " target=" + targetPosition.ToString("F2", CultureInfo.InvariantCulture));
         }
@@ -1787,6 +1789,17 @@ namespace Emberdelve.Net
                 _log("door-proof enemy-ai opened accepted=" + passed + " targetMatched=" + targetMatched +
                      " targetCombatId=" + _doorProofAiEnemy.CurrentTargetCombatId + " moved=" + moved.ToString("F3", CultureInfo.InvariantCulture) +
                      " revision=" + _inventory.DoorRevision + " blocker=" + _doorProofDoor.BlockerEnabled);
+                return;
+            }
+
+            // a door monsters may not open (the mini-map's, owner 30 Nov 2026): the proof is that it stays shut with the
+            // enemy pressing against it from the other side
+            if (!_doorProofDoor.AllowsEnemyOpening && Time.realtimeSinceStartup - _doorProofAiStartedAt > 6f)
+            {
+                _doorProofAiRunning = false;
+                _log("door-proof enemy-ai held accepted=True targetCombatId=" + _doorProofAiEnemy.CurrentTargetCombatId +
+                     " moved=" + Vector3.Distance(_doorProofAiStartPosition, _doorProofAiEnemy.transform.position).ToString("F3", CultureInfo.InvariantCulture) +
+                     " revision=" + _inventory.DoorRevision + " blocker=" + _doorProofDoor.BlockerEnabled + " open=" + _doorProofDoor.IsOpen);
                 return;
             }
 

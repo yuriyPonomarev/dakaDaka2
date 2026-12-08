@@ -6,7 +6,8 @@ namespace DakaDaka.CryptDemo.EditorTools
     {
         // ===================================================================================================================
         // DARK LIBRARY (module centre world (-32,0,32)). Local frame: +X east, +Z north.
-        // Open sockets: S x=-8 and E z=+8 (landings at y=0). Collapsed: S x=+8, E z=-8.
+        // Open sockets: S x=-8, E z=+8, W z=-8 and W z=+8 (landings at y=0; the west pair owner, 2 Dec 2026: no dead-end rooms).
+        // Collapsed: S x=+8, E z=-8.
         //
         // Plan: ground floor y=0, balcony ring at y=+5 (deck slab 0.4 m, underside at 4.6), flat ceiling at 10 m.
         // Reading well |x|,|z| <= 7 open to the ceiling; balcony ring 7..15.5 m deep. Stone stair 24 steps on the east edge of
@@ -67,7 +68,8 @@ namespace DakaDaka.CryptDemo.EditorTools
             LibStair(m);
             LibLadder(m);
 
-            // ---- bookshelves, ground floor (h 3.6, 5 levels). Landings S x -9.5..-6.5 and E z 6.5..9.5 stay clear.
+            // ---- bookshelves, ground floor (h 3.6, 5 levels). Landings S x -9.5..-6.5, E z 6.5..9.5, W z -9.5..-6.5 and
+            //      z 6.5..9.5 stay clear.
             Vector3 X = Vector3.right, Z = Vector3.forward;
             // south wall (faces +z); the shelf standing at x -1.7..0.3 has toppled forward
             LibRun(m, V3(-15f, 0, -15.5f), X, 4.6f, Z, 0f, 3.6f, 5);
@@ -78,13 +80,14 @@ namespace DakaDaka.CryptDemo.EditorTools
             LibRun(m, V3(15.5f, 0, 10.4f), Z, 4.6f, -X, 0f, 3.6f, 5, 0, 1);
             // north wall (faces -z), from the collapse zone eastwards
             LibRun(m, V3(-9f, 0, 15.5f), X, 24f, -Z, 0f, 3.6f, 5);
-            // west wall (faces +x); the last shelf leans
-            LibRun(m, V3(-15.5f, 0, -15f), Z, 23.5f, X, 0f, 3.6f, 5, -1, 11);
+            // west wall (faces +x), broken by the two doorways; the last shelf leans
+            LibRun(m, V3(-15.5f, 0, -15f), Z, 5.2f, X, 0f, 3.6f, 5);
+            LibRun(m, V3(-15.5f, 0, -6.2f), Z, 12f, X, 0f, 3.6f, 5, -1, 5);
 
             // free-standing double rows (aisles >= 1.5 m)
             LibRow(m, V3(9.9f, 0, -3f), Z, 8f, X, 3.6f, 5);
             LibRow(m, V3(12.5f, 0, -3f), Z, 8f, X, 3.6f, 5);
-            LibRow(m, V3(-12.5f, 0, -9f), Z, 12f, X, 3.6f, 5);
+            LibRow(m, V3(-12.5f, 0, -5.6f), Z, 8.6f, X, 3.6f, 5);
             LibRow(m, V3(-4f, 0, -10.2f), X, 8f, Z, 3.6f, 5);
             LibRow(m, V3(-4f, 0, 12.8f), X, 12.7f, Z, 3.6f, 5);
             // cross shelf closing the dead-end aisle z 13.3..15.0 at x 8.2 (faces west); the chest waits behind the row
@@ -139,7 +142,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             Rubble(m.g, m.W(-12.2f, 0f, 12.6f), 2.4f, 1.6f, 30, Ashlar);
             Rubble(m.g, m.W(-10.6f, 0f, 10.7f), 1.0f, 0.4f, 10, Ashlar);
             LibSpill(m, V3(-11.0f, 0f, 11.0f), 1.9f, 45, 0.5f);
-            LibSpill(m, V3(-13.5f, 0f, 9.4f), 1.0f, 24, 0.25f);
+            LibSpill(m, V3(-12.4f, 0f, 10.3f), 0.9f, 24, 0.25f);
             for (int i = 0; i < 14; i++)   // shattered shelves
             {
                 Block(m.g, m.W(R(-14.5f, -10f), R(0.15f, 1.6f), R(10.6f, 14.8f)), V3(R(0.9f, 1.9f), 0.045f, R(0.22f, 0.32f)),

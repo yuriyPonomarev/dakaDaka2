@@ -82,8 +82,8 @@ namespace Emberdelve.Level.Tests
         [Test]
         public void DoorwaySpawnerBuildsExactlyOneAlignedDoorForEveryRotatedSocketPair()
         {
-            DungeonModuleCatalog catalog = Resources.Load<DungeonModuleCatalog>("Emberdelve/DungeonModuleCatalog");
-            Assert.IsNotNull(catalog);
+            // the raid's doorway spawner builds the staged floors (2-3); floor 1 is the crypt mini-map's floor since 2 Dec 2026
+            Assert.IsTrue(RoyaleFloorCatalogs.TryLoad(2, out DungeonModuleCatalog catalog, out string catalogReason), catalogReason);
             Assert.IsTrue(DungeonModulePlanner.TryCreate(2026, catalog.Modules, out DungeonModulePlan plan, out string reason), reason);
             GameObject generated = new GameObject("doorway-spawner-test");
             try

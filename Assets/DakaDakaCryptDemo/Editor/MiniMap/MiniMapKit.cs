@@ -208,9 +208,12 @@ namespace DakaDaka.CryptDemo.EditorTools
             for (int i = from; i < to && i < g.uv.Count; i++) g.uv[i] = uv;
         }
 
-        private static void KitLight(MiniModule m, Vector3 pos, Vector3 tint, float falloff, Vector3 boxMin, Vector3 boxMax)
+        /// <param name="raidKind">The fitting's light in the raid's palette (DungeonLightPalette.Kind) for the raid look; -1: by tint.</param>
+        private static void KitLight(MiniModule m, Vector3 pos, Vector3 tint, float falloff, Vector3 boxMin, Vector3 boxMax, int raidKind = -1)
         {
-            m.Lamp(pos, tint, falloff, KitSeed(), boxMin, boxMax);
+            raidLampKind = raidKind;
+            try { m.Lamp(pos, tint, falloff, KitSeed(), boxMin, boxMax); }
+            finally { raidLampKind = -1; }
         }
 
         // ------------------------------------------------------------------ flames
@@ -252,6 +255,14 @@ namespace DakaDaka.CryptDemo.EditorTools
 
         private static void KitFlame(Geo g, Vector3 b, float h, float r, bool cold = false, int tongues = 1, bool core = true)
         {
+            if (RaidTakesFlame(b, h, cold))
+            {
+                // raid look: the raid's particle fire burns here; the tongues are drawn dry (the same random draws)
+                mDry = true;
+                try { KitFlame(g, b, h, r, cold, tongues, core); }
+                finally { mDry = false; }
+                return;
+            }
             Color32 outer = cold ? KitFlameCold : KitFlameWarm, inner = cold ? KitFlameColdCore : KitFlameCore;
             float seed = R(0f, 6f);
             KitTongue(g, b, h, r, new Vector2(R(-0.1f, 0.1f) * h, R(-0.1f, 0.1f) * h), seed, cold, outer);
@@ -297,7 +308,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                 KitCandleG(g, w + new Vector3(p.x, 0.04f, p.y), R(0.06f, 0.3f), R(0.011f, 0.016f), 5, R(0f, 1f) > 0.12f);
             }
             float k = Mathf.Lerp(0.75f, 1.25f, Mathf.Clamp01(count / 7f));
-            KitLight(m, pos + new Vector3(0f, 0.45f, 0f), KitCandleTint * k, 0.66f, boxMin, boxMax);
+            KitLight(m, pos + new Vector3(0f, 0.45f, 0f), KitCandleTint * k, 0.66f, boxMin, boxMax, (int)Emberdelve.EditorTools.DungeonLightPalette.Kind.Candle);
         }
 
         private static void KitCandelabrum(MiniModule m, Vector3 pos, Vector3 boxMin, Vector3 boxMax)
@@ -329,7 +340,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             KitTube(x, new Vector3(0, 1.3f, 0), new Vector3(0, 1.35f, 0), 0.04f, 0.03f, 5, iron, false, true);
             KitCandleG(g, x.P(0, 1.35f, 0), R(0.18f, 0.28f), 0.014f, 5, true);
             KitSolid(x, "Candelabrum", new Vector3(-0.22f, 0f, -0.22f), new Vector3(0.22f, 1.6f, 0.22f));
-            KitLight(m, pos + new Vector3(0f, 1.75f, 0f), KitCandleTint * (0.8f + 0.1f * candles), 0.5f, boxMin, boxMax);
+            KitLight(m, pos + new Vector3(0f, 1.75f, 0f), KitCandleTint * (0.8f + 0.1f * candles), 0.5f, boxMin, boxMax, (int)Emberdelve.EditorTools.DungeonLightPalette.Kind.SocketCandles);
         }
 
         // ------------------------------------------------------------------ wall torch, brazier
@@ -350,7 +361,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             KitTube(x, sb - dn * 0.12f, sb - dn * 0.1f, 0.036f, 0.036f, 6, iron, false, false);
             KitFlame(g, x.P(h1 + dn * 0.0f), 0.36f * x.s, 0.055f, false, 3, true);
             Vector3 lp = new Vector3(0, 0.8f, -0.5f);
-            KitLight(m, x.L(lp), KitFireTint * 0.8f, 0.62f, boxMin, boxMax);
+            KitLight(m, x.L(lp), KitFireTint * 0.8f, 0.62f, boxMin, boxMax, (int)Emberdelve.EditorTools.DungeonLightPalette.Kind.WallTorch);
             float seed = KitSeed();
             m.Pool(x.L(0, 0.72f, -0.42f), new Vector3(0.55f, 0.7f, 0.55f), 0.13f, seed);
         }
@@ -430,7 +441,9 @@ namespace DakaDaka.CryptDemo.EditorTools
             KitTube(x, new Vector3(0, 0.1f, 0), new Vector3(0, 0.2f, 0), 0.115f, 0.02f, 4, iron, false, true);
             KitCandleG(m.g, x.P(0, -0.13f, 0), 0.12f * x.s, 0.014f, 4, true);
             KitChain(m, x.L(0, 0.21f, 0), chainTop, 20);
-            KitLight(m, pos, KitCandleTint, 0.7f, boxMin, boxMax);
+            miniHighLamp = true;
+            KitLight(m, pos, KitCandleTint, 0.7f, boxMin, boxMax, (int)Emberdelve.EditorTools.DungeonLightPalette.Kind.Torch);   // a hanging lantern lights its hall
+            miniHighLamp = false;
         }
 
         private static void KitChandelier(MiniModule m, Vector3 pos, float radius, int candles, Vector3 chainTop, Vector3 boxMin, Vector3 boxMax)
@@ -449,7 +462,9 @@ namespace DakaDaka.CryptDemo.EditorTools
             Vector3 apex = new Vector3(0f, 0.55f, 0f);
             for (int i = 0; i < 3; i++) KitLimb(x, pts[(i * n) / 3], apex, 0.008f, 0.008f, iron);
             KitChain(m, pos + apex, chainTop, 10);
-            KitLight(m, pos + new Vector3(0f, 0.35f, 0f), KitCandleTint * (0.9f + 0.05f * n), 0.42f, boxMin, boxMax);
+            miniHighLamp = true;
+            KitLight(m, pos + new Vector3(0f, 0.35f, 0f), KitCandleTint * (0.9f + 0.05f * n), 0.42f, boxMin, boxMax, (int)Emberdelve.EditorTools.DungeonLightPalette.Kind.SocketChandelier);
+            miniHighLamp = false;
         }
 
         private static void KitOilLamp(MiniModule m, Vector3 pos, Vector3 boxMin, Vector3 boxMax)
@@ -461,7 +476,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             KitLimb(x, new Vector3(0.05f, 0.04f, 0), new Vector3(0.11f, 0.05f, 0), 0.014f, 0.01f, clay);
             KitBox(x, new Vector3(-0.095f, 0.02f, -0.008f), new Vector3(-0.05f, 0.05f, 0.008f), Shade(clay, 0.9f));
             KitFlame(m.g, x.P(0.11f, 0.058f, 0), 0.05f * x.s, 0.009f, false, 1, false);
-            KitLight(m, x.L(0.1f, 0.12f, 0f), KitCandleTint * 0.85f, 0.8f, boxMin, boxMax);
+            KitLight(m, x.L(0.1f, 0.12f, 0f), KitCandleTint * 0.85f, 0.8f, boxMin, boxMax, (int)Emberdelve.EditorTools.DungeonLightPalette.Kind.SocketLamp);
         }
 
         private static void KitCrystalShard(KitXf x, float h, float r, Color32 col)

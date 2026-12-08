@@ -79,7 +79,9 @@ namespace Emberdelve.Flow
         {
             reason = "Royale destination prerequisites missing";
             var initial = CopyPreparedPlan(1);
-            var source = _director?.Layout;
+            // floors 2-3 keep the raid's rooms: staged from floor 1's staging template (the raid's source layout under a mini-map floor)
+            var source = _floors.TryGetValue(1, out var firstFloor) && firstFloor.Map != null && firstFloor.Map.StagingTemplate != null
+                ? firstFloor.Map.StagingTemplate : _director?.Layout;
             if (floor < 2 || floor > 3 || initial == null || source == null) return false;
             if (!RoyaleFloorCatalogs.TryLoad(floor, out var catalog, out reason)) return false;
             int seed = unchecked(initial.Seed + floor * 7919);

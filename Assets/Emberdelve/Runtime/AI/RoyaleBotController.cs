@@ -340,7 +340,8 @@ namespace Emberdelve.AI
             if (!Physics.Raycast(transform.position + Vector3.up, direction, out var hit, 2f,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return;
             var door = hit.collider.GetComponentInParent<DungeonDoorInteractable>();
-            if (door == null || !door.AllowsEnemyOpening || door.IsOpen || !door.CanInteract(_rig, out _)) return;
+            // an adventurer opens doors as a player does (the mini-map's doors stay shut only to monsters); never a secret wall
+            if (door == null || door.IsSecret || door.IsOpen || !door.CanInteract(_rig, out _)) return;
             _doorCooldown = 1f;
             if (NetRole.IsOffline) door.OnInteractInstant(_rig);
             else if (GameServices.TryGet<IDoorAiAuthority>(out var authority))
@@ -349,7 +350,7 @@ namespace Emberdelve.AI
                 // intent to a different floor with the same ID; floor-scoped wire identity is pending.
                 foreach (var other in FindObjectsByType<DungeonDoorInteractable>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
                     if (other != door && other.DoorId == door.DoorId) return;
-                authority.RequestEnemyDoorOpen(door.DoorId);
+                authority.RequestAdventurerDoorOpen(door.DoorId);
             }
         }
 

@@ -5,6 +5,11 @@ namespace DakaDaka.CryptDemo.EditorTools
     public static partial class CryptDemoBuilder
     {
         // ===================================================================================================================
+        // CHAPEL (built as a ruin on 30 Nov; owner, 2 Dec 2026: "fix the chapel's roof and clear the rubble". The vault,
+        // the aisle roofs, the fallen arcade bays, the two snapped columns and the west gallery's fallen stretch are whole
+        // again, and the heaps, fallen arch stones, chips, roots under the holes and the moonlight through them are gone.
+        // The removed pieces still run dry (MDryRun) and the added ones draw on their own random numbers, so every other
+        // module keeps its dressing. The notes below describe the ruin as first built.)
         // RUINED CHAPEL. Local frame: +X east, +Z north, Y up; interior |x|,|z| < 15.5.
         //   Nave   x -4.05..4.05, running south-north, altar platform at its north end (z 10.2..15.5, top y 0.95).
         //   Arcade free-standing columns at x = +-4.4 (z -10,-6,-2,2,6,10, capitals at y 4), clerestory wall above them
@@ -44,24 +49,32 @@ namespace DakaDaka.CryptDemo.EditorTools
             // intact arches: east bays starting z -2, 2, 6; west bays starting z -10, -6, -2
             foreach (float zA in new[] { -2f, 2f, 6f }) ChaBay(m, 1f, zA);
             foreach (float zA in new[] { -10f, -6f, -2f }) ChaBay(m, -1f, zA);
-            // ragged wall remains beside the fallen arches
-            ChaStub(m, 1f, -10f, -8.8f, 3.2f);
-            ChaStub(m, 1f, -3.2f, -2f, 2.0f);
-            ChaStub(m, -1f, 2f, 3.1f, 2.4f);
-            ChaStub(m, -1f, 8.9f, 10f, 3.4f);
-            // the arcade wall tops that lost their vault
-            ChaCap(m, -1f, -9.5f, -1.5f);
-            ChaCap(m, 1f, -2f, -1.5f);
-            ChaCap(m, 1f, 2.5f, 10.5f);
-            ChaCap(m, -1f, 2f, 3.1f);
+            // the ragged stubs and caps of the fallen bays run dry; the four bays stand again
+            MDryRun(() =>
+            {
+                ChaStub(m, 1f, -10f, -8.8f, 3.2f);
+                ChaStub(m, 1f, -3.2f, -2f, 2.0f);
+                ChaStub(m, -1f, 2f, 3.1f, 2.4f);
+                ChaStub(m, -1f, 8.9f, 10f, 3.4f);
+                ChaCap(m, -1f, -9.5f, -1.5f);
+                ChaCap(m, 1f, -2f, -1.5f);
+                ChaCap(m, 1f, 2.5f, 10.5f);
+                ChaCap(m, -1f, 2f, 3.1f);
+            });
+            MiniOwnRandom(9106, () =>
+            {
+                foreach (float zA in new[] { -10f, -6f }) ChaBay(m, 1f, zA);
+                foreach (float zA in new[] { 2f, 6f }) ChaBay(m, -1f, zA);
+            });
 
             foreach (float sx in new[] { -1f, 1f })
                 foreach (float z in new[] { -10f, -6f, -2f, 2f, 6f, 10f })
                 {
                     bool brokenEast = sx > 0f && Mathf.Approximately(z, -6f);
                     bool brokenWest = sx < 0f && Mathf.Approximately(z, 6f);
-                    if (brokenEast) ChaBrokenColumn(m, sx * 4.4f, z, 1.5f, new Vector3(1f, 0f, 0.15f), 3);
-                    else if (brokenWest) ChaBrokenColumn(m, sx * 4.4f, z, 1.9f, new Vector3(-1f, 0f, -0.4f), 3);
+                    float cx = sx * 4.4f, cz = z;
+                    if (brokenEast) { MDryRun(() => ChaBrokenColumn(m, cx, cz, 1.5f, new Vector3(1f, 0f, 0.15f), 3)); MiniOwnRandom(9101, () => ChaColumn(m, cx, cz, 4f)); }
+                    else if (brokenWest) { MDryRun(() => ChaBrokenColumn(m, cx, cz, 1.9f, new Vector3(-1f, 0f, -0.4f), 3)); MiniOwnRandom(9102, () => ChaColumn(m, cx, cz, 4f)); }
                     else ChaColumn(m, sx * 4.4f, z, 4f);
                 }
 
@@ -69,11 +82,20 @@ namespace DakaDaka.CryptDemo.EditorTools
             ChaVaultSeg(m, -15.5f, -9.5f, new[] { 3f });
             ChaVaultSeg(m, -1.5f, 2.5f, new[] { 2f });
             ChaVaultSeg(m, 10.5f, 15.5f, new[] { 2.5f });
-            ChaRibStub(m, -9.3f, -1f, 0.9f); ChaRibStub(m, -9.3f, 1f, 0.5f);
-            ChaRibStub(m, -6.0f, -1f, 0.8f); ChaRibStub(m, -6.0f, 1f, 0.6f);
-            ChaRibStub(m, -2.0f, 1f, 0.9f); ChaRibStub(m, -1.7f, -1f, 0.5f);
-            ChaRibStub(m, 2.8f, 1f, 0.9f); ChaRibStub(m, 6.0f, -1f, 0.8f);
-            ChaRibStub(m, 6.0f, 1f, 0.5f); ChaRibStub(m, 10.2f, 1f, 0.7f); ChaRibStub(m, 10.2f, -1f, 0.9f);
+            MDryRun(() =>
+            {
+                ChaRibStub(m, -9.3f, -1f, 0.9f); ChaRibStub(m, -9.3f, 1f, 0.5f);
+                ChaRibStub(m, -6.0f, -1f, 0.8f); ChaRibStub(m, -6.0f, 1f, 0.6f);
+                ChaRibStub(m, -2.0f, 1f, 0.9f); ChaRibStub(m, -1.7f, -1f, 0.5f);
+                ChaRibStub(m, 2.8f, 1f, 0.9f); ChaRibStub(m, 6.0f, -1f, 0.8f);
+                ChaRibStub(m, 6.0f, 1f, 0.5f); ChaRibStub(m, 10.2f, 1f, 0.7f); ChaRibStub(m, 10.2f, -1f, 0.9f);
+            });
+            // the two holes vaulted over again, ribs over the columns
+            MiniOwnRandom(9103, () =>
+            {
+                ChaVaultSeg(m, -9.5f, -1.5f, new[] { 3.5f, 7.5f });
+                ChaVaultSeg(m, 2.5f, 10.5f, new[] { 3.5f, 7.5f });
+            });
 
             // ---------------------------------------------------------------- aisle roofs (flat, y 9) with holes
             MiniCeiling(m, 4.75f, -15.5f, 7f, 15.5f, ChaSpring, 1.8f);
@@ -84,6 +106,11 @@ namespace DakaDaka.CryptDemo.EditorTools
             MiniCeiling(m, -15.5f, -3f, -4.75f, 15.5f, ChaSpring, 1.8f);
             MiniCeiling(m, -15.5f, -8.5f, -13.5f, -3f, ChaSpring, 1.8f);
             MiniCeiling(m, -8.5f, -8.5f, -4.75f, -3f, ChaSpring, 1.8f);
+            MiniOwnRandom(9104, () =>
+            {
+                MiniCeiling(m, 7f, 8.5f, 11f, 12.5f, ChaSpring, 1.8f);
+                MiniCeiling(m, -13.5f, -8.5f, -8.5f, -3f, ChaSpring, 1.8f);
+            });
 
             // ---------------------------------------------------------------- galleries at y 4
             ChaGallerySlab(m, 1f, -4.5f, 15.5f);
@@ -94,7 +121,13 @@ namespace DakaDaka.CryptDemo.EditorTools
             ChaColumn(m, -11.9f, -8.8f, 3.6f);
             ChaColumn(m, -11.9f, -3f, 3.6f);
             ChaColumn(m, -11.9f, 1.5f, 3.6f);
-            ChaBrokenColumn(m, -11.9f, -6.5f, 1.2f, new Vector3(1f, 0f, 0.3f), 2);
+            MDryRun(() => ChaBrokenColumn(m, -11.9f, -6.5f, 1.2f, new Vector3(1f, 0f, 0.3f), 2));
+            MiniOwnRandom(9105, () =>
+            {
+                ChaGallerySlab(m, -1f, -8.5f, -4.5f);
+                ChaColumn(m, -11.9f, -6.5f, 3.6f);
+                ChaBalustrade(m, -1f, -8.5f, -4.5f, 99f, 99f);
+            });
             ChaBalustrade(m, 1f, -4.5f, 15.5f, 3f, 6.5f);
             ChaBalustrade(m, -1f, -15.5f, -8.5f, -11.7f, -9.2f);
             ChaBalustrade(m, -1f, -4.5f, 3f, 99f, 99f);
@@ -132,27 +165,22 @@ namespace DakaDaka.CryptDemo.EditorTools
             }
 
             // ---------------------------------------------------------------- rubble, fallen stone
-            // nave heaps under the two vault holes (colliders sit inside the visible heap)
-            Rubble(g, m.W(-0.6f, 0f, -5.5f), 2.5f, 1.7f, 42, Ashlar);
-            m.Solid("Heap", new Vector3(-1.9f, 0f, -6.8f), new Vector3(0.7f, 1.2f, -4.2f));
-            Rubble(g, m.W(0.3f, 0f, 7.0f), 2.4f, 1.6f, 40, Ashlar);
-            m.Solid("Heap", new Vector3(-0.9f, 0f, 5.8f), new Vector3(1.5f, 1.1f, 8.2f));
-            // the west gallery fell into the aisle: a heap with whole slab pieces
-            Rubble(g, m.W(-10.6f, 0f, -5.7f), 2.3f, 1.6f, 36, Ashlar);
-            Block(g, m.W(-11.7f, 0.65f, -6.4f), new Vector3(2.0f, 0.28f, 1.1f), Quaternion.Euler(10f, 15f, -20f), Pick(Floor), 0.02f);
-            Block(g, m.W(-9.4f, 0.55f, -4.8f), new Vector3(1.5f, 0.26f, 0.9f), Quaternion.Euler(-8f, -35f, 14f), Pick(Floor), 0.02f);
-            m.Solid("Heap", new Vector3(-11.8f, 0f, -6.9f), new Vector3(-9.4f, 1.1f, -4.5f));
-            // under the east aisle roof hole
-            Rubble(g, m.W(9f, 0f, 10.5f), 1.8f, 1.1f, 20, Ashlar);
-            m.Solid("Heap", new Vector3(8.1f, 0f, 9.6f), new Vector3(9.9f, 0.8f, 11.4f));
-            // voussoirs of the fallen arches
-            ChaVoussoirs(m, new Vector3(2.4f, 0f, -7.6f), 8);
-            ChaVoussoirs(m, new Vector3(6.0f, 0f, -4.0f), 6);
-            ChaVoussoirs(m, new Vector3(-6.4f, 0f, 4.6f), 7);
-            ChaVoussoirs(m, new Vector3(-6.0f, 0f, 9.0f), 6);
-            Chips(g, m.W(-14f, 0f, -14f), m.W(14f, 0f, 14f), 40, Ashlar);
-            // fallen stones and a fallen sconce stone beside the stair
-            Rubble(g, m.W(-7.0f, 0f, -12.2f), 0.9f, 0.5f, 10, Ashlar);
+            // the heaps under the old holes, the fallen gallery, fallen arch stones and chips: cleared (run dry, no colliders)
+            MDryRun(() =>
+            {
+                Rubble(g, m.W(-0.6f, 0f, -5.5f), 2.5f, 1.7f, 42, Ashlar);
+                Rubble(g, m.W(0.3f, 0f, 7.0f), 2.4f, 1.6f, 40, Ashlar);
+                Rubble(g, m.W(-10.6f, 0f, -5.7f), 2.3f, 1.6f, 36, Ashlar);
+                Block(g, m.W(-11.7f, 0.65f, -6.4f), new Vector3(2.0f, 0.28f, 1.1f), Quaternion.Euler(10f, 15f, -20f), Pick(Floor), 0.02f);
+                Block(g, m.W(-9.4f, 0.55f, -4.8f), new Vector3(1.5f, 0.26f, 0.9f), Quaternion.Euler(-8f, -35f, 14f), Pick(Floor), 0.02f);
+                Rubble(g, m.W(9f, 0f, 10.5f), 1.8f, 1.1f, 20, Ashlar);
+                ChaVoussoirs(m, new Vector3(2.4f, 0f, -7.6f), 8);
+                ChaVoussoirs(m, new Vector3(6.0f, 0f, -4.0f), 6);
+                ChaVoussoirs(m, new Vector3(-6.4f, 0f, 4.6f), 7);
+                ChaVoussoirs(m, new Vector3(-6.0f, 0f, 9.0f), 6);
+                Chips(g, m.W(-14f, 0f, -14f), m.W(14f, 0f, 14f), 40, Ashlar);
+                Rubble(g, m.W(-7.0f, 0f, -12.2f), 0.9f, 0.5f, 10, Ashlar);
+            });
 
             // ---------------------------------------------------------------- pews (some broken, some overturned)
             ChaPew(m, -2.45f, -13.6f, 0f, 0);
@@ -200,15 +228,11 @@ namespace DakaDaka.CryptDemo.EditorTools
             Vector3 candle = new Vector3(1.45f, 0.88f, 0.38f), fire = new Vector3(2.86f, 1.48f, 0.59f);
             Vector3 cool = new Vector3(0.35f, 0.75f, 1.0f), moon = new Vector3(0.50f, 1.05f, 1.40f);
             // nave: moon through the holes, cool window glow, altar candles, sconces
-            m.Lamp(new Vector3(0f, 12.5f, -5.5f), moon, 0.03f, 0f, naveMin, naveMax);
-            m.Lamp(new Vector3(0f, 12.5f, 7.0f), new Vector3(0.45f, 0.95f, 1.30f), 0.03f, 0f, naveMin, naveMax);
             m.Lamp(new Vector3(0f, 6.5f, 0f), cool, 0.12f, 0f, naveMin, naveMax);
             m.Lamp(new Vector3(0f, 5.2f, 14.0f), cool, 0.16f, 0f, naveMin, naveMax);
             // east aisle and gallery
-            m.Lamp(new Vector3(9.0f, 11.5f, 10.5f), new Vector3(0.45f, 0.95f, 1.30f), 0.05f, 0f, eastMin, eastMax);
             m.Lamp(new Vector3(13.5f, 7.5f, 5.0f), new Vector3(0.30f, 0.70f, 1.0f), 0.14f, 0f, eastMin, eastMax);
             // west aisle and gallery
-            m.Lamp(new Vector3(-11.0f, 11.5f, -5.7f), moon, 0.05f, 0f, westMin, westMax);
             m.Lamp(new Vector3(-13.5f, 7.5f, -11.0f), new Vector3(0.30f, 0.70f, 1.0f), 0.14f, 0f, westMin, westMax);
 
             m.Pool(new Vector3(0f, 1.9f, 13.7f), new Vector3(1.6f, 1.1f, 1.0f), 0.2f, 2f);
@@ -216,10 +240,6 @@ namespace DakaDaka.CryptDemo.EditorTools
             ChaCrypt(m);
             ChaDress(m, naveMin, naveMax, eastMin, eastMax, westMin, westMax);
 
-            m.Shaft(new Vector3(0f, 6.5f, -5.5f), new Vector3(3.2f, 6.5f, 4.2f), new Vector2(0f, 0.2f), 0.13f);
-            m.Shaft(new Vector3(0f, 6.5f, 7.0f), new Vector3(3.2f, 6.5f, 3.8f), new Vector2(0.18f, 0f), 0.13f);
-            m.Shaft(new Vector3(-11f, 4.6f, -5.7f), new Vector3(2.6f, 4.6f, 2.7f), Vector2.zero, 0.12f);
-            m.Shaft(new Vector3(9f, 4.6f, 10.5f), new Vector3(2.1f, 4.6f, 2.1f), Vector2.zero, 0.12f);
             ChaDetails(m);
         }
 
@@ -461,11 +481,14 @@ namespace DakaDaka.CryptDemo.EditorTools
             KitBonePile(m, new Vector3(-3.0f, fy, 5.0f), 0.4f);
             KitSkull(m, new Vector3(-2.6f, fy, 9.0f), 160f);
 
-            // collapsed north-west corner
-            Rubble(g, m.W(-4.2f, fy, 12.3f), 2.3f, 1.5f, 26, Ashlar);
-            m.Solid("CryptHeap", new Vector3(-5.4f, fy, 11.2f), new Vector3(-3.0f, fy + 1.2f, 13.8f));
-            for (int i = 0; i < 5; i++)
-                Block(g, m.W(R(-3.6f, -1.8f), fy + 0.22f, R(9.8f, 12.6f)), new Vector3(R(0.7f, 0.95f), R(0.4f, 0.5f), R(0.35f, 0.45f)), Tumble(25f), Pick(Trim), 0.02f);
+            // collapsed north-west corner: its heap and fallen blocks cleared (run dry)
+            MDryRun(() =>
+            {
+                Rubble(g, m.W(-4.2f, fy, 12.3f), 2.3f, 1.5f, 26, Ashlar);
+                m.Solid("CryptHeap", new Vector3(-5.4f, fy, 11.2f), new Vector3(-3.0f, fy + 1.2f, 13.8f));
+                for (int i = 0; i < 5; i++)
+                    Block(g, m.W(R(-3.6f, -1.8f), fy + 0.22f, R(9.8f, 12.6f)), new Vector3(R(0.7f, 0.95f), R(0.4f, 0.5f), R(0.35f, 0.45f)), Tumble(25f), Pick(Trim), 0.02f);
+            });
 
             // light: every lamp has its source
             KitCandelabrum(m, new Vector3(1.3f, fy, 10.0f), crMin, crMax);
@@ -590,11 +613,14 @@ namespace DakaDaka.CryptDemo.EditorTools
             DetWebStrands(m, new Vector3(-5.5f, -1.8f, 14f), toE, toN, 0.9f);
 
             // ---- ceilings: roots and drip stone under the open roofs
-            DetRoots(m, new Vector3(-8.7f, 9f, -5.8f), 6f, 3);
-            DetRoots(m, new Vector3(11.2f, 9f, 10.5f), 5f, 3);
-            DetRoots(m, new Vector3(1.0f, 12.85f, -9.6f), 6f, 3);
-            DetRoots(m, new Vector3(1.2f, 12.8f, 10.7f), 5f, 3);
-            DetRoots(m, new Vector3(-1.2f, 12.8f, -1.4f), 5f, 2);
+            MDryRun(() =>
+            {
+                DetRoots(m, new Vector3(-8.7f, 9f, -5.8f), 6f, 3);
+                DetRoots(m, new Vector3(11.2f, 9f, 10.5f), 5f, 3);
+                DetRoots(m, new Vector3(1.0f, 12.85f, -9.6f), 6f, 3);
+                DetRoots(m, new Vector3(1.2f, 12.8f, 10.7f), 5f, 3);
+                DetRoots(m, new Vector3(-1.2f, 12.8f, -1.4f), 5f, 2);
+            });
             DetRoots(m, new Vector3(-3.5f, -0.8f, 11.0f), 2.2f, 3);
             DetStalactites(m, new Vector3(0.5f, -0.6f, 3.5f), 1.0f, 4);
             DetStalactites(m, new Vector3(-6.0f, 9f, -7.0f), 1.5f, 4);
@@ -641,7 +667,8 @@ namespace DakaDaka.CryptDemo.EditorTools
             KitCandles(m, new Vector3(-2.0f, 0.49f, -13.6f), 0.12f, 3, nMin, nMax);
             KitCandles(m, new Vector3(2.9f, 0.49f, -12.0f), 0.12f, 3, nMin, nMax);
             KitCandles(m, new Vector3(13.2f, 0f, 12.0f), 0.25f, 4, eMin, eMax);
-            // the fallen chandelier in the nave rubble: a tilted broken ring, dead candles, loose chain
+            // the fallen chandelier that lay in the nave rubble: cleared with it (run dry)
+            MDryRun(() =>
             {
                 var x = new KitXf(m, new Vector3(0.7f, 0.75f, -4.0f), Quaternion.Euler(14f, 30f, 11f));
                 const int n = 7;
@@ -653,7 +680,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                 }
                 KitLimb(x, new Vector3(0.75f, 0f, 0f), new Vector3(0.2f, 0.45f, 0.1f), 0.008f, 0.008f, Shade(Iron, 1.1f));
                 KitChain(m, new Vector3(0.9f, 0.55f, -3.3f), new Vector3(2.0f, 0.35f, -2.2f), 8);
-            }
+            });
             // banners on the nave faces of the clerestory above intact piers
             foreach (float z in new[] { 2f, 6f, 10f }) KitBanner(m, new Vector3(ChaHalf, 8.6f, z), 90f, 0.75f, 2.8f, white);
             foreach (float z in new[] { -10f, -6f, -2f }) KitBanner(m, new Vector3(-ChaHalf, 8.6f, z), 270f, 0.75f, 2.8f, white);

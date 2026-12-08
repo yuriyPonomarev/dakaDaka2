@@ -55,12 +55,14 @@ namespace DakaDaka.CryptDemo.EditorTools
             public readonly List<Vector3> v = new List<Vector3>(), n = new List<Vector3>();
             public readonly List<Color32> c = new List<Color32>();
             public readonly List<Vector2> uv = new List<Vector2>();
-            /// <summary>Triangles per material slot: one slot for the study look; wall, floor and ceiling for the raid look.</summary>
-            public readonly List<int>[] tm = { new List<int>(), new List<int>(), new List<int>() };
+            /// <summary>Triangles per material slot: one slot for the study look; wall, floor and ceiling for the raid look; one per material for the masonry look.</summary>
+            public readonly List<int>[] tm = NewSlots();
 
             /// <summary>Flat triangle wound to face along <paramref name="facing"/>.</summary>
             public void Tri(Vector3 a, Vector3 b, Vector3 d, Vector3 facing, Color32 col)
             {
+                if (mDry) return;
+                if (masonryStyle && masonryUrpLook) { MFlatTri(this, MSlotOf(col), a, b, d, facing, Vector2.zero); return; }
                 Vector3 nn = Vector3.Cross(b - a, d - a);
                 if (nn.sqrMagnitude < 1e-14f) return;
                 nn.Normalize();
@@ -69,8 +71,9 @@ namespace DakaDaka.CryptDemo.EditorTools
                 v.Add(a); v.Add(b); v.Add(d);
                 n.Add(nn); n.Add(nn); n.Add(nn);
                 c.Add(col); c.Add(col); c.Add(col);
-                uv.Add(Vector2.zero); uv.Add(Vector2.zero); uv.Add(Vector2.zero);
-                List<int> t = tm[raidStyle ? currentMat : 0];
+                Vector2 mark = masonryStyle && MIsStoneSlot(MSlotOf(col)) ? new Vector2(0f, 1f) : Vector2.zero;
+                uv.Add(mark); uv.Add(mark); uv.Add(mark);
+                List<int> t = tm[raidStyle ? (miniRaidLook ? RaidSlotFacing(RaidSlot(col), nn) : currentMat) : 0];
                 t.Add(i); t.Add(i + 1); t.Add(i + 2);
             }
 
@@ -82,14 +85,16 @@ namespace DakaDaka.CryptDemo.EditorTools
 
             public Mesh ToMesh(string name)
             {
+                if (masonryStyle) return MWeldedMesh(this, name);
                 var mesh = new Mesh { name = name };
                 if (v.Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
                 mesh.SetVertices(v);
                 mesh.SetNormals(n);
-                if (!raidStyle) mesh.SetColors(c);
+                if (!raidStyle || miniRaidLook) mesh.SetColors(c);
                 mesh.SetUVs(0, uv);
                 int slots = 1;
                 for (int i = 1; i < tm.Length; i++) if (tm[i].Count > 0) slots = i + 1;
+                if (miniRaidLook) slots = RaidSlots;   // every builder mesh of the raid look carries the same five slots
                 mesh.subMeshCount = slots;
                 for (int i = 0; i < slots; i++) mesh.SetTriangles(tm[i], i);
                 mesh.RecalculateBounds();
@@ -140,12 +145,16 @@ namespace DakaDaka.CryptDemo.EditorTools
             if (raidStyle) currentMat = ReferenceEquals(pal, Floor) ? 1 : (ReferenceEquals(pal, Web) ? 2 : 0);
             Color32 p = pal[rng.Next(pal.Length)];
             float k = R(0.94f, 1.06f);
-            return new Color32((byte)Mathf.Clamp(p.r * k, 0, 255), (byte)Mathf.Clamp(p.g * k, 0, 255), (byte)Mathf.Clamp(p.b * k, 0, 255), p.a);
+            var picked = new Color32((byte)Mathf.Clamp(p.r * k, 0, 255), (byte)Mathf.Clamp(p.g * k, 0, 255), (byte)Mathf.Clamp(p.b * k, 0, 255), p.a);
+            if (masonryStyle || miniRaidLook) MNotePick(pal, picked);
+            return picked;
         }
 
         private static Color32 Shade(Color32 p, float k)
         {
-            return new Color32((byte)Mathf.Clamp(p.r * k, 0, 255), (byte)Mathf.Clamp(p.g * k, 0, 255), (byte)Mathf.Clamp(p.b * k, 0, 255), p.a);
+            var shaded = new Color32((byte)Mathf.Clamp(p.r * k, 0, 255), (byte)Mathf.Clamp(p.g * k, 0, 255), (byte)Mathf.Clamp(p.b * k, 0, 255), p.a);
+            if (masonryStyle || miniRaidLook) MNoteShade(p, shaded);
+            return shaded;
         }
 
         // ------------------------------------------------------------------ faceted primitives
@@ -153,6 +162,7 @@ namespace DakaDaka.CryptDemo.EditorTools
         /// <summary>One dressed stone face: a raised flat top with four chamfers falling back to the joint plane.</summary>
         private static void Tile(Geo g, Vector3 a, Vector3 b, Vector3 d, Vector3 e, Vector3 N, Color32 col, float bevel, float raise)
         {
+            if (masonryStyle && !mDry && !masonryWallsOnly) { MTile(g, a, b, d, e, N, col); return; }
             if (raidStyle) { bevel = 0f; raise = 0f; }
             Vector3[] p = { a, b, d, e };
             var top = new Vector3[4];
@@ -176,6 +186,12 @@ namespace DakaDaka.CryptDemo.EditorTools
         /// </summary>
         private static void Skin(Geo g, Vector3 o, Vector3 U, Vector3 V, Vector3 N, float w, float h, float tw, float th, Color32[] pal, Arch[] arches = null)
         {
+            if (masonryStyle && !mDry && (!masonryWallsOnly || MIsStoneWall(N, pal)))
+            {
+                MDryRun(() => Skin(g, o, U, V, N, w, h, tw, th, pal, arches));
+                MSkin(g, o, U, V, N, w, h, tw, th, pal, arches);
+                return;
+            }
             int rows = Mathf.Max(1, Mathf.RoundToInt(h / th));
             float rh = h / rows;
             for (int r = 0; r < rows; r++)
@@ -226,12 +242,13 @@ namespace DakaDaka.CryptDemo.EditorTools
         /// <summary>Flat-shaded hexahedron with chamfered edges (p0..3 one ring, p4..7 the opposite ring).</summary>
         private static void Hexa(Geo g, Vector3[] p, Color32 col, float bevel)
         {
+            if (masonryStyle && !mDry && !masonryWallsOnly) { MHexa(g, p, col, bevel); return; }
             Vector3 c = Vector3.zero;
             for (int i = 0; i < 8; i++) c += p[i] / 8f;
             float shortest = float.MaxValue;
             foreach (int[] loop in HexFaces)
                 for (int k = 0; k < 4; k++) shortest = Mathf.Min(shortest, (p[loop[k]] - p[loop[(k + 1) % 4]]).magnitude);
-            bevel = raidStyle ? 0f : Mathf.Min(bevel, shortest * 0.4f);
+            bevel = raidStyle && !miniRaidLook ? 0f : Mathf.Min(bevel, shortest * 0.4f);
             if (bevel < 0.004f)
             {
                 foreach (int[] loop in HexFaces)
@@ -280,6 +297,7 @@ namespace DakaDaka.CryptDemo.EditorTools
         {
             Vector3 s = max - min;
             if (bevel < 0f) bevel = Mathf.Min(0.04f, 0.18f * Mathf.Min(s.x, Mathf.Min(s.y, s.z)));
+            if (masonryStyle && !mDry && !masonryWallsOnly) { MCoursedBox(g, min, max, col, bevel); return; }
             Hexa(g, new[]
             {
                 V3(min.x, min.y, min.z), V3(max.x, min.y, min.z), V3(max.x, min.y, max.z), V3(min.x, min.y, max.z),
@@ -290,6 +308,12 @@ namespace DakaDaka.CryptDemo.EditorTools
         /// <summary>Voussoirs around an arched opening on a wall face, with a keystone and two impost blocks.</summary>
         private static void Ring(Geo g, Vector3 o, Vector3 U, Vector3 V, Vector3 N, Arch a, Color32[] pal, float width = 0.36f, float front = 0.06f, int n = 9)
         {
+            if (masonryStyle && !mDry && !masonryWallsOnly)
+            {
+                MDryRun(() => Ring(g, o, U, V, N, a, pal, width, front, n));
+                MRing(g, o, U, V, N, a, pal, width, front);
+                return;
+            }
             Vector3 Pt(float rad, float ang, float d) { return o + U * (a.uc + rad * Mathf.Cos(ang)) + V * (a.spring + rad * Mathf.Sin(ang)) + N * d; }
             for (int i = 0; i < n; i++)
             {
@@ -335,6 +359,12 @@ namespace DakaDaka.CryptDemo.EditorTools
         /// <summary>Faceted barrel vault (half ellipse swept along <paramref name="axis"/>) with transverse ribs.</summary>
         private static void Vault(Geo g, Vector3 origin, Vector3 axis, float length, Vector3 across, float span, float rise, int n, Color32[] web, Color32[] ribPal, float[] ribs)
         {
+            if (masonryStyle && !mDry && !masonryWallsOnly)
+            {
+                MDryRun(() => Vault(g, origin, axis, length, across, span, rise, n, web, ribPal, ribs));
+                MVault(g, origin, axis, length, across, span, rise, n, web, ribPal, ribs);
+                return;
+            }
             float half = span / 2f;
             Vector3 In(float th) { return (across * (Mathf.Cos(th) / half) - Vector3.up * (Mathf.Sin(th) / rise)).normalized; }
             Vector3 P(float th, float t, float inset) { return origin + axis * t + across * (half - half * Mathf.Cos(th)) + Vector3.up * (rise * Mathf.Sin(th)) + In(th) * inset; }
@@ -458,6 +488,8 @@ namespace DakaDaka.CryptDemo.EditorTools
                             Box(g, V3(xa, y, zc - 0.4f), V3(xb, y + 0.45f, zc + 0.4f), Pick(rng.Next(3) == 0 ? Trim : Ashlar));
                         Box(g, V3(xa - (sx > 0 ? 0.05f : 0f), 3.0f, zc - 0.45f), V3(xb + (sx < 0 ? 0.05f : 0f), 3.2f, zc + 0.45f), Pick(Trim));
                     }
+                    // gallery piers of stacked stones; the masonry rules keep them (owner, 1 Dec 2026: round turned columns
+                    // were tried and rejected), each block eased like the walls
                     for (float y = GY; y < 5.19f; y += 0.5f)
                         Box(g, V3(ua, y, zc - 0.4f), V3(ub, y + 0.5f, zc + 0.4f), Pick(rng.Next(3) == 0 ? Trim : Ashlar));
                     Box(g, V3(ua - 0.05f, 5.2f, zc - 0.45f), V3(ub + 0.05f, 5.4f, zc + 0.45f), Pick(Trim));
@@ -577,16 +609,18 @@ namespace DakaDaka.CryptDemo.EditorTools
             for (int t = 0; t < tr.Length; t += 3)
             {
                 if (!bounds.Contains(v[tr[t]]) || !bounds.Contains(v[tr[t + 1]]) || !bounds.Contains(v[tr[t + 2]])) continue;
+                int slot = miniRaidLook ? (col.Length > 0 ? RaidSlotOfColour(col[tr[t]]) : RaidPropSlot) : 0;
                 for (int k = 0; k < 3; k++)
                 {
                     int i = tr[t + k];
-                    g.tm[0].Add(g.v.Count);
+                    g.tm[slot].Add(g.v.Count);
                     g.v.Add(q * (v[i] - pivot));
                     g.n.Add(q * nrm[i]);
                     g.c.Add(col[i]);
                     g.uv.Add(uv[i]);
                 }
             }
+            MRestoneHarvest(g);
             Mesh mesh = g.ToMesh(name);
             generated.Add(mesh);
             return mesh;
@@ -649,12 +683,15 @@ namespace DakaDaka.CryptDemo.EditorTools
 
             Quaternion faceX = Quaternion.Euler(0, 90, 0), intoLeft = Quaternion.LookRotation(Vector3.left), intoRight = Quaternion.LookRotation(Vector3.right);
 
-            Prop(parent, "Sarcophagus (right bay 1)", sarcA, stoneMat, V3(3.3f, 0, 3.5f), faceX);
-            AddSolid("Sarcophagus", V3(2.82f, 0, 2.72f), V3(3.78f, 1.1f, 4.28f));
-            Prop(parent, "Sarcophagus (left bay 2)", sarcC, stoneMat, V3(-3.3f, 0, 6.5f), faceX);
-            AddSolid("Sarcophagus", V3(-3.78f, 0, 5.72f), V3(-2.82f, 1.1f, 7.28f));
-            Prop(parent, "Sarcophagus (right bay 3)", sarcB, stoneMat, V3(3.15f, 0, 9.3f), faceX);
-            AddSolid("Sarcophagus", V3(2.5f, 0, 8.27f), V3(3.8f, 1.15f, 10.33f));
+            if (!masonryStyle) // masonry rules: the low-poly crypt's tombs stand in these bays (MasonryTombsAndRubble)
+            {
+                Prop(parent, "Sarcophagus (right bay 1)", sarcA, stoneMat, V3(3.3f, 0, 3.5f), faceX);
+                AddSolid("Sarcophagus", V3(2.82f, 0, 2.72f), V3(3.78f, 1.1f, 4.28f));
+                Prop(parent, "Sarcophagus (left bay 2)", sarcC, stoneMat, V3(-3.3f, 0, 6.5f), faceX);
+                AddSolid("Sarcophagus", V3(-3.78f, 0, 5.72f), V3(-2.82f, 1.1f, 7.28f));
+                Prop(parent, "Sarcophagus (right bay 3)", sarcB, stoneMat, V3(3.15f, 0, 9.3f), faceX);
+                AddSolid("Sarcophagus", V3(2.5f, 0, 8.27f), V3(3.8f, 1.15f, 10.33f));
+            }
 
             Prop(parent, "Memorial (right bay 2)", relief, stoneMat, V3(4.45f, 1.45f, 6.5f), intoRight);
             Prop(parent, "Memorial (left bay 3)", relief, stoneMat, V3(-4.45f, 1.45f, 9.5f), intoLeft);
@@ -1326,7 +1363,7 @@ namespace DakaDaka.CryptDemo.EditorTools
         }
 
         /// <summary>The study's skinned sentry driven by the raid's Hollow Servitor animator and visual driver.</summary>
-        private static GameObject BuildSentryPrefab()
+        private static GameObject BuildSentryPrefab(string path = SentryPrefabPath)
         {
             var rigPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(Study + "/Cast/SentryRig.prefab");
             var minion = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Prefabs/Visual/EnemyVisual_Minion.prefab");
@@ -1360,7 +1397,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                 copy.name = "BloodHit";
                 SetRef(driver, "bloodEffect", copy.GetComponent<ParticleSystem>());
             }
-            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, SentryPrefabPath);
+            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, path);
             UnityEngine.Object.DestroyImmediate(root);
             return prefab;
         }
@@ -1390,13 +1427,14 @@ namespace DakaDaka.CryptDemo.EditorTools
         /// materials, shadowed fire lights, placeholder props, the Hollow Servitor body and the raid's own
         /// first-person arms.
         /// </summary>
-        public static string Build(bool keepOpen, bool raidLook = false, bool courtyard = false)
+        public static string Build(bool keepOpen, bool raidLook = false, bool courtyard = false, bool masonry = false, bool masonryUrp = false)
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return "Leave Play mode first.";
             if (courtyard && raidLook) return "The courtyard module exists in the study look only.";
+            if (masonry && (courtyard || raidLook)) return "The masonry rules are built for the two-storey module in its own look only.";
             if (!raidLook && Shader.Find("DakaDaka/Crypt Demo/Faceted Surface") == null) return "The demo shader is not imported yet.";
-            string scenePath = courtyard ? CourtScenePath : (raidLook ? RaidScenePath : ScenePath);
-            string generatedPath = courtyard ? CourtGeneratedPath : (raidLook ? RaidGeneratedPath : GeneratedPath);
+            string scenePath = courtyard ? CourtScenePath : (raidLook ? RaidScenePath : (masonry ? MasonryScenePath : ScenePath));
+            string generatedPath = courtyard ? CourtGeneratedPath : (raidLook ? RaidGeneratedPath : (masonry ? MasonryGeneratedPath : GeneratedPath));
             int gridWidth = courtyard ? 20 : 16, gridHeight = courtyard ? 26 : 28;
             Vector3 gridOrigin = courtyard ? V3(-10, 0, -8) : V3(-8, 0, -7);
             Vector3 start = courtyard ? V3(0, 0.1f, -5.9f) : V3(0, 0.1f, -4.6f);
@@ -1410,6 +1448,10 @@ namespace DakaDaka.CryptDemo.EditorTools
             }
 
             raidStyle = raidLook;
+            masonryStyle = masonry;
+            masonryUrpLook = masonry && masonryUrp;
+            MResetRandom();
+            lastPickSlot = -1;
             currentMat = 0;
             rng = new System.Random(20261129);
             generated = new List<UnityEngine.Object>();
@@ -1472,6 +1514,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                 else
                 {
                     stoneMat = MakeMaterial("CryptDemo_Stone", AssetDatabase.LoadAssetAtPath<Texture>(Study + "/ProcessionalStandard.png"), 0.40f);
+                    if (masonryStyle && !masonryUrpLook) MStoneDetailOn(stoneMat);
                     castMat = MakeMaterial("CryptDemo_Cast", AssetDatabase.LoadAssetAtPath<Texture>(Study + "/Cast/CastPalette.png"), 0.40f);
                     handsMat = MakeMaterial("CryptDemo_Hands", AssetDatabase.LoadAssetAtPath<Texture>(Study + "/ProcessionalStandard.png"), 0.145f);
                     container = stoneMat;
@@ -1479,8 +1522,8 @@ namespace DakaDaka.CryptDemo.EditorTools
                     AssetDatabase.AddObjectToAsset(castMat, stoneMat);
                     AssetDatabase.AddObjectToAsset(handsMat, stoneMat);
                     AssetDatabase.AddObjectToAsset(layout, stoneMat);
-                    moduleMaterials = new[] { stoneMat };
-                    enemyVisual = BuildSentryPrefab();
+                    moduleMaterials = masonryUrpLook ? MasonryMaterials() : new[] { stoneMat };
+                    enemyVisual = BuildSentryPrefab(masonry ? MasonrySentryPrefabPath : SentryPrefabPath);
 
                     RenderSettings.skybox = null;
                     RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
@@ -1494,6 +1537,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                 var world = new GameObject("CryptDemo_Module");
                 var geo = new Geo();
                 if (courtyard) Courtyard(geo); else Architecture(geo);
+                if (masonry) MasonryTombsAndRubble(geo);
                 Mesh moduleMesh = geo.ToMesh("CryptDemo_Architecture");
                 generated.Add(moduleMesh);
                 var architecture = Prop(world.transform, "Architecture", moduleMesh, moduleMaterials[0], Vector3.zero, Quaternion.identity).GetComponent<MeshRenderer>();
@@ -1520,6 +1564,14 @@ namespace DakaDaka.CryptDemo.EditorTools
                 {
                     Props(props.transform);
                     lamps = Lamps(world.transform);
+                }
+                if (masonryUrpLook)
+                {
+                    var slots = new Material[moduleMesh.subMeshCount];
+                    for (int i = 0; i < slots.Length; i++) slots[i] = moduleMaterials[Mathf.Min(i, moduleMaterials.Length - 1)];
+                    architecture.sharedMaterials = slots;
+                    architecture.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                    architecture.receiveShadows = true;
                 }
 
                 int levelLayer = LayerMask.NameToLayer(GameConfig.LevelLayerName);
@@ -1575,6 +1627,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                     }
                 }
                 else BuildFirstPerson(camera, rig);
+                if (masonryUrpLook) MasonryLighting(lamps, camera);
                 var director = master.AddComponent<RunDirector>();
                 SetRef(director, "config", config);
                 SetRef(director, "fallbackClass", warrior);
@@ -1645,6 +1698,8 @@ namespace DakaDaka.CryptDemo.EditorTools
             finally
             {
                 raidStyle = false;
+                masonryStyle = false;
+                masonryUrpLook = false;
                 if (previous.IsValid() && previous.isLoaded) SceneManager.SetActiveScene(previous);
             }
             if (!keepOpen && SceneManager.sceneCount > 1) EditorSceneManager.CloseScene(scene, true);

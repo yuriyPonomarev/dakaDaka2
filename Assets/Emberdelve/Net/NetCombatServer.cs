@@ -849,9 +849,14 @@ namespace Emberdelve.Net
         private static byte ResolveVisualKind(EnemyAgent agent)
         {
             if (agent == null) return 0;
+            if (agent.Data != null && agent.Data.IsOathbrokenKnight) return EnemyPresentationWire.OathbrokenKnightKind;
             if (agent.UsesCinderClub) return EnemyPresentationWire.CinderWardenKind;
             if (agent.IsAlarmRinger) return EnemyPresentationWire.BellKeeperKind;
-            if (agent.Data != null && agent.Data.enemyId == EnemyData.SkeletonAxemanId) return EnemyPresentationWire.SkeletonAxemanKind;
+            // The crypt casters have their own bodies: decided by the data id before the archer rule (the keeper's weapon is ranged).
+            string enemyId = agent.Data != null ? agent.Data.enemyId : null;
+            if (enemyId == EnemyData.EmberKeeperId) return EnemyPresentationWire.EmberKeeperKind;
+            if (enemyId == EnemyData.TempleWidowId) return EnemyPresentationWire.TempleWidowKind;
+            if (enemyId == EnemyData.SkeletonAxemanId) return EnemyPresentationWire.SkeletonAxemanKind;
             EnemyVisualDriver driver = agent.GetComponentInChildren<EnemyVisualDriver>(true);
             RuntimeAnimatorController controller = driver != null && driver.Animator != null ? driver.Animator.runtimeAnimatorController : null;
             string name = controller != null ? controller.name : string.Empty;

@@ -6,3 +6,5 @@ Tools/Audio/BuildRecordedFoley.py text eol=lf
 *.mp4 filter=lfs diff=lfs merge=lfs -text
 *.zip filter=lfs diff=lfs merge=lfs -text
 Assets/DakaDakaCryptDemo/CryptMiniMap_Generated.asset filter=lfs diff=lfs merge=lfs -text
+Assets/DakaDakaCryptDemo/CryptMiniMap_NoDetail_Generated.asset filter=lfs diff=lfs merge=lfs -text
+Assets/DakaDakaCryptDemo/CryptMiniMap_RaidLook_Generated.asset filter=lfs diff=lfs merge=lfs -text

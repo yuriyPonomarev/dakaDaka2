@@ -24,6 +24,8 @@ namespace DakaDaka.CryptDemo
     {
         [Header("Map")]
         [Tooltip("0: a new map every run; otherwise this map every run.")] public int seed;
+        [Tooltip("The network raid hosts this map (DungeonModuleSceneAssembler in mini-map mode, owner 2 Dec 2026): no map of its own at Awake; the raid's plan drives AssembleForRaid.")]
+        public bool raidHosted;
         public MiniMapRules rules = new MiniMapRules();
         public MiniMapModuleData[] modules = new MiniMapModuleData[0];
         public GameObject plugWall, plugRubble, plugDoor;
@@ -40,8 +42,8 @@ namespace DakaDaka.CryptDemo
         public GameObject archerVisual, bellKeeperVisual;
         public int maxBellKeepers = 2;
         [Tooltip("Owner, 1 Dec 2026: the skeleton mage (fireballs in an arc) holds the second ordinary post of rooms 1, 5, 9...; the dagger widow the first post of rooms 3, 7, 11...")]
-        public EnemyData emberKeeper, templeWidow;
-        public GameObject emberKeeperVisual, templeWidowVisual;
+        public EnemyData emberKeeper, templeWidow, skeletonAxeman;
+        public GameObject emberKeeperVisual, templeWidowVisual, skeletonAxemanVisual;
         [Tooltip("Owner, 1 Dec 2026: the old skeleton with the one-handed sword (the servitor sentry) is taken off the map; the posts it held stay empty. On = raise it again.")]
         public bool raiseServitors = false;
         public Transform playerRig;
@@ -74,7 +76,7 @@ namespace DakaDaka.CryptDemo
 
         void Awake()
         {
-            if (!Application.isPlaying) return;
+            if (!Application.isPlaying || raidHosted) return;
             if (chestVisuals != null) ChestVisualSet.Override = chestVisuals;
             int s = seed != 0 ? seed : (int)(System.DateTime.UtcNow.Ticks & 0x7FFFFFFF) | 1;
             Debug.Log("[MiniMap] " + Assemble(s, true), this);
@@ -93,25 +95,57 @@ namespace DakaDaka.CryptDemo
             _root = null;
         }
 
-        /// <summary>Builds the map for <paramref name="mapSeed"/>. <paramref name="live"/>: also install it in the run and raise the monsters.</summary>
-        public string Assemble(int mapSeed, bool live)
+        /// <summary>
+        /// The network raid's floor (owner, 2 Dec 2026): what the raid's assembler hands in and what this map built for it.
+        /// Every process builds the geometry, doorways, navigation and layout; only the authority raises the monsters.
+        /// </summary>
+        public sealed class RaidFloor
         {
-            Clear();
+            public Transform parent;
+            public DungeonLayoutData template;
+            public bool authority;
+            public readonly List<Transform> moduleRoots = new List<Transform>();
+            public readonly List<DungeonDoorInteractable> doors = new List<DungeonDoorInteractable>();
+            public readonly List<EnemyAgent> monsters = new List<EnemyAgent>();
+            /// <summary>Every monster post of the placed modules, on every process (monsters are raised by the authority only).</summary>
+            public readonly List<Vector3> posts = new List<Vector3>();
+            public Vector3 exit;
+            public float exitYaw;
+            public bool ok;
+        }
+
+        /// <summary>Builds the map for <paramref name="mapSeed"/>. <paramref name="live"/>: also install it in the run and raise the monsters.</summary>
+        public string Assemble(int mapSeed, bool live) { return AssembleCore(mapSeed, null, live, null); }
+
+        /// <summary>Builds the network raid's floor for a map the raid has already planned (see MiniMapRaidPlan).</summary>
+        public string AssembleForRaid(MiniMapPlan plan, RaidFloor raid) { return AssembleCore(plan.seed, plan, true, raid); }
+
+        private string AssembleCore(int mapSeed, MiniMapPlan given, bool live, RaidFloor raid)
+        {
+            if (raid == null) Clear();
             lastSeed = mapSeed;
             var report = new System.Text.StringBuilder("seed " + mapSeed + ": ");
-            var specs = new List<MiniModuleSpec>();
-            foreach (var m in modules) specs.Add(new MiniModuleSpec { id = m.moduleId, role = m.role, usableSockets = m.usableSockets });
-            if (!MiniMapPlanner.TryCreate(mapSeed, specs, rules, out MiniMapPlan plan, out string reason))
+            MiniMapPlan plan = given;
+            if (plan == null)
             {
-                lastReport = report + "PLAN FAILED: " + reason;
-                if (live && director != null) director.enabled = false;
-                return lastReport;
+                var specs = new List<MiniModuleSpec>();
+                foreach (var m in modules) specs.Add(new MiniModuleSpec { id = m.moduleId, role = m.role, usableSockets = m.usableSockets });
+                if (!MiniMapPlanner.TryCreate(mapSeed, specs, rules, out plan, out string reason))
+                {
+                    lastReport = report + "PLAN FAILED: " + reason;
+                    if (live && director != null) director.enabled = false;
+                    return lastReport;
+                }
             }
             Plan = plan;
 
-            _root = new GameObject("Assembled").transform;
-            _root.SetParent(transform, false);
-            if (!Application.isPlaying) _root.gameObject.hideFlags = HideFlags.DontSave;
+            if (raid != null) _root = raid.parent;
+            else
+            {
+                _root = new GameObject("Assembled").transform;
+                _root.SetParent(transform, false);
+                if (!Application.isPlaying) _root.gameObject.hideFlags = HideFlags.DontSave;
+            }
 
             // modules
             int cells = plan.width * plan.height;
@@ -124,6 +158,7 @@ namespace DakaDaka.CryptDemo
                 GameObject go = Instantiate(prefab.gameObject, plan.CellCentre(c), rot[c], _root);
                 go.name = prefab.moduleId + " (" + (c % plan.width) + "," + (c / plan.width) + " turn " + plan.cellTurns[c] + ")";
                 placed[c] = go.GetComponent<MiniMapModuleData>();
+                if (raid != null) raid.moduleRoots.Add(go.transform);
                 report.Append(prefab.moduleId).Append(c % plan.width == plan.width - 1 ? " | " : ", ");
             }
 
@@ -145,8 +180,9 @@ namespace DakaDaka.CryptDemo
                         if (interact != null)
                         {
                             var leafCollider = door.transform.Find("Hinge/LeafCollider");
-                            interact.Configure("mm_door_" + i, door.transform.Find("Hinge"), leafCollider != null ? leafCollider.GetComponent<Collider>() : null, 95f);
+                            interact.Configure("door_mm_" + i, door.transform.Find("Hinge"), leafCollider != null ? leafCollider.GetComponent<Collider>() : null, 95f);
                             interact.ForbidEnemyOpening();
+                            if (raid != null) raid.doors.Add(interact);
                         }
                         DoorwayLamps(s, placed, allLamps);
                         break;
@@ -229,7 +265,8 @@ namespace DakaDaka.CryptDemo
             NavGridSurface.Bake(Nav, _root, levelMask);
             HashSet<VectorInt> reach = Reach(Nav, start);
 
-            Layout = layoutTemplate != null ? Instantiate(layoutTemplate) : ScriptableObject.CreateInstance<DungeonLayoutData>();
+            DungeonLayoutData template = raid != null ? raid.template : layoutTemplate;
+            Layout = template != null ? Instantiate(template) : ScriptableObject.CreateInstance<DungeonLayoutData>();
             Layout.name = "MiniMap_Layout_" + mapSeed;
             Layout.levelName = "Crypt";
             Layout.gridWidth = gw; Layout.gridHeight = gh; Layout.cellSize = 1; Layout.origin = origin;
@@ -237,10 +274,26 @@ namespace DakaDaka.CryptDemo
             Layout.playerStartCell = startCell;
             Layout.playerSpawns.Clear(); Layout.playerSpawns.Add(startCell);
             Layout.extractionCell = Layout.CellFromWorld(exit);
+            if (raid != null)
+            {
+                raid.posts.Clear();
+                for (int c = 0; c < plan.width * plan.height; c++)
+                    foreach (var p in placed[c].posts) raid.posts.Add(plan.CellCentre(c) + rot[c] * p.position);
+                RaidLayout(plan, reach, startCell);
+            }
             string chests = PlaceChests(plan, placed, rot, reach, start, exit, mapSeed, levelMask);
             bool exitReachable = reach.Contains(Nav.CellFromWorld(exit));
             report.Append("nav " + reach.Count + " cells reachable, exit " + (exitReachable ? "reachable" : "NOT REACHABLE") +
                           ", " + chests + ". ");
+
+            if (raid != null)
+            {
+                raid.exit = exit; raid.exitYaw = exitYaw;
+                if (raid.authority) report.Append(RaiseMonsters(plan, placed, rot, reach, raid));
+                raid.ok = true;
+                lastReport = report.ToString();
+                return lastReport;
+            }
 
             if (exitPortal != null)
             {
@@ -275,13 +328,14 @@ namespace DakaDaka.CryptDemo
             return lastReport;
         }
 
-        private string RaiseMonsters(MiniMapPlan plan, MiniMapModuleData[] placed, Quaternion[] rot, HashSet<VectorInt> reach)
+        private string RaiseMonsters(MiniMapPlan plan, MiniMapModuleData[] placed, Quaternion[] rot, HashSet<VectorInt> reach, RaidFloor raid = null)
         {
             if (director == null || config == null || servitor == null) return "monsters skipped (missing data). ";
             var parent = new GameObject("Enemies").transform;
             parent.SetParent(_root, false);
+            if (raid != null) Layout.enemySpawns.Clear();
             FieldInfo tolerance = typeof(EnemyAgent).GetField("waypointTolerance", BindingFlags.Instance | BindingFlags.NonPublic);
-            int made = 0, skipped = 0, archers = 0, keepers = 0, mages = 0, widows = 0, empty = 0;
+            int made = 0, skipped = 0, archers = 0, keepers = 0, mages = 0, widows = 0, axemen = 0, empty = 0;
             // a bell's alarm reaches the whole room it rings in: the mini-map's rooms are ModuleSize across
             int moduleCells = Mathf.Max(1, Mathf.RoundToInt(MiniMapPlanner.ModuleSize / Mathf.Max(0.01f, Nav.cellSize)));
             for (int c = 0; c < placed.Length; c++)
@@ -304,6 +358,8 @@ namespace DakaDaka.CryptDemo
                         { kind = emberKeeper; visual = emberKeeperVisual; name = "Ember Keeper " + p.name; mages++; }
                         else if (ordinary == 1 && c % 4 == 3 && templeWidow != null && templeWidowVisual != null)
                         { kind = templeWidow; visual = templeWidowVisual; name = "Temple Widow " + p.name; widows++; }
+                        else if (ordinary == 1 && c % 4 == 1 && skeletonAxeman != null && skeletonAxemanVisual != null)
+                        { kind = skeletonAxeman; visual = skeletonAxemanVisual; name = "Skeleton Axeman " + p.name; axemen++; }
                         else if (ordinary == 3 && keepers < maxBellKeepers && bellKeeper != null && bellKeeperVisual != null)
                         { kind = bellKeeper; visual = bellKeeperVisual; name = "Bell Keeper " + p.name; keepers++; }
                     }
@@ -315,11 +371,90 @@ namespace DakaDaka.CryptDemo
                     // the raid turns for the next waypoint 0.85 m early, which cuts corners on this 1 m grid
                     if (tolerance != null) tolerance.SetValue(agent, 0.25f);
                     if (agent.GetComponent<HealthComponent>() == null) agent.gameObject.AddComponent<HealthComponent>();
+                    if (raid != null)
+                    {
+                        // the raid's run layout lists every monster it carries (content readiness: records == monsters)
+                        raid.monsters.Add(agent);
+                        Layout.enemySpawns.Add(new EnemySpawnSpec { cell = Layout.CellFromWorld(wp), enemy = kind });
+                    }
                     made++;
                 }
             }
-            return made + " monsters (" + archers + " archers, " + keepers + " bell keepers, " + mages + " ember keepers, " + widows + " temple widows)"
+            return made + " monsters (" + archers + " archers, " + keepers + " bell keepers, " + mages + " ember keepers, " + widows + " temple widows, " + axemen + " skeleton axemen)"
                 + (empty > 0 ? ", " + empty + " servitor posts left empty" : "") + (skipped > 0 ? ", " + skipped + " skipped" : "") + ".";
+        }
+
+        /// <summary>
+        /// The raid's run layout over the mini-map: a room per module, a player spawn in every module (the start module's
+        /// own start first; the others at the reachable cell nearest the module's centre), the template's loot moved to
+        /// reachable cells of the combat rooms. Chests and monsters are filled by PlaceChests and RaiseMonsters.
+        /// </summary>
+        private void RaidLayout(MiniMapPlan plan, HashSet<VectorInt> reach, Vector2Int startCell)
+        {
+            Layout.rooms.Clear();
+            Layout.corridors.Clear();
+            Layout.enemySpawns.Clear();
+            Layout.playerSpawns.Clear();
+            int cells = plan.width * plan.height;
+            float half = MiniMapPlanner.ModuleSize * 0.5f;
+            var taken = new HashSet<Vector2Int>();
+            for (int c = 0; c < cells; c++)
+            {
+                Vector2Int lo = Layout.CellFromWorld(plan.CellCentre(c) + new Vector3(-half + 1f, 0f, -half + 1f));
+                Vector2Int hi = Layout.CellFromWorld(plan.CellCentre(c) + new Vector3(half - 1f, 0f, half - 1f));
+                Layout.rooms.Add(new RoomSpec { roomName = modules[plan.cellModule[c]].moduleId, minCell = lo, maxCell = hi });
+            }
+            // the start module first (cell 0 of the raid's plan), then the rest in cell order
+            Layout.playerSpawns.Add(startCell); taken.Add(startCell);
+            for (int c = 0; c < cells; c++)
+            {
+                if (c == plan.startCell) continue;
+                if (NearestReachable(plan.CellCentre(c), reach, taken, out Vector2Int cell)) { Layout.playerSpawns.Add(cell); taken.Add(cell); }
+            }
+            Layout.playerStartCell = startCell;
+            if (Layout.lootSpawns != null)
+                for (int i = 0; i < Layout.lootSpawns.Count; i++)
+                {
+                    if (Layout.lootSpawns[i] == null) continue;
+                    int c = 1 + i % Mathf.Max(1, cells - 2);
+                    Vector3 near = plan.CellCentre(c) + new Vector3(((i * 7) % 9) - 4f, 0f, ((i * 5) % 9) - 4f);
+                    if (NearestReachable(near, reach, taken, out Vector2Int cell)) { Layout.lootSpawns[i].cell = cell; taken.Add(cell); }
+                }
+        }
+
+        private bool NearestReachable(Vector3 world, HashSet<VectorInt> reach, HashSet<Vector2Int> taken, out Vector2Int best)
+        {
+            best = default;
+            Vector2Int centre = Layout.CellFromWorld(world);
+            for (int r = 0; r < 16; r++)
+                for (int dy = -r; dy <= r; dy++)
+                    for (int dx = -r; dx <= r; dx++)
+                    {
+                        if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dy)) != r) continue;
+                        var cell = new Vector2Int(centre.x + dx, centre.y + dy);
+                        if (taken.Contains(cell)) continue;
+                        if (!GroundLevelPatch(Nav.CellFromWorld(Layout.CellCenterWorld(cell)), reach)) continue;
+                        best = cell;
+                        return true;
+                    }
+            return false;
+        }
+
+        /// <summary>
+        /// A reachable cell on the raid's ground level (the run places players and loot at y = 0) with its eight neighbours
+        /// reachable on that level too: no dais, pyramid step or pit, where a body set at y = 0 would stand inside a collider
+        /// or in the air (a spawn on the Pyramid's dais fell through the world on 2 Dec 2026).
+        /// </summary>
+        private bool GroundLevelPatch(VectorInt cell, HashSet<VectorInt> reach)
+        {
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    var n = new VectorInt(cell.x + dx, cell.y + dy);
+                    if (!reach.Contains(n)) return false;
+                    if (Nav.HasSurfaceHeights && Nav.IsInside(n.x, n.y) && Mathf.Abs(Nav.surfaceHeights[n.y * Nav.width + n.x]) > 0.2f) return false;
+                }
+            return true;
         }
 
         private void DoorwayLamps(PlannedSocket s, MiniMapModuleData[] placed, List<CryptDemoLamps.Lamp> into)
@@ -505,9 +640,11 @@ namespace DakaDaka.CryptDemo
         /// </summary>
         private bool IsClear(Bounds box, VectorInt cell, Dictionary<VectorInt, List<Vector3>> clutter, int levelMask)
         {
-            // every layer: dressing such as coffins, plinths and candelabra has colliders off the level layer
+            // every layer: dressing such as coffins, plinths and candelabra has colliders off the level layer. Only the map's own
+            // colliders count, so the same plan gives the same chests on every process (the network raid's server and clients
+            // differ in players, scene monsters and loot at this moment).
             foreach (Collider hit in Physics.OverlapBox(box.center, box.extents, Quaternion.identity, Physics.AllLayers, QueryTriggerInteraction.Ignore))
-                if (playerRig == null || !hit.transform.IsChildOf(playerRig)) return false;
+                if (_root != null && hit.transform.IsChildOf(_root) && (playerRig == null || !hit.transform.IsChildOf(playerRig))) return false;
             for (int dy = -1; dy <= 1; dy++)
                 for (int dx = -1; dx <= 1; dx++)
                 {
@@ -580,11 +717,28 @@ namespace DakaDaka.CryptDemo
             }
             Vector3 centre = Nav.CellCenter(c.x, c.y);
             centre.y = 0f;
-            if (!Physics.Raycast(centre + Vector3.up * 0.5f, new Vector3(0f, 0f, -front), 1.0f, levelMask, QueryTriggerInteraction.Ignore)) return false;
-            if (!Physics.Raycast(centre + Vector3.up * 0.5f, Vector3.down, out RaycastHit floor, 0.8f, levelMask, QueryTriggerInteraction.Ignore) ||
+            if (!MapRaycast(centre + Vector3.up * 0.5f, new Vector3(0f, 0f, -front), 1.0f, levelMask, out _)) return false;
+            if (!MapRaycast(centre + Vector3.up * 0.5f, Vector3.down, 0.8f, levelMask, out RaycastHit floor) ||
                 Mathf.Abs(floor.point.y) > 0.12f) return false;
-            if (Physics.Raycast(centre + Vector3.up * 0.1f, Vector3.up, Mathf.Max(2.2f, LidHigh + 0.3f), levelMask, QueryTriggerInteraction.Ignore)) return false;
+            if (MapRaycast(centre + Vector3.up * 0.1f, Vector3.up, Mathf.Max(2.2f, LidHigh + 0.3f), levelMask, out _)) return false;
             return true;
+        }
+
+        /// <summary>
+        /// The nearest hit on the assembled map's own colliders. Anything else in the scene (the raid's authored monsters on
+        /// the server, players) is ignored, so every process of the network raid places the same chests (2 Dec 2026: the
+        /// server's wall test hit scene monsters the clients do not have and its chest ids differed).
+        /// </summary>
+        private bool MapRaycast(Vector3 origin, Vector3 direction, float distance, int mask, out RaycastHit nearest)
+        {
+            nearest = default;
+            bool found = false;
+            foreach (RaycastHit hit in Physics.RaycastAll(origin, direction, distance, mask, QueryTriggerInteraction.Ignore))
+            {
+                if (_root == null || !hit.transform.IsChildOf(_root) || (playerRig != null && hit.transform.IsChildOf(playerRig))) continue;
+                if (!found || hit.distance < nearest.distance) { nearest = hit; found = true; }
+            }
+            return found;
         }
 
         private static bool Near(VectorInt cell, List<VectorInt> others, int cells)

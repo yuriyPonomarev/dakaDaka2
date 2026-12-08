@@ -53,12 +53,13 @@ namespace Emberdelve.Level
                 reason = same ? null : "Cannot replace an installed destination"; return same;
             }
             if (snapshot.Floor == 3 && !_maps.ContainsKey(2)) { reason = "Missing preceding destination"; return false; }
-            var layout = _initial.RuntimeLayout;
+            var layout = _initial.StagingTemplate;   // the raid's source layout under a mini-map floor
             float width = DungeonModulePlan.Width * DungeonModulePlan.ModuleWidthCells * layout.CellSize;
             float depth = DungeonModulePlan.Height * DungeonModulePlan.ModuleHeightCells * layout.CellSize;
             var bounds = new Rect(snapshot.Origin.x - 2, snapshot.Origin.z - 2, width + 4, depth + 4);
+            // each map by its own cells (a mini-map floor 1 has 1 m cells, the staged floors the raid's)
             bool Overlaps(DungeonModuleSceneAssembler map) => bounds.Overlaps(new Rect(map.RuntimeLayout.origin.x,
-                map.RuntimeLayout.origin.z, map.RuntimeLayout.gridWidth * layout.CellSize, map.RuntimeLayout.gridHeight * layout.CellSize));
+                map.RuntimeLayout.origin.z, map.RuntimeLayout.gridWidth * map.RuntimeLayout.CellSize, map.RuntimeLayout.gridHeight * map.RuntimeLayout.CellSize));
             if (Overlaps(_initial)) { reason = "Destination overlaps the initial map"; return false; }
             foreach (var value in _maps.Values)
                 if (Overlaps(value.map)) { reason = "Destination overlaps another map"; return false; }
