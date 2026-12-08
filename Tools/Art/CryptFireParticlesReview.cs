@@ -151,6 +151,21 @@ public sealed class CryptFireParticlesReviewRunner : MonoBehaviour
             }
             if (!placed) log.Add(stop.label + ": no clear standing point found");
         }
+        // The held torch: look along the room at eye height; its sparks must be alive and in view.
+        var heldFlame = fire.flames.FirstOrDefault(f => f.held);
+        Check(heldFlame.owner != null, "held torch flame found");
+        player.Look.ApplyAimPose(player.transform.eulerAngles.y + 40f, 5f);
+        for (int frame = 0; frame < 100; frame++)
+        {
+            player.Look.ApplyAimPose(player.transform.eulerAngles.y + .4f, 5f);
+            if (frame == 60)
+            {
+                var held = heldFlame.owner.GetComponentsInChildren<ParticleSystem>().Where(p => p.name == "Flame_Shards" || p.name == "Flame_Embers").ToArray();
+                Check(held.Length == 2 && held.Sum(p => p.particleCount) > 0, "held torch throws sparks (" + held.Sum(p => p.particleCount) + " live)");
+                ScreenCapture.CaptureScreenshot(Path.Combine(output, (++visited) + "-held-torch.png"));
+            }
+            yield return null;
+        }
         int far = Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None).Count(t => t.name.StartsWith("Fire_") && !t.gameObject.activeSelf);
         log.Add("fires switched off beyond " + CryptFireParticles.ActiveDistance + " m: " + far);
         recorder.StopRecording(); recorder = null;

@@ -28,7 +28,7 @@ namespace DakaDaka.CryptDemo
             public Transform owner;
             public Vector3 localBase;
             public float height, radius;
-            public bool cold;
+            public bool cold, held;
             public FireKind kind;
         }
 
@@ -66,6 +66,7 @@ namespace DakaDaka.CryptDemo
             int seed = 7;
             // Candles keep their authored still flames: hundreds of them stand in groups and are too small for sparks.
             foreach (var f in flames) if (f.kind != FireKind.Candle) _roots.Add(Emit(f, mFlame, mEmber, mSmoke, seed++));
+            Debug.Log("[CryptFireParticles] " + flames.Count + " flames, " + _roots.Count + " with particles, held " + flames.Count(f => f.held));
             dust = Dust(mDust);
         }
 
@@ -170,7 +171,8 @@ namespace DakaDaka.CryptDemo
                     height = height,
                     radius = radius,
                     cold = fire.cold * 2 > fire.count,
-                    kind = height < .12f ? FireKind.Candle : height < .55f && radius < .13f ? FireKind.Torch : FireKind.Brazier,
+                    held = owner.GetComponentInParent<Camera>() != null,
+                    kind = owner.GetComponentInParent<Camera>() != null ? FireKind.Torch : height < .12f ? FireKind.Candle : height < .55f && radius < .13f ? FireKind.Torch : FireKind.Brazier,
                 });
             }
         }
@@ -192,11 +194,14 @@ namespace DakaDaka.CryptDemo
             Color mid = f.cold ? new Color(.47f, .75f, 1f) : new Color(1f, .58f, .13f);
             Color edge = f.cold ? new Color(.2f, .42f, .9f) : new Color(.86f, .27f, .06f);
             float h = f.height, r = Mathf.Max(f.radius, .01f);
-            bool candle = f.kind == FireKind.Candle, brazier = f.kind == FireKind.Brazier;
+            bool candle = f.kind == FireKind.Candle, brazier = f.kind == FireKind.Brazier, held = f.held;
+            // The held torch's flame is small and moves with the view: size and speed from a torch-sized flame, a
+            // little more of them, so they read at arm's length before the walk carries the eye past them.
+            if (held) h = Mathf.Max(h, .3f);
 
             // Flame shards: faceted flakes that break off the upper tongues, rise, tumble and shrink to nothing,
             // stepping white-gold -> orange -> ember red (fixed-colour gradient: no soft blends).
-            var shards = System(root.transform, "Flame_Shards", mFlame, Shard, seed);
+            var shards = System(root.transform, "Flame_Shards", mFlame, Shard, seed, held);
             // Born at the root of the fire (owner, 30 Nov): they rise slowly through and out of the tongues.
             shards.transform.localPosition = Vector3.up * h * .08f;
             var main = shards.main;
@@ -206,7 +211,7 @@ namespace DakaDaka.CryptDemo
             main.startRotation3D = true;
             main.startRotationX = main.startRotationY = main.startRotationZ = new ParticleSystem.MinMaxCurve(0, Mathf.PI * 2);
             main.maxParticles = 40;
-            var emission = shards.emission; emission.rateOverTime = candle ? 2.5f : brazier ? 8f : 3.5f;
+            var emission = shards.emission; emission.rateOverTime = candle ? 2.5f : brazier ? 8f : held ? 5f : 3.5f;
             Cone(shards, r * .85f, 16f);
             Steps(shards, new[] { (core, 0f), (mid, .3f), (edge, .7f) });
             Shrink(shards, 1f, .75f, 0f);
@@ -217,17 +222,17 @@ namespace DakaDaka.CryptDemo
             if (!candle)
             {
                 // Ember cubes: a few pixels of hot iron that drift high above the fire on the draught.
-                var embers = System(root.transform, "Flame_Embers", mEmber, Cube, seed + 100);
+                var embers = System(root.transform, "Flame_Embers", mEmber, Cube, seed + 100, held);
                 embers.transform.localPosition = Vector3.up * h * .08f;
                 main = embers.main;
-                main.startLifetime = new ParticleSystem.MinMaxCurve(1.6f, 2.8f);
+                main.startLifetime = held ? new ParticleSystem.MinMaxCurve(.8f, 1.4f) : new ParticleSystem.MinMaxCurve(1.6f, 2.8f);
                 main.startSpeed = new ParticleSystem.MinMaxCurve(.18f, brazier ? .45f : .35f);
                 main.startSize = new ParticleSystem.MinMaxCurve(.009f, .017f);
                 main.gravityModifier = -.05f;
                 main.startRotation3D = true;
                 main.startRotationX = main.startRotationY = main.startRotationZ = new ParticleSystem.MinMaxCurve(0, Mathf.PI * 2);
                 main.maxParticles = 40;
-                emission = embers.emission; emission.rateOverTime = brazier ? 1.6f : .7f;
+                emission = embers.emission; emission.rateOverTime = brazier ? 1.6f : held ? 1.4f : .7f;
                 emission.SetBursts(new[] { new ParticleSystem.Burst(.5f, (short)1, (short)(brazier ? 3 : 2), 1, brazier ? 1.8f : 3f) });
                 Cone(embers, r * .8f, 18f);
                 Steps(embers, new[] { (core, 0f), (mid, .15f), (edge, .55f) });
@@ -237,10 +242,10 @@ namespace DakaDaka.CryptDemo
                 noise = embers.noise; noise.enabled = true; noise.strength = .22f; noise.frequency = .7f; noise.scrollSpeed = .25f; noise.octaveCount = 1;
             }
 
-            if (!candle && mSmoke != null)
+            if (!candle && !held && mSmoke != null)
             {
                 // Smoke: dark faceted puffs that swell, turn and dither away above the flame.
-                var smoke = System(root.transform, "Flame_Smoke", mSmoke, Puff, seed + 200);
+                var smoke = System(root.transform, "Flame_Smoke", mSmoke, Puff, seed + 200, false);
                 smoke.transform.localPosition = Vector3.up * h * 1.05f;
                 main = smoke.main;
                 main.startLifetime = new ParticleSystem.MinMaxCurve(2f, 3.2f);
@@ -280,9 +285,9 @@ namespace DakaDaka.CryptDemo
             main.startLifetime = new ParticleSystem.MinMaxCurve(7f, 10f);
             main.startSpeed = 0f;
             main.startSize = new ParticleSystem.MinMaxCurve(.009f, .015f);
-            main.maxParticles = 5000;
+            main.maxParticles = 1800;
             main.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
-            var emission = ps.emission; emission.rateOverTime = 480f;
+            var emission = ps.emission; emission.rateOverTime = 150f; // owner: 480 was too much dust
             var shape = ps.shape; shape.enabled = true; shape.shapeType = ParticleSystemShapeType.Box;
             shape.scale = new Vector3(12f, 5f, 12f); shape.position = new Vector3(0, .8f, 0);
             var velocity = ps.velocityOverLifetime; velocity.enabled = true; velocity.space = ParticleSystemSimulationSpace.World;
@@ -302,7 +307,7 @@ namespace DakaDaka.CryptDemo
             return ps;
         }
 
-        static ParticleSystem System(Transform parent, string name, Material material, Mesh mesh, int seed)
+        static ParticleSystem System(Transform parent, string name, Material material, Mesh mesh, int seed, bool attached)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
@@ -311,7 +316,9 @@ namespace DakaDaka.CryptDemo
             ps.useAutoRandomSeed = false; ps.randomSeed = (uint)seed;
             var main = ps.main;
             main.loop = true; main.prewarm = true; main.duration = 1f;
-            main.simulationSpace = ParticleSystemSimulationSpace.World; // the held torch trails its sparks
+            // Room fires simulate in the world; the held torch keeps its sparks with it, otherwise every step and
+            // every bob of the hand leaves them behind the camera.
+            main.simulationSpace = attached ? ParticleSystemSimulationSpace.Local : ParticleSystemSimulationSpace.World;
             main.scalingMode = ParticleSystemScalingMode.Shape;
             main.cullingMode = ParticleSystemCullingMode.PauseAndCatchup;
             main.startColor = Color.white;

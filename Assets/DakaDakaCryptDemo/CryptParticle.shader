@@ -34,12 +34,12 @@ Shader "DakaDaka/Crypt Demo/Faceted Particle"
                 float4 _Albedo;
             CBUFFER_END
 
-            #define LAMPS 24
+            #define LAMPS 64
             #define SHAFTS 4
-            float4 _CryptLampPos[LAMPS];
-            float4 _CryptLampTint[LAMPS];
-            float4 _CryptLampMin[LAMPS];
-            float4 _CryptLampMax[LAMPS];
+            float4 _CryptLamp64Pos[LAMPS];
+            float4 _CryptLamp64Tint[LAMPS];
+            float4 _CryptLamp64Min[LAMPS];
+            float4 _CryptLamp64Max[LAMPS];
             float _CryptLampCount;
             float4 _CryptShaftPos[SHAFTS];
             float4 _CryptShaftRadii[SHAFTS];
@@ -52,10 +52,17 @@ Shader "DakaDaka/Crypt Demo/Faceted Particle"
 
             float pulse(float t, float seed) { return .97 + .055*sin(5.8*t+seed) + .032*sin(11.3*t+seed*1.7) + .021*sin(18.1*t+seed*.81); }
 
+            // Reach (owner, 30 Nov): light carries further while the near pool stays about as bright as before, so the
+            // gain drops as the falloff softens. Held torch: same at 1 m, +40 % at 3 m, +55 % at 5 m. Room lamps: about
+            // 1.3x the reach. Shared with CryptParticle.shader / CryptDemoSurface.shader.
+            #define LAMP_REACH .6
+            #define LAMP_GAIN .85
+            #define TORCH_FALLOFF .25
+            #define TORCH_GAIN .75
             float3 lamp(float3 p, float3 n, float3 source, float3 tint, float falloff)
             {
                 float3 d = source-p;
-                return tint * (.065 + .935*saturate(dot(n,normalize(d)))) / (1 + dot(d,d)*falloff);
+                return tint * (.065 + .935*saturate(dot(n,normalize(d)))) / (1 + dot(d,d)*falloff*LAMP_REACH);
             }
 
             // Inside a sloped light-shaft ellipsoid: 1 at its axis, 0 at its surface.
@@ -92,15 +99,15 @@ Shader "DakaDaka/Crypt Demo/Faceted Particle"
                     // Dust quads face the camera: light them as small spheres would be on average.
                     float3 torch = eye-0.30*UNITY_MATRIX_V[0].xyz+0.11812965*UNITY_MATRIX_V[1].xyz-.26*UNITY_MATRIX_V[2].xyz;
                     float3 light = float3(.162,.196,.233)*(.84+.16*n.y)*_Ambient;
-                    light += _CryptTorch * lamp(p.world,n,torch,float3(1.51,.94,.59)*pulse(t,1.3),.60);
+                    light += _CryptTorch * lamp(p.world,n,torch,float3(1.51,.94,.59)*TORCH_GAIN*pulse(t,1.3),TORCH_FALLOFF/LAMP_REACH);
                     int count = (int)min(_CryptLampCount, LAMPS);
                     for (int i = 0; i < count; i++)
                     {
-                        float3 edge = min(p.world - _CryptLampMin[i].xyz, _CryptLampMax[i].xyz - p.world);
+                        float3 edge = min(p.world - _CryptLamp64Min[i].xyz, _CryptLamp64Max[i].xyz - p.world);
                         float inside = saturate(min(edge.x, min(edge.y, edge.z)) / .35);
                         if (inside <= 0) continue;
-                        float seed = _CryptLampTint[i].w;
-                        light += inside * lamp(p.world, n, _CryptLampPos[i].xyz, _CryptLampTint[i].rgb*(seed > 0 ? pulse(t, seed) : 1), _CryptLampPos[i].w);
+                        float seed = _CryptLamp64Tint[i].w;
+                        light += inside * lamp(p.world, n, _CryptLamp64Pos[i].xyz, _CryptLamp64Tint[i].rgb*(seed > 0 ? pulse(t, seed) : 1)*LAMP_GAIN, _CryptLamp64Pos[i].w);
                     }
                     int shafts = (int)min(_CryptShaftCount, SHAFTS);
                     for (int k = 0; k < shafts; k++)

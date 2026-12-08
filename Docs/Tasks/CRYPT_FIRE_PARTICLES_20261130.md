@@ -55,6 +55,23 @@ through the tongues; shards 8/s brazier, 3.5/s torch (was 20 / 9), speed 0.55-1.
 m/s (was 0.35-1.1), bursts of 1-3. Re-recorded on the mirror (sync run `Logs/runs/20261130-100539-738`): PASS,
 `Logs/acceptance/crypt-fire-particles-20261130/CryptMiniMap/` (previous take in `CryptMiniMap-v1/`).
 
+## Owner feedback 2 (30 Nov): less dust; no sparks seen from the held torch
+
+- Dust 150/s (was 480), at most 1800 motes.
+- The held torch (owner under the camera) was found but simulated in world space: every step and hand bob left its
+  sparks behind the camera (some were 20 m away). It now simulates in the torch's own space, is always a torch-sized
+  fire (5 shards/s, 1.4 embers/s, embers 0.8-1.4 s), and has no smoke. Checked in the owner's open mirror Editor in
+  Play (script copied, recompiled; no runner sync because that Editor was open): `held-torch/before.png` vs
+  `after-1.png`, `after-2.png` under `Logs/acceptance/crypt-fire-particles-20261130/`.
+
+## Owner feedback 3 (30 Nov): light carries further, above all the held torch
+
+In `CryptDemoSurface.shader` and `CryptParticle.shader` (shared constants): room lamps' falloff x0.6 with gain 0.85
+(about 1.3x the reach), held torch falloff 0.60 -> 0.25 with gain 0.75 (same at 1 m, +40 % at 3 m, +55 % at 5 m).
+A first try that only softened the falloff (lamps x0.5, torch 0.20) washed out everything near a brazier and was
+dropped. The particle shader now reads the 64-lamp arrays (`_CryptLamp64*`) the mini-map moved to. Checked in the
+owner's open mirror Editor in Play from the same spot by a brazier: `light-reach/before.png`, `after.png`.
+
 ## Open
 
 Owner approved the second take (30 Nov). Not recorded in Play: CryptDemo and the courtyard (preview renders only). Optional later: bake emitters through the builders
