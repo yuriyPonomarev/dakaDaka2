@@ -1,5 +1,6 @@
 """Exercise the Windows runner entry points with inert process fixtures."""
 from pathlib import Path
+import json
 import os
 import shutil
 import subprocess
@@ -62,6 +63,15 @@ function Assert-MirrorIdle($target) {
 }
 function Enter-MirrorRun { }
 function Exit-MirrorRun { }
+function Get-PrimaryMirror { return (Resolve-Path ../DakaDaka_ci).Path }
+function Get-MirrorMutexName { return 'fixture' }
+function Test-PoolableGateSet { return $false }
+function Enter-FreeMirrorRun($purpose) {
+    if ($purpose -ne 'primary') { throw 'Builds must take the primary mirror' }
+    return [pscustomobject]@{ Mirror = (Resolve-Path ../DakaDaka_ci).Path; Mutex = $null; MutexName = 'fixture' }
+}
+function Write-MirrorOwner { }
+function Remove-MirrorOwner { }
 function Resolve-VerificationOutput($target) { return $target }
 """)
             (source / "fixture.exe").touch()
@@ -99,10 +109,32 @@ Assert-MirrorIdle $mirror
 $commandLine = 'Unity.exe -projectPath "' + $mirror + '"'
 try { Assert-MirrorIdle $mirror; throw 'Live mirror accepted' }
 catch { if ($_.Exception.Message -notlike 'REFUSED: Unity process 42*') { throw } }
+$commandLine = 'Unity.exe -projectPath "' + (Get-Location).ProviderPath + '"'
 $simulateLock = $true
+function Test-UnityLockHeld { return $true }
 try { Assert-MirrorIdle $mirror; throw 'Locked mirror accepted' }
 catch { if ($_.Exception.Message -notlike 'REFUSED: the mirror has a Unity lock*') { throw } }
 """)
+
+    def test_held_lock_refuses_and_stale_lock_is_removed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            mirror = Path(temp) / "ci_lock"
+            (mirror / "Temp").mkdir(parents=True)
+            lock = mirror / "Temp" / "UnityLockfile"
+            lock.write_text("")
+            self.shell(r"""
+$mirror = '%s'
+$lock = Join-Path $mirror 'Temp\UnityLockfile'
+$held = [IO.File]::Open($lock, 'Open', 'ReadWrite', 'None')
+try {
+    try { Assert-MirrorIdle $mirror; throw 'Held lock accepted' }
+    catch { if ($_.Exception.Message -notlike 'REFUSED: the mirror has a Unity lock. Leave*') { throw } }
+    if (!(Test-Path -LiteralPath $lock)) { throw 'Held lock was removed' }
+} finally { $held.Close() }
+Assert-MirrorIdle $mirror
+if (Test-Path -LiteralPath $lock) { throw 'Stale lock was kept' }
+Assert-MirrorIdle $mirror
+""" % mirror)
 
     def test_wrapper_refuses_main_pid_and_preserves_lock_on_timeout(self):
         self.shell(r"""
@@ -138,4 +170,59 @@ try {
 } finally { Exit-MirrorRun $first }
 $again = Enter-MirrorRun $name
 Exit-MirrorRun $again
+""")
+
+    def test_pool_config_lists_mirrors_and_refuses_overlaps(self):
+        with tempfile.TemporaryDirectory() as temp:
+            config = Path(temp) / "pool.json"
+            good = Path(temp) / "ci2"
+            config.write_text(json.dumps([{"path": str(good), "purpose": "tests"},
+                                          {"path": str(Path(temp) / "review"), "purpose": "review", "ready": False}]))
+            self.shell(r"""
+$pool = Get-MirrorPool '%s'
+if ($pool.Count -ne 3) { throw 'Expected primary plus two mirrors' }
+if ($pool[0].Purpose -ne 'primary' -or $pool[0].Path -ne (Get-PrimaryMirror)) { throw 'Primary must come first' }
+if ($pool[1].Purpose -ne 'tests' -or !$pool[1].Ready) { throw 'Tests mirror not read' }
+if ($pool[2].Purpose -ne 'review' -or $pool[2].Ready) { throw 'Review mirror not read as not ready' }
+if ((Get-MirrorMutexName $pool[0].Path) -ne 'Local\DakaDaka-CI-Runner') { throw 'Primary keeps the old lock name' }
+if ((Get-MirrorMutexName $pool[1].Path) -eq (Get-MirrorMutexName $pool[2].Path)) { throw 'Mirrors share a lock' }
+""" % config)
+            inside = ROOT / "Library" / "MirrorInside"
+            config.write_text(json.dumps([{"path": str(inside)}]))
+            self.shell(r"""
+try { Get-MirrorPool '%s' | Out-Null; throw 'Mirror inside the source accepted' }
+catch { if ($_.Exception.Message -notlike 'REFUSED:*overlaps*') { throw } }
+""" % config)
+
+    def test_free_mirror_selection_skips_a_busy_mirror_and_queues(self):
+        with tempfile.TemporaryDirectory() as temp:
+            a, b = Path(temp) / "ci_a", Path(temp) / "ci_b"
+            a.mkdir(); b.mkdir()
+            self.shell(r"""
+$pool = @([pscustomobject]@{ Path = '%s'; Purpose = 'tests'; Ready = $true },
+          [pscustomobject]@{ Path = '%s'; Purpose = 'tests'; Ready = $true })
+$name = Get-MirrorMutexName $pool[0].Path
+# another process holds the first mirror for a few seconds
+$hold = ". ./Tools/MirrorGuard.ps1; `$m = Enter-MirrorRun '" + $name + "'; Start-Sleep -Seconds 6; Exit-MirrorRun `$m"
+$child = Start-Process powershell.exe -ArgumentList @('-NoProfile', '-NonInteractive', '-Command', $hold) -PassThru -WindowStyle Hidden
+Start-Sleep -Seconds 2
+$pick = Enter-FreeMirrorRun 'tests' 5 $pool
+try { if ($pick.Mirror -ne $pool[1].Path) { throw ('Expected the free second mirror, got ' + $pick.Mirror) } }
+finally { Exit-MirrorRun $pick.Mutex }
+# queueing: the first mirror's lock is taken once the holder finishes, instead of an immediate refusal
+$queued = Enter-MirrorRun $name 30
+Exit-MirrorRun $queued
+$child.WaitForExit()
+try { Enter-FreeMirrorRun 'review' 1 $pool | Out-Null; throw 'Review run took a tests mirror' }
+catch { if ($_.Exception.Message -notlike 'REFUSED: no ready mirror*') { throw } }
+""" % (a, b))
+
+    def test_network_and_named_sets_stay_on_the_primary(self):
+        self.shell(r"""
+foreach ($set in @('fast', 'net', 'all', 'combat', 'visual', 'NetCombat', 'Hands,NetDoor', '')) {
+    if (Test-PoolableGateSet $set) { throw ('Set must stay on the primary: ' + $set) }
+}
+foreach ($set in @('Hands', 'Visual,Hands', 'Hands, RetroVisual')) {
+    if (!(Test-PoolableGateSet $set)) { throw ('Plain gate list should be poolable: ' + $set) }
+}
 """)

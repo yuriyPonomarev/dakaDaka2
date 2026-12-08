@@ -10,7 +10,7 @@ param(
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'MirrorGuard.ps1')
 $project = Resolve-TestMirror $ProjectPath
-$lease = Enter-MirrorRun
+$lease = Enter-MirrorRun (Get-MirrorMutexName $project)
 $previousRaidAi = $env:EMBER_RAID_AI
 $env:EMBER_RAID_AI = 'on'
 Write-Output 'Verification AI override: on (normal raid population)'

@@ -2,7 +2,7 @@
 
 ## Before Play
 
-- From the development checkout, verify the absolute project path of a separate, visible Editor for the synchronized mirror (`../DakaDaka_ci`). Prefer the `unity_ci` MCP connection for review commands. Confirm its reported path is the mirror and that the coordinator owns this review session, then bring its Game view forward. If a command requires the CLI, pass the same absolute mirror path with `--project-path`.
+- From the development checkout, verify the absolute project path of a separate, visible Editor for a synchronized mirror: the review mirror from `Logs/local-testing/mirror-pool.json` for long recordings (synchronize it with `Tools/Run-All.ps1 -Purpose review -SkipGates -EditMode -EditModeFilter <fixture>`, so test runs are not blocked and other sessions' `unity_ci` clients, which point at `../DakaDaka_ci`, cannot stop its Play mode), otherwise `../DakaDaka_ci`. Prefer the `unity_ci` MCP connection for review commands. Confirm its reported path is the mirror and that the coordinator owns this review session, then bring its Game view forward. If a command requires the CLI, pass the same absolute mirror path with `--project-path`.
 - Start the mirror Editor with `--ember-profile-dir` pointing to a fresh directory under its `Logs/acceptance/<run>/`. Confirm the actual argument before opening the review scene or entering Play. Keep personal saves and the user's working Editor outside the scenario.
 - Check the assigned scene, Play state and transient settings. Use the installed Pipeline command catalog and the versioned helper for the task. Record the original settings so they can be restored.
 

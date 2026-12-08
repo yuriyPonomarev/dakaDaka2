@@ -22,7 +22,7 @@ if ($editor -and !$editor.HasExited) {
     }
 }
 $OutputDirectory = Resolve-VerificationOutput $OutputDirectory $mirror
-$lease = Enter-MirrorRun
+$lease = Enter-MirrorRun (Get-MirrorMutexName $mirror)
 try {
     Assert-MirrorIdle $mirror
     New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null

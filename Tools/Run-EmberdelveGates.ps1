@@ -9,7 +9,7 @@ param(
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'MirrorGuard.ps1')
 $resolvedProject = Resolve-TestMirror $ProjectPath
-$lease = Enter-MirrorRun
+$lease = Enter-MirrorRun (Get-MirrorMutexName $resolvedProject)
 try {
 Assert-MirrorIdle $resolvedProject
 if(!(Test-Path -LiteralPath $UnityExe -PathType Leaf)){throw 'Unity executable does not exist'}

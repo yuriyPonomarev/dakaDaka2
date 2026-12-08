@@ -57,9 +57,11 @@ Cache has no automatic eviction yet. Invalid/old payloads remain for diagnosis; 
 `Tools/Run-All.ps1 -Set <gate-list-or-set> [-EditMode] [-Build] [-NoBuildCache]` stays available.
 `-SkipGates -EditMode` runs only NUnit. Plans are copied to each run's selection-plan.json; run.json also records cache/selection options. `Tools/Get-WorkStatus.ps1` prints concise results and distinguishes explicit cancellation from a discovered regression.
 
-Start PowerShell in the development Git root and use the scripts from that checkout. All Windows batch entry points validate the source and sibling mirror. They share a process lock across synchronization, tests and builds, and refuse a busy Editor or a remaining Unity lock. Keep evidence under the primary or mirror Logs directory. The network build shortcut also uses this runner and keeps its existing default player location. A focused verification can pass `-EditMode -EditModeFilter <fixture>`.
+Start PowerShell in the development Git root and use the scripts from that checkout. All Windows batch entry points validate the source and the mirror. Each mirror has its own process lock across synchronization, tests and builds; a busy Editor or a remaining Unity lock makes a mirror busy.
 
-Only one coordinator owns the mirror. Do not launch overlapping runs. No package upgrades, changes to game assertions, or main-Editor Play mode are required for this harness.
+Mirror pool (1 Dec 2026): `../DakaDaka_ci` is the primary mirror; extra disposable mirrors are listed in `Logs/local-testing/mirror-pool.json` (machine-specific, not in Git) and created with `Tools/New-TestMirror.ps1 -Path D:\DakaDaka_mirrors\<name> [-Purpose tests|review]`, which seeds the Library from the primary, synchronizes, runs a short fixture and only then marks the mirror ready. Without `-Mirror`, Run-All takes the first free mirror: named sets (fast, combat, net, visual, all), Net* gates and playable builds always take the primary (firewall rules, cached HarnessPlayers); `-SkipGates -EditMode` and plain lists of other gates take any ready tests mirror; `-Purpose review` takes the review mirror for long visual reviews. When every candidate is busy it queues for `-MirrorWaitSeconds` (30 min) and prints who holds each mirror once a minute, instead of refusing at once. Keep evidence under the primary or mirror Logs directory. The network build shortcut also uses this runner and keeps its existing default player location. A focused verification can pass `-EditMode -EditModeFilter <fixture>`.
+
+Only one runner owns a mirror at a time. Do not launch overlapping runs on the same mirror; let Run-All pick or queue. No package upgrades, changes to game assertions, or main-Editor Play mode are required for this harness.
 
 ## Tools / skills
 

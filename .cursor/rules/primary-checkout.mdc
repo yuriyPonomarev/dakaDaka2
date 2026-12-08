@@ -9,4 +9,4 @@ Set `workdir` explicitly and verify `git rev-parse --show-toplevel` before mutat
 
 The sibling `DakaDaka` is read-only legacy material. Recover its work into this checkout; never edit gameplay, import assets, run builders, commit or push there. Old chats, newer commits and inherited cwd do not override this rule.
 
-`DakaDaka_ci` is only the disposable test/build mirror of this checkout. Never synchronize it from DakaDaka. Never close or automate Play mode in the user's main Editor.
+`DakaDaka_ci` and the extra mirrors in `Logs/local-testing/mirror-pool.json` are only disposable test/build mirrors of this checkout. Never synchronize them from DakaDaka; let `Tools/Run-All.ps1` pick a free one. Never close or automate Play mode in the user's main Editor.

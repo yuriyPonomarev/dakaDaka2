@@ -7,14 +7,18 @@ param(
     [switch]$SkipGates,
     [switch]$NoBuildCache,
     [string]$SelectionPlan,
-    [string]$Mirror='..\DakaDaka_ci',
+    [string]$Mirror='',
+    [ValidateSet('tests','review')][string]$Purpose='tests',
+    [ValidateRange(0,86400)][int]$MirrorWaitSeconds=1800,
     [string]$UnityExe='C:\Program Files\Unity\Hub\Editor\6000.2.5f1\Editor\Unity.exe',
     [ValidateRange(60,86400)][int]$TimeoutSeconds=7200,
     [ValidatePattern('^[A-Za-z_][A-Za-z0-9_.]*$')][string]$EditModeFilter='Emberdelve',
     [string]$PlayableOutput
 )
 # Runs gates (one batch Unity on the CI mirror), optional EditMode tests and optional playable build.
-# Usage: Tools\Run-All.ps1 [-Set fast|combat|net|visual|all|Gate1,Gate2] [-EditMode] [-Build] [-NoSync] [-Mirror ..\DakaDaka_ci]
+# Usage: Tools\Run-All.ps1 [-Set fast|combat|net|visual|all|Gate1,Gate2] [-EditMode] [-Build] [-NoSync] [-Mirror <pool mirror>] [-Purpose tests|review]
+# Without -Mirror the first free mirror of the pool is used (Tools/MirrorGuard.ps1, Logs/local-testing/mirror-pool.json); named sets,
+# Net* gates and builds always take the primary ..\DakaDaka_ci. A busy pool queues for -MirrorWaitSeconds (30 min).
 $ErrorActionPreference='Stop'
 if($SkipGates -and !$EditMode -and !$Build){throw '-SkipGates requires -EditMode or -Build'}
 if($SkipGates){$Set='none'}
@@ -22,7 +26,14 @@ $env:EMBER_BUILD_CACHE=if($NoBuildCache){'0'}else{'1'}
 $sw=[Diagnostics.Stopwatch]::StartNew()
 $main=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 . (Join-Path $PSScriptRoot 'MirrorGuard.ps1')
-$ci = Resolve-TestMirror $Mirror
+$needsPrimary = $Build -or (!$SkipGates -and !(Test-PoolableGateSet $Set))
+if ($Mirror) {
+    $ci = Resolve-TestMirror $Mirror
+    if ($needsPrimary -and $ci -ine (Get-PrimaryMirror)) { throw 'REFUSED: named gate sets, network gates and builds run on the primary mirror ' + (Get-PrimaryMirror) }
+} else {
+    $null = Resolve-TestMirror (Get-PrimaryMirror)
+    $ci = $null
+}
 if ($PlayableOutput) {
     if (!$Build -or ![IO.Path]::IsPathRooted($PlayableOutput) -or [IO.Path]::GetExtension($PlayableOutput) -ne '.exe') {
         throw 'Expected -Build and an absolute output .exe path'
@@ -38,7 +49,17 @@ if ($PlayableOutput) {
     }
     Assert-NoRunnerLink $destination
 }
-$lease = Enter-MirrorRun
+if ($ci) {
+    $leaseName = Get-MirrorMutexName $ci
+    $lease = Enter-MirrorRun $leaseName $MirrorWaitSeconds
+} else {
+    $pick = Enter-FreeMirrorRun $(if ($needsPrimary) { 'primary' } else { $Purpose }) $MirrorWaitSeconds
+    $ci = Resolve-TestMirror $pick.Mirror
+    $lease = $pick.Mutex
+    $leaseName = $pick.MutexName
+}
+Write-MirrorOwner $leaseName ('Run-All -Set ' + $Set + $(if ($EditMode) { ' -EditMode -EditModeFilter ' + $EditModeFilter } else { '' }) + $(if ($Build) { ' -Build' } else { '' }))
+Write-Output ('MIRROR ' + $ci)
 $previousRaidAi = $env:EMBER_RAID_AI
 $env:EMBER_RAID_AI = 'on'
 Write-Output 'Verification AI override: on (normal raid population)'
@@ -64,6 +85,7 @@ $gatesOut=Join-Path $outDir 'gates'
 if($SelectionPlan){Copy-Item -LiteralPath $SelectionPlan -Destination (Join-Path $outDir 'selection-plan.json')}
 Write-Output ('BUILD CACHE '+$env:EMBER_BUILD_CACHE)
 $lines=New-Object System.Collections.Generic.List[string]
+$lines.Add('MIRROR ' + $ci)
 $allPassed=$true
 
 function Invoke-Unity([string[]]$UnityArgs,[int]$Limit){
@@ -194,7 +216,7 @@ $final='FAIL'; if($allPassed){$final='PASS'}
 $lines.Add('RESULT ' + $final + ' set=' + $Set + ' elapsed=' + $elapsed + 's')
 $summaryTxt=Join-Path $outDir 'summary.txt'
 [IO.File]::WriteAllText($summaryTxt,(($lines -join [Environment]::NewLine) + [Environment]::NewLine),(New-Object System.Text.UTF8Encoding($false)))
-$run=[pscustomobject]@{passed=$allPassed;set=$Set;stamp=$stamp;editmode=$editSummary;gates=$gatesSummary;build=$buildPath;buildCache=(!$NoBuildCache);cacheEvents=$cacheEvents;selectionPlan=$SelectionPlan;skipGates=[bool]$SkipGates;elapsedSeconds=$elapsed;summary=$summaryTxt}
+$run=[pscustomobject]@{passed=$allPassed;set=$Set;stamp=$stamp;mirror=$ci;editmode=$editSummary;gates=$gatesSummary;build=$buildPath;buildCache=(!$NoBuildCache);cacheEvents=$cacheEvents;selectionPlan=$SelectionPlan;skipGates=[bool]$SkipGates;elapsedSeconds=$elapsed;summary=$summaryTxt}
 [IO.File]::WriteAllText((Join-Path $outDir 'run.json'),($run | ConvertTo-Json -Depth 6),(New-Object System.Text.UTF8Encoding($false)))
 Get-Content -LiteralPath $summaryTxt | ForEach-Object {Write-Output $_}
 Write-Output ('Evidence: ' + $outDir)
@@ -204,5 +226,6 @@ if($allPassed){exit 0}else{exit 1}
     else { $env:EMBER_RAID_AI = $previousRaidAi }
     if ($null -eq $previousLootSearch) { Remove-Item Env:EMBER_LOOT_SEARCH -ErrorAction SilentlyContinue }
     else { $env:EMBER_LOOT_SEARCH = $previousLootSearch }
+    Remove-MirrorOwner $leaseName
     Exit-MirrorRun $lease
 }
