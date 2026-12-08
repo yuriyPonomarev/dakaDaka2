@@ -183,7 +183,7 @@ public sealed class NaturalAudioReviewRunner : MonoBehaviour
         Check(footsteps.JumpRequests > jumps, "real movement takeoff requested jump");
         Check(footsteps.LandingRequests > lands, "real movement landing requested landing");
         Check(world.PlayedCount > initialPlayed + 3, "spatial pool played gameplay cues");
-        Check(Object.FindObjectsByType<AudioSource>(FindObjectsSortMode.None).Any(x => x.clip != null && x.clip.name == "DarkFantasyAmbience" && x.isPlaying), "music and effects coexist");
+        Check(Object.FindObjectsByType<AudioSource>(FindObjectsSortMode.None).Any(x => x.clip != null && x.clip.name == "DungeonSynthExplore" && x.isPlaying), "music and effects coexist");
         Check(Object.FindObjectsByType<AudioListener>(FindObjectsSortMode.None).Count(x => x.isActiveAndEnabled) == 1, "single listener preserved during raid");
         Check(File.Exists(Path.Combine(Output, "walk-jump-combat.mp4")), "recording exists");
         // Separate post-recording lifecycle/menu check; ordinary combat was active throughout the video.

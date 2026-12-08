@@ -172,7 +172,7 @@ public sealed class AmbienceIntegrationReviewRunner : MonoBehaviour
         yield return new WaitForSeconds(2);
         Check(Time.frameCount > startFrame + 5, "simulation advances");
         var ambience = Object.FindObjectsByType<AudioSource>(FindObjectsSortMode.None)
-            .Single(source => source.clip != null && source.clip.name == "DarkFantasyAmbience");
+            .Single(source => source.clip != null && source.clip.name == "DungeonSynthExplore");
         Check(ambience.isPlaying && ambience.loop && ambience.spatialBlend == 0 && ambience.volume > .1f,
             "stereo ambience plays in real raid");
         Check(ambience.clip.channels == 2 && ambience.clip.frequency == 48000 && Mathf.Abs(ambience.clip.length - 48) < .01f,

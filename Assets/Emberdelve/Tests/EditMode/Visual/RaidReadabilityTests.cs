@@ -8,13 +8,43 @@ namespace Emberdelve.Tests.Visual
     public sealed class RaidReadabilityTests
     {
         [Test]
-        public void DungeonAmbience_ImportsAContinuousStereoAsset()
+        public void DungeonAmbience_ImportsSampleLockedExplorationAndCombatLoops()
         {
-            var clip = Resources.Load<AudioClip>(DungeonAmbience.ClipResource);
-            Assert.NotNull(clip);
-            Assert.That(clip.channels, Is.EqualTo(2));
-            Assert.That(clip.frequency, Is.EqualTo(48000));
-            Assert.That(clip.length, Is.EqualTo(48f).Within(.01f));
+            var explore = Resources.Load<AudioClip>(DungeonAmbience.ClipResource);
+            var combat = Resources.Load<AudioClip>(DungeonAmbience.CombatClipResource);
+            Assert.NotNull(explore);
+            Assert.NotNull(combat);
+            foreach (var clip in new[] { explore, combat })
+            {
+                Assert.That(clip.channels, Is.EqualTo(2));
+                Assert.That(clip.frequency, Is.EqualTo(48000));
+                Assert.That(clip.length, Is.EqualTo(132.41f).Within(.01f));
+            }
+            // Equal sample counts keep the two loops aligned for the cross-fade.
+            Assert.That(combat.samples, Is.EqualTo(explore.samples));
+        }
+
+        [Test]
+        public void CombatMusic_RisesFastHoldsThroughPausesAndReleasesSlowly()
+        {
+            var blend = new CombatMusicBlend();
+            Assert.That(blend.ExplorationGain, Is.EqualTo(1f).Within(1e-5f));
+            Assert.That(blend.CombatGain, Is.EqualTo(0f).Within(1e-5f));
+            blend.NoteCombat();
+            for (int i = 0; i < 15; i++) blend.Advance(.1f, false);
+            Assert.That(blend.Mix, Is.EqualTo(1f).Within(1e-4f), "full combat music within the rise time");
+            for (int i = 0; i < 60; i++) blend.Advance(.1f, false);
+            Assert.That(blend.Mix, Is.EqualTo(1f).Within(1e-4f), "a pause shorter than the hold keeps combat music");
+            for (int i = 0; i < 30; i++) blend.Advance(.1f, false);
+            Assert.That(blend.Mix, Is.InRange(.4f, .9f), "release is gradual, not a cut");
+            float sum = blend.ExplorationGain * blend.ExplorationGain + blend.CombatGain * blend.CombatGain;
+            Assert.That(sum, Is.EqualTo(1f).Within(1e-4f), "equal-power cross-fade");
+            for (int i = 0; i < 80; i++) blend.Advance(.1f, false);
+            Assert.That(blend.Mix, Is.EqualTo(0f));
+            blend.Advance(.1f, true);
+            blend.Reset();
+            Assert.That(blend.Mix, Is.EqualTo(0f));
+            Assert.IsFalse(blend.Engaged);
         }
 
         [Test]
