@@ -2,6 +2,8 @@
 
 Use Blender 5.2 LTS with the project PowerShell wrapper for reproducible authoring, validation and preview. Use the existing Unity Pipeline MCP for Edit Mode import, asset inspection and an isolated prefab check. If a generated asset adds value, use the project Meshy workflow and ask for the exact cost approval before submitting a paid task. See [installation and recovery](INSTALLATION.md), [tool registry](TOOL_REGISTRY.md), [project skills](SKILLS_REGISTRY.md) and the [verified results](TEST_REPORT.md).
 
+Agents can choose [optional Blender add-ons](INSTALLATION.md#optional-blender-add-ons) based on the task and local availability. The Blender-to-Unity workflow and verification also work with Blender's native tools and the project scripts.
+
 ## Keep a series consistent
 
 1. **Brief.** Select the production family and intended camera in the [visual bible](VISUAL_STYLE.md). Open its reference images. Record the traits to preserve, allowed differences and reference revision in the [asset style card](ASSET_STYLE_CARD.md). The card includes a filled crypt prop brief.

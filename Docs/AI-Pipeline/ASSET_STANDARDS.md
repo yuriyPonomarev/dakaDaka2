@@ -22,6 +22,10 @@ The project limit is 20,000 triangles per delivered game model, as set by the ow
 - Review motion in the actual game camera. Check joint limits, planted feet, transfer of weight, believable grip and equipment contact, and the body's response to impact. Review motion across anticipation, contact and recovery.
 - [BodyParts3D](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html) is a reference for human anatomy. For imported BodyParts3D data or adaptations, record the source, license and modifications in the asset manifest and include the required attribution in distributed materials. The data uses [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Use the credit “BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International”.
 
+### Зубы скелетов
+
+Для каждого нового скелета с видимой челюстью удали случайно выбранную половину зубов из обеих дуг. При нечётном числе округли до ближайшего целого. Распредели просветы асимметрично. Рядом могут уцелеть несколько зубов или выпасть два соседних. Выбирай рисунок один раз при моделировании и сохраняй его во всех позах, LOD и экспортах персонажа. Для процедурной сборки используй отдельное фиксированное зерно для каждого персонажа. При проверке сравни фронтальный вид и три четверти. Через пропуски должна читаться полость рта, края верхней и нижней челюсти должны оставаться целыми.
+
 ## Review checklist
 
 - Confirm provenance, usage rights, references, asset path and ID. Save editable `.blend` or the provider source with lineage. Record asset-specific dimensions and camera distances.
@@ -29,6 +33,16 @@ The project limit is 20,000 triangles per delivered game model, as set by the ow
 - Confirm UV islands and intentional overlaps, atlas padding, texture sizes, material count and draw cost. Match renderer and lighting settings to the intended target. Use LOD only when needed.
 - Confirm names, meter scale, original pivot/attachments, positive transforms, rig weights and clip/root motion setup. Compare poses at anticipation, contact and recovery and also test gripping and planted feet.
 - Confirm Unity importer, materials, prefab, applicable collision, motion bounds and Console. A production acceptance requires the applicable in-game review, including visual continuity across dungeon joins.
+
+## Хват оружия
+
+У любого оружия с рукоятью каждая удерживающая кисть обхватывает рукоять как минимум четырьмя пальцами. Указательный, средний, безымянный и мизинец сгибаются вокруг рукояти и охватывают её со стороны, противоположной ладони. При двуручном хвате это правило действует для каждой кисти отдельно.
+
+Продольная ось рукояти в месте хвата проходит поперёк ладони, строго под **90° к её продольной оси**. Продольное направление ладони задаёт линия от центра запястья к основанию среднего пальца. Поперечное направление идёт вдоль ряда костяшек от указательного пальца к мизинцу. На рисунке владельца зелёным показана кисть, красным — рукоять.
+
+![Схема владельца. Четыре пальца охватывают поперечно расположенную рукоять](../Art/References/Weapon-Grip-Owner-Diagram.png)
+
+Хват сохраняется на всём интервале удержания, включая промежуточные кадры и переходы. [Проверка хвата на риге](../../.agents/skills/dakadaka-animation-contacts/SKILL.md)
 
 ## Анимация персонажей из внешних источников
 
@@ -57,8 +71,9 @@ The project limit is 20,000 triangles per delivered game model, as set by the ow
 - После любой правки позы проверь соседние свойства: стойку и концы атак, хват, изгиб рук, наклон и высоту оружия, взгляд. Каждая правка сдвигала что-то рядом.
 - Если требования владельца противоречат друг другу (например, шире плечи при неподвижных кистях даёт прямые руки), опиши компромисс с цифрами и спроси. Не останавливайся молча на малом эффекте.
 - Пересечения проверяй по поверхности меша: точки вдоль клинка, кулаков и предплечий с шагом около 1 см. У низкополигональной брони вершины редкие, и проверка по вершинам пропускает проход сквозь грань.
+- Правила суставов и пересечений действуют для всех анимаций проекта: клипов мобов и классов, тел других игроков и ботов, рук от первого лица (владелец, 6 декабря 2026). Диапазоны суставов заданы в одном месте, `Assets/Emberdelve/Runtime/Player/HumanJointRanges.cs`; процедурные позы держат их сами. Проверка всего проекта: меню Emberdelve → Debug → Anatomy Audit (Edit Mode) (`EmberdelveAnatomyAudit`, отчёт в `Logs/review/anatomy-audit/`), постоянный тест `AnatomyRangeTests` в EditMode Visual. Новый клип или поза принимаются, только если аудит не показывает сустава за пределом, растянутой кости и прохода меша сквозь тело.
 - Поправки, зависящие от кадра, решай для всего клипа сразу и ограничивай скачок между соседними кадрами. Отдельные решения по кадрам дают рывки.
-- Хват проверяй на ключевых кадрах. Между ключами Unity интерполирует кости по отдельности, отсюда расхождения в несколько сантиметров.
+- Проверяй обхват и угол рукояти на ключевых кадрах и между ними. Unity интерполирует кости по отдельности, поэтому проверку повторяй на импортированном клипе и на стыках состояний.
 - Поза меняет бой. После правки движения проверь в Play, когда и в какую зону попадает каждый удар и с какой дистанции начинается атака с выпадом.
 - Проверяй объект в той сцене, которую загружает игрок. Builder может хранить в сцене собственную копию визуала: клипы обновятся по ссылке, а меши останутся старыми. После пересборки префаба пересобери такие сцены и сверь число рендереров.
 

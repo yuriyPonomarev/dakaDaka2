@@ -6,7 +6,7 @@ User-approved process reset: 8 November 2026.
 
 ## Start here (keep context small)
 
-On this machine, the only development checkout for all agents is `C:/Users/yrapa/OneDrive/Desktop/Unity_DakaDaka/DakaDaka_clean_handoff` (explicit user instruction reinforced 22 November 2026). Set every mutating command's workdir to this exact path and verify `git rev-parse --show-toplevel` before work. Every delegated task must name it. Open, edit, import/generate assets, run builders, commit and push only from this checkout. `../DakaDaka` is read-only legacy material with a different Git history: compare or recover work from it into clean_handoff, but never develop or commit there, even if an older chat used it or its commits are newer. `../DakaDaka_ci` is only the disposable test/build mirror synchronized from clean_handoff, never from DakaDaka. On other machines, use the checkout cloned from the current GitHub `main` instead of the machine-specific path.
+On this machine, the only development checkout for all agents is `C:/Users/yrapa/OneDrive/Desktop/Unity_DakaDaka/DakaDaka_clean_handoff` (explicit user instruction reinforced 22 November 2026). Set every mutating command's workdir to this exact path and verify `git rev-parse --show-toplevel` before work. Every delegated task must name it. Open, edit, import/generate assets, run builders, commit and push only from this checkout. `../DakaDaka` is read-only legacy material with a different Git history: compare or recover work from it into clean_handoff, but never develop or commit there, even if an older chat used it or its commits are newer. `../DakaDaka_ci` and the extra mirrors listed in `Logs/local-testing/mirror-pool.json` (created with `Tools/New-TestMirror.ps1`, on D:) are only disposable test/build mirrors synchronized from clean_handoff, never from DakaDaka. On other machines, use the checkout cloned from the current GitHub `main` instead of the machine-specific path.
 
 Read Docs/CURRENT_WORK.md first, then only the active task report and relevant code.
 Docs/ROADMAP.md owns milestone order; CURRENT_WORK owns current status and three next actions.
@@ -36,6 +36,27 @@ Use the local extracted/decompiled Dark and Darker as the primary reference when
 Source root: `C:/Users/yrapa/Downloads/DarkAndDarker-extracted`. For modules, start with [the verified local reference inventory](Tasks/DARKER_MODULE_REFERENCE_20261122.md), then inspect the relevant room/kit packages: layout families, entrances and connections, height changes, stairs, wall/arch/door construction, furnishing and secret mechanisms. Compare the implemented result against that evidence as well as our depth/join checks.
 
 Distinguish decoded facts from inference. Package names and label counts alone do not establish dimensions, transforms, connectivity or gameplay behavior. If a needed detail cannot be decoded or the source is unavailable, record that limitation and identify any original design choice explicitly; do not claim a reference match from memory or a guess. Follow existing project asset-source rules for implementation.
+
+## First person matches third person (mandatory)
+
+Owner rule, 7 December 2026, given after the bow grip differed between the views again, then sharpened: "the only difference between first and third person is the camera's position". First person is the third-person body, with the same animation and the same pose, seen from a camera in its head. The third-person body, which follows the reference, is the source.
+
+- **One source of the pose.** Both views take the following from the same shared code or data:
+  - the hand frame on the weapon;
+  - the grip contacts and the finger curl;
+  - joint timing and the weapon's motion in the hand.
+
+  For example, both views take the bow hand from `BowHandFit`. Never author, tune or offset a pose, grip, finger set or timing for first person only. A first-person exception needs the owner's explicit approval, recorded in the task report.
+- **Only the camera differs.** First person differs from third person only in where the camera stands, at the body's eyes. The following stay the same:
+  - the arms, hands and fingers;
+  - the weapon and where it sits relative to the body and the eyes;
+  - the motion.
+
+  Not drawing the head that the camera stands in is part of the camera. Moving, turning or scaling the arms or the weapon for the first-person view is not allowed. Any such existing offset is a defect to remove: record it, with its size, until it is removed.
+- **Change both views in one slice.** A change to one view's hand or weapon pose or animation changes the other in the same slice.
+- **Acceptance.** Render both views from the same weapon-relative cameras. Compare their numbers: the hand frame on the weapon (at most 2 degrees apart), the contact points and finger bends (at most 3 mm apart), the weapon's place relative to the eyes, and timing. List every difference in the report. "Looks right in first person" alone is not acceptance.
+
+The rule is repeated in [the reference animation rules](Docs/Art/REFERENCE_ANIMATION_RULES.md#обязательно-первое-лицо-как-третье) and in `.claude/rules/first-third-person-parity.md`.
 
 ## Verification matrix
 
@@ -79,18 +100,18 @@ Use Unity MCP first for interactive Editor commands. Select the connection by ta
 
 Use the project harness for synchronization, batch tests, network gates and builds so mirror locking and evidence collection stay in effect. If the selected MCP connection or operation is unavailable, use the Unity CLI for the **same project** with an explicit absolute `--project-path`. If the mirror exposes only status, check mirror availability and ownership before starting an interactive review. A busy mirror is never a reason to run that review on the working Editor.
 
-Never close the user's Editor or invoke EditorApplication.Exit in it. Batch/playmode/scene-opening/network gates run only on ../DakaDaka_ci, using the primary development checkout as the runner source.
+Never close the user's Editor or invoke EditorApplication.Exit in it. Batch/playmode/scene-opening/network gates run only on the test mirrors, using the primary development checkout as the runner source: network gates, named gate sets and playable builds on ../DakaDaka_ci (its firewall rules and HarnessPlayers paths); EditMode runs and plain non-network gate lists on any free tests mirror; long interactive visual reviews (Play recordings) on the review mirror, so they do not block test runs.
 CLI fallback examples for the working Editor (verify installed command names):
 - `unity status --format json`
 - `unity command editor set_auto_tick --project-path <absolute-development-root> --enable true`
 - `unity command script recompile --project-path <absolute-development-root>`, then query `script recompile_status` against the same path.
 - `unity command test run --project-path <absolute-development-root> --mode editor --filter <fixture> --async_tests true`, then query `test status` against the same path.
 Read only test summary/errors; do not print entire successful test trees.
-If async test state is stuck, diagnose/cancel that test before starting another. Never start overlapping mirror runs.
+If async test state is stuck, diagnose/cancel that test before starting another. Never start overlapping runs on one mirror; Run-All queues for a free mirror instead of failing.
 Direct local file edits are allowed. No shell-within-shell deletion/moving.
 
 Mirror: `powershell -NoProfile -ExecutionPolicy Bypass -File Tools/Run-All.ps1 -Set <gate-or-set> [-EditMode] [-Build] [-NoBuildCache]`.
-Runner checks mirror lock, syncs source, runs batch Unity, writes Logs/runs/<stamp>/summary.txt + run.json.
+Runner takes the first free mirror of the pool (or queues up to `-MirrorWaitSeconds`, 30 min), syncs source, runs batch Unity, writes Logs/runs/<stamp>/summary.txt + run.json with the mirror it used. `-Mirror <path>` pins one mirror; `-Purpose review` takes the review mirror.
 Set may be fast, combat, net, visual, all or comma-separated gate names. Keep one run alive and collect completion. Missing summary/timeout is not success.
 Playable builds follow accepted integration, not every edit. Network guide: Docs/NETWORK_PLAY.md.
 
@@ -104,7 +125,11 @@ Use [the Blender-to-Unity pipeline](Docs/AI-Pipeline/README.md) for asset briefs
 
 ## Art direction and anatomy
 
+For every new concept, deliver one sheet on the first pass. Show the main concept illustration alongside three full orthographic views of the same design from the front, side and back. Align the three views to a common baseline and scale. Keep proportions, colors and asymmetric details consistent across all four drawings.
+
 For work from owner references or feedback, apply the [reference and revision instructions](Docs/Art/REFERENCE_FEEDBACK.md). Use the owner-approved anatomical benchmark for skeletal proportions and the chosen character concept for costume and pose.
+
+For crypt environment architecture, its stone colour and light, follow the [environment style rule](Docs/Art/ENVIRONMENT_STYLE.md) through its [skill](.agents/skills/dakadaka-environment-style/SKILL.md) (owner decision, 1 December 2026).
 
 For a DakaDaka concept, model, texture or inventory icon, use the [art direction skill](.agents/skills/dakadaka-art-style/SKILL.md) and pin the family reference in the asset brief. Review candidates with the [visual review skill](.agents/skills/dakadaka-style-review/SKILL.md). The [visual bible](Docs/AI-Pipeline/VISUAL_STYLE.md) records shared rules and the scope of each reference.
 

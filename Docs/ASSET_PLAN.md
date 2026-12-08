@@ -10,11 +10,19 @@
 
 Where use rights are unclear, retain the source record and resolve the missing terms before a new integration or distribution. Existing entries below describe the evidence available for each asset.
 
+## Stock environment models (2 December 2026)
+
+The owner picked free environment models from Sketchfab and TurboSquid to replace agent-modelled pieces. Originals are kept outside the project in `D:\DakaKada_models`, sorted by group; the converted FBX, textures and URP materials are in `Assets/Emberdelve/Art/ThirdParty/StockEnvironment/`. Of these, 20 are CC BY 4.0 (attribution lines in that folder's `CREDITS.md`, to be carried into the game's credits), 1 is CC0, and 6 are free TurboSquid products under the TurboSquid 3D Model License, with no attribution required. TurboSquid files may ship only inside the game; they must not be redistributed as files, so keep them out of public repositories. Creator, page, exact license and SHA-256 of every downloaded and shipped file: both `manifest.json` files, written by `Tools/Art/StockEnvironment/manifest.py`. See `Tasks/STOCK_ENVIRONMENT_20261202.md`.
+
 ## Downloaded Meshy architecture (22 November 2026)
 
 The follow-up architecture pass uses the owner's downloaded Meshy StonePillar and RusticBarrel archives, plus the project's existing SealedChest source as a closed funerary reliquary. The exact source/archive hashes are in `Art/Models/AI/Meshy/DownloadedArchitecture/manifest.json`. These archives are owner-supplied and are not represented as CC0. Existing OvergrownArch geometry supplies cropped arch crowns and stone-facing pieces with original UVs. Shared display meshes limit repeated geometry; original sources remain intact. Pillars use the dungeon's world-space stone material to avoid the downloaded albedo's baked blue/black patches; their source geometry and original albedo are retained. Physical rooms, stair routes and secret controls are preserved. See `Tasks/DOWNLOADED_ARCHITECTURE_20261122.md` for the exact scope and review evidence.
 
-## Original dark fantasy ambience (22 November 2026)
+## Dungeon-synth raid music (30 November 2026)
+
+`Resources/Emberdelve/Audio/DungeonSynthExplore.wav` and `DungeonSynthCombat.wav` are original deterministic synthesis from `Tools/Audio/SynthesizeDungeonSynthAmbience.cjs`, written for the owner's dungeon-synth reference (a commercial album the owner linked; no audio, melody or sample from it is used). No external samples, model service or credits. Each loop is 132.41 s (6,355,863 frames), stereo, 48 kHz PCM16, imported as compressed-in-memory Vorbis: the 58 BPM score is played at 0.75 tape speed (43.5 BPM, about a fourth lower), the owner's choice between the original and half speed. The two loops share tempo, harmony, length and the sustained bed so `DungeonAmbience` can cross-fade them sample-locked. SHA256 explore `f51022b0a49c2a446fcb8d29f7561d7c82114ae43ab0f263a65fe716956c0aa1`, combat `2e1df9153436f111ac339a41694f425c8a03250659c5fa2235095be2fbd040b6`. They replace the chamber arrangement below, which stays reproducible from its own script and Git history. See `Tools/Audio/README.md`.
+
+## Original dark fantasy ambience (22 November 2026, superseded 30 November)
 
 `Resources/Emberdelve/Audio/DarkFantasyAmbience.wav` is original deterministic synthesis, recovered from Sol and revised to the user-requested melodic dark-fantasy arrangement. No external samples or paid service are involved. Source: `Tools/Audio/SynthesizeDarkFantasyAmbience.cjs`; 48 seconds, stereo, 48 kHz PCM16. Cello/viola, low horn, woodwind melody, harp and sparse frame drum; 12 bars at60 BPM, D minor/B-flat/G minor/A dominant. Circular note/reverb tails make a seamless loop. SHA256: `c8eced308b3634687fdd8f7fecf3143a7b076b1847ab66c10c36fb6d1d84cf8d`. Peak −3.50 dBFS, RMS −14.74 dBFS, no clipping, seam steps6/6 PCM units. Replaces per-flame synthetic ticks and the old short wind loop; combat, doors and footsteps stay separate. See `Tools/Audio/README.md`.
 
