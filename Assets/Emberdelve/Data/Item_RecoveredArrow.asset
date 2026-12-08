@@ -14,13 +14,23 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Emberdelve.Data.ItemData
   itemId: recovered_arrow
   displayName: Arrow
-  description: Recovered ammunition. Use from the bag to replenish the matching ranged weapon.
+  description: Arrows for a bow. Use from the bag to load as many as the reserve
+    can hold. Up to 40 in a stack.
+  gridFootprint: {x: 1, y: 3}
+  maxStack: 40
+  equipSlot: 0
+  grantedWeapon: {fileID: 0}
+  statModifiers: []
+  attributeBonuses: []
   kind: 3
   value: 1
-  maxStack: 20
   healAmount: 0
   ammoGrant: 1
   ammoWeaponId: hollow_bow
+  moveSpeedPenalty: 0
+  consumableUseKind: 0
+  useChannelSeconds: 0
+  healOverTimeSeconds: 0
   iconColor: {r: 0.6, g: 0.62, b: 0.55, a: 1}
   worldMaterial: {fileID: 2100000, guid: 4d4684ae3afb2f946a71c4c8d7baf8e5, type: 2}
   worldSize: {x: 0.04, y: 0.04, z: 0.72}

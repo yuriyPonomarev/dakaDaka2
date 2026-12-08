@@ -93,8 +93,8 @@ MonoBehaviour:
     item: {fileID: 11400000, guid: a26d2da41162d874ab729a17979af148, type: 2}
     amount: 3
   - cell: {x: 13, y: 3}
-    item: {fileID: 11400000, guid: d8388f34120eab247b8c3af01f264b41, type: 2}
-    amount: 1
+    item: {fileID: 11400000, guid: 186aae3048b949b589180ae5c174f61c, type: 2}
+    amount: 8
   - cell: {x: 5, y: 11}
     item: {fileID: 11400000, guid: c6fda9df47fce4e4da019554ee948f03, type: 2}
     amount: 1
@@ -108,8 +108,8 @@ MonoBehaviour:
     item: {fileID: 11400000, guid: 0c59f5f911e934a4e92752eb0e343e3c, type: 2}
     amount: 1
   - cell: {x: 14, y: 13}
-    item: {fileID: 11400000, guid: d8388f34120eab247b8c3af01f264b41, type: 2}
-    amount: 1
+    item: {fileID: 11400000, guid: 186aae3048b949b589180ae5c174f61c, type: 2}
+    amount: 8
   - cell: {x: 11, y: 9}
     item: {fileID: 11400000, guid: c6fda9df47fce4e4da019554ee948f03, type: 2}
     amount: 1

@@ -71,6 +71,8 @@ namespace Emberdelve.Combat
         public bool IsAuthorityView => _viewBound;
         internal bool CanAcceptAmmo(int amount) => _weapon != null && amount > 0 &&
             (long)_reserve + amount <= _maxReserve;
+        /// <summary>Rounds the reserve can still take; loose arrows and bolts load up to this many from one stack.</summary>
+        internal int ReserveSpace => _weapon != null ? Mathf.Max(0, _maxReserve - _reserve) : 0;
         public bool IsDrawing => _drawing;
         private float _drawReadyAt = float.NegativeInfinity;
 

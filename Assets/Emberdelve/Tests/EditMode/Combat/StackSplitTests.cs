@@ -24,7 +24,8 @@ namespace Emberdelve.Combat.Tests
             _bag = _root.AddComponent<Inventory>();
             _catalog = AssetDatabase.LoadAssetAtPath<ItemCatalog>("Assets/Emberdelve/Data/EmberdelveItemCatalog.asset");
             _bag.SetCatalog(_catalog);
-            var item = _catalog.Items.First(x => x != null && !x.IsEquippable && x.EffectiveMaxStack >= 3 && x.EffectiveFootprint == Vector2Int.one);
+            // Not belt-storable: x == bag width must stay an invalid destination, not a belt slot.
+            var item = _catalog.Items.First(x => x != null && !x.IsEquippable && x.EffectiveMaxStack >= 3 && x.EffectiveFootprint == Vector2Int.one && !QuickBeltRules.CanStore(x));
             Assert.That(_bag.TryAddAt(item, 3, new Vector2Int(2,1), out var reason), Is.True, reason);
             Assert.That(_bag.TryAddAt(item, 1, new Vector2Int(4,2), out reason), Is.True, reason);
             _source = _bag.Slots[0];

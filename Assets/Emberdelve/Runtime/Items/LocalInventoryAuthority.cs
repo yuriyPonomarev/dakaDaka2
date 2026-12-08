@@ -520,13 +520,17 @@ namespace Emberdelve.Items
             }
             bool canHeal = item != null && item.healAmount > 0 && health != null && !health.IsDead &&
                            health.CurrentHealth < health.MaxHealth;
-            bool canGrantAmmo = item != null && item.ammoGrant > 0 && item.MatchesAmmo(ranged != null ? ranged.Weapon : null) && CanGrantAmmo(ranged, item.ammoGrant);
+            // Arrows and bolts load as many units of the stack as the reserve has room for (owner, 7 Dec 2026).
+            bool ammoSupply = HotbarBindings.IsAmmoSupply(item);
+            int ammoUnits = ammoSupply && ranged != null ? Mathf.Min(slot.Count, ranged.ReserveSpace / item.ammoGrant) : 0;
+            bool canGrantAmmo = ammoSupply && ammoUnits >= 1 && item.MatchesAmmo(ranged != null ? ranged.Weapon : null) &&
+                CanGrantAmmo(ranged, item.ammoGrant * ammoUnits);
             if (!canHeal && !canGrantAmmo)
             {
                 reason = item == null ? "the requested stack has no item definition" :
                     (item.healAmount > 0 && health != null && !health.IsDead && health.CurrentHealth >= health.MaxHealth
                         ? "already at full health"
-                        : (item.ammoGrant > 0 ? "not enough reserve space for the whole pack, or wrong weapon" :
+                        : (ammoSupply ? "the ammunition reserve is full, or wrong weapon" :
                             item.displayName + " cannot be used"));
                 if (item != null)
                 {
@@ -571,7 +575,8 @@ namespace Emberdelve.Items
             }
 
             if (!_inventory.CanCommitRevision(out reason)) return false;
-            if (!_inventory.TryConsumeStackSilently(stackId, 1, item, out ItemData consumed, out reason)) return false;
+            int consumedUnits = canGrantAmmo ? ammoUnits : 1;
+            if (!_inventory.TryConsumeStackSilently(stackId, consumedUnits, item, out ItemData consumed, out reason)) return false;
 
             // Removal and revision commit happen before health/ammo callbacks can inspect the bag. A bad
             // observer cannot turn this committed command into a reported refusal or suppress final bag notice.
@@ -583,9 +588,10 @@ namespace Emberdelve.Items
             }
             if (canGrantAmmo)
             {
-                AttemptNotification(() => ranged.AddAmmo(consumed.ammoGrant));
+                int granted = consumed.ammoGrant * consumedUnits;
+                AttemptNotification(() => ranged.AddAmmo(granted));
                 AttemptNotification(() => GameEvents.RaiseToast(_rig.PlayerId,
-                    $"Used {consumed.displayName} (+{consumed.ammoGrant} ammo)"));
+                    $"Loaded {consumedUnits} {consumed.displayName}{(consumedUnits == 1 ? "" : "s")}"));
             }
 
             AttemptNotification(_inventory.NotifyAuthorityMutation);

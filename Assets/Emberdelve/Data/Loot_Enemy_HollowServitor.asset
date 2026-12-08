@@ -26,9 +26,9 @@ MonoBehaviour:
     weight: 8
     maxCopies: 2
     affixRarity: 0
-  - item: {fileID: 11400000, guid: d8388f34120eab247b8c3af01f264b41, type: 2}
-    minAmount: 1
-    maxAmount: 1
+  - item: {fileID: 11400000, guid: 186aae3048b949b589180ae5c174f61c, type: 2}
+    minAmount: 6
+    maxAmount: 10
     weight: 8
     maxCopies: 2
     affixRarity: 0

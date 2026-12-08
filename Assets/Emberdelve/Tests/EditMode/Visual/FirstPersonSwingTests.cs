@@ -417,7 +417,7 @@ namespace Emberdelve.Tests.Visual
                 visual.SetCrossbowState(true, false, 0f);
                 Assert.IsTrue(bolt.gameObject.activeSelf);
                 Assert.Less(left.localPosition.z, -.1f);
-                Assert.That(bolt.localPosition.z - bolt.localScale.z * .5f, Is.EqualTo(-.22f).Within(.001f), "bolt tail meets cocked string");
+                Assert.That(bolt.localPosition.z - visual.BoltLength * .5f, Is.EqualTo(-.22f).Within(.001f), "bolt tail meets cocked string");
                 visual.SetDrawProgress(0f);
                 Assert.IsTrue(bolt.gameObject.activeSelf, "idle draw reset must not hide loaded bolt");
                 visual.SetCrossbowState(false, false, 0f);
@@ -452,9 +452,15 @@ namespace Emberdelve.Tests.Visual
                 Vector3 grip = FirstPersonArmsDriver.CrossbowLeftGrip(true, progress);
                 Assert.Less(Vector3.Distance(scene.Driver.SupportGrip.position, visual.transform.TransformPoint(grip)), .08f);
                 Transform wrist = scene.Driver.GetComponentInChildren<Animator>().GetBoneTransform(HumanBodyBones.LeftHand);
-                float relativeHeight = visual.transform.InverseTransformPoint(wrist.position).y - grip.y;
+                Vector3 wristLocal = visual.transform.InverseTransformPoint(wrist.position);
+                float relativeHeight = wristLocal.y - grip.y;
                 if (above) Assert.Greater(relativeHeight, .02f, "reload wrist stays above the string/bolt rather than hidden behind the stock");
-                else Assert.Less(relativeHeight, -.02f, "reload endpoints retain the ordinary support orientation");
+                else
+                {
+                    // The ordinary support: the palm-up cradle, its wrist out to the left of the tiller and under its top.
+                    Assert.Less(wristLocal.x - grip.x, -.05f, "reload endpoints retain the cradle: the wrist comes in from the left");
+                    Assert.Less(wristLocal.y, 0f, "reload endpoints keep the wrist under the tiller's top");
+                }
                 if (above)
                     Assert.Less(scene.Camera.WorldToViewportPoint(wrist.position).y, .6f,
                         "working wrist must not rise into the upper view and obscure the action");
@@ -479,15 +485,19 @@ namespace Emberdelve.Tests.Visual
                 Quaternion rotation = visual.transform.rotation;
                 scene.Pose(null, -1f, raised ? 1f : 0f);
                 Assert.Less(Vector3.Distance(scene.Driver.GripRight.position,
-                    visual.transform.TransformPoint(FirstPersonArmsDriver.CrossbowRightGrip)), .08f, "right palm reaches the grip");
+                    visual.transform.TransformPoint(FirstPersonArmsDriver.CrossbowRightGrip)), .08f, "right fist reaches the stock");
                 Assert.IsNotNull(scene.Driver.SupportGrip);
                 Assert.Less(Vector3.Distance(scene.Driver.SupportGrip.position,
                     visual.transform.TransformPoint(FirstPersonArmsDriver.CrossbowSupportGrip)), .08f, "left palm reaches the stock support");
-                Transform supportWrist = scene.Driver.GetComponentInChildren<Animator>().GetBoneTransform(HumanBodyBones.LeftHand);
+                Animator arms = scene.Driver.GetComponentInChildren<Animator>();
                 if (!raised)
-                    Assert.Less(visual.transform.InverseTransformPoint(supportWrist.position).y,
-                        FirstPersonArmsDriver.CrossbowSupportGrip.y - .02f,
-                        "resting support wrist approaches from below the stock, keeping the forearm out of the sightline");
+                {
+                    Vector3 wrist = visual.transform.InverseTransformPoint(arms.GetBoneTransform(HumanBodyBones.LeftHand).position);
+                    Vector3 elbow = visual.transform.InverseTransformPoint(arms.GetBoneTransform(HumanBodyBones.LeftLowerArm).position);
+                    Assert.Less(wrist.y, 0f, "resting support wrist stays under the tiller's top, keeping the forearm out of the sightline");
+                    Assert.Less(elbow.y, wrist.y, "the support forearm comes up to the tiller from below");
+                }
+                AssertSupportHandCradlesTiller(arms, visual.transform);
                 Assert.That(Vector3.Distance(before, visual.transform.position), Is.LessThan(.0001f));
                 Assert.That(Quaternion.Angle(rotation, visual.transform.rotation), Is.LessThan(.001f));
                 // Exactly one crossbow body is drawn: the fitted model when the set has one (its stock box then hides), else the blockout.
@@ -499,9 +509,9 @@ namespace Emberdelve.Tests.Visual
                 {
                     Assert.IsTrue(fitted.GetComponentInChildren<Renderer>().enabled && fitted.gameObject.activeInHierarchy, "the fitted crossbow is visible");
                     Assert.IsFalse(stock.enabled, "the blockout stock under the fitted model is not drawn twice");
-                    Assert.IsTrue(visual.transform.Find("Crossbow_Grip").GetComponent<Renderer>().enabled, "the held grip stays visible");
                 }
                 else Assert.IsTrue(stock.enabled && stock.gameObject.activeInHierarchy, "the sole procedural weapon stays visible");
+                Assert.IsNull(visual.transform.Find("Crossbow_Grip"), "no pistol grip hangs under the stock: the right hand holds the stock");
                 if (raised)
                 {
                     CrossbowGuardShape shape = CrossbowGuardPose.Resolve(scene.Camera.transform.position,
@@ -534,6 +544,28 @@ namespace Emberdelve.Tests.Visual
                 BowGuardShape shape=BowGuardPose.Resolve(scene.Camera.transform.position,scene.Camera.transform.rotation);
                 Assert.Less(Vector3.Distance(position,shape.Position),.0001f);
             }
+        }
+
+        // The left hand cradles the tiller (owner, 7 Dec 2026: fix the grip): its middle knuckle at the target under the tiller, and
+        // no bone of its fingers or thumb inside the crossbow or across its flight deck.
+        private static void AssertSupportHandCradlesTiller(Animator arms, Transform crossbow)
+        {
+            Transform middle = arms.GetBoneTransform(HumanBodyBones.LeftMiddleProximal);
+            Assert.Less(Vector3.Distance(middle.position, crossbow.TransformPoint(FirstPersonArmsDriver.CrossbowSupportKnuckle)), .01f,
+                "the support hand's middle knuckle sits under the tiller");
+            FingerJointLimits limits = FingerJointLimits.For(arms);
+            Assert.IsNotNull(limits);
+            int segments = 0;
+            for (HumanBodyBones b = HumanBodyBones.LeftThumbProximal; b <= HumanBodyBones.LeftLittleDistal; b++)
+            {
+                Transform bone = arms.GetBoneTransform(b);
+                if (bone == null || !limits.SegmentEnd(bone, out Vector3 end)) continue;
+                segments++;
+                for (int k = 0; k <= 4; k++)
+                    Assert.Greater(FirstPersonArmsDriver.CrossbowFingerDistance(crossbow, Vector3.Lerp(bone.position, end, k / 4f)), 0f,
+                        b + " stays out of the crossbow and off its flight deck");
+            }
+            Assert.GreaterOrEqual(segments, 14, "every support finger bone is checked");
         }
 
         [Test]

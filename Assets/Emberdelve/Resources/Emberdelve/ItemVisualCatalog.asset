@@ -768,28 +768,6 @@ MonoBehaviour:
       back: {x: 0, y: 0, z: -1}
       rowClearance: []
       colliders: []
-  - itemId: arrow_bundle
-    worldPrefab: {fileID: 8298435022256618641, guid: e7887dd9cd610e14a99f7d52d6941a33, type: 3}
-    icon: {fileID: 21300000, guid: 976748a1e81f56e41bee39eb2dcc81e6, type: 3}
-    worn: []
-    skin:
-      rendererName: 
-      mesh: {fileID: 0}
-      boneNames: []
-      materials: []
-      localPosition: {x: 0, y: 0, z: 0}
-      localEuler: {x: 0, y: 0, z: 0}
-      localScale: {x: 1, y: 1, z: 1}
-    cloth:
-      anchorBone: 
-      mesh: {fileID: 0}
-      materials: []
-      columns: 0
-      rows: 0
-      rest: []
-      back: {x: 0, y: 0, z: -1}
-      rowClearance: []
-      colliders: []
   - itemId: ashen_relic
     worldPrefab: {fileID: 6051534008260130315, guid: fc332759835e8384e858575504d72a1b, type: 3}
     icon: {fileID: 21300000, guid: 576d2b17bdd37b64da189448fa42cd1a, type: 3}
@@ -815,28 +793,6 @@ MonoBehaviour:
   - itemId: ashen_short_sword
     worldPrefab: {fileID: 6986864419842546384, guid: ee6e0106fd1dde94cbefdda825ab77e4, type: 3}
     icon: {fileID: 21300000, guid: 39de1d532bebfa04698e0600f7991839, type: 3}
-    worn: []
-    skin:
-      rendererName: 
-      mesh: {fileID: 0}
-      boneNames: []
-      materials: []
-      localPosition: {x: 0, y: 0, z: 0}
-      localEuler: {x: 0, y: 0, z: 0}
-      localScale: {x: 1, y: 1, z: 1}
-    cloth:
-      anchorBone: 
-      mesh: {fileID: 0}
-      materials: []
-      columns: 0
-      rows: 0
-      rest: []
-      back: {x: 0, y: 0, z: -1}
-      rowClearance: []
-      colliders: []
-  - itemId: bolt_bundle
-    worldPrefab: {fileID: 4956335233832213665, guid: 0c94a981c17afbb4ba23278b1a3d804e, type: 3}
-    icon: {fileID: 21300000, guid: ca95558544eecd248a5a9afa988ccddc, type: 3}
     worn: []
     skin:
       rendererName: 

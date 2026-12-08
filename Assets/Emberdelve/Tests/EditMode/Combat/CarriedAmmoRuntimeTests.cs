@@ -152,7 +152,7 @@ namespace Emberdelve.Combat.Tests
         }
         private void PrepareLoaded()
         {
-            var pack = _catalog.Items.First(i => i.kind == ItemKind.AmmoPack && i.ammoGrant > 1 && i.MatchesAmmo(_character.secondaryWeapon));
+            var pack = LooseBolts;
             Assert.That(_profile.Buy(pack.itemId, _profile.Revision, out var why), Is.True, why);
             int index = Array.FindIndex(_profile.Snapshot.Stash.entries, e => e.item.itemId == pack.itemId);
             Assert.That(_profile.UnpackAmmo(PreparationArea.Stash, index, WeaponId, _profile.Revision, out why), Is.True, why);
@@ -250,9 +250,11 @@ namespace Emberdelve.Combat.Tests
             Assert.That(Capture().loaded, Is.Empty);
             Assert.That(Capture().carried, Is.Empty);
         }
-        [Test] public void RealInventoryUseRefusesOversizedPackWithoutConsumingStackOrChangingRevision()
+        // Loose bolts from the quartermaster: one round per item, sold as a stack of ten (the bundles are retired).
+        private ItemData LooseBolts => _profile.Stock.First(i => i.kind == ItemKind.AmmoPack && i.ammoGrant == 1 && i.MatchesAmmo(_character.secondaryWeapon));
+        [Test] public void RealInventoryUseLoadsOnlyWhatFitsAndKeepsTheRestOfTheStack()
         {
-            var pack = _catalog.Items.First(i => i.kind == ItemKind.AmmoPack && i.ammoGrant == 8 && i.MatchesAmmo(_character.secondaryWeapon));
+            var pack = LooseBolts;
             for (int i = 0; i < 2; i++)
             {
                 Assert.That(_profile.Buy(pack.itemId, _profile.Revision, out var buyReason), Is.True, buyReason);
@@ -270,14 +272,25 @@ namespace Emberdelve.Combat.Tests
             var ammunition = Capture().ToJson();
             ulong revision = _rig.Inventory.Revision;
             var slot = _rig.Inventory.Slots.First(s => s.Item == pack);
+            Assert.That(slot.Count, Is.EqualTo(OfflineProfile.BuyLot(pack)));
+            // Room for one: exactly one round leaves the stack and reaches the authority's reserve.
+            Assert.That(_rig.Inventory.TryUseStack(slot.StackId), Is.True);
+            Assert.That(_rig.Inventory.Revision, Is.GreaterThan(revision));
+            Assert.That(View().Reserve, Is.EqualTo(capacity));
+            Assert.That(Capture().CarriedCount(WeaponId), Is.EqualTo(capacity));
+            Assert.That(_rig.Inventory.TryGetStack(slot.StackId, out var retained), Is.True);
+            Assert.That(retained.Count, Is.EqualTo(slot.Count - 1), "the rounds that did not fit stay in the stack");
+            Assert.That(retained.Item, Is.SameAs(pack));
+            // Full: the next use refuses without consuming anything or committing a revision.
+            before = LoadoutSnapshot.Capture(_rig.Inventory, _rig.Equipment).ToJson();
+            ammunition = Capture().ToJson();
+            revision = _rig.Inventory.Revision;
             Assert.That(_rig.Inventory.TryUseStack(slot.StackId), Is.False);
             Assert.That(_rig.Inventory.Revision, Is.EqualTo(revision));
             Assert.That(LoadoutSnapshot.Capture(_rig.Inventory, _rig.Equipment).ToJson(), Is.EqualTo(before));
             Assert.That(Capture().ToJson(), Is.EqualTo(ammunition));
-            Assert.That(_rig.Inventory.TryGetStack(slot.StackId, out var retained), Is.True);
-            Assert.That(retained.Count, Is.EqualTo(slot.Count));
-            Assert.That(retained.Item, Is.SameAs(pack));
-            Assert.That(retained.UidText, Is.EqualTo(slot.UidText));
+            Assert.That(_rig.Inventory.TryGetStack(slot.StackId, out retained), Is.True);
+            Assert.That(retained.Count, Is.EqualTo(slot.Count - 1));
         }
         [Test] public void LoadedMagazineFollowsUidThroughBagAndIdenticalEmptyReplacement()
         {

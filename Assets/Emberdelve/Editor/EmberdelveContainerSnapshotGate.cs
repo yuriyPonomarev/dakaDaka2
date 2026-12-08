@@ -326,7 +326,7 @@ namespace Emberdelve.EditorTools
         {
             ItemData boots = Def("footpad_boots"), cloak = Def("ashen_cloak"), mantle = Def("emberthread_mantle"), cuirass = Def("boiled_cuirass");
             ItemData blade = Def("ember_fang_blade"), shield = Def("emberbulwark_shield");
-            ItemData coin = Def("ember_coin"), draught = Def("blood_draught"), arrows = Def("arrow_bundle"), relic = Def("ashen_relic");
+            ItemData coin = Def("ember_coin"), draught = Def("blood_draught"), arrows = Def("recovered_arrow"), relic = Def("ashen_relic");
             if (boots == null || cloak == null || mantle == null || cuirass == null || blade == null || shield == null || coin == null) return false;
 
             ItemInstance bootsA = Gear(boots, AffixRarity.Rare, R("affix_move_speed", AffixStatKey.MoveSpeed, 0.09f), R("affix_mana_regen", AffixStatKey.ManaRegen, 0.3f));
@@ -598,7 +598,7 @@ namespace Emberdelve.EditorTools
             s = BagClone(); GearEntry(s, "ember_fang_blade", 2).item.uid = "abc"; s.Seal();
             RefuseBag("truncated uid", s, "uid");
 
-            s = BagClone(); e = StackEntry(s, "arrow_bundle"); e.x = StackEntry(s, "ember_coin").x; e.y = StackEntry(s, "ember_coin").y; s.Seal();
+            s = BagClone(); e = StackEntry(s, "recovered_arrow"); e.x = StackEntry(s, "ember_coin").x; e.y = StackEntry(s, "ember_coin").y; s.Seal();
             RefuseBag("overlapping placements", s, "overlaps");
             s = BagClone(); StackEntry(s, "ashen_relic").x = 10; s.Seal();
             RefuseBag("placement at x == width", s, "outside");
@@ -1147,7 +1147,7 @@ namespace Emberdelve.EditorTools
             // Before the fixture wipes anything: the bag and equipment exactly as ClassLoadout.Apply left them (the
             // configured grid, the issuer-minted starting kit).
             // The scene rig may already have spent its kit; give it again through the very call ClassLoadout.Apply makes.
-            if (bag.UsedSlots + gear.FilledCount == 0 && rig.Class != null) bag.GiveStartingItems(rig.Class.startingItems);
+            if (bag.UsedSlots + gear.FilledCount == 0 && rig.Class != null) bag.GiveStartingItems(rig.Class.startingItems, rig.Class.startingItemCounts);
             string label = $"production {bag.GridWidth}x{bag.GridHeight} bag with {bag.UsedSlots} stack(s) and {gear.FilledCount} worn";
             string described = Describe();
             LoadoutSnapshot prod = LoadoutSnapshot.Capture(bag, gear);

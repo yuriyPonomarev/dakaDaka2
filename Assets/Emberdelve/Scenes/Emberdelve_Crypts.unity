@@ -84162,7 +84162,7 @@ GameObject:
   - component: {fileID: 1263088979}
   - component: {fileID: 1263088978}
   m_Layer: 17
-  m_Name: Loot_Arrow Bundle_6
+  m_Name: Loot_Arrow_6
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -84195,8 +84195,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d9f897b9f62d92049a8d12ccad8eb27d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Items.LootPickup
-  item: {fileID: 11400000, guid: d8388f34120eab247b8c3af01f264b41, type: 2}
-  amount: 1
+  item: {fileID: 11400000, guid: 186aae3048b949b589180ae5c174f61c, type: 2}
+  amount: 8
   lootHost: {fileID: 1102128583}
   bobAmplitude: 0.09
   bobSpeed: 1.6
@@ -93494,7 +93494,7 @@ GameObject:
   - component: {fileID: 1468608706}
   - component: {fileID: 1468608705}
   m_Layer: 17
-  m_Name: Loot_Arrow Bundle_1
+  m_Name: Loot_Arrow_1
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -93527,8 +93527,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d9f897b9f62d92049a8d12ccad8eb27d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Items.LootPickup
-  item: {fileID: 11400000, guid: d8388f34120eab247b8c3af01f264b41, type: 2}
-  amount: 1
+  item: {fileID: 11400000, guid: 186aae3048b949b589180ae5c174f61c, type: 2}
+  amount: 8
   lootHost: {fileID: 1102128583}
   bobAmplitude: 0.09
   bobSpeed: 1.6

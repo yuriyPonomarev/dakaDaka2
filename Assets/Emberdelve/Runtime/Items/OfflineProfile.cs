@@ -89,7 +89,9 @@ namespace Emberdelve.Items
             {
                 if (File.Exists(path))
                 {
-                    if (!created.Decode(File.ReadAllText(path, Encoding.UTF8), out created._state, out reason)) return false;
+                    if (!created.Decode(File.ReadAllText(path, Encoding.UTF8), out created._state, out bool replaced, out reason)) return false;
+                    // Save the replacement of removed items at once; the previous file stays as the .bak copy.
+                    if (replaced && !created.Commit(created._state.Clone(), out reason)) return false;
                     // A previous process never completed this raid. Keep the stash; the carried kit was already debited.
                     if (!string.IsNullOrEmpty(created._state.ActiveRaid))
                     {
@@ -105,11 +107,14 @@ namespace Emberdelve.Items
                     created._state = new PreparationState { Revision = -1, Gold = 150,
                         Stash = EmptyGrid("stash", ContainerKinds.Stash, 12, 20), Ready = EmptyLoadout() };
                     var first = created._state.Clone();
-                    foreach (ItemData item in character.startingItems ?? Array.Empty<ItemData>())
+                    ItemData[] kit = character.startingItems ?? Array.Empty<ItemData>();
+                    for (int k = 0; k < kit.Length; k++)
                     {
+                        ItemData item = kit[k];
                         if (item == null) continue;
-                        if (!created.Mint(item, out ItemSnapshot snapshot, out reason) ||
-                            !created.Add(first.Ready.bag, snapshot, null, out reason)) return false;
+                        if (!created.Mint(item, out ItemSnapshot snapshot, out reason)) return false;
+                        if (!item.IsEquippable) snapshot.quantity = character.StartingCount(k);
+                        if (!created.Add(first.Ready.bag, snapshot, null, out reason)) return false;
                     }
                     if (!created.SeedWeapon(first, character.primaryWeapon, EquipmentSlot.Weapon, out reason) ||
                         !created.SeedWeapon(first, character.secondaryWeapon, EquipmentSlot.AltWeapon, out reason) ||
@@ -154,7 +159,10 @@ namespace Emberdelve.Items
             else snapshot = new ItemSnapshot { itemId = item.itemId, quantity = 1, uid = "", rarity = 0, affixes = Array.Empty<AffixSnapshot>() };
             reason = null; return true;
         }
-        public static int BuyPrice(ItemData item) => Math.Max(5, Math.Min(1000000, item.value) * 2);
+        /// <summary>Units one purchase gives: loose arrows and bolts come as one stack of ten, anything else alone.</summary>
+        public static int BuyLot(ItemData item) =>
+            item != null && item.kind == ItemKind.AmmoPack && !item.IsEquippable ? Math.Min(10, item.EffectiveMaxStack) : 1;
+        public static int BuyPrice(ItemData item) => Math.Max(5, Math.Min(1000000, item.value) * 2 * BuyLot(item));
         public static int SellPrice(ItemData item, int quantity) => (int)Math.Min(int.MaxValue, (long)Math.Max(1, Math.Min(1000000, item.value) / 2) * Math.Max(0, quantity));
 
         public bool IsSupplied(ItemSnapshot item) => !string.IsNullOrEmpty(item.uid) &&
@@ -189,7 +197,9 @@ namespace Emberdelve.Items
             if (item == null) { reason = "The quartermaster does not sell this item"; return false; }
             var next = _state.Clone(); int price = BuyPrice(item);
             if (next.Gold < price) { reason = "Not enough gold"; return false; }
-            if (!Mint(item, out var snapshot, out reason) || !Add(next.Stash, snapshot, null, out reason)) return false;
+            if (!Mint(item, out var snapshot, out reason)) return false;
+            if (!item.IsEquippable) snapshot.quantity = BuyLot(item);
+            if (!Add(next.Stash, snapshot, null, out reason)) return false;
             next.Gold -= price; return Commit(next, out reason);
         }
         public bool Sell(PreparationArea area, int index, long revision, out string reason)
@@ -296,8 +306,15 @@ namespace Emberdelve.Items
             next.Ammunition.carried = Array.Empty<OfflineAmmunition.ReserveEntry>();
             next.Ready = EmptyLoadout(); next.Supplied = "";
             var supplied = new PreparationState { Ready = EmptyLoadout() };
-            foreach (var item in _class.startingItems ?? Array.Empty<ItemData>())
-                if (item != null && (!Mint(item, out var entry, out reason) || !Add(supplied.Ready.bag, entry, null, out reason))) return false;
+            ItemData[] starting = _class.startingItems ?? Array.Empty<ItemData>();
+            for (int k = 0; k < starting.Length; k++)
+            {
+                ItemData item = starting[k];
+                if (item == null) continue;
+                if (!Mint(item, out var entry, out reason)) return false;
+                if (!item.IsEquippable) entry.quantity = _class.StartingCount(k);
+                if (!Add(supplied.Ready.bag, entry, null, out reason)) return false;
+            }
             if (!SeedWeapon(supplied, _class.primaryWeapon, EquipmentSlot.Weapon, out reason)
                 || !SeedWeapon(supplied, _class.secondaryWeapon, EquipmentSlot.AltWeapon, out reason)
                 || (_class.primaryWeapon?.Hands != HandUse.TwoHanded && !SeedWeapon(supplied, _class.offhandShield, EquipmentSlot.OffHand, out reason))) return false;
@@ -415,18 +432,20 @@ namespace Emberdelve.Items
         public bool UnpackAmmo(PreparationArea area, int index, string weaponId, long revision, out string reason)
         {
             if (!CanEdit(revision, out reason)) return false;
-            if (area != PreparationArea.Stash && area != PreparationArea.Bag) { reason = "Select an ammunition pack in storage or bag"; return false; }
+            if (area != PreparationArea.Stash && area != PreparationArea.Bag) { reason = "Select arrows or bolts in storage or bag"; return false; }
             var next = _state.Clone(); var container = next.Container(area);
             if (!Entry(container, index, out var entry, out reason) || !_catalog.TryResolveItem(entry.item.itemId, out var definition, out reason)) return false;
             var weapon = OfflineAmmunition.ResolveWeapon(_catalog, weaponId);
             if (definition.kind != ItemKind.AmmoPack || definition.ammoGrant <= 0 || !definition.MatchesAmmo(weapon))
-            { reason = "Pack does not contain ammunition for that weapon"; return false; }
+            { reason = "That is not ammunition for that weapon"; return false; }
             bool stored = area == PreparationArea.Stash;
             int reserve = stored ? next.Ammunition.StoredCount(weaponId) : next.Ammunition.CarriedCount(weaponId);
             int limit = stored ? OfflineAmmunition.StoredCapacity : AmmoCarryRules.Capacity(_class, weaponId);
-            if ((long)reserve + definition.ammoGrant > limit) { reason = "Not enough room for the entire ammunition pack"; return false; }
-            if (entry.item.quantity == 1) Remove(container, index); else entry.item.quantity--;
-            next.Ammunition.SetReserve(weaponId, reserve + definition.ammoGrant, stored);
+            // Arrows and bolts load as many units of the stack as the reserve has room for; the rest stay in the stack.
+            int units = Math.Min(entry.item.quantity, Math.Max(0, limit - reserve) / definition.ammoGrant);
+            if (units < 1) { reason = "The ammunition reserve is full"; return false; }
+            if (entry.item.quantity == units) Remove(container, index); else entry.item.quantity -= units;
+            next.Ammunition.SetReserve(weaponId, reserve + definition.ammoGrant * units, stored);
             Normalize(next.Ready); return Commit(next, out reason);
         }
         public bool TransferAmmo(string weaponId, int quantity, bool toStash, long revision, out string reason)
@@ -527,6 +546,65 @@ namespace Emberdelve.Items
         private static void Remove(ContainerSnapshot target, int index)
         { target.entries = target.entries.Where((e, i) => i != index).ToArray(); }
 
+        /// <summary>
+        /// Items that were removed from the game and what a saved profile gets for them. The arrow and bolt bundles were removed
+        /// (owner, 7 Dec 2026); each held eight rounds, which come back as loose arrows or bolts.
+        /// </summary>
+        private static readonly (string removed, string replacement, int units)[] RemovedItems =
+        {
+            ("arrow_bundle", "recovered_arrow", 8), ("bolt_bundle", "recovered_bolt", 8),
+        };
+
+        /// <summary>
+        /// Replaces removed items in the stash and the bag before the profile is validated, so an old save still opens and keeps
+        /// every round. The rounds go back into the same container as stacks; what does not fit goes to the stored reserve of
+        /// the matching weapon. The caller commits the result; nothing is written here.
+        /// </summary>
+        private bool ReplaceRemovedItems(PreparationState state, out bool replaced, out string reason)
+        {
+            replaced = false; reason = null;
+            var owed = new List<(ContainerSnapshot container, string itemId, int units)>();
+            foreach (var container in new[] { state.Stash, state.Ready.bag })
+            {
+                if (container?.entries == null) continue;
+                foreach (var rule in RemovedItems)
+                {
+                    long units = container.entries.Where(e => e?.item != null && e.item.itemId == rule.removed)
+                        .Sum(e => (long)Math.Max(0, e.item.quantity)) * rule.units;
+                    if (units == 0) continue;
+                    if (units > OfflineAmmunition.StoredCapacity) { reason = "Too many removed items to replace in this profile"; return false; }
+                    container.entries = container.entries.Where(e => e?.item == null || e.item.itemId != rule.removed).ToArray();
+                    owed.Add((container, rule.replacement, (int)units));
+                }
+            }
+            if (owed.Count == 0) return true;
+            foreach (var (container, itemId, units) in owed)
+            {
+                if (!_catalog.TryResolveItem(itemId, out var definition, out reason)) return false;
+                int left = units;
+                while (left > 0)
+                {
+                    int before = LooseUnits(container, itemId);
+                    var stack = new ItemSnapshot { itemId = itemId, quantity = Math.Min(left, definition.StackLimitForFootprint), uid = "", rarity = 0, affixes = Array.Empty<AffixSnapshot>() };
+                    Add(container, stack, null, out _);
+                    int placed = LooseUnits(container, itemId) - before;
+                    if (placed <= 0) break;
+                    left -= placed;
+                }
+                if (left > 0)
+                {
+                    var weapon = OfflineAmmunition.ResolveWeapon(_catalog, definition.ammoWeaponId);
+                    long stored = weapon == null ? long.MaxValue : (long)state.Ammunition.StoredCount(weapon.weaponId) + (long)left * definition.ammoGrant;
+                    if (stored > OfflineAmmunition.StoredCapacity) { reason = "Removed items could not be replaced: no room left for " + definition.displayName; return false; }
+                    state.Ammunition.SetReserve(weapon.weaponId, (int)stored, true);
+                }
+            }
+            state.Stash.Seal(); Normalize(state.Ready);
+            replaced = true; reason = null; return true;
+        }
+        private static int LooseUnits(ContainerSnapshot container, string itemId) =>
+            container.entries.Where(e => e.item.itemId == itemId && string.IsNullOrEmpty(e.item.uid)).Sum(e => e.item.quantity);
+
         private bool Validate(PreparationState state, out string reason)
         {
             reason = "Invalid profile";
@@ -580,9 +658,10 @@ namespace Emberdelve.Items
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             { reason = "Could not save profile. Nothing changed: " + e.Message; return false; }
         }
-        private bool Decode(string json, out PreparationState state, out string reason)
+        private bool Decode(string json, out PreparationState state, out string reason) => Decode(json, out state, out _, out reason);
+        private bool Decode(string json, out PreparationState state, out bool replaced, out string reason)
         {
-            state = null; reason = "Profile is damaged or from an unsupported version; the file was kept unchanged";
+            state = null; replaced = false; reason = "Profile is damaged or from an unsupported version; the file was kept unchanged";
             OfflineProfileEnvelope envelope;
             try { envelope = JsonUtility.FromJson<OfflineProfileEnvelope>(json); } catch (ArgumentException) { return false; }
             if (envelope == null || (envelope.version != 1 && envelope.version != 2) || envelope.classId != ClassId || envelope.revision < 0 || envelope.checksum != envelope.Digest()) return false;
@@ -593,7 +672,7 @@ namespace Emberdelve.Items
                 envelope.ammunitionChecksum != ContainerSnapshot.ChecksumOf(envelope.ammunition) ||
                 !OfflineAmmunition.TryFromJson(envelope.ammunition, out ammunition, out reason))) return false;
             var candidate = new PreparationState { Ammunition = ammunition, Revision = envelope.revision, Gold = envelope.gold, ActiveRaid = envelope.activeRaid ?? "", Supplied = envelope.supplied ?? "", Stash = stash, Ready = kit };
-            if (!Validate(candidate, out reason)) return false;
+            if (!ReplaceRemovedItems(candidate, out replaced, out reason) || !Validate(candidate, out reason)) return false;
             state = candidate; return true;
         }
     }

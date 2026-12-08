@@ -31,9 +31,26 @@ namespace Emberdelve.EditorTools
         [MenuItem("Emberdelve/Visual/Bake Item Icons")]
         public static void Bake()
         {
+            var report = BakeCore(null);
+            File.WriteAllLines(Evidence + "/icons.txt", report);
+        }
+
+        /// <summary>Re-bakes the icons of these items only (e.g. after their models changed); returns one report line per item.</summary>
+        public static List<string> Bake(ICollection<string> itemIds, string evidenceFolder)
+        {
+            var report = BakeCore(itemIds);
+            Directory.CreateDirectory(evidenceFolder);
+            File.WriteAllLines(evidenceFolder + "/icons.txt", report);
+            return report;
+        }
+
+        static List<string> BakeCore(ICollection<string> only)
+        {
             Directory.CreateDirectory(Folder);
             Directory.CreateDirectory(Evidence);
-            var items = AssetDatabase.LoadAssetAtPath<ItemCatalog>(EmberdelveAssetLibrary.ItemCatalogPath).Items.Where(i => i != null).ToList();
+            var items = AssetDatabase.LoadAssetAtPath<ItemCatalog>(EmberdelveAssetLibrary.ItemCatalogPath).Items
+                .Where(i => i != null && (only == null || only.Contains(i.itemId))).ToList();
+            if (only != null && items.Count != only.Count) throw new InvalidOperationException("Not in the item catalog: " + string.Join(", ", only.Where(id => items.All(i => i.itemId != id))));
             var catalog = AssetDatabase.LoadAssetAtPath<ItemVisualCatalog>(CatalogPath);
             var entries = catalog.entries.ToList();
             var report = new List<string>();
@@ -52,8 +69,8 @@ namespace Emberdelve.EditorTools
             catalog.entries = entries.ToArray();
             EditorUtility.SetDirty(catalog);
             AssetDatabase.SaveAssets();
-            File.WriteAllLines(Evidence + "/icons.txt", report);
             Debug.Log("[ItemIcons] baked " + report.Count(r => !r.Contains("skipped")) + " of " + items.Count);
+            return report;
         }
 
         static void Import(string path)
@@ -89,6 +106,7 @@ namespace Emberdelve.EditorTools
             }
             if (item.IsBandage) { BandageVisual.Create(item, root); return "bandage visual"; }
             if (item.healAmount > 0) { PotionBottleVisual.Create(item, root); presentation = Quaternion.Euler(6f, -15f, 0f); return "potion visual"; }
+            if (EmberdelveAmmunitionModels.TryIconModel(item, root, out Quaternion upright)) { presentation = upright; return EmberdelveAmmunitionModels.HandfulIcon; }
             if (entry != null && entry.worldPrefab != null)
             {
                 var shown = (GameObject)PrefabUtility.InstantiatePrefab(entry.worldPrefab);
@@ -118,7 +136,9 @@ namespace Emberdelve.EditorTools
                 // Choose the in-plane angle that fills the footprint best (a small bias keeps the authored pose on ties).
                 float bestScore = -1f, bestAngle = 0f; Vector2 bestMin = default, bestMax = default;
                 // Long gear (weapons, ammunition) may turn to fill its slot; worn pieces, bottles and trinkets stand upright.
-                bool turn = item.kind == ItemKind.AmmoPack || item.IsRecoveredAmmo || item.equipSlot == EquipmentSlot.Weapon;
+                // Loose arrows and bolts stand upright in their tall slot (owner, 7 Dec 2026), never along its diagonal.
+                bool turn = how != EmberdelveAmmunitionModels.HandfulIcon &&
+                    (item.kind == ItemKind.AmmoPack || item.IsRecoveredAmmo || item.equipSlot == EquipmentSlot.Weapon);
                 foreach (float angle in turn ? Angles : new[] { 0f })
                 {
                     root.transform.rotation = Quaternion.Euler(0f, 0f, angle) * presentation;

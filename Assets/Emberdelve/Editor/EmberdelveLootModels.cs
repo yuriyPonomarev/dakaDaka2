@@ -19,7 +19,7 @@ namespace Emberdelve.EditorTools
         const string Prefabs = "Assets/Emberdelve/Prefabs/Items/Loot";
         const string Catalog = "Assets/Emberdelve/Resources/Emberdelve/ItemVisualCatalog.asset";
         const string Evidence = "Logs/acceptance/loot-models-20261113";
-        static Material gold, bronze, steel, wood, cord, feather, gem, dark;
+        static Material gold, bronze, steel, wood, cord, gem, dark;
         static string itemId;
         static Dictionary<Material, Geometry> shapes;
 
@@ -35,7 +35,6 @@ namespace Emberdelve.EditorTools
             steel = Surface("ForgedIron", new Color(.24f,.265f,.27f), .85f,.36f);
             wood = Surface("AshWood", new Color(.25f,.115f,.045f), 0,.22f, true);
             cord = Surface("FlaxCord", new Color(.40f,.31f,.18f), 0,.13f);
-            feather = Surface("GreyFeather", new Color(.38f,.40f,.37f), 0,.15f);
             gem = Surface("EmberGlass", new Color(.48f,.055f,.014f), .30f,.79f);
             dark = Surface("DarkLeather", new Color(.065f,.033f,.017f), 0,.22f);
             var catalog = AssetDatabase.LoadAssetAtPath<ItemVisualCatalog>(Catalog);
@@ -52,6 +51,7 @@ namespace Emberdelve.EditorTools
                 // Preserve armor, torch and any previously authored content outside this folder.
                 if (current?.worldPrefab != null && !AssetDatabase.GetAssetPath(current.worldPrefab).StartsWith(Prefabs+"/",StringComparison.Ordinal)) continue;
                 if(item.IsBandage || item.healAmount>0) { report.Add(item.itemId+": existing runtime bottle/linen model"); continue; }
+                if(EmberdelveAmmunitionModels.Owns(item.itemId)) { report.Add(item.itemId+": low-poly ammunition (EmberdelveAmmunitionModels)"); continue; }
                 itemId=item.itemId;
                 shapes=new Dictionary<Material,Geometry>();
                 var root=new GameObject("Loot_"+itemId);
@@ -65,10 +65,6 @@ namespace Emberdelve.EditorTools
                             case "ashen_relic": Relic(); break;
                             case "cinder_band_ring": Ring(); break;
                             case "emberbead_necklace": Necklace(); break;
-                            case "arrow_bundle": Ammunition(false,true); break;
-                            case "bolt_bundle": Ammunition(true,true); break;
-                            case "recovered_arrow": Ammunition(false,false); break;
-                            case "recovered_bolt": Ammunition(true,false); break;
                             case "hollow_bow": Bow(); break;
                             case "ember_crossbow": Crossbow(); break;
                             default: throw new InvalidOperationException("Missing explicit loot art for "+itemId);
@@ -215,48 +211,6 @@ namespace Emberdelve.EditorTools
                 Tube(gold,new[]{V(-.04f,side*.058f,.043f),V(-.015f,side*.073f,.049f),V(0,side*.060f,.052f),V(.015f,side*.073f,.049f),V(.04f,side*.058f,.043f)},.002f,6);
             G(bronze).Disc(V(0,-.124f,0),.025f,.008f,16);
         }
-        static void Ammunition(bool bolt,bool bundle)
-        {
-            float length=bolt?.40f:.72f;
-            int count=bundle?5:1;
-            for(int i=0;i<count;i++)
-            {
-                float x=(i-(count-1)*.5f)*.014f;
-                var offset=V(x,(i%2)*.018f,(i%2)*.009f);
-                Shaft(offset,length,bolt);
-            }
-            if(bundle)
-                foreach(float y in new[]{-.10f,.09f})
-                {
-                    for(int j=0;j<3;j++)
-                    {
-                        var line=new List<Vector3>();
-                        for(int k=0;k<=32;k++){float t=k*Mathf.PI/16;line.Add(V(Mathf.Cos(t)*.039f,y+j*.0035f,Mathf.Sin(t)*.016f+.005f));}
-                        Tube(cord,line,.002f,6);
-                    }
-                    Tube(cord,new[]{V(.034f,y,.007f),V(.053f,y-.015f,.008f),V(.044f,y-.029f,.004f)},.0025f,6);
-                }
-        }
-        static void Shaft(Vector3 o,float length,bool bolt)
-        {
-            float start=-length*.5f,end=length*.5f;
-            Line(wood,o+V(0,start),o+V(0,end-.045f),bolt?.005f:.004f,10);
-            Line(steel,o+V(0,end-.065f),o+V(0,end-.025f),.0055f,10);
-            G(steel).Gem(o+V(0,end-.018f),V(.015f,.040f,.004f),4);
-            for(int wing=0;wing<3;wing++)
-            {
-                float t=wing*Mathf.PI*2/3;
-                Vector3 outwards=V(Mathf.Cos(t),0,Mathf.Sin(t));
-                var a=o+V(0,start+.035f); var b=o+V(0,start+.12f);
-                G(feather).Quad(a,b,b+outwards*.023f-Vector3.up*.018f,a+outwards*.018f);
-                for(int n=0;n<5;n++)
-                {
-                    float f=n/5f;
-                    Line(cord,Vector3.Lerp(a,b,f),Vector3.Lerp(a,b,f)+outwards*(.018f+f*.004f)-Vector3.up*.007f,.0006f,4);
-                }
-            }
-            Line(cord,o+V(0,start+.018f),o+V(0,start+.030f),.0055f,8);
-        }
         static void Bow()
         {
             var curve=new List<Vector3>();
@@ -305,7 +259,7 @@ namespace Emberdelve.EditorTools
         {
             string path=Art+"/"+name+".mat";
             var material=AssetDatabase.LoadAssetAtPath<Material>(path);
-            if(material==null){material=new Material(Shader.Find("Universal Render Pipeline/Lit"));AssetDatabase.CreateAsset(material,path);}
+            if(material==null){material=new Material(Shader.Find("Emberdelve/Lit Speckle"));AssetDatabase.CreateAsset(material,path);}
             string texturePath=Art+"/"+name+"_Albedo.asset";
             var texture=AssetDatabase.LoadAssetAtPath<Texture2D>(texturePath);
             bool created=texture==null;

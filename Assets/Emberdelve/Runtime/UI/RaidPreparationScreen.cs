@@ -188,7 +188,7 @@ namespace Emberdelve.UI
                     ()=>AmmoResult(_profile.TransferAmmo(type.weaponId,take,false,_profile.Revision,out var why),why));
                 var storeButton = Button(_ammoRows,"Store_"+type.weaponId,"STORE "+put,new Vector2(160,y),new Vector2(120,34),
                     ()=>AmmoResult(_profile.TransferAmmo(type.weaponId,put,true,_profile.Revision,out var why),why));
-                var unpack = Button(_ammoRows,"Unpack_"+type.weaponId,"OPEN PACK",new Vector2(320,y),new Vector2(170,34),
+                var unpack = Button(_ammoRows,"Unpack_"+type.weaponId,"LOAD SELECTED",new Vector2(320,y),new Vector2(170,34),
                     ()=>AmmoResult(_profile.UnpackAmmo(_selectedArea,_selected,type.weaponId,_selectionRevision,out var why),why));
                 takeButton.interactable = take > 0; storeButton.interactable = put > 0;
                 unpack.interactable = selected && item.ammoGrant > 0 && item.MatchesAmmo(type);
@@ -382,6 +382,7 @@ namespace Emberdelve.UI
                 var item=_profile.Stock[index];float y=222-row*44;
                 var label=Label(_stock,"Offer_"+item.itemId,item.displayName,14,new Vector2(-58,y),new Vector2(280,38));label.alignment=TextAnchor.MiddleLeft;
                 int price=OfflineProfile.BuyPrice(item);
+                if(OfflineProfile.BuyLot(item)>1)label.text=item.displayName+"  x"+OfflineProfile.BuyLot(item);
                 var buy=Button(_stock,"Buy_"+item.itemId,"BUY  "+price+"g",new Vector2(151,y),new Vector2(110,34),()=>Result(_profile.Buy(item.itemId,_profile.Revision,out var why),why));
                 buy.interactable=_snapshot.Gold>=price;
             }

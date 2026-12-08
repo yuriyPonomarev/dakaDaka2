@@ -246,7 +246,8 @@ namespace Emberdelve.UI
                 else if (definition.healAmount > 0) lines.Add("Restores " + definition.healAmount + " health");
                 if (definition.healAmount > 0 && definition.useChannelSeconds > 0f)
                     lines.Add("Takes " + definition.useChannelSeconds.ToString("0.#", CultureInfo.InvariantCulture) + (definition.IsBandage ? " s to apply; movement or damage interrupts it" : " s to drink; cannot be interrupted"));
-                if (definition.ammoGrant > 0) lines.Add("Grants " + definition.ammoGrant + " ammo");
+                if (definition.ammoGrant > 0) lines.Add((definition.ammoGrant == 1 ? "One round" : definition.ammoGrant + " rounds") +
+                    " each; loads as many as the reserve can hold");
                 lines.Add("Value " + definition.value);
             }
 

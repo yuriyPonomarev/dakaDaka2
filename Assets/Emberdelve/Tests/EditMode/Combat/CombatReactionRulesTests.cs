@@ -87,14 +87,22 @@ namespace Emberdelve.Combat.Tests
 
             var parried = CombatReactionPose.Sample(new CombatReactionState(CombatReactionKind.Deflected, 0.9f, 1.267f), false);
             Assert.Greater(parried.Weight, 0.99f);
-            Assert.Less(parried.Right.z, -0.1f, "a parried weapon bounces back toward the attacker");
-            Assert.Greater(parried.Right.y, 0f, "and up");
-            Assert.Greater(Quaternion.Angle(Quaternion.identity, parried.RightTurn), 30f, "the blade is thrown back");
+            // Reference Deflected (first-person montage, 5 Dec 2026 study): the parried weapon drops below the picture.
+            Assert.Less(parried.Right.y, -0.25f, "a parried weapon drops out of the picture");
+            Assert.Less(parried.Right.z, 0f, "and does not go on towards the target");
 
             var weak = CombatReactionPose.Sample(new CombatReactionState(CombatReactionKind.BlockWeak, 0.3f, 0.45f), false);
+            var mid = CombatReactionPose.Sample(new CombatReactionState(CombatReactionKind.BlockMid, 0.6f, 0.9f), false);
             var heavy = CombatReactionPose.Sample(new CombatReactionState(CombatReactionKind.BlockHeavy, 0.87f, 1.3f), false);
             Assert.Less(weak.Right.z, 0f);
             Assert.Less(heavy.Right.z, weak.Right.z, "a heavy hit pushes the guard further back than a light one");
+            Assert.Less(mid.Right.y, weak.Right.y, "a held hit pushes the guard down as well as back, more for a harder hit");
+            Assert.Less(heavy.Right.y, mid.Right.y);
+            Assert.Less(heavy.Right.y, -0.3f, "a heavy hit knocks the guard out of the picture");
+
+            var rangedHeavy = CombatReactionPose.Sample(new CombatReactionState(CombatReactionKind.BlockHeavy, 0.87f, 1.3f), false, rangedGuard: true);
+            Assert.Less(rangedHeavy.Right.z, 0f, "a bow or crossbow guard is pushed straight back");
+            Assert.Greater(rangedHeavy.Right.y, 0f);
 
             var shieldBlock = CombatReactionPose.Sample(new CombatReactionState(CombatReactionKind.BlockHeavy, 0.87f, 1.3f), true);
             Assert.AreEqual(Vector3.zero, shieldBlock.Right, "with a shield the shield takes the push, not the sword hand");

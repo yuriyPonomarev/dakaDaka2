@@ -164,7 +164,7 @@ namespace Emberdelve.EditorTools
             Check(!LoadoutSnapshot.TryCheckWeaponSetAndBelt(0, new[] { "x:blood_draught", "", "", "", "", "" }, out reason) && !LoadoutSnapshot.TryCheckWeaponSetAndBelt(0, new[] { "", "u:XYZ", "", "", "", "" }, out reason) &&
                   !LoadoutSnapshot.TryCheckWeaponSetAndBelt(0, new[] { "", "", "u:00000000000000000000000000000000", "", "", "" }, out reason) && !LoadoutSnapshot.TryCheckWeaponSetAndBelt(0, new[] { "", "", "", null, "", "" }, out reason),
                 "an unknown prefix, a malformed uid, an all-zero uid and a null key are refused: " + reason);
-            Check(LoadoutSnapshot.TryCheckWeaponSetAndBelt(1, new[] { "i:blood_draught", "u:0123456789abcdef0123456789abcdef", "", "i:arrow_bundle", "", "" }, out reason), "item and uid keys are valid belt text: " + reason);
+            Check(LoadoutSnapshot.TryCheckWeaponSetAndBelt(1, new[] { "i:blood_draught", "u:0123456789abcdef0123456789abcdef", "", "i:recovered_arrow", "", "" }, out reason), "item and uid keys are valid belt text: " + reason);
 
             // ---- belt identity text
             Guid probe = Guid.Parse("0123456789abcdef0123456789abcdef");

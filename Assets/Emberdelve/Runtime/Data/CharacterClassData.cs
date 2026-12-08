@@ -68,6 +68,13 @@ namespace Emberdelve.Data
         public SkillData[] passiveSkills = new SkillData[2];
 
         public ItemData[] startingItems;
+        [Tooltip("Units of each starting item, by index; a missing entry or one below 1 means one unit (loose arrows start as one stack).")]
+        public int[] startingItemCounts;
+
+        /// <summary>Units of the starting item at <paramref name="index"/>, never below one.</summary>
+        public int StartingCount(int index) =>
+            startingItemCounts != null && index >= 0 && index < startingItemCounts.Length && startingItemCounts[index] > 1
+                ? startingItemCounts[index] : 1;
 
         [Header("Ranged reserve (ignored by classes without a ranged weapon)")]
         public int startingReserveAmmo = 0;

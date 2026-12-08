@@ -70,6 +70,63 @@ namespace Emberdelve.Tests.NetInventory
             finally {if(owner!=null)UnityEngine.Object.DestroyImmediate(owner);GameServices.Register(sceneDirector);NetRole.Set(previous);}
         }
         static WeaponData Weapon(string name)=>AssetDatabase.LoadAssetAtPath<WeaponData>("Assets/Emberdelve/Data/Weapon_"+name+".asset");
+
+        [TestCase("Arrow","HollowBow",3)]
+        [TestCase("Bolt","EmberCrossbow",2)]
+        public void LooseStackLoadsOnlyWhatFitsAndKeepsTheRest(string itemName,string weapon,int rows)
+        {
+            var previous=NetRole.Current;GameObject owner=null;
+            GameServices.TryGet<RunDirector>(out var sceneDirector);
+            GameServices.Unregister(sceneDirector);
+            try
+            {
+                NetRole.ResetToOffline();owner=new GameObject("LooseAmmoLoadTest");owner.SetActive(false);
+                var bag=owner.AddComponent<Inventory>();var equipment=owner.AddComponent<Equipment>();
+                var rig=owner.AddComponent<PlayerRig>();var ranged=owner.AddComponent<RangedCombat>();
+                owner.SetActive(true);rig.WireRig();bag.Initialize(rig);equipment.Initialize(rig);
+                bag.SetCatalog(AssetDatabase.LoadAssetAtPath<ItemCatalog>("Assets/Emberdelve/Data/EmberdelveItemCatalog.asset"));
+                bag.SetIssuer(ItemIdentityIssuer.CreateLocalTrusted());
+                var item=AssetDatabase.LoadAssetAtPath<ItemData>("Assets/Emberdelve/Data/Item_Recovered"+itemName+".asset");
+                Assert.That(item.EffectiveFootprint,Is.EqualTo(new Vector2Int(1,rows)),"loose rounds take an upright slot");
+                Assert.That(item.StackLimitForFootprint,Is.EqualTo(40),"up to 40 rounds share one stack");
+                Assert.That(bag.TryAdd(item,40),Is.True);
+                Assert.That(bag.UsedSlots,Is.EqualTo(1),"forty rounds are one stack");
+                Assert.That(bag.TryAdd(item,1),Is.True);
+                Assert.That(bag.UsedSlots,Is.EqualTo(2),"the forty-first round starts a second stack");
+                ulong full=bag.Slots[0].Count==40?bag.Slots[0].StackId:bag.Slots[1].StackId;
+                ulong single=bag.Slots[0].Count==40?bag.Slots[1].StackId:bag.Slots[0].StackId;
+                var authority=bag.CommandAuthority;
+
+                // Reserve 3 of 20: seventeen rounds load, twenty-three stay in the stack.
+                ranged.Initialize(Weapon(weapon),3,20);
+                Assert.That(authority.TryCreateLocalCommand(InventoryCommandKind.Use,full,0,Vector2Int.zero,EquipmentSlot.None,Guid.Empty,Guid.Empty,out var use,out var why),Is.True,why);
+                var result=authority.Submit(rig,use);
+                Assert.That(result.Accepted,Is.True,result.Reason);
+                Assert.That(ranged.Reserve,Is.EqualTo(20));
+                Assert.That(bag.TryGetStack(full,out var left),Is.True);
+                Assert.That(left.Count,Is.EqualTo(23));
+                Assert.That(bag.TotalUnits,Is.EqualTo(24),"rounds loaded plus rounds kept equal the rounds carried");
+
+                // A full reserve refuses and keeps every round; replaying the accepted command loads nothing more.
+                Assert.That(bag.RequestQuickStack(full,out _),Is.False);
+                Assert.That(authority.Submit(rig,use).Accepted,Is.False,"replaying the load cannot mint rounds");
+                Assert.That(bag.TotalUnits,Is.EqualTo(24));Assert.That(ranged.Reserve,Is.EqualTo(20));
+
+                // Room for five of the stack's twenty-three.
+                ranged.Initialize(Weapon(weapon),15,20);
+                Assert.That(bag.RequestQuickStack(full,out why),Is.True,why);
+                Assert.That(ranged.Reserve,Is.EqualTo(20));
+                Assert.That(bag.TryGetStack(full,out left),Is.True);Assert.That(left.Count,Is.EqualTo(18));
+
+                // A stack smaller than the room loads whole and is retired.
+                ranged.Initialize(Weapon(weapon),0,20);
+                Assert.That(bag.RequestQuickStack(single,out why),Is.True,why);
+                Assert.That(ranged.Reserve,Is.EqualTo(1));
+                Assert.That(bag.TryGetStack(single,out _),Is.False,"an emptied stack is retired");
+                Assert.That(bag.TotalUnits,Is.EqualTo(18));
+            }
+            finally {if(owner!=null)UnityEngine.Object.DestroyImmediate(owner);GameServices.Register(sceneDirector);NetRole.Set(previous);}
+        }
         [Test] public void RecoveryRestsAboveRealFloorAndRefusesVoid()
         {
             var floor=GameObject.CreatePrimitive(PrimitiveType.Cube);floor.transform.position=new Vector3(2000,-.5f,2000);floor.transform.localScale=new Vector3(10,1,10);

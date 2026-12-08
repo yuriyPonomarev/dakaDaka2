@@ -622,7 +622,10 @@ namespace Emberdelve.Items
             return TryMintCommonInstance(definition, out instance, out reason);
         }
 
-        public void GiveStartingItems(ItemData[] items)
+        public void GiveStartingItems(ItemData[] items) => GiveStartingItems(items, null);
+
+        /// <summary>Places the starting kit; <paramref name="counts"/> gives the units of the item at the same index (default one).</summary>
+        public void GiveStartingItems(ItemData[] items, int[] counts)
         {
             if (items == null) return;
 
@@ -632,7 +635,8 @@ namespace Emberdelve.Items
                 for (int i = 0; i < items.Length; i++)
                 {
                     if (items[i] == null) continue;
-                    if (!TryAdd(items[i], 1, out string reason))
+                    int units = counts != null && i < counts.Length && counts[i] > 1 ? counts[i] : 1;
+                    if (!TryAdd(items[i], units, out string reason))
                     {
                         string refusal = reason ?? "no reason provided";
                         Debug.LogWarning($"Starting item '{items[i].displayName}' was not placed: {refusal}", this);
@@ -1985,14 +1989,15 @@ namespace Emberdelve.Items
                 reason = "source stack identity is unknown or retired";
                 return false;
             }
-            if (amount != 1)
+            if (amount < 1)
             {
-                reason = "authority use consumes exactly one item";
+                reason = "authority use consumes at least one item";
                 return false;
             }
 
+            // Loose arrows and bolts load several units of one stack in one use; everything else consumes one.
             Stack stack = _stacks[index];
-            if (stack == null || stack.Count < 1 || stack.Definition == null || stack.Definition != expectedDefinition)
+            if (stack == null || stack.Count < amount || stack.Definition == null || stack.Definition != expectedDefinition)
             {
                 reason = "the live stack no longer matches the requested item";
                 return false;
@@ -2000,11 +2005,11 @@ namespace Emberdelve.Items
             if (!CanCommitRevision(out reason)) return false;
 
             consumedDefinition = stack.Definition;
-            stack.Count--;
+            stack.Count -= amount;
             if (stack.Count <= 0) _stacks.RemoveAt(index);
             Recompute();
-            TotalUnits = Mathf.Max(0, TotalUnits - 1);
-            CarriedValue = Mathf.Max(0, CarriedValue - consumedDefinition.value);
+            TotalUnits = Mathf.Max(0, TotalUnits - amount);
+            CarriedValue = Mathf.Max(0, CarriedValue - consumedDefinition.value * amount);
             CommitRevision();
             reason = null;
             return true;

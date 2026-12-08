@@ -64,7 +64,7 @@ namespace Emberdelve.Combat.Tests
             Assert.That(_inventory.FindFreeOrigin(Vector2Int.one), Is.EqualTo(Vector2Int.zero),
                 "a fresh default-sized bag has an actually free first cell before starting items are added");
 
-            _inventory.GiveStartingItems(startingClass.startingItems);
+            _inventory.GiveStartingItems(startingClass.startingItems, startingClass.startingItemCounts);
 
             int expectedSlots = startingClass.startingItems.Distinct().Count();
             int expectedCells = startingClass.startingItems.Where(item => item != null && !QuickBeltRules.CanStore(item))
@@ -75,6 +75,9 @@ namespace Emberdelve.Combat.Tests
             Assert.That(_inventory.FreeCells, Is.EqualTo(_inventory.Capacity - expectedCells));
             foreach (ItemData item in startingClass.startingItems)
                 Assert.That(_inventory.Slots.Any(slot => slot.Item == item), Is.True, item.itemId);
+            for (int i = 0; i < startingClass.startingItems.Length; i++)
+                Assert.That(_inventory.Slots.Where(slot => slot.Item == startingClass.startingItems[i]).Sum(slot => slot.Count),
+                    Is.EqualTo(startingClass.StartingCount(i)), startingClass.startingItems[i].itemId + " starts with its configured units");
             foreach (InventorySlot slot in _inventory.Slots)
             {
                 if (QuickBeltRules.CanStore(slot.Item))

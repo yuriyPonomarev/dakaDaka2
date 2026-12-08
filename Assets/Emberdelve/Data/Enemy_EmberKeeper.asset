@@ -59,7 +59,7 @@ MonoBehaviour:
   lootTable:
   - {fileID: 11400000, guid: a26d2da41162d874ab729a17979af148, type: 2}
   - {fileID: 11400000, guid: c6fda9df47fce4e4da019554ee948f03, type: 2}
-  - {fileID: 11400000, guid: d8388f34120eab247b8c3af01f264b41, type: 2}
+  - {fileID: 11400000, guid: 186aae3048b949b589180ae5c174f61c, type: 2}
   lootRolls: 2
   lootDropChance: 0.8
   bodyMaterial: {fileID: 2100000, guid: a7da9241dac119741abadf84b220bbfa, type: 2}

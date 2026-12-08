@@ -87,14 +87,14 @@ namespace Emberdelve.EditorTools
         private static readonly string[] ExpectedDrops_supply_a =
         {
             "[R8b1][GOLDEN][DROP] case=supply-a index=0 itemId=blood_draught amount=1 rarity=Common uid=<none> affixes=[]",
-            "[R8b1][GOLDEN][DROP] case=supply-a index=1 itemId=arrow_bundle amount=1 rarity=Common uid=<none> affixes=[]",
+            "[R8b1][GOLDEN][DROP] case=supply-a index=1 itemId=recovered_arrow amount=12 rarity=Common uid=<none> affixes=[]",
             "[R8b1][GOLDEN][DROP] case=supply-a index=2 itemId=cloth_trousers amount=1 rarity=Uncommon uid=1bcac4d81b234f3c991a77554620b3dd affixes=[affix_dexterity,dexterity,1]",
             "[R8b1][GOLDEN][DROP] case=supply-a index=3 itemId=ember_coin amount=2 rarity=Common uid=<none> affixes=[]"
         };
         private static readonly string[] ExpectedDrops_hollow_a =
         {
             "[R8b1][GOLDEN][DROP] case=hollow-a index=0 itemId=ember_coin amount=1 rarity=Common uid=<none> affixes=[]",
-            "[R8b1][GOLDEN][DROP] case=hollow-a index=1 itemId=arrow_bundle amount=1 rarity=Common uid=<none> affixes=[]"
+            "[R8b1][GOLDEN][DROP] case=hollow-a index=1 itemId=recovered_arrow amount=10 rarity=Common uid=<none> affixes=[]"
         };
 
         [MenuItem("Emberdelve/Assert LootTable Golden Parity")]

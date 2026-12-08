@@ -971,7 +971,7 @@ namespace Emberdelve.EditorTools
                 "the actual authored class loadout contains at least one usable starting stack");
 
             ItemData authoredDraught = AssetDatabase.LoadAssetAtPath<ItemData>(EmberdelvePaths.Data + "/Item_BloodDraught.asset");
-            ItemData authoredArrows = AssetDatabase.LoadAssetAtPath<ItemData>(EmberdelvePaths.Data + "/Item_ArrowBundle.asset");
+            ItemData authoredArrows = AssetDatabase.LoadAssetAtPath<ItemData>(EmberdelvePaths.Data + "/Item_RecoveredArrow.asset");
             bool hasNamedAuthoredConsumable = false;
             for (int i = 0; i < expected.Count; i++)
             {
@@ -987,7 +987,7 @@ namespace Emberdelve.EditorTools
         {
             Debug.Log("[Emberdelve][Smoke:inventoryui] ---- hotbar defaults at loadout, clear and restore");
             ItemData draught = AssetDatabase.LoadAssetAtPath<ItemData>(EmberdelvePaths.Data + "/Item_BloodDraught.asset");
-            ItemData arrows = AssetDatabase.LoadAssetAtPath<ItemData>(EmberdelvePaths.Data + "/Item_ArrowBundle.asset");
+            ItemData arrows = AssetDatabase.LoadAssetAtPath<ItemData>(EmberdelvePaths.Data + "/Item_RecoveredArrow.asset");
             f.Check(draught != null && arrows != null && HotbarBindings.IsUsableDefinition(draught) &&
                     HotbarBindings.IsUsableDefinition(arrows) && QuickBeltRules.CanStore(draught) && !QuickBeltRules.CanStore(arrows) && !HotbarBindings.IsUsableDefinition(f.Coin) &&
                     !HotbarBindings.IsUsableDefinition(f.Blade),
@@ -1172,7 +1172,7 @@ namespace Emberdelve.EditorTools
         {
             Debug.Log("[Emberdelve][Smoke:inventoryui] ---- physical belt assignment from the open satchel");
             ItemData draught = AssetDatabase.LoadAssetAtPath<ItemData>(EmberdelvePaths.Data + "/Item_BloodDraught.asset");
-            ItemData arrows = AssetDatabase.LoadAssetAtPath<ItemData>(EmberdelvePaths.Data + "/Item_ArrowBundle.asset");
+            ItemData arrows = AssetDatabase.LoadAssetAtPath<ItemData>(EmberdelvePaths.Data + "/Item_RecoveredArrow.asset");
             ItemData bandage = AssetDatabase.LoadAssetAtPath<ItemData>(EmberdelvePaths.Data + "/Item_LinenBandage.asset");
             if (draught == null || arrows == null || bandage == null) { f.Check(false, "utility fixtures are loadable"); yield break; }
             ResetBag(f);

@@ -18,7 +18,9 @@ namespace Emberdelve.Combat.Tests
         private int WeaponIndex => Array.FindIndex(_profile.Snapshot.Ready.equipment.entries,
             e => _catalog.Items.Any(i => i.itemId == e.item.itemId && i.grantedWeapon == _character.secondaryWeapon));
         private string WeaponUid => _profile.Snapshot.Ready.equipment.entries[WeaponIndex].item.uid;
-        private ItemData Pack => _catalog.Items.First(i => i.kind == ItemKind.AmmoPack && i.ammoGrant > 1 && i.MatchesAmmo(_character.secondaryWeapon));
+        // The quartermaster sells loose bolts, one stack of ten per purchase (there are no bundles any more).
+        private ItemData Pack => _profile.Stock.First(i => i.kind == ItemKind.AmmoPack && i.MatchesAmmo(_character.secondaryWeapon));
+        private int PackRounds => OfflineProfile.BuyLot(Pack) * Pack.ammoGrant;
 
         [SetUp] public void Setup()
         {
@@ -76,7 +78,7 @@ namespace Emberdelve.Combat.Tests
             Assert.That(ammo.LoadedCount(uid), Is.EqualTo(1));
             Assert.That(ammo.CarriedCount(WeaponId), Is.EqualTo(2));
             Assert.That(ammo.stored, Is.Empty);
-            Assert.That(_profile.Snapshot.Ammunition.StoredCount(WeaponId), Is.EqualTo(Pack.ammoGrant - 3));
+            Assert.That(_profile.Snapshot.Ammunition.StoredCount(WeaponId), Is.EqualTo(PackRounds - 3));
             Assert.That(_profile.Snapshot.Ammunition.loaded, Is.Empty);
             Assert.That(_profile.Snapshot.Ammunition.carried, Is.Empty);
             ammo.SetLoaded(uid, WeaponId, 0); // The authoritative capture records one spent bolt.
@@ -85,7 +87,7 @@ namespace Emberdelve.Combat.Tests
             Reopen();
             Assert.That(_profile.Snapshot.Ammunition.LoadedCount(uid), Is.Zero);
             Assert.That(_profile.Snapshot.Ammunition.CarriedCount(WeaponId), Is.EqualTo(2));
-            Assert.That(_profile.Snapshot.Ammunition.StoredCount(WeaponId), Is.EqualTo(Pack.ammoGrant - 3));
+            Assert.That(_profile.Snapshot.Ammunition.StoredCount(WeaponId), Is.EqualTo(PackRounds - 3));
             Assert.That(_profile.Snapshot.Ready.ToJson(), Is.EqualTo(kit.ToJson()));
         }
         [Test] public void SameDefinitionWeaponsKeepIndependentUidMagazinesThroughMoves()
@@ -222,6 +224,40 @@ namespace Emberdelve.Combat.Tests
             Assert.That(_profile.TransferAmmo(WeaponId, int.MaxValue, true, _profile.Revision, out _), Is.False);
             Unchanged(before);
         }
+        [Test] public void ShopSellsLooseRoundsOnlyAndLoadingAStackKeepsWhatDoesNotFit()
+        {
+            Assert.That(_profile.Stock.Where(i => i.kind == ItemKind.AmmoPack), Has.All.Matches<ItemData>(i => i.ammoGrant == 1),
+                "the retired bundles are not for sale");
+            Assert.That(Pack.EffectiveFootprint, Is.EqualTo(new UnityEngine.Vector2Int(1, 2)), "bolts stand upright in a 1x2 slot");
+            int capacity = AmmoCarryRules.Capacity(_character, WeaponId);
+            int lots = capacity / PackRounds + 1;
+            int gold = _profile.Snapshot.Gold;
+            for (int i = 0; i < lots; i++) Assert.That(_profile.Buy(Pack.itemId, _profile.Revision, out var bought), Is.True, bought);
+            Assert.That(_profile.Snapshot.Gold, Is.EqualTo(gold - lots * OfflineProfile.BuyPrice(Pack)));
+            int index = Array.FindIndex(_profile.Snapshot.Stash.entries, e => e.item.itemId == Pack.itemId);
+            int rounds = _profile.Snapshot.Stash.entries[index].item.quantity;
+            Assert.That(rounds, Is.EqualTo(lots * PackRounds), "purchases merge into one stack");
+            Assert.That(rounds, Is.GreaterThan(capacity));
+            Assert.That(_profile.Move(PreparationArea.Stash, index, PreparationArea.Bag, EquipmentSlot.None, null, _profile.Revision, out var why), Is.True, why);
+            index = Array.FindIndex(_profile.Snapshot.Ready.bag.entries, e => e.item.itemId == Pack.itemId);
+            Assert.That(_profile.UnpackAmmo(PreparationArea.Bag, index, WeaponId, _profile.Revision, out why), Is.True, why);
+            Assert.That(_profile.Snapshot.Ammunition.CarriedCount(WeaponId), Is.EqualTo(capacity));
+            index = Array.FindIndex(_profile.Snapshot.Ready.bag.entries, e => e.item.itemId == Pack.itemId);
+            Assert.That(_profile.Snapshot.Ready.bag.entries[index].item.quantity, Is.EqualTo(rounds - capacity), "the rounds that did not fit stay in the bag");
+            var before = _profile.Snapshot;
+            Assert.That(_profile.UnpackAmmo(PreparationArea.Bag, index, WeaponId, _profile.Revision, out _), Is.False, "a full reserve takes nothing");
+            Unchanged(before);
+            Assert.That(_profile.TransferAmmo(WeaponId, 1, true, _profile.Revision, out why), Is.True, why);
+            index = Array.FindIndex(_profile.Snapshot.Ready.bag.entries, e => e.item.itemId == Pack.itemId);
+            Assert.That(_profile.UnpackAmmo(PreparationArea.Bag, index, WeaponId, _profile.Revision, out why), Is.True, why);
+            index = Array.FindIndex(_profile.Snapshot.Ready.bag.entries, e => e.item.itemId == Pack.itemId);
+            Assert.That(_profile.Snapshot.Ammunition.CarriedCount(WeaponId), Is.EqualTo(capacity));
+            Assert.That(_profile.Snapshot.Ammunition.StoredCount(WeaponId), Is.EqualTo(1));
+            Assert.That(_profile.Snapshot.Ready.bag.entries[index].item.quantity, Is.EqualTo(rounds - capacity - 1));
+            Reopen();
+            Assert.That(_profile.Snapshot.Ammunition.CarriedCount(WeaponId), Is.EqualTo(capacity));
+            Assert.That(_profile.Snapshot.Ready.bag.entries.Where(e => e.item.itemId == Pack.itemId).Sum(e => e.item.quantity), Is.EqualTo(rounds - capacity - 1));
+        }
         [Test] public void InvalidOwnershipCountsAndStoredRaidReservesCannotSettle()
         {
             Assert.That(_profile.BeginRaid(out var raid, out var kit, out var ammo, out var why), Is.True, why);
@@ -284,13 +320,89 @@ namespace Emberdelve.Combat.Tests
             var before = _profile.Snapshot;
             Assert.That(_profile.UnloadAmmo(PreparationArea.Equipment, WeaponIndex, _profile.Revision, out _), Is.False);
             Unchanged(before);
-            var wrongPack = _catalog.Items.First(i => i.kind == ItemKind.AmmoPack && !i.MatchesAmmo(_character.secondaryWeapon));
+            var wrongPack = _profile.Stock.First(i => i.kind == ItemKind.AmmoPack && !i.MatchesAmmo(_character.secondaryWeapon));
             Assert.That(_profile.Buy(wrongPack.itemId, _profile.Revision, out why), Is.True, why);
             int index = Array.FindIndex(_profile.Snapshot.Stash.entries, e => e.item.itemId == wrongPack.itemId);
             before = _profile.Snapshot;
             Assert.That(_profile.UnpackAmmo(PreparationArea.Stash, index, WeaponId, _profile.Revision, out _), Is.False);
             Unchanged(before);
         }
+        // An old save written before the arrow and bolt bundles were removed (owner, 7 Dec 2026). A bundle held eight rounds.
+        private void WriteOldSave(Action<ContainerSnapshot> stash, Action<ContainerSnapshot> bag)
+        {
+            _profile.Dispose(); _profile = null;
+            var envelope = UnityEngine.JsonUtility.FromJson<OfflineProfileEnvelope>(File.ReadAllText(_path));
+            Assert.That(ContainerSnapshot.TryFromJson(envelope.stash, out var oldStash, out var why), Is.True, why);
+            Assert.That(LoadoutSnapshot.TryFromJson(envelope.loadout, out var oldKit, out why), Is.True, why);
+            stash(oldStash); bag(oldKit.bag);
+            oldStash.Seal(); oldKit.Seal();
+            envelope.stash = oldStash.ToJson(); envelope.loadout = oldKit.ToJson();
+            envelope.checksum = envelope.Digest();
+            File.WriteAllText(_path, UnityEngine.JsonUtility.ToJson(envelope, true));
+        }
+        private static void PutBundles(ContainerSnapshot container, string itemId, int entries, int quantity)
+        {
+            var list = container.entries.ToList();
+            for (int y = 0, placed = 0; y < container.height && placed < entries; y++)
+            for (int x = 0; x < container.width && placed < entries; x++)
+            {
+                if (list.Any(e => e.x == x && e.y == y)) continue;
+                list.Add(new ContainerEntry { x = x, y = y, item = new ItemSnapshot { itemId = itemId, quantity = quantity, uid = "", rarity = 0, affixes = Array.Empty<AffixSnapshot>() } });
+                placed++;
+            }
+            container.entries = list.ToArray();
+        }
+        private static int Units(ContainerSnapshot container, string itemId) => container.entries.Where(e => e.item.itemId == itemId).Sum(e => e.item.quantity);
+        private static string Others(ContainerSnapshot container, string itemId) => string.Join(";", container.entries
+            .Where(e => e.item.itemId != itemId).Select(e => e.x + "," + e.y + ":" + e.item.itemId + "x" + e.item.quantity + ":" + e.item.uid));
+
+        [Test] public void BundlesInAnOldSaveOpenAsLooseRoundsWithoutLossAndAreSavedOnce()
+        {
+            var before = _profile.Snapshot;
+            int bagArrows = Units(before.Ready.bag, "recovered_arrow"), bagBolts = Units(before.Ready.bag, "recovered_bolt");
+            WriteOldSave(stash => PutBundles(stash, "arrow_bundle", 1, 2), bag => PutBundles(bag, "bolt_bundle", 1, 1));
+            Assert.That(File.ReadAllText(_path), Does.Contain("arrow_bundle").And.Contain("bolt_bundle"));
+
+            Assert.That(OfflineProfile.TryOpen(_path, _catalog, _character, out _profile, out var why), Is.True, why);
+            var opened = _profile.Snapshot;
+            Assert.That(opened.Stash.entries.Concat(opened.Ready.bag.entries).Any(e => e.item.itemId.EndsWith("_bundle")), Is.False);
+            Assert.That(Units(opened.Stash, "recovered_arrow"), Is.EqualTo(16), "two arrow bundles in the stash become 16 arrows there");
+            Assert.That(Units(opened.Ready.bag, "recovered_bolt"), Is.EqualTo(bagBolts + 8), "a bolt bundle in the bag becomes 8 bolts there");
+            Assert.That(Units(opened.Ready.bag, "recovered_arrow"), Is.EqualTo(bagArrows));
+            Assert.That(Others(opened.Ready.bag, "recovered_bolt"), Is.EqualTo(Others(before.Ready.bag, "recovered_bolt")), "nothing else in the bag moves");
+            foreach (var weapon in new[] { "hollow_bow", "ember_crossbow" })
+                Assert.That(opened.Ammunition.StoredCount(weapon) + opened.Ammunition.CarriedCount(weapon),
+                    Is.EqualTo(before.Ammunition.StoredCount(weapon) + before.Ammunition.CarriedCount(weapon)), "everything fitted, so no reserve changes");
+            Assert.That(File.ReadAllText(_path), Does.Not.Contain("_bundle"), "the replacement is saved when the profile opens");
+            Assert.That(File.ReadAllText(_path + ".bak"), Does.Contain("arrow_bundle"), "the old file stays as the backup");
+
+            _profile.Dispose();
+            Assert.That(OfflineProfile.TryOpen(_path, _catalog, _character, out _profile, out why), Is.True, why);
+            Assert.That(_profile.Revision, Is.EqualTo(opened.Revision), "a second open replaces nothing");
+            Assert.That(_profile.Snapshot.Stash.ToJson(), Is.EqualTo(opened.Stash.ToJson()));
+            Assert.That(_profile.Snapshot.Ready.ToJson(), Is.EqualTo(opened.Ready.ToJson()));
+        }
+
+        [Test] public void BundleRoundsThatDoNotFitTheBagGoToTheStoredReserveWithoutLoss()
+        {
+            var before = _profile.Snapshot;
+            int bagBolts = Units(before.Ready.bag, "recovered_bolt"), stored = before.Ammunition.StoredCount("ember_crossbow");
+            const int Owed = 30 * 4 * 8; // 30 stacks of four bundles: more bolts than a 10x5 bag can hold
+            WriteOldSave(stash => { }, bag => PutBundles(bag, "bolt_bundle", 30, 4));
+
+            Assert.That(OfflineProfile.TryOpen(_path, _catalog, _character, out _profile, out var why), Is.True, why);
+            var opened = _profile.Snapshot;
+            var bolts = _catalog.Items.First(i => i.itemId == "recovered_bolt");
+            int inBag = Units(opened.Ready.bag, "recovered_bolt") - bagBolts, toReserve = opened.Ammunition.StoredCount("ember_crossbow") - stored;
+            Assert.That(inBag + toReserve, Is.EqualTo(Owed), "every round is kept");
+            Assert.That(inBag, Is.GreaterThan(0), "the bag is filled first");
+            Assert.That(toReserve, Is.GreaterThan(0), "the rest goes to the stored reserve");
+            Assert.That(opened.Ready.bag.entries.Where(e => e.item.itemId == "recovered_bolt").Select(e => e.item.quantity),
+                Has.All.LessThanOrEqualTo(bolts.StackLimitForFootprint));
+            Assert.That(Others(opened.Ready.bag, "recovered_bolt"), Is.EqualTo(Others(before.Ready.bag, "recovered_bolt")));
+            Assert.That(opened.Stash.ToJson(), Is.EqualTo(before.Stash.ToJson()));
+        }
+
         [Test] public void AmmunitionTamperIsRejectedEvenWithUnchangedItemSnapshots()
         {
             PrepareLoaded(); _profile.Dispose();

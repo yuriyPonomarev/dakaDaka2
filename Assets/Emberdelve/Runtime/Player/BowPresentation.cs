@@ -6,7 +6,7 @@ namespace Emberdelve.Player
     public sealed class BowPresentation : MonoBehaviour
     {
         const int Rings = BowSolidGeometry.Rings, Sides = BowSolidGeometry.Sides;
-        Mesh _mesh;
+        Mesh _mesh, _riserMesh;
         Vector3[] _vertices = new Vector3[Rings * Sides * 2];
         Transform _upperString, _lowerString, _arrow;
         public float Draw { get; private set; }
@@ -62,24 +62,31 @@ namespace Emberdelve.Player
             bow._mesh.vertices = bow._vertices; bow._mesh.uv = uv; bow._mesh.triangles = triangles;
             root.AddComponent<MeshFilter>().sharedMesh = bow._mesh;
             root.AddComponent<MeshRenderer>().sharedMaterial = weapon.shaftMaterial;
-            for (int i = 0; i < BowSolidGeometry.GripCount; i++)
-                Part(root.transform, "LeatherWrap", BowSolidGeometry.GripCenter(i), BowSolidGeometry.GripSize, weapon.gripMaterial);
+            // The handle: carved riser, wrapped grip, shelf and window (BowRiserGeometry). Static, so it is built once per bow.
+            var riser = new GameObject("Riser");
+            riser.transform.SetParent(root.transform, false);
+            bow._riserMesh = BowRiserGeometry.Build();
+            riser.AddComponent<MeshFilter>().sharedMesh = bow._riserMesh;
+            var riserRenderer = riser.AddComponent<MeshRenderer>();
+            riserRenderer.sharedMaterials = new[] { weapon.shaftMaterial, weapon.gripMaterial, weapon.edgeMaterial, weapon.gripMaterial };
+            // The cord whippings share the grip's leather material in a lighter linen colour.
+            var cord = new MaterialPropertyBlock();
+            cord.SetColor("_BaseColor", BowRiserGeometry.CordColor);
+            riserRenderer.SetPropertyBlock(cord, BowRiserGeometry.CordSubmesh);
             bow._upperString = Part(root.transform, "UpperString", Vector3.zero, Vector3.one, weapon.gripMaterial);
             bow._lowerString = Part(root.transform, "LowerString", Vector3.zero, Vector3.one, weapon.gripMaterial);
+            // The arrow on the string (nock at the transform) and the handful of a reload: the low-poly arrow (AmmunitionGeometry).
             bow._arrow = new GameObject("NockedArrow").transform; bow._arrow.SetParent(root.transform, false);
-            Part(bow._arrow, "Shaft", new Vector3(0, 0, .32f), new Vector3(.009f, .009f, .64f), weapon.shaftMaterial);
-            Part(bow._arrow, "SteelTip", new Vector3(0, 0, .66f), new Vector3(.018f, .012f, .055f), weapon.edgeMaterial);
-            Part(bow._arrow, "Feather", new Vector3(0, 0, .055f), new Vector3(.038f, .003f, .075f), weapon.gripMaterial);
-            Part(bow._arrow, "FeatherCross", new Vector3(0, 0, .055f), new Vector3(.003f, .038f, .075f), weapon.gripMaterial);
-            bow._bundle = new GameObject("ArrowBundle").transform; bow._bundle.SetParent(root.transform, false);
+            Emberdelve.Combat.AmmunitionGeometry.CreateModel(bow._arrow, Emberdelve.Combat.AmmunitionKind.Arrow,
+                Emberdelve.Combat.AmmunitionGeometry.NockedArrowLength, weapon.shaftMaterial);
+            bow._bundle = new GameObject("ReloadArrows").transform; bow._bundle.SetParent(root.transform, false);
             for (int i = 0; i < 4; i++)
             {
                 var one = new GameObject("Arrow" + i).transform; one.SetParent(bow._bundle, false);
                 one.localPosition = new Vector3((i - 1.5f) * .013f, (i % 2) * .009f, 0f);
-                one.localRotation = Quaternion.Euler((i - 1.5f) * 1.5f, (i - 1.5f) * 2.5f, 0f);
-                Part(one, "Shaft", new Vector3(0, 0, .32f), new Vector3(.009f, .009f, .64f), weapon.shaftMaterial);
-                Part(one, "SteelTip", new Vector3(0, 0, .66f), new Vector3(.018f, .012f, .055f), weapon.edgeMaterial);
-                Part(one, "Feather", new Vector3(0, 0, .055f), new Vector3(.038f, .003f, .075f), weapon.gripMaterial);
+                one.localRotation = Quaternion.Euler((i - 1.5f) * 1.5f, (i - 1.5f) * 2.5f, 0f) * Quaternion.AngleAxis(i * 47f, Vector3.forward);
+                Emberdelve.Combat.AmmunitionGeometry.CreateModel(one, Emberdelve.Combat.AmmunitionKind.Arrow,
+                    Emberdelve.Combat.AmmunitionGeometry.NockedArrowLength, weapon.shaftMaterial);
             }
             foreach (var t in root.GetComponentsInChildren<Transform>()) t.gameObject.layer = parent.gameObject.layer;
             bow._bundle.gameObject.SetActive(false);
@@ -115,6 +122,7 @@ namespace Emberdelve.Player
             part.localRotation = Quaternion.FromToRotation(Vector3.up, b - a);
             part.localScale = new Vector3(.003f, Vector3.Distance(a, b), .003f);
         }
-        void OnDestroy() { if (_mesh != null) { if (Application.isPlaying) Destroy(_mesh); else DestroyImmediate(_mesh); } }
+        void OnDestroy() { Release(_mesh); Release(_riserMesh); }
+        static void Release(Mesh mesh) { if (mesh != null) { if (Application.isPlaying) Destroy(mesh); else DestroyImmediate(mesh); } }
     }
 }

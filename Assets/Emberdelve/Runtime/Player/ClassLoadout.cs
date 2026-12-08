@@ -30,6 +30,7 @@ namespace Emberdelve.Player
 
         private WeaponVisualRig _visual;
         private FirstPersonArmsDriver _arms;
+        private string _armsClassId;
         private WeaponViewModelSet _viewModels;
         private bool _armsPending;
         private ItemData _shownUtility;
@@ -91,6 +92,12 @@ namespace Emberdelve.Player
         {
             _appliedClass = data;
             _rig = rig;
+            // The first-person arms wear the class's gloves: a new class rebuilds them on the next weapon sync.
+            if (_arms != null && _armsClassId != data.classId && _viewModels != null && _viewModels.ArmsFor(_armsClassId) != _viewModels.ArmsFor(data.classId))
+            {
+                Destroy(_arms.gameObject);
+                _arms = null;
+            }
             _unarmed = config.unarmedWeapon;
             _slots[0] = _unarmed;
             _slots[1] = null;
@@ -105,6 +112,12 @@ namespace Emberdelve.Player
             if (rig.Inventory != null && !rig.Inventory.CanCommitRevision(out _)) return;
             _appliedClass = data;
             _rig = rig;
+            // The first-person arms wear the class's gloves: a new class rebuilds them on the next weapon sync.
+            if (_arms != null && _armsClassId != data.classId && _viewModels != null && _viewModels.ArmsFor(_armsClassId) != _viewModels.ArmsFor(data.classId))
+            {
+                Destroy(_arms.gameObject);
+                _arms = null;
+            }
 
             // The skill kit goes first: its passives decide the numbers everything below configures, so a
             // passive that raises health, mana or movement is already counted when those pools are built.
@@ -131,7 +144,7 @@ namespace Emberdelve.Player
                     Debug.LogError("[Emberdelve][ClassLoadout] GameConfig has no itemCatalog: gear cannot be minted for the starting kit.", this);
 
                 rig.Inventory.ConfigureGrid(config.inventoryGridWidth, config.inventoryGridHeight);
-                rig.Inventory.GiveStartingItems(data.startingItems);
+                rig.Inventory.GiveStartingItems(data.startingItems, data.startingItemCounts);
             }
 
             _slots[0] = data.primaryWeapon;
@@ -863,8 +876,9 @@ namespace Emberdelve.Player
             if (_viewModels == null) _viewModels = WeaponViewModelSet.Load();
             if (_arms == null && Application.isPlaying)
             {
-                _arms = FirstPersonArmsDriver.Create(weaponAnchor, _rig, targetCamera, _viewModels);
-                _armsPending = _arms == null && _viewModels != null && _viewModels.armsPrefab != null && weapon != null;
+                _armsClassId = _appliedClass != null ? _appliedClass.classId : null;
+                _arms = FirstPersonArmsDriver.Create(weaponAnchor, _rig, targetCamera, _viewModels, _armsClassId);
+                _armsPending = _arms == null && _viewModels != null && _viewModels.ArmsFor(_armsClassId) != null && weapon != null;
             }
 
             if (_arms == null)

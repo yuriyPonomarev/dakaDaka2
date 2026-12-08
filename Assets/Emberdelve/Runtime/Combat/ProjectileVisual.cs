@@ -86,68 +86,29 @@ namespace Emberdelve.Combat
         }
 
         private static Material _fallbackMaterial;
-        private static Mesh _headMesh;
 
-        /// <summary>Shared cosmetic model centered on its length, pointing along local +Z.
-        /// Visual thickness is independent of the authority's collision radius.</summary>
+        /// <summary>Shared cosmetic model centered on its length, pointing along local +Z: the weapon's arrow or, for a crossbow, its
+        /// bolt (<see cref="AmmunitionGeometry"/>). Visual thickness is independent of the authority's collision radius.</summary>
         public static GameObject CreateModel(WeaponData weapon, float length)
         {
             var root = new GameObject("ProjectileModel");
-            Material shaft = weapon != null ? weapon.shaftMaterial : null;
-            Material edge = weapon != null ? weapon.edgeMaterial : null;
-            Material feather = weapon != null ? weapon.gripMaterial : null;
-            if (shaft == null || edge == null || feather == null)
+            Material fallback = weapon != null ? weapon.shaftMaterial : null;
+            if (fallback == null && AmmunitionGeometry.Material == null)
             {
                 if (_fallbackMaterial == null)
                 {
-                    _fallbackMaterial = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                    _fallbackMaterial = new Material(Shader.Find("Emberdelve/Lit Speckle"));
                     _fallbackMaterial.name = "ProjectileFallback";
                     _fallbackMaterial.SetColor("_BaseColor", new Color(.32f, .25f, .16f));
                 }
-                if (shaft == null) shaft = _fallbackMaterial;
-                if (edge == null) edge = shaft;
-                if (feather == null) feather = shaft;
+                fallback = _fallbackMaterial;
             }
-            float head = Mathf.Min(.10f, length * .18f);
-            Part(root.transform, "Shaft", new Vector3(0, 0, -head * .5f),
-                new Vector3(.012f, .012f, length - head), shaft);
-            float tail = -length * .5f + .07f;
-            Part(root.transform, "FletchingHorizontal", new Vector3(0, 0, tail),
-                new Vector3(.065f, .003f, .105f), feather);
-            Part(root.transform, "FletchingVertical", new Vector3(0, 0, tail),
-                new Vector3(.003f, .065f, .105f), feather);
-            if (_headMesh == null)
-            {
-                _headMesh = new Mesh { name = "ProjectileBroadhead" };
-                _headMesh.vertices = new[] { new Vector3(0,0,.5f), new Vector3(-.5f,0,-.5f),
-                    new Vector3(0,.12f,-.5f), new Vector3(.5f,0,-.5f), new Vector3(0,-.12f,-.5f) };
-                _headMesh.triangles = new[] { 0,2,1, 0,3,2, 0,4,3, 0,1,4, 1,2,3, 1,3,4 };
-                _headMesh.RecalculateNormals();
-                _headMesh.RecalculateBounds();
-            }
-            var tip = new GameObject("Broadhead");
-            tip.transform.SetParent(root.transform, false);
-            tip.transform.localPosition = new Vector3(0, 0, length * .5f - head * .5f);
-            tip.transform.localScale = new Vector3(.045f, .045f, head);
-            tip.AddComponent<MeshFilter>().sharedMesh = _headMesh;
-            tip.AddComponent<MeshRenderer>().sharedMaterial = edge;
+            GameObject model = AmmunitionGeometry.CreateModel(root.transform, AmmunitionGeometry.KindOf(weapon), length, fallback);
+            model.transform.localPosition = new Vector3(0f, 0f, -length * .5f);   // nock at the back end, point at the front end
             int ignore = LayerMask.NameToLayer("Ignore Raycast");
             foreach (Transform child in root.GetComponentsInChildren<Transform>())
                 if (ignore >= 0) child.gameObject.layer = ignore;
             return root;
-        }
-
-        private static void Part(Transform parent, string name, Vector3 position, Vector3 scale, Material material)
-        {
-            GameObject part = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            part.name = name;
-            part.transform.SetParent(parent, false);
-            part.transform.localPosition = position;
-            part.transform.localScale = scale;
-            Collider collider = part.GetComponent<Collider>();
-            collider.enabled = false;
-            if (Application.isPlaying) Object.Destroy(collider); else Object.DestroyImmediate(collider);
-            part.GetComponent<Renderer>().sharedMaterial = material;
         }
 
         /// <summary>Places the arrow tip at a point of the authority's simulated flight, pointing along its direction of travel.</summary>

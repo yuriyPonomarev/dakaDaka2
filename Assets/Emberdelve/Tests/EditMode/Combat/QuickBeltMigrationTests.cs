@@ -11,7 +11,7 @@ namespace Emberdelve.Combat.Tests
             var gear = new ContainerSnapshot { schemaVersion = 4, kind = ContainerKinds.Equipment, containerId = "equipment" };
             bag.Seal(); gear.Seal();
             var saved = new LoadoutSnapshot { schemaVersion = 4, bag = bag, equipment = gear, weaponSet = 1,
-                belt = new[] { "i:blood_draught", "", "u:0123456789abcdef0123456789abcdef", "i:arrow_bundle" } };
+                belt = new[] { "i:blood_draught", "", "u:0123456789abcdef0123456789abcdef", "i:recovered_arrow" } };
             saved.Seal(); return saved;
         }
 
@@ -32,7 +32,7 @@ namespace Emberdelve.Combat.Tests
         [Test] public void MigrationDoesNotLegitimizeEditedLegacyBelt()
         {
             var old = Legacy();
-            old.belt[0] = "i:arrow_bundle";
+            old.belt[0] = "i:recovered_arrow";
             Assert.IsFalse(LoadoutSnapshot.TryFromJson(old.ToJson(), out _, out _));
         }
 

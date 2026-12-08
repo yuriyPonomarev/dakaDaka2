@@ -32,7 +32,8 @@ namespace Emberdelve.Combat.Tests
             Emberdelve.Core.NetRole.ResetToOffline();
             _catalog = AssetDatabase.LoadAssetAtPath<ItemCatalog>("Assets/Emberdelve/Data/EmberdelveItemCatalog.asset");
             Assert.That(_catalog, Is.Not.Null);
-            _stackable = _catalog.Items.FirstOrDefault(item => item != null && !item.IsEquippable);
+            // A stack of three must stay one stack (the capture check below looks for quantity 3).
+            _stackable = _catalog.Items.FirstOrDefault(item => item != null && !item.IsEquippable && item.EffectiveMaxStack >= 3);
             ItemData gear = _catalog.Items.FirstOrDefault(item => item != null && item.IsEquippable);
             Assert.That(_stackable, Is.Not.Null, "the catalog supplies carried stack data");
             Assert.That(gear, Is.Not.Null, "the catalog supplies equippable gear data");

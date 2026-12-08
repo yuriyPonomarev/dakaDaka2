@@ -116,7 +116,7 @@ namespace Emberdelve.EditorTools
             ItemData relic = Resolve("ashen_relic");
             ItemData boots = Resolve("footpad_boots");
             ItemData draught = Resolve("blood_draught");
-            ItemData arrows = Resolve("arrow_bundle");
+            ItemData arrows = Resolve("recovered_arrow");
             if (coin == null || relic == null || boots == null || draught == null || arrows == null) return;
 
             CheckOwnerAndSequenceRules(coin, relic);
@@ -521,65 +521,66 @@ namespace Emberdelve.EditorTools
 
             ranged.AddAmmo(state.maxReserve);
             _bag.Clear();
-            Check(_bag.TryAdd(arrows, 1, out string reason), "add arrow bundle for full-ammo refusal: " + reason);
-            InventorySlot bundle = Find(arrows);
-            Check(PrepareAndHoldUtility(bundle.StackId, out string holdReason), "hold consumable: " + holdReason);
+            Check(_bag.TryAdd(arrows, 1, out string reason), "add an arrow for full-ammo refusal: " + reason);
+            InventorySlot arrowStack = Find(arrows);
+            Check(PrepareAndHoldUtility(arrowStack.StackId, out string holdReason), "hold consumable: " + holdReason);
             string bagBefore = _bag.ToContainerSnapshot().ToJson();
             ulong before = _bag.Revision;
-            InventoryCommand full = Create(InventoryCommandKind.Use, bundle.StackId, 0,
-                Vector2Int.zero, EquipmentSlot.None, GearUid(bundle), Guid.Empty);
+            InventoryCommand full = Create(InventoryCommandKind.Use, arrowStack.StackId, 0,
+                Vector2Int.zero, EquipmentSlot.None, GearUid(arrowStack), Guid.Empty);
             InventoryCommandResult fullResult = _authority.Submit(_rig, full);
             Check(!fullResult.Accepted && fullResult.Revision == before && ranged.Reserve == state.maxReserve &&
                   _bag.ToContainerSnapshot().ToJson() == bagBefore,
                 "full reserve refuses ammo use without consuming its stack or revision: " + Describe(fullResult));
 
-            EmberdelveKitFixtures.ResetAmmo(ranged, weapon, 0, state.maxReserve, ranged.Magazine);
-            // Keep the full-reserve refusal snapshot intact above, then start an independent two-unit success fixture.
+            // Keep the full-reserve refusal snapshot intact above, then start an independent two-unit success fixture. Arrows load
+            // as many as the reserve has room for, so the reserve leaves room for exactly one: the use must consume one exact unit.
+            EmberdelveKitFixtures.ResetAmmo(ranged, weapon, state.maxReserve - 1, state.maxReserve, ranged.Magazine);
             _bag.Clear();
-            Check(_bag.TryAdd(arrows, 2, out reason), "add two arrow bundles for a successful grant: " + reason);
-            bundle = Find(arrows);
-            Check(PrepareAndHoldUtility(bundle.StackId, out holdReason), "hold consumable: " + holdReason);
+            Check(_bag.TryAdd(arrows, 2, out reason), "add two arrows for a successful grant: " + reason);
+            arrowStack = Find(arrows);
+            Check(PrepareAndHoldUtility(arrowStack.StackId, out holdReason), "hold consumable: " + holdReason);
             _rig.SeedKit(KitSeedReason.Revision);
             Check(_rig.TryGetAuthorityKit(out KitView heldKit) && heldKit.HasActiveAmmo &&
                   heldKit.ActiveWeaponId == weapon.weaponId && heldKit.Reserve == ranged.Reserve && _rig.ActiveWeapon == weapon,
                 "bag ammunition keeps the weapon active and preserves its authoritative ammo pool through a kit revision");
             before = _bag.Revision;
             int unitsBefore = _bag.TotalUnits;
-            int bundleCountBefore = bundle.Count;
-            Check(bundleCountBefore == 2 && unitsBefore == 2,
-                "successful ammo fixture starts with exactly two units in one stack: count=" + bundleCountBefore + ", total=" + unitsBefore);
+            int stackCountBefore = arrowStack.Count;
+            Check(stackCountBefore == 2 && unitsBefore == 2,
+                "successful ammo fixture starts with exactly two units in one stack: count=" + stackCountBefore + ", total=" + unitsBefore);
             int reserveBefore = ranged.Reserve;
-            InventoryCommand grant = Create(InventoryCommandKind.Use, bundle.StackId, 0,
-                Vector2Int.zero, EquipmentSlot.None, GearUid(bundle), Guid.Empty);
+            InventoryCommand grant = Create(InventoryCommandKind.Use, arrowStack.StackId, 0,
+                Vector2Int.zero, EquipmentSlot.None, GearUid(arrowStack), Guid.Empty);
             bool ammoCallbackSawCommittedBag = false;
             bool ammoCallbackStackPresent = false;
             int ammoCallbackStackCount = 0;
             Action<int, int, int> ammoObserver = (playerId, magazine, reserve) =>
             {
                 if (playerId != _rig.PlayerId) return;
-                ammoCallbackStackPresent = _bag.TryGetStack(bundle.StackId, out InventorySlot callbackStack);
+                ammoCallbackStackPresent = _bag.TryGetStack(arrowStack.StackId, out InventorySlot callbackStack);
                 ammoCallbackStackCount = ammoCallbackStackPresent ? callbackStack.Count : 0;
                 ammoCallbackSawCommittedBag = _bag.Revision == before + 1 &&
-                    _bag.TotalUnits == unitsBefore - 1 && ammoCallbackStackPresent && ammoCallbackStackCount == bundleCountBefore - 1;
+                    _bag.TotalUnits == unitsBefore - 1 && ammoCallbackStackPresent && ammoCallbackStackCount == stackCountBefore - 1;
             };
             GameEvents.AmmoChanged += ammoObserver;
             InventoryCommandResult granted;
             try { granted = _authority.Submit(_rig, grant); }
             finally { GameEvents.AmmoChanged -= ammoObserver; }
-            bool finalStackPresent = _bag.TryGetStack(bundle.StackId, out InventorySlot oneBundleLeft);
+            bool finalStackPresent = _bag.TryGetStack(arrowStack.StackId, out InventorySlot oneArrowLeft);
             Check(granted.Accepted && granted.Changed && granted.Revision == before + 1 &&
                   ranged.Reserve == Mathf.Min(state.maxReserve, reserveBefore + arrows.ammoGrant) &&
-                  _bag.TotalUnits == unitsBefore - 1 && finalStackPresent && oneBundleLeft.Count == bundleCountBefore - 1,
+                  _bag.TotalUnits == unitsBefore - 1 && finalStackPresent && oneArrowLeft.Count == stackCountBefore - 1,
                 "server-authored ammo amount consumes one exact unit from the two-unit fixture: " + Describe(granted) +
-                $", startCount={bundleCountBefore}, finalCount={(finalStackPresent ? oneBundleLeft.Count.ToString() : "missing")}, total={_bag.TotalUnits}");
+                $", startCount={stackCountBefore}, finalCount={(finalStackPresent ? oneArrowLeft.Count.ToString() : "missing")}, total={_bag.TotalUnits}");
             Check(ammoCallbackSawCommittedBag,
                 "ammo callback sees revision/quantity committed before InventoryChanged: " +
-                $"callbackRevision={_bag.Revision}, expectedRevision={before + 1}, callbackCount={(ammoCallbackStackPresent ? ammoCallbackStackCount.ToString() : "missing")}, expectedCount={bundleCountBefore - 1}, total={_bag.TotalUnits}, expectedTotal={unitsBefore - 1}");
+                $"callbackRevision={_bag.Revision}, expectedRevision={before + 1}, callbackCount={(ammoCallbackStackPresent ? ammoCallbackStackCount.ToString() : "missing")}, expectedCount={stackCountBefore - 1}, total={_bag.TotalUnits}, expectedTotal={unitsBefore - 1}");
             int grantedReserve = Mathf.Min(state.maxReserve, reserveBefore + arrows.ammoGrant);
             Check(_bag.HeldStackId == 0 && _rig.ActiveWeapon == weapon && finalStackPresent &&
-                  !_bag.IsBeltCell(oneBundleLeft.Origin) && _rig.TryGetAuthorityKit(out KitView grantedKit) &&
+                  !_bag.IsBeltCell(oneArrowLeft.Origin) && _rig.TryGetAuthorityKit(out KitView grantedKit) &&
                   grantedKit.HasActiveAmmo && grantedKit.Reserve == grantedReserve,
-                "using bag ammunition updates the server pool while the remaining bundle stays in the bag and the weapon stays drawn");
+                "using bag ammunition updates the server pool while the remaining arrow stays in the bag and the weapon stays drawn");
             Check(_bag.RequestWeaponSet(_equipment.ActiveWeaponSet, out reason), "return to the selected weapon: " + reason);
             _rig.SeedKit(KitSeedReason.Revision);
             Check(_bag.HeldStackId == 0 && _rig.ActiveWeapon == weapon && ranged.Reserve == grantedReserve &&
@@ -587,11 +588,11 @@ namespace Emberdelve.EditorTools
                 "returning to the weapon preserves exactly the granted reserve in both authority and presentation");
             EmberdelveKitFixtures.ResetAmmo(ranged, weapon, 0, state.maxReserve, ranged.Magazine);
             before = _bag.Revision;
-            Check(_bag.RequestQuickStack(bundle.StackId, out reason), "quick ammo replenishes the drawn weapon: " + reason);
+            Check(_bag.RequestQuickStack(arrowStack.StackId, out reason), "quick ammo replenishes the drawn weapon: " + reason);
             Check(_bag.HeldStackId == 0 && _rig.ActiveWeapon == weapon && ranged.enabled &&
-                  _bag.Revision == before + 1 && _bag.IndexOfStack(bundle.StackId) < 0 &&
+                  _bag.Revision == before + 1 && _bag.IndexOfStack(arrowStack.StackId) < 0 &&
                   ranged.Reserve == Mathf.Min(state.maxReserve, arrows.ammoGrant),
-                "quick ammo consumes exactly one remaining bundle without stowing or switching the weapon");
+                "quick ammo consumes exactly the one remaining arrow without stowing or switching the weapon");
         }
 
         private void CheckDeadAndExtractedOwnerRules()

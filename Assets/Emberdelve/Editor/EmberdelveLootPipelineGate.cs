@@ -114,7 +114,8 @@ namespace Emberdelve.EditorTools
             _cloak = AssetDatabase.LoadAssetAtPath<ItemData>(DataFolder + "Item_AshenCloak.asset");
             _coin = AssetDatabase.LoadAssetAtPath<ItemData>(DataFolder + "Item_EmberCoin.asset");
             _draught = AssetDatabase.LoadAssetAtPath<ItemData>(DataFolder + "Item_BloodDraught.asset");
-            _arrows = AssetDatabase.LoadAssetAtPath<ItemData>(DataFolder + "Item_ArrowBundle.asset");
+            // Loose arrows replaced the eight-arrow bundle in every loot table (7 Dec 2026).
+            _arrows = AssetDatabase.LoadAssetAtPath<ItemData>(DataFolder + "Item_RecoveredArrow.asset");
             _relic = AssetDatabase.LoadAssetAtPath<ItemData>(DataFolder + "Item_AshenRelic.asset");
             Check(_boots != null && _cuirass != null && _cloak != null && _coin != null && _draught != null && _arrows != null && _relic != null && _affixes.Length == 13,
                 "real items and the 13 real affixes load");
@@ -390,8 +391,8 @@ namespace Emberdelve.EditorTools
             Check(Math.Abs(Rate(w, _boots) - 0.39) < 0.035, "Warden drops about 0.39 Footpad Boots per kill");
             // 30 Nov 2026: the Warden table has a rarity ladder (reference Monsters_SubBosses: Uncommon 7250, Rare 2500, Epic 250).
             Check(wardenGear > 0 && wardenGear == wardenGearAffix1, "every Warden gear drop takes a tier from its ladder and carries that tier's affix count");
-            Check(Math.Abs(Rate(sv, _coin) - 0.533) < 0.035 && Math.Abs(Rate(sv, _draught) - 0.533) < 0.035 && Math.Abs(Rate(sv, _arrows) - 0.533) < 0.035,
-                "Servitor keeps the legacy expectation of about 0.53 units of each item per kill");
+            Check(Math.Abs(Rate(sv, _coin) - 0.533) < 0.035 && Math.Abs(Rate(sv, _draught) - 0.533) < 0.035 && Math.Abs(Rate(sv, _arrows) - 0.533 * 8) < 0.035 * 8,
+                "Servitor keeps the legacy expectation of about 0.53 drops of each item per kill (arrows drop 6-10 at a time, as many as the old bundle of 8)");
         }
 
         private void DropKeys()

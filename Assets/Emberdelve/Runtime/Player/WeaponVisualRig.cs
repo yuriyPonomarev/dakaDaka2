@@ -30,6 +30,8 @@ namespace Emberdelve.Player
         private Vector3 _stringTip = new Vector3(.215f, 0f, -.025f);
         private bool _isRanged;
         private bool _crossbow;
+        /// <summary>Length of the crossbow's bolt model (its transform is at the bolt's middle).</summary>
+        public float BoltLength { get; internal set; }
         private bool _bowGuard;
 
         // ---- swept melee presentation (D1a) -------------------------------------------------------------
@@ -633,7 +635,7 @@ namespace Emberdelve.Player
             if (_arrow != null)
             {
                 _arrow.gameObject.SetActive(bolt >= 0f);
-                _arrow.localPosition = Vector3.Lerp(new Vector3(0f, .12f, -.06f), new Vector3(0f, .05f, -.22f + _arrow.localScale.z * .5f), Mathf.Clamp01(bolt));
+                _arrow.localPosition = Vector3.Lerp(new Vector3(0f, .12f, -.06f), new Vector3(0f, .05f, -.22f + BoltLength * .5f), Mathf.Clamp01(bolt));
             }
         }
 
@@ -687,8 +689,10 @@ namespace Emberdelve.Player
     public static class WeaponVisualBuilder
     {
         // First-person bow at rest: right of the view centre, below it and canted (top limb to the right), so the middle of the screen stays
-        // clear for aiming. It used to stand upright through the centre (review 25 Nov 2026).
-        public static readonly Vector3 BowRestPosition = new Vector3(.09f, -.10f, .72f);
+        // clear for aiming. It used to stand upright through the centre (review 25 Nov 2026). In the same direction from the eye as then
+        // but at 76% of the distance (was .09, -.10, .72): there the bow arm was straight and its hand 9.8 cm short of the grip; here it
+        // holds the grip with the elbow at 138 degrees (owner, 7 Dec 2026: "сейчас он вообще в рукоять не попадает").
+        public static readonly Vector3 BowRestPosition = new Vector3(.068f, -.076f, .547f);
         public static readonly Quaternion BowRestRotation = Quaternion.Euler(0f, -3f, -17f);
 
         public static WeaponVisualRig Build(WeaponData weapon, Transform parent, Transform aimFrame = null)
@@ -714,6 +718,7 @@ namespace Emberdelve.Player
             Transform muzzle;
             Transform arrow = null;
             Transform bowString = null;
+            float boltLength = 0f;
 
             if (ranged)
             {
@@ -732,10 +737,11 @@ namespace Emberdelve.Player
                     bowString.SetParent(root.transform, false);
                     BuildPart(bowString, "Left", new Vector3(-.1075f, 0f, -.025f), new Vector3(.215f, .008f, .008f), Quaternion.identity, weapon.edgeMaterial);
                     BuildPart(bowString, "Right", new Vector3(.1075f, 0f, -.025f), new Vector3(.215f, .008f, .008f), Quaternion.identity, weapon.edgeMaterial);
-                    arrow = ProjectileVisual.CreateModel(weapon, 1f).transform;
+                    // The bolt at its own length (not a stretched unit model), so its head and vanes keep their shape.
+                    boltLength = Mathf.Max(.3f, weapon.projectileLength);
+                    arrow = ProjectileVisual.CreateModel(weapon, boltLength).transform;
                     arrow.name = "Crossbow_Bolt";
                     arrow.SetParent(root.transform, false);
-                    arrow.localScale = new Vector3(1f, 1f, Mathf.Max(.2f, weapon.projectileLength));
                     muzzle = BuildPart(root.transform, "Crossbow_Muzzle", new Vector3(0f, 0f, 0.40f), new Vector3(0.001f, 0.001f, 0.001f), Quaternion.identity, null);
                     CrossbowAppearance.Dress(root.transform, weapon);
                 }
@@ -757,6 +763,7 @@ namespace Emberdelve.Player
             WeaponVisualRig rig = root.AddComponent<WeaponVisualRig>();
             rig.TwoHandedGuard = weapon.twoHanded;
             rig.Configure(muzzle, arrow, bowString, ranged, ranged && weapon.weaponId == "ember_crossbow", weapon.CanBowGuard);
+            rig.BoltLength = boltLength;
             if (ranged && weapon.weaponId == "ember_crossbow") CrossbowAppearance.UseModel(root.transform, rig);
 
             if (!ranged)
