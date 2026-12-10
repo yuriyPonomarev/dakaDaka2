@@ -757,7 +757,8 @@ namespace Emberdelve.Net
             Vector3 originalB = _floorLootProofB.Rig.transform.position;
             const float actorRadius = 1.65f;
             const float actorSide = 0.35f;
-            float[] pickupRadii = { 1.8f, 2.05f, 2.3f, 2.55f };
+            // Leave room between the pickup and B's capsule for the proof wall.
+            float[] pickupRadii = { 2.55f, 2.3f };
             if (_director.Chests != null)
             {
                 foreach (ChestInteractable chest in _director.Chests.Chests)
@@ -779,7 +780,8 @@ namespace Emberdelve.Net
                         if (!ContestPositionClear(_floorLootProofA.Rig, floorY) || !ContestPositionClear(_floorLootProofB.Rig, floorY)) continue;
                         if (!chest.CanInteract(_floorLootProofA.Rig, out _) || !chest.CanInteract(_floorLootProofB.Rig, out _)) continue;
 
-                        Vector3 actorsMidpoint = (_floorLootProofA.Rig.transform.position + _floorLootProofB.Rig.transform.position) * .5f;
+                        // A clear capsule can still be over a ledge with no floor beneath it.
+                        if (!FloorLootProofHasGround(_floorLootProofA.Rig) || !FloorLootProofHasGround(_floorLootProofB.Rig)) continue;
                         for (int radiusIndex = 0; radiusIndex < pickupRadii.Length; radiusIndex++)
                         {
                             Vector3 itemPoint = new Vector3(center.x, floorY + .45f, center.z) + forward * pickupRadii[radiusIndex];
@@ -937,6 +939,14 @@ namespace Emberdelve.Net
 #endif
         }
 
+        private static bool FloorLootProofHasGround(PlayerRig rig)
+        {
+            var movement = rig.Movement;
+            return movement != null &&
+                Physics.Raycast(rig.transform.position + Vector3.up * .05f, Vector3.down,
+                    out RaycastHit ground, .3f, movement.GroundMask, QueryTriggerInteraction.Ignore) && ground.normal.y > .7f;
+        }
+
         private void ApplyFloorLootProofAction()
         {
             string path = _args.FloorLootProofActionFile;
@@ -958,13 +968,9 @@ namespace Emberdelve.Net
             }
             else if (stage == "blocked")
             {
-                Vector3 fromPickup = _floorLootProofNearB - point;
-                fromPickup.y = 0f;
-                if (fromPickup.sqrMagnitude < 0.01f) fromPickup = Vector3.forward;
-                fromPickup.Normalize();
-                Vector3 interactionOffset = _floorLootProofB.Rig.InteractionOrigin - _floorLootProofB.Rig.transform.position;
-                Vector3 desiredOrigin = point + fromPickup * 1.65f;
-                _floorLootProofB.Rig.Movement.TeleportTo(desiredOrigin - interactionOffset);
+                // Return from the far probe to the floor-supported position verified by the fixture.
+                // Setting the interaction origin to the loot height can place B's feet below the floor.
+                _floorLootProofB.Rig.Movement.TeleportTo(_floorLootProofNearB);
                 Physics.SyncTransforms();
                 Vector3 origin = _floorLootProofB.Rig.InteractionOrigin;
                 Vector3 offset = point - origin;
@@ -973,9 +979,11 @@ namespace Emberdelve.Net
                     _floorLootProofBlocker = GameObject.CreatePrimitive(PrimitiveType.Cube);
                     _floorLootProofBlocker.name = "FloorLootProofOccluder";
                 }
-                _floorLootProofBlocker.transform.position = (origin + point) * .5f;
-                _floorLootProofBlocker.transform.rotation = Quaternion.LookRotation(offset.normalized, Vector3.up);
-                _floorLootProofBlocker.transform.localScale = new Vector3(1.2f, 2.4f, .2f);
+                Vector3 horizontal = new Vector3(offset.x, 0f, offset.z);
+                // Bias the thin wall toward the pickup so it does not touch the grounded controller.
+                _floorLootProofBlocker.transform.position = Vector3.Lerp(origin, point, .72f);
+                _floorLootProofBlocker.transform.rotation = Quaternion.LookRotation(horizontal, Vector3.up);
+                _floorLootProofBlocker.transform.localScale = new Vector3(.35f, .45f, .06f);
                 int layer = LayerMask.NameToLayer(GameConfig.LevelLayerName);
                 if (layer >= 0) _floorLootProofBlocker.layer = layer;
                 Physics.SyncTransforms();

@@ -727,22 +727,32 @@ namespace Emberdelve.EditorTools
             WriteAtomic(action, "far|" + id + "|" + uid);
             Check(WaitForRegex(serverLog, @"floor loot reject=Authority client=" + fixture.Groups["cb"].Value + @" .*reason=Too_far_away", TimeoutSeconds, server) != null, "server rejected far pickup request");
             WriteAtomic(stageAction, "blocked|" + id + "|" + uid);
-            Check(WaitForRegex(serverLog, @"floor-loot-proof stage=blocked .*verified=True reason=No_line_of_sight", TimeoutSeconds, server) != null,
-                "server verified the production LOS check rejects the staged pickup ray");
+            bool blockedReady = WaitForRegex(serverLog, @"floor-loot-proof stage=blocked player=" + playerB +
+                @" item=" + id + @" uid=" + uid + @" verified=True reason=No_line_of_sight", TimeoutSeconds, server) != null;
+            Check(blockedReady, "server verified the production LOS check rejects the exact staged pickup ray");
+            if (!blockedReady) return 1;
             WriteAtomic(action, "blocked|" + id + "|" + uid);
-            Check(WaitForRegex(serverLog, @"floor loot reject=Authority client=" + fixture.Groups["cb"].Value + @" .*reason=No_line_of_sight", TimeoutSeconds, server) != null, "server rejected occluded pickup request");
+            bool blockedRejected = WaitForRegex(serverLog, @"floor loot reject=Authority client=" + fixture.Groups["cb"].Value +
+                @" seq=2 item=" + id + @" reason=No_line_of_sight", TimeoutSeconds, server) != null;
+            Check(blockedRejected, "server rejected the exact occluded pickup request");
+            if (!blockedRejected) return 1;
             WriteAtomic(stageAction, "near|" + id + "|" + uid);
             Check(WaitForLog(serverLog, "floor-loot-proof stage=near", TimeoutSeconds, server), "server restored both actors within reach");
             Thread.Sleep(350);
             WriteAtomic(action, "contest|" + id + "|" + uid);
             Match winner = WaitForRegex(serverLog, @"floor loot pickup sender=\d+ id=(?<winner>\d+) item=" + id + @" uid=" + uid + @" accepted=True", TimeoutSeconds, server);
-            Match loser = WaitForRegex(serverLog, @"floor loot (?:reject=Unavailable|pickup sender=\d+ id=\d+ item=" + id + @" uid=" + uid + @" accepted=False)", TimeoutSeconds, server);
-            Check(winner != null && loser != null, "concurrent owners contend on one UID; exactly one source transaction succeeds");
+            Check(winner != null, "one owner collected the contested UID");
             if (winner == null) return 1;
             string winnerRole = winner.Groups["winner"].Value == playerA ? "a" : "b";
+            string loserClient = fixture.Groups[winnerRole == "a" ? "cb" : "ca"].Value;
+            Check(WaitForRegex(serverLog, @"floor loot reject=Unavailable client=" + loserClient +
+                @" seq=" + (winnerRole == "a" ? "3" : "1") + @" item=" + id + @"(?:\s|$)", TimeoutSeconds, server) != null,
+                "the other owner was denied the same pickup after it was collected");
             WriteAtomic(action, "observe|" + id + "|" + uid + "|" + deadId + "|" + deadUid + "|" + winnerRole);
-            Check(WaitForRegex(aLog, @"floor-loot-proof observe role=a item=" + id + @" held=(?<held>True|False) visible=False remaining=True", TimeoutSeconds, a) != null, "client A converged to pickup removal state");
-            Check(WaitForRegex(bLog, @"floor-loot-proof observe role=b item=" + id + @" held=(?<held>True|False) visible=False remaining=True", TimeoutSeconds, b) != null, "client B converged to pickup removal state");
+            Check(WaitForRegex(aLog, @"floor-loot-proof observe role=a item=" + id + @" held=" + (winnerRole == "a" ? "True" : "False") +
+                " visible=False remaining=True", TimeoutSeconds, a) != null, "client A converged to pickup removal and correct UID ownership");
+            Check(WaitForRegex(bLog, @"floor-loot-proof observe role=b item=" + id + @" held=" + (winnerRole == "b" ? "True" : "False") +
+                " visible=False remaining=True", TimeoutSeconds, b) != null, "client B converged to pickup removal and correct UID ownership");
             string winnerLog = winnerRole == "a" ? aLog : bLog;
             Check(WaitForRegex(winnerLog, @"floor-loot-proof observe role=" + winnerRole + @" item=" + id + @" held=True visible=False remaining=True", TimeoutSeconds, winnerRole == "a" ? a : b) != null,
                 "successful owner's replicated inventory contains the exact contested UID");
