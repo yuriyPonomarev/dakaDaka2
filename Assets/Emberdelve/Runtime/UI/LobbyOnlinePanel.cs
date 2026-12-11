@@ -40,6 +40,13 @@ namespace Emberdelve.UI
         private float _autoJoinAt = -1f;
         private float _backspaceNext = -1f;
 
+#if DEVELOPMENT_BUILD || UNITY_EDITOR
+        private static bool _commandLineJoinConsumed;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetCommandLineJoin() => _commandLineJoinConsumed = false;
+#endif
+
         public bool IsBuilt => _built;
 
         /// <summary>Builds the panel into <paramref name="canvas"/>. A no-op (nothing is created) when networking is not in this build.</summary>
@@ -100,8 +107,10 @@ namespace Emberdelve.UI
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
             // Proof hook (development builds only): join a server without a mouse. The gate starts the lobby, this arms a join one second later.
             string auto = ReadArg("-ember-lobby-autojoin");
-            if (!string.IsNullOrEmpty(auto))
+            if (!_commandLineJoinConsumed && !string.IsNullOrEmpty(auto))
             {
+                // A returned lobby must keep the actual refusal or result until the player chooses again.
+                _commandLineJoinConsumed = true;
                 _address = auto.Trim().Trim('"');
                 RefreshAddress();
                 _autoJoinAt = Time.unscaledTime + 1f;
