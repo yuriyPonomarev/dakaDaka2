@@ -287,14 +287,33 @@ FORMAT = ("Low-poly player parts for EmberdelveLowPolyClassVisuals. Space: Unity
           "wi = four indices into bones per vertex; ww = the four matching weights (sum 1, unused slots 0).")
 
 
-def export(parts, name, path):
+def fit_warrior_shoulder(parts):
+    # The first refined corner of the right trapezius folds across the original
+    # fan during a downward gaze. Use its other diagonal on both fitted layers.
+    tag = ("core", CI["trap"], 9)
+    original_loops = {}
+    for part in parts:
+        if part.name not in ("Body", "CuirassMailPlate", "CuirassMailPlate/mail"):
+            continue
+        fi, = (i for i, face in enumerate(part.faces)
+               if part.tags[i] == tag and all(part.vtag[v] == tag for v in face))
+        face = part.faces[fi]
+        original_loops[part.name, fi] = face
+        part.faces[fi] = face[1:] + face[:1]
+    return original_loops
+
+
+def export(parts, name, path, original_loops=None):
+    original_loops = original_loops or {}
     out = {"format": FORMAT, "character": name, "parts": []}
     for m in parts:
         bones = sorted({k for w in m.wts for k in w})
         bi = {b: i for i, b in enumerate(bones)}
         v, n, t, c, a, wi, ww = [], [], [], [], [], [], []
         count = 0
-        for fi, f in enumerate(m.faces):
+        for fi, face in enumerate(m.faces):
+            # Keep stable split vertex IDs and flat normals when a quad fan rotates.
+            f = original_loops.get((m.name, fi), face)
             ps = [m.verts[i] for i in f]
             nor = Vector((0, 0, 0))
             for k in range(1, len(ps) - 1):
@@ -311,8 +330,10 @@ def export(parts, name, path):
                 items = [(bi[b], x / s) for b, x in items] + [(0, 0.0)] * (4 - len(items))
                 wi += [b for b, _ in items]
                 ww += [round(x, 5) for _, x in items]
+            corners = range(len(f)) if f is face else [f.index(v) for v in face]
             for k in range(1, len(f) - 1):
-                t += [count, count + k + 1, count + k]       # reversed: the axis swap flips handedness
+                # The axis swap flips handedness.
+                t += [count + corners[0], count + corners[k + 1], count + corners[k]]
             count += len(f)
         out["parts"].append({"name": m.name, "bones": bones, "v": v, "n": n, "t": t, "c": c, "a": a, "wi": wi, "ww": ww})
     path.write_text(json.dumps(out, separators=(",", ":")))
@@ -340,6 +361,7 @@ def build_all(R, B, poses, args, log, stage, render_set, OUT, REVIEW):
         import hands
         bodym = hands.body_without_hands(name, B, Mesh("Body").add(B.mesh))
         parts = [bodym] + garments
+        original_loops = fit_warrior_shoulder(parts) if name == "Warrior" else {}
         total = sum(p.tri_count() for p in parts)
         log("fingers (bone, half thickness, half width, length): %s; tubes start on %s" % (B.info["fingers"], B.info["finger_start"]))
         log("%s triangles: %s; total %d" % (name, ", ".join("%s %d" % (p.name, p.tri_count()) for p in parts), total))
@@ -353,7 +375,7 @@ def build_all(R, B, poses, args, log, stage, render_set, OUT, REVIEW):
                 contact_report(parts, R, B, [posemod.armraise(R, True), posemod.armraise(R, False)], log, name, focus="ShoulderPauldrons")
             else:
                 log("quiver: leather %.1f mm off the clothes at rest" % (B.info["quiver_gap"] * 1000))
-        export(parts, name, OUT / ("%s_parts.json" % name))
+        export(parts, name, OUT / ("%s_parts.json" % name), original_loops)
         scene, arm, objs = stage(R, parts, name)
         bpy.ops.wm.save_as_mainfile(filepath=str(OUT / ("%s.blend" % name)), compress=True)
         log("wrote %s.blend and %s_parts.json" % (name, name))
