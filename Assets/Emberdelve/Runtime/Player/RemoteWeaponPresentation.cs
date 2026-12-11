@@ -148,6 +148,31 @@ namespace Emberdelve.Player
         }
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ClearCache() => Weapons.Clear();
+        // The pelvis follows the lateral step. Keep the torso in its sampled pose so
+        // the eyes and held weapon continue to follow the player's aim.
+        internal void TurnWalkingLegs(float yaw)
+        {
+            if (_leftUpperLeg == null || _rightUpperLeg == null || Mathf.Abs(yaw) < .05f) return;
+            Vector3 up = _body.up;
+            float pelvisTurn = 0f;
+            if (_hips != null && _lowerSpine != null)
+            {
+                pelvisTurn = Mathf.Clamp(yaw * .7f, -28f, 28f);
+                Vector3 spinePosition = _lowerSpine.position;
+                Quaternion spineRotation = _lowerSpine.rotation;
+                Remember(_hips);
+                Remember(_lowerSpine);
+                _hips.rotation = Quaternion.AngleAxis(pelvisTurn, up) * _hips.rotation;
+                _lowerSpine.SetPositionAndRotation(spinePosition, spineRotation);
+            }
+            // Keeping the remaining turn small preserves the space between the boots.
+            Quaternion turn = Quaternion.AngleAxis(Mathf.Clamp(yaw - pelvisTurn, -12f, 12f), up);
+            Remember(_leftUpperLeg);
+            Remember(_rightUpperLeg);
+            _leftUpperLeg.rotation = turn * _leftUpperLeg.rotation;
+            _rightUpperLeg.rotation = turn * _rightUpperLeg.rotation;
+        }
+
         private static WeaponData Resolve(string id)
         {
             if(string.IsNullOrEmpty(id)) return null;
@@ -159,6 +184,7 @@ namespace Emberdelve.Player
         /// <summary>A melee weapon is in the main hand (not fists, a torch or a ranged weapon).</summary>
         public bool HoldsMelee => _main!=null && !_main.IsRanged && !_main.isUnarmed && _main.weaponId!=HandheldTorchVisual.WeaponId;
         public bool HoldsShield => _off!=null && _off.IsShield;
+        internal float HeldMovementFactor => CombatFlowRules.HeldFactor(_main, _off, HoldsShield && (_main == null || !_main.twoHanded));
         private float _stopFraction, _recoilProgress;
         private CombatReactionState _reaction;
         /// <summary>A body shows a reaction a little larger than the player's own view does, so it reads from a few metres away.</summary>

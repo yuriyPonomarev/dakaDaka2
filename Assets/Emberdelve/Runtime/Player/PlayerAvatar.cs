@@ -4,6 +4,7 @@ using Emberdelve.Data;
 using Emberdelve.Combat;
 using Emberdelve.Level;
 using Emberdelve.Core;
+using Emberdelve.Stats;
 namespace Emberdelve.Player
 {
     // Cosmetic only: follows the existing rig and cannot move it or add hit shapes.
@@ -26,7 +27,9 @@ namespace Emberdelve.Player
         private LocomotionStrides _strides;
         private bool _hasLocoScale;
         private Vector3 _velocity;
-        private float _bodyTurn;
+        private float _bodyTurn, _legTurn;
+        private float _classMovementFactor;
+        private float _timeAtRest;
         private int _armLayer=-1;
         private string _armState;
         private float _armWeight;
@@ -58,6 +61,7 @@ namespace Emberdelve.Player
             if(_rig==null || _class==_rig.Class) return;
             _class=_rig.Class; if(_model!=null) Destroy(_model);
             if(_class==null || _class.characterVisual==null) return;
+            _classMovementFactor = AttributeCurveProfile.CaptureMovement(_class.attributeCurveProfile).Evaluate(_class.dexterity);
             _model=Instantiate(_class.characterVisual,transform); _model.name="ClassAvatar";
             _model.transform.localPosition=Vector3.zero; _model.transform.localRotation=Quaternion.identity;
             _animator=_model.GetComponentInChildren<Animator>();
@@ -71,7 +75,7 @@ namespace Emberdelve.Player
             _renderers=_model.GetComponentsInChildren<Renderer>(true);
             if(_weapons==null) _weapons=gameObject.AddComponent<RemoteWeaponPresentation>();
             _weapons.Bind(_rig,_model);
-            _lastPosition=transform.position; _state=null;
+            _lastPosition=transform.position; _state=null; _legTurn=0f; _timeAtRest=0f;
             _armLayer=_animator!=null ? _animator.GetLayerIndex(AvatarArms.Layer) : -1; _armState=null; _armWeight=0f;
         }
         private void LateUpdate()
@@ -88,10 +92,13 @@ namespace Emberdelve.Player
             if(dt>0) _velocity=Vector3.Lerp(_velocity,delta/dt,1f-Mathf.Exp(-dt/.08f));
             float speed=_velocity.magnitude;
             bool fighting=_remoteGuard || _rig.IsGuarding || _remoteSwing;
-            // Speed-matched gait (LocomotionGait): run from 1.9 m/s instead of walking a 1 m/s loop at full player speed, the loop's rate follows
-            // the ground speed (backward for a retreat), and the body turns toward a sideways move unless it is guarding or swinging.
             bool guarding=_remoteGuard || _rig.IsGuarding;
-            string gait=speed>LocomotionGait.RunFrom ? "Run" : speed>LocomotionGait.StandBelow ? "Walk" : "Idle";
+            if (_rig.IsLocallyControlled && dt > 0f)
+            {
+                float stillDistance = LocomotionGait.StandBelow * dt;
+                _timeAtRest = delta.sqrMagnitude < stillDistance * stillDistance ? _timeAtRest + dt : 0f;
+            }
+            string gait=GroundGait(speed);
             // With the arm layer the legs keep their gait under a guard or a strike (they used to stand still and slide); the arms
             // take the weapon stance or the guard from the layer. A controller without it keeps the whole-body states.
             string next=_rig.IsDead ? "Death" : _armLayer>=0 ? gait : guarding ? "Block" : _remoteSwing ? "Idle" : gait;
@@ -118,6 +125,42 @@ namespace Emberdelve.Player
             }
             _bodyTurn=Mathf.Lerp(_bodyTurn,moving && !fighting && !_rig.IsDead ? turn : 0f,1f-Mathf.Exp(-dt/.15f));
             _model.transform.localRotation=Quaternion.Euler(0f,_bodyTurn,0f);
+            float legTarget = 0f;
+            if (_state == "Walk" && !fighting && speed > LocomotionGait.StandBelow)
+            {
+                Vector3 heading = rate < 0f ? -_velocity : _velocity;
+                float travelYaw = Vector3.SignedAngle(transform.forward, heading, Vector3.up);
+                legTarget = Mathf.DeltaAngle(turn, travelYaw);
+            }
+            _legTurn = Mathf.Lerp(_legTurn, legTarget, 1f - Mathf.Exp(-dt / .15f));
+            if (_weapons != null) _weapons.TurnWalkingLegs(_legTurn);
+        }
+
+        private string GroundGait(float speed)
+        {
+            if (_class == null || speed <= LocomotionGait.StandBelow || _timeAtRest >= .07f) return "Idle";
+            if (_timeAtRest > 0f && (_state == "Walk" || _state == "Run")) return _state;
+            var movement = _rig.Movement;
+
+            // Observers have the body's motion, but do not receive the owner's keyboard state.
+            // Compare against the same class and direction limits that produced that motion.
+            Vector3 local = transform.InverseTransformDirection(_velocity);
+            float direction = MovementModifierRules.BackwardFactor(local.x, local.z);
+            float walk = movement != null ? movement.ResolveGroundSpeed(false, false) : 0f;
+            float sprint = movement != null ? movement.ResolveGroundSpeed(true, false) : 0f;
+            if (walk <= 0f && sprint <= 0f)
+            {
+                // A remote observer sees the class and held weapons. Exact movement modifiers are owner-only.
+                float factor = _classMovementFactor * (_weapons != null ? _weapons.HeldMovementFactor : 1f);
+                walk = _class.moveSpeed * factor;
+                sprint = _class.sprintSpeed * factor;
+            }
+            // On the controlling rig a sprint is explicit during acceleration.
+            if (_rig.IsLocallyControlled && _rig.Input != null && _rig.Input.SprintHeld &&
+                movement != null && !movement.IsCrouched && sprint > walk && speed > LocomotionGait.RunFrom * direction)
+                return "Run";
+            float threshold = Mathf.Lerp(walk, sprint, _state == "Run" ? .35f : .65f) * direction;
+            return sprint > walk && speed > threshold ? "Run" : "Walk";
         }
 
         private RangedCombat _ranged;

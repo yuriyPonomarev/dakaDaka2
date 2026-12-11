@@ -109,7 +109,7 @@ namespace Emberdelve.EditorTools
         /// Measures the model's Walk / Run strides with its own controller loops and stores them on a <see cref="LocomotionStrides"/> at the
         /// model root (added when missing). The pose is reset to the default afterwards by the caller's save (prefab contents are reloaded).
         /// </summary>
-        public static bool MeasureInto(GameObject modelRoot, out string summary)
+        public static bool MeasureInto(GameObject modelRoot, out string summary, float? calibratedWalk = null)
         {
             summary = string.Empty;
             Animator animator = modelRoot != null ? modelRoot.GetComponentInChildren<Animator>(true) : null;
@@ -133,19 +133,19 @@ namespace Emberdelve.EditorTools
             if (!walkOk && !runOk) { summary = "no measurable loops"; return false; }
             LocomotionStrides strides = modelRoot.GetComponent<LocomotionStrides>();
             if (strides == null) strides = modelRoot.AddComponent<LocomotionStrides>();
-            if (walkOk) strides.walk = walk;
+            if (walkOk) strides.walk = calibratedWalk ?? walk;
             if (runOk) strides.run = run;
             summary = $"walk {strides.walk:F2} m/s, run {strides.run:F2} m/s";
             return true;
         }
 
-        private static string MeasurePrefab(string path)
+        private static string MeasurePrefab(string path, float? calibratedWalk = null)
         {
             if (string.IsNullOrEmpty(path) || AssetDatabase.LoadAssetAtPath<GameObject>(path) == null) return "missing";
             GameObject contents = PrefabUtility.LoadPrefabContents(path);
             try
             {
-                if (!MeasureInto(contents, out string summary)) return summary;
+                if (!MeasureInto(contents, out string summary, calibratedWalk)) return summary;
                 PrefabUtility.SaveAsPrefabAsset(contents, path);
                 return summary;
             }
@@ -178,9 +178,10 @@ namespace Emberdelve.EditorTools
                 var controller = animator != null ? animator.runtimeAnimatorController as AnimatorController : null;
                 if (controller == null) continue;
                 bool changed = Ensure(controller);
+                float? calibratedWalk = EmberdelveGrimClassVisuals.WalkCalibration(controller);
                 AssetDatabase.SaveAssets();
                 report.Append(data.name).Append(changed ? " patched" : " up to date")
-                    .Append(" [").Append(MeasurePrefab(AssetDatabase.GetAssetPath(data.characterVisual))).Append("]; ");
+                    .Append(" [").Append(MeasurePrefab(AssetDatabase.GetAssetPath(data.characterVisual), calibratedWalk)).Append("]; ");
             }
             AssetDatabase.SaveAssets();
             return report.ToString();

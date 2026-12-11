@@ -13,6 +13,15 @@ namespace Emberdelve.EditorTools
     {
         const string Folder="Assets/Emberdelve/Resources/Emberdelve/PlayerVisuals";
         const string Art="Assets/Emberdelve/Art/Models/GrimPlayers";
+        internal const string WalkClipPath = EmberdelveMeshyCharacter.Folder + "/Animations/Walk.fbx";
+        // Measured on the skinned boots of the shared player rig during the support phase.
+        internal const float WalkSupportSpeed = 2.13f;
+        internal static float? WalkCalibration(AnimatorController controller)
+        {
+            var clip = EmberdelveLocomotionControllers.StateClip(controller, "Walk");
+            return AssetDatabase.GetAssetPath(controller).StartsWith(Art + "/", StringComparison.Ordinal) &&
+                AssetDatabase.GetAssetPath(clip) == WalkClipPath ? WalkSupportSpeed : (float?)null;
+        }
         static string current;
         /// <summary>
         /// User decision, 26 November 2026: for now every player, remote player and rival shows the plain Human body (as under the
@@ -201,6 +210,8 @@ namespace Emberdelve.EditorTools
                     var face=root.GetComponentsInChildren<MeshRenderer>().First(r=>r.name==(warrior?"VisorSlit":"FaceWrap"));
                     if(face.bounds.center.z<head.position.z)throw new Exception("Headwear faces away from live rig");
                 }
+                if (!EmberdelveLocomotionControllers.MeasureInto(root, out string strideSummary, WalkSupportSpeed))
+                    throw new Exception("Could not measure player locomotion: " + strideSummary);
                 var prefab=PrefabUtility.SaveAsPrefabAsset(root,Folder+"/"+className+".prefab");
                 var data=AssetDatabase.LoadAssetAtPath<CharacterClassData>("Assets/Emberdelve/Data/Class_"+className+".asset");data.characterVisual=prefab;EditorUtility.SetDirty(data);
                 if(root.GetComponentsInChildren<Collider>().Length!=0)throw new Exception("Cosmetic collider");
@@ -216,12 +227,20 @@ namespace Emberdelve.EditorTools
             if(controller==null)controller=AnimatorController.CreateAnimatorControllerAtPath(path);
             var sm=controller.layers[0].stateMachine;
             foreach(var child in sm.states)sm.RemoveState(child.state);
-            string[] states={"Idle","Walk","Run","Block","Death"};string[] clips={"Idle_Loop","Walk_Loop","Jog_Fwd_Loop","Idle_Shield_Loop","Death01"};
+            string[] states={"Idle","Walk","Run","Block","Death"};
+            string[] clips={"Idle_Loop","Walk","Jog_Fwd_Loop","Idle_Shield_Loop","Death01"};
             for(int i=0;i<states.Length;i++)
             {
-                var clip=EmberdelveEnemyVisualFactory.FindClip(clips[i]);if(clip==null)throw new Exception("Missing clip "+clips[i]);
-                var state=sm.AddState(states[i]);state.motion=clip;if(i==0)sm.defaultState=state;
+                var clip = states[i] == "Walk"
+                    ? AssetDatabase.LoadAssetAtPath<AnimationClip>(WalkClipPath)
+                    : EmberdelveEnemyVisualFactory.FindClip(clips[i]);
+                if(clip==null)throw new Exception("Missing clip "+clips[i]);
+                var state = sm.AddState(states[i]);
+                state.motion = clip;
+                state.iKOnFeet = states[i] == "Walk";
+                if (i == 0) sm.defaultState = state;
             }
+            EmberdelveLocomotionControllers.Ensure(controller);
             EmberdelveAvatarArmLayer.Ensure(controller);
             EditorUtility.SetDirty(controller);return controller;
         }
