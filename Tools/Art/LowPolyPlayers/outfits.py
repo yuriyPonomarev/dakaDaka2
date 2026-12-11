@@ -297,9 +297,24 @@ def fit_warrior_shoulder(parts):
             continue
         fi, = (i for i, face in enumerate(part.faces)
                if part.tags[i] == tag and all(part.vtag[v] == tag for v in face))
-        face = part.faces[fi]
-        original_loops[part.name, fi] = face
-        part.faces[fi] = face[1:] + face[:1]
+        # These fitted shoulder cells fold back over the neck ring at the end of
+        # a parry or riposte. Preserve the split vertex order when exporting.
+        for cell, ring, sector in ((fi, "trap", 9),
+                                   (453, "acromion", 1), (459, "acromion", 2),
+                                   (505, "trap", 2), (486, "acromion", 9),
+                                   (488, "acromion", 10)):
+            face = part.faces[cell]
+            if len(face) != 4 or part.tags[cell] != ("core", CI[ring], sector):
+                raise ValueError(f"{part.name}: shoulder cell {cell} changed")
+            original_loops[part.name, cell] = face
+            part.faces[cell] = face[1:] + face[:1]
+        if part.name != "Body":
+            # The right collar vertex meets the neck across the adjacent cell on riposte.
+            # Ease only that point of mail towards the outside surface of the folded neck.
+            corner = original_loops[part.name, fi][1]
+            if corner not in part.faces[486] or part.vtag[corner] != tag:
+                raise ValueError(f"{part.name}: right mail collar corner changed")
+            part.verts[corner] += Vector((0.00078, 0.00024, -0.00016))
     return original_loops
 
 

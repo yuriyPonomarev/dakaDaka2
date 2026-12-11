@@ -1003,6 +1003,8 @@ namespace Emberdelve.Player
                 _rightElbow.localRotation=Quaternion.Slerp(elbow,_rightElbow.localRotation,w);
                 _right.localRotation=Quaternion.Slerp(hand,_right.localRotation,w);
             }
+            if(_swing && _table.State=="arming_cut_1" && _anatomy!=null && _rightClavicle!=null)
+                ClearCutSleeve(w);
             if(!shield && _left!=null && _leftElbow!=null && _leftShoulder!=null)
             {
                 Remember(_leftShoulder); Remember(_leftElbow); Remember(_left);
@@ -1017,6 +1019,39 @@ namespace Emberdelve.Player
             }
             PlaceInFist(t,1f);
             return true;
+        }
+
+        // The drawn-across sleeve meets the tabard at the end of cut one. Bring the
+        // collar forward while the elbow passes the ribs, keeping the solved fist frame.
+        private void ClearCutSleeve(float weight)
+        {
+            float t=_table.StrikeClock.At(_elapsed)-_timing.ActiveEnd;
+            if(t<=-.25f*_timing.Active || t>=.4f*_timing.Recovery) return;
+            float enter=Mathf.InverseLerp(-.25f*_timing.Active,0f,t);
+            float leave=Mathf.InverseLerp(.4f*_timing.Recovery,.075f*_timing.Recovery,t);
+            float fit=weight*Mathf.SmoothStep(0f,1f,enter)*Mathf.SmoothStep(0f,1f,leave);
+            Vector3 shoulder=_rightShoulder.position, elbow=_rightElbow.position, fist=_right.position;
+            Vector3 upper=elbow-shoulder, fore=fist-elbow, axis=(fist-shoulder).normalized;
+            Vector3 plane=Vector3.Cross(upper,fore);
+            if(plane.sqrMagnitude<1e-8f) return;
+            Quaternion armFrame=Quaternion.Inverse(Quaternion.LookRotation(upper,plane))*_rightShoulder.rotation;
+            Quaternion foreFrame=Quaternion.Inverse(Quaternion.LookRotation(fore,plane))*_rightElbow.rotation;
+            Quaternion handFrame=_right.rotation;
+            Quaternion collar=Quaternion.AngleAxis(-9f*fit,_anatomy.ChestFrame*Vector3.up);
+            Vector3 start=_rightClavicle.position+collar*(shoulder-_rightClavicle.position);
+            Vector3 reach=fist-start;
+            float d=reach.magnitude, a=upper.magnitude, b=fore.magnitude;
+            if(d<=Mathf.Abs(a-b)+.001f || d>=a+b-.001f) return;
+            Vector3 direction=reach/d;
+            Vector3 pole=Quaternion.AngleAxis(2f*fit,direction)*Quaternion.FromToRotation(axis,direction)
+                         *Vector3.ProjectOnPlane(upper,axis).normalized;
+            float along=(a*a+d*d-b*b)/(2f*d);
+            Vector3 joint=start+direction*along+pole*Mathf.Sqrt(Mathf.Max(0f,a*a-along*along));
+            Vector3 hinge=Vector3.Cross(joint-start,fist-joint);
+            _rightClavicle.rotation=collar*_rightClavicle.rotation;
+            _rightShoulder.rotation=Quaternion.LookRotation(joint-start,hinge)*armFrame;
+            _rightElbow.rotation=Quaternion.LookRotation(fist-joint,hinge)*foreFrame;
+            _right.rotation=handFrame;
         }
 
         // The hanging fingers of the leading hand approach the padded knee when the torso folds over it.
