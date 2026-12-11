@@ -1,5 +1,13 @@
 # DakaDaka - current work
 
+## Ночной проход 11 декабря
+
+Ближний Archer исправлен в `0c94fb62e`. Обе исходные раскладки прошли по 72/72, контроль 73/73, EnemyArcherTests 19/19. [Отчёт, коммиты и доказательства](Reviews/OVERNIGHT_ROADMAP_20261211.md).
+
+1. Общая поза Archer и Warrior совпала на 461 парном кадре. 300/300 сравнений поверхности, три настоящих попадания, Hands 92/92, Visual 216/216. Исправлено попадание кисти в понож. Довести правый ворот Warrior и посадку среднего пальца Archer.
+2. Кладка и свет на двух картах проверены в `8d0495f0e`, влажность пола в `4d8444944`. Проверить оставшиеся периферийные щели и близкое попадание Ember Keeper.
+3. Три обычных HOST/JOIN проследили UID до трупа и показали два свежих HUD после Descend again. Отдельно установить причину единственного зависания на первом этаже. Squire Royale, боты и серверное сохранение ожидают завершения предыдущих требований. Приёмка владельцем открыта.
+
 Updated 26 November 2026. The ONLY development checkout is `C:/Users/yrapa/OneDrive/Desktop/Unity_DakaDaka/DakaDaka_clean_handoff`. Legacy `../DakaDaka` is read-only; `../DakaDaka_ci` is the disposable verification mirror. Keep the user's primary Editor open. Reviews use isolated saves and owned mirror Editors; record/deliver MP4 with game audio.
 
 On 28 November, realistic low-poly became the project standard for models and animations. The [anatomy and review rules](AI-Pipeline/ASSET_STANDARDS.md#realistic-low-poly-and-anatomy) include the BodyParts3D reference and attribution.
