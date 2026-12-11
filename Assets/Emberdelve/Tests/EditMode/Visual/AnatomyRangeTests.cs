@@ -5,6 +5,7 @@ using Emberdelve.EditorTools;
 using Emberdelve.Player;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEngine;
 
 namespace Emberdelve.Tests.Visual
 {
@@ -86,6 +87,23 @@ namespace Emberdelve.Tests.Visual
             EmberdelveAnatomyAudit.Subject s = EmberdelveAnatomyAudit.AuditBody(Class("Warrior").characterVisual, "Class_Warrior", sword);
             var faults = s.Contacts.Select(p => p.Key + ": " + (p.Value.Depth * 100f).ToString("0.0") + " cm at " + p.Value.At + ", " + p.Value.Frames + " frames").ToList();
             Assert.That(faults, Is.Empty, string.Join("\n", faults));
+        }
+
+        [TestCase(0f)]
+        [TestCase(73f)]
+        public void ShoulderContactDistinguishesFoldedEdgesFromCrossingFaces(float angle)
+        {
+            // Two adjacent triangles from the Warrior's left shoulder at -71 degrees of gaze.
+            Quaternion turn = Quaternion.Euler(angle, angle * .5f, -angle);
+            Vector3 At(float x, float y, float z) => turn * new Vector3(x, y, z) + new Vector3(4000f, 0f, 4000f);
+            Vector3 a = At(0f, 0f, 0f), b = At(.056640625f, -.011631608f, .0087890625f);
+            Vector3 c = At(.08227539f, -.007104516f, .04248047f), d = At(.04907227f, .005298734f, .02026367f);
+            Assert.That(EmberdelveBodyContacts.TrianglesCross(a, b, c, a, c, d), Is.False, "shared skin edge");
+
+            a = At(-1f, 0f, 0f); b = At(1f, 0f, 0f); c = At(0f, 1f, 0f);
+            Vector3 low = At(0f, .25f, -.25f), high = At(0f, .25f, .25f);
+            Assert.That(EmberdelveBodyContacts.TrianglesCross(a, b, c, low, high, At(0f, .75f, 0f)), Is.True, "interiors cross");
+            Assert.That(EmberdelveBodyContacts.TrianglesCross(a, b, c, At(0f, 2f, -.25f), At(0f, 2f, .25f), c), Is.False, "touch at one point");
         }
 
         [Test]

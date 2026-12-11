@@ -51,6 +51,15 @@ namespace Emberdelve.EditorTools
         {
             public Renderer Renderer; public Mesh Baked; public int[] Triangles; public Part[] TrianglePart; public bool Skinned;
             public Mesh Shared;
+            public Surface[] TriangleSurface;
+            public readonly List<Surface> Surfaces = new List<Surface>();
+        }
+
+        // A connected patch of one renderer within one body part. Independent layers must each supply their own
+        // crossing, nearest normal and ray votes. The indices reference the current frame's part-wide triangle list.
+        private sealed class Surface
+        {
+            public readonly List<int> Triangles = new List<int>();
         }
 
         private readonly List<Source> _sources = new List<Source>();
@@ -58,13 +67,17 @@ namespace Emberdelve.EditorTools
         private readonly Transform _handR, _handL;
         private readonly List<Vector3>[] _points = new List<Vector3>[17];
         private readonly List<int>[] _tris = new List<int>[17];
+        private readonly List<Surface>[] _triangleSurfaces = new List<Surface>[17];
         private readonly List<Vector3> _scratch = new List<Vector3>();
 
         public string Coverage { get; private set; }
 
         public EmberdelveBodyContacts(Animator animator, Transform root)
         {
-            for (int i = 0; i < _points.Length; i++) { _points[i] = new List<Vector3>(); _tris[i] = new List<int>(); }
+            for (int i = 0; i < _points.Length; i++)
+            {
+                _points[i] = new List<Vector3>(); _tris[i] = new List<int>(); _triangleSurfaces[i] = new List<Surface>();
+            }
             void Map(HumanBodyBones b, Part p) { Transform t = animator.GetBoneTransform(b); if (t != null) _boneParts[t] = p; }
             Map(HumanBodyBones.Head, Part.Head); Map(HumanBodyBones.Neck, Part.Head); Map(HumanBodyBones.Jaw, Part.Head);
             Map(HumanBodyBones.LeftEye, Part.Head); Map(HumanBodyBones.RightEye, Part.Head);
@@ -135,6 +148,7 @@ namespace Emberdelve.EditorTools
                 }
                 else skipped++;
             }
+            foreach (Source source in _sources) BindSurfaces(source);
             Coverage = skinned + " skinned, " + rigid + " rigid meshes, " + skipped + " renderers not checked" +
                        (badWeights > 0 ? " (" + badWeights + " with weights past their bones, see the log)" : "");
         }
@@ -161,6 +175,56 @@ namespace Emberdelve.EditorTools
             var parts = new Part[triangles.Length / 3];
             for (int i = 0; i < parts.Length; i++) parts[i] = part;
             return new Source { Renderer = renderer, Shared = mesh, Baked = skinned ? new Mesh() : null, Triangles = triangles, TrianglePart = parts, Skinned = skinned };
+        }
+
+        private static void BindSurfaces(Source source)
+        {
+            int count = source.TrianglePart.Length;
+            source.TriangleSurface = new Surface[count];
+            var parent = new int[count];
+            for (int i = 0; i < count; i++) parent[i] = i;
+            int Root(int i)
+            {
+                while (parent[i] != i) { parent[i] = parent[parent[i]]; i = parent[i]; }
+                return i;
+            }
+
+            // A UV/normal seam can duplicate the vertices of a physical edge. Match its exact rest positions,
+            // leaving mere point contacts, different renderers and different body parts disconnected.
+            Vector3[] vertices = source.Shared.vertices;
+            var coincident = new Dictionary<Vector3, int>();
+            var welded = new int[vertices.Length];
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                if (!coincident.TryGetValue(vertices[i], out int id)) coincident.Add(vertices[i], id = i);
+                welded[i] = id;
+            }
+            var incident = new Dictionary<(Part Part, int A, int B), int>();
+            for (int i = 0; i < count; i++)
+            {
+                Part part = source.TrianglePart[i];
+                if (part == Part.None) continue;
+                for (int edge = 0; edge < 3; edge++)
+                {
+                    int a = welded[source.Triangles[3 * i + edge]], b = welded[source.Triangles[3 * i + (edge + 1) % 3]];
+                    if (a == b) continue;
+                    var key = (part, Mathf.Min(a, b), Mathf.Max(a, b));
+                    if (incident.TryGetValue(key, out int other)) parent[Root(i)] = Root(other);
+                    else incident.Add(key, i);
+                }
+            }
+            var groups = new Dictionary<int, Surface>();
+            for (int i = 0; i < count; i++)
+            {
+                if (source.TrianglePart[i] == Part.None) continue;
+                int root = Root(i);
+                if (!groups.TryGetValue(root, out Surface surface))
+                {
+                    groups.Add(root, surface = new Surface());
+                    source.Surfaces.Add(surface);
+                }
+                source.TriangleSurface[i] = surface;
+            }
         }
 
         private static int Dominant(BoneWeight w)
@@ -193,9 +257,10 @@ namespace Emberdelve.EditorTools
         /// <summary>Bakes every mesh as the body stands now.</summary>
         public void Sample()
         {
-            for (int i = 0; i < _points.Length; i++) { _points[i].Clear(); _tris[i].Clear(); _grid[i] = null; }
+            for (int i = 0; i < _points.Length; i++) { _points[i].Clear(); _tris[i].Clear(); _triangleSurfaces[i].Clear(); _grid[i] = null; }
             foreach (Source s in _sources)
             {
+                foreach (Surface surface in s.Surfaces) surface.Triangles.Clear();
                 if (s.Renderer == null || !s.Renderer.enabled || !s.Renderer.gameObject.activeInHierarchy) continue;
                 Matrix4x4 m;
                 if (s.Skinned)
@@ -209,11 +274,14 @@ namespace Emberdelve.EditorTools
                     s.Shared.GetVertices(_scratch);
                     m = s.Renderer.transform.localToWorldMatrix;
                 }
-                var start = new int[17]; var remap = new Dictionary<int, int>[17];
+                var remap = new Dictionary<int, int>[17];
                 for (int t = 0; t < s.TrianglePart.Length; t++)
                 {
                     int p = (int)s.TrianglePart[t];
                     if (p == 0) continue;
+                    Surface surface = s.TriangleSurface[t];
+                    surface.Triangles.Add(_tris[p].Count);
+                    _triangleSurfaces[p].Add(surface);
                     if (remap[p] == null) remap[p] = new Dictionary<int, int>();
                     for (int k = 0; k < 3; k++)
                     {
@@ -248,7 +316,7 @@ namespace Emberdelve.EditorTools
                 Bounds ba = BoundsOf(pa), bb = BoundsOf(pb);
                 if (!ba.Intersects(bb)) continue;
                 int crossings = 0; float depth = 0f;
-                var crossingA = new HashSet<int>(); var crossingB = new HashSet<int>();
+                var crossingA = new Dictionary<Surface, HashSet<int>>(); var crossingB = new Dictionary<Surface, HashSet<int>>();
                 for (int i = 0; i < ta.Count; i += 3)
                 {
                     Vector3 a0 = pa[ta[i]], a1 = pa[ta[i + 1]], a2 = pa[ta[i + 2]];
@@ -262,14 +330,21 @@ namespace Emberdelve.EditorTools
                         if (!tri.Intersects(TriBounds(b0, b1, b2))) continue;
                         if (!TrianglesCross(a0, a1, a2, b0, b1, b2)) continue;
                         crossings++;
-                        crossingA.Add(i); crossingB.Add(j);
+                        RecordCrossing(crossingA, _triangleSurfaces[(int)b][j / 3], i);
+                        RecordCrossing(crossingB, _triangleSurfaces[(int)a][i / 3], j);
                     }
                 }
                 if (crossings == 0) continue;
-                depth = Mathf.Max(DepthBehind(pa, ta, crossingA, pb, tb, (int)b, bb), DepthBehind(pb, tb, crossingB, pa, ta, (int)a, ba));
+                depth = Mathf.Max(DepthBehind(pa, ta, crossingA, pb, tb, (int)b), DepthBehind(pb, tb, crossingB, pa, ta, (int)a));
                 hits.Add(new Hit { A = a, B = b, Crossings = crossings, Depth = depth });
             }
             return hits;
+        }
+
+        private static void RecordCrossing(Dictionary<Surface, HashSet<int>> crossings, Surface target, int triangle)
+        {
+            if (!crossings.TryGetValue(target, out HashSet<int> triangles)) crossings.Add(target, triangles = new HashSet<int>());
+            triangles.Add(triangle);
         }
 
         // The deepest vertex of the crossing triangles of one part that lies inside the other part: its depth is the distance to
@@ -277,41 +352,49 @@ namespace Emberdelve.EditorTools
         // first; a vertex with nothing that near (a deep crossing of a large triangle) is measured against every triangle of the
         // other part. "Behind the nearest surface" alone misjudged a vertex far from the other part (7 Dec 2026: the far end of a
         // long blade face read 50 cm inside the head, its nearest point on the head part's open neck rim), so a vertex behind the
-        // surface counts only inside the other part's bounds and when most of three rays from it cross that part an odd number of
-        // times (InsidePart). Deepest first; the first one inside gives the depth.
-        private float DepthBehind(List<Vector3> points, List<int> tris, HashSet<int> crossing, List<Vector3> otherPoints, List<int> otherTris, int otherPart, Bounds otherBounds)
+        // surface counts only inside the crossed layer's bounds and when most of three rays cross that same layer an odd number
+        // of times. Deepest first; the first one inside gives the depth.
+        private float DepthBehind(List<Vector3> points, List<int> tris, Dictionary<Surface, HashSet<int>> crossings, List<Vector3> otherPoints, List<int> otherTris, int otherPart)
         {
             _behind.Clear();
             var near = new Vector3(NearReach, NearReach, NearReach);
-            foreach (int i in crossing)
+            List<Surface> surfaces = _triangleSurfaces[otherPart];
+            foreach (var (surface, crossing) in crossings)
+            {
+                var bounds = new Bounds(otherPoints[otherTris[surface.Triangles[0]]], Vector3.zero);
+                foreach (int j in surface.Triangles)
+                    for (int k = 0; k < 3; k++) bounds.Encapsulate(otherPoints[otherTris[j + k]]);
+                _depthVertices.Clear();
+                foreach (int i in crossing)
                 for (int k = 0; k < 3; k++)
                 {
-                    Vector3 v = points[tris[i + k]];
+                    int vertex = tris[i + k];
+                    Vector3 v = points[vertex];
+                    if (!_depthVertices.Add(vertex) || !bounds.Contains(v)) continue;
                     float best = float.MaxValue; Vector3 normal = Vector3.zero, closest = v;
                     Candidates(otherPart, v - near, v + near, otherTris.Count / 3, _nearby);
-                    Nearest(v, _nearby, otherPoints, otherTris, ref best, ref closest, ref normal);
+                    Nearest(v, _nearby, otherPoints, otherTris, surfaces, surface, ref best, ref closest, ref normal);
                     if (best > NearReach * NearReach)
                     {
                         best = float.MaxValue;
-                        _nearby.Clear();
-                        for (int j = 0; j < otherTris.Count; j += 3) _nearby.Add(j);
-                        Nearest(v, _nearby, otherPoints, otherTris, ref best, ref closest, ref normal);
+                        Nearest(v, surface.Triangles, otherPoints, otherTris, surfaces, surface, ref best, ref closest, ref normal);
                     }
-                    if (best < float.MaxValue && Vector3.Dot(v - closest, normal) < 0f) _behind.Add((Mathf.Sqrt(best), v));
+                    if (best < float.MaxValue && Vector3.Dot(v - closest, normal) < 0f) _behind.Add((Mathf.Sqrt(best), v, surface));
                 }
+            }
             if (_behind.Count == 0) return 0f;
             _behind.Sort((x, y) => y.Depth.CompareTo(x.Depth));
             int tried = 0;
-            foreach (var (depth, v) in _behind)
+            foreach (var (depth, v, surface) in _behind)
             {
-                if (!otherBounds.Contains(v)) continue;
-                if (InsidePart(v, otherPoints, otherTris)) return depth;
+                if (InsidePart(v, otherPoints, otherTris, surface.Triangles)) return depth;
                 if (++tried >= MaxInsideTests) break;
             }
             return 0f;
         }
 
-        private readonly List<(float Depth, Vector3 Point)> _behind = new List<(float, Vector3)>();
+        private readonly List<(float Depth, Vector3 Point, Surface Surface)> _behind = new List<(float, Vector3, Surface)>();
+        private readonly HashSet<int> _depthVertices = new HashSet<int>();
         /// <summary>Vertices behind the surface tried with rays, deepest first, before the pair is called a graze (depth 0).</summary>
         private const int MaxInsideTests = 48;
         // Three directions off the axes (a ray along an axis can run through the shared edges of a box-like low-poly mesh).
@@ -322,14 +405,14 @@ namespace Emberdelve.EditorTools
         /// A part's mesh is open where it meets the next part (the head at the neck, the trunk at the neck, arms and legs); one ray
         /// may leave through such an opening, the vote keeps the answer.
         /// </summary>
-        private static bool InsidePart(Vector3 v, List<Vector3> points, List<int> tris)
+        private static bool InsidePart(Vector3 v, List<Vector3> points, List<int> tris, List<int> surface)
         {
             int odd = 0;
             for (int r = 0; r < InsideRays.Length; r++)
             {
                 Vector3 dir = InsideRays[r];
                 int crossings = 0;
-                for (int j = 0; j < tris.Count; j += 3)
+                foreach (int j in surface)
                     if (RayCrosses(v, dir, points[tris[j]], points[tris[j + 1]], points[tris[j + 2]])) crossings++;
                 if ((crossings & 1) == 1 && ++odd >= 2) return true;
                 if (odd + (InsideRays.Length - 1 - r) < 2) return false;
@@ -353,10 +436,12 @@ namespace Emberdelve.EditorTools
             return Vector3.Dot(e2, q) * inv > 0f;
         }
 
-        private static void Nearest(Vector3 v, List<int> candidates, List<Vector3> otherPoints, List<int> otherTris, ref float best, ref Vector3 closest, ref Vector3 normal)
+        private static void Nearest(Vector3 v, List<int> candidates, List<Vector3> otherPoints, List<int> otherTris,
+            List<Surface> surfaces, Surface target, ref float best, ref Vector3 closest, ref Vector3 normal)
         {
             foreach (int j in candidates)
             {
+                if (surfaces[j / 3] != target) continue;
                 Vector3 b0 = otherPoints[otherTris[j]], b1 = otherPoints[otherTris[j + 1]], b2 = otherPoints[otherTris[j + 2]];
                 Vector3 c = ClosestOnTriangle(v, b0, b1, b2);
                 float d = (c - v).sqrMagnitude;
@@ -460,24 +545,42 @@ namespace Emberdelve.EditorTools
             var bounds = new Bounds(); bounds.SetMinMax(min, max); return bounds;
         }
 
-        /// <summary>Two triangles cross where an edge of one passes through the other (touching in a plane is not counted).</summary>
-        public static bool TrianglesCross(Vector3 a0, Vector3 a1, Vector3 a2, Vector3 b0, Vector3 b1, Vector3 b2) =>
-            SegmentHits(a0, a1, b0, b1, b2) || SegmentHits(a1, a2, b0, b1, b2) || SegmentHits(a2, a0, b0, b1, b2) ||
-            SegmentHits(b0, b1, a0, a1, a2) || SegmentHits(b1, b2, a0, a1, a2) || SegmentHits(b2, b0, a0, a1, a2);
-
-        private static bool SegmentHits(Vector3 p, Vector3 q, Vector3 a, Vector3 b, Vector3 c)
+        /// <summary>The interiors cross along a segment. Adjacent faces of a skinned shoulder can share a folded edge.</summary>
+        public static bool TrianglesCross(Vector3 a0, Vector3 a1, Vector3 a2, Vector3 b0, Vector3 b1, Vector3 b2)
         {
-            Vector3 d = q - p, e1 = b - a, e2 = c - a, h = Vector3.Cross(d, e2);
-            float det = Vector3.Dot(e1, h);
-            if (Mathf.Abs(det) < 1e-12f) return false;
-            float f = 1f / det; Vector3 s = p - a;
-            float u = f * Vector3.Dot(s, h);
-            if (u < 0f || u > 1f) return false;
-            Vector3 qv = Vector3.Cross(s, e1);
-            float v = f * Vector3.Dot(d, qv);
-            if (v < 0f || u + v > 1f) return false;
-            float t = f * Vector3.Dot(e2, qv);
-            return t > 0f && t < 1f;
+            Vector3 na = Vector3.Cross(a1 - a0, a2 - a0), nb = Vector3.Cross(b1 - b0, b2 - b0);
+            Vector3 da = new Vector3(Vector3.Dot(nb, a0 - b0), Vector3.Dot(nb, a1 - b0), Vector3.Dot(nb, a2 - b0));
+            Vector3 db = new Vector3(Vector3.Dot(na, b0 - a0), Vector3.Dot(na, b1 - a0), Vector3.Dot(na, b2 - a0));
+            if (!Straddles(da, nb) || !Straddles(db, na)) return false;
+
+            // Both polygons cut the other's plane. Their intervals on the planes' common line must overlap.
+            Vector3 line = Vector3.Cross(na, nb);
+            int axis = Mathf.Abs(line.x) > Mathf.Abs(line.y) ? 0 : 1;
+            if (Mathf.Abs(line.z) > Mathf.Abs(line[axis])) axis = 2;
+            float origin = a0[axis];
+            Vector2 a = Section(da, new Vector3(0f, a1[axis] - origin, a2[axis] - origin));
+            Vector2 b = Section(db, new Vector3(b0[axis] - origin, b1[axis] - origin, b2[axis] - origin));
+            return Mathf.Min(a.y, b.y) - Mathf.Max(a.x, b.x) > PlaneEpsilon;
+        }
+
+        private const float PlaneEpsilon = .000001f; // metres; rejects round-off at a shared edge
+
+        private static bool Straddles(Vector3 distance, Vector3 normal)
+        {
+            float epsilon = PlaneEpsilon * normal.magnitude;
+            return Mathf.Min(distance.x, Mathf.Min(distance.y, distance.z)) < -epsilon &&
+                   Mathf.Max(distance.x, Mathf.Max(distance.y, distance.z)) > epsilon;
+        }
+
+        private static Vector2 Section(Vector3 distance, Vector3 position)
+        {
+            // The lone vertex on one side of the plane has two edges reaching the other side.
+            int lone = (distance.x > 0f) == (distance.y > 0f) ? 2 : (distance.x > 0f) == (distance.z > 0f) ? 1 : 0;
+            int j = (lone + 1) % 3, k = (lone + 2) % 3;
+            float d = distance[lone], p = position[lone];
+            float start = p + (position[j] - p) * (d / (d - distance[j]));
+            float end = p + (position[k] - p) * (d / (d - distance[k]));
+            return new Vector2(Mathf.Min(start, end), Mathf.Max(start, end));
         }
 
         private static Vector3 ClosestOnTriangle(Vector3 p, Vector3 a, Vector3 b, Vector3 c)
