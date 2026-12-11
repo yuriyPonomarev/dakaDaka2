@@ -174,6 +174,8 @@ Shader "DakaDaka/Crypt Demo/Faceted Surface"
                 // channel reads as zero). Not on flames (kind 4).
                 float3 speckleAt = max(length(ddx(p.rest)), length(ddy(p.rest))) > 1e-7 ? p.rest : p.local;
                 n = EmberFacetSpeckle(n, speckleAt, kind == 4 ? 0 : _Speckle, _SpeckleCell);
+                float2 dampOffset = p.uv - 16.0;
+                float damp = abs(p.color.a * 255.0 - 1.0) < 0.25 ? 1.0 - smoothstep(.18, 1.0, dot(dampOffset, dampOffset)) : 0.0;
                 float3 albedo = p.color.rgb;
                 float3 coord = p.local;
                 if (kind == 0) {
@@ -184,6 +186,7 @@ Shader "DakaDaka/Crypt Demo/Faceted Surface"
                     albedo *= lerp(float3(.85,.92,.97),float3(1.06,1,.90),worn);
                     albedo += .033*step(.91,grit) - .025*step(.94,hashCell(cells+9));
                     if (_StoneDetail > .5 && p.uv.y > .5) StoneDetail(coord, n, albedo, _Relief, _Cracks, _Wear, _Moss);
+                    albedo *= 1.0 - .28 * damp;
                 }
                 if (kind == 1) albedo *= .80+.22*hashCell(floor(coord*float3(22,7,32)));
                 float3 viewDir = normalize(eyePos-p.world);
@@ -216,6 +219,8 @@ Shader "DakaDaka/Crypt Demo/Faceted Surface"
                     albedo *= .982+.03*pores;
                 }
                 float3 rgb = albedo*light;
+                if (damp > 0)
+                    rgb += .05 * damp * _CryptTorch * float3(1,.77,.58) * flicker * pow(saturate(dot(n,normalize(viewDir+towardTorch))),36) / (1 + dot(torchPos-p.world,torchPos-p.world));
                 if (kind == 4) {
                     float heat = p.uv.x;
                     rgb = lerp(float3(1,.90,.49),albedo*float3(1,.86,.68),smoothstep(.05,.85,heat));

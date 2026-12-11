@@ -57,6 +57,31 @@ namespace DakaDaka.CryptDemo.EditorTools
             Skin(m.g, m.W(o), U, V, N, w, h, tw, th, pal, arches);
         }
 
+        // The leak under the broken north vault wets the existing pavers in the raid and masonry study.
+        private static bool CorDampPaving(int side, int k) => side == 2 && k == 1 && (miniRaidLook || masonryWallsOnly);
+
+        private static void CorMarkDampStone(Geo g, int first, Vector3 centre)
+        {
+            const float radiusX = 0.6f, radiusZ = 0.5f;
+            for (int i = first; i < g.v.Count; i += 3)
+            {
+                if (g.n[i].y < 0.8f) continue;
+                Vector3 lo = Vector3.Min(g.v[i], Vector3.Min(g.v[i + 1], g.v[i + 2]));
+                Vector3 hi = Vector3.Max(g.v[i], Vector3.Max(g.v[i + 1], g.v[i + 2]));
+                if (lo.x > centre.x + radiusX || hi.x < centre.x - radiusX ||
+                    lo.z > centre.z + radiusZ || hi.z < centre.z - radiusZ) continue;
+                for (int j = i; j < i + 3; j++)
+                {
+                    Vector3 delta = g.v[j] - centre;
+                    // Alpha byte 1 still rounds to the study's stone kind (0). UV0 locates the damp footprint.
+                    Color32 tint = g.c[j];
+                    tint.a = 1;
+                    g.c[j] = tint;
+                    g.uv[j] = new Vector2(16f + delta.x / radiusX, 16f + delta.z / radiusZ);
+                }
+            }
+        }
+
         /// <summary>Solid masonry everywhere that is not chamber, corridor or alcove (coarse colliders, local coordinates).</summary>
         private static void CorMass(MiniModule m)
         {
@@ -369,7 +394,10 @@ namespace DakaDaka.CryptDemo.EditorTools
 
             Vector3 f0 = o, f1 = o + U * len + A * 4f;
             Vector3 fMin = Vector3.Min(f0, f1), fMax = Vector3.Max(f0, f1);
+            int pavingStart = m.g.v.Count;
             MiniBeddedFloor(m, fMin.x, fMin.z, fMax.x, fMax.z, 0f, Floor, 0.3f);
+            if (CorDampPaving(side, k))
+                CorMarkDampStone(m.g, pavingStart, m.W(o + U * ((h0 + h1) * 0.5f) + A * 2.8f));
 
             float[] pil = alcove ? new[] { 0.9f, 5.0f } : new[] { 0.9f, 4.2f };
             for (int w = 0; w < 2; w++)
@@ -543,7 +571,9 @@ namespace DakaDaka.CryptDemo.EditorTools
                 {
                     float mid = (h0 + h1) * 0.5f;
                     DetRoots(m, o + U * mid + A * 2f + up * 4.98f, 2.6f, 3);
-                    DetPuddle(m, o + U * mid + A * (k == 0 && side == 1 ? 1.2f : 2.8f), 1.2f, 1.0f);
+                    void Puddle() => DetPuddle(m, o + U * mid + A * (k == 0 && side == 1 ? 1.2f : 2.8f), 1.2f, 1.0f);
+                    if (CorDampPaving(side, k)) MDryRun(Puddle); // retain dressing RNG after replacing these three raised fans
+                    else Puddle();
                 }
                 else
                 {

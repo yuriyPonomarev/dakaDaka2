@@ -329,6 +329,7 @@ public sealed class LowPolyWalkthroughRunner : MonoBehaviour
         if (!LowPolyRoutes.All.TryGetValue(routeOf, out var route)) throw new Exception("No route for " + routeOf);
         string folder = active.name + (routeOf == scenePath ? "" : "-route-" + Path.GetFileNameWithoutExtension(routeOf));
         bool joins = Environment.GetCommandLineArgs().Contains("-cryptJoins");
+        bool wetOnly = joins && Environment.GetCommandLineArgs().Contains("-wetOnly");
         if (joins)
         {
             string[] args = Environment.GetCommandLineArgs();
@@ -482,7 +483,7 @@ public sealed class LowPolyWalkthroughRunner : MonoBehaviour
                 }
             }
         }
-        for (int i = 0; i < 20; i++) { Step(route.eye, .45f); yield return null; }
+        for (int i = 0; i < 20; i++) { if (!wetOnly) Step(route.eye, .45f); yield return null; }
         float seconds = Time.time - startTime;
         timing = false;
         recorder.StopRecording(); recorder = null;
@@ -505,7 +506,8 @@ public sealed class LowPolyWalkthroughRunner : MonoBehaviour
         var plan = map != null ? map.Plan : null;
         string[] args = Environment.GetCommandLineArgs();
         int at = Array.IndexOf(args, "-walkSeed");
-        if (plan == null || !map.raidHosted || at < 0 || !int.TryParse(args[at + 1], out int requested) || requested != plan.seed)
+        bool demo = args.Contains("-wetDemo") && args.Contains("-wetOnly") && UnityEngine.SceneManagement.SceneManager.GetActiveScene().path == LowPolyWalkthroughReview.MiniScene;
+        if (plan == null || map.raidHosted == demo || at < 0 || at + 1 >= args.Length || !int.TryParse(args[at + 1], out int requested) || requested != plan.seed)
             throw new InvalidOperationException("The assembled raid plan must match the requested seed.");
         int cell = Array.FindIndex(plan.cellModule, i => i >= 0 && map.modules[i].moduleId.Equals("Cemetery", StringComparison.OrdinalIgnoreCase));
         if (cell < 0) throw new InvalidOperationException("No Cemetery on the assembled floor.");
@@ -560,6 +562,13 @@ public sealed class LowPolyWalkthroughRunner : MonoBehaviour
         }
         log.Add($"actual seed {plan.seed}, Cemetery index {cell} turn {plan.cellTurns[cell]}, Vault index {vault}; world-space views {views.Count}");
         Color background = cam.backgroundColor;
+        bool wetOnly = args.Contains("-wetOnly");
+        bool wetControl = wetOnly || args.Contains("-wetControl");
+        if (wetOnly)
+        {
+            views.RemoveAll(v => !v.name.StartsWith("corridors-paving-", StringComparison.Ordinal));
+            if (views.Count != 2) throw new InvalidOperationException("The wet review needs both sides of Corridors.");
+        }
         CameraClearFlags clear = cam.clearFlags;
         var shafts = Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None)
             .Where(r => r.enabled && r.sharedMaterial != null && r.sharedMaterial.shader.name == "Emberdelve/Dungeon Light Shaft").ToArray();
@@ -591,6 +600,8 @@ public sealed class LowPolyWalkthroughRunner : MonoBehaviour
                 cam.transform.SetPositionAndRotation(cameraEye, Quaternion.LookRotation(view.target - cameraEye));
                 log.Add(view.name + " eye " + cameraEye.ToString("F4") + " subject " + view.target.ToString("F4") + " frame " + Time.frameCount);
                 yield return CaptureCryptFrame(view.name + "-normal");
+                if (wetControl && view.name.StartsWith("corridors-paving-", StringComparison.Ordinal))
+                    CaptureWetControl(view.name);
                 cam.clearFlags = CameraClearFlags.SolidColor;
                 cam.backgroundColor = Color.magenta;
                 yield return CaptureCryptFrame(view.name + "-background");
@@ -619,6 +630,148 @@ public sealed class LowPolyWalkthroughRunner : MonoBehaviour
         {
             cam.clearFlags = clear; cam.backgroundColor = background;
             foreach (var renderer in shafts) if (renderer != null) renderer.enabled = true;
+        }
+    }
+
+    // Submit the same raid camera several times in one frame. Torch flicker, the pose and the effect clocks
+    // are identical. A black/white material swap on the selected triangles measures actual visibility through depth.
+    private void CaptureWetControl(string label)
+    {
+        Vector3 centre = new Vector3(8.8f, 0f, 12.8f);
+        var filter = Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None)
+            .Where(f => f.sharedMesh && f.sharedMesh.name == "CryptMiniMap_Corridors" && f.GetComponent<MeshRenderer>().enabled)
+            .OrderBy(f => Vector3.Distance(f.transform.TransformPoint(centre), cam.transform.position)).FirstOrDefault();
+        if (!filter || Vector3.Distance(filter.transform.TransformPoint(centre), cam.transform.position) > 5f)
+            throw new InvalidOperationException("No visible Corridors mesh at the wet-control camera.");
+        var renderer = filter.GetComponent<MeshRenderer>();
+        var original = filter.sharedMesh;
+        bool demo = Environment.GetCommandLineArgs().Contains("-wetDemo");
+        string container = "Assets/DakaDakaCryptDemo/" + (demo ? "CryptMiniMap_Generated.asset" : "CryptMiniMap_RaidLook_Generated.asset");
+        if (AssetDatabase.GetAssetPath(original) != container)
+            throw new InvalidOperationException("The selected Corridors mesh belongs to a different map variant.");
+        var materials = renderer.sharedMaterials;
+        if (!original.isReadable || renderer.isPartOfStaticBatch)
+            throw new InvalidOperationException($"Wet receiver cannot be swapped independently: {original.name}, readable={original.isReadable}, static batch={renderer.isPartOfStaticBatch}");
+        Mesh dry = null, witness = null;
+        Material debug = null;
+        RenderTexture target = null;
+        Texture2D readback = null;
+        RenderTexture previous = RenderTexture.active;
+        try
+        {
+            var colors = original.colors32;
+            var uv = original.uv;
+            var vertices = original.vertices;
+            var normals = original.normals;
+            var tagged = new bool[vertices.Length];
+            int points = 0;
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                if (colors[i].a != 1 || (uv[i] - Vector2.one * 16).sqrMagnitude > 36f) continue;
+                var p = vertices[i] - centre;
+                var expected = new Vector2(16f + p.x / .6f, 16f + p.z / .5f);
+                // The study pavers have bevels up to 16.3 mm high; the raid receiver is flat.
+                bool onStone = demo ? p.y >= -.0001f && p.y <= .0164f && normals[i].y >= .8f : Mathf.Abs(p.y) <= .001f;
+                if (!onStone || (expected - uv[i]).sqrMagnitude > 1e-6f)
+                    throw new InvalidOperationException("Tagged local coordinates differ from the projected wet footprint.");
+                tagged[i] = true; points++;
+                colors[i].a = 0;
+            }
+            if (points == 0) throw new InvalidOperationException("Corridors receiver has no wet vertex markers.");
+            dry = Instantiate(original);
+            dry.colors32 = colors;
+            witness = Instantiate(original);
+            int slots = original.subMeshCount;
+            witness.subMeshCount = slots + 1;
+            var faces = new List<int>();
+            for (int sub = 0; sub < slots; sub++)
+            {
+                var indices = original.GetTriangles(sub);
+                var other = new List<int>(indices.Length);
+                int start = faces.Count;
+                for (int i = 0; i < indices.Length; i += 3)
+                {
+                    bool wet = tagged[indices[i]];
+                    if (tagged[indices[i+1]] != wet || tagged[indices[i+2]] != wet)
+                        throw new InvalidOperationException("Wet tags cross a triangle edge.");
+                    var list = wet ? faces : other;
+                    list.Add(indices[i]); list.Add(indices[i+1]); list.Add(indices[i+2]);
+                }
+                if (faces.Count == start) continue;
+                witness.SetTriangles(other, sub, false);
+                Material mat = materials[sub];
+                log.Add($"{label} WET submesh={sub} receiver faces={(faces.Count-start)/3}, material={mat.name}, shader={mat.shader.name}, asset={AssetDatabase.GetAssetPath(mat)}");
+            }
+            if (faces.Count == 0) throw new InvalidOperationException("Wet vertices are not drawn by this mesh.");
+            witness.SetTriangles(faces, slots, false);
+            var shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (!shader) throw new InvalidOperationException("Missing URP/Unlit diagnostic material.");
+            debug = new Material(shader);
+            var maskMaterials = materials.Concat(new[] { debug }).ToArray();
+            Vector3 screen = cam.WorldToScreenPoint(filter.transform.TransformPoint(centre));
+            log.Add($"{label} WET frame={Time.frameCount} t={Time.time:F4} eye={cam.transform.position:F4} forward={cam.transform.forward:F4}, renderer={renderer.name} id={renderer.GetInstanceID()}, mesh={original.name} asset={AssetDatabase.GetAssetPath(original)}, marked vertices={points}, faces={faces.Count/3}, centre local={centre:F3} world={filter.transform.TransformPoint(centre):F3} pixel(top-left)=({screen.x:F1},{Screen.height-screen.y:F1})");
+            target = RenderTexture.GetTemporary(Screen.width, Screen.height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            readback = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
+            var request = new UniversalRenderPipeline.SingleCameraRequest { destination = target };
+            if (!UnityEngine.Rendering.RenderPipeline.SupportsRenderRequest(cam, request))
+                throw new InvalidOperationException("URP single-camera render unavailable.");
+            Color32[] Shot(string variant)
+            {
+                UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, request);
+                RenderTexture.active = target;
+                readback.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
+                readback.Apply();
+                File.WriteAllBytes(Path.Combine(output, label + "-control-" + variant + ".png"), readback.EncodeToPNG());
+                RenderTexture.active = previous;
+                return readback.GetPixels32();
+            }
+            var wetImage = Shot("wet");
+            filter.sharedMesh = dry;
+            var dryImage = Shot("dry");
+            filter.sharedMesh = original;
+            var repeat = Shot("wet-repeat");
+            filter.sharedMesh = witness;
+            renderer.sharedMaterials = maskMaterials;
+            debug.SetColor("_BaseColor", Color.black);
+            var black = Shot("id-black");
+            debug.SetColor("_BaseColor", Color.white);
+            var white = Shot("id-white");
+
+            // In these two views the masked pavers are level. Use their verified UV0 mapping and project once
+            // per pixel; show only samples whose black/white substitutions survived real depth and occlusion.
+            var bands = new[] { "centre-r0-.4", "rim-r.65-.9", "dry-r1.05-1.25" };
+            for (int band = 0; band < bands.Length; band++)
+            {
+                var delta = new List<float>(); var noise = new List<float>(); var absolute = new List<float>();
+                var samples = new HashSet<int>();
+                for (int iz = -64; iz <= 64; iz++)
+                for (int ix = -64; ix <= 64; ix++)
+                {
+                    float x = ix / 50f, z = iz / 50f, r = Mathf.Sqrt(x*x+z*z);
+                    if (!(band == 0 ? r <= .4f : band == 1 ? r >= .65f && r <= .9f : r >= 1.05f && r <= 1.25f)) continue;
+                    Vector3 pixel = cam.WorldToViewportPoint(filter.transform.TransformPoint(centre + new Vector3(.6f*x, 0f, .5f*z)));
+                    if (pixel.z <= 0 || pixel.x < 0 || pixel.x >= 1 || pixel.y < 0 || pixel.y >= 1) continue;
+                    int i = Mathf.FloorToInt(pixel.x*target.width) + target.width*Mathf.FloorToInt(pixel.y*target.height);
+                    if (!samples.Add(i) || Mathf.Max(white[i].r-black[i].r, white[i].g-black[i].g, white[i].b-black[i].b) < 32) continue;
+                    float Y(Color32 c) => .2126f*c.r + .7152f*c.g + .0722f*c.b;
+                    float diff = Y(wetImage[i])-Y(dryImage[i]);
+                    delta.Add(diff); absolute.Add(Mathf.Abs(diff)); noise.Add(Mathf.Abs(Y(wetImage[i])-Y(repeat[i])));
+                }
+                float Median(List<float> a) { if (a.Count==0) return float.NaN; a.Sort(); return a[a.Count/2]; }
+                log.Add($"{label} WET {bands[band]} visible samples={delta.Count}/{samples.Count}, median wet-dry luma={Median(delta):F2}, median abs={Median(absolute):F2}, repeat abs={Median(noise):F2} (8-bit output)");
+                if (band == 0 && delta.Count == 0) throw new InvalidOperationException("No depth-visible fragments at the projected wet centre.");
+            }
+        }
+        finally
+        {
+            filter.sharedMesh = original;
+            renderer.sharedMaterials = materials;
+            RenderTexture.active = previous;
+            if (readback) Destroy(readback);
+            if (target) RenderTexture.ReleaseTemporary(target);
+            if (debug) Destroy(debug);
+            if (witness) Destroy(witness);
+            if (dry) Destroy(dry);
         }
     }
 

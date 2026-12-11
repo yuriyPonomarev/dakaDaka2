@@ -62,6 +62,7 @@ Shader "Emberdelve/Dungeon World Stone Relief"
         {
             float4 positionOS : POSITION;
             float3 normalOS : NORMAL;
+            float2 pavingUV : TEXCOORD0;
             float2 lightmapUV : TEXCOORD1;
             float2 dynamicLightmapUV : TEXCOORD2;
             half4 sculpture : COLOR;
@@ -79,6 +80,7 @@ Shader "Emberdelve/Dungeon World Stone Relief"
                 float2 dynamicLightmapUV : TEXCOORD5;
             #endif
             half3 sculpture : TEXCOORD6;
+            float2 dampOffset : TEXCOORD7;
             UNITY_VERTEX_INPUT_INSTANCE_ID
             UNITY_VERTEX_OUTPUT_STEREO
         };
@@ -147,7 +149,7 @@ Shader "Emberdelve/Dungeon World Stone Relief"
             slope -= geometricNormal * dot(geometricNormal, slope);
             return normalize(geometricNormal + slope);
         }
-        void StoneSurface(float3 positionWS, float3 geometricNormal, half3 sculpture, out SurfaceData surface, out half3 normalWS)
+        void StoneSurface(float3 positionWS, float3 geometricNormal, half3 sculpture, float2 dampOffset, out SurfaceData surface, out half3 normalWS)
         {
             StoneProjection p = StoneProject(positionWS, geometricNormal);
             StoneParallax(p, positionWS);
@@ -192,6 +194,9 @@ Shader "Emberdelve/Dungeon World Stone Relief"
                 surface.occlusion *= lerp(0.42h, 1.0h, sculpture.r);
                 surface.smoothness *= lerp(1.0h, 0.55h, max(moss, sculpture.b));
             }
+            half damp = 1.0h - smoothstep(0.18h, 1.0h, dot(dampOffset, dampOffset));
+            surface.albedo *= 1.0h - 0.28h * damp;
+            surface.smoothness = lerp(surface.smoothness, max(surface.smoothness, 0.62h), damp);
             surface.alpha = 1;
             surface.normalTS = half3(0,0,1);
             normalWS = StoneNormal(p, geometricNormal);
@@ -207,6 +212,7 @@ Shader "Emberdelve/Dungeon World Stone Relief"
             output.positionWS = pos.positionWS;
             output.normalWS = TransformObjectToWorldNormal(input.normalOS);
             output.sculpture = input.sculpture.rgb;
+            output.dampOffset = abs(input.sculpture.a * 255.0 - 1.0) < 0.25 ? input.pavingUV - 16.0 : float2(2, 2);
             output.shadowCoord = GetShadowCoord(pos);
             output.fogAndVertexLight = half4(ComputeFogFactor(pos.positionCS.z), VertexLighting(pos.positionWS, output.normalWS));
             OUTPUT_LIGHTMAP_UV(input.lightmapUV, unity_LightmapST, output.lightmapUV);
@@ -254,7 +260,7 @@ Shader "Emberdelve/Dungeon World Stone Relief"
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 SurfaceData surface;
                 half3 normalWS;
-                StoneSurface(input.positionWS, normalize(input.normalWS), input.sculpture, surface, normalWS);
+                StoneSurface(input.positionWS, normalize(input.normalWS), input.sculpture, input.dampOffset, surface, normalWS);
                 normalWS = EmberFacetSpeckle(normalWS, input.positionWS, _Speckle, _SpeckleCell);   // static stone: world cells
                 InputData data = (InputData)0;
                 data.positionWS = input.positionWS;
@@ -354,7 +360,7 @@ Shader "Emberdelve/Dungeon World Stone Relief"
             half4 StoneMetaFragment(StoneVaryings input) : SV_Target
             {
                 SurfaceData surface; half3 unusedNormal;
-                StoneSurface(input.positionWS, normalize(input.normalWS), input.sculpture, surface, unusedNormal);
+                StoneSurface(input.positionWS, normalize(input.normalWS), input.sculpture, input.dampOffset, surface, unusedNormal);
                 BRDFData brdf;
                 InitializeBRDFData(surface.albedo, surface.metallic, surface.specular, surface.smoothness, surface.alpha, brdf);
                 MetaInput meta = (MetaInput)0;
