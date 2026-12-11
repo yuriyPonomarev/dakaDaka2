@@ -95,11 +95,25 @@ public static class PairedBodyReview
     }
 }
 
+// Preview events enter between the normal PlayerAvatar presenter (0) and the shared body solve (100).
+[DefaultExecutionOrder(50)]
+public sealed class PairedWarriorPeakInput : MonoBehaviour
+{
+    internal Action Apply;
+    private void LateUpdate() => Apply?.Invoke();
+}
+
 [DefaultExecutionOrder(32000)]
 public sealed class PairedBodyReviewRunner : MonoBehaviour
 {
     private const BindingFlags Instance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-    private const int Fps = 30;
+    private static readonly bool WarriorPeaks = Environment.GetCommandLineArgs().Contains("-warriorPosePeaks");
+    private static readonly int Fps = WarriorPeaks ? 60 : 30;
+    private string _peakLabel, _peakExpected;
+    private float _peakSeconds;
+    private bool _savePeak;
+    private readonly HashSet<string> _peakPairs=new HashSet<string>();
+    private PairedWarriorPeakInput _peakInput;
     private const int PanelWidth = 960;
     private const int PanelHeight = 540;
     private static readonly CultureInfo Culture = CultureInfo.InvariantCulture;
@@ -237,6 +251,60 @@ public sealed class PairedBodyReviewRunner : MonoBehaviour
         yield return Wait(1.0f, "warrior-look-down");
         _rig.Look.ApplyPitch(0f);
         yield return Wait(.6f, "complete");
+        if (WarriorPeaks) yield return ReviewWarriorPeaks(warrior.primaryWeapon);
+    }
+
+    // The local rig and its normal head/eye cameras remain active. Only the displayed
+    // combat state in these extra frames is supplied explicitly. Authority proof is separate.
+    private IEnumerator ReviewWarriorPeaks(WeaponData weapon)
+    {
+        _peakInput = gameObject.AddComponent<PairedWarriorPeakInput>();
+        var cut = weapon.swingPatterns.Single(p => p.patternId == "arming_cut_1");
+        var thrust = weapon.swingPatterns.Single(p => p.patternId == "arming_thrust");
+        if (!weapon.TryResolveRiposteStrike(0,out _,out var riposte))
+            throw new InvalidOperationException("No first Warrior riposte");
+        float deflected = new CombatFlowTuning().deflectedSeconds;
+        try
+        {
+            yield return PeakSequence("first-cut",cut,cut.Timing.Total,false,false,37,38);
+            yield return PeakSequence("rest",null,.5f,false,false);
+            yield return PeakSequence("pre-parry",cut,cut.Timing.ActiveEnd,false,false);
+            yield return PeakSequence("deflected",null,deflected,false,true,3,4,5);
+            yield return PeakSequence("rest",null,.5f,false,false);
+            yield return PeakSequence("guard",null,.5f,true,false);
+            yield return PeakSequence("riposte",riposte,riposte.Timing.Total,false,false,19,20,21);
+            yield return PeakSequence("rest",null,.5f,false,false);
+            yield return PeakSequence("thrust",thrust,thrust.Timing.Total,false,false,46);
+            if (_peakPairs.Count!=9) throw new InvalidOperationException("Expected 9 two-camera peak pairs; got "+_peakPairs.Count);
+        }
+        finally
+        {
+            _peakInput.Apply=null;
+            Destroy(_peakInput);
+            _peakLabel=_peakExpected=null;
+            _savePeak=false;
+        }
+    }
+
+    private IEnumerator PeakSequence(string name,SwingPatternData pattern,float duration,bool guard,bool deflect,params int[] captures)
+    {
+        _segment="presentation-only-"+name;
+        _peakLabel="preview-"+name;
+        _peakExpected=deflect ? CombatReactionKind.Deflected.ToString() : guard ? "guard" : pattern!=null ? pattern.patternId : null;
+        for(int tick=0;tick<Mathf.CeilToInt(duration*60f);tick++)
+        {
+            float seconds=tick/60f;
+            _peakSeconds=seconds;
+            _savePeak=Array.IndexOf(captures,tick)>=0;
+            _peakInput.Apply=() =>
+            {
+                var frame=new SwingFrame(_rig.AimOrigin,Quaternion.LookRotation(_rig.AimDirection));
+                _body.Present("arming_sword","",pattern!=null ? pattern.patternId : "",guard,pattern!=null,seconds,
+                              pattern!=null ? pattern.Timing : default,frame,bot:true);
+                _body.PresentReaction(deflect ? new CombatReactionState(CombatReactionKind.Deflected,duration-seconds,duration) : default);
+            };
+            yield return null;
+        }
     }
 
     private static void FindReviewLane(NavGridData nav, Vector3 near, int mask, out Vector3 root, out Vector3 heading)
@@ -419,8 +487,10 @@ public sealed class PairedBodyReviewRunner : MonoBehaviour
         if (!_ranged.IsDrawing || _ranged.Charge < .999f) _fullDrawFrame = -1;
         else if (_fullDrawFrame < 0) _fullDrawFrame = _recordFrame;
         var phase = Phase(out _, out _, out _);
+        if (_peakExpected!=null && _body.SwordTracker.State!=_peakExpected)
+            throw new InvalidOperationException(_segment+" expected "+_peakExpected+" got "+_body.SwordTracker.State);
         if (_lastPhase != _weaponId + "/" + phase) { _lastPhase = _weaponId + "/" + phase; _phaseFrame = _recordFrame; }
-        _coverage.Add(_lastPhase);
+        if (_peakLabel==null) _coverage.Add(_lastPhase);
         bool save = false;
         bool reacted = _lastHitFrame >= 0 && _recordFrame - _lastHitFrame <= Fps && TargetInHitState();
         if (reacted) _reactions.Add(_weaponId);
@@ -436,7 +506,7 @@ public sealed class PairedBodyReviewRunner : MonoBehaviour
             third = ReadSample(weapon);
             Render(_outside, _outsideTexture);
             // Choose with the head drawn, then use exactly the same camera and simulation frame for the folded head.
-            if (!_stills.Contains(_lastPhase))
+            if (_peakLabel==null && !_stills.Contains(_lastPhase))
             {
                 save = TryPlaceMatchedCamera(weapon);
                 if (save) _stills.Add(_lastPhase);
@@ -454,6 +524,17 @@ public sealed class PairedBodyReviewRunner : MonoBehaviour
             ApplyView.Invoke(_view, null);
         }
         first = ReadSample(weapon);
+        if (_savePeak)
+        {
+            string folder=Path.Combine(Output,"presentation-only-peaks");
+            Directory.CreateDirectory(folder);
+            string tag=_peakLabel+"-"+Mathf.RoundToInt(_peakSeconds*60f);
+            if (Mathf.Abs(Time.deltaTime-1f/60f)>.001f || !_peakPairs.Add(tag)) throw new InvalidOperationException("Unexpected peak step "+tag+" dt="+F(Time.deltaTime));
+            Render(_eyes,_eyesTexture);
+            SavePng(_eyesTexture,Path.Combine(folder,tag+"-eyes.png"));
+            SavePng(_outsideTexture,Path.Combine(folder,tag+"-body.png"));
+            Event("presentation-only-pair",tag+" source="+_body.SwordTracker.State+" time="+F(_peakSeconds));
+        }
         if (save)
         {
             Render(_matched, _matchedInside);
@@ -587,6 +668,7 @@ public sealed class PairedBodyReviewRunner : MonoBehaviour
         drawing = _ranged.IsDrawing;
         value = _ranged.Charge;
         swing = default;
+        if (_peakLabel!=null) return _peakLabel;
         if (_rig.ActiveWeapon?.IsRanged == true)
         {
             if (drawing)
@@ -805,7 +887,7 @@ public sealed class PairedBodyReviewRunner : MonoBehaviour
             EyesInWeapon = InWeapon(weapon, eye), WeaponInHead = Quaternion.Inverse(_view.Head.rotation) * weapon.rotation,
             CameraError = Vector3.Distance(_eyes.transform.position, eye) * 1000f,
             HeadScale = _view.Head.localScale.magnitude, Frame = Time.frameCount,
-            Charge = charge, Elapsed = swing.Elapsed, Swing = swing.SwingId, Phase = phase,
+            Charge = charge, Elapsed = _peakLabel!=null ? _peakSeconds : swing.Elapsed, Swing = swing.SwingId, Phase = phase,
             Bow = _body.RangedTracker.State, Sword = _body.SwordTracker.State
         };
         Quaternion inverse = Quaternion.Inverse(weapon.rotation);
@@ -980,6 +1062,7 @@ public sealed class PairedBodyReviewRunner : MonoBehaviour
 
     private void Restore()
     {
+        if (_peakInput!=null) _peakInput.Apply=null;
         if (_restored) return;
         _restored = true;
         RestoreTarget();
