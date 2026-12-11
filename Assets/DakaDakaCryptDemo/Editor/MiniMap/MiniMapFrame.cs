@@ -194,13 +194,13 @@ namespace DakaDaka.CryptDemo.EditorTools
         }
 
         // Store the backing separately so it can be appended without changing existing render geometry or physics.
-        private static void MiniPavingBacking(MiniModule m, float x0, float z0, float x1, float z1, float y, bool includeBed)
+        private static void MiniPavingBacking(MiniModule m, float x0, float z0, float x1, float z1, float y, bool includeBed, bool includeFooting = true)
         {
             if (mDry) return;
             Vector3 a = m.W(x0, y - 0.1f, z0), b = m.W(x0, y - 0.1f, z1);
             Vector3 c = m.W(x1, y - 0.1f, z1), d = m.W(x1, y - 0.1f, z0);
             if (includeBed) m.pavingBacking.Add((a, b, c, d, Vector3.up));
-            if (y != 0f) return;
+            if (!includeFooting || y != 0f) return;
 
             // At the inner shell face, the wall foot or the end of the threshold meets the uneven pavement.
             Vector3 rise = Vector3.up * 0.1f;
@@ -213,10 +213,10 @@ namespace DakaDaka.CryptDemo.EditorTools
         }
 
         private static void MiniBeddedFloor(MiniModule m, float x0, float z0, float x1, float z1, float y,
-            Color32[] pal, float crack, float tile = 1f)
+            Color32[] pal, float crack, float tile = 1f, bool includeFooting = true)
         {
             MiniFloor(m, x0, z0, x1, z1, y, pal, crack, tile);
-            MiniPavingBacking(m, x0, z0, x1, z1, y, includeBed: true);
+            MiniPavingBacking(m, x0, z0, x1, z1, y, includeBed: true, includeFooting: includeFooting);
         }
 
         // The four runs of paving and their compacted bed use the same footprint and leave the centre open.

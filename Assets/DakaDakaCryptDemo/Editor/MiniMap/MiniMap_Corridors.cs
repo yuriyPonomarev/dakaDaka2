@@ -396,6 +396,13 @@ namespace DakaDaka.CryptDemo.EditorTools
             Vector3 fMin = Vector3.Min(f0, f1), fMax = Vector3.Max(f0, f1);
             int pavingStart = m.g.v.Count;
             MiniBeddedFloor(m, fMin.x, fMin.z, fMax.x, fMax.z, 0f, Floor, 0.3f);
+            // The east and north passages expose the side of their stone bed at the hall.
+            if (!mDry && k == 1 && (side == 1 || side == 2))
+            {
+                Vector3 a = m.W(o), b = m.W(o + U * len);
+                Vector3 drop = Vector3.down * 0.1f;
+                m.pavingBacking.Add((a + drop, b + drop, b, a, A));
+            }
             if (CorDampPaving(side, k))
                 CorMarkDampStone(m.g, pavingStart, m.W(o + U * ((h0 + h1) * 0.5f) + A * 2.8f));
 

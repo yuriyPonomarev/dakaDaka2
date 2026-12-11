@@ -79,7 +79,7 @@ namespace DakaDaka.CryptDemo.EditorTools
         private static void PitFloors(MiniModule m)
         {
             MiniFloor(m, -15.5f, -15.5f, -PitR, 15.5f, 0f, Floor, 0.3f);
-            MiniFloor(m, PitR, -15.5f, 15.5f, 15.5f, 0f, Floor, 0.3f);
+            MiniBeddedFloor(m, PitR, -15.5f, 15.5f, 15.5f, 0f, Floor, 0.3f, includeFooting: false);
             MiniFloor(m, -PitR, -15.5f, PitR, -PitR, 0f, Floor, 0.3f);
             MiniFloor(m, -PitR, PitR, PitR, 15.5f, 0f, Floor, 0.3f);
             MiniFloor(m, -PitR, -PitR, PitR, PitR, PitY, Floor, 0.4f);

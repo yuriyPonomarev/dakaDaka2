@@ -185,7 +185,7 @@ namespace DakaDaka.CryptDemo.EditorTools
         private static void TorFloors(MiniModule m)
         {
             MiniFloor(m, -15.5f, -15.5f, -TorLip, 15.5f, 0f, Floor, 0.22f);
-            MiniFloor(m, TorLip, -15.5f, 15.5f, 15.5f, 0f, Floor, 0.22f);
+            MiniBeddedFloor(m, TorLip, -15.5f, 15.5f, 15.5f, 0f, Floor, 0.22f, includeFooting: false);
             MiniFloor(m, -TorLip, -15.5f, 4f, 15.5f, TorDeep, Floor, 0.5f, 1.3f);
         }
 
