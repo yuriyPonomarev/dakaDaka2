@@ -233,7 +233,7 @@ public sealed class PairedBodyReviewRunner : MonoBehaviour
 
         yield return ReviewMelee(fencer, rapierId, enemies, first, lane, yaw, walk: false);
         yield return ReviewMelee(warrior, "arming_sword", enemies, first, lane, yaw, walk: true);
-        _rig.Look.ApplyPitch(75f);
+        _rig.Look.ApplyPitch(Environment.GetCommandLineArgs().Contains("-kneeLimit") ? 85f : 75f);
         yield return Wait(1.0f, "warrior-look-down");
         _rig.Look.ApplyPitch(0f);
         yield return Wait(.6f, "complete");
@@ -642,6 +642,52 @@ public sealed class PairedBodyReviewRunner : MonoBehaviour
         Event("matched-frame", tag);
     }
 
+    // Store bind and posed vertices together so a one-joint trial can be reconstructed
+    // and checked against the real BakeMesh without moving the live actor.
+    private void SaveBowFitSkin(Transform weapon, SkinnedMeshRenderer skin, Mesh baked,
+        Matrix4x4 bakedToWorld, byte[] labels, string phase)
+    {
+        Transform[] joints = { _animator.GetBoneTransform(HumanBodyBones.RightMiddleProximal),
+            _animator.GetBoneTransform(HumanBodyBones.RightMiddleIntermediate),
+            _animator.GetBoneTransform(HumanBodyBones.RightMiddleDistal) };
+        Transform index = _animator.GetBoneTransform(HumanBodyBones.RightIndexProximal);
+        Transform little = _animator.GetBoneTransform(HumanBodyBones.RightLittleProximal);
+        if (joints.Any(j => j == null) || index == null || little == null)
+            throw new InvalidOperationException("The bow fit capture needs the three middle joints and the knuckle line.");
+        string folder = Path.Combine(Output, "bow-fit", phase);
+        Directory.CreateDirectory(folder);
+        using var stream = File.Create(Path.Combine(folder, skin.name + "-" + skin.GetInstanceID() + ".bin"));
+        using var file = new BinaryWriter(stream);
+        Matrix4x4 frame = Matrix4x4.TRS(weapon.position, weapon.rotation, Vector3.one).inverse;
+        Vector3[] source = skin.sharedMesh.vertices, posed = baked.vertices;
+        int[] tris = baked.triangles;
+        Transform[] bones = skin.bones;
+        Matrix4x4[] bind = skin.sharedMesh.bindposes;
+        BoneWeight[] weights = skin.sharedMesh.boneWeights;
+        void Vector(Vector3 v) { file.Write(v.x); file.Write(v.y); file.Write(v.z); }
+        file.Write(1); file.Write(posed.Length); file.Write(tris.Length); file.Write(bones.Length);
+        Vector(frame.MultiplyVector((little.position - index.position).normalized));
+        foreach (Transform joint in joints) Vector(frame.MultiplyPoint3x4(joint.position));
+        for (int i = 0; i < bones.Length; i++)
+        {
+            int chain = 0;
+            for (int j = 0; j < joints.Length; j++)
+                if (bones[i] != null && (bones[i] == joints[j] || bones[i].IsChildOf(joints[j]))) chain = j + 1;
+            file.Write(chain); file.Write((int)labels[i]);
+            Matrix4x4 matrix = bones[i] != null ? frame * bones[i].localToWorldMatrix * bind[i] : Matrix4x4.zero;
+            for (int r = 0; r < 3; r++) for (int c = 0; c < 4; c++) file.Write(matrix[r, c]);
+        }
+        Matrix4x4 posedToWeapon = frame * bakedToWorld;
+        for (int i = 0; i < posed.Length; i++)
+        {
+            Vector(source[i]); Vector(posedToWeapon.MultiplyPoint3x4(posed[i]));
+            BoneWeight w = weights[i];
+            file.Write(w.boneIndex0); file.Write(w.boneIndex1); file.Write(w.boneIndex2); file.Write(w.boneIndex3);
+            file.Write(w.weight0); file.Write(w.weight1); file.Write(w.weight2); file.Write(w.weight3);
+        }
+        foreach (int i in tris) file.Write(i);
+    }
+
     // Posed vertices in weapon coordinates, in metres. Keep the actual skinned digits and the drawn
     // weapon triangles so nearest surface points can be checked independently of the joint landmarks.
     private void WriteContactSurfaces(Transform weapon, string phase, string view)
@@ -683,6 +729,9 @@ public sealed class PairedBodyReviewRunner : MonoBehaviour
                 skin.BakeMesh(mesh, true);
                 Vector3[] vertices = mesh.vertices;
                 var world = Matrix4x4.TRS(skin.transform.position, skin.transform.rotation, Vector3.one);
+                if (view == "third" && _weaponId == "hollow_bow" && (phase == "full-draw" || phase == "hold")
+                    && labels.Contains((byte)8) && Environment.GetCommandLineArgs().Contains("-bowFingerFit"))
+                    SaveBowFitSkin(weapon, skin, mesh, world, labels, phase);
                 for (int i = 0; i < vertices.Length; i++)
                 {
                     // Unity's legacy BoneWeight indices are sorted by descending influence.
