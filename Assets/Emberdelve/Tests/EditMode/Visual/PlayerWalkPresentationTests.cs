@@ -36,6 +36,12 @@ namespace Emberdelve.Tests.Visual
                 animator.Rebind();
                 animator.Update(0f);
                 var walkClip = Observe(avatar, animator, movement.ResolveGroundSpeed(false, false), "Walk");
+                if (className == "Archer")
+                {
+                    var strideClip = Observe(avatar, animator, 5.245f, "Walk");
+                    float cyclesPerSecond = animator.GetFloat("LocoScale") / strideClip.length;
+                    Assert.That(cyclesPerSecond, Is.InRange(1.95f, 2.1f), "Normal geared travel should keep the longer walking step.");
+                }
                 var sprintClip = Observe(avatar, animator, movement.ResolveGroundSpeed(true, false), "Run");
                 Assert.That(AssetDatabase.GetAssetPath(walkClip),
                     Is.EqualTo("Assets/Emberdelve/Art/Models/Meshy/CryptDelver/Animations/Walk.fbx"));

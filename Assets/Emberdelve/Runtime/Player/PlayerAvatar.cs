@@ -117,7 +117,10 @@ namespace Emberdelve.Player
                 else if(_animation!=null) _animation.CrossFade(next,.15f);
             }
             bool moving=_state=="Walk" || _state=="Run";
-            LocomotionGait.Resolve(_velocity,transform.forward,LocomotionStrides.StrideOf(_model.transform,_strides,_state=="Run"),1f,out float rate,out float turn);
+            float stride = LocomotionStrides.StrideOf(_model.transform, _strides, _state == "Run");
+            float longStep = _class != null && _class.classId == "archer" && _state == "Walk"
+                ? Mathf.InverseLerp(2.9f, 5.1f, speed) : 0f;
+            LocomotionGait.Resolve(_velocity,transform.forward,stride * (1f + .2f * longStep),1f,out float rate,out float turn);
             if(_animator!=null)
             {
                 if(_hasLocoScale){ _animator.SetFloat(LocoScaleHash,moving ? rate : 1f); _animator.speed=1f; }
@@ -133,7 +136,13 @@ namespace Emberdelve.Player
                 legTarget = Mathf.DeltaAngle(turn, travelYaw);
             }
             _legTurn = Mathf.Lerp(_legTurn, legTarget, 1f - Mathf.Exp(-dt / .15f));
-            if (_weapons != null) _weapons.TurnWalkingLegs(_legTurn);
+            if (_weapons != null)
+            {
+                _weapons.SampleWalkingPose(_state == "Walk" && !fighting, dt);
+                float pelvisTurn = _weapons.TurnWalkingLegs(_legTurn);
+                if (longStep > 0f)
+                    _weapons.LengthenWalkingStep(Quaternion.AngleAxis(pelvisTurn, transform.up) * _model.transform.forward, longStep);
+            }
         }
 
         private string GroundGait(float speed)

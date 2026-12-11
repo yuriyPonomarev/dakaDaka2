@@ -100,6 +100,7 @@ namespace Emberdelve.Player
         private static void Discard(Object o) { if(o==null) return; if(Application.isPlaying) Destroy(o); else DestroyImmediate(o); }
         private void BindBones(GameObject model)
         {
+            _walkWeight = _bowCarryWeight = _stepReach = _hipSway = 0f;
             _models=WeaponViewModelSet.Load();
             _right=_left=_rightElbow=_leftElbow=_rightShoulder=_leftShoulder=_spine=null;
             _hips=_lowerSpine=_leftUpperLeg=_leftLowerLeg=_leftFoot=_rightUpperLeg=_rightLowerLeg=_rightFoot=null;
@@ -148,11 +149,61 @@ namespace Emberdelve.Player
         }
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ClearCache() => Weapons.Clear();
+        private float _walkWeight, _bowCarryWeight, _stepReach, _hipSway;
+
+        // Sample the animated feet before the lateral correction or weapon IK. Their relative
+        // travel preserves the phase on backward steps and across changes of direction.
+        internal void SampleWalkingPose(bool walking, float dt)
+        {
+            _walkWeight = Mathf.MoveTowards(_walkWeight, walking ? 1f : 0f, dt * StanceRate);
+            if (_body == null || _leftFoot == null || _rightFoot == null || _hips == null) return;
+            _stepReach = Mathf.Clamp(Vector3.Dot(_rightFoot.position - _leftFoot.position, _body.forward), -.8f, .8f);
+            _hipSway = Mathf.Clamp(Vector3.Dot(_hips.position - _body.position, _body.right), -.045f, .045f);
+        }
+
+        // Extend the ankle track along the pelvis heading, keeping the lateral foot spacing. Lowering the hips gives the bent support leg room for the longer step.
+        internal void LengthenWalkingStep(Vector3 heading, float weight)
+        {
+            if (_anatomy == null || _hips == null || _rightUpperLeg == null || _leftUpperLeg == null ||
+                _rightLowerLeg == null || _leftLowerLeg == null || _rightFoot == null || _leftFoot == null) return;
+            Vector3 right = _rightFoot.position, left = _leftFoot.position;
+            Vector3 middle = (_rightUpperLeg.position + _leftUpperLeg.position) * .5f;
+            Remember(_hips);
+            Vector3 drop = Vector3.up * (.03f * weight);
+            _hips.position -= drop;
+            Extend(0, _rightUpperLeg, _rightLowerLeg, _rightFoot, right);
+            Extend(1, _leftUpperLeg, _leftLowerLeg, _leftFoot, left);
+
+            void Extend(int side, Transform upper, Transform lower, Transform foot, Vector3 ankle)
+            {
+                float along = Vector3.Dot(ankle - middle, heading);
+                float extra = Mathf.Clamp(along * .55f, -.13f, .13f) * weight;
+                // Roll off the trailing toe instead of pulling the thigh farther behind the pelvis.
+                if (extra < 0f)
+                    extra *= Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.36f, -.14f, along));
+                // The soft boot rolls onto its forefoot behind the pelvis. Raise the ankle
+                // there to retain sole contact without lifting the lead foot off the floor.
+                float toeRoll = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.05f, -.21f, along));
+                Vector3 target = ankle + heading * extra + Vector3.up * (.02f * toeRoll * weight);
+                Vector3 delta = target - upper.position;
+                float reach = _anatomy.ThighLength[side] + _anatomy.ShinLength[side] - .002f;
+                float planarReach = Mathf.Sqrt(Mathf.Max(0f, reach * reach - delta.y * delta.y));
+                Vector3 planar = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(delta, Vector3.up), planarReach);
+                target = upper.position + planar + Vector3.up * delta.y;
+                // Carry the animation's knee plane to the new ankle direction. A fixed world
+                // knee target can twist the thigh as a nearly straight leg extends past it.
+                Vector3 originalLeg = ankle - (upper.position + drop);
+                Quaternion swing = Quaternion.FromToRotation(originalLeg, target - upper.position);
+                Vector3 knee = upper.position + swing * (lower.position - upper.position);
+                StanceLeg(side, upper, lower, foot, target, knee, foot.rotation);
+            }
+        }
+
         // The pelvis follows the lateral step. Keep the torso in its sampled pose so
         // the eyes and held weapon continue to follow the player's aim.
-        internal void TurnWalkingLegs(float yaw)
+        internal float TurnWalkingLegs(float yaw)
         {
-            if (_leftUpperLeg == null || _rightUpperLeg == null || Mathf.Abs(yaw) < .05f) return;
+            if (_leftUpperLeg == null || _rightUpperLeg == null || Mathf.Abs(yaw) < .05f) return 0f;
             Vector3 up = _body.up;
             float pelvisTurn = 0f;
             if (_hips != null && _lowerSpine != null)
@@ -171,6 +222,7 @@ namespace Emberdelve.Player
             Remember(_rightUpperLeg);
             _leftUpperLeg.rotation = turn * _leftUpperLeg.rotation;
             _rightUpperLeg.rotation = turn * _rightUpperLeg.rotation;
+            return pelvisTurn;
         }
 
         private static WeaponData Resolve(string id)
@@ -1004,7 +1056,7 @@ namespace Emberdelve.Player
             { _cantShiftSet=false; return false; }
             _table.Hold=_holdWeight=Mathf.MoveTowards(_table.Hold,1f,_poseDt*HoldBlendIn);
             float w=Mathf.SmoothStep(0f,1f,_holdWeight);
-            if(pose.Body.Valid && _anatomy!=null) PoseStance(pose.Body,w); else TurnBody(pose,w);
+            if(pose.Body.Valid && _anatomy!=null) PoseStance(pose.Body,w, _mainId == "arming_sword" && _table.State == "ready" && !_guard && !_reaction.IsActive); else TurnBody(pose,w);
             LeanWithGaze();
             // The keys' grips in the view frame, which the lean has carried with the chest.
             Quaternion aim=_frame.Rotation; Vector3 eye=_frame.Eye;
@@ -1361,6 +1413,20 @@ namespace Emberdelve.Player
             if(pose.Body.Valid) PoseStance(pose.Body,w); else TurnChest(0f);
             LeanWithGaze();
             Quaternion aim=_frame.Rotation; Vector3 eye=_frame.Eye;   // the view frame, carried with the chest by the lean
+            // The carry moves the whole keyed bow frame. Hands, arrows and riser still share
+            // the same transform. The nock, full draw and release keep the combat frame.
+            bool carrying = !crossbow && !_guard && !_reaction.IsActive && _rangedTable.State == "ready";
+            if (carrying)
+                _bowCarryWeight = Mathf.MoveTowards(_bowCarryWeight, _walkWeight, _poseDt * 8f);
+            else if (!crossbow && _rangedTable.State == "draw")
+                _bowCarryWeight = Mathf.Min(_bowCarryWeight, _walkWeight * (1f - Mathf.SmoothStep(0f, 1f, _drawProgress / BowPresentation.ArrowTakenAt)));
+            else
+                _bowCarryWeight = 0f;
+            if (_bowCarryWeight > 0f)
+            {
+                eye += _body.right * (_hipSway * .65f * _bowCarryWeight);
+                aim = Quaternion.AngleAxis(_stepReach * 5f * _bowCarryWeight, _body.up) * aim;
+            }
             Quaternion turn=aim*Quaternion.LookRotation(pose.Ahead,pose.Up);
             Vector3 at=eye+aim*pose.Weapon;
             t.localScale=Vector3.one;
@@ -1495,12 +1561,14 @@ namespace Emberdelve.Player
         /// <summary>How far the legs and the pelvis follow the measured stance now (0 walking, 1 standing).</summary>
         public float StanceWeight => _stanceWeight;
 
-        private void PoseStance(in BodySwordMotion.Stance s,float w)
+        private void PoseStance(in BodySwordMotion.Stance s,float w, bool walkingSword = false)
         {
             _stanceWeight=Application.isPlaying ? Mathf.MoveTowards(_stanceWeight,_standing ? 1f : 0f,_poseDt*StanceRate) : (_standing ? 1f : 0f);
             Quaternion body=_body.rotation; Vector3 root=_body.position;
             float scale=_anatomy.RestHipsHeight>.1f ? _anatomy.RestHipsHeight/BodySwordMotion.ReferencePelvisHeight : 1f;
-            float legs=w*_stanceWeight;
+            // An armed walking body keeps the feet supplied by its gait even when this
+            // presentation has not received a separate standing request.
+            float legs = w * Mathf.Min(_stanceWeight, 1f - _walkWeight);
             // Where the feet stood before the pelvis moves: a walking body keeps its gait's feet.
             Vector3 ankleL=_leftFoot!=null ? _leftFoot.position : Vector3.zero, ankleR=_rightFoot!=null ? _rightFoot.position : Vector3.zero;
             Vector3 kneeL=_leftLowerLeg!=null ? _leftLowerLeg.position : Vector3.zero, kneeR=_rightLowerLeg!=null ? _rightLowerLeg.position : Vector3.zero;
@@ -1519,7 +1587,13 @@ namespace Emberdelve.Player
             if(chest!=null && chest!=_hips)
             {
                 Quaternion pelvis=_anatomy.PelvisFrame;
-                Quaternion wanted=InsideRanges(pelvis,body*s.ChestTurn,HumanJointRanges.Motion.SpineTwist,HumanJointRanges.Motion.SpineBend,HumanJointRanges.Motion.SpineSide,KeyTrunkBack);
+                Quaternion chestTurn = s.ChestTurn;
+                if (walkingSword && _walkWeight > 0f)
+                {
+                    Quaternion counterTurn = Quaternion.Euler(0f, _stepReach * 6.5f, _hipSway * 65f);
+                    chestTurn = Quaternion.Slerp(Quaternion.identity, counterTurn, _walkWeight) * chestTurn;
+                }
+                Quaternion wanted=InsideRanges(pelvis,body*chestTurn,HumanJointRanges.Motion.SpineTwist,HumanJointRanges.Motion.SpineBend,HumanJointRanges.Motion.SpineSide,KeyTrunkBack);
                 Quaternion target=Quaternion.Slerp(_anatomy.ChestFrame,wanted,w)*_anatomy.ChestRest;
                 Transform lower=_lowerSpine!=null && _lowerSpine!=chest && _lowerSpine!=_hips ? _lowerSpine : null;
                 if(lower!=null)
