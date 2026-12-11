@@ -172,6 +172,7 @@ namespace Emberdelve.Player
                 public readonly Vector3[] Tip = new Vector3[5];
                 public readonly bool[] TipKnown = new bool[5];
                 public bool Measured;
+                public float MiddleTipCurl;
             }
 
             private static readonly Dictionary<long, Shape> Shapes = new Dictionary<long, Shape>();
@@ -304,6 +305,14 @@ namespace Emberdelve.Player
                     {
                         Fist(finger, f, palm, changing);
                         CloseFinger(finger, k, sign, changing);
+                    }
+                    // The Archer glove's last middle phalanx stops short on the conservative leather
+                    // envelope. Fit its measured pad after the other joints have settled.
+                    if (_shape.MiddleTipCurl > 0f)
+                    {
+                        float curl = Mathf.Clamp(MostBend[2] - Bend(1, 2, k, sign), 0f, _shape.MiddleTipCurl);
+                        Transform tip = _fingers[5];
+                        tip.rotation = Quaternion.AngleAxis(sign * curl, k) * tip.rotation;
                     }
                     FitThumb(changing);
                 }
@@ -536,6 +545,7 @@ namespace Emberdelve.Player
                 var side = new Vector3[Segments];
                 var flank = new Vector3[Segments];
                 var length = new float[Segments];
+                int middleTipSkins = 0;
                 foreach (SkinnedMeshRenderer skin in _handSkins)
                 {
                     if (!Worn(skin) || !skin.sharedMesh.isReadable) continue;
@@ -590,6 +600,13 @@ namespace Emberdelve.Player
                         if (s < 0 || s % 3 != 2) continue;
                         float on = Vector3.Dot(vertices[v] - start[s], along[s]);
                         if (on > reach[s]) { reach[s] = on; reachAt[s] = v; }
+                    }
+                    if (_left && reach[5] > 0f)
+                    {
+                        middleTipSkins++;
+                        // Calibrated against the baked glove and rendered riser in draw, hold and
+                        // release. Keep the unadjusted fit for other gloves or layered fingertips.
+                        _shape.MiddleTipCurl = middleTipSkins == 1 && mesh.name == "Archer_GlovesLeather" ? 6f : 0f;
                     }
                     // The fingertips end where their skin does.
                     for (int s = 2; s < Segments; s += 3)
