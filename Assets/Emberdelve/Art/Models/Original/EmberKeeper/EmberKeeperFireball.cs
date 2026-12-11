@@ -39,10 +39,12 @@ namespace Emberdelve.Art
         private Vector3 velocity;
         private Transform thrower;
         private float burstAge;
+        private EmberKeeperImpactVisibility impactVisibility;
 
         /// <summary>Starts a free ballistic flight; colliders under <paramref name="from"/> are passed through.</summary>
         public void Launch(Vector3 startVelocity, Transform from)
         {
+            if (impactVisibility) impactVisibility.enabled = false;
             velocity = startVelocity;
             thrower = from;
             Flying = true;
@@ -53,6 +55,9 @@ namespace Emberdelve.Art
         /// <summary>Stops the ball at <paramref name="point"/> and plays the burst: a round ball of fire centred on the contact, kept upright
         /// so its tongues curl up; on a floor the floor itself hides the lower half.</summary>
         public void Burst(Vector3 point, Collider met = null, bool onGround = true)
+            => BurstAt(point, met, onGround, !onGround && met && met.GetComponentInParent<Emberdelve.Combat.HealthComponent>());
+
+        private void BurstAt(Vector3 point, Collider met, bool onGround, bool onBody)
         {
             if (Bursting || Finished) return;
             ContactOnGround = onGround;
@@ -70,6 +75,11 @@ namespace Emberdelve.Art
             ContactPoint = point;
             ContactCollider = met;
             transform.SetPositionAndRotation(point, Quaternion.identity);
+            if (onBody)
+            {
+                if (!impactVisibility) impactVisibility = gameObject.AddComponent<EmberKeeperImpactVisibility>();
+                impactVisibility.enabled = true;
+            }
             if (animator) animator.SetTrigger(ExplodeTrigger);
         }
 
@@ -80,7 +90,7 @@ namespace Emberdelve.Art
         void Emberdelve.Combat.IProjectileBurst.Burst(Vector3 point, bool onBody)
         {
             bool floor = !onBody && Physics.Raycast(point + Vector3.up * 0.2f, Vector3.down, 0.6f, contactMask, QueryTriggerInteraction.Ignore);
-            Burst(point, null, floor);
+            BurstAt(point, null, floor, onBody);
         }
 
         /// <summary>The ball roars while it flies (the cue follows it and stops when it bursts).</summary>
