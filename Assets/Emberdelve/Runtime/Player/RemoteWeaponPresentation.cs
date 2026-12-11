@@ -1013,9 +1013,25 @@ namespace Emberdelve.Player
                     _leftShoulder.localRotation=Quaternion.Slerp(ls,_leftShoulder.localRotation,w);
                     _leftElbow.localRotation=Quaternion.Slerp(le,_leftElbow.localRotation,w);
                 }
+                if(_main.weaponId=="arming_sword" && _off==null) ClearFreeHandAtKnee(w);
             }
             PlaceInFist(t,1f);
             return true;
+        }
+
+        // The hanging fingers of the leading hand approach the padded knee when the torso folds over it.
+        // Extend the free wrist around its knuckles, preserving the key's arm, grip and finger curl.
+        private void ClearFreeHandAtKnee(float weight)
+        {
+            if(_leftMiddle==null || _leftLowerLeg==null) return;
+            float down=Mathf.InverseLerp(65f,80f,-_gazePitch);
+            if(down<=0f) return;
+            float palm=Vector3.Distance(_left.position,_leftMiddle.position);
+            float distance=Vector3.Distance(_left.position,_leftLowerLeg.position);
+            float near=Mathf.InverseLerp(2.4f*palm,2.18f*palm,distance);
+            float degrees=7f*weight*Mathf.SmoothStep(0f,1f,near)*Mathf.SmoothStep(0f,1f,down);
+            if(degrees>0f)
+                _left.rotation=Quaternion.AngleAxis(degrees,_leftLittle.position-_leftIndex.position)*_left.rotation;
         }
 
         /// <summary>
