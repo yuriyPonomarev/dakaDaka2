@@ -15,9 +15,9 @@ namespace Emberdelve.Player
     /// the lean towards the view: the owner's halfway (7 Dec 2026) between our 30 and the reference's trunk, which takes 57 of
     /// a 90 degree upward look (<see cref="BodyAimOffset"/>).
     ///
-    /// Angles are read from bone positions in frames built from the body itself, so no rig's bone axes enter: the pelvis, the
-    /// chest, the head and the feet are carried by their bones from the rest pose (the avatar's skeleton), an arm is read from
-    /// shoulder, elbow, wrist and knuckles, a leg from hip, knee and ankle. A left limb is mirrored and read as a right one.
+    /// Angles are read in frames built from the body itself, without assuming axes in any rig. The pelvis, chest, head and feet
+    /// carry their rest frames. An arm is read from shoulder, elbow, wrist and knuckles, a leg from hip, knee and ankle. Near
+    /// full knee extension the thigh carries the knee hinge calibrated from the avatar's rest pose. A left limb is mirrored.
     /// </summary>
     public static class HumanJointRanges
     {
@@ -29,7 +29,7 @@ namespace Emberdelve.Player
         }
 
         public const int MotionCount = 18;
-        /// <summary>A rotation about a bone's own length is read only with the joint below it bent this far (degrees).</summary>
+        /// <summary>Minimum bend for the elbow-based arm readings and full confidence in the knee's positional hinge (degrees).</summary>
         public const float BentEnough = 20f;
 
         public readonly struct Range
@@ -79,6 +79,7 @@ namespace Emberdelve.Player
             // A bone's rotation relative to the body frame in the rest pose: the bone carries the frame as bone * inverse(this).
             internal Quaternion HipsRest, ChestRest, HeadRest;
             internal readonly Quaternion[] FootRest = new Quaternion[2];
+            internal readonly Vector3[] ThighLocalHinge = new Vector3[2];
             // Readings of the rest pose, subtracted where a rig's own neutral is not zero (finger bones off the forearm line, the
             // foot's angle to the shin).
             internal readonly float[] RestWristBend = new float[2], RestWristSide = new float[2], RestAnkle = new float[2];
@@ -172,8 +173,17 @@ namespace Emberdelve.Player
                     if (HasLeg(side))
                     {
                         Mirror m = new Mirror(frame, side);
-                        Vector3 shin = m.D(rest.Position(Foot[side]) - rest.Position(LowerLeg[side]));
+                        Vector3 knee = rest.Position(LowerLeg[side]);
+                        Vector3 thigh = m.D(knee - rest.Position(UpperLeg[side])).normalized;
+                        Vector3 shin = m.D(rest.Position(Foot[side]) - knee).normalized;
                         RestAnkle[side] = Vector3.Angle(shin, Vector3.forward);
+                        Vector3 neutral = NeutralKneeHinge(thigh);
+                        Vector3 hinge = Vector3.Cross(thigh, shin);
+                        // When the rest knee is straight, the pelvis supplies the anatomical side axis. Align a measurable
+                        // rest hinge to the forward-bending convention in case the rest pose has slight hyperextension.
+                        Vector3 calibrated = hinge.sqrMagnitude > 1e-4f ? hinge.normalized : neutral;
+                        if (Vector3.Dot(calibrated, neutral) < 0f) calibrated = -calibrated;
+                        ThighLocalHinge[side] = Quaternion.Inverse(rest.Rotation(UpperLeg[side])) * m.ToWorld(calibrated);
                     }
                 }
             }
@@ -217,6 +227,7 @@ namespace Emberdelve.Player
             public Mirror(Quaternion frame, int side) { _inverse = Quaternion.Inverse(frame); _x = side == 0 ? 1f : -1f; }
             public Vector3 D(Vector3 world) { Vector3 v = _inverse * world; v.x *= _x; return v; }
             public Vector3 P(Vector3 world) => D(world);
+            public Vector3 ToWorld(Vector3 local) { local.x *= _x; return Quaternion.Inverse(_inverse) * local; }
         }
 
         /// <summary>
@@ -324,8 +335,26 @@ namespace Emberdelve.Player
         {
             Vector3 hinge = Vector3.Cross(thigh, shin);
             if (hinge.sqrMagnitude <= 1e-8f || Vector3.Dot(thigh, Vector3.up) >= .97f) return float.NaN;
-            Vector3 neutral = Quaternion.FromToRotation(Vector3.down, thigh) * Vector3.right;
-            return Vector3.SignedAngle(neutral, hinge.normalized, thigh);
+            return Vector3.SignedAngle(NeutralKneeHinge(thigh), hinge, thigh);
+        }
+
+        private static Vector3 NeutralKneeHinge(Vector3 thigh) => Quaternion.FromToRotation(Vector3.down, thigh) * Vector3.right;
+
+        private static float HipRoll(Body body, int side, Mirror pelvis, Vector3 thigh, Vector3 shin, float kneeBend)
+        {
+            float hingeRoll = HingeRoll(thigh, shin);
+            if (kneeBend >= BentEnough || Vector3.Dot(thigh, Vector3.up) >= .97f) return hingeRoll;
+
+            Vector3 hinge = pelvis.D(body.UpperLeg[side].rotation * body.ThighLocalHinge[side]);
+            hinge = Vector3.ProjectOnPlane(hinge, thigh);
+            if (hinge.sqrMagnitude <= 1e-8f) return hingeRoll;
+            float thighRoll = Vector3.SignedAngle(NeutralKneeHinge(thigh), hinge, thigh);
+            if (float.IsNaN(hingeRoll)) return thighRoll;
+
+            // The plane through hip, knee and ankle loses its direction as those points become collinear.
+            // The thigh frame carries that direction at extension, independently of foot yaw.
+            float confidence = Mathf.SmoothStep(0f, 1f, kneeBend / BentEnough);
+            return Mathf.DeltaAngle(0f, Mathf.LerpAngle(thighRoll, hingeRoll, confidence));
         }
 
         private static void Leg(Body body, int side, Quaternion pelvis, float[] values)
@@ -339,13 +368,7 @@ namespace Emberdelve.Player
             values[Slot(Motion.Knee, side)] = kneeBend;
             Vector3 toes = m.D(body.Foot[side].rotation * Quaternion.Inverse(body.FootRest[side]) * Vector3.forward);
             values[Slot(Motion.Ankle, side)] = Vector3.Angle(shin, toes) - body.RestAnkle[side];
-            if (kneeBend >= BentEnough) values[Slot(Motion.HipRoll, side)] = HingeRoll(thigh, shin);
-            else
-            {
-                // A straight leg: the foot's heading on the pelvis (toes in = inward).
-                Vector3 flat = Vector3.ProjectOnPlane(toes, Vector3.up);
-                if (flat.sqrMagnitude > 1e-6f) values[Slot(Motion.HipRoll, side)] = -Mathf.Atan2(flat.x, flat.z) * Mathf.Rad2Deg;
-            }
+            values[Slot(Motion.HipRoll, side)] = HipRoll(body, side, m, thigh, shin, kneeBend);
         }
     }
 }
