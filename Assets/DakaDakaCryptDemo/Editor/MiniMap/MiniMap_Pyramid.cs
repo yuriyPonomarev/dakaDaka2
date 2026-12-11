@@ -109,15 +109,15 @@ namespace DakaDaka.CryptDemo.EditorTools
         {
             const float cr = 0.3f;
             // everything outside the pyramid inner mass (|x|,|z| < 5.8), with the crypt stair hole left open
-            MiniFloor(m, -15.5f, -15.5f, -5.8f, 15.5f, 0f, Floor, cr);
-            MiniFloor(m, -5.8f, -15.5f, 5.8f, -5.8f, 0f, Floor, cr);
-            MiniFloor(m, -5.8f, 5.8f, 5.8f, 15.5f, 0f, Floor, cr);
-            MiniFloor(m, 5.8f, -15.5f, 15.5f, 4f, 0f, Floor, cr);
-            MiniFloor(m, 5.8f, 4f, 11.3f, 15.5f, 0f, Floor, cr);
-            MiniFloor(m, 12.7f, 4f, 15.5f, 15.5f, 0f, Floor, cr);
-            MiniFloor(m, 11.3f, 10.3f, 12.7f, 15.5f, 0f, Floor, cr);
+            MiniBeddedFloor(m, -15.5f, -15.5f, -5.8f, 15.5f, 0f, Floor, cr);
+            MiniBeddedFloor(m, -5.8f, -15.5f, 5.8f, -5.8f, 0f, Floor, cr);
+            MiniBeddedFloor(m, -5.8f, 5.8f, 5.8f, 15.5f, 0f, Floor, cr);
+            MiniBeddedFloor(m, 5.8f, -15.5f, 15.5f, 4f, 0f, Floor, cr);
+            MiniBeddedFloor(m, 5.8f, 4f, 11.3f, 15.5f, 0f, Floor, cr);
+            MiniBeddedFloor(m, 12.7f, 4f, 15.5f, 15.5f, 0f, Floor, cr);
+            MiniBeddedFloor(m, 11.3f, 10.3f, 12.7f, 15.5f, 0f, Floor, cr);
             // floor in the collapsed south stair channel (the missing steps leave it bare)
-            MiniFloor(m, -1.5f, -5.8f, 1.5f, -2.2f, 0f, Floor, cr);
+            MiniBeddedFloor(m, -1.5f, -5.8f, 1.5f, -2.2f, 0f, Floor, cr);
         }
 
         private static void PyrBeams(MiniModule m)

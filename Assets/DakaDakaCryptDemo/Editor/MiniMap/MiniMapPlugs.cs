@@ -67,6 +67,22 @@ namespace DakaDaka.CryptDemo.EditorTools
                     Block(g, V3(s, y, R(0.1f, 0.4f)), new Vector3(R(0.3f, 0.5f), R(0.22f, 0.36f), R(0.3f, 0.42f)), Tumble(20f), Shade(Pick(Ashlar), R(0.75f, 0.95f)));
                 }
             Rubble(g, V3(0f, 0f, 1.4f), 1.7f, 1.5f, 30, Ashlar);
+            // The compacted rubble core stays inside this half of the reveal. Its edges are buried in the arch.
+            // Separate faces stay back-to-back across an internal closed socket and also seal a lone boundary half.
+            void CoreBand(float y0, float half0, float y1, float half1)
+            {
+                void Face(float z, Vector3 facing)
+                {
+                    g.Quad(V3(-half0, y0, z), V3(half0, y0, z), V3(half1, y1, z), V3(-half1, y1, z),
+                        facing, C(62, 60, 55));
+                }
+                Face(0.10f, Z);
+                Face(0.03f, -Z);
+            }
+            CoreBand(-0.04f, 1.04f, 2.01f, 1.04f);
+            CoreBand(2.01f, 1.04f, 2.36f, 0.86f);
+            CoreBand(2.36f, 0.86f, 2.63f, 0.53f);
+            CoreBand(2.63f, 0.53f, 2.75f, 0.20f);
             var rubble = PlugObject("Plug_Rubble", g);
             PlugCollider(rubble, V3(-1f, 0f, 0f), V3(1f, 2.7f, 0.5f), level);
             PlugCollider(rubble, V3(-1.4f, 0f, 0.5f), V3(1.4f, 0.9f, 2.1f), level);

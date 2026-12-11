@@ -26,10 +26,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             Vector3 up = Vector3.up;
 
             // ---- floor: hall around a pit hole, pit floor below
-            MiniFloor(m, -15.5f, -15.5f, -5.5f, 15.5f, 0f, Floor, 0.3f);
-            MiniFloor(m, 5.5f, -15.5f, 15.5f, 15.5f, 0f, Floor, 0.3f);
-            MiniFloor(m, -5.5f, -15.5f, 5.5f, -5.5f, 0f, Floor, 0.3f);
-            MiniFloor(m, -5.5f, 5.5f, 5.5f, 15.5f, 0f, Floor, 0.3f);
+            MiniBeddedHall(m, 5.5f, longRunsAlongZ: true, crack: 0.3f, tile: 1f, collider: true);
             MiniFloor(m, -5.5f, -5.5f, 5.5f, 5.5f, pitY, Floor, 0.3f);
 
             // ---- pit walls (ashlar) and their colliders

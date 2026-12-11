@@ -28,10 +28,10 @@ namespace DakaDaka.CryptDemo.EditorTools
 
             // ---- ground floor and ceiling
             // ground floor, split around the stair opening to the archive (x 10..11.6, z -10.125..-7.375)
-            MiniFloor(m, -15.5f, -15.5f, 10f, 15.5f, 0f, Floor, 0.2f);
-            MiniFloor(m, 11.6f, -15.5f, 15.5f, 15.5f, 0f, Floor, 0.2f);
-            MiniFloor(m, 10f, -15.5f, 11.6f, -10.125f, 0f, Floor, 0.2f);
-            MiniFloor(m, 10f, -7.375f, 11.6f, 15.5f, 0f, Floor, 0.2f);
+            MiniBeddedFloor(m, -15.5f, -15.5f, 10f, 15.5f, 0f, Floor, 0.2f);
+            MiniBeddedFloor(m, 11.6f, -15.5f, 15.5f, 15.5f, 0f, Floor, 0.2f);
+            MiniBeddedFloor(m, 10f, -15.5f, 11.6f, -10.125f, 0f, Floor, 0.2f);
+            MiniBeddedFloor(m, 10f, -7.375f, 11.6f, 15.5f, 0f, Floor, 0.2f);
             MiniCeiling(m, -15.5f, -15.5f, 15.5f, 15.5f, 10f, 2.0f);
             Color32 beamCol = Shade(Oak, 0.62f);
             for (int i = 0; i < 7; i++)

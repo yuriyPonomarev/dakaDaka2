@@ -29,12 +29,12 @@ namespace DakaDaka.CryptDemo.EditorTools
             Vector3 X = Vector3.right, Y = Vector3.up, Z = Vector3.forward;
 
             // ---------------------------------------------------------------- floors (y = 0 everywhere but the altar platform)
-            MiniFloor(m, -15.5f, -15.5f, 5.5f, 10.2f, 0f, Floor, 0.35f, 1.2f);
-            MiniFloor(m, 6.9f, -15.5f, 15.5f, 10.2f, 0f, Floor, 0.35f, 1.2f);
-            MiniFloor(m, 5.5f, -15.5f, 6.9f, 6.875f, 0f, Floor, 0.35f, 1.2f);
-            MiniFloor(m, 5.5f, 9.875f, 6.9f, 10.2f, 0f, Floor, 0.35f, 1.2f);
-            MiniFloor(m, -15.5f, 10.2f, -4.75f, 15.5f, 0f, Floor, 0.35f, 1.2f);
-            MiniFloor(m, 4.75f, 10.2f, 15.5f, 15.5f, 0f, Floor, 0.35f, 1.2f);
+            MiniBeddedFloor(m, -15.5f, -15.5f, 5.5f, 10.2f, 0f, Floor, 0.35f, 1.2f);
+            MiniBeddedFloor(m, 6.9f, -15.5f, 15.5f, 10.2f, 0f, Floor, 0.35f, 1.2f);
+            MiniBeddedFloor(m, 5.5f, -15.5f, 6.9f, 6.875f, 0f, Floor, 0.35f, 1.2f);
+            MiniBeddedFloor(m, 5.5f, 9.875f, 6.9f, 10.2f, 0f, Floor, 0.35f, 1.2f);
+            MiniBeddedFloor(m, -15.5f, 10.2f, -4.75f, 15.5f, 0f, Floor, 0.35f, 1.2f);
+            MiniBeddedFloor(m, 4.75f, 10.2f, 15.5f, 15.5f, 0f, Floor, 0.35f, 1.2f);
 
             // ---------------------------------------------------------------- arcade: solid end walls, bays, columns, stubs
             foreach (float sx in new[] { -1f, 1f })

@@ -90,12 +90,12 @@ namespace DakaDaka.CryptDemo.EditorTools
         private static void CorChamber(MiniModule m)
         {
             Vector3 up = Vector3.up;
-            MiniFloor(m, -7f, -10f, 7f, -6f, CorFloor, Floor, 0.35f);
-            MiniFloor(m, -10f, -6f, -0.9f, 6f, CorFloor, Floor, 0.35f);
-            MiniFloor(m, 1.1f, -6f, 10f, 6f, CorFloor, Floor, 0.35f);
-            MiniFloor(m, -0.9f, -1.875f, 1.1f, 6f, CorFloor, Floor, 0.35f);
-            MiniFloor(m, -0.9f, -6f, 1.1f, -5.625f, CorFloor, Floor, 0.35f);   // the opening to the undercroft stair lies between
-            MiniFloor(m, -10f, 6f, 6f, 10f, CorFloor, Floor, 0.35f);
+            MiniBeddedFloor(m, -7f, -10f, 7f, -6f, CorFloor, Floor, 0.35f);
+            MiniBeddedFloor(m, -10f, -6f, -0.9f, 6f, CorFloor, Floor, 0.35f);
+            MiniBeddedFloor(m, 1.1f, -6f, 10f, 6f, CorFloor, Floor, 0.35f);
+            MiniBeddedFloor(m, -0.9f, -1.875f, 1.1f, 6f, CorFloor, Floor, 0.35f);
+            MiniBeddedFloor(m, -0.9f, -6f, 1.1f, -5.625f, CorFloor, Floor, 0.35f);   // the opening to the undercroft stair lies between
+            MiniBeddedFloor(m, -10f, 6f, 6f, 10f, CorFloor, Floor, 0.35f);
 
             // walls: a plain band below the entry plane, then the wall with a round-arched mouth for every open or collapsed socket
             for (int side = 0; side < 4; side++)
@@ -369,7 +369,7 @@ namespace DakaDaka.CryptDemo.EditorTools
 
             Vector3 f0 = o, f1 = o + U * len + A * 4f;
             Vector3 fMin = Vector3.Min(f0, f1), fMax = Vector3.Max(f0, f1);
-            MiniFloor(m, fMin.x, fMin.z, fMax.x, fMax.z, 0f, Floor, 0.3f);
+            MiniBeddedFloor(m, fMin.x, fMin.z, fMax.x, fMax.z, 0f, Floor, 0.3f);
 
             float[] pil = alcove ? new[] { 0.9f, 5.0f } : new[] { 0.9f, 4.2f };
             for (int w = 0; w < 2; w++)

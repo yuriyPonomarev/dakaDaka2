@@ -37,10 +37,10 @@ namespace DakaDaka.CryptDemo.EditorTools
             Vector3 pMin = V3(3.05f, -4f, 1.95f), pMax = V3(8.95f, -0.2f, 7.85f);
 
             // ---- ground floor around the well opening, and the brick vault
-            MiniFloor(m, -15.5f, -15.5f, 15.5f, 1.875f, 0f, Floor, 0.22f);
-            MiniFloor(m, -15.5f, 7.875f, 15.5f, 15.5f, 0f, Floor, 0.22f);
-            MiniFloor(m, -15.5f, 1.875f, 3f, 7.875f, 0f, Floor, 0.22f);
-            MiniFloor(m, 9f, 1.875f, 15.5f, 7.875f, 0f, Floor, 0.22f);
+            MiniBeddedFloor(m, -15.5f, -15.5f, 15.5f, 1.875f, 0f, Floor, 0.22f);
+            MiniBeddedFloor(m, -15.5f, 7.875f, 15.5f, 15.5f, 0f, Floor, 0.22f);
+            MiniBeddedFloor(m, -15.5f, 1.875f, 3f, 7.875f, 0f, Floor, 0.22f);
+            MiniBeddedFloor(m, 9f, 1.875f, 15.5f, 7.875f, 0f, Floor, 0.22f);
             Vault(m.g, m.W(-15.5f, 6.5f, -15.5f), Vector3.forward, 31f, Vector3.right, 31f, 2.5f, 12, UrnBrick, Trim, new[] { 6.2f, 12.4f, 18.6f, 24.8f });
 
             UrnGallery(m, l1Min, l1Max);

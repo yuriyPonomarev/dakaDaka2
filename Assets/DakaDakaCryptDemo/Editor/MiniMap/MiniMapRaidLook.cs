@@ -326,7 +326,17 @@ namespace DakaDaka.CryptDemo.EditorTools
                         int i0 = r * (sides + 1) + k, i1 = i0 + 1, i2 = i0 + sides + 1, i3 = i2 + 1;
                         t.Add(i0); t.Add(i2); t.Add(i1); t.Add(i1); t.Add(i2); t.Add(i3);
                     }
-                mesh.SetVertices(v); mesh.SetColors(c); mesh.SetTriangles(t, 0); mesh.RecalculateNormals(); mesh.RecalculateBounds();
+                mesh.SetVertices(v); mesh.SetColors(c); mesh.SetTriangles(t, 0); mesh.RecalculateNormals();
+                // Both copies of the +X meridian have the same tangent plane on the leaning elliptical column.
+                var normals = mesh.normals;
+                Vector3 seamNormal = new Vector3(1f, -sh.slope.x, 0f).normalized;
+                for (int r = 0; r < rings; r++)
+                {
+                    int start = r * (sides + 1);
+                    normals[start] = normals[start + sides] = seamNormal;
+                }
+                mesh.normals = normals;
+                mesh.RecalculateBounds();
                 PersistGenerated(mesh);
                 var go = new GameObject("Shaft_" + i);
                 go.transform.SetParent(parent, false);

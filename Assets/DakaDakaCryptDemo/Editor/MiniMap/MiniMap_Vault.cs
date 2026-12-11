@@ -195,14 +195,16 @@ namespace DakaDaka.CryptDemo.EditorTools
             Geo g = m.g;
             const float H = VltTr1A;
             // upper floor: a square frame around a square hole; the four corners of the hole are filled up to the octagon
-            MiniFloor(m, -15.5f, -15.5f, 15.5f, -H, 0f, Floor, 0.2f, 1.2f, false);
-            MiniFloor(m, -15.5f, H, 15.5f, 15.5f, 0f, Floor, 0.2f, 1.2f, false);
-            MiniFloor(m, -15.5f, -H, -H, H, 0f, Floor, 0.2f, 1.2f, false);
-            MiniFloor(m, H, -H, 15.5f, H, 0f, Floor, 0.2f, 1.2f, false);
+            MiniBeddedHall(m, H, longRunsAlongZ: false, crack: 0.2f, tile: 1.2f, collider: false);
             float t = VltT * H;
             foreach (float sx in new[] { -1f, 1f })
                 foreach (float sz in new[] { -1f, 1f })
-                    g.Tri(m.W(sx * H, 0f, sz * t), m.W(sx * t, 0f, sz * H), m.W(sx * H, 0f, sz * H), Vector3.up, Pick(Floor));
+                {
+                    Vector3 a = m.W(sx * H, 0f, sz * t), b = m.W(sx * t, 0f, sz * H), c = m.W(sx * H, 0f, sz * H);
+                    g.Tri(a, b, c, Vector3.up, Pick(Floor));
+                    Vector3 depth = Vector3.down * 0.1f;
+                    if (!mDry) m.pavingBacking.Add((a + depth, b + depth, c + depth, c + depth, Vector3.up));
+                }
 
             // the three steps down and the sunken floor (the middle, apothem < 1.8, lies under the dais)
             VltSunkenFloor(m);

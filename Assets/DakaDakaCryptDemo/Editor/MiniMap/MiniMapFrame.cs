@@ -54,6 +54,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             public string id;
             public Vector3 c;
             public Geo g = new Geo();
+            public readonly List<(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 facing)> pavingBacking = new();
             public Transform props;
             public readonly Socket[] sockets = new Socket[8];
             /// <summary>Perimeter wall height above the entry plane.</summary>
@@ -190,6 +191,54 @@ namespace DakaDaka.CryptDemo.EditorTools
                 }
             }
             if (collider) m.Solid("Floor", new Vector3(x0, y - 0.4f, z0), new Vector3(x1, y, z1));
+        }
+
+        // Store the backing separately so it can be appended without changing existing render geometry or physics.
+        private static void MiniPavingBacking(MiniModule m, float x0, float z0, float x1, float z1, float y, bool includeBed)
+        {
+            if (mDry) return;
+            Vector3 a = m.W(x0, y - 0.1f, z0), b = m.W(x0, y - 0.1f, z1);
+            Vector3 c = m.W(x1, y - 0.1f, z1), d = m.W(x1, y - 0.1f, z0);
+            if (includeBed) m.pavingBacking.Add((a, b, c, d, Vector3.up));
+            if (y != 0f) return;
+
+            // At the inner shell face, the wall foot or the end of the threshold meets the uneven pavement.
+            Vector3 rise = Vector3.up * 0.1f;
+            void Edge(Vector3 start, Vector3 end, Vector3 inward)
+                => m.pavingBacking.Add((start, end, end + rise, start + rise, inward));
+            if (x0 == -WallInner) Edge(a, b, Vector3.right);
+            if (x1 == WallInner) Edge(c, d, Vector3.left);
+            if (z0 == -WallInner) Edge(d, a, Vector3.forward);
+            if (z1 == WallInner) Edge(b, c, Vector3.back);
+        }
+
+        private static void MiniBeddedFloor(MiniModule m, float x0, float z0, float x1, float z1, float y,
+            Color32[] pal, float crack, float tile = 1f)
+        {
+            MiniFloor(m, x0, z0, x1, z1, y, pal, crack, tile);
+            MiniPavingBacking(m, x0, z0, x1, z1, y, includeBed: true);
+        }
+
+        // The four runs of paving and their compacted bed use the same footprint and leave the centre open.
+        // Keep the module's original lay order: the subsequent dressed stones draw from the same random sequence.
+        private static void MiniBeddedHall(MiniModule m, float inner, bool longRunsAlongZ, float crack, float tile, bool collider)
+        {
+            (float x0, float z0, float x1, float z1) Run(float x0, float z0, float x1, float z1)
+                => longRunsAlongZ ? (x0, z0, x1, z1) : (z0, x0, z1, x1);
+            var runs = new[]
+            {
+                Run(-WallInner, -WallInner, -inner, WallInner), Run(inner, -WallInner, WallInner, WallInner),
+                Run(-inner, -WallInner, inner, -inner), Run(-inner, inner, inner, WallInner)
+            };
+            const float bed = -0.10f; // the deepest tilted slab can reach -0.09 m
+            foreach (var r in runs)
+                m.g.Quad(m.W(r.x0, bed, r.z0), m.W(r.x0, bed, r.z1), m.W(r.x1, bed, r.z1),
+                    m.W(r.x1, bed, r.z0), Vector3.up, C(62, 60, 55));
+            foreach (var r in runs)
+            {
+                MiniFloor(m, r.x0, r.z0, r.x1, r.z1, 0f, Floor, crack, tile, collider);
+                MiniPavingBacking(m, r.x0, r.z0, r.x1, r.z1, 0f, includeBed: false);
+            }
         }
 
         /// <summary>Flat ceiling of dressed stone facing down at height <paramref name="y"/>.</summary>
@@ -388,6 +437,8 @@ namespace DakaDaka.CryptDemo.EditorTools
                     Rubble(g, m.c + n * (WallInner - R(0.5f, 1.1f)) + a * s, R(0.6f, 1.1f), R(0.25f, 0.55f), 12, Ashlar);
                 }
             }
+            foreach (var face in m.pavingBacking)
+                g.Quad(face.a, face.b, face.c, face.d, face.facing, C(62, 60, 55));
         }
     }
 }
