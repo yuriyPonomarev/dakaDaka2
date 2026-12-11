@@ -13,7 +13,8 @@ param(
     [string]$UnityExe='C:\Program Files\Unity\Hub\Editor\6000.2.5f1\Editor\Unity.exe',
     [ValidateRange(60,86400)][int]$TimeoutSeconds=7200,
     [ValidatePattern('^[A-Za-z_][A-Za-z0-9_.]*$')][string]$EditModeFilter='Emberdelve',
-    [string]$PlayableOutput
+    [string]$PlayableOutput,
+    [switch]$EnableAudio
 )
 # Runs gates (one batch Unity on the CI mirror), optional EditMode tests and optional playable build.
 # Usage: Tools\Run-All.ps1 [-Set fast|combat|net|visual|all|Gate1,Gate2] [-EditMode] [-Build] [-NoSync] [-Mirror <pool mirror>] [-Purpose tests|review]
@@ -26,6 +27,7 @@ $env:EMBER_BUILD_CACHE=if($NoBuildCache){'0'}else{'1'}
 $sw=[Diagnostics.Stopwatch]::StartNew()
 $main=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 . (Join-Path $PSScriptRoot 'MirrorGuard.ps1')
+. (Join-Path $PSScriptRoot 'VerificationAudio.ps1')
 $needsPrimary = $Build -or (!$SkipGates -and !(Test-PoolableGateSet $Set))
 if ($Mirror) {
     $ci = Resolve-TestMirror $Mirror
@@ -128,7 +130,7 @@ if($EditMode){
     $edOut=Join-Path $outDir 'editmode'
     Write-Output 'EDITMODE running'
     $edScript=Join-Path $PSScriptRoot 'Run-EmberdelveEditModeTests.ps1'
-    & $edScript -ProjectPath $ci -TestFilter $EditModeFilter -OutputDirectory $edOut | Out-Null
+    & $edScript -ProjectPath $ci -TestFilter $EditModeFilter -UnityExe $UnityExe -OutputDirectory $edOut -EnableAudio:$EnableAudio | Out-Null
     $edExit=$LASTEXITCODE
     $edJson=Join-Path $edOut 'summary.json'
     if(Test-Path -LiteralPath $edJson){
@@ -154,6 +156,7 @@ if(!$SkipGates){
     $unityLog=Join-Path $gatesOut 'unity.log'
     Write-Output ('GATES set=' + $Set)
     $gateArgs=@('-batchmode','-nographics','-projectPath',('"' + $ci + '"'),'-executeMethod','Emberdelve.EditorTools.EmberdelveGateSuite.RunFromCommandLine','-emberGates',('"' + $Set + '"'),'-emberOut',('"' + $gatesOut + '"'),'-logFile',('"' + $unityLog + '"'))
+    $gateArgs += @(Get-VerificationAudioArguments -EnableAudio:$EnableAudio)
     $g=Invoke-Unity $gateArgs $TimeoutSeconds
     $gatesPassed=$false
     if(Test-Path -LiteralPath $gatesSummary){
@@ -194,6 +197,7 @@ if($Build){
     $buildLog=Join-Path $outDir 'build.log'
     Write-Output 'BUILD playable'
     $buildArgs=@('-batchmode','-nographics','-quit','-projectPath',('"' + $ci + '"'),'-logFile',('"' + $buildLog + '"'),'-executeMethod','Emberdelve.EditorTools.EmberdelveWindowsBuild.BuildNetPlayable','--ember-build-output',('"' + $ciExe + '"'))
+    $buildArgs += @(Get-VerificationAudioArguments)
     $b=Invoke-Unity $buildArgs $TimeoutSeconds
     if($b.ExitCode -eq 0 -and !$b.TimedOut -and (Test-Path -LiteralPath $ciExe)){
         $mainBuildDir = if ($PlayableOutput) { $destination } else { Join-Path $main ('Builds\Playable\' + $stamp) }
@@ -216,7 +220,7 @@ $final='FAIL'; if($allPassed){$final='PASS'}
 $lines.Add('RESULT ' + $final + ' set=' + $Set + ' elapsed=' + $elapsed + 's')
 $summaryTxt=Join-Path $outDir 'summary.txt'
 [IO.File]::WriteAllText($summaryTxt,(($lines -join [Environment]::NewLine) + [Environment]::NewLine),(New-Object System.Text.UTF8Encoding($false)))
-$run=[pscustomobject]@{passed=$allPassed;set=$Set;stamp=$stamp;mirror=$ci;editmode=$editSummary;gates=$gatesSummary;build=$buildPath;buildCache=(!$NoBuildCache);cacheEvents=$cacheEvents;selectionPlan=$SelectionPlan;skipGates=[bool]$SkipGates;elapsedSeconds=$elapsed;summary=$summaryTxt}
+$run=[pscustomobject]@{passed=$allPassed;set=$Set;stamp=$stamp;mirror=$ci;editmode=$editSummary;gates=$gatesSummary;build=$buildPath;buildCache=(!$NoBuildCache);cacheEvents=$cacheEvents;selectionPlan=$SelectionPlan;skipGates=[bool]$SkipGates;enableAudio=[bool]$EnableAudio;elapsedSeconds=$elapsed;summary=$summaryTxt}
 [IO.File]::WriteAllText((Join-Path $outDir 'run.json'),($run | ConvertTo-Json -Depth 6),(New-Object System.Text.UTF8Encoding($false)))
 Get-Content -LiteralPath $summaryTxt | ForEach-Object {Write-Output $_}
 Write-Output ('Evidence: ' + $outDir)

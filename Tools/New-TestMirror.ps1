@@ -15,6 +15,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'MirrorGuard.ps1')
+. (Join-Path $PSScriptRoot 'VerificationAudio.ps1')
 $null = Resolve-TestMirror (Get-PrimaryMirror)   # the source checkout and working directory rules
 if (![IO.Path]::IsPathRooted($Path)) { throw 'REFUSED: give the new mirror as an absolute path' }
 $target = [IO.Path]::GetFullPath($Path).TrimEnd('\', '/')
@@ -58,7 +59,9 @@ if ($NoSeed -and !(Test-Path -LiteralPath (Join-Path $target 'Library'))) {
         New-Item -ItemType Directory -Path (Join-Path $target 'Logs') -Force | Out-Null
         $importLog = Join-Path $target 'Logs\first-import.log'
         Write-Output ('IMPORT ' + $target + ' (log ' + $importLog + ')')
-        $p = Start-Process -FilePath $UnityExe -ArgumentList @('-batchmode', '-nographics', '-quit', '-projectPath', ('"' + $target + '"'), '-logFile', ('"' + $importLog + '"')) -PassThru -WindowStyle Hidden
+        $arguments = @('-batchmode', '-nographics', '-quit', '-projectPath', ('"' + $target + '"'), '-logFile', ('"' + $importLog + '"'))
+        $arguments += @(Get-VerificationAudioArguments)
+        $p = Start-Process -FilePath $UnityExe -ArgumentList $arguments -PassThru -WindowStyle Hidden
         $p.WaitForExit()
         Write-Output ('IMPORT exit ' + $p.ExitCode)
     } finally {

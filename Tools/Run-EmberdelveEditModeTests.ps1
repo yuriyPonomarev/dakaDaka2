@@ -5,10 +5,12 @@ param(
     [string]$UnityExe='C:\Program Files\Unity\Hub\Editor\6000.2.5f1\Editor\Unity.exe',
     [string]$OutputDirectory,
     [ValidateRange(1,100000)][int]$MinimumTests=1,
-    [ValidateRange(30,3600)][int]$TimeoutSeconds=900
+    [ValidateRange(30,3600)][int]$TimeoutSeconds=900,
+    [switch]$EnableAudio
 )
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'MirrorGuard.ps1')
+. (Join-Path $PSScriptRoot 'VerificationAudio.ps1')
 $project = Resolve-TestMirror $ProjectPath
 $lease = Enter-MirrorRun (Get-MirrorMutexName $project)
 $previousRaidAi = $env:EMBER_RAID_AI
@@ -31,6 +33,7 @@ $summaryPath=Join-Path $output 'summary.json'
 foreach($path in @($xmlPath,$logPath,$summaryPath)){if(Test-Path -LiteralPath $path){throw "Refusing to overwrite evidence: $path"}}
 # Test Framework owns Editor exit after its run. -quit can terminate it before tests finish.
 $arguments=@('-batchmode','-nographics','-projectPath',('"'+$project+'"'),'-runTests','-testPlatform','EditMode','-testFilter',$TestFilter,'-testResults',('"'+$xmlPath+'"'),'-logFile',('"'+$logPath+'"'))
+$arguments += @(Get-VerificationAudioArguments -EnableAudio:$EnableAudio)
 $started=[DateTime]::UtcNow
 $ownedProcess=Start-Process -FilePath $UnityExe -ArgumentList $arguments -PassThru -WindowStyle Hidden
 Write-Output ('START EditMode '+$TestFilter+' pid='+$ownedProcess.Id)
@@ -60,7 +63,7 @@ $log=if(Test-Path -LiteralPath $logPath){[IO.File]::ReadAllText($logPath)}else{'
 [regex]::Matches($log,'(?m)^.*(?:error CS\d+|[A-Za-z]+Exception:|Aborting batchmode due to failure)[^\r\n]*') |
     ForEach-Object {$_.Value.Trim()} | Select-Object -Unique | ForEach-Object {$problems.Add($_)}
 $passed=(!$timedOut -and $exitCode -eq 0 -and $status -eq 'Passed' -and $tests -ge $MinimumTests -and $failed -eq 0 -and $skipped -eq 0 -and $inconclusive -eq 0 -and $problems.Count -eq 0)
-$result=[pscustomobject]@{project=$project;filter=$TestFilter;passed=$passed;exitCode=$exitCode;timedOut=$timedOut;tests=$tests;failed=$failed;skipped=$skipped;inconclusive=$inconclusive;status=$status;problems=@($problems.ToArray());results=$xmlPath;log=$logPath;elapsedSeconds=[Math]::Round(([DateTime]::UtcNow-$started).TotalSeconds,2)}
+$result=[pscustomobject]@{project=$project;filter=$TestFilter;passed=$passed;exitCode=$exitCode;timedOut=$timedOut;tests=$tests;failed=$failed;skipped=$skipped;inconclusive=$inconclusive;status=$status;enableAudio=[bool]$EnableAudio;problems=@($problems.ToArray());results=$xmlPath;log=$logPath;elapsedSeconds=[Math]::Round(([DateTime]::UtcNow-$started).TotalSeconds,2)}
 $result | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $summaryPath -Encoding utf8
 Write-Output ((@('FAIL','PASS')[[int]$passed])+' EditMode tests='+$tests+' failures='+$failed+' exit='+$exitCode)
 $problems | ForEach-Object {Write-Output $_}

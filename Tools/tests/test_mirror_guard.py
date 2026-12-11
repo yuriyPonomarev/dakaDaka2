@@ -44,18 +44,17 @@ catch { if ($_.Exception.Message -notlike 'REFUSED: verification evidence*') { t
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("REFUSED: choose a build output", result.stdout + result.stderr)
 
-    def test_playable_copyback_uses_mirror_and_preserves_custom_name(self):
-        # Exercise the real Windows copy-back branch without building the game or reserving the live mirror.
-        with tempfile.TemporaryDirectory() as temp:
-            base = Path(temp)
-            source = base / "source"
-            mirror = base / "DakaDaka_ci"
-            runner = source / "Tools"
-            runner.mkdir(parents=True)
-            (mirror / "Assets").mkdir(parents=True)
-            shutil.copy2(ROOT / "Tools/Run-All.ps1", runner)
-            # Replace only the host boundary in this standalone fixture. All paths are temporary.
-            (runner / "MirrorGuard.ps1").write_text("""
+    def fixture_runner_source(self, temp, *scripts):
+        base = Path(temp)
+        source = base / "source"
+        mirror = base / "DakaDaka_ci"
+        runner = source / "Tools"
+        runner.mkdir(parents=True)
+        (mirror / "Assets").mkdir(parents=True)
+        for script in ("VerificationAudio.ps1", *scripts):
+            shutil.copy2(ROOT / "Tools" / script, runner)
+        # Replace only the host boundary in this standalone fixture. All paths are temporary.
+        (runner / "MirrorGuard.ps1").write_text("""
 function Resolve-TestMirror { return (Resolve-Path ../DakaDaka_ci).Path }
 function Assert-NoRunnerLink { }
 function Assert-MirrorIdle($target) {
@@ -74,10 +73,17 @@ function Write-MirrorOwner { }
 function Remove-MirrorOwner { }
 function Resolve-VerificationOutput($target) { return $target }
 """)
-            (source / "fixture.exe").touch()
+        (source / "fixture.exe").touch()
+        return source
+
+    def test_playable_copyback_uses_mirror_and_preserves_custom_name(self):
+        # Exercise the real Windows copy-back branch without building the game or reserving the live mirror.
+        with tempfile.TemporaryDirectory() as temp:
+            source = self.fixture_runner_source(temp, "Run-All.ps1")
             self.shell(r"""
 function Start-Process($FilePath, $ArgumentList, [switch]$PassThru, $WindowStyle) {
     if ($FilePath -ne (Join-Path (Get-Location) 'fixture.exe')) { throw 'Unexpected executable' }
+    if ($ArgumentList -notcontains '-disableaudio' -or $ArgumentList -contains '-ember-proof-enable-audio') { throw 'Build did not remain silent' }
     $project = $ArgumentList[[array]::IndexOf($ArgumentList, '-projectPath') + 1].Trim('"')
     if ($project -ne (Resolve-Path ../DakaDaka_ci).Path) { throw 'Unexpected editor target' }
     $output = $ArgumentList[[array]::IndexOf($ArgumentList, '--ember-build-output') + 1].Trim('"')
@@ -92,11 +98,54 @@ function Start-Process($FilePath, $ArgumentList, [switch]$PassThru, $WindowStyle
     return $fake
 }
 $dest = Join-Path (Get-Location) 'Builds/Custom Folder/Named Player.exe'
-& ./Tools/Run-All.ps1 -NoSync -SkipGates -Build -UnityExe (Join-Path (Get-Location) 'fixture.exe') -PlayableOutput $dest
+& ./Tools/Run-All.ps1 -NoSync -SkipGates -Build -EnableAudio -UnityExe (Join-Path (Get-Location) 'fixture.exe') -PlayableOutput $dest
 if ($LASTEXITCODE -ne 0) { throw 'Build runner failed' }
 """, cwd=source)
             self.assertEqual((source / "Builds/Custom Folder/Named Player.exe").read_text().strip(), "test player")
             self.assertTrue((source / "Builds/Custom Folder/UnityPlayer.dll").is_file())
+
+    def test_audio_policy_reaches_batch_editmode_gate_and_wrapper_launches(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source = self.fixture_runner_source(temp, "Run-All.ps1", "Run-EmberdelveGates.ps1",
+                                                "Run-EmberdelveEditModeTests.ps1", "Run-GatesAfterEditorExit.ps1")
+            self.shell(r"""
+function Start-Process($FilePath, $ArgumentList, [switch]$PassThru, $WindowStyle) {
+    if ($FilePath -ne $fixtureExe -or $WindowStyle -ne 'Hidden') { throw 'Unexpected executable or visibility' }
+    if ($ArgumentList -notcontains '-batchmode' -or $ArgumentList -notcontains '-nographics') { throw 'Missing ordinary batch options' }
+    $silent = $ArgumentList -contains '-disableaudio'
+    $enabled = $ArgumentList -contains '-ember-proof-enable-audio'
+    if ($silent -eq $fixtureAudioExpected -or $enabled -ne $fixtureAudioExpected) { throw 'Wrong audio policy' }
+    if ($ArgumentList -contains '-testResults') {
+        $xml = $ArgumentList[[array]::IndexOf($ArgumentList, '-testResults') + 1].Trim('"')
+        Set-Content -LiteralPath $xml -Value '<test-run total="1" failed="0" skipped="0" inconclusive="0" result="Passed" />'
+    } elseif ($ArgumentList -contains '-emberOut') {
+        $out = $ArgumentList[[array]::IndexOf($ArgumentList, '-emberOut') + 1].Trim('"')
+        Set-Content -LiteralPath (Join-Path $out 'summary.json') -Value '{"passed":true}'
+    } else {
+        $log = $ArgumentList[[array]::IndexOf($ArgumentList, '-logFile') + 1].Trim('"')
+        Set-Content -LiteralPath $log -Value '[Fixture] PASS checks=1 failures=0'
+    }
+    $fake = [pscustomobject]@{ Handle=0; Id=42; ExitCode=0 }
+    $fake | Add-Member ScriptMethod WaitForExit { return $true }
+    $fake | Add-Member ScriptMethod Refresh { }
+    return $fake
+}
+$fixtureExe = Join-Path (Get-Location) 'fixture.exe'
+$mirror = Resolve-TestMirror '../DakaDaka_ci'
+foreach ($fixtureAudioExpected in @($false, $true)) {
+    $audio = @{}
+    if ($fixtureAudioExpected) { $audio.EnableAudio = $true }
+    & ./Tools/Run-All.ps1 -Set Example -EditMode -NoSync -Mirror $mirror -UnityExe $fixtureExe @audio
+    if ($LASTEXITCODE -ne 0) { throw 'Run-All audio fixture failed' }
+    $out = Join-Path (Get-Location) "Logs/wrapper-$fixtureAudioExpected"
+    & ./Tools/Run-GatesAfterEditorExit.ps1 -EditorPid 2147483647 -ProjectPath $mirror -Methods Example -EditModeFilter Fake -UnityExe $fixtureExe -OutputDirectory $out @audio
+    if ($LASTEXITCODE -ne 0) { throw 'Gate wrapper audio fixture failed' }
+    foreach ($child in @('editmode', 'gates')) {
+        $summary = Get-Content -LiteralPath (Join-Path $out "$child/summary.json") -Raw | ConvertFrom-Json
+        if ($summary.enableAudio -ne $fixtureAudioExpected) { throw 'Wrong recorded audio policy' }
+    }
+}
+""", cwd=source)
 
     def test_live_editor_and_lock_are_independent(self):
         self.shell(r"""

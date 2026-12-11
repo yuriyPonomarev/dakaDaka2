@@ -752,14 +752,7 @@ namespace Emberdelve.EditorTools
             try
             {
                 if (File.Exists(logPath)) File.Delete(logPath);
-                ProcessStartInfo info = new ProcessStartInfo
-                {
-                    FileName = exe,
-                    Arguments = ("-batchmode -nographics -logFile " + Q(logPath) + " " + gameArgs).TrimEnd(),
-                    WorkingDirectory = Path.GetDirectoryName(exe),
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                };
+                var info = VerificationPlayerLaunch.CreateStartInfo(exe, logPath, gameArgs);
                 if (gameArgs.StartsWith("-ember-net server", StringComparison.Ordinal))
                     info.EnvironmentVariables["EMBER_FINAL_PROOF_PATH"] = _finalProofPath;
                 Process process = Process.Start(info);

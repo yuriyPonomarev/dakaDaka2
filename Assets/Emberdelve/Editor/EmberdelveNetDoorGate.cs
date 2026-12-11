@@ -310,8 +310,7 @@ namespace Emberdelve.EditorTools
         {
             try
             {
-                var info = new ProcessStartInfo { FileName = exe, Arguments = "-batchmode -nographics -logFile " + Q(log) + " " + args,
-                    WorkingDirectory = Path.GetDirectoryName(exe), UseShellExecute = false, CreateNoWindow = true };
+                var info = VerificationPlayerLaunch.CreateStartInfo(exe, log, args);
                 Process process = Process.Start(info);
                 if (process != null) Started.Add(process);
                 return process;

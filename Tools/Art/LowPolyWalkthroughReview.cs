@@ -49,6 +49,10 @@ public static class LowPolyWalkthroughReview
 
     public static void Run()
     {
+        if (Application.isBatchMode || Array.IndexOf(Environment.GetCommandLineArgs(), "-executeMethod") >= 0)
+            throw new InvalidOperationException("Interactive GameView recording deferred. Use RunBatchRaidCameraReview.ps1 for background camera frames.");
+        if (EditorWindow.focusedWindow == null || EditorWindow.focusedWindow.GetType().FullName != "UnityEditor.GameView")
+            throw new InvalidOperationException("Interactive recording requires an already active GameView.");
         string data = Application.dataPath.Replace('\\', '/');
         bool mirror = data.EndsWith("/DakaDaka_ci/Assets", StringComparison.OrdinalIgnoreCase) ||
                       data.StartsWith("D:/DakaDaka_mirrors/", StringComparison.OrdinalIgnoreCase);
@@ -108,8 +112,6 @@ public static class LowPolyWalkthroughReview
         foreach (var r in opened.GetRootGameObjects())
             foreach (var asm in r.GetComponentsInChildren<DakaDaka.CryptDemo.MiniMapAssembler>(true))
                 asm.seed = SessionState.GetInt(MiniSeed, 11);
-        var view = EditorWindow.GetWindow(typeof(EditorWindow).Assembly.GetType("UnityEditor.GameView", true));
-        view.Show(); view.Focus();
         SessionState.SetBool(Pending, true);
         EditorApplication.EnterPlaymode();
     }

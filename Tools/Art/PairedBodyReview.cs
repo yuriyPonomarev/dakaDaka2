@@ -56,6 +56,10 @@ public static class PairedBodyReview
 
     public static void Run()
     {
+        if (Application.isBatchMode || Array.IndexOf(Environment.GetCommandLineArgs(), "-executeMethod") >= 0)
+            throw new InvalidOperationException("Interactive GameView recording deferred. Use RunBatchRaidCameraReview.ps1 for background camera frames.");
+        if (EditorWindow.focusedWindow == null || EditorWindow.focusedWindow.GetType().FullName != "UnityEditor.GameView")
+            throw new InvalidOperationException("Interactive recording requires an already active GameView.");
         string project = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
         if (!string.Equals(project.Replace('\\', '/'), "D:/DakaDaka_mirrors/review", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Paired recording is for the review mirror only.");
@@ -81,9 +85,6 @@ public static class PairedBodyReview
         map.seed = MapSeed;
         EditorSceneManager.MarkSceneDirty(map.gameObject.scene);
         Application.runInBackground = true;
-        var window = EditorWindow.GetWindow(typeof(EditorWindow).Assembly.GetType("UnityEditor.GameView", true));
-        window.Show();
-        window.Focus();
         SessionState.SetString(Pending, output);
         EditorApplication.EnterPlaymode();
     }

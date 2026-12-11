@@ -534,14 +534,7 @@ namespace Emberdelve.EditorTools
             try
             {
                 if (File.Exists(logPath)) File.Delete(logPath);
-                ProcessStartInfo info = new ProcessStartInfo
-                {
-                    FileName = exe,
-                    Arguments = "-batchmode -nographics -logFile " + Q(logPath) + " " + gameArgs,
-                    WorkingDirectory = Path.GetDirectoryName(exe),
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                };
+                var info = VerificationPlayerLaunch.CreateStartInfo(exe, logPath, gameArgs);
                 Process process = Process.Start(info);
                 if (process != null) Started.Add(process);
                 Debug.Log(Tag + " launched pid=" + (process != null ? process.Id.ToString() : "-") + " " + info.Arguments);

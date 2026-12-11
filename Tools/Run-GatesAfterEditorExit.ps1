@@ -6,7 +6,8 @@ param(
     [string]$UnityExe='C:\Program Files\Unity\Hub\Editor\6000.2.5f1\Editor\Unity.exe',
     [string]$EditModeFilter,
     [int]$EditModeMinimumTests=1,
-    [switch]$Relaunch
+    [switch]$Relaunch,
+    [switch]$EnableAudio
 )
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'MirrorGuard.ps1')
@@ -29,17 +30,18 @@ try {
     $wrapLog = Join-Path $OutputDirectory 'wrapper.log'
     $result = 0
     if ($EditModeFilter) {
-        & (Join-Path $PSScriptRoot 'Run-EmberdelveEditModeTests.ps1') -ProjectPath $mirror -TestFilter $EditModeFilter -MinimumTests $EditModeMinimumTests -UnityExe $UnityExe -OutputDirectory (Join-Path $OutputDirectory 'editmode') *>&1 | Add-Content $wrapLog
+        & (Join-Path $PSScriptRoot 'Run-EmberdelveEditModeTests.ps1') -ProjectPath $mirror -TestFilter $EditModeFilter -MinimumTests $EditModeMinimumTests -UnityExe $UnityExe -OutputDirectory (Join-Path $OutputDirectory 'editmode') -EnableAudio:$EnableAudio *>&1 | Add-Content $wrapLog
         $result = $LASTEXITCODE
     }
     if ($result -eq 0) {
-        & (Join-Path $PSScriptRoot 'Run-EmberdelveGates.ps1') -ProjectPath $mirror -Methods $Methods -UnityExe $UnityExe -OutputDirectory (Join-Path $OutputDirectory 'gates') *>&1 | Add-Content $wrapLog
+        & (Join-Path $PSScriptRoot 'Run-EmberdelveGates.ps1') -ProjectPath $mirror -Methods $Methods -UnityExe $UnityExe -OutputDirectory (Join-Path $OutputDirectory 'gates') -EnableAudio:$EnableAudio *>&1 | Add-Content $wrapLog
         $result = $LASTEXITCODE
     }
-    Set-Content -LiteralPath (Join-Path $OutputDirectory 'DONE') -Value $result
     if ($Relaunch) {
-        Assert-MirrorIdle $mirror
-        Start-Process -FilePath $UnityExe -ArgumentList @('-projectPath',('"'+$mirror+'"'))
+        $notice = 'DEFERRED: -Relaunch requires an interactive mirror Editor with verified no-activation startup.'
+        Add-Content -LiteralPath $wrapLog -Value $notice
+        Write-Warning $notice
     }
+    Set-Content -LiteralPath (Join-Path $OutputDirectory 'DONE') -Value $result
     exit $result
 } finally { Exit-MirrorRun $lease }

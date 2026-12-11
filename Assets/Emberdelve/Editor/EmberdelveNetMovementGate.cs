@@ -897,14 +897,7 @@ namespace Emberdelve.EditorTools
             try
             {
                 if (File.Exists(logPath)) File.Delete(logPath);
-                ProcessStartInfo info = new ProcessStartInfo
-                {
-                    FileName = exe,
-                    Arguments = "-batchmode -nographics -logFile " + Q(logPath) + " " + gameArgs,
-                    WorkingDirectory = Path.GetDirectoryName(exe),
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                };
+                var info = VerificationPlayerLaunch.CreateStartInfo(exe, logPath, gameArgs);
                 if (!string.IsNullOrEmpty(_movementProofPath))
                     info.EnvironmentVariables["EMBER_MOVEMENT_PROOF_PATH"] = _movementProofPath;
                 Process process = Process.Start(info);

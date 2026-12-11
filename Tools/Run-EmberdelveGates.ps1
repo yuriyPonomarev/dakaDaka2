@@ -4,10 +4,12 @@ param(
     [Parameter(Mandatory=$true)][string[]]$Methods,
     [string]$UnityExe='C:\Program Files\Unity\Hub\Editor\6000.2.5f1\Editor\Unity.exe',
     [string]$OutputDirectory,
-    [ValidateRange(30,3600)][int]$TimeoutSeconds=900
+    [ValidateRange(30,3600)][int]$TimeoutSeconds=900,
+    [switch]$EnableAudio
 )
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'MirrorGuard.ps1')
+. (Join-Path $PSScriptRoot 'VerificationAudio.ps1')
 $resolvedProject = Resolve-TestMirror $ProjectPath
 $lease = Enter-MirrorRun (Get-MirrorMutexName $resolvedProject)
 try {
@@ -26,6 +28,7 @@ foreach($method in $Methods){
     if(Test-Path -LiteralPath $logPath){throw "Refusing to overwrite existing evidence: $logPath"}
     Assert-MirrorIdle $resolvedProject
     $arguments=@('-batchmode','-nographics','-projectPath',('"'+$resolvedProject+'"'),'-executeMethod',$method,'-logFile',('"'+$logPath+'"'))
+    $arguments += @(Get-VerificationAudioArguments -EnableAudio:$EnableAudio)
     $started=[DateTime]::UtcNow
     $ownedProcess=Start-Process -FilePath $UnityExe -ArgumentList $arguments -PassThru -WindowStyle Hidden
     Write-Output ('START '+$method+' pid='+$ownedProcess.Id)
@@ -72,7 +75,7 @@ foreach($method in $Methods){
         summaries=$positive; problems=$bad; expectedDiagnostics=$expectedDiagnostics; log=$logPath
     }
     $results.Add($result)
-    [pscustomobject]@{project=$resolvedProject; passed=(@($results | Where-Object {!$_.passed}).Count -eq 0); results=@($results.ToArray())} |
+    [pscustomobject]@{project=$resolvedProject; passed=(@($results | Where-Object {!$_.passed}).Count -eq 0); enableAudio=[bool]$EnableAudio; results=@($results.ToArray())} |
         ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $summaryPath -Encoding utf8
     $statusLabel=if($passed){'PASS '}else{'FAIL '}
     Write-Output ($statusLabel+$method+' exit='+$exitCode)

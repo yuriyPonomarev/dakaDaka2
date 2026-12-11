@@ -960,14 +960,7 @@ namespace Emberdelve.EditorTools
             try
             {
                 if (File.Exists(logPath)) File.Delete(logPath);
-                var info = new ProcessStartInfo
-                {
-                    FileName = exe,
-                    Arguments = "-batchmode -nographics -logFile " + Q(logPath) + " " + args,
-                    WorkingDirectory = Path.GetDirectoryName(exe),
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                };
+                var info = VerificationPlayerLaunch.CreateStartInfo(exe, logPath, args);
                 Process p = Process.Start(info);
                 if (p != null) Started.Add(p);
                 Debug.Log(Tag + " launched pid=" + (p != null ? p.Id.ToString() : "-") + " " + info.Arguments);

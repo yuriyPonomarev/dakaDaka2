@@ -91,6 +91,8 @@ Architecture/model changes also require the [depth and joins checks](Tools/Local
 
 ## Unity pipeline
 
+Unattended Unity mirrors must stay in the background. Launch ordinary checks and packaged test clients hidden with `-batchmode -nographics`. For camera evidence, use hidden `-batchmode` with graphics enabled and the offscreen camera review in [the graphical procedure](Tools/LocalTesting/unity-tester/references/graphical-review.md). Verify the recorded images contain the requested game camera and action. Defer tests requiring an interactive GameView, desktop capture, or audio playback until their background, non-activating path has been verified. This applies to one-off scripts and editor helpers as well as repository launchers. Never show, focus or raise a window for an unattended check. Start every mirror Editor and verification Player with process-local audio output disabled by default (Unity 6000.2.5f1: `-disableaudio`). Only an explicitly requested audio check may opt into sound; it must meet the same background-window rules. Imports, builds and camera-only captures stay silent. Leave Windows volume, the working Editor and game audio assets alone. Use the harness for verification Players. The Tools/net desktop shortcuts are for manually initiated gameplay. Historical launch snippets under Logs are evidence and require review against these rules before reuse.
+
 Use Unity MCP first for interactive Editor commands. Select the connection by task and confirm that its reported project path matches the intended checkout before changing Editor state.
 
 | Connection | Project | Use |
