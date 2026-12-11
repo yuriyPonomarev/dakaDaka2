@@ -57,6 +57,58 @@ namespace DakaDaka.CryptDemo.EditorTools
             Skin(m.g, m.W(o), U, V, N, w, h, tw, th, pal, arches);
         }
 
+        // The north passage's blind niche uses two independent courses. Give both sides of their
+        // crease the same endpoints while keeping the wall and seat normals and stone colours separate.
+        private static void CorJoinNicheSeat(Geo g, Vector3 rim, int wallStart, int seatStart)
+        {
+            var edges = new List<(List<int> indices, int at, int a, int b, int c)>();
+            var knots = new SortedSet<float>();
+            bool OnRim(Vector3 p) => p.x == rim.x && p.y == rim.y;
+
+            void Collect(List<int> indices, int start)
+            {
+                for (int i = start; i < indices.Count; i += 3)
+                {
+                    for (int j = 0; j < 3; j++)
+                    {
+                        int a = indices[i + j], b = indices[i + (j + 1) % 3];
+                        if (!OnRim(g.v[a]) || !OnRim(g.v[b])) continue;
+                        edges.Add((indices, i, a, b, indices[i + (j + 2) % 3]));
+                        knots.Add(g.v[a].z);
+                        knots.Add(g.v[b].z);
+                        break;
+                    }
+                }
+            }
+
+            Collect(g.tm[RaidWall], wallStart);
+            Collect(g.tm[RaidFloor], seatStart);
+            foreach (var edge in edges)
+            {
+                float za = g.v[edge.a].z, zb = g.v[edge.b].z;
+                int a = edge.a;
+                int next = edge.at;
+                foreach (float z in za < zb ? (IEnumerable<float>)knots : knots.Reverse())
+                {
+                    if (z <= Mathf.Min(za, zb) || z >= Mathf.Max(za, zb)) continue;
+                    int cut = g.v.Count;
+                    g.v.Add(new Vector3(rim.x, rim.y, z));
+                    // Geo.Tri emits a flat colour, a constant UV mark and one normal across this tile.
+                    g.n.Add(g.n[edge.a]);
+                    g.c.Add(g.c[edge.a]);
+                    g.uv.Add(g.uv[edge.a]);
+                    edge.indices[next] = a;
+                    edge.indices[next + 1] = cut;
+                    edge.indices[next + 2] = edge.c;
+                    next = edge.indices.Count;
+                    edge.indices.Add(cut);
+                    edge.indices.Add(edge.b);
+                    edge.indices.Add(edge.c);
+                    a = cut;
+                }
+            }
+        }
+
         // The leak under the broken north vault wets the existing pavers in the raid and masonry study.
         private static bool CorDampPaving(int side, int k) => side == 2 && k == 1 && (miniRaidLook || masonryWallsOnly);
 
@@ -116,6 +168,13 @@ namespace DakaDaka.CryptDemo.EditorTools
         {
             Vector3 up = Vector3.up;
             MiniBeddedFloor(m, -7f, -10f, 7f, -6f, CorFloor, Floor, 0.35f);
+            // Return the west end paver's bed into the solid south wall behind its lowest stone course.
+            if (!mDry)
+            {
+                Vector3 a = m.W(-7f, CorFloor - 0.1f, -CorHalf), b = m.W(-6f, CorFloor - 0.1f, -CorHalf);
+                Vector3 returnToWall = new Vector3(0f, 0.2f, -0.2f);
+                m.pavingBacking.Add((a, b, b + returnToWall, a + returnToWall, Vector3.up + Vector3.forward));
+            }
             MiniBeddedFloor(m, -10f, -6f, -0.9f, 6f, CorFloor, Floor, 0.35f);
             MiniBeddedFloor(m, 1.1f, -6f, 10f, 6f, CorFloor, Floor, 0.35f);
             MiniBeddedFloor(m, -0.9f, -1.875f, 1.1f, 6f, CorFloor, Floor, 0.35f);
@@ -423,8 +482,11 @@ namespace DakaDaka.CryptDemo.EditorTools
                 else
                 {
                     Reveal(m.g, m.W(ow), U, up, N, arch, 0.4f, Trim, true, 7);
+                    int wallIndices = m.g.tm[RaidWall].Count, seatIndices = m.g.tm[RaidFloor].Count;
                     CorSk(m, ow + U * (arch.uc - arch.hw) - N * 0.4f, U, up, N, arch.hw * 2f, 1.9f, 0.85f, 0.45f, Niche);
                     Skin(m.g, m.W(ow + U * (arch.uc - arch.hw) - N * 0.4f), U, N, up, arch.hw * 2f, 0.4f, 0.85f, 0.4f, Trim);
+                    if (miniRaidLook && !mDry && side == 2 && k == 1 && w == 1)
+                        CorJoinNicheSeat(m.g, m.W(ow - N * 0.4f), wallIndices, seatIndices);
                     Vector3 into = -N;
                     KitWallTorch(m, ow + U * arch.uc + up * 2.3f, Mathf.Atan2(into.x, into.z) * Mathf.Rad2Deg, V3(fMin.x, -0.4f, fMin.z), V3(fMax.x, 4.6f, fMax.z));
                 }
@@ -604,6 +666,8 @@ namespace DakaDaka.CryptDemo.EditorTools
             Vector3 X = Vector3.right, Y = Vector3.up, Z = Vector3.forward;
             const float fy = -4.5f, sp = -2.6f, z0 = -9.625f, z1 = -5.625f;
             MiniFloor(m, -8f, z0, 8f, z1, fy, Floor, 0.35f);
+            // Bed the two central vault bays below the undercroft stairs. The west bay contains the collapse.
+            MiniPavingBacking(m, -5f, z0, 5f, z1, fy, includeBed: true, includeFooting: false);
             CorSk(m, V3(-8f, fy, z0), X, Y, Z, 16f, sp - fy, 1.1f, 0.55f, Ashlar);
             CorSk(m, V3(-8f, fy, z1), X, Y, -Z, 7.1f, sp - fy, 1.1f, 0.55f, Ashlar);
             CorSk(m, V3(1.1f, fy, z1), X, Y, -Z, 6.9f, sp - fy, 1.1f, 0.55f, Ashlar);
@@ -613,7 +677,9 @@ namespace DakaDaka.CryptDemo.EditorTools
 
             // the stair trench: walls and 15 steps
             CorSk(m, V3(-0.9f, fy, z1), Z, Y, X, 3.75f, -1.6f - fy, 1.1f, 0.55f, Ashlar);
+            int rightJambStart = m.g.v.Count;
             CorSk(m, V3(1.1f, fy, z1), Z, Y, -X, 3.75f, -1.6f - fy, 1.1f, 0.55f, Ashlar);
+            CorStairBedEnd(m, rightJambStart, sp, z1);
             for (int i = 1; i <= 15; i++)
             {
                 float top = CorFloor - 0.18125f * i;
@@ -654,6 +720,91 @@ namespace DakaDaka.CryptDemo.EditorTools
             KitSkull(m, V3(2.9f, fy, -6.1f), 200f);
             KitUrnCluster(m, V3(6.6f, fy, -9.0f), 0.5f, 2);
             KitCandles(m, V3(1.3f, CorFloor + 0.8f, -3.0f), 0.1f, 3, V3(-10f, -2f, -10f), V3(10f, CorCeil, 10f));
+        }
+
+        // Fit the exposed bed to the tunnel spring and the actual stones at the right jamb.
+        // The narrow bevel clears the end rib while retaining its visible silhouette.
+        private static void CorStairBedEnd(MiniModule m, int rightJambStart, float spring, float mouthZ)
+        {
+            if (mDry) return;
+            Vector3 left = m.W(-0.9f, 0f, mouthZ);
+            float right = m.W(1.1f, 0f, mouthZ).x;
+            float springY = m.W(0f, spring, 0f).y;
+            float bedY = m.W(0f, CorFloor - 0.1f, 0f).y;
+            Vector2 foot = new Vector2(springY, left.z);
+            Vector2 bevel = foot + new Vector2(0.03f, 0.001f);
+            var strips = new List<(Vector3 a, Vector3 b, Vector3 c, Vector3 d)>();
+            AddStrip(foot, bevel);
+            AddStrip(bevel, new Vector2(bedY, left.z));
+
+            for (int i = 0; i < strips.Count; i++)
+            {
+                var p = strips[i];
+                float before = i == 0 ? p.b.x : strips[i-1].c.x;
+                float after = i+1 == strips.Count ? p.c.x : strips[i+1].b.x;
+                if (Mathf.Abs(before - p.b.x) < 0.000001f) p.b.x = Mathf.Min(before, p.b.x);
+                if (Mathf.Abs(after - p.c.x) < 0.000001f) p.c.x = Mathf.Min(after, p.c.x);
+                Vector3 lowerCut = p.b, upperCut = p.c;
+                lowerCut.x = Mathf.Min(before, p.b.x);
+                upperCut.x = Mathf.Min(after, p.c.x);
+                // Split horizontal edges where adjacent stones cause a change in exposed width.
+                m.pavingBacking.Add((p.a, lowerCut, p.c, p.c, Vector3.forward));
+                if (lowerCut.x < p.b.x) m.pavingBacking.Add((lowerCut, p.b, p.c, p.c, Vector3.forward));
+                if (upperCut.x < p.c.x) m.pavingBacking.Add((p.a, p.c, upperCut, upperCut, Vector3.forward));
+                m.pavingBacking.Add((p.a, upperCut, p.d, p.d, Vector3.forward));
+            }
+
+            void AddStrip(Vector2 lower, Vector2 upper)
+            {
+                float Z(float y) => Mathf.LerpUnclamped(lower.y, upper.y, (y - lower.x) / (upper.x - lower.x));
+                var edges = new List<(Vector2 a, Vector2 b)>();
+                var levels = new SortedSet<float> { lower.x, upper.x };
+                for (int i = rightJambStart; i < m.g.v.Count; i += 3)
+                {
+                    Vector2? first = null;
+                    for (int k = 0; k < 3; k++)
+                    {
+                        Vector3 a = m.g.v[i + k], b = m.g.v[i + (k + 1) % 3];
+                        float da = a.z - Z(a.y), db = b.z - Z(b.y);
+                        if (Mathf.Abs(da) < 0.000001f) Point(a);
+                        if (da * db < 0f) Point(Vector3.LerpUnclamped(a, b, da / (da - db)));
+                    }
+
+                    void Point(Vector3 p)
+                    {
+                        Vector2 next = new Vector2(p.x, p.y);
+                        if (first == null) { first = next; return; }
+                        Vector2 v = first.Value;
+                        if (Mathf.Abs(next.y - v.y) < 0.000001f) return;
+                        if (Mathf.Min(v.x, next.x) >= right || Mathf.Min(v.y, next.y) >= upper.x ||
+                            Mathf.Max(v.y, next.y) <= lower.x) return;
+                        if (v.y > next.y) (v, next) = (next, v);
+                        edges.Add((v, next));
+                        levels.Add(Mathf.Clamp(v.y, lower.x, upper.x));
+                        levels.Add(Mathf.Clamp(next.y, lower.x, upper.x));
+                        if ((v.x - right) * (next.x - right) < 0f)
+                            levels.Add(Mathf.Clamp(Mathf.LerpUnclamped(v.y, next.y, (right-v.x)/(next.x-v.x)), lower.x, upper.x));
+                    }
+                }
+                float X((Vector2 a, Vector2 b) edge, float y) =>
+                    Mathf.LerpUnclamped(edge.a.x, edge.b.x, (y - edge.a.y) / (edge.b.y - edge.a.y));
+                float last = lower.x;
+                foreach (float y in levels)
+                {
+                    if (y-last < 0.000001f) continue;
+                    float mid = (y + last) * 0.5f, rightMid = right;
+                    float x0 = right, x1 = right;
+                    foreach (var e in edges)
+                    {
+                        if (mid < e.a.y || mid > e.b.y || X(e, mid) >= rightMid) continue;
+                        rightMid = X(e, mid); x0 = Mathf.Min(right, X(e, last)); x1 = Mathf.Min(right, X(e, y));
+                    }
+                    Vector3 a = new Vector3(left.x, last, Z(last)), b = new Vector3(x0, last, Z(last));
+                    Vector3 c = new Vector3(x1, y, Z(y)), d = new Vector3(left.x, y, Z(y));
+                    strips.Add((a, b, c, d));
+                    last = y;
+                }
+            }
         }
 
         // ------------------------------------------------------------------ upper level: the mezzanine walkway
