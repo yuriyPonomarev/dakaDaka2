@@ -137,6 +137,7 @@ namespace Emberdelve.Net
         private int _combatEnemyProofSwingsAtStage;
         private float _combatEnemyProofSwingAt;
         private bool _combatEnemyProofReleased;
+        private float _combatEnemyProofNextTrace = float.PositiveInfinity;
         private bool _combatEnemyProofDeathApplied;
         private bool _extractionProofAttempted;
         private PlayerRig _extractionProofRig;
@@ -511,6 +512,10 @@ namespace Emberdelve.Net
                 if (string.Equals(row.Slot, "ene-a", StringComparison.OrdinalIgnoreCase)) { owner = row; break; }
 
             EnemyAgent target = null;
+            string[] args = Environment.GetCommandLineArgs();
+            bool gallery = Array.IndexOf(args, "-ember-archer-gallery-proof") >= 0;
+            bool open = Array.IndexOf(args, "-ember-archer-open-proof") >= 0;
+            if (gallery || open) _combatEnemyProofNextTrace = 0f;
             EnemyAgent[] enemies = UnityEngine.Object.FindObjectsByType<EnemyAgent>(FindObjectsSortMode.None);
             float nearest = float.PositiveInfinity;
             if (owner?.Rig != null)
@@ -519,6 +524,7 @@ namespace Emberdelve.Net
                 {
                     EnemyAgent candidate = enemies[i];
                     if (candidate == null || !candidate.isActiveAndEnabled || candidate.IsDead) continue;
+                    if ((gallery || open) && EnemyData.VisualVariantFor(candidate.Data, 0) != EnemyData.ArcherVisual) continue;
                     float distance = (candidate.transform.position - owner.Rig.transform.position).sqrMagnitude;
                     if (distance >= nearest) continue;
                     nearest = distance;
@@ -564,10 +570,30 @@ namespace Emberdelve.Net
             LayerMask blockers = _director.Config != null ? _director.Config.levelMask.value : LayerMask.GetMask(GameConfig.LevelLayerName);
             blockers |= LayerMask.GetMask(GameConfig.InteractLayerName, GameConfig.LootLayerName);
             const float stagingRadius = 1.25f;
-            for (int step = 0; step < 24; step++)
+            Vector3 firstOffset = Vector3.right;
+            if (gallery)
+            {
+                // Recreate the two saved Cemetery positions independently of how long the clients take to join.
+                target.transform.position = _modulePlan.Seed == -1737815120
+                    ? new Vector3(-11.526f, 0f, 12.901f) : new Vector3(-11.318f, 0f, 12.719f);
+            }
+            else if (open)
+            {
+                var assembler = UnityEngine.Object.FindFirstObjectByType<DungeonModuleSceneAssembler>();
+                if (assembler == null || !assembler.TryGetCombatTestPair(out Vector3 first, out Vector3 second, out _))
+                {
+                    _logError("combat-enemy-proof open Archer control requires a clear supported lane");
+                    _combatEnemyProofTarget = null;
+                    return;
+                }
+                firstOffset = Vector3.ProjectOnPlane(first - second, Vector3.up).normalized;
+                target.transform.position = first - firstOffset * 3f - Vector3.up * 0.15f;
+            }
+            Physics.SyncTransforms();
+            for (int step = 0; step < (gallery || open ? 1 : 24); step++)
             {
                 float angle = step * 15f * Mathf.Deg2Rad;
-                Vector3 offset = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * stagingRadius;
+                Vector3 offset = (open ? firstOffset : new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle))) * stagingRadius;
                 Vector3 candidate = target.transform.position + offset + Vector3.up * 0.15f;
                 Vector3 eye = candidate + Vector3.up * 1.2f;
                 Vector3 enemyCenter = target.transform.position + Vector3.up * 1.15f;
@@ -601,10 +627,36 @@ namespace Emberdelve.Net
             }
 
             // Wait for the AI and combat authority to accept a real enemy swing before exercising the server death path.
+            if (_combatEnemyProofReleased && target.IsArcher && _combatEnemyProofSwingAt <= 0f &&
+                Time.realtimeSinceStartup >= _combatEnemyProofNextTrace)
+            {
+                _combatEnemyProofNextTrace = Time.realtimeSinceStartup + 2f;
+                string blocker = "no-target";
+                if (CombatRegistry.TryGet(target.CurrentTargetCombatId, out ICombatEntity player))
+                {
+                    Vector3 origin = target.transform.position + Vector3.up * 1.35f;
+                    Vector3 ray = player.CombatCenter - origin;
+                    blocker = Physics.Raycast(origin, ray.normalized, out RaycastHit hit, Mathf.Max(0f, ray.magnitude - 0.3f),
+                        _director.Config != null ? _director.Config.levelMask.value : LayerMask.GetMask(GameConfig.LevelLayerName),
+                        QueryTriggerInteraction.Ignore) ? hit.collider.name : "clear";
+                }
+                _log("combat-enemy-proof archer=" + target.CombatId + " pos=" + target.transform.position.ToString("F2") +
+                     " state=" + target.Brain.State + " target=" + target.CurrentTargetCombatId +
+                     " lastSeen=" + target.Brain.LastKnownPosition.ToString("F2") + " yaw=" + target.transform.eulerAngles.y +
+                     " cornered=" + target.Brain.IsCornered + " drawing=" + target.Brain.IsWindingUp +
+                     " arrows=" + target.ArrowsLoosed + " blocker=" + blocker + " rejected=" + target.LastShotRejectReason);
+            }
             if (_combatEnemyProofReleased && _combatEnemyProofSwingAt <= 0f && target.SwingsBegun > _combatEnemyProofSwingsAtStage)
             {
                 _combatEnemyProofSwingAt = Time.realtimeSinceStartup;
                 _log("combat-enemy-proof action=real-swing-start enemy=" + target.CombatId + " swings=" + target.SwingsBegun);
+                if (!float.IsPositiveInfinity(_combatEnemyProofNextTrace) &&
+                    CombatRegistry.TryGet(target.CurrentTargetCombatId, out ICombatEntity playerAtShot))
+                {
+                    Vector3 offset = playerAtShot.CombatCenter - target.transform.position;
+                    _log("combat-enemy-proof archer-shot enemy=" + target.CombatId + " target=" + playerAtShot.CombatId +
+                         " distance=" + new Vector2(offset.x, offset.z).magnitude.ToString("F3", CultureInfo.InvariantCulture));
+                }
             }
 
             if (_combatEnemyProofSwingAt > 0f && !_combatEnemyProofDeathApplied && Time.realtimeSinceStartup - _combatEnemyProofSwingAt >= 2f)

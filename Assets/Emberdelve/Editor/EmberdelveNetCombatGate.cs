@@ -84,6 +84,16 @@ namespace Emberdelve.EditorTools
         }
 
         private static bool _enemyOnly, _parryOnly;
+        private static string _archerStage;
+        public static void RunArcherGalleryProofOnly() => RunArcherProof("gallery");
+        public static void RunArcherOpenProofOnly() => RunArcherProof("open");
+
+        private static void RunArcherProof(string stage)
+        {
+            _archerStage = stage;
+            try { RunEnemyProofOnly(); }
+            finally { _archerStage = null; }
+        }
         public static void RunParryProofOnly()
         {
             _parryOnly = true;
@@ -805,8 +815,29 @@ namespace Emberdelve.EditorTools
         private static int EnemySession(string exe, string runDir, string logs)
         {
             Debug.Log(Tag + " ---- session 4: enemy visibility");
-            Session s = StartServer(exe, runDir, logs, "enemy", "-ember-net-combat-enemy-proof-server");
+            string stageArgs = "";
+            int mapSeed = 0;
+            if (_archerStage != null)
+            {
+                string requested = Environment.GetEnvironmentVariable("EMBERDELVE_RAID_SEED");
+                ulong seed = 0xE5C1B52AFBECAF83UL;
+                if (!string.IsNullOrEmpty(requested) && !ulong.TryParse(requested, out seed))
+                {
+                    Check(false, "invalid Archer proof raid seed: " + requested);
+                    return 1;
+                }
+                mapSeed = unchecked((int)(seed ^ (seed >> 32)));
+                if (_archerStage == "gallery" && mapSeed != 506272425 && mapSeed != -1737815120)
+                {
+                    Check(false, "no recorded Archer gallery position for map seed " + mapSeed);
+                    return 1;
+                }
+                stageArgs = " -ember-archer-" + _archerStage + "-proof " + RunContext.RaidSeedArgument + " " + seed;
+            }
+            Session s = StartServer(exe, runDir, logs, "enemy", "-ember-net-combat-enemy-proof-server" + stageArgs);
             if (s == null) return 1;
+            if (_archerStage != null)
+                Check(LogContains(s.ServerLog, "modular plan seed=" + mapSeed + " hash="), "the Archer proof runs on the requested map seed " + mapSeed);
             Match ready = Regex.Match(ReadShared(s.ServerLog), @"\[server\] ready scene=\S+ players=(\d+) senders=(\d+) registry=(?<reg>\d+)");
             int enemies = GI(ready, "reg");
             Check(enemies > 0 && LogContains(s.ServerLog, "enemies=on"), "the server runs with enemies (registry=" + enemies + ")");
@@ -896,6 +927,12 @@ namespace Emberdelve.EditorTools
             }
 
             int targetEnemyId = fixture != null ? GI(fixture, "enemy") : 0;
+            if (_archerStage != null)
+            {
+                Check(fixture != null && LogContains(s.ServerLog, "combat-enemy-presentation id=" + targetEnemyId + " kind=Archer ") &&
+                      serverHit != null && GI(serverHit, "enemy") == targetEnemyId,
+                    "the staged " + _archerStage + " Archer is the exact enemy damaged by the client");
+            }
             Match actionA = targetEnemyId > 0 ? WaitForRegex(logA, @"\[client\] enemy-animation id=" + targetEnemyId + @" action=Hit kind=", 12, a) : null;
             Match actionB = targetEnemyId > 0 ? WaitForRegex(logB, @"\[client\] enemy-animation id=" + targetEnemyId + @" action=Hit kind=", 12, b) : null;
             Check(actionA != null, "client A triggered the enemy Hit animator parameter for the exact enemy damaged by its real attack");
@@ -903,6 +940,24 @@ namespace Emberdelve.EditorTools
 
             Match serverAttack = WaitForRegex(s.ServerLog, @"combat-enemy-proof action=real-swing-start enemy=" + targetEnemyId + @" swings=\d+", 20, s.Server);
             Check(serverAttack != null, "the released live EnemyAgent began a real AI swing through combat authority");
+            if (_archerStage != null)
+            {
+                string serverLog = ReadShared(s.ServerLog);
+                int release = serverLog.IndexOf("action=release-ai enemy=" + targetEnemyId + " ", StringComparison.Ordinal);
+                Check(serverAttack != null && release >= 0 && Regex.IsMatch(serverLog.Substring(release),
+                    @"combat-shot id=0 combat=" + targetEnemyId + @" serial=\d+ weapon=bone_bow "),
+                    "combat authority launched the staged Archer's arrow after the client hit");
+                Match shot = Regex.Match(serverLog, @"archer-shot enemy=" + targetEnemyId + " target=" + attackerId +
+                    @" distance=(?<range>[\d.]+)");
+                Check(shot.Success, "the released Archer shot at the player who hit it");
+                Match impact = serverAttack != null ? WaitForRegex(s.ServerLog,
+                    @"combat-hit src=Projectile attacker=0 attackerCombat=" + targetEnemyId + " target=" + attackerId +
+                    @" targetCombat=\d+ targetKind=Player weapon=bone_bow amount=[1-9]", 5, s.Server) : null;
+                Check(impact != null, "the Archer's real arrow reached the stationary attacker");
+                if (_archerStage == "open")
+                    Check(shot.Success && fixture != null && GD(shot, "range") > GD(fixture, "distance") + 1.0,
+                        "the Archer gained at least one metre before shooting on the open lane");
+            }
             Match attackA = WaitForRegex(logA, @"\[client\] enemy-animation id=" + targetEnemyId + @" action=Attack kind=", 20, a);
             Match attackB = WaitForRegex(logB, @"\[client\] enemy-animation id=" + targetEnemyId + @" action=Attack kind=", 20, b);
             Check(attackA != null, "client A triggered the remote enemy Attack animator parameter from the server windup/swing state");

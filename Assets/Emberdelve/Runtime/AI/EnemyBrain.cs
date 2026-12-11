@@ -413,6 +413,17 @@ namespace Emberdelve.AI
         private static readonly float RetreatKeepDot = Mathf.Cos(115f * Mathf.Deg2Rad);
         private Vector3 _retreatDirection;
 
+        // Check the grounded step at bow height. A sight ray can just skim a pillar while the arrow hits it.
+        // Leave one authored shaft width clear; the existing no-progress timer then lets the bowman turn and draw.
+        public bool AllowsRetreatStep(Vector3 next)
+        {
+            if (_state != EnemyState.Chase || _fleeSince < 0f || _data.IsCaster) return true;
+            Vector3 origin = next + Vector3.up * EnemyAgent.AttackEyeHeight;
+            Vector3 line = _lastKnownPosition - origin;
+            return !Physics.SphereCast(origin, Mathf.Max(0.01f, _data.attackWeapon.projectileRadius),
+                line.normalized, out _, line.magnitude, _levelMask, QueryTriggerInteraction.Ignore);
+        }
+
         private bool TryRetreatPoint(Vector3 self, Vector3 away, float step, out Vector3 point)
         {
             away.y = 0f;

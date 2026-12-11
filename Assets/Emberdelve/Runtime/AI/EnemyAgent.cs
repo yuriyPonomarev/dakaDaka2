@@ -1136,6 +1136,7 @@ namespace Emberdelve.AI
                 if (!NavGridSurface.TryStep(transform.position, next, levelMask, out next)) return;
             }
             else next.y = groundHeight;
+            if (!_brain.AllowsRetreatStep(next)) return;
             transform.position = next;
 
             // Colliders are only moved with transforms on the next physics step. Combat queries run in
