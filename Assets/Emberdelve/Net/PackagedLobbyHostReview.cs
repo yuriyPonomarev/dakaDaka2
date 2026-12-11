@@ -30,6 +30,9 @@ namespace Emberdelve.Net
     {
         private const string Flag = "-ember-packaged-host-review", PortFlag = "-ember-packaged-host-port";
 
+        private const string RendezvousFlag = "-ember-packaged-rendezvous";
+        private const string DuoRetryFlag = "-ember-packaged-duo-retry";
+        private const float RendezvousBudget = 85f;
         private const string LootFlag = "-ember-packaged-host-loot";
         private const string LootPanel = "Emberdelve_Hud/CorpseContainerRoot/CorpsePanel";
         private const float LootBudget = 55f;
@@ -59,6 +62,7 @@ namespace Emberdelve.Net
             public int seed;
             public string layout;
             public int playerId;
+            public RoyalePartyMode mode;
         }
 
         private bool _host, _finished, _classChosen, _erase, _textQueued, _moved, _hit, _hostDamaged, _peerFirst, _peerSecond;
@@ -79,6 +83,13 @@ namespace Emberdelve.Net
         private ReviewGamepad _pad;
         private Button _field;
         private bool _driveLoot, _lootDeathCustody, _lootPressed, _secondReadyWritten;
+        private bool _rendezvous, _duoRetry, _duoPartyConfirmed;
+        private int _rendezvousPeer;
+        private DateTime _rendezvousVisibleUtc;
+        private float _nextRendezvousTrace, _rendezvousVisibleAt, _nextRendezvousMarker, _rendezvousMutualAt;
+        private Vector3 _rendezvousOrigin;
+        private SkinnedMeshRenderer[] _rendezvousSkins;
+        private readonly Plane[] _rendezvousPlanes = new Plane[6];
         private Guid _pendingLootUid, _lootUid;
         private ulong _lootContainerId, _lootEntryId;
         private float _nextLootScan, _lootTargetSince, _lootHoverAt;
@@ -102,13 +113,15 @@ namespace Emberdelve.Net
                     (Application.platform != RuntimePlatform.WindowsPlayer && Application.platform != RuntimePlatform.WindowsEditor) ||
                     !ushort.TryParse(Arg(args, PortFlag), NumberStyles.None, CultureInfo.InvariantCulture, out ushort port) || port < 49152 ||
                     args.Any(arg => arg.StartsWith("-", StringComparison.Ordinal) && arg.TrimStart('-').StartsWith("ember", StringComparison.OrdinalIgnoreCase) &&
-                        arg != Flag && arg != PortFlag && arg != "--ember-profile-dir" && (arg != LootFlag || role != "a")))
+                        arg != Flag && arg != PortFlag && arg != RendezvousFlag && arg != DuoRetryFlag && arg != "--ember-profile-dir" && (arg != LootFlag || role != "a")))
                     throw new ArgumentException("expected role a/b, an explicit ephemeral IPv4 loopback port and an isolated profile, alone");
                 string profile = ClaimProfile(Arg(args, "--ember-profile-dir"), role);
                 var driver = new GameObject("PackagedLobbyHostReview").AddComponent<PackagedLobbyHostReview>();
                 DontDestroyOnLoad(driver.gameObject);
                 driver._role = role;
                 driver._host = role == "a";
+                driver._duoRetry = Array.IndexOf(args, DuoRetryFlag) >= 0;
+                driver._rendezvous = driver._duoRetry || Array.IndexOf(args, RendezvousFlag) >= 0;
                 driver._driveLoot = driver._host && Array.IndexOf(args, LootFlag) >= 0;
                 driver._port = port;
                 driver._address = "127.0.0.1:" + port;
@@ -154,7 +167,7 @@ namespace Emberdelve.Net
             float now = Time.unscaledTime;
             try
             {
-                if (now - _armedAt > 200f) { Finish("review deadline"); return; }
+                if (now - _armedAt > 200f && (!_rendezvous || _secondAt == 0f)) { Finish("review deadline"); return; }
                 var launch = NetBootstrap.LaunchArgs;
                 if (launch != null && (launch.ListenAny || launch.Address != "127.0.0.1" || launch.Port != _port ||
                     launch.ScriptSpec != null || NetRole.Current != (_host ? NetRoleKind.Host : NetRoleKind.Client)))
@@ -177,6 +190,7 @@ namespace Emberdelve.Net
             }
             if (_retryClicked)
             {
+                if (_duoRetry && _requested < 2) DriveLobby(2, now);
                 ObserveJoin(2, now);
                 if (_joined == 2)
                 {
@@ -188,7 +202,7 @@ namespace Emberdelve.Net
                     }
                     ObserveSecondFloorReady(now);
                 }
-                if (!_finished && now - _retryAt > 70f) Finish("new host and peer active-floor HUD deadline");
+                if (!_finished && now - _retryAt > 70f && (!_rendezvous || _secondAt == 0f)) Finish("new host and peer active-floor HUD deadline");
                 return;
             }
             ObserveHostLootTransfer();
@@ -252,6 +266,8 @@ namespace Emberdelve.Net
             Walk(position, position + Vector3.up * 1.05f, 4.5f, now);
         }
 
+        private RoyalePartyMode SessionMode(int ordinal) => _duoRetry && ordinal == 2 ? RoyalePartyMode.Duo : RoyalePartyMode.Solo;
+
         private void DriveLobby(int ordinal, float now)
         {
             if (!NetRole.IsOffline || NetLobbyBridge.Phase == NetLobbyPhase.Connecting || EventSystem.current == null) return;
@@ -265,10 +281,12 @@ namespace Emberdelve.Net
                 _classChosen = _erase = _textQueued = false;
             }
             if (now - _fieldAt > 12f) { Finish("address field did not show the approved loopback endpoint"); return; }
+            var selectedMode = SessionMode(ordinal);
             if (!_classChosen)
             {
-                if (!Click(ButtonAt(Lobby + "RoyaleModePanel/ModeSolo")) || !Click(ButtonAt(Lobby + "Card_warrior"))) return;
-                if (RunContext.SelectedRoyaleMode != RoyalePartyMode.Solo || !Click(field)) return;
+                if (!Click(ButtonAt(Lobby + "RoyaleModePanel/Mode" + selectedMode)) || !Click(ButtonAt(Lobby + "Card_warrior"))) return;
+                if (RunContext.SelectedRoyaleMode != selectedMode || !Click(field)) return;
+                Log("confirmed stage=lobby-mode-button ordinal=" + ordinal + " mode=" + selectedMode);
                 InputSystem.RegisterLayout<ReviewKeyboard>();
                 _keyboard = InputSystem.AddDevice<ReviewKeyboard>();
                 _keyboard.MakeCurrent();
@@ -281,7 +299,7 @@ namespace Emberdelve.Net
             if (visible == _address)
             {
                 if (now - _fieldAt < .75f) return;
-                Log("confirmed stage=lobby-address ordinal=" + ordinal + " visible=" + visible + " mode=Solo");
+                Log("confirmed stage=lobby-address ordinal=" + ordinal + " visible=" + visible + " mode=" + selectedMode);
                 if (Click(action))
                 {
                     _requested = ordinal;
@@ -321,7 +339,7 @@ namespace Emberdelve.Net
             NetworkManager manager = NetworkManager.Singleton;
             DungeonModulePlan plan = DungeonModulePlanSession.Current;
             if (manager == null || !manager.IsListening || manager.IsHost != _host || !manager.IsConnectedClient || plan == null) return;
-            if (plan.RoyaleMode != RoyalePartyMode.Solo) { Finish("live plan did not select Solo"); return; }
+            if (plan.RoyaleMode != SessionMode(ordinal)) { Finish("live plan mode differed from " + SessionMode(ordinal)); return; }
             NetPlayerRig owned = NetPlayerRig.Spawned.FirstOrDefault(rig => rig != null && rig.IsSpawned && rig.IsOwner && rig.NetworkObject.IsPlayerObject);
             if (owned == null || owned.Rig == null || owned.Rig.MaxHealth <= 0f || owned.Rig.Input == null ||
                 GameObject.Find("Emberdelve_Hud") == null) return;
@@ -333,14 +351,14 @@ namespace Emberdelve.Net
             if (_host)
             {
                 session = new HostSession { ordinal = ordinal, sessionId = Guid.NewGuid().ToString("N"), port = _port,
-                    seed = plan.Seed, layout = plan.LayoutHash, playerId = owned.ServerPlayerId.Value };
+                    seed = plan.Seed, layout = plan.LayoutHash, playerId = owned.ServerPlayerId.Value, mode = SessionMode(ordinal) };
                 if (ordinal == 2 && _firstSession.seed == session.seed)
                 { Finish("new host instance reused the previous raid seed"); return; }
                 PublishHost(session);
                 if (ordinal == 1) _firstSession = session;
                 else _secondSession = session;
             }
-            else if (session == null || session.seed != plan.Seed || session.layout != plan.LayoutHash)
+            else if (session == null || session.seed != plan.Seed || session.layout != plan.LayoutHash || session.mode != SessionMode(ordinal))
             { Finish("peer plan did not match the visible host session"); return; }
 
             _joined = ordinal;
@@ -383,6 +401,11 @@ namespace Emberdelve.Net
 
         private void ObserveSecondFloorReady(float now)
         {
+            if (_rendezvous && _secondAt > 0f)
+            {
+                DriveRendezvous(now);
+                return;
+            }
             if (_owner == null || !_owner.IsSpawned || _actor == null || _actor.IsInFloorTransit ||
                 _actor.IsDead || !_actor.IsInPlay || !_actor.Input.GameplayInputEnabled || GameObject.Find(ResultRoot) != null) return;
             if (!_secondReadyWritten)
@@ -400,12 +423,125 @@ namespace Emberdelve.Net
                 if (_driveLoot && _lootUid != Guid.Empty)
                     Log("observed stage=prior-uid-absent-from-fresh-bag session=" + _secondSession.sessionId + " uid=" + _lootUid.ToString("N") + " absent=" + !HostHolds(_lootUid));
             }
-            if (_secondAt == 0f && SecondPeerReady() && OtherRig(_owner) != null)
+            var secondPeer = OtherRig(_owner);
+            if (_secondAt == 0f && SecondPeerReady() && secondPeer != null)
             {
+                if (_duoRetry)
+                {
+                    int party = _owner.ServerPartyId.Value;
+                    if (party < 0 || secondPeer.ServerPartyId.Value != party || _actor.PartyId != party ||
+                        secondPeer.Rig == null || secondPeer.Rig.PartyId != party || secondPeer.ServerPlayerId.Value == _owner.ServerPlayerId.Value)
+                    { Finish("second raid players did not share the ordinary Duo party"); return; }
+                    _duoPartyConfirmed = true;
+                    Log(FormattableString.Invariant($"confirmed stage=second-raid-duo-party session={_secondSession.sessionId} own={_owner.ServerPlayerId.Value} peer={secondPeer.ServerPlayerId.Value} party={party} distance={Vector3.Distance(_actor.transform.position, secondPeer.transform.position):F2}"));
+                }
                 _secondAt = now;
+                _rendezvousOrigin = _actor.transform.position;
                 Log("confirmed stage=two-fresh-floor-one-huds session=" + _secondSession.sessionId);
             }
             if (_secondAt > 0f && now - _secondAt >= 3f) Finish("both windows completed the second floor-one start");
+        }
+
+        private string RendezvousMarker(string role) => Path.Combine(_run, "profile-host-" + role, "session-2-rendezvous.txt");
+
+        private void DriveRendezvous(float now)
+        {
+            if (now - _secondAt >= RendezvousBudget) { Finish("second raid rendezvous deadline"); return; }
+            var peer = OtherRig(_owner);
+            if (_owner == null || !_owner.IsSpawned || _actor == null || !_actor.IsInPlay || _actor.IsDead ||
+                peer == null || peer.Vitals.Value.Dead || peer.Vitals.Value.Extracted)
+            { Finish("second raid rendezvous lost a living participant"); return; }
+            int ownId = _owner.ServerPlayerId.Value, peerId = peer.ServerPlayerId.Value;
+            if ((!_host && peerId != _secondSession.playerId) || (_rendezvousPeer != 0 && _rendezvousPeer != peerId))
+            { Finish("second raid rendezvous peer changed"); return; }
+            if (_rendezvousPeer == 0)
+            {
+                _rendezvousPeer = peerId;
+                _rendezvousSkins = peer.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+                _path.Clear();
+                _stalledSince = 0f;
+                Log("rendezvous start session=" + _secondSession.sessionId + " own=" + ownId + " peer=" + peerId);
+            }
+            Vector3 position = _actor.transform.position, target = peer.transform.position;
+            Vector3 aim = target + Vector3.up * 1.15f;
+            float distance = Vector3.Distance(position, target);
+            Camera camera = Camera.main;
+            bool visible = distance <= 6.5f && camera != null && camera.isActiveAndEnabled && InView(aim);
+            if (visible)
+            {
+                GeometryUtility.CalculateFrustumPlanes(camera, _rendezvousPlanes);
+                visible = Array.Exists(_rendezvousSkins, skin => skin && skin.enabled && skin.gameObject.activeInHierarchy && !skin.forceRenderingOff &&
+                    skin.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly &&
+                    (camera.cullingMask & (1 << skin.gameObject.layer)) != 0 &&
+                    GeometryUtility.TestPlanesAABB(_rendezvousPlanes, skin.bounds));
+            }
+            if (now >= _nextRendezvousTrace)
+            {
+                _nextRendezvousTrace = now + 1f;
+                Log(FormattableString.Invariant($"rendezvous trace session={_secondSession.sessionId} own={ownId} peer={peerId} elapsed={now - _secondAt:F2} distance={distance:F2} travelled={Vector3.Distance(position, _rendezvousOrigin):F2} cameraLos={visible} frame={Time.frameCount} utc={DateTime.UtcNow:O}"));
+            }
+            if (!visible)
+            {
+                _rendezvousVisibleAt = 0f;
+                _rendezvousMutualAt = 0f;
+                Walk(target, aim, 2.8f, now);
+                return;
+            }
+            Pad(Vector2.zero, LookAt(aim));
+            if (_rendezvousVisibleAt == 0f)
+            {
+                _rendezvousVisibleAt = now;
+                _rendezvousVisibleUtc = DateTime.UtcNow;
+            }
+            if (now - _rendezvousVisibleAt < 1f) return;
+            if (now >= _nextRendezvousMarker)
+            {
+                _nextRendezvousMarker = now + .5f;
+                if (!RendezvousFrameRecorded(out DateTime captureUtc)) return;
+                Log(FormattableString.Invariant($"rendezvous GameView session={_secondSession.sessionId} own={ownId} peer={peerId} captureUtc={captureUtc:O}"));
+                File.WriteAllText(RendezvousMarker(_role), FormattableString.Invariant($"{_secondSession.sessionId} {ownId} {peerId} {DateTime.UtcNow.Ticks}"));
+            }
+            if (_rendezvousMutualAt == 0f && PeerCameraConfirmed(ownId, peerId))
+            {
+                _rendezvousMutualAt = now;
+                Log(FormattableString.Invariant($"confirmed stage=second-raid-mutual-camera session={_secondSession.sessionId} own={ownId} peer={peerId} distance={distance:F2} elapsed={now - _secondAt:F2} frame={Time.frameCount} utc={DateTime.UtcNow:O}"));
+            }
+            if (_rendezvousMutualAt > 0f && now - _rendezvousMutualAt >= 3f) Finish("second raid reciprocal camera hold completed");
+        }
+
+        private bool RendezvousFrameRecorded(out DateTime utc)
+        {
+            utc = default;
+            string profile = Path.Combine(_run, "profile-host-" + _role);
+            try
+            {
+                using var index = new FileStream(Path.Combine(profile, "gameview.csv"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                index.Position = Math.Max(0, index.Length - 512);
+                using var reader = new StreamReader(index);
+                string[] fields = reader.ReadToEnd().TrimEnd().Split('\n').Last().Split(',');
+                return fields.Length == 7 && DateTime.TryParse(fields[1], CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out utc) &&
+                    utc >= _rendezvousVisibleUtc && (DateTime.UtcNow - utc).TotalSeconds <= 2.5 &&
+                    long.TryParse(fields[3], out long offset) && long.TryParse(fields[4], out long bytes) &&
+                    offset >= 0 && bytes > 0 && offset + bytes <= new FileInfo(Path.Combine(profile, "gameview.mjpg")).Length;
+            }
+            catch (IOException) { return false; }
+        }
+
+        private bool PeerCameraConfirmed(int ownId, int peerId)
+        {
+            string marker = RendezvousMarker(_host ? "b" : "a");
+            try
+            {
+                if (!File.Exists(marker) || new FileInfo(marker).Length > 128 ||
+                    (File.GetAttributes(marker) & FileAttributes.ReparsePoint) != 0 ||
+                    (File.GetAttributes(Path.GetDirectoryName(marker)) & FileAttributes.ReparsePoint) != 0) return false;
+                string[] fields = File.ReadAllText(marker).Split(' ');
+                return fields.Length == 4 && fields[0] == _secondSession.sessionId &&
+                    int.TryParse(fields[1], out int theirs) && theirs == peerId && int.TryParse(fields[2], out int ours) && ours == ownId &&
+                    long.TryParse(fields[3], out long ticks) && ticks >= DateTime.UtcNow.Ticks - 2 * TimeSpan.TicksPerSecond &&
+                    ticks <= DateTime.UtcNow.Ticks + 2 * TimeSpan.TicksPerSecond;
+            }
+            catch (IOException) { return false; }
         }
 
         private bool TryReadActiveFloorHud(out float remaining, out string timer)
@@ -475,7 +611,7 @@ namespace Emberdelve.Net
             }
             catch (IOException) { return false; } // The host may still be closing its one-write marker file.
             catch (ArgumentException) { return false; }
-            return session != null && session.ordinal == ordinal && session.port == _port && session.playerId > 0 &&
+            return session != null && session.ordinal == ordinal && session.port == _port && session.playerId > 0 && session.mode == SessionMode(ordinal) &&
                 Guid.TryParseExact(session.sessionId, "N", out _) && !string.IsNullOrEmpty(session.layout) &&
                 (ordinal == 1 || _firstSession != null && session.sessionId != _firstSession.sessionId && session.seed != _firstSession.seed);
         }
@@ -494,16 +630,17 @@ namespace Emberdelve.Net
         private void DriveResult(float now)
         {
             Pad(Vector2.zero, Vector2.zero);
-            Button retry = ButtonAt(ResultRoot + "/RunAgainButton");
+            // Descend automatically reopens the host before Lobby can show a mode selector.
+            Button retry = ButtonAt(ResultRoot + (_duoRetry ? "/LobbyButton" : "/RunAgainButton"));
             if (!Usable(retry))
             {
-                if (now - _resultAt > 12f) Finish("visible host result did not offer Descend again");
+                if (now - _resultAt > 12f) Finish("visible host result did not offer the required retry route");
                 return;
             }
             if (_screenAt == 0f) { _screenAt = now; Log("confirmed stage=host-result-ui outcome=" + _outcome); }
             if (now - _screenAt < 9f || !Click(retry)) return;
             _retryClicked = true;
-            _requested = 2;
+            _requested = _duoRetry ? 1 : 2;
             _retryAt = now;
             Log("intent stage=result-button name=" + retry.name + " from=" + _firstSession.sessionId);
         }
@@ -896,6 +1033,8 @@ namespace Emberdelve.Net
             Missing("fresh-hud", _resetUi, reason);
             Missing("fresh-full-health", _resetHealth, reason);
             Missing("both-fresh-floor-one-huds", _secondAt > 0f, reason);
+            if (_duoRetry) Missing("second-raid-duo-party", _duoPartyConfirmed, reason);
+            if (_rendezvous) Missing("second-raid-mutual-camera", _rendezvousMutualAt > 0f && reason == "second raid reciprocal camera hold completed", reason);
             if (_host)
             {
                 Missing("first-peer", _peerFirst, reason);
