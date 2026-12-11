@@ -295,7 +295,8 @@ public sealed class LowPolyWalkthroughRunner : MonoBehaviour
             if (current.Current is IEnumerator nested) stack.Push(nested); else yield return current.Current;
         }
         restore?.Invoke(); restore = null;
-        if (output != null) File.WriteAllLines(Path.Combine(output, "result.txt"), new[] { ok ? "PASS" : "FAIL" }.Concat(log));
+        string status = ok ? (Environment.GetCommandLineArgs().Contains("-cryptJoins") ? "RECORDED: inspect the saved views" : "PASS") : "FAIL";
+        if (output != null) File.WriteAllLines(Path.Combine(output, "result.txt"), new[] { status }.Concat(log));
         LowPolyWalkthroughReview.Finish(ok);
     }
 
@@ -327,7 +328,15 @@ public sealed class LowPolyWalkthroughRunner : MonoBehaviour
         if (routeOf.Length == 0) routeOf = scenePath;
         if (!LowPolyRoutes.All.TryGetValue(routeOf, out var route)) throw new Exception("No route for " + routeOf);
         string folder = active.name + (routeOf == scenePath ? "" : "-route-" + Path.GetFileNameWithoutExtension(routeOf));
-        output = Path.GetFullPath(LowPolyWalkthroughReview.Output + folder);
+        bool joins = Environment.GetCommandLineArgs().Contains("-cryptJoins");
+        if (joins)
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            string profile = args[Array.IndexOf(args, "--ember-profile-dir") + 1];
+            output = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(profile)), "crypt-joins");
+            if (Directory.Exists(output)) throw new IOException("Crypt join evidence directory already exists.");
+        }
+        else output = Path.GetFullPath(LowPolyWalkthroughReview.Output + folder);
         Directory.CreateDirectory(output);
 
         // let the scene start its own systems (player spawn, lamps, particles)
@@ -357,7 +366,7 @@ public sealed class LowPolyWalkthroughRunner : MonoBehaviour
             Vector3 centre = plan.CellCentre(plan.startCell);
             route = (route.eye, route.stops.Select(st => new WalkStop((centre + rot * st.at).x, (centre + rot * st.at).z, st.wait, st.pan,
                 st.look.HasValue ? centre + rot * st.look.Value : (Vector3?)null, st.label)).ToArray());
-            log.Add("mini-map seed " + asm.seed + ", start module at cell " + plan.startCell + ", turn " + plan.cellTurns[plan.startCell]);
+            log.Add("mini-map seed " + plan.seed + ", start module at cell " + plan.startCell + ", turn " + plan.cellTurns[plan.startCell]);
         }
 
         // hold enemies still and hide every HUD
@@ -419,7 +428,8 @@ public sealed class LowPolyWalkthroughRunner : MonoBehaviour
         timing = true;
 
         int still = 0;
-        for (int s = 0; s < stops.Length; s++)
+        if (joins) yield return ReviewCryptJoins();
+        for (int s = 0; !joins && s < stops.Length; s++)
         {
             var stop = stops[s];
             // walk
@@ -487,6 +497,140 @@ public sealed class LowPolyWalkthroughRunner : MonoBehaviour
         log.Add("frames with the camera inside geometry: " + insideFrames);
         if (!File.Exists(file) || new FileInfo(file).Length < 100000) throw new Exception("recorded MP4 missing: " + file);
         if (errors > 0) log.Add("console errors: " + errors);
+    }
+
+    private IEnumerator ReviewCryptJoins()
+    {
+        var map = Object.FindFirstObjectByType<DakaDaka.CryptDemo.MiniMapAssembler>();
+        var plan = map != null ? map.Plan : null;
+        string[] args = Environment.GetCommandLineArgs();
+        int at = Array.IndexOf(args, "-walkSeed");
+        if (plan == null || !map.raidHosted || at < 0 || !int.TryParse(args[at + 1], out int requested) || requested != plan.seed)
+            throw new InvalidOperationException("The assembled raid plan must match the requested seed.");
+        int cell = Array.FindIndex(plan.cellModule, i => i >= 0 && map.modules[i].moduleId.Equals("Cemetery", StringComparison.OrdinalIgnoreCase));
+        if (cell < 0) throw new InvalidOperationException("No Cemetery on the assembled floor.");
+        Quaternion rotation = Quaternion.Euler(0, 90 * plan.cellTurns[cell], 0);
+        Vector3 Local(float x, float y, float z) => plan.CellCentre(cell) + rotation * new Vector3(x, y, z);
+        var views = new List<(string name, Vector3 eye, Vector3 target)>();
+        Vector3 seam = Local(4.75f, -.019f, 8.5f);
+        views.Add(("cemetery-floor-ne", Local(11, 1.6f, 10), seam));
+        views.Add(("cemetery-floor-near", Local(6, .65f, 9.1f), seam));
+        views.Add(("cemetery-floor-reverse", Local(3.2f, .8f, 7.8f), seam));
+        views.Add(("cemetery-west-aperture", Local(11, 1.6f, 10), Local(-16, 1.4f, 8)));
+        views.Add(("cemetery-shaft-oblique", Local(7.7f, 1.6f, 7.8f), Local(11, 3.2f, -1.25f)));
+        views.Add(("cemetery-shaft-reverse", Local(12.4f, 1.6f, -8), Local(11, 3.2f, -1.25f)));
+        int vault = Array.FindIndex(plan.cellModule, i => i >= 0 && map.modules[i].moduleId.Equals("Vault", StringComparison.OrdinalIgnoreCase));
+        if (vault >= 0)
+        {
+            Quaternion turn = Quaternion.Euler(0, 90 * plan.cellTurns[vault], 0);
+            Vector3 center = plan.CellCentre(vault);
+            views.Add(("vault-floor", center + turn * new Vector3(8, 1.6f, 9), center + turn * new Vector3(5, 0, 5)));
+        }
+        // The socket views first exposed these floor seams. Keep the same module-local
+        // samples across rotations so the two layouts exercise the same authored faces.
+        void AddFloorViews(string module, Vector3 target, Vector3 offset)
+        {
+            int index = Array.FindIndex(plan.cellModule, i => i >= 0 &&
+                string.Equals(map.modules[i].moduleId, module, StringComparison.OrdinalIgnoreCase));
+            if (index < 0) return;
+            Quaternion turn = Quaternion.Euler(0, 90 * plan.cellTurns[index], 0);
+            Vector3 point = plan.CellCentre(index) + turn * target;
+            string label = module.ToLowerInvariant() + "-paving";
+            views.Add((label + "-near", point + turn * offset, point));
+            views.Add((label + "-reverse", point + turn * new Vector3(-offset.x, 1.65f, -offset.z), point));
+        }
+        AddFloorViews("Chapel", new Vector3(-7.27f, 0, -12.72f), new Vector3(1.3f, .8f, 1.5f));
+        AddFloorViews("Corridors", new Vector3(8.9f, 0, 13.47f), new Vector3(-.6f, .85f, 1.3f));
+        AddFloorViews("Pyramid", new Vector3(-14.27f, 0, 7.12f), new Vector3(.9f, .85f, 1.45f));
+        AddFloorViews("Library", new Vector3(7.35f, 0, 10.79f), new Vector3(1.2f, .85f, 1.45f));
+        AddFloorViews("Urns", new Vector3(0, 0, -8), new Vector3(1.2f, .85f, 1.2f));
+        foreach (var fill in new[] { DakaDaka.CryptDemo.SocketFill.Rubble, DakaDaka.CryptDemo.SocketFill.Wall,
+                                      DakaDaka.CryptDemo.SocketFill.Open, DakaDaka.CryptDemo.SocketFill.Door })
+        {
+            var sockets = plan.sockets.Where(s => s.fill == fill).OrderByDescending(s => s.cellB >= 0).ToArray();
+            if (sockets.Length == 0) { log.Add("no socket of type " + fill); continue; }
+            var socket = sockets[0];
+            log.Add($"socket {fill}: cells {socket.cellA}/{socket.cellB}, intoA {socket.intoA:F3}, position {socket.position:F3}");
+            foreach (int side in socket.cellB >= 0 ? new[] { 1, -1 } : new[] { 1 })
+            {
+                Vector3 target = socket.position + Vector3.up * 1.2f;
+                Vector3 normal = socket.intoA * side;
+                views.Add(($"socket-{fill}-{(side == 1 ? "A" : "B")}", target + normal * 3.2f + Vector3.up * .4f, target));
+            }
+        }
+        log.Add($"actual seed {plan.seed}, Cemetery index {cell} turn {plan.cellTurns[cell]}, Vault index {vault}; world-space views {views.Count}");
+        Color background = cam.backgroundColor;
+        CameraClearFlags clear = cam.clearFlags;
+        var shafts = Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None)
+            .Where(r => r.enabled && r.sharedMaterial != null && r.sharedMaterial.shader.name == "Emberdelve/Dungeon Light Shaft").ToArray();
+        log.Add($"enabled shaft renderers {shafts.Length}; camera clear {clear} background {background}");
+        bool Occupied(Vector3 position) => Physics.OverlapSphere(position, .08f, ~0, QueryTriggerInteraction.Ignore)
+            .Any(c => !(c is CharacterController) && !c.transform.IsChildOf(playerRoot));
+        try
+        {
+            foreach (var view in views)
+            {
+                Vector3 cameraEye = view.eye;
+                if (Occupied(cameraEye))
+                {
+                    bool found = false;
+                    foreach (var offset in new[] { Vector3.up * .4f, Vector3.left * .6f, Vector3.right * .6f, Vector3.forward * .6f, Vector3.back * .6f })
+                        if (!Occupied(cameraEye + offset)) { cameraEye += offset; found = true; break; }
+                    if (!found) { log.Add("occluded camera, skipped " + view.name); continue; }
+                }
+                Vector3 tangent = Vector3.Cross(Vector3.up, (view.target - cameraEye).normalized).normalized;
+                for (int frame = 0; frame < 42; frame++)
+                {
+                    if (frame % 6 == 0) HideHud();
+                    float t = frame / 41f;
+                    Vector3 from = cameraEye + tangent * (.35f * Mathf.Sin(t * 2f * Mathf.PI));
+                    if (Occupied(from)) from = cameraEye;
+                    cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(view.target - from));
+                    yield return null;
+                }
+                cam.transform.SetPositionAndRotation(cameraEye, Quaternion.LookRotation(view.target - cameraEye));
+                log.Add(view.name + " eye " + cameraEye.ToString("F4") + " subject " + view.target.ToString("F4") + " frame " + Time.frameCount);
+                yield return CaptureCryptFrame(view.name + "-normal");
+                cam.clearFlags = CameraClearFlags.SolidColor;
+                cam.backgroundColor = Color.magenta;
+                yield return CaptureCryptFrame(view.name + "-background");
+                cam.clearFlags = clear; cam.backgroundColor = background;
+                if (view.name.StartsWith("cemetery-shaft-", StringComparison.Ordinal))
+                {
+                    var blocks = new MaterialPropertyBlock[shafts.Length];
+                    for (int i = 0; i < shafts.Length; i++)
+                    {
+                        blocks[i] = new MaterialPropertyBlock();
+                        shafts[i].GetPropertyBlock(blocks[i]);
+                        var test = new MaterialPropertyBlock();
+                        shafts[i].GetPropertyBlock(test);
+                        test.SetFloat("_RimPower", 4f);
+                        shafts[i].SetPropertyBlock(test);
+                    }
+                    yield return CaptureCryptFrame(view.name + "-rim4");
+                    for (int i = 0; i < shafts.Length; i++) shafts[i].SetPropertyBlock(blocks[i]);
+                    foreach (var renderer in shafts) renderer.enabled = false;
+                    yield return CaptureCryptFrame(view.name + "-shafts-off");
+                    foreach (var renderer in shafts) renderer.enabled = true;
+                }
+            }
+        }
+        finally
+        {
+            cam.clearFlags = clear; cam.backgroundColor = background;
+            foreach (var renderer in shafts) if (renderer != null) renderer.enabled = true;
+        }
+    }
+
+    private IEnumerator CaptureCryptFrame(string label)
+    {
+        // Hide presentation overlays rebuilt when the real raid resolves while the observer moves.
+        HideHud();
+        yield return null;
+        yield return new WaitForEndOfFrame();
+        Texture2D pixels = ScreenCapture.CaptureScreenshotAsTexture();
+        try { File.WriteAllBytes(Path.Combine(output, label + ".png"), pixels.EncodeToPNG()); }
+        finally { Destroy(pixels); }
     }
 
     private void Aim(Vector3 dir, bool withPitch)
