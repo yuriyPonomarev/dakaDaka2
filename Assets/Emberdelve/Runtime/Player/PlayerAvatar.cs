@@ -124,6 +124,8 @@ namespace Emberdelve.Player
 
         private void PresentBotCombat()
         {
+            // Network clients render the authoritative avatar pose supplied by NetPlayerRig.
+            if (!NetRole.RunsSimulation) return;
             var weapon = _rig.ActiveWeapon;
             // The draw of a locally simulated body (a rival bot) comes straight from its ranged state; remote players get it
             // from the network pose. Without this a bot's bow never moved (user report, 25 Nov 2026).
