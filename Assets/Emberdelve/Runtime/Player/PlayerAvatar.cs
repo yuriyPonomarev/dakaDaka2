@@ -140,8 +140,11 @@ namespace Emberdelve.Player
             {
                 _weapons.SampleWalkingPose(_state == "Walk" && !fighting, dt);
                 float pelvisTurn = _weapons.TurnWalkingLegs(_legTurn);
-                if (longStep > 0f)
-                    _weapons.LengthenWalkingStep(Quaternion.AngleAxis(pelvisTurn, transform.up) * _model.transform.forward, longStep);
+                if (_state == "Walk")
+                {
+                    Vector3 strideHeading = Quaternion.AngleAxis(pelvisTurn, transform.up) * _model.transform.forward;
+                    _weapons.ShapeWalkingStep(strideHeading, longStep);
+                }
             }
         }
 

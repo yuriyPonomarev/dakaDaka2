@@ -161,30 +161,47 @@ namespace Emberdelve.Player
             _hipSway = Mathf.Clamp(Vector3.Dot(_hips.position - _body.position, _body.right), -.045f, .045f);
         }
 
-        // Extend the ankle track along the pelvis heading, keeping the lateral foot spacing. Lowering the hips gives the bent support leg room for the longer step.
-        internal void LengthenWalkingStep(Vector3 heading, float weight)
+        // Fit the ankle track to the distance the root travels during the shared walk cycle.
+        internal void ShapeWalkingStep(Vector3 heading, float longStep)
         {
+            if (_walkWeight <= 0f && longStep <= 0f) return;
             if (_anatomy == null || _hips == null || _rightUpperLeg == null || _leftUpperLeg == null ||
                 _rightLowerLeg == null || _leftLowerLeg == null || _rightFoot == null || _leftFoot == null) return;
             Vector3 right = _rightFoot.position, left = _leftFoot.position;
             Vector3 middle = (_rightUpperLeg.position + _leftUpperLeg.position) * .5f;
-            Remember(_hips);
-            Vector3 drop = Vector3.up * (.03f * weight);
-            _hips.position -= drop;
+            // The hip joints define the animated pelvis width, including its yaw on a strafe.
+            Vector3 sagittal = Vector3.Cross(_rightUpperLeg.position - _leftUpperLeg.position, Vector3.up).normalized;
+            Vector3 drop = Vector3.up * (.03f * longStep);
+            if (longStep > 0f)
+            {
+                Remember(_hips);
+                _hips.position -= drop;
+            }
             Extend(0, _rightUpperLeg, _rightLowerLeg, _rightFoot, right);
             Extend(1, _leftUpperLeg, _leftLowerLeg, _leftFoot, left);
 
             void Extend(int side, Transform upper, Transform lower, Transform foot, Vector3 ankle)
             {
                 float along = Vector3.Dot(ankle - middle, heading);
-                float extra = Mathf.Clamp(along * .55f, -.13f, .13f) * weight;
-                // Roll off the trailing toe instead of pulling the thigh farther behind the pelvis.
-                if (extra < 0f)
-                    extra *= Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.36f, -.14f, along));
+                float carry = Mathf.Clamp(along * .55f, -.13f, .13f) * longStep;
+                if (carry < 0f)
+                    carry *= Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.36f, -.14f, along));
+                Vector3 offset = heading * carry;
+                if (_walkWeight > 0f)
+                {
+                    // The rear shoe still bears weight as it passes behind the hips. Keep the
+                    // extension through that part of stance and limit it to the leg's reach.
+                    // In the regular walk the incoming knee is already extended. Adding forward
+                    // reach there would push the foot forward as soon as the knee bends.
+                    float regular = Mathf.Clamp((along - .24f) * .09f, -.04f, 0f);
+                    float extended = Mathf.Clamp(.03f + along * .7f, -.07f, .18f);
+                    float extension = Mathf.Lerp(regular, extended, longStep);
+                    offset = Vector3.Lerp(offset, sagittal * extension, _walkWeight);
+                }
                 // The soft boot rolls onto its forefoot behind the pelvis. Raise the ankle
                 // there to retain sole contact without lifting the lead foot off the floor.
                 float toeRoll = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.05f, -.21f, along));
-                Vector3 target = ankle + heading * extra + Vector3.up * (.02f * toeRoll * weight);
+                Vector3 target = ankle + offset + Vector3.up * (.02f * toeRoll * longStep);
                 Vector3 delta = target - upper.position;
                 float reach = _anatomy.ThighLength[side] + _anatomy.ShinLength[side] - .002f;
                 float planarReach = Mathf.Sqrt(Mathf.Max(0f, reach * reach - delta.y * delta.y));
