@@ -14,6 +14,10 @@
 3. Check that the saved evidence shows the action and its result. For recorded game audio, check the audio track as well. Attach the video in the current chat after each run with the scenario and outcome. If background capture fails, keep the evidence and report the blocker. Include which parts of visual or audio review remain open.
 4. Restore transient settings. Stop Play and close the verified review Editor owned by the run. Confirm its exit and lock release. Leave held Unity lock files intact. Report measured results and any visual or listening judgement actually performed.
 
+## Animation video review
+
+For animation revisions, follow the [executor and art director handoff](../../../../.agents/skills/dakadaka-animation-executor/SKILL.md). Record the game camera for integration proof and label any authoring preview with its stage. Preserve each version's MP4 and timecodes. The coordinator publishes the director's review with the local video link in the current user chat before the executor acts on the notes.
+
 ## Architecture depth and joins
 
 Apply this checklist when geometry, imported models, placements or architectural materials change. Scope the review to affected joins; this does not require a new broad automated suite.
