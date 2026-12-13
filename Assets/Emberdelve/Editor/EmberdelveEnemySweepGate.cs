@@ -352,7 +352,8 @@ namespace Emberdelve.EditorTools
                 MaulIsBlockedNotBroken(),
                 ClawIsBlocked(),
                 ArcherShot(),
-                ArcherBlindBehindWall()
+                ArcherBlindBehindWall(),
+                RealAttack(_warden, _maul, 26f, "maul overhead", EnemyAttackPhase.OverheadVariant)
             };
 
             for (int i = 0; i < flows.Length; i++)
@@ -413,11 +414,9 @@ namespace Emberdelve.EditorTools
             CheckPattern(_claw, _servitor, "Pattern_ClawSlash", "Rogue", 1f, "claw (rogue body)", 0, 2);
             CheckPattern(_claw, _servitor, "Pattern_ClawOverhead", "Minion", 1f, "claw overhead", 1, 2);
             CheckPattern(_claw, _servitor, "Pattern_ClawOverhead", "Rogue", 1f, "claw overhead (rogue body)", 1, 2);
-            // The Ashen Warden's original model has a second attack, the maul overhead (EmberdelveAssetLibrary.RebuildOriginalWarriorSwings).
-            int maulPatterns = EmberdelveAshenWarden.UsesOriginalModel("Warrior") ? 2 : 1;
-            CheckPattern(_maul, _warden, "Pattern_MaulSweep", "Warrior", EmberdelveEnemyVisualFactory.EliteScale, "maul", 0, maulPatterns);
-            if (maulPatterns == 2)
-                CheckPattern(_maul, _warden, "Pattern_MaulOverhead", "Warrior", EmberdelveEnemyVisualFactory.EliteScale, "maul overhead", 1, 2);
+            Check(EmberdelveAshenWarden.UsesOriginalModel("Warrior"), "the authored Ashen Warden model is available");
+            CheckPattern(_maul, _warden, "Pattern_MaulSweep", "Warrior", EmberdelveEnemyVisualFactory.EliteScale, "maul", 0, 2);
+            CheckPattern(_maul, _warden, "Pattern_MaulOverhead", "Warrior", EmberdelveEnemyVisualFactory.EliteScale, "maul overhead", 1, 2);
         }
 
         /// <summary>
@@ -458,6 +457,19 @@ namespace Emberdelve.EditorTools
             }
 
             pattern.YawRange(out float minYaw, out float maxYaw);
+            // Docs/Tasks/ASHEN_WARDEN_20261128.md records the two original takes and their signed endpoints.
+            bool warden = enemy == _warden && variant == "Warrior";
+            if (warden)
+            {
+                Check(pattern.keys.Length == 13, $"{label}: all 13 authored samples are present");
+                Near(overhead ? .21f : .09f, pattern.activeTime, .001f, $"{label}: authored active duration");
+                for (int i = 1; i < pattern.keys.Length; i++)
+                {
+                    SwingKey a = pattern.keys[i - 1], b = pattern.keys[i];
+                    Check(overhead ? b.bladePitch > a.bladePitch : b.bladeYaw > a.bladeYaw,
+                        $"{label}: the {(overhead ? "pitch" : "yaw")} increases through key {i}");
+                }
+            }
             if (overhead)
             {
                 SwingKey first = pattern.keys[0], last = pattern.keys[pattern.keys.Length - 1];
@@ -465,13 +477,28 @@ namespace Emberdelve.EditorTools
                 Check(first.basePos.y > last.basePos.y + 0.3f, $"{label}: the weapon comes down ({first.basePos.y:F2} -> {last.basePos.y:F2})");
                 Check(last.bladePitch - first.bladePitch > 70f && last.bladePitch > 25f, $"{label}: the blade turns from raised to pointing down ({first.bladePitch:F0} -> {last.bladePitch:F0})");
                 Check(last.basePos.z > 0.3f, $"{label}: the chop ends in front of the body (z {last.basePos.z:F2})");
-                Check(Mathf.Abs(last.basePos.x) < 0.35f && Mathf.Abs(last.bladeYaw) < 25f, $"{label}: the chop ends along the committed facing (x {last.basePos.x:F2}, yaw {last.bladeYaw:F0})");
+                if (warden)
+                {
+                    Near(-70.7f, first.bladePitch, .1f, $"{label}: raised pitch");
+                    Near(28.4f, last.bladePitch, .1f, $"{label}: finishing pitch");
+                    // The hand is off-axis. Test the business end in metres and the grip against the rig in CheckWardenPath.
+                    SwingGeometry.PathSegment(new SwingFrame(Vector3.zero, Quaternion.identity), pattern, pattern.BladeLength(weapon),
+                        1f, out _, out Vector3 tip);
+                    Check(Mathf.Abs(tip.x) < .35f && Mathf.Abs(last.bladeYaw) < 25f,
+                        $"{label}: the tip finishes along the committed facing (tip x {tip.x:F3}, grip x {last.basePos.x:F3}, yaw {last.bladeYaw:F1})");
+                }
+                else Check(Mathf.Abs(last.basePos.x) < 0.35f && Mathf.Abs(last.bladeYaw) < 25f, $"{label}: the chop ends along the committed facing (x {last.basePos.x:F2}, yaw {last.bladeYaw:F0})");
                 Near(0.10f, pattern.windupTime, 1e-4f, $"{label}: the pattern windup is 0.10 s");
                 Check(weapon.impactZones == null || weapon.impactZones.Length == 0, $"{label}: no impact zones");
                 return;
             }
             Check(maxYaw - minYaw >= 40f && maxYaw - minYaw <= 200f, $"{label}: the blade yaw range is a drawable wedge ({minYaw:F0}..{maxYaw:F0})");
-            Check(pattern.keys[0].bladeYaw > pattern.keys[pattern.keys.Length - 1].bladeYaw, $"{label}: the blow travels from the attacker's right to the left");
+            if (warden)
+            {
+                Near(-68.1f, pattern.keys[0].bladeYaw, .1f, $"{label}: starts on the left");
+                Near(44.0f, pattern.keys[pattern.keys.Length - 1].bladeYaw, .1f, $"{label}: ends on the right");
+            }
+            else Check(pattern.keys[0].bladeYaw > pattern.keys[pattern.keys.Length - 1].bladeYaw, $"{label}: the blow travels from the attacker's right to the left");
             Near(enemy.attackTelegraphCone, maxYaw - minYaw, 0.01f, $"{label}: the pattern's yaw range equals the enemy's telegraph cone ({enemy.attackTelegraphCone:F0})");
             Check(enemy.attackRange <= pattern.EffectiveReach(weapon) + 0.3f, $"{label}: the brain starts the blow inside the weapon's reach (range {enemy.attackRange:F2}, reach {pattern.EffectiveReach(weapon):F2})");
             Near(0.10f, pattern.windupTime, 1e-4f, $"{label}: the pattern windup is 0.10 s");
@@ -482,6 +509,66 @@ namespace Emberdelve.EditorTools
         // ------------------------------------------------------------------------------------------------
         // 2. a real EnemyAgent attacks end to end
         // ------------------------------------------------------------------------------------------------
+
+        // Scrub a separate copy of the shipped rig at fixed phase times. This exercises the controller
+        // independently of the editor bake without advancing the live agent or relying on frame cadence.
+        private void CheckWardenPath(EnemyAgent enemy, FakePlayer player, int variant, string label)
+        {
+            var prefab = Resources.Load<GameObject>("Emberdelve/NetEnemyVisuals/EnemyVisual_Warrior");
+            Check(prefab != null, $"{label}: the Warrior resource exists");
+            if (prefab == null) return;
+            enemy.TryGetAimPose(out Vector3 eye, out float yaw, out float pitch);
+            var frame = new SwingFrame(eye, yaw, pitch);
+            var model = Instantiate(prefab, enemy.transform.position, frame.Rotation);
+            _scene.Add(model);
+            model.transform.localScale = Vector3.one * enemy.Data.BodyScale;
+            var animator = model.GetComponentInChildren<Animator>();
+            string state = EnemyAttackPhase.StateName(variant);
+            var clip = EmberdelveLocomotionControllers.StateClip(animator.runtimeAnimatorController as UnityEditor.Animations.AnimatorController, state);
+            Check(clip != null && clip == EmberdelveAshenWarden.Clip(state), $"{label}: controller uses the original Warden {state} clip");
+            Transform grip = null, tip = null;
+            foreach (Transform bone in animator.GetComponentsInChildren<Transform>())
+            {
+                if (bone.name == "MaulGrip") grip = bone;
+                if (bone.name == "MaulTip") tip = bone;
+            }
+            Check(grip != null && tip != null, $"{label}: both animated sockets exist");
+            if (grip == null || tip == null || clip == null) return;
+
+            var pattern = enemy.AttackPattern;
+            Check(pattern == _maul.swingPatterns[variant], $"{label}: agent selected the authored pattern");
+            float length = pattern.BladeLength(_maul);
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            float gripError = 0f, tipError = 0f;
+            for (int i = 0; i <= 12; i++)
+            {
+                float u = i / 12f;
+                var phase = new EnemyAttackPhase(2, u * pattern.activeTime, pattern.activeTime);
+                animator.Play(state, 0, phase.NormalizedTime(variant: variant));
+                animator.Update(0f);
+                SwingGeometry.PathSegment(frame, pattern, length, u, out Vector3 start, out Vector3 end);
+                gripError = Mathf.Max(gripError, Vector3.Distance(start, grip.position));
+                tipError = Mathf.Max(tipError, Vector3.Distance(end, tip.position));
+            }
+            Check(gripError < .005f && tipError < .01f,
+                $"{label}: 13 animated grip/tip pairs match the sweep (max {gripError:F4}/{tipError:F4} m)");
+            Debug.Log($"{Tag} {label}: 13 pairs, worst grip/tip error {gripError:F4}/{tipError:F4} m");
+            if (variant == EnemyAttackPhase.OverheadVariant)
+            {
+                Vector3 right = frame.Rotation * Vector3.right;
+                Vector3 offset = player.Root.transform.position - eye;
+                Near(0f, Vector3.Dot(right, offset), .001f, $"{label}: target on committed centreline");
+                Near(Standoff, Vector3.Dot(frame.Rotation * Vector3.forward, offset), .001f, $"{label}: target at standoff");
+                float x = Vector3.Dot(right, tip.position - eye);
+                Check(Mathf.Abs(x) < .35f, $"{label}: animated tip ends within 35 cm of centre (x {x:F3} m)");
+                var shapes = new List<HitShape>();
+                player.CollectHitShapes(shapes);
+                Check(shapes.Exists(s => s.Location == HitLocation.Body && SwingGeometry.SweepDepth(grip.position, tip.position,
+                    s.A, s.B, s.Radius, pattern.sweepRadius, out _) > 0f), $"{label}: final animated segment overlaps the centred torso");
+                Debug.Log($"{Tag} {label}: final lateral tip {x:F3} m, grip {Vector3.Dot(right, grip.position - eye):F3} m");
+            }
+            model.SetActive(false);
+        }
 
         private IEnumerator RealAttack(EnemyData data, WeaponData weapon, float baseDamage, string label, int variant = 0)
         {
@@ -497,6 +584,16 @@ namespace Emberdelve.EditorTools
             yield return WaitFor(() => enemy.IsWindingUp, Timeout);
             Check(enemy.IsWindingUp, $"{label}: the monster notices the player and starts its telegraph");
             Check(player.Received.Count == 0, $"{label}: nothing has landed while the telegraph is still warning");
+
+            // TickChase may still advance one step on entering Attack. Position only the fixture target
+            // along world +Z once the agent has committed, keeping its X independent of the aim pose.
+            if (data == _warden && variant == EnemyAttackPhase.OverheadVariant)
+            {
+                Vector3 target = player.Root.transform.position;
+                target.z = enemy.transform.position.z + Standoff;
+                player.Root.transform.position = target;
+                Physics.SyncTransforms();
+            }
 
             // the telegraph is the pattern's ground projection
             AttackTelegraphVisual visual = enemy.GetComponentInChildren<AttackTelegraphVisual>(true);
@@ -516,6 +613,7 @@ namespace Emberdelve.EditorTools
 
             // where will the sweep touch? (the enemy has settled: it holds still in the attack state)
             Vector3 direction = enemy.Brain.TelegraphDirection;
+            if (data == _warden) CheckWardenPath(enemy, player, variant, label);
             bool contact = EnemySweepPredictor.TryPredict(enemy, direction, player, out HitLocation predicted);
             Check(contact, $"{label}: the committed direction sweeps through the player");
 
@@ -529,6 +627,13 @@ namespace Emberdelve.EditorTools
             if (player.Received.Count == 1)
             {
                 DamageInfo damage = player.Received[0];
+                if (data == _warden && variant == EnemyAttackPhase.OverheadVariant)
+                {
+                    Near(Standoff, player.Root.transform.position.z - enemy.transform.position.z, .001f,
+                        $"{label}: maintains the centred test distance through contact");
+                    Check(damage.Location == HitLocation.Arms, $"{label}: the nearer arm is contacted before the torso");
+                    Debug.Log($"{Tag} {label}: centred player hit on {damage.Location} for {damage.Amount:F2}");
+                }
                 Check(damage.Location == predicted, $"{label}: the hit location is the predicted {predicted} (got {damage.Location})");
                 Near(baseDamage * EnemySweepPredictor.LiteralFactor(predicted), damage.Amount, 0.02f,
                     $"{label}: damage is {baseDamage:F0} x the literal {predicted} factor {EnemySweepPredictor.LiteralFactor(predicted):F1}");
