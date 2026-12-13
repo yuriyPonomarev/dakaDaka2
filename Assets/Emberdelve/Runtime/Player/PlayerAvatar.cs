@@ -133,6 +133,8 @@ namespace Emberdelve.Player
                 else if(_animation!=null) _animation.CrossFade(next,.15f);
             }
             bool moving=_state=="Walk" || _state=="Run";
+            // A walking body keeps its gait's legs and pelvis; a standing one takes the measured stance of its weapon's keys.
+            if(_weapons!=null) _weapons.PresentStance(!moving && !_rig.IsDead);
             float stride = LocomotionStrides.StrideOf(_model.transform, _strides, _state == "Run");
             float longStep = _class != null && _class.classId == "archer" && _state == "Walk"
                 ? Mathf.InverseLerp(2.9f, 5.1f, speed) : 0f;

@@ -16,6 +16,9 @@ namespace Emberdelve.Player
         // The second hand of a two-handed grip: its knuckles and finger joints (index, middle, ring, little x three joints).
         private Transform _leftIndex, _leftLittle, _leftMiddle;
         private readonly Transform[] _leftFingers=new Transform[12];
+        // The bow hand on the riser (BowHandFit.Grip), built from the body's animator when it first holds a bow.
+        private BowHandFit.Grip _bowGrip;
+        private Animator _bowGripFrom;
         private Transform _spine;
         // The torso and legs a one-handed sword's table turns (BodySwordMotion): the pelvis turns over planted feet.
         private Transform _hips,_lowerSpine,_leftUpperLeg,_leftLowerLeg,_leftFoot,_rightUpperLeg,_rightLowerLeg,_rightFoot;
@@ -103,22 +106,24 @@ namespace Emberdelve.Player
         /// <summary>Poses the weapons and arms immediately from the last <see cref="Present"/> (review renders; the game does it in LateUpdate).</summary>
         public void PoseNow() => PoseNow(float.PositiveInfinity);
         /// <summary>As <see cref="PoseNow()"/>, <paramref name="deltaTime"/> seconds after the previous pose (blends and the sword table's clocks run; 0 repeats the same frame).</summary>
-        public void PoseNow(float deltaTime) { _poseDt=deltaTime; _gazeLeaned=false; TwistSpine(); if (_rig != null && _utilityObject != null) PoseUtility(); PoseHeld(); SettleLateralShoes(); PoseStationaryTurn(_poseDt); PoseBodyMovement(_poseDt); FinishQuiverPose(); RestoreFrame(); }
+        public void PoseNow(float deltaTime) { _poseDt=deltaTime; _gazeLeaned=false; TwistSpine(); if (_rig != null && _utilityObject != null) PoseUtility(); PoseHeld(); SettleLateralShoes(); PoseStationaryTurn(_poseDt); PoseBodyMovement(_poseDt); FinishQuiverPose(); LimitFingers(); SettleStringCarry(); RestoreFrame(); }
+        // Last on every pose: the fingers back inside their anatomical ranges (owner, 7 Dec 2026: no finger bent inside out).
         private FingerJointLimits _fingerLimits;
-
+        private void LimitFingers() => _fingerLimits?.Apply(Remember);
         private static void Discard(Object o) { if(o==null) return; if(Application.isPlaying) Destroy(o); else DestroyImmediate(o); }
         private void BindBones(GameObject model)
         {
             if (_mainId == "two_handed_sword") ReleaseGreatsword();
-            _walkWeight = _bowCarryWeight = _stepReach = _hipSway = 0f;
+            _stringFit = _walkWeight = _bowCarryWeight = _stepReach = _hipSway = 0f;
             _models=WeaponViewModelSet.Load();
             _right=_left=_rightElbow=_leftElbow=_rightShoulder=_leftShoulder=_spine=null;
             _hips=_lowerSpine=_leftUpperLeg=_leftLowerLeg=_leftFoot=_rightUpperLeg=_rightLowerLeg=_rightFoot=null;
-            _rightClavicle=_leftClavicle=_neck=_head=null; _leftIndex=_leftLittle=_leftMiddle=null;
+            _rightClavicle=_leftClavicle=_neck=_head=null; _leftIndex=_leftLittle=_leftMiddle=null; _eyeKnown=false;
             _index=_little=_middle=null; _holdWeight=0f; _swivelSet=false; _twistSet=false; _secondSet=false; _switch=1f; _poseSource=0; _rightArm=default; _leftArm=default;
             var animator=model.GetComponentInChildren<Animator>();
-            _fingerLimits=FingerJointLimits.For(animator);
             _anatomy=HumanJointRanges.Body.From(animator);
+            _bowGrip=null; _bowGripFrom=animator!=null && animator.isHuman ? animator : null;   // measured at its first bow
+            _fingerLimits=FingerJointLimits.For(animator);
             if(animator!=null && animator.isHuman)
             {
                 _right=animator.GetBoneTransform(HumanBodyBones.RightHand); _left=animator.GetBoneTransform(HumanBodyBones.LeftHand);
@@ -128,6 +133,7 @@ namespace Emberdelve.Player
                 _rightClavicle=animator.GetBoneTransform(HumanBodyBones.RightShoulder); _leftClavicle=animator.GetBoneTransform(HumanBodyBones.LeftShoulder);
                 _neck=animator.GetBoneTransform(HumanBodyBones.Neck) ?? animator.GetBoneTransform(HumanBodyBones.Head);
                 _head=animator.GetBoneTransform(HumanBodyBones.Head);
+                _eyeKnown=BodyFirstPersonView.EyeInHead(animator,model.transform,_rig!=null && _rig.Class!=null ? _rig.Class.standEyeHeight : 1.68f,out _eyeInHead,out _);
                 _headVolume=HeadVolume.Measure(model,animator);
                 _hips=animator.GetBoneTransform(HumanBodyBones.Hips); _lowerSpine=animator.GetBoneTransform(HumanBodyBones.Spine);
                 _leftUpperLeg=animator.GetBoneTransform(HumanBodyBones.LeftUpperLeg); _leftLowerLeg=animator.GetBoneTransform(HumanBodyBones.LeftLowerLeg);
@@ -286,7 +292,7 @@ namespace Emberdelve.Player
             _recoil=recoil; _stopFraction=stopFraction; _recoilProgress=recoilProgress;
             if (main != _mainId && _mainId != null && (main == "two_handed_sword" || _mainId == "two_handed_sword"))
                 ReleaseGreatsword();
-            if(main!=_mainId) { _mainId=main; _main=Resolve(main); Replace(ref _mainObject,ref _mainRenderers,_main,true); _patternId=null; }
+            if(main!=_mainId) { _stringFit=0f; _mainId=main; _main=Resolve(main); Replace(ref _mainObject,ref _mainRenderers,_main,true); _patternId=null; }
             if(off!=_offId) { _offId=off; _off=Resolve(off); Replace(ref _offObject,ref _offRenderers,_off,false); }
             if(pattern!=_patternId)
             {
@@ -366,6 +372,8 @@ namespace Emberdelve.Player
             PoseStationaryTurn(_poseDt);
             PoseBodyMovement(_poseDt);
             FinishQuiverPose();
+            LimitFingers();
+            SettleStringCarry();
             RestoreFrame();
         }
 
@@ -1171,11 +1179,10 @@ namespace Emberdelve.Player
 
         private bool PoseFromTable(Transform t)
         {
-            var tables=BodySwordMotion.SetFor(_main);
+            BodySwordMotion.Set tables=BodySwordMotion.SetFor(_main);   // the weapon's own tables (arming sword, rapier)
             if(tables==null) { _table.Hold=0f; _cantShiftSet=false; return false; }
             bool shield=HoldsShield;
-            string pattern=_pattern!=null ? _pattern.patternId : null;
-            if(!BodySwordMotion.Step(_table,tables,pattern,_swing,_elapsed,_timing,_recoil,_stopFraction,_recoilProgress,_guard && !shield,_reaction,shield,_poseDt,out var pose))
+            if(!BodySwordMotion.Step(_table,tables,_pattern,_swing,_elapsed,_timing,_recoil,_stopFraction,_recoilProgress,_guard && !shield,_reaction,shield,_poseDt,out var pose))
             { _cantShiftSet=false; return false; }
             _table.Hold=_holdWeight=Mathf.MoveTowards(_table.Hold,1f,_poseDt*HoldBlendIn);
             float w=Mathf.SmoothStep(0f,1f,_holdWeight);
@@ -1494,7 +1501,8 @@ namespace Emberdelve.Player
             float chest=pose.ChestYaw*w;
             HumanJointRanges.Range spine=HumanJointRanges.For(HumanJointRanges.Motion.SpineTwist);
             float pelvis=Mathf.Clamp(pose.PelvisYaw*w,chest-(spine.Max-RangeMargin),chest-(spine.Min+RangeMargin));
-            float lean=-(pose.ChestPitch-BodySwordMotion.Ready.ChestPitch)*w;   // + leans forward
+            BodySwordMotion.Pose ready=(_table.Tables ?? BodySwordMotion.Arming).Ready;
+            float lean=-(pose.ChestPitch-ready.ChestPitch)*w;   // + leans forward
             TurnHips(pelvis);
             float twist=chest-pelvis;
             Transform lower=_lowerSpine!=null && _lowerSpine!=_spine && _lowerSpine!=_hips ? _lowerSpine : null;
@@ -1515,7 +1523,7 @@ namespace Emberdelve.Player
             {
                 float head=pose.HeadYaw*w;
                 float neck=Mathf.Clamp(head-chest,-(NeckTurnLimit-RangeMargin),NeckTurnLimit-RangeMargin);
-                float nod=-(pose.HeadPitch-BodySwordMotion.Ready.HeadPitch)*w-lean;
+                float nod=-(pose.HeadPitch-ready.HeadPitch)*w-lean;
                 Remember(_neck);
                 _neck.rotation=Quaternion.AngleAxis(neck,up)*_neck.rotation;
                 _neck.rotation=Quaternion.AngleAxis(nod,Quaternion.AngleAxis(chest+neck,up)*right)*_neck.rotation;
@@ -1581,6 +1589,16 @@ namespace Emberdelve.Player
                     t.position+=at-bow.transform.position;
                     bow.SetDrawShape(0f,TableDrawDepth);
                     bow.SetDraw(pose.Draw);
+                    // The bow, both hands and the arrows move together onto the line of sight (see ArrowOnSight).
+                    Vector3 shift=ArrowOnSight(bow,BodyRangedMotion.BowRaised(pose),pose.Arrow==1 && pose.Draw>.01f);
+                    t.position+=shift; eye+=shift;
+                    // The aimed bow canted about its arrow's line, the hands, the elbows and the arrows with it (see BowCant).
+                    Quaternion cant=BowCant(bow,BodyRangedMotion.BowRaised(pose),out Vector3 pivot);
+                    if(cant!=Quaternion.identity)
+                    {
+                        t.SetPositionAndRotation(pivot+cant*(t.position-pivot),cant*t.rotation);
+                        eye=pivot+cant*(eye-pivot); aim=cant*aim;
+                    }
                     // The arrow: in the string hand on its way to the string, then on the string (SetDraw puts it there).
                     if(pose.Arrow==1 && pose.HasArrowPoints && pose.Draw<=.01f)
                     {
@@ -1598,8 +1616,85 @@ namespace Emberdelve.Player
             // The shoulders rise and come forward as the reference's do, before the arms reach from them.
             if(_rightClavicle!=null) { Remember(_rightClavicle); SwingMotion.TurnClavicle(_rightClavicle,_rightShoulder,pose.RightShoulder.x,pose.RightShoulder.y,w,ChestNow); }
             if(_leftClavicle!=null) { Remember(_leftClavicle); SwingMotion.TurnClavicle(_leftClavicle,_leftShoulder,pose.LeftShoulder.x,pose.LeftShoulder.y,w,ChestNow); }
-            KeyArm(0,eye+aim*pose.RightHand,eye+aim*pose.RightElbow,aim*pose.RightFingers,aim*pose.RightPalm,w);
             KeyArm(1,eye+aim*pose.LeftHand,eye+aim*pose.LeftElbow,aim*pose.LeftFingers,aim*pose.LeftPalm,w);
+            // The bow hand onto our riser's grip (owner, 7 Dec 2026: the little finger had gone and the fingers sank into the wood):
+            // its palm bones at the body's own rest, then the reference's hand moved, unturned, until the riser runs through its palm
+            // with the index under the shelf, as the first-person hand holds it (BowHandFit).
+            var heldBow=crossbow || w<=0f ? null : t.GetComponentInChildren<BowPresentation>();
+            Vector3 bowWrist=eye+aim*pose.LeftHand; bool fitted=false;
+            if(heldBow!=null)
+            {
+                if(_bowGrip==null && _bowGripFrom!=null) { _bowGrip=BowHandFit.Grip.For(_bowGripFrom,true); _bowGripFrom=null; }
+                _bowGrip?.RestPalm(Remember);
+                if(_bowGrip!=null && _bowGrip.HoldPoint(out Vector3 hold,out _,out float indexAbove))
+                { bowWrist+=heldBow.transform.TransformPoint(BowHandFit.GripOnBow(indexAbove))-hold; fitted=true; }
+            }
+            // The bow arm straight in the draw and the shot (see StraightBowArm): the bow, both hands and the arrows go along the
+            // arrow's line until the bow hand is an arm's length from its shoulder.
+            Vector3 push=heldBow!=null ? StraightBowArm(heldBow,bowWrist,BodyRangedMotion.BowRaised(pose)) : Vector3.zero;
+            if(heldBow==null) { BowPush=0f; BowArmStraight=0f; }
+            if(push!=Vector3.zero) { t.position+=push; eye+=push; bowWrist+=push; }
+            // Keep the right hand in the same frame as the moving visual contact on both views.
+            Vector3 rightWrist=eye+aim*pose.RightHand;
+            Quaternion rightFrame=Quaternion.LookRotation(aim*pose.RightFingers,aim*pose.RightPalm);
+            bool fitting=heldBow!=null && _mainId=="hollow_bow" && _rangedTable.StringFingersShown;
+            bool onString=fitting && _rangedTable.State=="draw";
+            if(onString)
+            {
+                bool carryingArrow=pose.Arrow==1 && pose.HasArrowPoints && pose.Draw<=.01f;
+                _stringFit=carryingArrow ? Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.30f,.42f,_drawProgress))
+                    : Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.445f,.57f,_drawProgress));
+                if(_stringFit>0f)
+                {
+                    float depth=heldBow.Draw;
+                    Vector3 grip=heldBow.transform.TransformPoint(heldBow.Nock);
+                    Quaternion inv=Quaternion.Inverse(t.rotation);
+                    // Calibrated against the final skinned glove. Interpolate the wrist as the two branches move.
+                    Vector3 seatedOffset=Vector3.Lerp(
+                        new Vector3(-.0047f,-.0415f,-.1427f),new Vector3(-.00884f,-.04775f,-.13473f),depth);
+                    Quaternion hook=Quaternion.Slerp(
+                        Quaternion.LookRotation(new Vector3(.13698f,.30505f,.94243f),new Vector3(.91217f,.33212f,-.24009f)),
+                        Quaternion.LookRotation(new Vector3(.1856f,.36308f,.91308f),new Vector3(.88254f,.34698f,-.31737f)),depth);
+                    if(carryingArrow)
+                    {
+                        // One visible model is shared by the free and seated poses. Bring the two
+                        // frames together before their authored handoff, keeping the fingers with it.
+                        Vector3 free=eye+aim*pose.ArrowTail;
+                        Vector3 along=aim*(pose.ArrowTip-pose.ArrowTail);
+                        Quaternion seated=heldBow.ArrowOnStringRotation;
+                        Quaternion freeFrame=along.sqrMagnitude>1e-6f ? Quaternion.LookRotation(along,aim*Vector3.up) : seated;
+                        float turnIn=Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.36f,.55f,_drawProgress));
+                        float arrive=Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.515f,.57f,_drawProgress));
+                        Quaternion carried=Quaternion.Slerp(freeFrame,seated,turnIn);
+                        // Approach on a curve in the contact plane, so the open middle
+                        // finger clears the lower branch before curling back into the hook.
+                        Vector3 offset=inv*(free-grip);
+                        float approach=Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.48f,.532f,_drawProgress));
+                        offset.x=Mathf.Lerp(offset.x,-.35f*offset.z,approach);
+                        grip+=t.rotation*offset*(1f-arrive);
+                        heldBow.PlaceArrow(grip,carried);
+                        Quaternion localTurn=inv*carried*Quaternion.Inverse(seated)*t.rotation;
+                        seatedOffset=localTurn*seatedOffset;
+                        hook=localTurn*hook;
+                    }
+                    _stringShift=inv*(grip-rightWrist)+seatedOffset;
+                    _stringTurn=hook*Quaternion.Inverse(inv*rightFrame);
+                }
+            }
+            else _stringFit=!fitting ? 0f : Mathf.MoveTowards(_stringFit,0f,Mathf.Max(0f,_poseDt)*7f);
+            float fit=_stringFit;
+            if(fit>0f)
+            {
+                // On release carry only the last pose correction, never the rapidly receding contact.
+                rightWrist+=t.rotation*_stringShift*fit;
+                rightFrame=t.rotation*Quaternion.Slerp(Quaternion.identity,_stringTurn,fit)*Quaternion.Inverse(t.rotation)*rightFrame;
+            }
+            if(onString && fit>0f) ReachStringShoulder(rightWrist,fit*w);
+            KeyArm(0,rightWrist,eye+aim*pose.RightElbow,rightFrame*Vector3.forward,rightFrame*Vector3.up,w,onString ? fit : 0f);
+            if(fitting && _rangedTable.State=="release") RelaxStringWrist(w);
+            else if(onString && fit>0f && pose.Draw<=.01f) RelaxStringWrist(w*fit,true);
+            if(heldBow!=null && (fitted || push!=Vector3.zero))
+                KeyArm(1,bowWrist,eye+aim*pose.LeftElbow,aim*pose.LeftFingers,aim*pose.LeftPalm,w,BowArmStraight);
             // The hands that hold close round what they hold (owner, 6 Dec 2026: "ПОЧЕМУ РУКИ НЕ НА ОРУЖИИ?"): the bow hand round
             // the riser or the crossbow's fore-stock always, the other hand round the crossbow's stock or its string, and round the
             // bow's string or its arrows while it has them. The bow's free hand keeps its own fingers.
@@ -1610,9 +1705,358 @@ namespace Emberdelve.Player
                 if(quiverBow!=null) QueueQuiverContact(quiverBow,reloading,progress);
             }
             KeyFist(1,w);
+            if(heldBow!=null) _bowGrip?.Close(heldBow.transform,Remember);
             RangedRightHolds=crossbow || pose.Draw>.01f || pose.Arrow!=0;
-            if(RangedRightHolds) KeyFist(0,w);
+            if(!crossbow && _rangedTable.StringFingersShown)
+            {
+                float[] bends=_rangedTable.StringFingers;
+                if(fit>0f)
+                {
+                    System.Array.Copy(bends,_seatedBends,bends.Length);
+                    for(int i=0;i<HookBends.Length;i++)
+                        _seatedBends[i]=Mathf.Lerp(bends[i],HookBends[i],fit);
+                    bends=_seatedBends;
+                }
+                BendRightFingers(bends,w);
+                if(fit>0f && _right!=null && _index!=null && _little!=null && _middle!=null)
+                {
+                    float relax=_rangedTable.State=="release" ? 4f*fit*(1f-fit) : 0f;
+                    FitDigit(0,20f*fit-6f*relax,7.8f*fit-19f*relax,-4.9f*fit,w);
+                    float open=onString ? Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.475f,.532f,_drawProgress))
+                        *Mathf.SmoothStep(1f,0f,Mathf.InverseLerp(.548f,.572f,_drawProgress)) : 0f;
+                    // Ease through the first part of release even on short presentation steps.
+                    float away=_rangedTable.State=="release" ? Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(0f,.175f,1f-fit))
+                        *Mathf.SmoothStep(1f,0f,Mathf.InverseLerp(.175f,.42f,1f-fit)) : 0f;
+                    FitDigit(3,-37.6f*fit-13f*relax-17f*open-14f*away,
+                        -22.1f*fit-21f*relax-34f*open-19f*away,4f*fit,w);
+                }
+            }
+            else if(RangedRightHolds) KeyFist(0,w);
             if(crossbow) PoseGoatsFoot(t,reloadAt);
+        }
+
+        /// <summary>The most the bow is moved sideways onto the line of sight (m; a safeguard: about 5 cm is needed).</summary>
+        public const float MostArrowShift=.15f;
+        /// <summary>How far the bow was moved sideways onto the line of sight in the last pose (m, right positive; for reviews).</summary>
+        public float ArrowShift { get; private set; }
+        /// <summary>How fast the shift follows a new solution (m/s): about 5 cm in an eighth of a second, never a jump in a frame.</summary>
+        public const float ArrowShiftRate=.4f;
+        /// <summary>
+        /// The least share of the view's right in the normal to the plane of the arrow and the sight for the shift to be solved: below it
+        /// a sideways move hardly turns the arrow's line towards the sight and the solution runs away (it jumped 13 cm in one frame
+        /// as the bow came down after the shot).
+        /// </summary>
+        public const float ArrowSightCondition=.5f;
+        /// <summary>
+        /// How much further left the aimed bow stands beyond the shift that puts the arrow on the sight (m). Owner, 8 Dec 2026, after
+        /// the recordings: first "move the bow 7 cm more to the left when aiming", then "back 5 cm to the right". Given as far as the
+        /// bow is raised, like the shift, on every body, so both views show it.
+        /// </summary>
+        public const float AimBowLeft=.02f;
+        /// <summary>
+        /// How far the aimed bow is canted, its top to the left (degrees; owner, 8 Dec 2026: "turn the bow itself 45 degrees to the
+        /// left so the arrow's path shows better").
+        /// </summary>
+        public const float AimBowCant=45f;
+        /// <summary>The bow's cant in the last pose (degrees, top to the left positive; for reviews).</summary>
+        public float BowCantShown { get; private set; }
+
+        /// <summary>
+        /// The turn that cants the aimed bow by <see cref="AimBowCant"/>, given as far as the bow is raised to aim
+        /// (<see cref="BodyRangedMotion.BowRaised"/>), about the line of its arrow on the string through the nock. The arrow keeps
+        /// its line, and so its place on the sight (<see cref="ArrowOnSight"/>). The bow, both hands, their elbows and the arrows in
+        /// the hand turn with it as one, so the grip on the riser and the string hand at the nock hold. Every body gets it, so
+        /// third person shows the same pose.
+        /// </summary>
+        private Quaternion BowCant(BowPresentation bow,float raised,out Vector3 pivot)
+        {
+            pivot=bow.transform.TransformPoint(bow.Nock);
+            BowCantShown=AimBowCant*Mathf.Clamp01(raised);
+            if(BowCantShown<=0f) return Quaternion.identity;
+            // A positive turn about the arrow's forward line takes up to the left: the top limb goes left as the archer sees it.
+            return Quaternion.AngleAxis(BowCantShown,bow.ArrowOnStringRotation*Vector3.forward);
+        }
+        /// <summary>
+        /// The bend left in the bow arm's elbow in the draw and the shot (degrees). Owner, 8 Dec 2026: "the hand that holds the bow
+        /// must be straight (not bent at the elbow) while drawing and shooting". The reference keeps it bent: 46-50 degrees from the
+        /// full draw to the shot (AM_Longbow_Stand_Attack 2.0-3.43 s, elbow 130-134 degrees inside), 26 at the release (3.47 s).
+        /// </summary>
+        public const float AimBowArmBend=5f;
+        /// <summary>The most the bow is moved along its arrow's line to straighten the bow arm (m; a safeguard: the raise needs up to 15 cm).</summary>
+        public const float MostBowPush=.2f;
+        /// <summary>
+        /// How far the bow is raised (<see cref="BodyRangedMotion.BowRaised"/>) when the bow arm is straight. The reference raises its
+        /// bow over 0.45-0.8 of the draw and pulls the string over 0.7-0.9 (raised 0.77 when the pull starts), so the arm straightens
+        /// as the bow comes up and is straight before the string is pulled, and stays straight after the shot until the bow comes down.
+        /// </summary>
+        public const float BowArmStraightRaised=.75f;
+        /// <summary>How fast the straight bow arm comes in as the draw starts and goes as the shot ends (1/s: in a quarter second).</summary>
+        public const float BowArmStraightRate=4f;
+        /// <summary>How far the bow was moved along its arrow's line in the last pose to straighten the bow arm (m, ahead positive; for reviews).</summary>
+        public float BowPush { get; private set; }
+        /// <summary>How far the bow arm was straightened in the last pose (0 the reference's arm, 1 straight; for reviews).</summary>
+        public float BowArmStraight { get; private set; }
+        // The contact is furthest away on the raise. Swing only the right collar bone to cover
+        // the missing reach, preserving the length of both arm segments and the opposite grip.
+        private void ReachStringShoulder(Vector3 wrist,float weight)
+        {
+            if(_rightClavicle==null || _rightShoulder==null || _rightElbow==null || _right==null) return;
+            Vector3 collar=_rightShoulder.position-_rightClavicle.position;
+            Vector3 goal=wrist-_rightClavicle.position;
+            float radius=collar.magnitude, distance=goal.magnitude;
+            if(radius<.001f || distance<.001f) return;
+            float arm=Vector3.Distance(_rightShoulder.position,_rightElbow.position)+Vector3.Distance(_rightElbow.position,_right.position);
+            float reach=(goal-collar).magnitude;
+            // Keep a small elbow bend. Ease into the extra reach before the arm goes straight.
+            float wanted=EaseUnder(reach,.97f*arm,.012f);
+            if(wanted>=reach) return;
+            float cosine=(radius*radius+distance*distance-wanted*wanted)/(2f*radius*distance);
+            float arc=Vector3.Angle(collar,goal)-Mathf.Acos(Mathf.Clamp(cosine,-1f,1f))*Mathf.Rad2Deg;
+            Vector3 axis=Vector3.Cross(collar,goal);
+            if(arc<=0f || axis.sqrMagnitude<1e-10f) return;
+            Remember(_rightClavicle);
+            _rightClavicle.rotation=Quaternion.AngleAxis(Mathf.Min(arc,SwingMotion.ClavicleKeyLimit)*weight,axis.normalized)*_rightClavicle.rotation;
+        }
+
+        // Match HumanJointRanges' wrist frame as the hand leaves the contact and turns back.
+        private void RelaxStringWrist(float weight,bool keepContact=false)
+        {
+            if(_rightElbow==null || _right==null || _anatomy==null || !_anatomy.HasHand(0)) return;
+            Vector3 fingers=(_middle.position-_right.position).normalized;
+            Vector3 palm=Vector3.Cross(fingers,KnuckleAxis).normalized;
+            Vector3 fore=Vector3.ProjectOnPlane(_right.position-_rightElbow.position,palm);
+            if(fore.sqrMagnitude<1e-8f || palm.sqrMagnitude<1e-8f) return;
+            float side=Mathf.DeltaAngle(_anatomy.RestWristSide[0],Vector3.SignedAngle(fore,fingers,palm));
+            float kept=EaseUnder(side,WristRadial-RangeMargin,RangeEase);
+            if(kept>=side) return;
+            if(keepContact && _rightShoulder!=null)
+            {
+                // Swivel the elbow around the shoulder-to-hand axis. Keep the glove in
+                // its visual contact frame and leave both segment lengths untouched.
+                Vector3 axis=_right.position-_rightShoulder.position;
+                if(axis.sqrMagnitude<1e-8f) return;
+                Quaternion hand=_right.rotation;
+                float arc=Mathf.Max(-24f,kept-side);
+                _rightShoulder.rotation=Quaternion.AngleAxis(arc*weight,axis.normalized)*_rightShoulder.rotation;
+                _right.rotation=hand;
+            }
+            else _right.rotation=Quaternion.AngleAxis((kept-side)*weight,palm)*_right.rotation;
+        }
+
+        // Additive right-hand keys for the transfer out of the hip case. Coordinates are
+        // body-local millimetres, axis-angle degrees and elbow swivel degrees. The prop,
+        // finger curls and other hand stay with the original pose and joint limit passes.
+        private static readonly (Vector3 shift, Vector3 turn, float swivel)[] CarryOffsets =
+        {
+            default,
+            (new Vector3(4.2f,3.1f,0.8f),new Vector3(-3.4f,5.4f,0.2f),-0.7f),
+            (new Vector3(3.6f,3.9f,1.1f),new Vector3(-3.1f,4.1f,-0.2f),1.7f),
+            (new Vector3(4.9f,0.2f,2.6f),new Vector3(-5.6f,3.5f,-0.5f),-1.3f),
+            (new Vector3(5.1f,1.7f,-2.6f),new Vector3(-6.3f,4.8f,3.3f),-4.9f),
+            (new Vector3(2.3f,2.0f,-3.1f),new Vector3(-10.2f,4.2f,6.3f),-5.5f),
+            (new Vector3(-4.2f,2.0f,-5.5f),new Vector3(-17.4f,4.0f,13.5f),-7.5f),
+            (new Vector3(14.8f,3.3f,0.4f),new Vector3(-29.7f,-20.3f,26.5f),9.0f),
+            (new Vector3(8.9f,-3.6f,7.9f),new Vector3(-29.8f,-16.1f,25.2f),1.2f),
+            (new Vector3(6.2f,-2.9f,7.4f),new Vector3(-19.4f,-0.4f,9.7f),-8.7f),
+            (new Vector3(4.6f,-4.6f,1.6f),new Vector3(-8.8f,3.9f,-1.5f),-3.5f),
+            (new Vector3(6.1f,-4.7f,-1.7f),new Vector3(0.1f,8.8f,-11.8f),1.9f),
+            (new Vector3(1.7f,-8.6f,-4.3f),new Vector3(16.1f,1.8f,3.8f),2.6f),
+            (new Vector3(-4.9f,-9.8f,0.3f),new Vector3(12.6f,-7.1f,5.2f),0.9f),
+            default
+        };
+
+        // Local clearance between the broader carry poses. Each offset and its
+        // first derivative go to zero at both ends of its normalized time window.
+        private static readonly (float center, float radius, Vector3 shift, Vector3 turn, float swivel)[] CarryClearance =
+        {
+            (.162f,.019f,new Vector3(1.2f,1f,-.6f),Vector3.zero,0f),
+            (.212f,.019f,new Vector3(2f,.3f,.2f),new Vector3(-3.3f,-2f,1.7f),.3f),
+            (.237f,.019f,new Vector3(.9f,-.3f,.5f),new Vector3(-2.8f,-2.4f,1.5f),1.1f),
+            (.264f,.015f,new Vector3(2.3f,2.6f,-.7f),new Vector3(-1f,.3f,1.8f),-.4f),
+            (.307f,.014f,new Vector3(.5f,0f,0f),new Vector3(-.4f,0f,0f),0f),
+            (.336f,.014f,new Vector3(10f,-3.8f,.8f),new Vector3(3f,7f,-5f),0f),
+            (.363f,.013f,new Vector3(1.5f,-1f,1f),new Vector3(2f,1.8f,-1.4f),0f),
+            (.39f,.02f,new Vector3(-7.5f,-7f,-1.7f),new Vector3(-1f,-3f,2f),0f)
+        };
+
+        private void SettleStringCarry()
+        {
+            if(!_drawing || _mainId!="hollow_bow" || _rangedTable.State!="draw" || !_rangedTable.StringFingersShown
+                || !_right || !_rightShoulder || !_rightElbow || !_body || !_quiver || !_quiver.activeSelf) return;
+            float phase=_drawProgress;
+            if(phase<=.05f || phase>=.56f) return;
+            Quaternion hand=_right.rotation;
+            Vector3 axis=_right.position-_rightShoulder.position;
+            if(axis.sqrMagnitude<1e-8f) return;
+            if(phase<.41f)
+            {
+                // Sample the measured carry in normalized draw time, at 2.5% intervals.
+                // Ease into the untouched table pose by the end of the transfer.
+                float key=(phase-.05f)/.025f;
+                int at=Mathf.Clamp(Mathf.FloorToInt(key),0,CarryOffsets.Length-2);
+                float t=at==CarryOffsets.Length-2 ? Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.375f,.395f,phase)) : key-at;
+                var a=CarryOffsets[at];
+                var b=CarryOffsets[at+1];
+                Vector3 shift=Vector3.Lerp(a.shift,b.shift,t);
+                Vector3 turn=Vector3.Lerp(a.turn,b.turn,t);
+                float swivel=Mathf.Lerp(a.swivel,b.swivel,t);
+                foreach(var arc in CarryClearance)
+                {
+                    float distance=(phase-arc.center)/arc.radius;
+                    if(Mathf.Abs(distance)>=1f) continue;
+                    float weight=1f-distance*distance;
+                    weight*=weight;
+                    shift+=arc.shift*weight;
+                    turn+=arc.turn*weight;
+                    swivel+=arc.swivel*weight;
+                }
+                Vector3 goal=_right.position+_body.rotation*shift*.001f;
+                turn=_body.rotation*turn;
+                Vector3 pole=Quaternion.AngleAxis(swivel,(goal-_rightShoulder.position).normalized)
+                    *(_rightElbow.position-_rightShoulder.position);
+                ReachArm(_rightShoulder,_rightElbow,_right,goal,pole,1f);
+                _right.rotation=turn.sqrMagnitude>1e-8f ? Quaternion.AngleAxis(turn.magnitude,turn.normalized)*hand : hand;
+                if(phase<=.395f) return;
+                axis=_right.position-_rightShoulder.position;
+                hand=_right.rotation;
+            }
+
+            // Let the elbow turn under the cuff as the hand comes up. Rotating about
+            // the shoulder-hand line leaves the wrist point and both lengths intact.
+            float rise=Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.395f,.465f,phase));
+            float settle=Mathf.SmoothStep(1f,0f,Mathf.InverseLerp(.475f,.56f,phase));
+            _rightShoulder.rotation=Quaternion.AngleAxis(-22f*rise*settle,axis.normalized)*_rightShoulder.rotation;
+            _right.rotation=hand;
+        }
+
+        private float _stringFit;
+        private Vector3 _stringShift;
+        private Quaternion _stringTurn=Quaternion.identity;
+        private readonly float[] _seatedBends=new float[BodyRangedMotion.StringFingerJoints];
+        private static readonly float[] HookBends={ -8.2f,48.6f,72.5f,50.3f,78.7f,56.2f };
+        private void FitDigit(int slot,float curl,float inner,float spread,float weight)
+        {
+            Transform root=_fingers[slot], joint=_fingers[slot+1];
+            if(root==null || joint==null) return;
+            Vector3 axis=-KnuckleAxis;
+            Vector3 normal=Vector3.Cross(root.position-_right.position,axis).normalized;
+            joint.rotation=Quaternion.AngleAxis(inner*weight,axis)*joint.rotation;
+            root.rotation=Quaternion.AngleAxis(spread*weight,normal)*Quaternion.AngleAxis(curl*weight,axis)*root.rotation;
+        }
+        private float _bowArmGate;
+
+        /// <summary>
+        /// The move along the line of the bow's arrow that puts the bow hand's wrist (`wrist`, on our riser's grip) an arm's length
+        /// from its shoulder, the elbow bent <see cref="AimBowArmBend"/>. The bow, both hands, their elbows and the arrows go with it,
+        /// so the grip and the string hand at the nock hold, and the arrow keeps its line and so its place on the sight
+        /// (<see cref="ArrowOnSight"/>): only the string hand's anchor goes ahead or back with the bow. Given in the draw and the
+        /// release (eased in and out over <see cref="BowArmStraightRate"/>) as the bow is raised to aim (all of it from
+        /// <see cref="BowArmStraightRaised"/>), on every body, so both views show it. At the release the reference's bow hand
+        /// goes ahead; a straight arm cannot, so the bow comes back by as much and the hand stays on the grip.
+        /// </summary>
+        private Vector3 StraightBowArm(BowPresentation bow,Vector3 wrist,float raised)
+        {
+            BowPush=0f;
+            string state=_rangedTable.State;
+            float gate=state=="draw" || state=="release" ? 1f : 0f;
+            _bowArmGate=float.IsInfinity(_poseDt) ? gate : Mathf.MoveTowards(_bowArmGate,gate,Mathf.Max(0f,_poseDt)*BowArmStraightRate);
+            BowArmStraight=Mathf.SmoothStep(0f,1f,_bowArmGate)*Mathf.SmoothStep(0f,1f,Mathf.Clamp01(raised/BowArmStraightRaised));
+            if(BowArmStraight<=0f || _leftShoulder==null || _leftElbow==null || _left==null) return Vector3.zero;
+            Vector3 shoulder=_leftShoulder.position;
+            float upper=Vector3.Distance(shoulder,_leftElbow.position), lower=Vector3.Distance(_leftElbow.position,_left.position);
+            float length=Mathf.Sqrt(upper*upper+lower*lower+2f*upper*lower*Mathf.Cos(AimBowArmBend*Mathf.Deg2Rad));
+            Vector3 along=bow.ArrowOnStringRotation*Vector3.forward, v=wrist-shoulder;
+            // |v + along d| = length, the root nearest the reference's hold.
+            float b=Vector3.Dot(along,v), room=b*b-v.sqrMagnitude+length*length;
+            float d=room>0f ? -b+Mathf.Sqrt(room) : -b;
+            BowPush=Mathf.Clamp(d,-MostBowPush,MostBowPush)*BowArmStraight;
+            return along*BowPush;
+        }
+        private Vector3 _eyeInHead; private bool _eyeKnown;
+        private float _arrowShiftGoal, _arrowShiftShown;
+
+        /// <summary>
+        /// Moves the drawn bow sideways (along the view's right) until its arrow's line runs through the eyes' line of sight, so the
+        /// nocked arrow points at the middle of the view: the centre of the screen in first person, whose camera stands at these
+        /// eyes (owner, 8 Dec 2026: "shift the bow a little right so the nocked arrow points exactly at the centre of the screen,
+        /// fix third person too"). The reference's hold put the arrow beside the line of sight. A line is drawn through the
+        /// centre of a view exactly when it lies in one plane with the view's axis: the shift that puts it there is solved from
+        /// the posed head's eyes (<see cref="BodyFirstPersonView.EyeInHead"/>), the view's heading and the arrow's line while the
+        /// arrow is on the string and the solution is well conditioned (<see cref="ArrowSightCondition"/>), and kept from the last such
+        /// frame otherwise (the shot, the bow coming down, the next arrow's pick); the shift shown follows it at
+        /// <see cref="ArrowShiftRate"/> and is given as far as the bow is raised to aim (<see cref="BodyRangedMotion.BowRaised"/>), so
+        /// it comes and goes with the raise. Every body gets it, so third person shows the same pose.
+        /// </summary>
+        private Vector3 ArrowOnSight(BowPresentation bow,float raised,bool onString)
+        {
+            ArrowShift=0f;
+            if(!_eyeKnown || _head==null) return Vector3.zero;
+            Quaternion view=(_frameCarried ? _givenFrame : _frame).Rotation;
+            Vector3 sight=view*Vector3.forward, right=view*Vector3.right;
+            if(onString && raised>0f)
+            {
+                Vector3 seeing=_head.position+_head.rotation*_eyeInHead;
+                Vector3 nock=bow.transform.TransformPoint(bow.Nock), along=bow.ArrowOnStringRotation*Vector3.forward;
+                Vector3 across=Vector3.Cross(along,sight);
+                float turn=Vector3.Dot(right,across);
+                // Along the sight the arrow is drawn through the centre wherever it is; nearly across the right, unsolvable.
+                if(across.sqrMagnitude>1e-8f && Mathf.Abs(turn)>=ArrowSightCondition*across.magnitude)
+                    _arrowShiftGoal=Mathf.Clamp(-Vector3.Dot(nock-seeing,across)/turn,-MostArrowShift,MostArrowShift);
+            }
+            _arrowShiftShown=float.IsInfinity(_poseDt) ? _arrowShiftGoal : Mathf.MoveTowards(_arrowShiftShown,_arrowShiftGoal,Mathf.Max(0f,_poseDt)*ArrowShiftRate);
+            float s=(_arrowShiftShown-AimBowLeft)*Mathf.Clamp01(raised);
+            ArrowShift=s;
+            return right*s;
+        }
+
+        /// <summary>
+        /// The bow's string hand bent finger by finger as the reference's (owner, 8 Dec 2026: "what is happening with the finger when
+        /// shooting the bow?"): it used to close into the sword's fist (65, 85, 65 degrees on every finger) from the arrow's pick to
+        /// the shot, and to drop back to the clip's open hand in one frame as the arrow left. The reference hooks the string with its
+        /// index and middle fingers, ring and little curled into the palm, and opens them over a third of a second after the shot
+        /// (BodyRangedMotion.StringFingers.cs, measured by Tools/DarkerReference/finger_keys.py). Each segment is turned from its own
+        /// knuckle's line (wrist to knuckle, across the knuckle line) towards the palm by its joints' summed bend; blended in from the
+        /// animated fingers by w. The thumb keeps its own.
+        /// </summary>
+        private void BendRightFingers(float[] bend,float w)
+        {
+            if(_right==null || _index==null || _little==null || _middle==null || w<=0f || bend==null || bend.Length<12) return;
+            var before=new Quaternion[_fingers.Length];
+            for(int i=0;i<_fingers.Length;i++) if(_fingers[i]!=null) before[i]=_fingers[i].localRotation;
+            Vector3 k=KnuckleAxis;
+            for(int finger=0;finger<4;finger++)
+            {
+                Transform knuckle=_fingers[finger*3];
+                if(knuckle==null) continue;
+                Vector3 along=Vector3.ProjectOnPlane(knuckle.position-_right.position,k);
+                if(along.sqrMagnitude<1e-10f) continue;
+                along.Normalize();
+                Vector3 palm=Vector3.Cross(along,k).normalized;   // a right hand's palm side
+                float sum=0f;
+                for(int joint=0;joint<3;joint++)
+                {
+                    Transform bone=_fingers[finger*3+joint];
+                    if(bone==null) break;
+                    Transform next=joint<2 ? _fingers[finger*3+joint+1] : (bone.childCount>0 ? bone.GetChild(0) : null);
+                    Remember(bone);
+                    sum+=bend[finger*3+joint]*Mathf.Deg2Rad;
+                    Vector3 current=next!=null ? next.position-bone.position : Vector3.zero;
+                    if(current.sqrMagnitude<1e-10f)
+                    {
+                        // No tip bone (our rig ends at the distal bone): the end segment carries the previous segment's turn on
+                        // (as CloseFist), then bends by its own joint across the knuckle line towards the palm.
+                        if(joint==2)
+                        {
+                            bone.localRotation=Quaternion.identity;
+                            bone.rotation=Quaternion.AngleAxis(bend[finger*3+joint],-k)*bone.rotation;
+                        }
+                        continue;
+                    }
+                    Vector3 wanted=along*Mathf.Cos(sum)+palm*Mathf.Sin(sum);
+                    bone.rotation=Quaternion.FromToRotation(current,wanted)*bone.rotation;
+                }
+            }
+            if(w<1f) for(int i=0;i<_fingers.Length;i++) if(_fingers[i]!=null) _fingers[i].localRotation=Quaternion.Slerp(before[i],_fingers[i].localRotation,w);
         }
 
         // The goat's-foot lever while a body reloads its crossbow: on the string, its handle in the right fist from 1.0 s (the
@@ -1657,14 +2101,15 @@ namespace Emberdelve.Player
         }
 
         // One arm to a key: the wrist to its place with the elbow towards the key's, then the hand turned so its fingers (wrist to
-        // the middle finger's base) and its palm face as the key's. Blended in from the animated pose by w.
-        private void KeyArm(int side,Vector3 wrist,Vector3 elbowAt,Vector3 fingers,Vector3 palm,float w)
+        // the middle finger's base) and its palm face as the key's. Blended in from the animated pose by w. `exact` (0-1) takes the
+        // wrist all the way to a target the arm can reach, past the ease at the end of its reach (see ArmReach).
+        private void KeyArm(int side,Vector3 wrist,Vector3 elbowAt,Vector3 fingers,Vector3 palm,float w,float exact=0f)
         {
             Transform shoulder=side==0 ? _rightShoulder : _leftShoulder, elbow=side==0 ? _rightElbow : _leftElbow, hand=side==0 ? _right : _left;
             if(shoulder==null || elbow==null || hand==null) return;
             Remember(shoulder); Remember(elbow); Remember(hand);
             Quaternion s0=shoulder.localRotation, e0=elbow.localRotation, h0=hand.localRotation;
-            ReachArm(shoulder,elbow,hand,wrist,elbowAt-shoulder.position);
+            ReachArm(shoulder,elbow,hand,wrist,elbowAt-shoulder.position,exact);
             if(_anatomy!=null && _anatomy.HasHand(side))
             {
                 Vector3 f=_anatomy.Middle[side].position-hand.position, across=_anatomy.Index[side].position-_anatomy.Little[side].position;
@@ -2048,9 +2493,18 @@ namespace Emberdelve.Player
             float upper=Vector3.Distance(shoulder,_rightElbow.position), lower=Vector3.Distance(_rightElbow.position,_right.position);
 
             // Where the fist's centre sits from the wrist, in the hand's own frame (fingers, knuckle line, palm).
-            Vector3 k=KnuckleAxis, f=Vector3.ProjectOnPlane(_middle.position-_right.position,k).normalized, n=Vector3.Cross(f,k);
+            Vector3 middleFromWrist=_middle.position-_right.position;
+            Vector3 k=KnuckleAxis, f=Vector3.ProjectOnPlane(middleFromWrist,k).normalized, n=Vector3.Cross(f,k);
             Vector3 offset=PalmCentre-_right.position;
             Vector3 palm=new Vector3(Vector3.Dot(offset,f),Vector3.Dot(offset,k),Vector3.Dot(offset,n));
+            _keyWristSideOffset=0f;
+            if(_handKeyed && _anatomy!=null && _anatomy.HasHand(0) && !float.IsNaN(_anatomy.RestWristSide[0]))
+            {
+                // HumanJointRanges reads the middle knuckle's actual direction and subtracts the avatar's neutral.
+                // The solver poses the perpendicular direction so it can also keep the fist's centre on the grip.
+                float middleSide=Mathf.Atan2(Vector3.Dot(middleFromWrist,k),Vector3.Dot(middleFromWrist,f))*Mathf.Rad2Deg;
+                _keyWristSideOffset=Mathf.DeltaAngle(_anatomy.RestWristSide[0],middleSide);
+            }
 
             // The elbow's swing about the shoulder-wrist line is free: take the one that asks least of the forearm and the wrist
             // (and, for a key pose, keeps the elbow nearest the key's). The upper arm's own turn is read on the chest.
@@ -2251,9 +2705,19 @@ namespace Emberdelve.Player
         private float _twist, _side, _twistNext, _sideNext, _shownTwist, _shownTwistNext, _twistSpeed, _twistSpeedNext; private bool _twistSet;
         /// <summary>Seconds the shown forearm turn takes to settle on the turn chosen (a critically damped ease).</summary>
         public const float TwistEase=.05f;
+        /// <summary>
+        /// The sine of a key hand's palm against the forearm (37 degrees) below which the palm stops saying how far the forearm
+        /// turns: with the wrist bent towards 90 degrees the forearm's turn and the wrist's sideways bend give the same hand. There the
+        /// turn keeps last frame's, letting in the turn the palm asks for only as surely as it says it (see <see cref="KeyedHand"/>).
+        /// The rapier's thrust cocks the wrist this far at the end of its wind-up; the turn asked for went +21, -17, -1, -35, +40,
+        /// +12, -19 degrees on successive frames and the hand rolled 29 degrees in 1/60 s against the reference's 5 (8 Dec 2026);
+        /// with the turn kept it runs 29, 26, 21, 14, 13, 20, 10, -23 and the hand turns at most 16 (stick export, 30 Hz).
+        /// </summary>
+        public const float TwistSure=.6f;
 
         // The key's hand for this frame's arm (CarryTo with a key's hand): fingers and knuckle line, world, turned onto the blade.
         private Vector3 _keyFingers,_keyKnuckles; private bool _handKeyed;
+        private float _keyWristSideOffset;
         /// <summary>
         /// Most degrees inside each end of a range over which a turn asked for beyond it is eased into the end (a fifth of the
         /// range at most). The sword's wind-up asks the forearm and the wrist for more than they have at up to 35 degrees a
@@ -2378,16 +2842,29 @@ namespace Emberdelve.Player
         /// so the blade follows wherever the ranges allow, and the forearm turns as the reference's does instead of being worked
         /// out from the blade, which cannot tell it where the blade lies along the forearm (owner, 7 Dec 2026: the sword jerked at
         /// 0.87 s of the first cut; the forearm stayed at the end of its turn and then caught up 76 degrees in four frames).
-        /// Returns false when the key's palm lies along the forearm (no turn can be read); the cost is how far the ranges cut it.
+        /// Near the wrist's gimbal (the key's palm along the forearm) the forearm keeps last frame's turn (<see cref="TwistSure"/>).
+        /// Returns false when the key's palm lies along the forearm and no turn was shown yet; the cost is how far the ranges cut it.
         /// </summary>
         private bool KeyedHand(Vector3 forearm,Vector3 thumbUp,out Vector3 fingers,out Vector3 knuckles,out float twist,out float over,bool final)
         {
             fingers=knuckles=Vector3.zero; twist=0f; over=0f;
             Vector3 palmKey=Vector3.Cross(_keyFingers,_keyKnuckles);
             Vector3 line=Vector3.Cross(palmKey,forearm);   // the knuckle line at a straight wrist (its palm then on this forearm)
-            if(line.sqrMagnitude<1e-6f) return false;
+            float sure=line.magnitude;                     // the sine of the palm against the forearm: how surely it gives the turn
+            float twistWanted;
+            if(sure>1e-3f) twistWanted=Vector3.SignedAngle(thumbUp,line,forearm);
+            else if(_twistSet) twistWanted=_twist;
+            else return false;
+            if(_twistSet && sure<TwistSure)
+            {
+                // The palm's turn let in as surely as it gives it: the hand a turn misses by grows with the sine, so the share
+                // goes with its square (a share per 1/30 s, the same over any frame time).
+                float take=(sure/TwistSure)*(sure/TwistSure);
+                take=float.IsInfinity(_poseDt) ? 1f : 1f-Mathf.Pow(1f-take,Mathf.Clamp(_poseDt*30f,0f,30f));
+                twistWanted=_twist+Mathf.DeltaAngle(_twist,twistWanted)*take;
+                line=Quaternion.AngleAxis(twistWanted,forearm)*thumbUp;
+            }
             line.Normalize();
-            float twistWanted=Vector3.SignedAngle(thumbUp,line,forearm);
             Vector3 palm=Vector3.Cross(forearm,line);
             float bendWanted=Mathf.Atan2(-Vector3.Dot(palmKey,forearm),Vector3.Dot(palmKey,palm))*Mathf.Rad2Deg;
             Vector3 bent=(forearm*Mathf.Cos(bendWanted*Mathf.Deg2Rad)+palm*Mathf.Sin(bendWanted*Mathf.Deg2Rad)).normalized;
@@ -2404,15 +2881,31 @@ namespace Emberdelve.Player
             sideWanted+=shift;
 
             HumanJointRanges.Range wristBend=HumanJointRanges.For(HumanJointRanges.Motion.WristBend);
-            twist=EaseIntoRange(twistWanted,-ForearmTwist+RangeMargin,ForearmTwist-RangeMargin);
-            float bendTo=EaseIntoRange(bendWanted,wristBend.Min+RangeMargin,wristBend.Max-RangeMargin);
-            float side=EaseIntoRange(sideWanted,-WristUlnar+RangeMargin,WristRadial-RangeMargin);
+            HumanJointRanges.Range wristSide=HumanJointRanges.For(HumanJointRanges.Motion.WristSide);
+            float side=EaseIntoRange(sideWanted,wristSide.Min+RangeMargin-_keyWristSideOffset,wristSide.Max-RangeMargin-_keyWristSideOffset);
+            float c=Mathf.Cos(side*Mathf.Deg2Rad), s=Mathf.Sin(side*Mathf.Deg2Rad);
+            float bendMin=wristBend.Min+RangeMargin, bendMax=wristBend.Max-RangeMargin;
+            if(c>0f && _anatomy!=null && _anatomy.HasHand(0))
+            {
+                // The wrist reading projects the forearm off the final knuckle line. A sideways bend scales its forward
+                // component by cos(side), so the measured bend is steeper than the intermediate rotation.
+                float neutral=_anatomy.RestWristBend[0];
+                float measuredMin=Mathf.Max(bendMin,SolverWristBend(bendMin+neutral,c));
+                float measuredMax=Mathf.Min(bendMax,SolverWristBend(bendMax+neutral,c));
+                if(measuredMin<measuredMax) { bendMin=measuredMin; bendMax=measuredMax; }
+            }
+            float bendTo=EaseIntoRange(bendWanted,bendMin,bendMax);
+            float bendSin=Mathf.Sin(bendTo*Mathf.Deg2Rad), bendCos=Mathf.Cos(bendTo*Mathf.Deg2Rad);
+            // Forearm roll is read from the projected final knuckles. Once bend and side are set, that projection adds
+            // an angle to the twist even though the intermediate thumb-up frame itself is inside the nominal limit.
+            float twistOffset=c>0f ? Mathf.Atan2(-bendSin*s,c)*Mathf.Rad2Deg : 0f;
+            float twistMin=-ForearmTwist+RangeMargin, twistMax=ForearmTwist-RangeMargin;
+            twist=EaseIntoRange(twistWanted,Mathf.Max(twistMin,twistMin-twistOffset),Mathf.Min(twistMax,twistMax-twistOffset));
             over=(twistWanted-twist)*(twistWanted-twist)+(bendWanted-bendTo)*(bendWanted-bendTo)+(sideWanted-side)*(sideWanted-side);
 
             Vector3 across=Quaternion.AngleAxis(twist,forearm)*thumbUp;
             Vector3 palmShown=Vector3.Cross(forearm,across);
-            Vector3 toward=forearm*Mathf.Cos(bendTo*Mathf.Deg2Rad)+palmShown*Mathf.Sin(bendTo*Mathf.Deg2Rad);
-            float c=Mathf.Cos(side*Mathf.Deg2Rad), s=Mathf.Sin(side*Mathf.Deg2Rad);
+            Vector3 toward=forearm*bendCos+palmShown*bendSin;
             fingers=(toward*c+across*s).normalized;
             knuckles=(across*c-toward*s).normalized;
             if(final)
@@ -2421,6 +2914,12 @@ namespace Emberdelve.Player
                 _twistNext=twist; _sideNext=-side; _shownTwistNext=twist; _twistSpeedNext=0f;
             }
             return true;
+        }
+
+        private static float SolverWristBend(float measured,float sideCos)
+        {
+            float angle=measured*Mathf.Deg2Rad;
+            return Mathf.Atan2(Mathf.Sin(angle)*sideCos,Mathf.Cos(angle))*Mathf.Rad2Deg;
         }
 
         /// <summary>The elbow and the knee bend at most this far (degrees; HumanJointRanges).</summary>

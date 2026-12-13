@@ -105,12 +105,37 @@ namespace Emberdelve.Player
         public const float ThrustStart = 0.22f, ThrustTargetAt = 2.2f;
 
         /// <summary>
+        /// A thrust from the off side as a change of the same thrust from the sword side, <paramref name="time"/> seconds in: how far
+        /// the hand stands over (<paramref name="shift"/>, frame space) and how the blade turns (<paramref name="turn"/>), with the
+        /// path's <paramref name="weight"/>. Both paths keep one clock, so the change is smooth wherever the thrust is. False for a
+        /// cut and for a thrust from the sword side. A body whose measured keys thrust from the sword side thrusts from the off side
+        /// by adding it (<see cref="BodySwordMotion.SampleStrike"/>).
+        /// </summary>
+        public static bool TryOffSideThrust(SwingPatternData pattern, in SwingTiming timing, float time, in Frame frame,
+            out Vector3 shift, out Quaternion turn, out float weight)
+        {
+            shift = default; turn = Quaternion.identity;
+            if (!TrySample(pattern, timing, time, frame, out _, out _, out Vector3 travel, out weight) || travel != Vector3.zero) return false;
+            // After the strike the change stays as the strike left it and goes with the weight: the keys pull their hand back
+            // themselves (the paths' own pull-back in it moved the hand 8 cm out and back at 0.73 s of the left thrust).
+            float at = Mathf.Min(time, timing.ActiveEnd);
+            if (!TrySample(pattern, timing, at, frame, out Vector3 hand, out Vector3 blade, out _, out _)
+                || !TrySample(pattern, timing, at, frame, out Vector3 swordHand, out Vector3 swordBlade, out _, out _, swordSide: true))
+                return false;
+            shift = hand - swordHand;
+            if (shift.sqrMagnitude < 1e-8f) return false;
+            turn = Quaternion.FromToRotation(swordBlade, blade);
+            return true;
+        }
+
+        /// <summary>
         /// The shown hand position and blade direction <paramref name="time"/> seconds into a swing. <paramref name="travel"/> is the
         /// cut's direction across the view (unit, XY). <paramref name="weight"/> is how much of the motion applies: it rises out of
         /// the ready pose at the start and falls back into it at the end. For a thrust <paramref name="travel"/> is zero.
         /// </summary>
+        /// With <paramref name="swordSide"/> a thrust from the off side is sampled as the same thrust from the sword side.
         public static bool TrySample(SwingPatternData pattern, in SwingTiming timing, float time, in Frame frame,
-            out Vector3 hand, out Vector3 blade, out Vector3 travel, out float weight, bool chained = false)
+            out Vector3 hand, out Vector3 blade, out Vector3 travel, out float weight, bool chained = false, bool swordSide = false)
         {
             hand = blade = travel = default;
             weight = 0f;
@@ -169,7 +194,7 @@ namespace Emberdelve.Player
                 SwingPose middle = pattern.Evaluate(timing.Windup + timing.Active * 0.5f, timing);
                 Vector3 line = (middle.LocalRotation * Vector3.forward).normalized;
                 // A line that starts left of the eye is a thrust from the off side: drawn back across the body to that side.
-                bool offSide = middle.Base.x < 0f && frame.ThrustEndOffSide != Vector3.zero;
+                bool offSide = !swordSide && middle.Base.x < 0f && frame.ThrustEndOffSide != Vector3.zero;
                 Vector3 cock = offSide ? frame.ThrustCockOffSide : frame.ThrustCock;
                 Vector3 end = (offSide ? frame.ThrustEndOffSide : frame.ThrustEnd) + new Vector3(line.x, line.y, 0f) * 0.30f;
                 Vector3 start = Vector3.Lerp(cock, end, ThrustStart);

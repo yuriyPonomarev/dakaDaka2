@@ -68,6 +68,40 @@ namespace Emberdelve.Player
 
         private static BodySwordMotion.Stance S(params float[] v) => BodySwordMotion.S(v);
 
+        /// <summary>
+        /// The bow's string hand: how far each finger joint is bent towards the palm (degrees; index, middle, ring and little finger,
+        /// each knuckle, middle and end joint), as the reference's right hand is in the same table at the same phase
+        /// (BodyRangedMotion.StringFingers.cs, Tools/DarkerReference/finger_keys.py).
+        /// </summary>
+        internal struct FingerKey
+        {
+            public float Phase;
+            public float[] Bend;
+        }
+
+        /// <summary>Joints in a string-hand key: four fingers, three joints each.</summary>
+        public const int StringFingerJoints = 12;
+
+        private static FingerKey F(float phase, params float[] bend) => new FingerKey { Phase = phase, Bend = bend };
+
+        // A string-hand table at a phase: straight between its keys (as the generator chose them).
+        private static void FingersAt(FingerKey[] keys, float phase, float[] into)
+        {
+            int n = keys.Length;
+            int i = 0;
+            while (i < n - 2 && phase > keys[i + 1].Phase) i++;
+            FingerKey a = keys[i], b = keys[Mathf.Min(i + 1, n - 1)];
+            float u = b.Phase > a.Phase ? Mathf.Clamp01((phase - a.Phase) / (b.Phase - a.Phase)) : phase >= b.Phase ? 1f : 0f;
+            for (int j = 0; j < StringFingerJoints; j++) into[j] = Mathf.Lerp(a.Bend[j], b.Bend[j], u);
+        }
+
+        /// <summary>
+        /// How far a bow pose has the bow raised from the ready stance to the aimed hold (0..1, by the bow's height in the view):
+        /// the share of the arrow's aim onto the line of sight a body gives it (RemoteWeaponPresentation.ArrowOnSight). A pose
+        /// number, so it follows every hand-over without a jump.
+        /// </summary>
+        public static float BowRaised(in Pose pose) => Mathf.InverseLerp(BowReady.Pose.Weapon.y, BowHold.Pose.Weapon.y, pose.Weapon.y);
+
         // phase, stance; weapon origin, ahead, up; draw; right wrist, right elbow, left wrist, left elbow; right fingers, palm;
         // left fingers, palm; right shoulder rise, bearing; left shoulder rise, bearing; arrow [, arrow nock end, arrow head].
         private static Key R(float phase, in BodySwordMotion.Stance body, params float[] v)
@@ -208,6 +242,15 @@ namespace Emberdelve.Player
             public string State { get; internal set; } = "";
             /// <summary>Reference seconds into the crossbow reload it is showing (reload and its way back), below 0 when none.</summary>
             public float CrossbowReloadSeconds { get; internal set; } = -1f;
+            /// <summary>
+            /// The bow's string hand as shown this frame: each finger joint's bend towards the palm (degrees; index, middle, ring,
+            /// little x knuckle, middle, end joint), the reference's at the same table and phase, handed over between tables as the
+            /// pose is (<see cref="StringFingersShown"/> once a bow has shown it).
+            /// </summary>
+            public readonly float[] StringFingers = new float[StringFingerJoints];
+            public bool StringFingersShown { get; internal set; }
+            internal readonly float[] FingerFrom = new float[StringFingerJoints], FingerTarget = new float[StringFingerJoints];
+            internal float FingerBlendAt = 1f, FingerBlendSeconds;
         }
 
         private const int SourceReady = 0, SourceDraw = 1, SourceRelease = 2, SourceFire = 3, SourceReload = 4, SourceTail = 5,
@@ -224,7 +267,7 @@ namespace Emberdelve.Player
             if (!(dt >= 0f)) dt = 0f;
             bool crossbow = IsCrossbow(weapon);
             string id = weapon != null ? weapon.weaponId : "";
-            if (s.Weapon != id) { s.Weapon = id; s.HasShown = false; s.Blend.Reset(); s.Source = -1; s.ReleaseFor = s.FireFor = s.TailFor = s.LowerFor = float.PositiveInfinity; s.WasLoaded = loaded; }
+            if (s.Weapon != id) { s.Weapon = id; s.HasShown = false; s.Blend.Reset(); s.Source = -1; s.ReleaseFor = s.FireFor = s.TailFor = s.LowerFor = float.PositiveInfinity; s.WasLoaded = loaded; s.StringFingersShown = false; }
             if (guard && !s.GuardHeld)
             {
                 s.GuardFor = 0f;
@@ -254,6 +297,8 @@ namespace Emberdelve.Player
             if (reloading || guard) s.FireFor = float.PositiveInfinity;
 
             int source; float blend = BlendIn; Pose target; string state; float reloadAt = -1f;
+            // The string hand's table and phase (the bow's): the reference's fingers in the same montage at the same time.
+            FingerKey[] fingers = null; float fingerPhase = 0f;
             Key[] block = reaction.IsActive && (reaction.IsBlock || reaction.Kind == CombatReactionKind.GuardBroken) ? BlockTable(crossbow, reaction.Kind) : null;
             if (block != null)
             {
@@ -264,6 +309,7 @@ namespace Emberdelve.Player
                     target = GuardReactionMotion.Ranged(held, target, crossbow, reaction);
                 }
                 source = SourceBlock + (int)reaction.Kind; state = reaction.Kind.ToString();
+                fingers = StringBlockTable(reaction.Kind); fingerPhase = reaction.Progress;
             }
             else if (guard)
             {
@@ -273,6 +319,7 @@ namespace Emberdelve.Player
                 float raised = s.GuardClock.At(s.GuardFor);
                 target = AtPhase(crossbow ? CrossbowGuardRaise : BowGuardRaise, Mathf.Clamp01(raised / GuardRaiseSeconds));
                 source = SourceGuard; state = "guard";
+                fingers = StringGuardRaise; fingerPhase = Mathf.Clamp01(raised / GuardRaiseSeconds);
             }
             else if (s.LowerClock.At(s.LowerFor) < lowerSeconds)
             {
@@ -280,26 +327,31 @@ namespace Emberdelve.Player
                 // two frames, ran after the clip and stopped short (the right hand's turn 8, 10, then 1 degree a frame).
                 target = AtPhase(lower, s.LowerClock.At(s.LowerFor) / lowerSeconds);
                 source = SourceLower; state = "lower";
+                fingers = StringGuardLower; fingerPhase = s.LowerClock.At(s.LowerFor) / lowerSeconds;
             }
             else if (reloading)
             {
                 float progress = s.ReloadClock.At(Mathf.Clamp01(reloadProgress) * reloadSeconds) / reloadSeconds;
                 target = AtPhase(crossbow ? CrossbowReload : BowReload, progress); source = SourceReload; state = "reload";
+                fingers = StringReload; fingerPhase = progress;
                 if (crossbow) reloadAt = progress * CrossbowReloadEvent;
             }
             else if (s.TailFor < (crossbow ? CrossbowReloadTailSeconds : BowReloadTailSeconds))
             {
                 float tail = crossbow ? CrossbowReloadTailSeconds : BowReloadTailSeconds;
                 target = AtPhase(crossbow ? CrossbowReload : BowReload, 1f + s.TailFor / tail); source = SourceReload; state = "reload back";
+                fingers = StringReload; fingerPhase = 1f + s.TailFor / tail;
                 if (crossbow) reloadAt = CrossbowReloadEvent + s.TailFor;
             }
             else if (!crossbow && drawing)
             {
                 target = AtPhase(BowDraw, Mathf.Clamp01(charge)); source = SourceDraw; state = "draw";
+                fingers = StringDraw; fingerPhase = Mathf.Clamp01(charge);
             }
             else if (!crossbow && s.ReleaseFor < BowReleaseSeconds)
             {
                 target = AtPhase(BowRelease, s.ReleaseFor / BowReleaseSeconds); source = SourceRelease; state = "release";
+                fingers = StringRelease; fingerPhase = s.ReleaseFor / BowReleaseSeconds;
             }
             else if (crossbow && s.FireFor < CrossbowFireSeconds)
             {
@@ -320,6 +372,8 @@ namespace Emberdelve.Player
 
             bool switched = source != s.Source;
             if (switched) { s.Source = source; if (source == SourceRelease || source == SourceFire) blend = SnapBlendIn; }
+            if (crossbow) s.StringFingersShown = false;
+            else StepStringFingers(s, fingers, fingerPhase, switched, blend, dt);
             // The guard and the blocks carry the weapon in the bow hand (see InBowHand), hand-overs into them included.
             bool inBowHand = source == SourceGuard || source == SourceLower || block != null;
             if (inBowHand) target = InBowHand(target, crossbow);
@@ -338,6 +392,40 @@ namespace Emberdelve.Player
             s.Shown = pose; s.HasShown = true; s.State = state; s.CrossbowReloadSeconds = reloadAt;
             return pose;
         }
+
+        // The string hand's bends this frame: the table's at its phase (the ready stance's without one), handed over from what
+        // was shown when the table changes, over the pose's own hand-over time (a smooth step: the reference's fingers hand over
+        // with the body, they do not jump). The release starts from the draw's end, which its first key matches within 2 degrees.
+        private static void StepStringFingers(Tracker s, FingerKey[] table, float phase, bool switched, float blend, float dt)
+        {
+            if (table != null) FingersAt(table, phase, s.FingerTarget);
+            else System.Array.Copy(StringReady.Bend, s.FingerTarget, StringFingerJoints);
+            // The right index misses the upper string at full draw on our hollow bow.
+            // Open its knuckle onto the cord as the draw settles; the normal hand-over carries it into release.
+            if (s.Weapon == "hollow_bow" && table == StringDraw)
+                s.FingerTarget[0] -= Mathf.SmoothStep(0f, 5f, Mathf.InverseLerp(.95f, 1f, phase));
+            if (!s.StringFingersShown)
+            {
+                System.Array.Copy(s.FingerTarget, s.StringFingers, StringFingerJoints);
+                s.FingerBlendAt = 1f; s.StringFingersShown = true;
+                return;
+            }
+            if (switched)
+            {
+                System.Array.Copy(s.StringFingers, s.FingerFrom, StringFingerJoints);
+                s.FingerBlendAt = 0f; s.FingerBlendSeconds = blend;
+            }
+            s.FingerBlendAt = s.FingerBlendSeconds > 1e-4f ? Mathf.Min(1f, s.FingerBlendAt + dt / s.FingerBlendSeconds) : 1f;
+            float w = Mathf.SmoothStep(0f, 1f, s.FingerBlendAt);
+            for (int j = 0; j < StringFingerJoints; j++) s.StringFingers[j] = Mathf.Lerp(s.FingerFrom[j], s.FingerTarget[j], w);
+        }
+
+        private static FingerKey[] StringBlockTable(CombatReactionKind kind) => kind switch
+        {
+            CombatReactionKind.BlockWeak => StringBlockWeak,
+            CombatReactionKind.BlockMid => StringBlockMid,
+            _ => StringBlockHeavy,
+        };
 
         // ---- A pose as flat numbers for the hand-over ------------------------------------------------------------------
         // Stance (points, then five turns); weapon origin and turn (ahead, up); draw; wrists and elbows; the hands' turns (fingers,
