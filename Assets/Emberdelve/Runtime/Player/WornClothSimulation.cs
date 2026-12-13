@@ -97,10 +97,15 @@ namespace Emberdelve.Player
                 simulation._points[index] = point; bones[index + 1] = point;
             }
 
-            // The renderer sits beside the body renderer, so code that looks for "the" skinned body below the rig keeps finding the body.
+            // Copy the authored body space without inheriting the body's visibility.
             var shown = new GameObject("Worn_" + itemId + "_ClothSkin", typeof(SkinnedMeshRenderer));
             shown.layer = body != null ? body.gameObject.layer : root.layer;
-            shown.transform.SetParent(body != null ? body.transform : animator.transform, false);
+            if (body != null)
+            {
+                var parent = VisibleClothParent(body.transform.parent, simulation._actor, shown.name, parts);
+                CopyLocalTransform(shown.transform, body.transform, parent);
+            }
+            else shown.transform.SetParent(animator.transform, false);
             var skin = shown.GetComponent<SkinnedMeshRenderer>();
             skin.sharedMesh = definition.mesh;
             skin.sharedMaterials = definition.materials;
@@ -124,6 +129,26 @@ namespace Emberdelve.Player
             parts.Add(shown);
             parts.Add(root);
             return simulation;
+        }
+
+        private static Transform VisibleClothParent(Transform original, Transform actor, string skinName,
+            List<GameObject> parts)
+        {
+            if (original == null || original == actor || original.gameObject.activeInHierarchy) return original;
+
+            // Recreate only the inactive branch's transforms. Copying individual local transforms preserves scale and shear.
+            var parent = VisibleClothParent(original.parent, actor, skinName, parts);
+            var space = new GameObject(skinName + "_Space");
+            CopyLocalTransform(space.transform, original, parent);
+            parts.Add(space);
+            return space.transform;
+        }
+
+        private static void CopyLocalTransform(Transform target, Transform source, Transform parent)
+        {
+            target.SetParent(parent, false);
+            target.SetLocalPositionAndRotation(source.localPosition, source.localRotation);
+            target.localScale = source.localScale;
         }
 
         private void Prepare(Dictionary<string, Transform> named)
