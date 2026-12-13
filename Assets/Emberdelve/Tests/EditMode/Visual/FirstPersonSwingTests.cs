@@ -237,10 +237,66 @@ namespace Emberdelve.Tests.Visual
                     Assert.Greater(handEnd.z - handStart.z, 0.03f, patternName + ": a thrust brings the hand forward");
                 }
 
-                if (pattern.kind == SwingKind.HorizontalLeftToRight) Assert.Greater(handEnd.x, handStart.x, patternName + ": left-to-right moves the hand to the right");
-                if (pattern.kind == SwingKind.HorizontalRightToLeft) Assert.Less(handEnd.x, handStart.x, patternName + ": right-to-left moves the hand to the left");
+                bool horizontal = pattern.kind == SwingKind.HorizontalLeftToRight || pattern.kind == SwingKind.HorizontalRightToLeft;
+                if (horizontal && Mathf.Abs(end.Yaw - start.Yaw) >= 360f)
+                    AssertFullTurns(pattern, timing, scene, end.Yaw - start.Yaw);
+                else
+                {
+                    if (pattern.kind == SwingKind.HorizontalLeftToRight) Assert.Greater(handEnd.x, handStart.x, patternName + ": left-to-right moves the hand to the right");
+                    if (pattern.kind == SwingKind.HorizontalRightToLeft) Assert.Less(handEnd.x, handStart.x, patternName + ": right-to-left moves the hand to the left");
+                }
                 if (pattern.kind == SwingKind.Overhead) Assert.Greater(PitchDownOf(tipEnd), PitchDownOf(tipStart) + 20f, patternName + ": the overhead comes down");
             }
+        }
+
+        private static void AssertFullTurns(SwingPatternData pattern, in SwingTiming timing, Scene scene, float authoredYaw)
+        {
+            const float directionTolerance = 3f;
+            float sinTolerance = Mathf.Sin(directionTolerance * Mathf.Deg2Rad);
+            float startYawError = 0f, expectedYaw = 0f, shownYaw = 0f;
+            float expectedTurn = 0f, shownTurn = 0f;
+
+            // Sample every authored key. Split large intervals to keep yaw unwrapping unambiguous.
+            for (int i = 0; i < pattern.keys.Length - 1; i++)
+            {
+                SwingKey from = pattern.keys[i], to = pattern.keys[i + 1];
+                int steps = Mathf.Max(1, Mathf.CeilToInt(Mathf.Abs(to.bladeYaw - from.bladeYaw) / 90f));
+                for (int j = i == 0 ? 0 : 1; j <= steps; j++)
+                {
+                    float time = timing.Windup + timing.Active * Mathf.Lerp(from.t, to.t, (float)j / steps);
+                    scene.Pose(pattern, time);
+                    Quaternion local = pattern.Evaluate(time, timing).LocalRotation;
+                    Vector3 expected = FirstPersonArmsDriver.SwingBladeRotation(local, 0f, 1f) * Vector3.forward;
+                    Vector3 shown = scene.TipDirection();
+                    string sample = $"{pattern.name} t={time:F5}";
+                    Assert.Less(Vector3.Angle(expected, shown), directionTolerance, sample + ": blade direction");
+
+                    float horizontal = new Vector2(expected.x, expected.z).magnitude;
+                    Assert.Greater(horizontal, sinTolerance, sample + ": yaw must be measurable near the pole");
+                    // Project the same direction tolerance onto the yaw plane.
+                    float yawError = Mathf.Asin(sinTolerance / horizontal) * Mathf.Rad2Deg;
+                    float nextExpectedYaw = YawOf(expected), nextShownYaw = YawOf(shown);
+                    if (i == 0 && j == 0)
+                    {
+                        startYawError = yawError;
+                    }
+                    else
+                    {
+                        expectedTurn += Mathf.DeltaAngle(expectedYaw, nextExpectedYaw);
+                        shownTurn += Mathf.DeltaAngle(shownYaw, nextShownYaw);
+                        Assert.Less(Mathf.Abs(shownTurn - expectedTurn), startYawError + yawError,
+                            sample + ": cumulative yaw follows the authored curve");
+                    }
+                    expectedYaw = nextExpectedYaw;
+                    shownYaw = nextShownYaw;
+                }
+            }
+
+            float expectedSign = pattern.kind == SwingKind.HorizontalRightToLeft ? -1f : 1f;
+            Assert.AreEqual(expectedSign, Mathf.Sign(authoredYaw), pattern.name + ": authored direction matches the swing kind");
+            Assert.AreEqual(expectedSign, Mathf.Sign(shownTurn), pattern.name + ": shown direction matches the swing kind");
+            Assert.AreEqual(Mathf.FloorToInt(Mathf.Abs(authoredYaw) / 360f),
+                Mathf.FloorToInt(Mathf.Abs(shownTurn) / 360f), pattern.name + ": number of full turns");
         }
 
         [TestCaseSource(nameof(PatternNames))]
