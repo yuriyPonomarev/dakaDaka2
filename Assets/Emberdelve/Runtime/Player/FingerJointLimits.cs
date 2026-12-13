@@ -174,6 +174,49 @@ namespace Emberdelve.Player
             }
         }
 
+        // Close an empty hand without a handle. ParentFrame also supplies the axis of a distal
+        // phalanx on a rig that ends at that bone, so the fingertip turns back towards the palm.
+        public void CloseEmptyFist(bool right, float weight, System.Action<Transform> changing)
+        {
+            Hand h = _hands.Find(hand => hand.Right == right);
+            if (h == null || weight <= 0f) return;
+            Joint thumbBase = null, thumbTip = null, indexMiddle = null, indexEnd = null;
+            foreach (Joint j in h.Joints)
+            {
+                if (j.Bone == null) continue;
+                if (j.Digit == 0)
+                {
+                    if (j.Segment == 0) thumbBase = j;
+                    if (j.Segment == 2) thumbTip = j;
+                    continue;
+                }
+                if (j.Digit == 1 && j.Segment == 1) indexMiddle = j;
+                if (j.Digit == 1 && j.Segment == 2) indexEnd = j;
+                BendTo(j, j.Segment == 0 ? 85f : j.Segment == 1 ? 101f : 74f);
+            }
+
+            // Place the thumb on the outside of the curled index. The target follows the actual
+            // finger, including a model's hand size and the fractional pose during recovery.
+            if (thumbBase == null || thumbTip == null || !HasEnd(thumbTip) || indexMiddle == null || indexEnd == null) return;
+            foreach (Joint j in h.Joints)
+                if (j.Digit == 0 && j.Segment > 0) BendTo(j, j.Segment == 1 ? 44f : 50f);
+            Vector3 side = h.Root.rotation * (h.Palm - h.ToLittle).normalized;
+            float radius = Vector3.Distance(indexMiddle.Bone.position, indexEnd.Bone.position) * .38f;
+            Vector3 contact = Vector3.Lerp(indexMiddle.Bone.position, indexEnd.Bone.position, .55f) + side * radius;
+            Transform thumb = thumbBase.Bone;
+            Quaternion opposition = Quaternion.FromToRotation(End(thumbTip) - thumb.position, contact - thumb.position);
+            changing?.Invoke(thumb);
+            thumb.rotation = Quaternion.Slerp(Quaternion.identity, opposition, weight) * thumb.rotation;
+
+            void BendTo(Joint joint, float target)
+            {
+                if (!ParentFrame(h, joint, out Vector3 dir, out Vector3 bend)) return;
+                Angles(joint, dir, bend, out float given, out float spread, out _);
+                changing?.Invoke(joint.Bone);
+                SetBend(joint, dir, bend, Mathf.Lerp(given, target, weight), Mathf.Lerp(spread, 0f, weight));
+            }
+        }
+
         private readonly Joint[] _chain = new Joint[3];
         private readonly float[] _given = new float[3], _spread = new float[3], _closed = new float[3];
 

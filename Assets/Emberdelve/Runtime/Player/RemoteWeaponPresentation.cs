@@ -97,6 +97,8 @@ namespace Emberdelve.Player
         public void PoseNow() => PoseNow(float.PositiveInfinity);
         /// <summary>As <see cref="PoseNow()"/>, <paramref name="deltaTime"/> seconds after the previous pose (blends and the sword table's clocks run; 0 repeats the same frame).</summary>
         public void PoseNow(float deltaTime) { _poseDt=deltaTime; _gazeLeaned=false; TwistSpine(); PoseHeld(); RestoreFrame(); }
+        private FingerJointLimits _fingerLimits;
+
         private static void Discard(Object o) { if(o==null) return; if(Application.isPlaying) Destroy(o); else DestroyImmediate(o); }
         private void BindBones(GameObject model)
         {
@@ -107,6 +109,7 @@ namespace Emberdelve.Player
             _rightClavicle=_leftClavicle=_neck=_head=null; _leftIndex=_leftLittle=_leftMiddle=null;
             _index=_little=_middle=null; _holdWeight=0f; _swivelSet=false; _twistSet=false; _secondSet=false; _switch=1f; _poseSource=0; _rightArm=default; _leftArm=default;
             var animator=model.GetComponentInChildren<Animator>();
+            _fingerLimits=FingerJointLimits.For(animator);
             _anatomy=HumanJointRanges.Body.From(animator);
             if(animator!=null && animator.isHuman)
             {
@@ -423,6 +426,8 @@ namespace Emberdelve.Player
             LearnHinge(ref _leftArm,_leftShoulder,_leftElbow,_left);
             // The table paths lean after their stance (it sets the trunk); every other pose leans first, before its arms reach.
             if(!PosesFromTable()) LeanWithGaze();
+            if (_main != null && _main.isUnarmed && _pattern != null && (_swing || _recoil) && _utilityObject == null)
+                PosePunch();
             if(_mainObject!=null)
             {
                 var t=_mainObject.transform;
@@ -724,6 +729,51 @@ namespace Emberdelve.Player
             Quaternion facing = _body.rotation;
             _spine.rotation = facing * Quaternion.Euler(pitch, yaw, 0f) * Quaternion.Inverse(facing) * _spine.rotation;
         }
+        // The bare hand uses the same resolved swing clock and aim-space keys as the authority.
+        private void PosePunch()
+        {
+            if (_rightShoulder == null || _rightElbow == null || _right == null) return;
+            float weight = _recoil ? 1f - _recoilProgress : _elapsed < _timing.Windup
+                ? Mathf.InverseLerp(0f, _timing.Windup, _elapsed)
+                : 1f - Mathf.InverseLerp(_timing.ActiveEnd, _timing.Total, _elapsed);
+            weight = Mathf.SmoothStep(0f, 1f, weight);
+            if (weight <= 0f) return;
+
+            SwingPose sample = _recoil
+                ? SwingPose.Lerp(_pattern.ActivePose(_stopFraction), _pattern.RestPose, _recoilProgress)
+                : _pattern.Evaluate(_elapsed, _timing);
+            Vector3 start = _pattern.ActivePose(0f).Base, end = _pattern.ActivePose(1f).Base;
+            Vector3 path = end - start;
+            float extension = Mathf.Clamp01(Vector3.Dot(sample.Base - start, path) / Mathf.Max(.0001f, path.sqrMagnitude));
+            TurnChest(Mathf.Lerp(5f, -12f, extension) * weight);
+
+            Quaternion aim = _frame.Rotation;
+            Vector3 eye = _frame.Eye;
+            // Fit the end of the game sweep to this body's arm, keeping the whole active stroke.
+            Vector3 endWorld = eye + aim * end;
+            float arm = Vector3.Distance(_rightShoulder.position, _rightElbow.position) + Vector3.Distance(_rightElbow.position, _right.position);
+            Vector3 endOnArm = _rightShoulder.position + Vector3.ClampMagnitude(endWorld - _rightShoulder.position, .96f * arm);
+            Vector3 wrist = eye + aim * sample.Base + (endOnArm - endWorld) * extension;
+            Vector3 elbow = eye + aim * Vector3.Lerp(new Vector3(.35f,-.53f,-.02f), new Vector3(.25f,-.32f,.22f), extension);
+            KeyArm(0, wrist, elbow, (wrist - elbow).normalized, aim * Vector3.up, weight);
+            if (_middle != null)
+            {
+                // Continue the solved forearm through the knuckles even when the elbow hint
+                // is off the anatomical hinge. Turning the wrist leaves its timed path intact.
+                Quaternion straight = Quaternion.FromToRotation(_middle.position - _right.position, _right.position - _rightElbow.position);
+                Remember(_right);
+                _right.rotation = Quaternion.Slerp(Quaternion.identity, straight, weight) * _right.rotation;
+            }
+            _fingerLimits?.CloseEmptyFist(true, weight, Remember);
+            if (_off == null)
+            {
+                Vector3 left = eye + aim * new Vector3(-.18f,-.24f,.20f);
+                Vector3 tucked = eye + aim * new Vector3(-.32f,-.52f,-.02f);
+                KeyArm(1, left, tucked, (left - tucked).normalized, aim * Vector3.left, weight);
+                _fingerLimits?.CloseEmptyFist(false, weight, Remember);
+            }
+        }
+
         // ---- A melee weapon held by a humanoid body -------------------------------------------------------------------------
         // The weapon is always drawn in the hand (the hand's own frame: blade out of the thumb side of the fist). A strike, its
         // recoil and a guard only tell the right arm where to carry it and which way the blade points; the arm blends into and
