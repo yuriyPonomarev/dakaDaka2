@@ -185,8 +185,44 @@ namespace Emberdelve.Tests.Visual
                         float belowHead = Joint(HumanBodyBones.Head).y - Joint(HumanBodyBones.RightLowerArm).y;
                         Assert.Less(belowHead, .065f, $"Riposte fell to the chest at {frame * dt:F3}s");
                     }
+                    if (frame == Mathf.RoundToInt(.733f / dt))
+                    {
+                        float left = Joint(HumanBodyBones.LeftLowerArm).y - Joint(HumanBodyBones.LeftUpperArm).y;
+                        float right = Joint(HumanBodyBones.RightLowerArm).y - Joint(HumanBodyBones.RightUpperArm).y;
+                        Assert.That(left, Is.EqualTo(.084f).Within(.025f), "Support elbow returned early.");
+                        Assert.That(right, Is.EqualTo(.119f).Within(.025f), "Lead elbow returned early.");
+                    }
+                    if (frame == Mathf.RoundToInt(.567f / dt))
+                    {
+                        float elbow = Joint(HumanBodyBones.LeftLowerArm).y;
+                        Assert.That(elbow - Joint(HumanBodyBones.LeftUpperArm).y, Is.EqualTo(.08f).Within(.025f),
+                            "Support elbow lost the high follow-through.");
+                        Assert.Less(Joint(HumanBodyBones.Head).y - elbow, .125f,
+                            "Support elbow fell below the chest line.");
+                    }
                 }
-                for (int i = 0; i < 60; i++) { Step(false); CheckSupport(); }
+                float lowElbow = float.PositiveInfinity;
+                for (int i = 0; i < 60; i++)
+                {
+                    Step(false);
+                    CheckSupport();
+                    float lead = Joint(HumanBodyBones.RightLowerArm).y;
+                    if (i == 12)
+                        Assert.That(lead - Joint(HumanBodyBones.RightUpperArm).y, Is.EqualTo(.058f).Within(.04f),
+                            "The lead elbow descended ahead of the wrist.");
+                    if (i >= 24 && i <= 42)
+                    {
+                        lowElbow = Mathf.Min(lowElbow, lead);
+                        Assert.Less(lead - lowElbow, .03f, "The elbow bounced back up on a settled wrist.");
+                    }
+                    // The hand-off at .833 s is interruptible. Without input the
+                    // same high pose must still be moving through the return.
+                    if (i == 3)
+                    {
+                        Assert.AreEqual("great_riposte_cut back to ready", view.SwordTracker.State);
+                        CheckHighCut(reply.patternId + " return");
+                    }
+                }
                 CheckElbowsSettled();
                 // The ready position alone can hide a reversed grip until the next windup.
                 var next = sword.swingPatterns[sword.comboSteps[0].patternIndex];
@@ -194,6 +230,28 @@ namespace Emberdelve.Tests.Visual
                 {
                     Step(false, next, frame * dt);
                     CheckSupport();
+                }
+                for (int i = 0; i < 60; i++) { Step(false); CheckSupport(); }
+                // Interrupt on the first frame after recovery. The table must
+                // switch now, without snapping the hands to the next start key.
+                for (int i = 0; i < 40; i++) Step(true);
+                for (int frame = 0; frame * dt < reply.Timing.Total; frame++)
+                    Step(false, reply, frame * dt);
+                Vector3 outgoing = hilt.position;
+                for (int frame = 0; frame * dt < next.Timing.Total; frame++)
+                {
+                    Vector3 grip = hilt.position, wrist = support.position;
+                    Quaternion orientation = hilt.rotation;
+                    Step(false, next, frame * dt);
+                    CheckSupport();
+                    if (frame * dt < .30f)
+                    {
+                        Assert.AreEqual(next.patternId, view.SwordTracker.State);
+                        Assert.Less(Vector3.Distance(grip, hilt.position), .10f, $"Grip jump after input at {frame}");
+                        Assert.Less(Vector3.Distance(wrist, support.position), .10f, $"Wrist jump after input at {frame}");
+                        Assert.Less(Quaternion.Angle(orientation, hilt.rotation), 35f, $"Grip flip after input at {frame}");
+                    }
+                    if (frame == 12) Assert.Greater(Vector3.Distance(outgoing, hilt.position), .08f, "Frozen hand-off.");
                 }
                 for (int i = 0; i < 60; i++) { Step(false); CheckSupport(); }
                 // Interrupt guard, put the item away and equip it again. A new grip cannot

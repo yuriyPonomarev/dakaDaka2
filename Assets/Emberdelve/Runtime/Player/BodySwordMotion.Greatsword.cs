@@ -171,10 +171,12 @@ namespace Emberdelve.Player
             public Transform Thumb, Base, Tip;
         }
         private HiltArm _hiltRight, _hiltLeft;
+        private float _replyTime, _replyBlend;
 
         private void ReleaseGreatsword()
         {
             _hiltRight = _hiltLeft = default;
+            _replyTime = _replyBlend = 0f;
             _table = new BodySwordMotion.Tracker();
             _holdWeight = 0f;
             _cantShiftSet = _swivelSet = _twistSet = _secondSet = false;
@@ -197,15 +199,31 @@ namespace Emberdelve.Player
             }
             Vector3 fingerKey = _frame.Rotation * _table.LastPose.RightFingers;
             float open = 0f, bend = 0f;
+            // The arc continues past the action window into the visual return.
+            // New input owns the table immediately. Fade only the arm correction
+            // over the new pose, without holding the previous action or its clock.
             if ((_swing || _recoil) && _patternId == "great_riposte_cut")
             {
-                // Carry the hands above the chest through the turn and into
-                // recovery. Key both contacts and their frame as one, before IK.
                 float time = _recoil ? _timing.Windup + _stopFraction * _timing.Active : _elapsed;
-                float t = time * .833f / Mathf.Max(.001f, _timing.Total);
-                float influence = weight * (_recoil ? Mathf.SmoothStep(1f, 0f, _recoilProgress) : 1f);
+                _replyTime = .833f * time / Mathf.Max(.001f, _timing.Total);
+                _replyBlend = _recoil ? 1f - _recoilProgress : 1f;
+            }
+            else if (_table.TailMove?.PatternId == "great_riposte_cut")
+            {
+                _replyTime = .833f + _table.TailAt - _table.TailTiming.Total;
+                _replyBlend = 1f;
+            }
+            else if (_replyBlend > 0f)
+            {
+                _replyTime += _poseDt;
+                _replyBlend = Mathf.Max(0f, _replyBlend - _poseDt / .24f);
+            }
+            if (_replyBlend > 0f && _replyTime < 1.31f)
+            {
+                float t = _replyTime;
+                float influence = weight * Mathf.SmoothStep(0f, 1f, _replyBlend);
                 float carry = influence * Mathf.SmoothStep(0f, 1f, (t - .105f) / .35f)
-                    * Mathf.SmoothStep(1f, 0f, (t - .52f) / .31f);
+                    * Mathf.SmoothStep(1f, 0f, (t - .83f) / .48f);
                 float gather = Mathf.SmoothStep(0f, 1f, (.40f - t) / .105f);
                 float sweep = Mathf.SmoothStep(0f, 1f, (t - .34f) / .20f);
                 Quaternion aim = _frame.Rotation;
@@ -214,21 +232,38 @@ namespace Emberdelve.Player
                 // to the side of the sightline as the shoulder comes up.
                 Vector3 path = Vector3.Lerp(new Vector3(-.235f, -.13f, .63f), new Vector3(-.45f, .03f, .615f), sweep);
                 grip = Vector3.Lerp(grip, _frame.Eye + aim * path, carry);
-                float approach = influence * Mathf.SmoothStep(0f, 1f, (t - .12f) / .12f) * gather;
-                grip += aim * new Vector3(.105f, .01f, .03f) * approach;
-                Quaternion turn = aim * Quaternion.AngleAxis(Mathf.Lerp(1.5f, -29f, sweep) * carry, Vector3.right)
+                float approach = influence * Mathf.SmoothStep(0f, 1f, (t - .155f) / .145f) * gather;
+                grip += aim * new Vector3(.085f, -.008f, .03f) * approach;
+                // Follow through with the support shoulder and both contacts.
+                // Unwind them together before the lead arm returns to ready.
+                float follow = carry * Mathf.SmoothStep(0f, 1f, (t - .421f) / .121f)
+                    * Mathf.SmoothStep(1f, 0f, (t - .86f) / .21f);
+                float unwind = carry * Mathf.SmoothStep(0f, 1f, (t - .54f) / .25f);
+                // Keep the forearm outside the central sightline as the shoulders
+                // turn back. The turn and both contacts follow the same arc.
+                grip += aim * (new Vector3(-.16f, .32f, .02f) * follow + new Vector3(.08f, .16f, -.06f) * unwind);
+                Quaternion turn = aim * Quaternion.AngleAxis(-19f * unwind, Vector3.right)
+                    * Quaternion.AngleAxis(39f * unwind, Vector3.up)
+                    * Quaternion.AngleAxis(3f * follow, Vector3.right)
+                    * Quaternion.AngleAxis(42f * follow, Vector3.up)
+                    * Quaternion.AngleAxis(Mathf.Lerp(1.5f, -29f, sweep) * carry, Vector3.right)
                     * Quaternion.AngleAxis(34f * sweep * carry, Vector3.up) * Quaternion.Inverse(aim);
                 axis = turn * axis;
                 fingerKey = turn * fingerKey;
                 float rise = 5f - 23.5f * gather + 14f * Mathf.SmoothStep(0f, 1f, (t - .433f) / .07f);
                 SwingMotion.TurnClavicle(_rightClavicle, _rightShoulder, rise, -27f, carry, ChestNow);
+                SwingMotion.TurnClavicle(_leftClavicle, _leftShoulder, 28f, -28f, follow, ChestNow);
                 rightHint += up * (carry * Mathf.Max(0f, Vector3.Dot(_frame.Eye - rightHint, up) - .16f));
                 leftHint += up * (carry * Mathf.Max(0f, Vector3.Dot(_frame.Eye - leftHint, up) - .22f));
                 // Reserve elbow flexion before reaching for the grip. The common
                 // reach correction takes both wrists along when the arm opens.
-                bend = carry * (24.67f + 48f * Mathf.SmoothStep(0f, 1f, (.39f - t) / .12f)
-                    + 23f * Mathf.SmoothStep(0f, 1f, (t - .4f) / .15f));
-                open = .87f * carry;
+                float tuck = influence * Mathf.SmoothStep(0f, 1f, (t - .12f) / .10f)
+                    * Mathf.SmoothStep(0f, 1f, (.39f - t) / .15f);
+                bend = 50f * tuck + carry * (26.47f + 23f * Mathf.SmoothStep(0f, 1f, (t - .4f) / .15f));
+                // Keep some flexion as the hands descend, then release into ready.
+                float release = Mathf.SmoothStep(0f, 1f, (t - .84f) / .2f) * Mathf.SmoothStep(1f, 0f, (t - 1.09f) / .17f);
+                bend = Mathf.Max(bend + 4f * unwind, 40f * influence * release);
+                open = .86f * carry;
             }
             Vector3 original = axis;
             HandFit right = default, left = default;
@@ -314,7 +349,8 @@ namespace Emberdelve.Player
             // The high cuts lead with raised elbows. A pole alone cannot hold their
             // elevation while the hands travel through the shoulder plane. Bias the
             // existing bend search, keeping the wrist and arm limits in the same solve.
-            bool highCut = _swing && (_patternId == "great_slash_rl" || _patternId == "great_riposte_cut");
+            bool highReply = _replyBlend > 0f && _replyTime < 1.52f && !_recoil;
+            bool highCut = highReply || (_swing && _patternId == "great_slash_rl");
             float lift = highCut ? Mathf.InverseLerp(-.34f, -.225f, poleHeight) : 0f;
             Vector3 poseUp = _frame.Rotation * Vector3.up;
             // As the trailing hand crosses the chest, lead the right elbow down before
@@ -326,10 +362,12 @@ namespace Emberdelve.Player
             // Guide the elbow under the hand as the high reply unwinds. If
             // the wrist reaches guard first, the solve can stay on the raised
             // side of the elbow circle even after the body is back at rest.
-            if (!left && _swing && _patternId == "great_riposte_cut")
+            if (!left && highReply)
             {
-                float t = .833f * _elapsed / Mathf.Max(.001f, _timing.Total);
-                settle = .2f * Mathf.SmoothStep(0f, 1f, (t - .61f) / .21f)
+                // Keep the elbow moving with the wrist after the reach correction
+                // ends. A hard exit here can lift the elbow again on a still hand.
+                settle = .2f * Mathf.SmoothStep(0f, 1f, (_replyTime - 1.06f) / .27f)
+                    * Mathf.SmoothStep(1f, 0f, (_replyTime - 1.32f) / .20f)
                     * Mathf.InverseLerp(-.20f, -.345f, poleHeight);
             }
             Vector3 lastKnuckles = HintFrame * memory.Knuckles;
