@@ -29,6 +29,7 @@ namespace Emberdelve.Player
         private Vector3 _velocity;
         private float _bodyTurn, _legTurn;
         private float _classMovementFactor;
+        private Vector2 _gaitLimits;
         private float _timeAtRest;
         private int _armLayer=-1;
         private string _armState;
@@ -60,6 +61,7 @@ namespace Emberdelve.Player
         {
             if(_rig==null || _class==_rig.Class) return;
             _class=_rig.Class; if(_model!=null) Destroy(_model);
+            _gaitLimits = Vector2.zero;
             if(_class==null || _class.characterVisual==null) return;
             _classMovementFactor = AttributeCurveProfile.CaptureMovement(_class.attributeCurveProfile).Evaluate(_class.dexterity);
             _model=Instantiate(_class.characterVisual,transform); _model.name="ClassAvatar";
@@ -89,7 +91,8 @@ namespace Emberdelve.Player
             foreach(var renderer in _renderers) if(renderer!=null && renderer.enabled!=visible) renderer.enabled=visible;
             Vector3 delta=transform.position-_lastPosition; _lastPosition=transform.position; delta.y=0;
             float dt=Time.deltaTime;
-            if(dt>0) _velocity=Vector3.Lerp(_velocity,delta/dt,1f-Mathf.Exp(-dt/.08f));
+            float motionBlend = 1f - Mathf.Exp(-dt / .08f);
+            if(dt>0) _velocity=Vector3.Lerp(_velocity,delta/dt,motionBlend);
             float speed=_velocity.magnitude;
             bool fighting=_remoteGuard || _rig.IsGuarding || _remoteSwing;
             bool guarding=_remoteGuard || _rig.IsGuarding;
@@ -98,7 +101,7 @@ namespace Emberdelve.Player
                 float stillDistance = LocomotionGait.StandBelow * dt;
                 _timeAtRest = delta.sqrMagnitude < stillDistance * stillDistance ? _timeAtRest + dt : 0f;
             }
-            string gait=GroundGait(speed);
+            string gait=GroundGait(speed, motionBlend);
             // With the arm layer the legs keep their gait under a guard or a strike (they used to stand still and slide); the arms
             // take the weapon stance or the guard from the layer. A controller without it keeps the whole-body states.
             string next=_rig.IsDead ? "Death" : _armLayer>=0 ? gait : guarding ? "Block" : _remoteSwing ? "Idle" : gait;
@@ -148,9 +151,13 @@ namespace Emberdelve.Player
             }
         }
 
-        private string GroundGait(float speed)
+        private string GroundGait(float speed, float motionBlend)
         {
-            if (_class == null || speed <= LocomotionGait.StandBelow || _timeAtRest >= .07f) return "Idle";
+            if (_class == null || speed <= LocomotionGait.StandBelow || _timeAtRest >= .07f)
+            {
+                _gaitLimits = Vector2.zero;
+                return "Idle";
+            }
             if (_timeAtRest > 0f && (_state == "Walk" || _state == "Run")) return _state;
             var movement = _rig.Movement;
 
@@ -164,14 +171,19 @@ namespace Emberdelve.Player
             {
                 // A remote observer sees the class and held weapons. Exact movement modifiers are owner-only.
                 float factor = _classMovementFactor * (_weapons != null ? _weapons.HeldMovementFactor : 1f);
+                if (_remoteGuard)
+                    factor *= _weapons != null ? _weapons.ShownGuardMoveMultiplier(_class.guardSpeedMultiplier) : _class.guardSpeedMultiplier;
                 walk = _class.moveSpeed * factor;
                 sprint = _class.sprintSpeed * factor;
             }
+            // Match the history of the measured velocity when guard or another speed limit changes.
+            Vector2 limits = new Vector2(walk, sprint) * direction;
+            _gaitLimits = _gaitLimits == Vector2.zero ? limits : Vector2.Lerp(_gaitLimits, limits, motionBlend);
             // On the controlling rig a sprint is explicit during acceleration.
             if (_rig.IsLocallyControlled && _rig.Input != null && _rig.Input.SprintHeld &&
                 movement != null && !movement.IsCrouched && sprint > walk && speed > LocomotionGait.RunFrom * direction)
                 return "Run";
-            float threshold = Mathf.Lerp(walk, sprint, _state == "Run" ? .35f : .65f) * direction;
+            float threshold = Mathf.Lerp(_gaitLimits.x, _gaitLimits.y, _state == "Run" ? .35f : .65f);
             return sprint > walk && speed > threshold ? "Run" : "Walk";
         }
 

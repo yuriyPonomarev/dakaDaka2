@@ -254,6 +254,11 @@ namespace Emberdelve.Player
         public bool HoldsMelee => _main!=null && !_main.IsRanged && !_main.isUnarmed && _main.weaponId!=HandheldTorchVisual.WeaponId;
         public bool HoldsShield => _off!=null && _off.IsShield;
         internal float HeldMovementFactor => CombatFlowRules.HeldFactor(_main, _off, HoldsShield && (_main == null || !_main.twoHanded));
+        internal float ShownGuardMoveMultiplier(float classDefault)
+        {
+            WeaponData item = HoldsShield && (_main == null || !_main.twoHanded) ? _off : _main;
+            return Mathf.Clamp(item != null ? item.guardMoveMultiplier : classDefault, .1f, 1f);
+        }
         private float _stopFraction, _recoilProgress;
         private CombatReactionState _reaction;
         /// <summary>A body shows a reaction a little larger than the player's own view does, so it reads from a few metres away.</summary>
