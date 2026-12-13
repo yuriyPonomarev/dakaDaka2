@@ -1,8 +1,10 @@
 # DakaDaka - current work
 
-[Продолжение проверки анимаций](Reviews/PLAYER_ANIMATION_FOLLOWUP_20261213.md). LAT02/R8 и GREAT-ARMS/R8 приняты режиссёром в проверенных сценариях, QUIVER01/R4 принят в Solo. Открыты GAP01 и L13f, требуется сверка сигнала контакта с видимой кладкой. Подтверждён [фильм QUIVER01/R4 и двух R8](../Logs/acceptance/animation-followup-20261213/DakaDaka-Animation-Followup.mp4) с [главами](../Logs/acceptance/animation-followup-20261213/chapters.md).
+[Полировка анимации](Reviews/PLAYER_ANIMATION_POLISH_20261213.md) принята в проверенных сценариях для LAT02/R10, GREAT-ARMS/R10 и R12, GAP01/R11 и R12 в обеих фазах и L13/R7. [Итоговый фильм](../Logs/acceptance/animation-polish-20261213/DakaDaka-Animation-Polish.mp4) · [главы](../Logs/acceptance/animation-polish-20261213/chapters.md). Игровые записи получены на унаследованном рабочем дереве, чистая компиляция проверена отдельно. Предыдущие [проверки и фильм](Reviews/PLAYER_ANIMATION_FOLLOWUP_20261213.md) · [фильм QUIVER01/R4 и двух R8](../Logs/acceptance/animation-followup-20261213/DakaDaka-Animation-Followup.mp4) · [главы](../Logs/acceptance/animation-followup-20261213/chapters.md) · [ранние фильмы](Reviews/PLAYER_ANIMATION_FILMS_20261213.md).
 
-[Фильмы анимации и принятые GREAT/R3, M07/K4-live и BOTGRIP01](Reviews/PLAYER_ANIMATION_FILMS_20261213.md). Четыре фильма собраны. L13/R5 принят для видео по переносу опоры и восьми остановкам, но L13f остаётся открытым из-за резкого переката Warrior и выноса ноги Archer. Код L13 остаётся без коммита до закрытия. Артефакты находятся в локальном Logs.
+1. Получить оценку походки владельцем.
+2. Продолжить правую кисть Archer у тетивы. C3 остаётся опытным дублем на рабочем дереве без приёмки.
+3. Проверить скорость диагонали рапиры и причину остановки первого этажа на seed 11.
 
 12 декабря в пайплайн анимации добавлены [исполнитель](../.agents/skills/dakadaka-animation-executor/SKILL.md) и независимый [режиссёр анимации](../.agents/skills/dakadaka-animation-art-director/SKILL.md). Исполнитель передаёт MP4 каждой версии, координатор публикует замечания режиссёра в текущем чате до правок, режиссёр проверяет новое видео.
 
