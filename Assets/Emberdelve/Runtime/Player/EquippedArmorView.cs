@@ -7,12 +7,18 @@ using UnityEngine;
 namespace Emberdelve.Player
 {
     /// <summary>Read-only presentation of worn item definitions on an existing humanoid model.</summary>
+#if UNITY_EDITOR
+    // Edit-mode outfit previews own temporary meshes too. Run OnDestroy when a preview is discarded.
+    [ExecuteAlways]
+#endif
     [DisallowMultipleComponent]
     public sealed class EquippedArmorView : MonoBehaviour
     {
         private sealed class SlotView
         {
             public string itemId;
+            public SkinnedMeshRenderer body;
+            public Mesh originalBody, fittedBody;
             public readonly List<GameObject> parts = new List<GameObject>();
             public readonly Dictionary<GameObject, bool> hidden = new Dictionary<GameObject, bool>();
         }
@@ -103,8 +109,6 @@ namespace Emberdelve.Player
             if (definition == null || definition.mesh == null || definition.boneNames == null || definition.boneNames.Length == 0) return;
             SkinnedMeshRenderer source = null;
             Transform[] bones = null;
-            // The body renderer's space already includes the world-avatar or first-person model offset/scale.
-            // Parenting to it, rather than the actor root, keeps the same authored bind poses valid in both views.
             foreach (var original in _originalTransforms)
             {
                 if (original == null) continue;
@@ -117,7 +121,9 @@ namespace Emberdelve.Player
             if (source == null) return;
             var obj = new GameObject("Worn_" + view.itemId + "_Skin", typeof(SkinnedMeshRenderer));
             obj.layer = _handsOnly ? _handsLayer : source.gameObject.layer;
-            obj.transform.SetParent(source.transform, false);
+            // HumanBody supplies bind poses but is hidden on the class prefabs. Keep its space without hiding the garment.
+            var parent = WornClothSimulation.VisibleSkinParent(source.transform, transform, obj.name, view.parts);
+            obj.transform.SetParent(parent, false);
             obj.transform.localPosition = definition.localPosition;
             obj.transform.localRotation = Quaternion.Euler(definition.localEuler);
             obj.transform.localScale = definition.localScale;
@@ -136,7 +142,50 @@ namespace Emberdelve.Player
             skin.renderingLayerMask = source.renderingLayerMask;
             skin.motionVectorGenerationMode = source.motionVectorGenerationMode;
             view.parts.Add(obj);
+            if (!_handsOnly && view.itemId == "graspwrap_gloves") FitArcherSleeves(view);
         }
+
+        // Archer retains the skin all the way to each wrist. The longer fitted gloves
+        // replace those faces while equipped, just as the Warrior's authored cuffs do.
+        private void FitArcherSleeves(SlotView view)
+        {
+            foreach (var original in _originalTransforms)
+            {
+                if (original == null || !original.TryGetComponent(out SkinnedMeshRenderer body)) continue;
+                Mesh mesh = body.sharedMesh;
+                if (mesh == null || mesh.name != "Archer_Body" || !mesh.isReadable || mesh.subMeshCount != 1) continue;
+                var bones = body.bones;
+                int left = Array.FindIndex(bones, b => b != null && b.name == "wrist.L");
+                int right = Array.FindIndex(bones, b => b != null && b.name == "wrist.R");
+                var bind = mesh.bindposes;
+                if (left < 0 || right < 0 || left >= bind.Length || right >= bind.Length) return;
+                Vector3 leftWrist = bind[left].inverse.MultiplyPoint3x4(Vector3.zero);
+                Vector3 rightWrist = bind[right].inverse.MultiplyPoint3x4(Vector3.zero);
+
+                // The last covered ring is 110–112 mm from the wrist in bind space.
+                // Keep it on the next band to overlap the 123 mm cuff by 17 mm.
+                const float radius = .12f;
+                var vertices = mesh.vertices;
+                bool Inside(int i, Vector3 wrist) => (vertices[i] - wrist).sqrMagnitude < radius * radius;
+                var indices = mesh.triangles;
+                var kept = new List<int>(indices.Length);
+                for (int i = 0; i < indices.Length; i += 3)
+                {
+                    bool Covered(Vector3 wrist) => Inside(indices[i], wrist) && Inside(indices[i + 1], wrist) &&
+                        Inside(indices[i + 2], wrist);
+                    if (Covered(leftWrist) || Covered(rightWrist)) continue;
+                    kept.Add(indices[i]); kept.Add(indices[i + 1]); kept.Add(indices[i + 2]);
+                }
+                if (kept.Count == indices.Length || kept.Count == 0) return;
+                view.body = body;
+                view.originalBody = mesh;
+                view.fittedBody = Instantiate(mesh);
+                view.fittedBody.SetTriangles(kept, 0, false);
+                body.sharedMesh = view.fittedBody;
+                return;
+            }
+        }
+
         /// <summary>A free-hanging sheet (cloak) with its own secondary motion; its objects are owned by the slot like any other part.</summary>
         private void AddCloth(ItemVisualCatalog.WearCloth definition, SlotView view)
         {
@@ -180,6 +229,12 @@ namespace Emberdelve.Player
         }
         private static void Remove(SlotView view)
         {
+            if (view.fittedBody != null)
+            {
+                if (view.body != null && view.body.sharedMesh == view.fittedBody)
+                    view.body.sharedMesh = view.originalBody;
+                if (Application.isPlaying) Destroy(view.fittedBody); else DestroyImmediate(view.fittedBody);
+            }
             foreach (var pair in view.hidden) if (pair.Key != null) pair.Key.SetActive(pair.Value);
             foreach (var part in view.parts) if (part != null)
             {

@@ -102,7 +102,7 @@ namespace Emberdelve.Player
             shown.layer = body != null ? body.gameObject.layer : root.layer;
             if (body != null)
             {
-                var parent = VisibleClothParent(body.transform.parent, simulation._actor, shown.name, parts);
+                var parent = VisibleSkinParent(body.transform.parent, simulation._actor, shown.name, parts);
                 CopyLocalTransform(shown.transform, body.transform, parent);
             }
             else shown.transform.SetParent(animator.transform, false);
@@ -131,13 +131,13 @@ namespace Emberdelve.Player
             return simulation;
         }
 
-        private static Transform VisibleClothParent(Transform original, Transform actor, string skinName,
+        internal static Transform VisibleSkinParent(Transform original, Transform actor, string skinName,
             List<GameObject> parts)
         {
             if (original == null || original == actor || original.gameObject.activeInHierarchy) return original;
 
             // Recreate only the inactive branch's transforms. Copying individual local transforms preserves scale and shear.
-            var parent = VisibleClothParent(original.parent, actor, skinName, parts);
+            var parent = VisibleSkinParent(original.parent, actor, skinName, parts);
             var space = new GameObject(skinName + "_Space");
             CopyLocalTransform(space.transform, original, parent);
             parts.Add(space);

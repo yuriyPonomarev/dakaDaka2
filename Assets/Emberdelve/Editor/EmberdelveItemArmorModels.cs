@@ -336,13 +336,87 @@ namespace Emberdelve.EditorTools
                 if(!shown){result.boneWeights=weights.ToArray();result.bindposes=mesh.bindposes;}
                 result.RecalculateTangents();result.RecalculateBounds();return result;
             }
-            var garment=SaveMesh(Make(false),id+"_FittedSkin");
+            // Keep the unworn display mesh unchanged. Fit the wearable cuff to the shared class rig.
             var shownMesh=SaveMesh(Make(true),id+"_FittedDisplay");
+            var fitted=Make(false);
+            var tangents=new List<Vector4>(fitted.tangents);
+            var bind=mesh.bindposes;
+            foreach (string suffix in new[] { ".L", ".R" })
+            {
+                int hand=Array.FindIndex(bones,b=>b.name=="wrist"+suffix);
+                int forearm=Array.FindIndex(bones,b=>b.name=="lowerarm01"+suffix);
+                int twist=Array.FindIndex(bones,b=>b.name=="lowerarm02"+suffix);
+                if (hand<0 || forearm<0 || twist<0) throw new InvalidOperationException("Missing glove forearm bones");
+                ExtendCuff(bind[hand].inverse.MultiplyPoint3x4(Vector3.zero),bind[forearm].inverse.MultiplyPoint3x4(Vector3.zero),
+                    forearm,twist,vertices,normals,tangents,uv,weights,faces[1]);
+            }
+            fitted.Clear();
+            fitted.SetVertices(vertices); fitted.SetNormals(normals); fitted.SetTangents(tangents); fitted.SetUVs(0,uv);
+            fitted.subMeshCount=2; fitted.SetTriangles(faces[0],0); fitted.SetTriangles(faces[1],1);
+            fitted.boneWeights=weights.ToArray(); fitted.bindposes=bind; fitted.RecalculateBounds();
+            var garment=SaveMesh(fitted,id+"_FittedSkin");
             var materials=new[]{leather,edge};
             skin=new ItemVisualCatalog.WearSkin{rendererName=source.name,mesh=garment,boneNames=bones.Select(x=>x.name).ToArray(),materials=materials,localScale=Vector3.one};
             var obj=new GameObject("FittedLeatherGloves",typeof(MeshFilter),typeof(MeshRenderer));obj.transform.SetParent(display.transform,false);
             obj.GetComponent<MeshFilter>().sharedMesh=shownMesh;obj.GetComponent<MeshRenderer>().sharedMaterials=materials;
         }
+
+        // The Warrior sleeve starts 105 mm above the wrist. The original five-centimetre
+        // glove ends in midair there. Continue the existing cut edges, then turn the
+        // leather in under the sleeve. The complete Archer forearm must also fit inside.
+        static void ExtendCuff(Vector3 wrist, Vector3 elbow, int forearm, int twist,
+            List<Vector3> vertices, List<Vector3> normals, List<Vector4> tangents,
+            List<Vector2> uv, List<BoneWeight> weights, List<int> seam)
+        {
+            Vector3 axis = (elbow - wrist).normalized;
+            var rows = new Dictionary<int, int>();
+            int count = vertices.Count;
+            for (int i = 0; i < count; ++i)
+            {
+                // U is the axial position in metres times 14, negative towards the elbow.
+                float depth = -uv[i].x / 14f;
+                if (depth < .024f || depth > .05001f) continue;
+                Vector3 delta = vertices[i] - wrist;
+                if (delta.sqrMagnitude > .08f * .08f) continue;
+                Vector3 outwards = Vector3.ProjectOnPlane(delta, axis).normalized;
+                vertices[i] += outwards * (.0035f * Mathf.InverseLerp(.024f, .05f, depth));
+                if (depth < .04999f) continue;
+
+                rows.Add(i, vertices.Count);
+                // The sleeve's two lower-arm weights vary with distance from the wrist.
+                // Match them through the flare so elbow twist cannot peel the cuff off.
+                Ring(.085f, .041f, .59f, outwards - axis * .19f);
+                Ring(.118f, .046f, .71f, outwards - axis * .15f);
+                Ring(.123f, .046f, .72f, outwards + axis);
+                Ring(.123f, .025f, .72f, axis);
+
+                void Ring(float along, float radius, float blend, Vector3 normal)
+                {
+                    vertices.Add(wrist + axis * along + outwards * radius);
+                    normals.Add(normal.normalized);
+                    Vector3 tangent = Vector3.Cross(Vector3.Cross(axis, outwards), normal).normalized;
+                    tangents.Add(new Vector4(tangent.x, tangent.y, tangent.z, tangents[i].w));
+                    uv.Add(new Vector2(-along * 14f, uv[i].y));
+                    weights.Add(new BoneWeight { boneIndex0 = forearm, boneIndex1 = twist, weight0 = blend, weight1 = 1f - blend });
+                }
+            }
+
+            int end = seam.Count;
+            for (int tri = 0; tri < end; tri += 3)
+                for (int k = 0; k < 3; ++k)
+                {
+                    int a = seam[tri + k], b = seam[tri + (k + 1) % 3];
+                    if (!rows.TryGetValue(a, out int x) || !rows.TryGetValue(b, out int y)) continue;
+                    for (int row = 0; row < 4; ++row)
+                    {
+                        seam.Add(b); seam.Add(a); seam.Add(x + row);
+                        seam.Add(b); seam.Add(x + row); seam.Add(y + row);
+                        a = x + row; b = y + row;
+                    }
+                }
+            if (seam.Count == end) throw new InvalidOperationException("Missing glove cuff boundary");
+        }
+
         static void Boots()
         {
             foreach(bool left in new[]{true,false})
