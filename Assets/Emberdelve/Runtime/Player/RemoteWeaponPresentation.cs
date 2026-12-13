@@ -1196,6 +1196,7 @@ namespace Emberdelve.Player
             if(_main.weaponId=="two_handed_sword" && _anatomy!=null && _anatomy.HasHand(0) && _anatomy.HasHand(1))
             {
                 PoseGreatsword(t,grip,blade,eye+aim*pose.Elbow,eye+aim*pose.LeftElbow,w);
+                BraceThrust(t);
                 return true;
             }
             Remember(_rightShoulder); Remember(_rightElbow); Remember(_right);
