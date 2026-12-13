@@ -421,6 +421,24 @@ namespace Emberdelve.Player
             bool left = side == 1;
             Transform shoulder = _anatomy.UpperArm[side], elbow = _anatomy.LowerArm[side], wrist = _anatomy.Hand[side];
             Remember(shoulder); Remember(elbow); Remember(wrist);
+            // The final palm offset moves the wrist after the last twist estimate.
+            // Check the solved forearm on recoil. Swivelling the elbow about the
+            // shoulder-to-wrist line preserves both lengths and the closed hand.
+            if (left && _recoil && _patternId == "great_thrust")
+            {
+                Vector3 fore = (fit.Wrist - fit.Elbow).normalized;
+                Vector3 up = Vector3.ProjectOnPlane(shoulder.position - fit.Elbow, fore);
+                Vector3 acrossHand = Vector3.ProjectOnPlane(fit.Knuckles, fore);
+                float turn = Vector3.SignedAngle(up, acrossHand, fore);
+                const float safe = ForearmTwist - 1.5f;
+                if (Mathf.Abs(turn) > ForearmTwist)
+                {
+                    float excess = turn - Mathf.Clamp(turn, -safe, safe);
+                    Quaternion swivel = Quaternion.AngleAxis(Mathf.Clamp(excess, -7f, 7f), (fit.Wrist - shoulder.position).normalized);
+                    fit.Elbow = shoulder.position + swivel * (fit.Elbow - shoulder.position);
+                    fit.Bend = swivel * fit.Bend;
+                }
+            }
             SetArm(left ? _leftArm : _rightArm, shoulder, elbow, wrist, fit.Elbow, fit.Wrist, fit.Bend);
             Vector3 across = (_anatomy.Index[side].position - _anatomy.Little[side].position).normalized;
             Vector3 forward = Vector3.ProjectOnPlane(_anatomy.Middle[side].position - wrist.position, across);

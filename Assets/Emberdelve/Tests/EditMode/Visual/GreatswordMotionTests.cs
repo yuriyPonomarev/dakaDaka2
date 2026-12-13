@@ -11,6 +11,58 @@ namespace Emberdelve.Tests.Visual
 {
     public sealed class GreatswordMotionTests
     {
+        // The same stop sample can reach presentation one tick later in Solo.
+        // Measure the placed bones through the whole return, including the first
+        // unsupported frames after the weight transfer has finished.
+        [TestCase(31)]
+        [TestCase(32)]
+        public void ForearmsAndHandsStayOnTheGripThroughThrustRecoil(int stopTick)
+        {
+            var root = new GameObject("Warrior recoil");
+            try
+            {
+                var model = Object.Instantiate(Resources.Load<GameObject>("Emberdelve/PlayerVisuals/WarriorLowPoly"), root.transform);
+                var animator = model.GetComponentInChildren<Animator>();
+                animator.Rebind();
+                animator.Update(0f);
+                var body = HumanJointRanges.Body.From(animator);
+                var view = root.AddComponent<RemoteWeaponPresentation>();
+                view.BindBody(root.transform, model);
+                var restore = typeof(RemoteWeaponPresentation).GetMethod("Update", BindingFlags.NonPublic | BindingFlags.Instance);
+                var sword = AssetDatabase.LoadAssetAtPath<WeaponData>("Assets/Emberdelve/Data/Weapon_TwoHandedSword.asset");
+                var pattern = AssetDatabase.LoadAssetAtPath<SwingPatternData>("Assets/Emberdelve/Data/Pattern_GreatThrust.asset");
+                var eye = new SwingFrame(Vector3.up * 1.68f, Quaternion.identity);
+                var values = new float[HumanJointRanges.MotionCount * 2];
+                const float dt = 1f / 30f, sample = 70f / 170f;
+                float stopTime = pattern.Timing.Windup + pattern.Timing.Active * sample;
+                for (int tick = -10; tick * dt < stopTime + pattern.Timing.WallRecoil; tick++)
+                {
+                    restore.Invoke(view, null);
+                    animator.Update(dt);
+                    bool recoil = tick >= stopTick;
+                    view.Present(sword.weaponId, "", pattern.patternId, false, tick >= 0 && !recoil, tick * dt,
+                        pattern.Timing, eye, recoil, sample, Mathf.Clamp01((tick * dt - stopTime) / pattern.Timing.WallRecoil));
+                    view.PoseNow(dt);
+                    if (!recoil) continue;
+                    Assert.IsTrue(view.PosedFromTable);
+                    var hilt = root.transform.Find("RemoteMainHand");
+                    HumanJointRanges.Measure(body, values);
+                    for (int side = 0; side < 2; side++)
+                    {
+                        string where = $"tick {tick}, arm {side}";
+                        float turn = values[HumanJointRanges.Slot(HumanJointRanges.Motion.Forearm, side)];
+                        // The anatomy audit defines twist only when the elbow plane is observable.
+                        if (values[HumanJointRanges.Slot(HumanJointRanges.Motion.Elbow, side)] >= HumanJointRanges.BentEnough)
+                            Assert.LessOrEqual(Mathf.Abs(turn), RemoteWeaponPresentation.ForearmTwist, where);
+                        var contact = hilt.position - hilt.up * (side * RemoteWeaponPresentation.SecondHandBelow);
+                        Assert.Less(Vector3.Distance(contact, body.Hand[side].position), .10f, where);
+                        Assert.Greater(Vector3.Dot(body.Index[side].position - body.Little[side].position, hilt.up), 0f, where);
+                    }
+                }
+            }
+            finally { Object.DestroyImmediate(root); }
+        }
+
         [Test]
         public void WarriorJointAudit()
         {
