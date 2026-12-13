@@ -30,7 +30,15 @@ namespace Emberdelve.Movement
         private float _pitch;
         private float _yaw;
 
-        public Vector3 AimOrigin => cameraTransform != null ? cameraTransform.position : transform.position + Vector3.up * standEyeHeight;
+        /// <summary>
+        /// The eye the aim, the swing geometry and the body's poses are placed from: the look pivot, at the standing (or crouched)
+        /// eye height over the feet. The camera may stand elsewhere: the body's first-person view puts it at the body's animated
+        /// eyes (BodyFirstPersonView). The body's keys are measured from the standing eye, and the body's lean already carries the
+        /// hands' frame with the chest, so this eye does not follow the head: read from the camera at the head, a view down (the
+        /// head 50 cm ahead and 34 cm down) leaned the hands' frame a second time (8 Dec 2026).
+        /// </summary>
+        public Vector3 AimOrigin => lookPivot != null && lookPivot != transform ? lookPivot.position
+            : cameraTransform != null ? cameraTransform.position : transform.position + Vector3.up * standEyeHeight;
         public Vector3 AimDirection => cameraTransform != null ? cameraTransform.forward : transform.forward;
         public float Pitch => _pitch;
         public float MinPitch => minPitch;

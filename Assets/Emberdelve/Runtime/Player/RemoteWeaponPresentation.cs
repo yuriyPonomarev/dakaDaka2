@@ -319,7 +319,7 @@ namespace Emberdelve.Player
         private void LateUpdate()
         {
             if(_rig==null) return;
-            bool visible=!_rig.IsLocallyControlled && !_rig.IsExtracted && !_rig.IsDead
+            bool visible=BodyFirstPersonView.ShowsBody(_rig) && !_rig.IsExtracted && !_rig.IsDead
                 && !DungeonModuleSceneAssembler.IsPositionOnRetiredFloor(transform.position);
             UpdateBotSwing(visible && !_rig.IsInFloorTransit);
             _poseDt=Time.deltaTime; _gazeLeaned=false;

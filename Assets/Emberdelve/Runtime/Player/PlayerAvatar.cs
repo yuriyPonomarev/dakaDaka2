@@ -19,6 +19,7 @@ namespace Emberdelve.Player
         private Vector3 _lastPosition;
         private string _state;
         private RemoteWeaponPresentation _weapons;
+        private GameObject _ownViewModel;
         private MeleeCombat _melee;
         private EquippedArmorView _armor;
         private readonly string[] _armorIds = new string[6];
@@ -83,10 +84,18 @@ namespace Emberdelve.Player
         private void LateUpdate()
         {
             RefreshModel(); if(_model==null) return;
+            // First person is this body seen from its eyes (owner rule, 7 Dec 2026): the local player's view folds the head and
+            // renders the camera from the body's eyes. Control can be assigned after the model is built, so this binds late.
+            if(_rig.IsLocallyControlled && Application.isPlaying && _ownViewModel!=_model)
+            {
+                var own=GetComponent<BodyFirstPersonView>(); if(own==null) own=gameObject.AddComponent<BodyFirstPersonView>();
+                own.Bind(_rig,_model); _ownViewModel=_model;
+            }
             if(_armor!=null && _armor.Refresh()) _renderers=_model.GetComponentsInChildren<Renderer>(true);
-            bool visible=!_rig.IsLocallyControlled && !_rig.IsExtracted
+            bool visible=BodyFirstPersonView.ShowsBody(_rig) && !_rig.IsExtracted
                 && !DungeonModuleSceneAssembler.IsPositionOnRetiredFloor(transform.position);
-            if (visible && NetRole.RunsSimulation && TryGetComponent<RoyaleBotController>(out _))
+            // A body simulated here (a rival bot, or the local player's own body in first person) takes its combat from the local state.
+            if (visible && (_rig.IsLocallyControlled || NetRole.RunsSimulation && TryGetComponent<RoyaleBotController>(out _)))
                 PresentBotCombat();
             foreach(var renderer in _renderers) if(renderer!=null && renderer.enabled!=visible) renderer.enabled=visible;
             Vector3 delta=transform.position-_lastPosition; _lastPosition=transform.position; delta.y=0;
