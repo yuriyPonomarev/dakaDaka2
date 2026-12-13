@@ -103,7 +103,7 @@ namespace Emberdelve.Player
         /// <summary>Poses the weapons and arms immediately from the last <see cref="Present"/> (review renders; the game does it in LateUpdate).</summary>
         public void PoseNow() => PoseNow(float.PositiveInfinity);
         /// <summary>As <see cref="PoseNow()"/>, <paramref name="deltaTime"/> seconds after the previous pose (blends and the sword table's clocks run; 0 repeats the same frame).</summary>
-        public void PoseNow(float deltaTime) { _poseDt=deltaTime; _gazeLeaned=false; TwistSpine(); if (_rig != null && _utilityObject != null) PoseUtility(); PoseHeld(); RestoreFrame(); }
+        public void PoseNow(float deltaTime) { _poseDt=deltaTime; _gazeLeaned=false; TwistSpine(); if (_rig != null && _utilityObject != null) PoseUtility(); PoseHeld(); SettleLateralShoes(); RestoreFrame(); }
         private FingerJointLimits _fingerLimits;
 
         private static void Discard(Object o) { if(o==null) return; if(Application.isPlaying) Destroy(o); else DestroyImmediate(o); }
@@ -356,6 +356,7 @@ namespace Emberdelve.Player
             }
             PoseHeld();
             ReturnFromUtility(visible);
+            SettleLateralShoes();
             RestoreFrame();
         }
 
@@ -1676,7 +1677,7 @@ namespace Emberdelve.Player
             float scale=_anatomy.RestHipsHeight>.1f ? _anatomy.RestHipsHeight/BodySwordMotion.ReferencePelvisHeight : 1f;
             // An armed walking body keeps the feet supplied by its gait even when this
             // presentation has not received a separate standing request.
-            float legs = w * Mathf.Min(_stanceWeight, 1f - _walkWeight);
+            float legs = w * Mathf.Min(_stanceWeight, 1f - _walkWeight) * (1f - _lateralWeight);
             // Where the feet stood before the pelvis moves: a walking body keeps its gait's feet.
             Vector3 ankleL=_leftFoot!=null ? _leftFoot.position : Vector3.zero, ankleR=_rightFoot!=null ? _rightFoot.position : Vector3.zero;
             Vector3 kneeL=_leftLowerLeg!=null ? _leftLowerLeg.position : Vector3.zero, kneeR=_rightLowerLeg!=null ? _rightLowerLeg.position : Vector3.zero;
@@ -1725,6 +1726,9 @@ namespace Emberdelve.Player
                 }
                 Remember(head); head.rotation=target;
             }
+            // The lateral gait already solved the planted ankle and level sole. Reaching
+            // to that same ankle from the weapon layer would pitch the toes back into the floor.
+            if (_lateralWeight >= 1f) return;
             // The legs: to the key's ankles and knees, or back to where the gait had them.
             Vector3 Blend(Vector3 now,Vector3 key) => Vector3.Lerp(now,root+body*(key*scale),legs);
             // An ankle as far above the body's own rest ankle as the reference's is above its rest ankle.

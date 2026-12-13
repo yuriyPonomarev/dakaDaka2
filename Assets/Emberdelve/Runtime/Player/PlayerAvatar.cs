@@ -99,7 +99,11 @@ namespace Emberdelve.Player
                 PresentBotCombat();
             foreach(var renderer in _renderers) if(renderer!=null && renderer.enabled!=visible) renderer.enabled=visible;
             Vector3 delta=transform.position-_lastPosition; _lastPosition=transform.position; delta.y=0;
-            float dt=Time.deltaTime;
+            PoseGroundMovement(delta, Time.deltaTime);
+        }
+
+        private void PoseGroundMovement(Vector3 delta, float dt)
+        {
             float motionBlend = 1f - Mathf.Exp(-dt / .08f);
             if(dt>0) _velocity=Vector3.Lerp(_velocity,delta/dt,motionBlend);
             float speed=_velocity.magnitude;
@@ -138,7 +142,9 @@ namespace Emberdelve.Player
                 if(_hasLocoScale){ _animator.SetFloat(LocoScaleHash,moving ? rate : 1f); _animator.speed=1f; }
                 else _animator.speed=moving ? Mathf.Abs(rate) : 1f;   // older controllers: rate only, no reverse
             }
-            _bodyTurn=Mathf.Lerp(_bodyTurn,moving && !fighting && !_rig.IsDead ? turn : 0f,1f-Mathf.Exp(-dt/.15f));
+            float lateral = _weapons != null ? _weapons.LateralWeight(_velocity, moving && !fighting, dt) : 0f;
+            float torsoTurn = Mathf.Lerp(turn, turn * .22f, lateral);
+            _bodyTurn=Mathf.Lerp(_bodyTurn,moving && !fighting && !_rig.IsDead ? torsoTurn : 0f,1f-Mathf.Exp(-dt/.15f));
             _model.transform.localRotation=Quaternion.Euler(0f,_bodyTurn,0f);
             float legTarget = 0f;
             if (_state == "Walk" && !fighting && speed > LocomotionGait.StandBelow)
@@ -151,12 +157,13 @@ namespace Emberdelve.Player
             if (_weapons != null)
             {
                 _weapons.SampleWalkingPose(_state == "Walk" && !fighting, dt);
-                float pelvisTurn = _weapons.TurnWalkingLegs(_legTurn);
+                float pelvisTurn = _weapons.TurnWalkingLegs(_legTurn * (1f - lateral));
                 if (_state == "Walk")
                 {
                     Vector3 strideHeading = Quaternion.AngleAxis(pelvisTurn, transform.up) * _model.transform.forward;
-                    _weapons.ShapeWalkingStep(strideHeading, longStep);
+                    if (lateral < 1f) _weapons.ShapeWalkingStep(strideHeading, longStep);
                 }
+                _weapons.PoseLateralStep(delta, _state == "Run", dt);
             }
         }
 
