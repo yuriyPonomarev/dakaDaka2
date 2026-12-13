@@ -493,22 +493,83 @@ namespace Emberdelve.Player
             }
             if(_offObject!=null)
             {
-                if(_guard && _off!=null && _off.IsShield)
-                {
-                    var shield=GuardShieldPose.Resolve(_frame.Eye,_frame.Rotation);
-                    CombatReactionPose.Offset push=CombatReactionPose.Sample(_reaction,true);
-                    if(push.Weight>0f) shield=new GuardShieldShape(shield.Position+_frame.Rotation*(push.Left*BodyReactionScale),shield.Rotation,shield.Scale);
-                    GuardShieldPose.ApplyModel(_offObject.transform,shield);
-                    Reach(_leftShoulder,_leftElbow,_left,_frame.Eye+_frame.Rotation*GuardShieldPose.Grip);
-                }
+                if(HoldsShield) PoseShield(_offObject.transform);
                 else
                 {
-                    if(_off!=null && _off.IsShield) GuardShieldPose.SetWorldScale(_offObject.transform,GuardShieldPose.Scale);
-                    else _offObject.transform.localScale=Vector3.one;
+                    _offObject.transform.localScale=Vector3.one;
                     _offObject.transform.SetPositionAndRotation(_left!=null ? _left.position : _body.position+Vector3.up,
                         _body.rotation*Quaternion.Euler(0,-30,0));
                 }
             }
+        }
+
+        // Midspan of the hand strap on the inside of WV_kite_shield, in prefab-root metres.
+        // The second vertical strap sits further along the forearm. Positive Z faces the opponent.
+        private static readonly Vector3 KiteHandStrap = new Vector3(.075f,.182f,-.003f);
+        // Keep the outside edge clear of the returning sword even at the widest torso turn.
+        private const float KiteCarryTurn = 38f * Mathf.Deg2Rad;
+
+        private void PoseShield(Transform shield)
+        {
+            if(_guard)
+            {
+                var raised=GuardShieldPose.Resolve(_frame.Eye,_frame.Rotation);
+                var push=CombatReactionPose.Sample(_reaction,true);
+                if(push.Weight>0f) raised=new GuardShieldShape(raised.Position+_frame.Rotation*(push.Left*BodyReactionScale),raised.Rotation,raised.Scale);
+                GuardShieldPose.ApplyModel(shield,raised);
+            }
+            else
+            {
+                // Pivot about the carried shield centre as the torso turns through a cut. Moving
+                // the board forward instead would place it across the returning sword blade.
+                Quaternion rotation=_body.rotation*Quaternion.Euler(0,-30,0);
+                Vector3 carry=_left!=null ? _left.position : _body.position+Vector3.up;
+                if(_leftShoulder!=null && _leftElbow!=null && _left!=null)
+                {
+                    Vector3 radial=Vector3.ProjectOnPlane(carry-_leftShoulder.position,_body.up);
+                    float radius=radial.magnitude;
+                    if(radius>.001f)
+                    {
+                        // Keep half a forearm of space behind the board for the arm and its plate.
+                        float clearance=.5f*Vector3.Distance(_leftElbow.position,_left.position);
+                        float cone=Mathf.Acos(Mathf.Clamp01(clearance/radius));
+                        Vector3 restNormal=rotation*Vector3.forward;
+                        Vector3 normal=Vector3.RotateTowards(radial/radius,restNormal,cone,0f);
+                        normal=Vector3.RotateTowards(restNormal,normal,KiteCarryTurn,0f);
+                        rotation=Quaternion.LookRotation(normal,_body.up);
+                    }
+                }
+                GuardShieldPose.SetWorldScale(shield,GuardShieldPose.Scale);
+                shield.SetPositionAndRotation(carry,rotation);
+            }
+
+            if(_leftShoulder==null || _leftElbow==null || _left==null) return;
+            Vector3 strap=shield.TransformPoint(KiteHandStrap);
+            Remember(_leftShoulder);
+            Remember(_leftElbow);
+            Remember(_left);
+            if(_leftMiddle==null)
+            {
+                ReachArm(_leftShoulder,_leftElbow,_left,strap-shield.forward*.07f,HintFrame*LeftElbowHint,1f);
+                return;
+            }
+
+            // Thumb uppermost on the vertical strap. The fingers enter from the wearer's side,
+            // then close back around the leather while the wrist and arm stay inside the shield.
+            Vector3 knuckles=shield.up;
+            Vector3 fingers=(shield.right*.475f+shield.forward*.88f).normalized;
+            Vector3 palm=-Vector3.Cross(fingers,knuckles).normalized;
+            Vector3 currentK=(_leftIndex.position-_leftLittle.position).normalized;
+            Vector3 currentF=Vector3.ProjectOnPlane(_leftMiddle.position-_left.position,currentK).normalized;
+            if(currentF.sqrMagnitude<.5f || currentK.sqrMagnitude<.5f) return;
+            Quaternion turn=Quaternion.LookRotation(knuckles,fingers)*Quaternion.Inverse(Quaternion.LookRotation(currentK,currentF));
+            Quaternion orientation=turn*_left.rotation;
+            // From the middle knuckle to the strap through the padded gauntlet's curved fingers.
+            Vector3 wristToGrip=turn*(_leftMiddle.position-_left.position)+palm*.018f+shield.forward*.017f;
+            Vector3 bend=-shield.forward*2f-shield.right*.7f-shield.up*.45f;
+            ReachArm(_leftShoulder,_leftElbow,_left,strap-wristToGrip,bend,1f);
+            _left.rotation=orientation;
+            CloseFist(_leftFingers,fingers,palm);
         }
 
         // ---- A bow held by a body -------------------------------------------------------------------------------------------
@@ -2337,7 +2398,8 @@ namespace Emberdelve.Player
         }
 
         // Two-bone reach with the elbow towards `bend` (world). Bone lengths are kept: an unreachable target is approached, never stretched to.
-        private void ReachArm(Transform shoulder,Transform elbow,Transform wrist,Vector3 target,Vector3 bendDirection)
+        // `exact` (0-1) blends from the eased reach (ArmReach) to the target itself wherever the arm reaches it.
+        private void ReachArm(Transform shoulder,Transform elbow,Transform wrist,Vector3 target,Vector3 bendDirection,float exact=0f)
         {
             Vector3 direction=target-shoulder.position;
             float distance=direction.magnitude;
@@ -2348,6 +2410,7 @@ namespace Emberdelve.Player
             Vector3 bend=Vector3.ProjectOnPlane(bendDirection,direction);
             if(bend.sqrMagnitude<.0001f) bend=Vector3.ProjectOnPlane(-_body.forward,direction);
             float reach=ArmReach(distance,upper,lower);
+            if(exact>0f) reach=Mathf.Lerp(reach,Mathf.Clamp(distance,ShortestReach(upper,lower,ElbowMostBent),upper+lower-.001f),Mathf.Clamp01(exact));
             float along=(upper*upper+reach*reach-lower*lower)/(2*reach);
             Vector3 elbowTarget=shoulder.position+direction*along+bend.normalized*Mathf.Sqrt(Mathf.Max(0,upper*upper-along*along));
             SetArm(shoulder==_rightShoulder ? _rightArm : _leftArm,shoulder,elbow,wrist,elbowTarget,shoulder.position+direction*reach,bend.normalized);
