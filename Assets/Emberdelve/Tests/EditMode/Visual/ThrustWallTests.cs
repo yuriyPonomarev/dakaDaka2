@@ -35,8 +35,10 @@ namespace Emberdelve.Tests.Visual
             finally { Object.DestroyImmediate(module); }
         }
 
-        [Test]
-        public void TransferClosesTheGapWithoutChangingEitherGripOrStretchingBones()
+        [TestCase(31, false)]
+        [TestCase(31, true)]
+        [TestCase(32, true)]
+        public void TransferClosesTheGapWithoutChangingEitherGripOrStretchingBones(int contactTick, bool stopped)
         {
             var root = new GameObject("Warrior");
             try
@@ -53,11 +55,17 @@ namespace Emberdelve.Tests.Visual
                 var frame = new SwingFrame(Vector3.up * 1.68f, Quaternion.identity);
                 var restore = typeof(RemoteWeaponPresentation).GetMethod("Update", Instance);
                 const float dt = 1f / 30f;
-                for (int i = -10; i <= 31; i++)
+                // Both fixed-step alignments observed in Solo at 30 Hz, with the
+                // same authority sample and the same front edge of the opening.
+                const float sample = 70f / 170f;
+                float stopTime = pattern.Timing.Windup + pattern.Timing.Active * sample;
+                for (int i = -10; i <= contactTick; i++)
                 {
                     restore.Invoke(view, null);
                     animator.Update(dt);
-                    view.Present(sword.weaponId, "", pattern.patternId, false, i >= 0, i * dt, pattern.Timing, frame);
+                    bool recoil = stopped && i == contactTick;
+                    view.Present(sword.weaponId, "", pattern.patternId, false, i >= 0 && !recoil, i * dt,
+                        pattern.Timing, frame, recoil, sample, Mathf.Clamp01((i * dt - stopTime) / pattern.Timing.WallRecoil));
                     view.PoseNow(dt);
                 }
                 var hilt = root.transform.Find("RemoteMainHand");
@@ -66,11 +74,15 @@ namespace Emberdelve.Tests.Visual
                 var end = typeof(RemoteWeaponPresentation).GetMethod("HiltEnd", Instance);
                 Vector3 Tip() => (Vector3)end.Invoke(view, new object[] { hilt });
                 Vector3 at = Tip(), delta = new Vector3(.045f, .055f, .175f);
+                if (stopped) delta = new Vector3(.05f, 1.587f, 2.0995f) - at;
+                Vector3 footL = body.Foot[1].position, footR = body.Foot[0].position;
                 Vector3 right = hilt.InverseTransformPoint(body.Hand[0].position);
                 Vector3 left = hilt.InverseTransformPoint(body.Hand[1].position);
                 var carry = typeof(RemoteWeaponPresentation).GetMethod("CarryThrust", Instance);
                 carry.Invoke(view, new object[] { hilt, at, delta });
-                Assert.Less(Vector3.Distance(Tip(), at + delta), .001f);
+                Assert.Less(Vector3.Distance(Tip(), at + delta), .001f, $"from {at:F5} by {delta:F5} to {Tip():F5}");
+                Assert.Less(Vector3.Distance(body.Foot[0].position, footR), .001f);
+                Assert.Less(Vector3.Distance(body.Foot[1].position, footL), .001f);
                 Assert.Less(Vector3.Distance(hilt.TransformPoint(right), body.Hand[0].position), .001f);
                 Assert.Less(Vector3.Distance(hilt.TransformPoint(left), body.Hand[1].position), .001f);
                 Assert.Less(body.Stretch(), .001f);

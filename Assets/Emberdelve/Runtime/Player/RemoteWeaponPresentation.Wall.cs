@@ -9,7 +9,7 @@ namespace Emberdelve.Player
     {
         private Transform _measuredHilt;
         private Vector3 _localEnd, _wallImpulse, _wallTransfer;
-        private float _impactProgress;
+        private float _impactProgress, _lastPairSide;
         private bool _braced;
 
         // The view and the combat segment have different reach. Start transferring
@@ -68,11 +68,11 @@ namespace Emberdelve.Player
 
             float fraction = wall.distance / Vector3.Distance(start, end);
             float contact = _timing.Windup + fraction * _timing.Active;
-            float weight = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(contact - .15f, contact + .04f, _elapsed));
+            float weight = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(contact - .16f, contact + .03f, _elapsed));
             if (weight <= 0f) return;
             Vector3 at = HiltEnd(hilt);
             float depth = Vector3.Dot(at - wall.point, wall.normal);
-            float push = Mathf.Min(depth - .01f, Mathf.Clamp(depth, -.25f, .20f) * weight);
+            float push = Mathf.Min(depth - .01f, Mathf.Clamp(depth, -.25f, .25f) * weight);
             _wallTransfer = -wall.normal * push +
                 Vector3.ClampMagnitude(Vector3.ProjectOnPlane(wall.point - at, wall.normal), .12f) * weight;
         }
@@ -162,47 +162,77 @@ namespace Emberdelve.Player
             return best + Vector3.ClampMagnitude(Vector3.ProjectOnPlane(best - hit.point, hit.normal), .002f);
         }
 
+        private Vector3 PlantedTransfer(Vector3 delta)
+        {
+            Vector3 shift = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(delta, Vector3.up), .16f);
+            for (int side = 0; side < 2; side++)
+            {
+                Vector3 leg = _anatomy.UpperLeg[side].position - _anatomy.Foot[side].position;
+                float reach = _anatomy.ThighLength[side] + _anatomy.ShinLength[side] - .002f;
+                Vector3 horizontal = Vector3.ProjectOnPlane(leg + shift, Vector3.up);
+                float height = Mathf.Sqrt(Mathf.Max(0f, reach * reach - horizontal.sqrMagnitude));
+                shift.y = Mathf.Clamp(height - leg.y, -.085f, shift.y);
+            }
+            return shift;
+        }
+
         // Rotate the pair of solved arms about the line through BOTH shoulder
         // sockets. Every hand, finger and the prop undergo the same rigid motion.
         // Lean from the waist and close the remaining distance over planted feet.
         private void CarryThrust(Transform hilt, Vector3 tip, Vector3 offset)
         {
-            // A distant blocker or a buried base must not yank a shoulder
-            // through its range. Stay within one short weight transfer.
-            offset = Vector3.ClampMagnitude(offset, .26f);
+            // The first wall sample can arrive while the tip is still high and
+            // off-axis. A single cap on XYZ then steals reach from the normal.
+            // Limit the approach and the angular correction independently.
+            Vector3 forward = _body.forward;
+            float advance = Mathf.Clamp(Vector3.Dot(offset, forward), -.25f, .34f);
+            offset = forward * advance + Vector3.ClampMagnitude(Vector3.ProjectOnPlane(offset, forward), .22f);
             Vector3 pivot = _lowerSpine.position;
             Vector3 shoulder = (_rightShoulder.position + _leftShoulder.position) * .5f;
             Vector3 axis = (_rightShoulder.position - _leftShoulder.position).normalized;
             Vector3 target = tip + offset;
             float yaw = Vector3.SignedAngle(Vector3.ProjectOnPlane(tip - pivot, Vector3.up),
                 Vector3.ProjectOnPlane(target - pivot, Vector3.up), Vector3.up);
-            float lean = Mathf.Clamp(Vector3.Dot(offset, _body.forward) * 62f, -10f, 16f);
-            Quaternion trunk = Quaternion.AngleAxis(Mathf.Clamp(yaw, -8f, 8f), Vector3.up) *
-                Quaternion.AngleAxis(lean, _body.right);
-            Vector3 center = pivot + trunk * (shoulder - pivot);
-            Quaternion arms = trunk;
-            Vector3 shift = default;
+            Quaternion turn = Quaternion.AngleAxis(Mathf.Clamp(yaw, -8f, 8f), Vector3.up);
+            float lean = Mathf.Clamp(advance * 62f, -10f, 18f);
+            Quaternion trunk = default, arms = default;
+            Vector3 center = default, shift = default;
+            // Keep the ankles planted. If the hips run out of travel, lean
+            // farther from the waist and re-aim the solved pair of arms.
             for (int pass = 0; pass < 5; pass++)
             {
-                Vector3 ray = arms * (tip - shoulder);
-                Vector3 delta = target - center - ray;
-                shift = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(delta, Vector3.up), .16f);
-                // Sink enough for the trailing leg to reach its ankle without stretching.
-                for (int side = 0; side < 2; side++)
-                {
-                    Vector3 leg = _anatomy.UpperLeg[side].position - _anatomy.Foot[side].position;
-                    float reach = _anatomy.ThighLength[side] + _anatomy.ShinLength[side] - .002f;
-                    Vector3 horizontal = Vector3.ProjectOnPlane(leg + shift, Vector3.up);
-                    float height = Mathf.Sqrt(Mathf.Max(0f, reach * reach - horizontal.sqrMagnitude));
-                    shift.y = Mathf.Clamp(height - leg.y, -.085f, shift.y);
-                }
-                if (Mathf.Abs(delta.y - shift.y) < .00005f || pass == 4) break;
+                trunk = turn * Quaternion.AngleAxis(lean, _body.right);
+                center = pivot + trunk * (shoulder - pivot);
+                arms = trunk;
                 Vector3 hinge = trunk * axis;
-                float slope = Vector3.Cross(hinge, ray).y;
-                if (Mathf.Abs(slope) < .5f) break;
-                float turn = Mathf.Clamp((delta.y - shift.y) / slope * Mathf.Rad2Deg, -20f, 20f);
-                arms = Quaternion.AngleAxis(turn, hinge) * arms;
+                for (int pitch = 0; pitch < 5; pitch++)
+                {
+                    Vector3 ray = arms * (tip - shoulder);
+                    Vector3 delta = target - center - ray;
+                    shift = PlantedTransfer(delta);
+                    float slope = Vector3.Cross(hinge, ray).y;
+                    if (Mathf.Abs(delta.y - shift.y) < .00005f || pitch == 4 || Mathf.Abs(slope) < .5f) break;
+                    float angle = Mathf.Clamp((delta.y - shift.y) / slope * Mathf.Rad2Deg, -20f, 20f);
+                    arms = Quaternion.AngleAxis(angle, hinge) * arms;
+                }
+
+                float missing = Vector3.Dot(target - center - shift - arms * (tip - shoulder), forward);
+                if (missing < .0001f || lean >= 28f) break;
+                float height = Mathf.Max(.18f, center.y - pivot.y);
+                lean = Mathf.Min(28f, lean + (missing + .003f) / height * Mathf.Rad2Deg);
             }
+
+            // During recoil the two IK reach limits exchange roles. Carry the
+            // sideways motion over neighbouring samples instead of snapping both
+            // wrists sideways together. Leave the actual impact unconstrained.
+            Vector3 pair = center + arms * ((_left.position + _right.position) * .5f - shoulder);
+            float side = Vector3.Dot(pair + shift - _body.position, _body.right);
+            if (_braced && _recoilProgress > _impactProgress && _poseDt > 0f)
+            {
+                float eased = Mathf.MoveTowards(_lastPairSide, side, 2.4f * _poseDt);
+                shift = PlantedTransfer(shift + _body.right * (eased - side));
+            }
+            _lastPairSide = Vector3.Dot(pair + shift - _body.position, _body.right);
 
             Vector3 ankleR = _rightFoot.position, ankleL = _leftFoot.position;
             Vector3 kneeR = _rightLowerLeg.position, kneeL = _leftLowerLeg.position;
