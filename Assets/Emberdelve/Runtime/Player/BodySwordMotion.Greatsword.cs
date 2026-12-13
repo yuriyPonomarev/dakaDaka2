@@ -218,7 +218,17 @@ namespace Emberdelve.Player
                 if (pass == 9) break;
                 Vector3 correction = right.Residual + left.Residual;
                 if (Vector3.Dot(right.Residual, left.Residual) > 0f)
+                {
                     correction = right.Residual.sqrMagnitude > left.Residual.sqrMagnitude ? right.Residual : left.Residual;
+                    // During the rebound the two reach errors trade places. Switching arms
+                    // in the first estimate made the hilt kick sideways a second time.
+                    // Share that estimate after impact, then settle both contacts as usual.
+                    if (pass == 0 && _recoil && _patternId == "great_thrust" && _table.State == "recoil")
+                    {
+                        float share = Mathf.InverseLerp(.175f, .315f, _recoilProgress);
+                        correction = Vector3.Lerp(correction, (right.Residual + left.Residual) * .5f, share);
+                    }
+                }
                 Vector3 mean = (right.Knuckles + left.Knuckles).normalized;
                 float error = Vector3.Angle(mean, axis);
                 // Stop changing the angle before the final passes to settle both contacts.
