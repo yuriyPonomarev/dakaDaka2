@@ -133,6 +133,13 @@ namespace Emberdelve.Tests.Visual
                     Assert.Greater(right.y, .06f, action + " leading elbow dropped");
                     float bend = Vector3.Angle(right, Joint(HumanBodyBones.RightHand) - Joint(HumanBodyBones.RightLowerArm));
                     Assert.That(bend, Is.InRange(12f, 60f), action + " leading arm lost its bend");
+                    if (action == "great_riposte_cut")
+                    {
+                        // At 0.4 s the reference leads with the right elbow
+                        // 13.6 cm above the shoulder, 24.7 degrees from straight.
+                        Assert.That(right.y, Is.EqualTo(.136f).Within(.01f), "Riposte elbow height");
+                        Assert.That(bend, Is.EqualTo(24.67f).Within(4f), "Riposte elbow flexion");
+                    }
                 }
                 void CheckElbowsSettled()
                 {
@@ -172,6 +179,12 @@ namespace Emberdelve.Tests.Visual
                     Step(false, reply, frame * dt);
                     CheckSupport();
                     if (frame == Mathf.RoundToInt(.4f / dt)) CheckHighCut(reply.patternId);
+                    if (frame >= Mathf.RoundToInt(.4f / dt) && frame <= Mathf.RoundToInt(.567f / dt))
+                    {
+                        // Dropping the shoulder alone can fake the desired elbow height.
+                        float belowHead = Joint(HumanBodyBones.Head).y - Joint(HumanBodyBones.RightLowerArm).y;
+                        Assert.Less(belowHead, .065f, $"Riposte fell to the chest at {frame * dt:F3}s");
+                    }
                 }
                 for (int i = 0; i < 60; i++) { Step(false); CheckSupport(); }
                 CheckElbowsSettled();
