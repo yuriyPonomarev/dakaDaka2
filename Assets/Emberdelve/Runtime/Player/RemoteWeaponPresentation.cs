@@ -109,6 +109,7 @@ namespace Emberdelve.Player
         private static void Discard(Object o) { if(o==null) return; if(Application.isPlaying) Destroy(o); else DestroyImmediate(o); }
         private void BindBones(GameObject model)
         {
+            if (_mainId == "two_handed_sword") ReleaseGreatsword();
             _walkWeight = _bowCarryWeight = _stepReach = _hipSway = 0f;
             _models=WeaponViewModelSet.Load();
             _right=_left=_rightElbow=_leftElbow=_rightShoulder=_leftShoulder=_spine=null;
@@ -283,6 +284,8 @@ namespace Emberdelve.Player
         {
             _bot=bot;
             _recoil=recoil; _stopFraction=stopFraction; _recoilProgress=recoilProgress;
+            if (main != _mainId && _mainId != null && (main == "two_handed_sword" || _mainId == "two_handed_sword"))
+                ReleaseGreatsword();
             if(main!=_mainId) { _mainId=main; _main=Resolve(main); Replace(ref _mainObject,ref _mainRenderers,_main,true); _patternId=null; }
             if(off!=_offId) { _offId=off; _off=Resolve(off); Replace(ref _offObject,ref _offRenderers,_off,false); }
             if(pattern!=_patternId)
@@ -1164,10 +1167,11 @@ namespace Emberdelve.Player
 
         private bool PoseFromTable(Transform t)
         {
-            if(!BodySwordMotion.Covers(_main)) { _table.Hold=0f; _cantShiftSet=false; return false; }
+            var tables=BodySwordMotion.SetFor(_main);
+            if(tables==null) { _table.Hold=0f; _cantShiftSet=false; return false; }
             bool shield=HoldsShield;
             string pattern=_pattern!=null ? _pattern.patternId : null;
-            if(!BodySwordMotion.Step(_table,pattern,_swing,_elapsed,_timing,_recoil,_stopFraction,_recoilProgress,_guard && !shield,_reaction,shield,_poseDt,out var pose))
+            if(!BodySwordMotion.Step(_table,tables,pattern,_swing,_elapsed,_timing,_recoil,_stopFraction,_recoilProgress,_guard && !shield,_reaction,shield,_poseDt,out var pose))
             { _cantShiftSet=false; return false; }
             _table.Hold=_holdWeight=Mathf.MoveTowards(_table.Hold,1f,_poseDt*HoldBlendIn);
             float w=Mathf.SmoothStep(0f,1f,_holdWeight);
@@ -1185,6 +1189,11 @@ namespace Emberdelve.Player
                 else SwingMotion.SwingClavicle(_rightClavicle,_rightShoulder,grip,w,ChestNow);
             }
             if(keyedShoulders && !shield && _leftClavicle!=null) { Remember(_leftClavicle); SwingMotion.TurnClavicle(_leftClavicle,_leftShoulder,pose.LeftShoulder.x,pose.LeftShoulder.y,w,ChestNow); }
+            if(_main.weaponId=="two_handed_sword" && _anatomy!=null && _anatomy.HasHand(0) && _anatomy.HasHand(1))
+            {
+                PoseGreatsword(t,grip,blade,eye+aim*pose.Elbow,eye+aim*pose.LeftElbow,w);
+                return true;
+            }
             Remember(_rightShoulder); Remember(_rightElbow); Remember(_right);
             Quaternion shoulder=_rightShoulder.localRotation, elbow=_rightElbow.localRotation, hand=_right.localRotation;
             CarryTo(grip,blade,1f,eye+aim*pose.Elbow,aim*pose.RightFingers,aim*pose.RightPalm,keyedShoulders ? eye+aim*pose.RightShoulderJoint : (Vector3?)null,keepOffHead:true);

@@ -191,6 +191,44 @@ namespace Emberdelve.Player
             internal Move(string patternId, float tailSeconds, Key[] keys) { PatternId = patternId; TailSeconds = tailSeconds; Keys = keys; }
         }
 
+        public sealed class Set
+        {
+            public readonly string Name;
+            public readonly Pose Ready, GuardLoop;
+            internal readonly Key[] GuardRaise, GuardLower, Deflected, BlockWeak, BlockMid, BlockHeavy;
+            internal readonly Move[] Moves;
+            internal readonly int Index;
+
+            internal Set(int index, string name, in Pose ready, in Pose guardLoop, Key[] guardRaise, Key[] guardLower, Move[] moves,
+                Key[] deflected, Key[] blockWeak, Key[] blockMid, Key[] blockHeavy)
+            {
+                Index = index; Name = name; Ready = ready; GuardLoop = guardLoop; GuardRaise = guardRaise; GuardLower = guardLower; Moves = moves;
+                Deflected = deflected; BlockWeak = blockWeak; BlockMid = blockMid; BlockHeavy = blockHeavy;
+            }
+
+            /// <summary>This set's strike for a swing pattern, if it has one.</summary>
+            public bool TryFind(string patternId, out Move move)
+            {
+                move = null;
+                if (string.IsNullOrEmpty(patternId)) return false;
+                foreach (Move candidate in Moves)
+                    if (candidate.PatternId == patternId) { move = candidate; return true; }
+                return false;
+            }
+        }
+
+        private static Set[] _sets;
+
+        // Built on first use: the tables are static fields in this class's other files, and the order in which the field
+        // initialisers of a partial class's files run is not defined (an initialiser here could see them still empty).
+        private static Set[] Sets => _sets ??= new[]
+        {
+            new Set(0, "arming sword", Ready, GuardLoop, GuardRaise, GuardLower, Moves, Deflected, BlockWeak, BlockMid, BlockHeavy),
+            GreatswordSet(),
+        };
+
+        /// <summary>The arming sword's tables (also what a caller without a weapon's set gets).</summary>
+        public static Set Arming => Sets[0];
         /// <summary>Seconds to raise the guard from the ready stance, and to lower it again.</summary>
         public const float GuardRaiseSeconds = 0.4f, GuardLowerSeconds = 0.4f;
 
@@ -209,20 +247,37 @@ namespace Emberdelve.Player
         public static bool TryFind(string patternId, out Move move)
         {
             move = null;
-            if (string.IsNullOrEmpty(patternId)) return false;
-            foreach (Move candidate in Moves)
-                if (candidate.PatternId == patternId) { move = candidate; return true; }
+            foreach (Set set in Sets)
+                if (set.TryFind(patternId, out move)) return true;
             return false;
         }
 
-        /// <summary>A one-handed weapon whose strikes the table shows (it then also shows its ready stance and guard).</summary>
-        public static bool Covers(WeaponData weapon)
+        /// <summary>The set with a strike for a swing pattern (null when none has one).</summary>
+        public static Set SetOf(string patternId)
         {
-            if (weapon == null || weapon.twoHanded || weapon.IsRanged || weapon.isUnarmed || weapon.swingPatterns == null) return false;
-            foreach (SwingPatternData pattern in weapon.swingPatterns)
-                if (pattern != null && TryFind(pattern.patternId, out _)) return true;
-            return false;
+            foreach (Set set in Sets)
+                if (set.TryFind(patternId, out _)) return set;
+            return null;
         }
+
+        /// <summary>
+        /// The tables that show a weapon's strikes (they then also show its ready stance, guard and reactions): the
+        /// set with a strike for the first of its swing patterns that any set has; null for a weapon no set shows.
+        /// </summary>
+        public static Set SetFor(WeaponData weapon)
+        {
+            if (weapon != null && weapon.twoHanded && weapon.weaponId == "two_handed_sword") return Sets[1];
+            if (weapon == null || weapon.twoHanded || weapon.IsRanged || weapon.isUnarmed || weapon.swingPatterns == null) return null;
+            foreach (SwingPatternData pattern in weapon.swingPatterns)
+            {
+                Set set = pattern != null ? SetOf(pattern.patternId) : null;
+                if (set != null && set != Sets[1]) return set;
+            }
+            return null;
+        }
+
+        /// <summary>A weapon whose strikes a table shows (it then also shows its ready stance and guard).</summary>
+        public static bool Covers(WeaponData weapon) => SetFor(weapon) != null;
 
         // ---- Sampling -----------------------------------------------------------------------------------------------------
         // The keys are placed in seconds and joined by cubic Hermite curves (tangents from the neighbouring keys), so the motion is
@@ -474,15 +529,19 @@ namespace Emberdelve.Player
         }
 
         /// <summary>The reaction's pose at its progress (0..1), if the table has one for it.</summary>
-        public static bool TrySampleReaction(in CombatReactionState reaction, out Pose pose)
+        public static bool TrySampleReaction(in CombatReactionState reaction, out Pose pose) => TrySampleReaction(Arming, reaction, out pose);
+
+        /// <summary>A set's reaction pose at its progress (0..1), if the set has one for it.</summary>
+        public static bool TrySampleReaction(Set set, in CombatReactionState reaction, out Pose pose)
         {
+            set ??= Arming;
             Key[] keys = reaction.Kind switch
             {
-                CombatReactionKind.Deflected => Deflected,
-                CombatReactionKind.BlockWeak => BlockWeak,
-                CombatReactionKind.BlockMid => BlockMid,
-                // No guard-broken montage in the reference's weapon folder: the heavy block's shape (ours to change).
-                CombatReactionKind.BlockHeavy or CombatReactionKind.GuardBroken => BlockHeavy,
+                CombatReactionKind.Deflected => set.Deflected,
+                CombatReactionKind.BlockWeak => set.BlockWeak,
+                CombatReactionKind.BlockMid => set.BlockMid,
+                // No guard-broken montage in the reference's weapon folders: the heavy block's shape (ours to change).
+                CombatReactionKind.BlockHeavy or CombatReactionKind.GuardBroken => set.BlockHeavy,
                 _ => null,
             };
             pose = default;
@@ -491,8 +550,16 @@ namespace Emberdelve.Player
             return true;
         }
 
-        public static Pose SampleGuardRaise(float seconds) => SampleShare(GuardRaise, Mathf.Clamp01(seconds / GuardRaiseSeconds), GuardRaiseSeconds);
-        public static Pose SampleGuardLower(float seconds) => SampleShare(GuardLower, Mathf.Clamp01(seconds / GuardLowerSeconds), GuardLowerSeconds);
+        public static Pose SampleGuardRaise(float seconds) => SampleGuardRaise(Arming, seconds);
+        public static Pose SampleGuardLower(float seconds) => SampleGuardLower(Arming, seconds);
+        public static Pose SampleGuardRaise(Set set, float seconds) => SampleShare((set ?? Arming).GuardRaise, Mathf.Clamp01(seconds / GuardRaiseSeconds), GuardRaiseSeconds);
+        private static float LowerDuration(Set set) => set == Sets[1] ? .5f : GuardLowerSeconds;
+
+        public static Pose SampleGuardLower(Set set, float seconds)
+        {
+            float duration = LowerDuration(set);
+            return SampleShare((set ?? Arming).GuardLower, Mathf.Clamp01(seconds / duration), duration);
+        }
 
         // ---- What a body shows from one frame to the next ----------------------------------------------------------------
 
@@ -610,21 +677,25 @@ namespace Emberdelve.Player
         /// shows it its own way); the tracker then forgets what it showed.
         /// </summary>
         public static bool Step(Tracker s, string patternId, bool swing, float elapsed, in SwingTiming timing, bool recoil, float stop, float recoilProgress,
+            bool guard, in CombatReactionState reaction, bool shield, float dt, out Pose pose) =>
+            Step(s, SetOf(patternId) ?? Arming, patternId, swing, elapsed, timing, recoil, stop, recoilProgress, guard, reaction, shield, dt, out pose);
+
+        public static bool Step(Tracker s, Set set, string patternId, bool swing, float elapsed, in SwingTiming timing, bool recoil, float stop, float recoilProgress,
             bool guard, in CombatReactionState reaction, bool shield, float dt, out Pose pose)
         {
-            pose = Ready;
+            pose = set.Ready;
             if (!(dt >= 0f)) dt = 0f;
-            bool hasMove = TryFind(patternId, out Move move);
+            bool hasMove = set.TryFind(patternId, out Move move);
             bool knocked = reaction.IsActive && (reaction.Kind == CombatReactionKind.Deflected || reaction.Kind == CombatReactionKind.GuardBroken);
             if (guard && !s.GuardHeld)
             {
                 s.GuardFor = 0f;
-                s.GuardClock.Start(0f, GuardRaiseSeconds, (seconds, points) => MotionPoints(SampleGuardRaise(seconds), points));
+                s.GuardClock.Start(0f, GuardRaiseSeconds, (seconds, points) => MotionPoints(SampleGuardRaise(set, seconds), points));
             }
             if (!guard && s.GuardHeld)
             {
                 s.LowerFor = 0f;
-                s.LowerClock.Start(0f, GuardLowerSeconds, (seconds, points) => MotionPoints(SampleGuardLower(seconds), points));
+                s.LowerClock.Start(0f, LowerDuration(set), (seconds, points) => MotionPoints(SampleGuardLower(set, seconds), points));
             }
             s.GuardHeld = guard;
             if (!knocked && (swing || recoil) && !hasMove)
@@ -635,7 +706,7 @@ namespace Emberdelve.Player
 
             int source; float blend; Pose target; string state;
             bool swinging = false;
-            if (knocked && TrySampleReaction(reaction, out target))
+            if (knocked && TrySampleReaction(set, reaction, out target))
             {
                 source = SourceReaction + (int)reaction.Kind; blend = KnockBlendIn; state = reaction.Kind.ToString();
                 s.TailMove = null; s.LowerFor = float.PositiveInfinity;
@@ -654,7 +725,7 @@ namespace Emberdelve.Player
                     }
                     else s.StrikeClock.Stop();
                 }
-                source = SourceSwing + System.Array.IndexOf(Moves, move);
+                source = SourceSwing + System.Array.IndexOf(set.Moves, move);
                 target = SampleMove(move, timing, s.StrikeClock.At(elapsed));
                 blend = SwingBlendIn; state = move.PatternId;
                 s.TailMove = move; s.TailTiming = timing; s.TailAt = elapsed; s.LastElapsed = elapsed; s.LowerFor = float.PositiveInfinity;
@@ -664,11 +735,11 @@ namespace Emberdelve.Player
             {
                 // Ours (the reference has no wall or guard recoil for this weapon): from where the strike stopped back to ready.
                 Pose stopped = SampleMove(move, timing, timing.Windup + timing.Active * Mathf.Clamp01(stop));
-                target = Pose.Lerp(stopped, Ready, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(recoilProgress)));
+                target = Pose.Lerp(stopped, set.Ready, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(recoilProgress)));
                 source = SourceRecoil; blend = SwingBlendIn; state = "recoil";
                 s.TailMove = null; s.LowerFor = float.PositiveInfinity;
             }
-            else if (reaction.IsActive && reaction.IsBlock && !shield && TrySampleReaction(reaction, out target))
+            else if (reaction.IsActive && reaction.IsBlock && !shield && TrySampleReaction(set, reaction, out target))
             {
                 source = SourceReaction + (int)reaction.Kind; blend = ReactionBlendIn; state = reaction.Kind.ToString();
                 s.TailMove = null;
@@ -676,32 +747,33 @@ namespace Emberdelve.Player
             else if (guard)
             {
                 // The reference's raise starts at full pace (the hand at 11 cm a frame), as a strike does: its clock is eased in.
-                target = SampleGuardRaise(s.GuardClock.At(s.GuardFor));
+                target = SampleGuardRaise(set, s.GuardClock.At(s.GuardFor));
                 source = SourceGuard; blend = GuardBlendIn; state = "guard";
                 s.TailMove = null;
             }
-            else if (s.LowerClock.At(s.LowerFor) < GuardLowerSeconds)
+            else if (s.LowerClock.At(s.LowerFor) < LowerDuration(set))
             {
                 // The reference's lowering also starts at full pace (the blade turning 22 degrees a frame). Handed over from the
                 // held guard it stood still for two frames and then ran after the clip at 40 degrees a frame: its clock is eased in.
-                target = SampleGuardLower(s.LowerClock.At(s.LowerFor));
+                target = SampleGuardLower(set, s.LowerClock.At(s.LowerFor));
                 source = SourceLower; blend = GuardBlendIn; state = "lower";
             }
             else if (s.TailMove != null)
             {
                 s.TailAt = Mathf.Max(s.TailAt, s.TailTiming.Total) + dt;
                 target = SampleMove(s.TailMove, s.TailTiming, s.TailAt);
-                source = SourceSwing + System.Array.IndexOf(Moves, s.TailMove); blend = ReadyBlendIn; state = s.TailMove.PatternId + " back to ready";
+                source = SourceSwing + System.Array.IndexOf(set.Moves, s.TailMove); blend = ReadyBlendIn; state = s.TailMove.PatternId + " back to ready";
                 if (s.TailAt >= MoveEnd(s.TailMove, s.TailTiming)) s.TailMove = null;
             }
             else
             {
-                target = Ready; source = SourceReady; blend = ReadyBlendIn; state = "ready";
+                target = set.Ready; source = SourceReady; blend = ReadyBlendIn; state = "ready";
             }
             s.WasSwinging = swinging;
             if (guard) s.GuardFor += dt;
             if (!guard && s.LowerFor < float.PositiveInfinity) s.LowerFor += dt;
 
+            source += 1000 * set.Index;
             bool switched = source != s.Source;
             if (switched) { s.Fade = 0f; s.FadeLength = blend; s.Source = source; }
             pose = HandOver(s, target, switched, knocked, blend, dt);

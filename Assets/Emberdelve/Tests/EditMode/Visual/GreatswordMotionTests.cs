@@ -1,0 +1,119 @@
+using System.Reflection;
+using Emberdelve.Combat;
+using Emberdelve.Data;
+using Emberdelve.EditorTools;
+using Emberdelve.Player;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
+
+namespace Emberdelve.Tests.Visual
+{
+    public sealed class GreatswordMotionTests
+    {
+        [Test]
+        public void WarriorJointAudit()
+        {
+            var data = AssetDatabase.LoadAssetAtPath<CharacterClassData>("Assets/Emberdelve/Data/Class_Warrior.asset");
+            var weapon = AssetDatabase.LoadAssetAtPath<WeaponData>("Assets/Emberdelve/Data/Weapon_TwoHandedSword.asset");
+            var run = EmberdelveAnatomyAudit.AuditBody(data.characterVisual, "Class_Warrior", weapon, meshes: false);
+            var faults = EmberdelveAnatomyAudit.JointFaults(run);
+            Assert.Greater(run.Frames, 1000);
+            Assert.AreEqual(0, run.StretchFrames);
+            Assert.That(faults, Is.Empty, string.Join("\n", faults));
+        }
+
+        [Test]
+        public void WarriorCarriesTheHiltThroughTheChainAndRaisesItToTheLeft()
+        {
+            var sword = AssetDatabase.LoadAssetAtPath<WeaponData>("Assets/Emberdelve/Data/Weapon_TwoHandedSword.asset");
+            var root = new GameObject("Warrior sword posture");
+            try
+            {
+                var model = Object.Instantiate(Resources.Load<GameObject>("Emberdelve/PlayerVisuals/WarriorLowPoly"), root.transform);
+                var animator = model.GetComponentInChildren<Animator>();
+                animator.Rebind();
+                animator.Update(0f);
+                var view = root.AddComponent<RemoteWeaponPresentation>();
+                view.BindBody(root.transform, model);
+                var restore = typeof(RemoteWeaponPresentation).GetMethod("Update", BindingFlags.NonPublic | BindingFlags.Instance);
+                var eye = new SwingFrame(Vector3.up * 1.68f, Quaternion.identity);
+                const float dt = 1f / 60f;
+                void Step(bool guard, SwingPatternData attack = null, float elapsed = 0f)
+                {
+                    restore.Invoke(view, null);
+                    animator.Update(dt);
+                    view.Present(sword.weaponId, "", attack ? attack.patternId : "", guard, attack != null, elapsed,
+                        attack ? attack.Timing : default, eye, bot: true);
+                    view.PoseNow(dt);
+                    Assert.IsTrue(view.PosedFromTable);
+                }
+
+                for (int i = 0; i < 50; i++) Step(false);
+                var hilt = root.transform.Find("RemoteMainHand");
+                var hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+                var support = animator.GetBoneTransform(HumanBodyBones.LeftHand);
+                var ready = hilt.position;
+                Assert.Greater(ready.y, 1.25f);
+                float turn = 0, distance = 0, maxError = 0;
+                Vector3 Joint(HumanBodyBones bone) => animator.GetBoneTransform(bone).position;
+                void CheckSupport()
+                {
+                    Vector3 second = hilt.position - hilt.up * RemoteWeaponPresentation.SecondHandBelow;
+                    distance = Mathf.Max(distance, Vector3.Distance(support.position, second));
+                    Vector3 middle = Joint(HumanBodyBones.LeftMiddleProximal) - support.position;
+                    Vector3 axis = (Joint(HumanBodyBones.LeftIndexProximal) - Joint(HumanBodyBones.LeftLittleProximal)).normalized;
+                    Vector3 fingers = Vector3.ProjectOnPlane(middle, axis).normalized;
+                    Vector3 centre = support.position + fingers * (.8f * middle.magnitude) - Vector3.Cross(fingers, axis) * .025f;
+                    maxError = Mathf.Max(maxError, Vector3.Distance(centre, second));
+                }
+                CheckSupport();
+                Quaternion initial = hips.rotation;
+                for (int step = 0; step < sword.ComboLength; step++)
+                {
+                    var attack = sword.swingPatterns[sword.comboSteps[step].patternIndex];
+                    for (int frame = 0; frame * dt < attack.Timing.Total; frame++)
+                    {
+                        Step(false, attack, frame * dt);
+                        turn = Mathf.Max(turn, Quaternion.Angle(initial, hips.rotation));
+                        CheckSupport();
+                    }
+                    Assert.Greater(hilt.position.y, 1.15f, "Hilt dropped to the hip after " + attack.patternId);
+                }
+                Assert.Greater(turn, 20f, "The pelvis stayed on idle through the attack chain.");
+
+                for (int i = 0; i < 60; i++) { Step(false); CheckSupport(); }
+                Assert.Less(Vector3.Distance(ready, hilt.position), .025f);
+                for (int i = 0; i < 60; i++) { Step(true); CheckSupport(); }
+                Assert.Less(hilt.position.x, -.10f);
+                Assert.Greater(hilt.position.y, 1.5f);
+                Assert.Greater(hilt.up.x, 0f, "Blade should descend to the right in guard.");
+                Assert.Less(hilt.up.y, 0f);
+                for (int i = 0; i < 60; i++) { Step(false); CheckSupport(); }
+                Assert.Less(Vector3.Distance(ready, hilt.position), .025f);
+                // Interrupt guard, put the item away and equip it again. A new grip cannot
+                // start by lowering the old guard or finishing the previous model's swing.
+                for (int i = 0; i < 40; i++) Step(true);
+                restore.Invoke(view, null);
+                view.Present("", "", "", false, false, 0f, default, eye, bot: true);
+                view.PoseNow(dt);
+                Step(false);
+                Assert.AreEqual("ready", view.SwordTracker.State);
+                hilt = root.transform.Find("RemoteMainHand");
+                CheckSupport();
+                for (int i = 0; i < 35; i++) { Step(false); CheckSupport(); }
+                Assert.Less(Vector3.Distance(ready, hilt.position), .025f);
+                var first = sword.swingPatterns[sword.comboSteps[0].patternIndex];
+                Step(false, first, first.Timing.Windup);
+                restore.Invoke(view, null);
+                view.BindBody(root.transform, model);
+                Step(false);
+                Assert.AreEqual("ready", view.SwordTracker.State);
+                CheckSupport();
+                Assert.Less(maxError, .003f, "Left palm lost the lower contact on the hilt.");
+                Assert.Less(distance, .10f, "The support wrist lost the hilt.");
+            }
+            finally { Object.DestroyImmediate(root); }
+        }
+    }
+}
