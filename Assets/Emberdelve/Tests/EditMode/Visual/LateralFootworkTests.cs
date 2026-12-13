@@ -22,7 +22,7 @@ namespace Emberdelve.Tests.Visual
         [TestCase("Warrior",  1, true)]
         [TestCase("Archer",  -1, true)]
         [TestCase("Archer",   1, true)]
-        public void ActualFeetOpenTowardTravelThenCollectWithoutCrossing(string className, int side, bool sprint)
+        public void ActualFeetAlternateAcrossSeparateTracksWithStableSupport(string className, int side, bool sprint)
         {
             var carrier = new GameObject(className + " lateral footwork");
             try
@@ -46,6 +46,9 @@ namespace Emberdelve.Tests.Visual
                 var move = typeof(PlayerAvatar).GetMethod("PoseGroundMovement", Private);
                 Transform left = anim.GetBoneTransform(HumanBodyBones.LeftFoot);
                 Transform right = anim.GetBoneTransform(HumanBodyBones.RightFoot);
+                Transform hips = anim.GetBoneTransform(HumanBodyBones.Hips);
+                Transform leftKnee = anim.GetBoneTransform(HumanBodyBones.LeftLowerLeg);
+                Transform rightKnee = anim.GetBoneTransform(HumanBodyBones.RightLowerLeg);
                 using var boots = new BootContacts(anim, className);
                 var main = AssetDatabase.LoadAssetAtPath<WeaponData>(className == "Warrior"
                     ? "Assets/Emberdelve/Data/Weapon_ArmingSword.asset" : "Assets/Emberdelve/Data/Weapon_HollowBow.asset");
@@ -57,9 +60,12 @@ namespace Emberdelve.Tests.Visual
                 Vector3 delta = across * (side * speed * dt);
                 Set(avatar, "_lastPosition", carrier.transform.position);
                 float lowWidth = float.PositiveInfinity, highWidth = 0f, maxLeadLift = 0f, maxFollowingLift = 0f;
-                int lifts = 0;
+                int lifts = 0, crossings = 0;
+                float lowHip = float.PositiveInfinity, highHip = float.NegativeInfinity;
+                float previousHip = 0f, maxHipStep = 0f;
+                bool crossed = false;
                 bool leadWasHigher = false;
-                var late = typeof(RemoteWeaponPresentation).GetMethod("LateUpdate", Private);
+                var late = typeof(RemoteWeaponPresentation).GetMethod("PoseLateFrame", Private);
                 for (int tick = 0; tick < 140; tick++)
                 {
                     Pose(delta, dt, false);
@@ -68,6 +74,16 @@ namespace Emberdelve.Tests.Visual
                     Vector3 between = right.position - left.position;
                     float width = Vector3.Dot(between, across);
                     float height = side * between.y;
+                    if (width < -.1f && !crossed) { crossed = true; crossings++; }
+                    if (width > .1f) crossed = false;
+                    Assert.That(-Vector3.Dot(between, carrier.transform.forward), Is.GreaterThan(.28f),
+                        "Left boot needs clearance ahead of the right as they exchange sides");
+                    Assert.That(Vector3.Distance(leftKnee.position, rightKnee.position), Is.GreaterThan(.11f),
+                        "Knees must remain separated in the crossover");
+                    lowHip = Mathf.Min(lowHip, hips.position.y);
+                    highHip = Mathf.Max(highHip, hips.position.y);
+                    if (tick > 30) maxHipStep = Mathf.Max(maxHipStep, Mathf.Abs(hips.position.y - previousHip));
+                    previousHip = hips.position.y;
                     lowWidth = Mathf.Min(lowWidth, width);
                     highWidth = Mathf.Max(highWidth, width);
                     maxLeadLift = Mathf.Max(maxLeadLift, height);
@@ -75,8 +91,11 @@ namespace Emberdelve.Tests.Visual
                     if (height > .025f && !leadWasHigher) { lifts++; leadWasHigher = true; }
                     if (height < -.025f) leadWasHigher = false;
                 }
-                Assert.That(lowWidth, Is.GreaterThan(.03f), "Anatomical right boot crosses the left in the aim frame");
-                Assert.That(highWidth - lowWidth, Is.GreaterThan(.20f), "Lead foot must open the stance for the following foot to collect");
+                Assert.That(crossings, Is.GreaterThanOrEqualTo(2), "Each cycle should cross and open");
+                Assert.That(lowWidth, Is.InRange(-.55f, -.15f));
+                Assert.That(highWidth, Is.InRange(.4f, .92f));
+                Assert.That(highHip - lowHip, Is.LessThan(.075f), "Excessive hip bounce");
+                Assert.That(maxHipStep, Is.LessThan(.04f), "Abrupt vertical correction at 60 Hz");
                 Assert.That(lifts, Is.GreaterThanOrEqualTo(2), "Observe repeated weight transfer in actual bone positions");
                 Assert.That(Mathf.Min(maxLeadLift, maxFollowingLift), Is.GreaterThan(.035f), "Both shoes must leave and regain support");
                 boots.Verify(sprint);
@@ -84,10 +103,60 @@ namespace Emberdelve.Tests.Visual
                 // Release at different points in the stride. The actor stops immediately,
                 // while the actual Run/Walk clip and the armed layer finish their handoff.
                 const float gameTick = 1f / 30f;
+                // A change of sample rate is still continuous travel. Preserve this
+                // release, then start all six entry probes from a settled armed pose.
+                for (int k = 0; k < 61; k++)
+                {
+                    Pose(across * (side * speed * gameTick), gameTick, true);
+                    if (k < 8 || k == 60) boots.Sample(speed * gameTick, k, speed * (140 * dt + (k + 1) * gameTick));
+                }
+                Stop();
                 for (int take = 0; take < 6; take++)
                 {
-                    for (int k = 0; k < 61 + take; k++) Pose(across * (side * speed * gameTick), gameTick, true);
-                    for (int k = 0; k < 18; k++)
+                    float distance = 0f;
+                    for (int k = 0; k < 61 + take; k++)
+                    {
+                        Pose(across * (side * speed * gameTick), gameTick, true);
+                        distance += speed * gameTick;
+                        if (k < 8 || k == 60 + take) boots.Sample(speed * gameTick, k, distance);
+                    }
+                    Stop();
+                }
+
+                // Compare the same accelerating start from idle (A-D-A entry)
+                // and after the camera turns 90 degrees in place (opening A).
+                ProbeFirstThree(false);
+                for (int k = 0; k < 26; k++) Pose(Vector3.zero, gameTick, true);
+                carrier.transform.rotation *= Quaternion.Euler(0f, 90f, 0f);
+                for (int k = 0; k < 33; k++) Pose(Vector3.zero, gameTick, true);
+                Assert.That((float)typeof(RemoteWeaponPresentation).GetField("_turnWeight", Private).GetValue(weapons),
+                    Is.EqualTo(1f), "Probe must start on the completed turn contacts");
+                Assert.That((int)typeof(RemoteWeaponPresentation).GetField("_turnSteps", Private).GetValue(weapons),
+                    Is.Zero, "Both feet must finish turning before the first lateral tick");
+                ProbeFirstThree(true);
+
+                void ProbeFirstThree(bool afterTurn)
+                {
+                    using var contacts = new BootContacts(anim, className);
+                    contacts.Sample(0f, 0);
+                    Transform planted = side < 0 ? left : right;
+                    Vector3 anchor = planted.position;
+                    float velocity = 0f, distance = 0f;
+                    for (int k = 0; k < 3; k++)
+                    {
+                        velocity = Mathf.Lerp(velocity, speed, 11f * gameTick);
+                        float travel = velocity * gameTick;
+                        distance += travel;
+                        Pose(carrier.transform.right * (side * travel), gameTick, true);
+                        contacts.Sample(travel, k, distance);
+                        Assert.That(Vector3.ProjectOnPlane(planted.position - anchor, Vector3.up).magnitude,
+                            Is.LessThan(.025f), $"Support moved at entry tick {k}, after turn={afterTurn}");
+                    }
+                }
+
+                void Stop()
+                {
+                    for (int k = 0; k < 26; k++)
                     {
                         Pose(Vector3.zero, gameTick, true);
                         boots.Sample(0f, k);
@@ -102,7 +171,7 @@ namespace Emberdelve.Tests.Visual
                     var aim = new SwingFrame(carrier.transform.position + Vector3.up * 1.65f, carrier.transform.rotation);
                     avatar.PresentCombat(main.weaponId, shield != null ? shield.weaponId : "", "", false, false, 0f, default, aim, bot: true);
                     move.Invoke(avatar, new object[] { step, interval });
-                    if (finalWeaponPass) late.Invoke(weapons, null);
+                    if (finalWeaponPass) late.Invoke(weapons, new object[] { interval });
                     else weapons.PoseNow(interval);
                 }
             }
@@ -116,7 +185,9 @@ namespace Emberdelve.Tests.Visual
             private readonly SkinnedMeshRenderer _skin;
             private readonly Mesh _baked = new Mesh();
             private readonly System.Collections.Generic.List<Vector3> _points = new System.Collections.Generic.List<Vector3>();
-            private readonly int[] _foot, _heel = new int[2];
+            private readonly int[] _foot, _heel = new int[2], _toe = new int[2];
+            private readonly Vector3[] _lastMarkers = new Vector3[4];
+            private bool _haveMarkers;
             private readonly bool[] _wasSupporting = new bool[2];
             private readonly Vector3[] _lastHeel = new Vector3[2];
             private float _travel, _rootTravel, _minClearance = float.PositiveInfinity, _maxWalkingGap;
@@ -130,16 +201,19 @@ namespace Emberdelve.Tests.Visual
                 var rest = _skin.sharedMesh.vertices;
                 _foot = new int[rest.Length];
                 float[] score = { float.PositiveInfinity, float.PositiveInfinity };
+                float[] toeScore = { float.PositiveInfinity, float.PositiveInfinity };
                 for (int i = 0; i < rest.Length; i++)
                 {
                     int side = rest[i].x > 0f ? 0 : 1;
                     _foot[i] = side;
+                    float heightAtToe = rest[i].y - .33f * rest[i].z;
+                    if (heightAtToe < toeScore[side]) { toeScore[side] = heightAtToe; _toe[side] = i; }
                     float heightAtHeel = rest[i].y + .33f * rest[i].z;
                     if (heightAtHeel < score[side]) { score[side] = heightAtHeel; _heel[side] = i; }
                 }
             }
 
-            public void Sample(float rootStep, int releaseTick = -1)
+            public void Sample(float rootStep, int releaseTick = -1, float entryDistance = 0f)
             {
                 _skin.BakeMesh(_baked);
                 _baked.GetVertices(_points);
@@ -154,7 +228,21 @@ namespace Emberdelve.Tests.Visual
                 if (releaseTick >= 0)
                 {
                     Assert.That(Mathf.Min(left, right), Is.GreaterThanOrEqualTo(-.01f),
-                        $"Released stride penetrates the floor at stop tick {releaseTick}, L={left:F4}, R={right:F4}");
+                        $"Stride penetrates the floor at transition tick {releaseTick}, L={left:F4}, R={right:F4}");
+                    bool transfer = rootStep > 0f && entryDistance <= 1.04f;
+                    if (transfer)
+                        Assert.That(Mathf.Min(left, right), Is.LessThan(.025f), $"Lost support on entry tick {releaseTick}");
+                    for (int i = 0; i < 4; i++)
+                    {
+                        int vertex = i < 2 ? _heel[i] : _toe[i - 2];
+                        Vector3 marker = toWorld.MultiplyPoint3x4(_points[vertex]);
+                        Vector3 prev = _lastMarkers[i];
+                        if ((rootStep == 0f || transfer) && _haveMarkers && Mathf.Max(marker.y, prev.y) <= .012f)
+                            Assert.That(Vector3.ProjectOnPlane(marker - prev, Vector3.up).magnitude, Is.LessThan(.025f),
+                                $"Floor contact slid on transition at tick {releaseTick}, marker {i}, from {prev:F4} to {marker:F4}");
+                        _lastMarkers[i] = marker;
+                    }
+                    _haveMarkers = true;
                     return;
                 }
                 float lower = Mathf.Min(left, right);
