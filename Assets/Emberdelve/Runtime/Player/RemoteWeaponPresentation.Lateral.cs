@@ -27,8 +27,9 @@ namespace Emberdelve.Player
         }
 
         private float _lateralJog, _entryDistance, _settleTime;
-        private Vector3 _entryOrigin;
-        private const float EntryLand = .47f, EntryRelease = .50f, EntryEnd = 1.57f;
+        private Vector3 _entryOrigin, _entryFootprint;
+        private bool _runningEntry, _runLanding;
+        private const float EntryLand = .525f, EntryRelease = .53f, Transfer = 1.27f, EntryEnd = 1.57f;
         private int _entrySupport, _firstToLand;
         private bool _startLateral, _wasStrafing, _hasShoePose;
         private readonly Pose[] _lastShoe = new Pose[2], _shoeAnchor = new Pose[2];
@@ -118,10 +119,25 @@ namespace Emberdelve.Player
             if (_lateralWeight <= 0f) return;
             Vector3 right = transform.right, forward = transform.forward, up = transform.up;
             float leg = _anatomy.ThighLength[0] + _anatomy.ShinLength[0];
+            // Observers have no sprint key. The avatar's filtered velocity can
+            // still say Walk when the root has already accelerated into a run.
+            // Use the same class threshold on this tick's actual lateral travel
+            // so the step and its cycle length change together, before touchdown.
+            if (!stationary && _entryDistance < EntryEnd && !running && dt > 0f && _rig.Movement != null)
+            {
+                float walk = _rig.Movement.ResolveGroundSpeed(false, false);
+                float sprint = _rig.Movement.ResolveGroundSpeed(true, false);
+                float speed = Mathf.Abs(Vector3.Dot(displacement, right)) / dt;
+                running = sprint > walk && speed > Mathf.Lerp(walk, sprint, .65f);
+            }
             if (!stationary) _lateralJog = Mathf.MoveTowards(_lateralJog, running ? 1f : 0f, dt * 7f);
             float cycle = leg * Mathf.Lerp(1.65f, 2.26f, _lateralJog);
             float distance = Mathf.Clamp(Vector3.Dot(displacement, right), -cycle * .4f, cycle * .4f);
             if (_startLateral) _entryOrigin = transform.position - displacement;
+            // A late acceleration can change the next swing but must never
+            // translate the footprint that is currently bearing weight.
+            if (!stationary && _entryDistance < EntryLand) _runLanding = _runningEntry = running;
+            else if (!stationary && _entryDistance < 1.04f && running) _runningEntry = true;
             if (_entryDistance < EntryEnd)
             {
                 if (distance * (_entrySupport == 0 ? 1f : -1f) < 0f) _entryDistance = EntryEnd;
@@ -156,12 +172,20 @@ namespace Emberdelve.Player
             height = Mathf.Min(height, ReachableHip(0, _rightUpperLeg, rightGoal), ReachableHip(1, _leftUpperLeg, leftGoal));
             // Reserve enough reach for the shoe that is actually bearing weight.
             // A blended forward clip can otherwise pull that contact off the floor.
-            if (_wasStrafing && _entryDistance < 1.04f)
+            if (_wasStrafing && !_runningEntry && _entryDistance >= EntryRelease && _entryDistance < EntryEnd)
+            {
+                // In the walk the second foot is in stance by this distance.
+                // Evaluate the same track ahead so the shoe finishes its travel
+                // before contact, including when a previous run changed the phase.
+                float ahead = (1.46f - _entryDistance) * (_entrySupport == 0 ? 1f : -1f);
+                _entryFootprint = Ankle(_entrySupport, ahead);
+            }
+            if (_wasStrafing && _entryDistance < (_runningEntry ? 1.04f : Transfer))
             {
                 int planted = _entryDistance < EntryLand ? _entrySupport : 1 - _entrySupport;
                 Vector3 contact = _entryDistance < EntryLand ? _shoeAnchor[planted].position : FirstLanding(planted);
                 contact += normal * (_anatomy.RestAnkleHeight[planted] + .003f - Vector3.Dot(contact - ground, normal));
-                float limit = ReachableHip(planted, planted == 0 ? _rightUpperLeg : _leftUpperLeg, contact, _lateralWeight);
+                float limit = ReachableHip(planted, planted == 0 ? _rightUpperLeg : _leftUpperLeg, contact, _lateralWeight, true);
                 height = Mathf.Min(height, hip.y + (limit - hip.y) / _lateralWeight);
             }
             Remember(_hips);
@@ -172,26 +196,35 @@ namespace Emberdelve.Player
             Place(1, _leftUpperLeg, _leftLowerLeg, _leftFoot, leftGoal);
             PoseShoeToes(_lateralWeight);
 
-            Vector3 Ankle(int side)
+            Vector3 Ankle(int side, float offset = 0f)
             {
                 float anatomical = side == 0 ? 1f : -1f;
-                float phase = Mathf.Repeat(_lateralPhase + (side == 0 ? 0f : .5f), 1f);
+                float phase = Mathf.Repeat(_lateralPhase + (side == 0 ? 0f : .5f) + offset / cycle, 1f);
                 float u = Mathf.Clamp01(phase / swingEnd);
-                float along = cycle * (Mathf.SmoothStep(0f, 1f, u) - phase - (1f - swingEnd) * .5f);
+                float progress = Mathf.SmoothStep(0f, 1f, u);
+                if (_runningEntry && side == _entrySupport && _entryDistance > 1.04f && _entryDistance < EntryEnd)
+                {
+                    // Finish horizontal braking before the sole settles. A left
+                    // stride traverses this same cyclic track in reverse.
+                    float remaining = side == 0 ? 1f - u : u;
+                    float lockWeight = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(.08f, .16f, remaining));
+                    progress = Mathf.Lerp(progress, side == 0 ? 1f : 0f, lockWeight);
+                }
+                float along = cycle * (progress - phase - (1f - swingEnd) * .5f);
                 float arc = Mathf.Sin(Mathf.PI * u);
                 // Only the airborne rear shoe arcs back around the front knee.
                 // Keep the entire contact interval on a straight, stationary track.
                 float clearance = Mathf.InverseLerp(.125f, .625f, arc * arc) * Mathf.InverseLerp(.36f, .19f, phase);
                 float track = side == 0 ? -.195f - .09f * (1f - _lateralJog) * Mathf.SmoothStep(0f, 1f, clearance)
                                         : Mathf.Lerp(.29f, .195f, _lateralJog);
-                Vector3 goal = centre + right * (anatomical * halfWidth + along) + forward * (track * leg);
+                Vector3 goal = centre + right * (anatomical * halfWidth + along + offset) + forward * (track * leg);
                 goal -= up * (Vector3.Dot(goal - ground, normal) / Mathf.Max(.45f, Vector3.Dot(up, normal)));
                 return goal + up * (_anatomy.RestAnkleHeight[side] + .003f + leg * Mathf.Lerp(.115f, .16f, _lateralJog) * arc * arc);
             }
 
-            float ReachableHip(int side, Transform upper, Vector3 goal, float shiftWeight = 1f)
+            float ReachableHip(int side, Transform upper, Vector3 goal, float shiftWeight = 1f, bool supporting = false)
             {
-                float length = .991f * (_anatomy.ThighLength[side] + _anatomy.ShinLength[side]);
+                float length = (supporting && !_runningEntry && _entryDistance >= EntryLand ? .998f : .991f) * (_anatomy.ThighLength[side] + _anatomy.ShinLength[side]);
                 float planar = Vector3.ProjectOnPlane(upper.position + shift * shiftWeight - goal, up).sqrMagnitude;
                 return goal.y + Mathf.Sqrt(Mathf.Max(0f, length * length - planar)) - (upper.position.y - hip.y);
             }
@@ -211,9 +244,20 @@ namespace Emberdelve.Player
                 foot.rotation = turn;
             }
         }
+        // Integrate a short acceleration, constant speed and braking. Keep the
+        // ends still while the toes leave or regain contact with the floor.
+        private static float EntryTravel(float u)
+        {
+            float t = Mathf.InverseLerp(.035f, .965f, u);
+            float edge = Mathf.Min(t, 1f - t);
+            const float ramp = .14f;
+            float travel = (edge < ramp ? edge * edge / (2f * ramp) : edge - .5f * ramp) / (1f - ramp);
+            return t < .5f ? travel : 1f - travel;
+        }
+
         private Vector3 FirstLanding(int side) => _entryOrigin
-            + transform.right * (_entrySupport == 0 ? .73f : -.73f)
-            + transform.forward * (side == 0 ? -.24f : .17f);
+            + transform.right * ((_entrySupport == 0 ? 1f : -1f) * (_runLanding ? .73f : .80f))
+            + transform.forward * (side == 0 ? -.215f : .17f);
 
         // Save the final, armed pose rather than the underlying Walk animation.
         // On release the higher shoe completes its swing first. The other stays
@@ -255,22 +299,54 @@ namespace Emberdelve.Player
                     bool support = side == _entrySupport;
                     Vector3 landing = FirstLanding(side);
                     float u = support ? 0f : Mathf.Clamp01(_entryDistance / EntryLand);
-                    float stride = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.08f, .92f, u));
+                    // Cover a little more distance early, before the root reaches full speed.
+                    float pulse = u * (1f - u);
+                    float stride = EntryTravel(u + .6f * pulse * pulse);
                     float arc = Mathf.Sin(Mathf.PI * u);
                     Vector3 planted = Vector3.Lerp(start.position, landing, stride);
-                    planted += normal * (soleDepth + .105f * arc * arc - Vector3.Dot(planted - _lateralFloor, normal));
+                    planted += normal * (soleDepth + .105f * arc * Mathf.Lerp(.3f, 1f, arc) - Vector3.Dot(planted - _lateralFloor, normal));
                     var groundTurn = Quaternion.FromToRotation(transform.up, normal) * transform.rotation;
                     var shoe = Quaternion.AngleAxis(side == 0 ? 17f : -5f, normal) * groundTurn * _anatomy.FootRest[side];
                     var facing = Quaternion.Slerp(start.rotation, shoe, stride);
-                    // Join the existing phase one leg at a time. Do not add a
-                    // second lift on top of the running arc.
-                    float handoff = support ? Mathf.InverseLerp(EntryRelease, 1.04f, _entryDistance)
-                        : Mathf.InverseLerp(1.04f, EntryEnd, _entryDistance);
-                    float blend = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.08f, .92f, handoff));
-                    ankle = Vector3.Lerp(planted, ankle, blend);
-                    current = Quaternion.Slerp(facing, current, blend);
-                    float height = soleDepth + .075f * Mathf.Sin(Mathf.PI * handoff);
-                    ankle += normal * Mathf.Max(0f, height - Vector3.Dot(ankle - _lateralFloor, normal));
+                    if (_runningEntry)
+                    {
+                        // A run has a flight phase. Join the live swing before its
+                        // apex instead of outrunning it with a fixed walking step.
+                        float handoff = support ? Mathf.InverseLerp(EntryRelease, 1.04f, _entryDistance)
+                            : Mathf.InverseLerp(1.04f, EntryEnd, _entryDistance);
+                        // Pick up the swing while it is still accelerating to avoid
+                        // adding the blend velocity at the fastest point of the arc.
+                        float blend = support ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(EntryRelease, .735f, _entryDistance))
+                            : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.08f, .92f, handoff));
+                        ankle = Vector3.Lerp(planted, ankle, blend);
+                        current = Quaternion.Slerp(facing, current, blend);
+                        float height = soleDepth + .075f * Mathf.Sin(Mathf.PI * handoff);
+                        ankle += normal * Mathf.Max(0f, height - Vector3.Dot(ankle - _lateralFloor, normal));
+                    }
+                    else if (support && _entryDistance < EntryRelease)
+                    {
+                        ankle = planted;
+                        current = facing;
+                    }
+                    else if (support)
+                    {
+                        float u2 = Mathf.InverseLerp(EntryRelease, 1.315f, _entryDistance);
+                        float travel = EntryTravel(u2);
+                        float join = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.34f, 1.46f, _entryDistance));
+                        Vector3 swing = Vector3.Lerp(planted, _entryFootprint, travel);
+                        float lift = .095f * Mathf.Sin(Mathf.PI * u2) * Mathf.Clamp01((1f - u2) * 4f);
+                        swing += normal * (soleDepth + lift - Vector3.Dot(swing - _lateralFloor, normal));
+                        ankle = Vector3.Lerp(swing, ankle, join);
+                        current = Quaternion.Slerp(facing, current, travel);
+                    }
+                    else
+                    {
+                        // This shoe carries weight until the other is close to
+                        // touchdown. The ongoing gait supplies the next lift.
+                        float blend = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(Transfer, 1.44f, _entryDistance));
+                        ankle = Vector3.Lerp(planted, ankle, blend);
+                        current = Quaternion.Slerp(facing, current, blend);
+                    }
                 }
                 else if (settling)
                 {

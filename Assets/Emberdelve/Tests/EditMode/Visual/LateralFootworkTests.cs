@@ -125,7 +125,9 @@ namespace Emberdelve.Tests.Visual
 
                 // Compare the same accelerating start from idle (A-D-A entry)
                 // and after the camera turns 90 degrees in place (opening A).
-                ProbeFirstThree(false);
+                // First sprint after walking, then another sprint after a pause.
+                if (sprint) Set(weapons, "_lateralJog", 0f);
+                ProbeEntry(false);
                 for (int k = 0; k < 26; k++) Pose(Vector3.zero, gameTick, true);
                 carrier.transform.rotation *= Quaternion.Euler(0f, 90f, 0f);
                 for (int k = 0; k < 33; k++) Pose(Vector3.zero, gameTick, true);
@@ -133,22 +135,33 @@ namespace Emberdelve.Tests.Visual
                     Is.EqualTo(1f), "Probe must start on the completed turn contacts");
                 Assert.That((int)typeof(RemoteWeaponPresentation).GetField("_turnSteps", Private).GetValue(weapons),
                     Is.Zero, "Both feet must finish turning before the first lateral tick");
-                ProbeFirstThree(true);
+                ProbeEntry(true);
 
-                void ProbeFirstThree(bool afterTurn)
+                void ProbeEntry(bool afterTurn)
                 {
                     using var contacts = new BootContacts(anim, className);
                     contacts.Sample(0f, 0);
                     Transform planted = side < 0 ? left : right;
                     Vector3 anchor = planted.position;
                     float velocity = 0f, distance = 0f;
-                    for (int k = 0; k < 3; k++)
+                    // Match the accelerated Solo capture even if the EditMode
+                    // class has no live equipment or attribute modifiers.
+                    float entrySpeed = className == "Archer" ? Mathf.Max(speed, sprint ? 7.8065f : 5.245f) : speed;
+                    Vector3 direction = carrier.transform.right * side;
+                    Vector3 lastLeft = left.position, lastRight = right.position;
+                    for (int k = 0; k < 3 || distance < 1.57f; k++)
                     {
-                        velocity = Mathf.Lerp(velocity, speed, 11f * gameTick);
+                        velocity = Mathf.Lerp(velocity, entrySpeed, 11f * gameTick);
                         float travel = velocity * gameTick;
                         distance += travel;
                         Pose(carrier.transform.right * (side * travel), gameTick, true);
-                        contacts.Sample(travel, k, distance);
+                        contacts.Sample(travel, k, distance, walkingEntry: !sprint, runningEntry: sprint);
+                        Assert.That(Mathf.Min(Vector3.Dot(left.position - lastLeft, direction),
+                            Vector3.Dot(right.position - lastRight, direction)), Is.GreaterThan(-.035f),
+                            $"Ankle reversed during transfer at tick {k}, after turn={afterTurn}");
+                        lastLeft = left.position;
+                        lastRight = right.position;
+                        if (k >= 3) continue;
                         Assert.That(Vector3.ProjectOnPlane(planted.position - anchor, Vector3.up).magnitude,
                             Is.LessThan(.025f), $"Support moved at entry tick {k}, after turn={afterTurn}");
                     }
@@ -213,7 +226,7 @@ namespace Emberdelve.Tests.Visual
                 }
             }
 
-            public void Sample(float rootStep, int releaseTick = -1, float entryDistance = 0f)
+            public void Sample(float rootStep, int releaseTick = -1, float entryDistance = 0f, bool walkingEntry = false, bool runningEntry = false)
             {
                 _skin.BakeMesh(_baked);
                 _baked.GetVertices(_points);
@@ -230,14 +243,17 @@ namespace Emberdelve.Tests.Visual
                     Assert.That(Mathf.Min(left, right), Is.GreaterThanOrEqualTo(-.01f),
                         $"Stride penetrates the floor at transition tick {releaseTick}, L={left:F4}, R={right:F4}");
                     bool transfer = rootStep > 0f && entryDistance <= 1.04f;
-                    if (transfer)
+                    if (transfer || walkingEntry)
                         Assert.That(Mathf.Min(left, right), Is.LessThan(.025f), $"Lost support on entry tick {releaseTick}");
                     for (int i = 0; i < 4; i++)
                     {
                         int vertex = i < 2 ? _heel[i] : _toe[i - 2];
                         Vector3 marker = toWorld.MultiplyPoint3x4(_points[vertex]);
                         Vector3 prev = _lastMarkers[i];
-                        if ((rootStep == 0f || transfer) && _haveMarkers && Mathf.Max(marker.y, prev.y) <= .012f)
+                        if ((walkingEntry || runningEntry) && _haveMarkers)
+                            Assert.That(Vector3.ProjectOnPlane(marker - prev, Vector3.up).magnitude, Is.LessThan(runningEntry ? .60f : .435f),
+                                $"Abrupt foot travel at entry tick {releaseTick}, marker {i}, distance {entryDistance:F3}");
+                        if ((rootStep == 0f || transfer || walkingEntry || runningEntry) && _haveMarkers && Mathf.Max(marker.y, prev.y) <= .012f)
                             Assert.That(Vector3.ProjectOnPlane(marker - prev, Vector3.up).magnitude, Is.LessThan(.025f),
                                 $"Floor contact slid on transition at tick {releaseTick}, marker {i}, from {prev:F4} to {marker:F4}");
                         _lastMarkers[i] = marker;
