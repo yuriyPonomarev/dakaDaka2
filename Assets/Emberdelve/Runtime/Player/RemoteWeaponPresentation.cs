@@ -453,6 +453,7 @@ namespace Emberdelve.Player
                 else if(HasHandFrame && !_main.IsRanged && _main.weaponId!=HandheldTorchVisual.WeaponId)
                 {
                     PoseMelee(t);
+                    PoseRapierReaction(t);
                 }
                 else if(_recoil && _pattern!=null)
                 {
@@ -1588,6 +1589,7 @@ namespace Emberdelve.Player
             // The hands that hold close round what they hold (owner, 6 Dec 2026: "ПОЧЕМУ РУКИ НЕ НА ОРУЖИИ?"): the bow hand round
             // the riser or the crossbow's fore-stock always, the other hand round the crossbow's stock or its string, and round the
             // bow's string or its arrows while it has them. The bow's free hand keeps its own fingers.
+            CarryFallenBow(t);
             KeyFist(1,w);
             RangedRightHolds=crossbow || pose.Draw>.01f || pose.Arrow!=0;
             if(RangedRightHolds) KeyFist(0,w);

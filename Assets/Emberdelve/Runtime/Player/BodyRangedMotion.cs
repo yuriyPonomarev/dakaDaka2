@@ -257,7 +257,13 @@ namespace Emberdelve.Player
             Key[] block = reaction.IsActive && (reaction.IsBlock || reaction.Kind == CombatReactionKind.GuardBroken) ? BlockTable(crossbow, reaction.Kind) : null;
             if (block != null)
             {
-                target = AtPhase(block, reaction.Progress); source = SourceBlock + (int)reaction.Kind; state = reaction.Kind.ToString();
+                target = AtPhase(block, reaction.Progress);
+                if (reaction.Kind == CombatReactionKind.BlockHeavy || reaction.Kind == CombatReactionKind.GuardBroken)
+                {
+                    Pose held = AtPhase(crossbow ? CrossbowGuardRaise : BowGuardRaise, 1f);
+                    target = GuardReactionMotion.Ranged(held, target, crossbow, reaction);
+                }
+                source = SourceBlock + (int)reaction.Kind; state = reaction.Kind.ToString();
             }
             else if (guard)
             {
