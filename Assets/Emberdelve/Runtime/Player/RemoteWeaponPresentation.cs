@@ -103,7 +103,7 @@ namespace Emberdelve.Player
         /// <summary>Poses the weapons and arms immediately from the last <see cref="Present"/> (review renders; the game does it in LateUpdate).</summary>
         public void PoseNow() => PoseNow(float.PositiveInfinity);
         /// <summary>As <see cref="PoseNow()"/>, <paramref name="deltaTime"/> seconds after the previous pose (blends and the sword table's clocks run; 0 repeats the same frame).</summary>
-        public void PoseNow(float deltaTime) { _poseDt=deltaTime; _gazeLeaned=false; TwistSpine(); if (_rig != null && _utilityObject != null) PoseUtility(); PoseHeld(); SettleLateralShoes(); PoseStationaryTurn(_poseDt); PoseBodyMovement(_poseDt); RestoreFrame(); }
+        public void PoseNow(float deltaTime) { _poseDt=deltaTime; _gazeLeaned=false; TwistSpine(); if (_rig != null && _utilityObject != null) PoseUtility(); PoseHeld(); SettleLateralShoes(); PoseStationaryTurn(_poseDt); PoseBodyMovement(_poseDt); FinishQuiverPose(); RestoreFrame(); }
         private FingerJointLimits _fingerLimits;
 
         private static void Discard(Object o) { if(o==null) return; if(Application.isPlaying) Destroy(o); else DestroyImmediate(o); }
@@ -365,6 +365,7 @@ namespace Emberdelve.Player
             SettleLateralShoes();
             PoseStationaryTurn(_poseDt);
             PoseBodyMovement(_poseDt);
+            FinishQuiverPose();
             RestoreFrame();
         }
 
@@ -600,7 +601,7 @@ namespace Emberdelve.Player
                 }
             }
             if(!_quiver.activeSelf) _quiver.SetActive(true);
-            _quiver.transform.SetPositionAndRotation(_body.TransformPoint(QuiverPosition),_body.rotation*Quaternion.Euler(QuiverEuler));
+            UpdateQuiverMount();
         }
 
         private void QuiverPart(string name,Vector3 position,Vector3 size,Material material)
@@ -653,6 +654,9 @@ namespace Emberdelve.Player
                     target=Vector3.Lerp(mouth,string0,k)+_body.right*(.10f*Mathf.Sin(Mathf.PI*k));
                     bow.PlaceArrow(target,Quaternion.Slerp(_quiver.transform.rotation*Quaternion.LookRotation(Vector3.down,Vector3.forward),bow.ArrowOnStringRotation,k*k));
                 }
+                _quiverContact=QuiverContact.FallbackDraw;
+                _quiverContactWeight=ContactWeight(progress,0f,BowPresentation.ArrowTakenAt,BowPresentation.ArrowTakenAt,BowPresentation.ArrowNockedAt);
+                if(progress>=BowPresentation.ArrowTakenAt) _quiverArrow=bow.transform.Find("NockedArrow");
                 _releasePoint=_body.InverseTransformPoint(target);
                 HoldPoint(_rightShoulder,_rightElbow,_right,target,progress<BowPresentation.ArrowTakenAt ? RightElbowHint : DrawArmHint,1f);
                 return;
@@ -1599,6 +1603,11 @@ namespace Emberdelve.Player
             // the riser or the crossbow's fore-stock always, the other hand round the crossbow's stock or its string, and round the
             // bow's string or its arrows while it has them. The bow's free hand keeps its own fingers.
             CarryFallenBow(t);
+            if(!crossbow && !_guard && !_reaction.IsActive)
+            {
+                var quiverBow=t.GetComponentInChildren<BowPresentation>();
+                if(quiverBow!=null) QueueQuiverContact(quiverBow,reloading,progress);
+            }
             KeyFist(1,w);
             RangedRightHolds=crossbow || pose.Draw>.01f || pose.Arrow!=0;
             if(RangedRightHolds) KeyFist(0,w);
