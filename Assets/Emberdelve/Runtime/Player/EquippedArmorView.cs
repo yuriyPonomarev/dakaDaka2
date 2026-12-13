@@ -157,29 +157,46 @@ namespace Emberdelve.Player
                 var bones = body.bones;
                 int left = Array.FindIndex(bones, b => b != null && b.name == "wrist.L");
                 int right = Array.FindIndex(bones, b => b != null && b.name == "wrist.R");
+                int rightForearm = Array.FindIndex(bones, b => b != null && b.name == "lowerarm01.R");
                 var bind = mesh.bindposes;
-                if (left < 0 || right < 0 || left >= bind.Length || right >= bind.Length) return;
+                if (left < 0 || right < 0 || rightForearm < 0 ||
+                    left >= bind.Length || right >= bind.Length || rightForearm >= bind.Length) return;
                 Vector3 leftWrist = bind[left].inverse.MultiplyPoint3x4(Vector3.zero);
                 Vector3 rightWrist = bind[right].inverse.MultiplyPoint3x4(Vector3.zero);
+                Vector3 rightAxis = (bind[rightForearm].inverse.MultiplyPoint3x4(Vector3.zero) - rightWrist).normalized;
 
-                // The last covered ring is 110–112 mm from the wrist in bind space.
-                // Keep it on the next band to overlap the 123 mm cuff by 17 mm.
-                const float radius = .12f;
+                // Leave one more ring under the right cuff so the cut edge stays covered during the quiver reach.
+                // Taper only that inner ring. The original weights and both exposed sleeve surfaces stay intact.
+                const float leftCut = .12f, rightCut = .085f, rightRingScale = .55f;
                 var vertices = mesh.vertices;
-                bool Inside(int i, Vector3 wrist) => (vertices[i] - wrist).sqrMagnitude < radius * radius;
+                bool Inside(int i, Vector3 wrist, float radius) => (vertices[i] - wrist).sqrMagnitude < radius * radius;
                 var indices = mesh.triangles;
                 var kept = new List<int>(indices.Length);
+                var innerRing = new HashSet<int>();
                 for (int i = 0; i < indices.Length; i += 3)
                 {
-                    bool Covered(Vector3 wrist) => Inside(indices[i], wrist) && Inside(indices[i + 1], wrist) &&
-                        Inside(indices[i + 2], wrist);
-                    if (Covered(leftWrist) || Covered(rightWrist)) continue;
-                    kept.Add(indices[i]); kept.Add(indices[i + 1]); kept.Add(indices[i + 2]);
+                    bool Covered(Vector3 wrist, float radius) =>
+                        Inside(indices[i], wrist, radius) && Inside(indices[i + 1], wrist, radius) &&
+                        Inside(indices[i + 2], wrist, radius);
+                    if (Covered(leftWrist, leftCut) || Covered(rightWrist, rightCut)) continue;
+                    for (int j = i; j < i + 3; j++)
+                    {
+                        int vertex = indices[j];
+                        kept.Add(vertex);
+                        if (Inside(vertex, rightWrist, rightCut)) innerRing.Add(vertex);
+                    }
                 }
                 if (kept.Count == indices.Length || kept.Count == 0) return;
+                foreach (int i in innerRing)
+                {
+                    Vector3 delta = vertices[i] - rightWrist;
+                    Vector3 axisPoint = rightWrist + Vector3.Project(delta, rightAxis);
+                    vertices[i] = Vector3.LerpUnclamped(axisPoint, vertices[i], rightRingScale);
+                }
                 view.body = body;
                 view.originalBody = mesh;
                 view.fittedBody = Instantiate(mesh);
+                view.fittedBody.vertices = vertices;
                 view.fittedBody.SetTriangles(kept, 0, false);
                 body.sharedMesh = view.fittedBody;
                 return;

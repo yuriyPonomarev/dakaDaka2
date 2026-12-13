@@ -59,17 +59,36 @@ namespace Emberdelve.Tests.Visual
                 if (className == "Archer")
                 {
                     Assert.That(firstFit, Is.Not.SameAs(originalMesh));
-                    Assert.That(firstFit.triangles.Length, Is.EqualTo(originalIndices.Length - 2 * 96 * 3));
+                    Assert.That(firstFit.triangles.Length, Is.EqualTo(originalIndices.Length - (96 + 64) * 3));
                     var bodyBones = body.bones;
                     var bodyBind = firstFit.bindposes;
                     var positions = firstFit.vertices;
-                    foreach (string suffix in new[] { ".L", ".R" })
+                    var originalPositions = originalMesh.vertices;
+                    Vector3 Joint(string name) => bodyBind[System.Array.FindIndex(bodyBones, bone => bone.name == name)]
+                        .inverse.MultiplyPoint3x4(Vector3.zero);
+                    Vector3 leftWrist = Joint("wrist.L");
+                    Vector3 rightWrist = Joint("wrist.R");
+                    Vector3 rightAxis = (Joint("lowerarm01.R") - rightWrist).normalized;
+                    var keptIndices = firstFit.triangles.Distinct().ToArray();
+                    float leftNearest = keptIndices.Min(i => Vector3.Distance(leftWrist, positions[i]));
+                    Assert.That(leftNearest, Is.InRange(.108f, .113f), "Left sleeve keeps its covered ring");
+
+                    var rightRing = keptIndices.Where(i => Vector3.Distance(rightWrist, originalPositions[i]) < .085f).ToArray();
+                    Assert.That(rightRing.Length, Is.EqualTo(32), "Keep one complete inner ring on the quiver hand");
+                    Assert.That(keptIndices.Except(rightRing).All(i => positions[i] == originalPositions[i]), Is.True,
+                        "The exposed sleeve and the other hand keep their original positions");
+                    foreach (int i in rightRing)
                     {
-                        Vector3 wrist = bodyBind[System.Array.FindIndex(bodyBones, b => b.name == "wrist" + suffix)]
-                            .inverse.MultiplyPoint3x4(Vector3.zero);
-                        float nearest = firstFit.triangles.Min(i => Vector3.Distance(wrist, positions[i]));
-                        Assert.That(nearest, Is.InRange(.108f, .113f), "Retain the covered sleeve ring " + suffix);
+                        Vector3 originalDelta = originalPositions[i] - rightWrist;
+                        Vector3 fitted = positions[i] - rightWrist;
+                        float depth = Vector3.Dot(fitted, rightAxis);
+                        float beforeRadius = Vector3.ProjectOnPlane(originalDelta, rightAxis).magnitude;
+                        float afterRadius = Vector3.ProjectOnPlane(fitted, rightAxis).magnitude;
+                        Assert.That(depth, Is.InRange(.065f, .067f));
+                        Assert.That(depth, Is.EqualTo(Vector3.Dot(originalDelta, rightAxis)).Within(.00001f));
+                        Assert.That(afterRadius, Is.EqualTo(beforeRadius * .55f).Within(.00001f));
                     }
+                    Assert.That(firstFit.boneWeights, Is.EqualTo(originalMesh.boneWeights));
                 }
                 else Assert.That(firstFit, Is.SameAs(originalMesh));
                 Assert.That(source.gameObject.activeSelf, Is.False);
