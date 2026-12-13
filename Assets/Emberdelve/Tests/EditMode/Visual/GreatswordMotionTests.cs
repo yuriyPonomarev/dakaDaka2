@@ -208,8 +208,14 @@ namespace Emberdelve.Tests.Visual
                     CheckSupport();
                     float lead = Joint(HumanBodyBones.RightLowerArm).y;
                     if (i == 12)
+                    {
                         Assert.That(lead - Joint(HumanBodyBones.RightUpperArm).y, Is.EqualTo(.058f).Within(.04f),
                             "The lead elbow descended ahead of the wrist.");
+                        Vector3 elbow = Joint(HumanBodyBones.RightLowerArm);
+                        float bend = Vector3.Angle(elbow - Joint(HumanBodyBones.RightUpperArm),
+                            Joint(HumanBodyBones.RightHand) - elbow);
+                        Assert.That(bend, Is.InRange(48f, 76f), "The lead arm straightened in the return.");
+                    }
                     if (i >= 24 && i <= 42)
                     {
                         lowElbow = Mathf.Min(lowElbow, lead);

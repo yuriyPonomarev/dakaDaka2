@@ -242,7 +242,14 @@ namespace Emberdelve.Player
                 // Keep the forearm outside the central sightline as the shoulders
                 // turn back. The turn and both contacts follow the same arc.
                 grip += aim * (new Vector3(-.16f, .32f, .02f) * follow + new Vector3(.08f, .16f, -.06f) * unwind);
-                Quaternion turn = aim * Quaternion.AngleAxis(-19f * unwind, Vector3.right)
+                // Fold both hands back together while the leading elbow is still high.
+                // With a new action the shorter correction fades before the carry.
+                float fold = influence * influence * Mathf.SmoothStep(1f, 0f, (t - 1.08f) / .11f);
+                float drawBack = fold * Mathf.SmoothStep(0f, 1f, (t - .94f) / .10f);
+                grip += aim * new Vector3(.045f, .085f, -.10f) * drawBack;
+                Quaternion turn = aim * Quaternion.AngleAxis(-21f * drawBack, Vector3.right)
+                    * Quaternion.AngleAxis(-5f * drawBack, Vector3.up)
+                    * Quaternion.AngleAxis(-19f * unwind, Vector3.right)
                     * Quaternion.AngleAxis(39f * unwind, Vector3.up)
                     * Quaternion.AngleAxis(3f * follow, Vector3.right)
                     * Quaternion.AngleAxis(42f * follow, Vector3.up)
@@ -261,9 +268,10 @@ namespace Emberdelve.Player
                     * Mathf.SmoothStep(0f, 1f, (.39f - t) / .15f);
                 bend = 50f * tuck + carry * (26.47f + 23f * Mathf.SmoothStep(0f, 1f, (t - .4f) / .15f));
                 // Keep some flexion as the hands descend, then release into ready.
-                float release = Mathf.SmoothStep(0f, 1f, (t - .84f) / .2f) * Mathf.SmoothStep(1f, 0f, (t - 1.09f) / .17f);
-                bend = Mathf.Max(bend + 4f * unwind, 40f * influence * release);
-                open = .86f * carry;
+                float release = Mathf.SmoothStep(0f, 1f, (t - .84f) / .2f);
+                float reserve = Mathf.Max(52f * fold, 40f * influence * Mathf.SmoothStep(1f, 0f, (t - 1.09f) / .17f));
+                bend = Mathf.Max(bend + 4f * unwind, reserve * release);
+                open = Mathf.Max(0f, .86f * carry - .075f * drawBack);
             }
             Vector3 original = axis;
             HandFit right = default, left = default;
