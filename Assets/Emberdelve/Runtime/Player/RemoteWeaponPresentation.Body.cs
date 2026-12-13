@@ -20,6 +20,7 @@ namespace Emberdelve.Player
         private void ResetPosture()
         {
             _postureRig = null;
+            _terrainWeight = 0f;
             _crouchPlantsKnown = false;
             _crouchWalking = false;
             _jumpPose = false;
@@ -74,8 +75,13 @@ namespace Emberdelve.Player
             }
             _postureGrounded = grounded;
             _postureRoot = root;
-            if (_crouchAmount <= 0f && !_jumpPose && _landingTime <= 0f) return;
+            if (_crouchAmount <= 0f && !_jumpPose && _landingTime <= 0f)
+            {
+                PoseTerrainStep(travel);
+                return;
+            }
 
+            _terrainWeight = 0f;
             float crouch = Mathf.SmoothStep(0f, 1f, _crouchAmount);
             float leg = _anatomy.ThighLength[0] + _anatomy.ShinLength[0];
             float takeoff = _jumpPose ? Mathf.Clamp01(_airTime / .115f) : 1f;
