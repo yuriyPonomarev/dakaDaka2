@@ -72,6 +72,21 @@ namespace Emberdelve.Tests.Visual
                     maxError = Mathf.Max(maxError, Vector3.Distance(centre, second));
                 }
                 CheckSupport();
+                void CheckHighCut(string action)
+                {
+                    // Relative to each shoulder so a taller stance cannot mask a dropped elbow.
+                    Vector3 left = Joint(HumanBodyBones.LeftLowerArm) - Joint(HumanBodyBones.LeftUpperArm);
+                    Vector3 right = Joint(HumanBodyBones.RightLowerArm) - Joint(HumanBodyBones.RightUpperArm);
+                    Assert.Greater(left.y, .02f, action + " support elbow dropped");
+                    Assert.Greater(right.y, .06f, action + " leading elbow dropped");
+                    float bend = Vector3.Angle(right, Joint(HumanBodyBones.RightHand) - Joint(HumanBodyBones.RightLowerArm));
+                    Assert.That(bend, Is.InRange(12f, 60f), action + " leading arm lost its bend");
+                }
+                void CheckElbowsSettled()
+                {
+                    Assert.Less(Joint(HumanBodyBones.RightLowerArm).y, Joint(HumanBodyBones.RightUpperArm).y,
+                        "The lead elbow stayed high when the hands returned to ready.");
+                }
                 Quaternion initial = hips.rotation;
                 for (int step = 0; step < sword.ComboLength; step++)
                 {
@@ -79,6 +94,8 @@ namespace Emberdelve.Tests.Visual
                     for (int frame = 0; frame * dt < attack.Timing.Total; frame++)
                     {
                         Step(false, attack, frame * dt);
+                        if (attack.patternId == "great_slash_rl" && frame == Mathf.RoundToInt(.8f / dt))
+                            CheckHighCut(attack.patternId);
                         turn = Mathf.Max(turn, Quaternion.Angle(initial, hips.rotation));
                         CheckSupport();
                     }
@@ -88,6 +105,7 @@ namespace Emberdelve.Tests.Visual
 
                 for (int i = 0; i < 60; i++) { Step(false); CheckSupport(); }
                 Assert.Less(Vector3.Distance(ready, hilt.position), .025f);
+                CheckElbowsSettled();
                 for (int i = 0; i < 60; i++) { Step(true); CheckSupport(); }
                 Assert.Less(hilt.position.x, -.10f);
                 Assert.Greater(hilt.position.y, 1.5f);
@@ -95,6 +113,24 @@ namespace Emberdelve.Tests.Visual
                 Assert.Less(hilt.up.y, 0f);
                 for (int i = 0; i < 60; i++) { Step(false); CheckSupport(); }
                 Assert.Less(Vector3.Distance(ready, hilt.position), .025f);
+                Assert.IsTrue(sword.TryResolveRiposteStrike(0, out _, out var reply));
+                for (int i = 0; i < 40; i++) Step(true);
+                for (int frame = 0; frame * dt < reply.Timing.Total; frame++)
+                {
+                    Step(false, reply, frame * dt);
+                    CheckSupport();
+                    if (frame == Mathf.RoundToInt(.4f / dt)) CheckHighCut(reply.patternId);
+                }
+                for (int i = 0; i < 60; i++) { Step(false); CheckSupport(); }
+                CheckElbowsSettled();
+                // The ready position alone can hide a reversed grip until the next windup.
+                var next = sword.swingPatterns[sword.comboSteps[0].patternIndex];
+                for (int frame = 0; frame * dt < next.Timing.Total; frame++)
+                {
+                    Step(false, next, frame * dt);
+                    CheckSupport();
+                }
+                for (int i = 0; i < 60; i++) { Step(false); CheckSupport(); }
                 // Interrupt guard, put the item away and equip it again. A new grip cannot
                 // start by lowering the old guard or finishing the previous model's swing.
                 for (int i = 0; i < 40; i++) Step(true);

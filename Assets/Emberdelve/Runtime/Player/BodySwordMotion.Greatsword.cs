@@ -111,10 +111,10 @@ namespace Emberdelve.Player
                     Great(.42f,.30f,-.17f,.34f,55,43,35,18,.87f,-.02f,high:.35f),
                     // Keep both cuffs below the visor as the arms cross the face. The shared
                     // pose clears the sight line before the shoulders turn through centre.
-                    Great(.78f,.142f,-.218f,.3625f,89,16,44,22,.86f,-.04f,high:.61f),
-                    Great(1,.13f,-.235f,.32f,51,-9,40,19,.845f,-.015f,high:.88f),
-                    Great(1.5f,-.015f,-.212f,.505f,2,-10,4,-5,.85f,.025f,6,high:1f),
-                    Great(2,-.245f,-.215f,.45f,-30,1,-42,-23,.825f,.045f,9,high:.62f),
+                    Great(.78f,.198f,-.273f,.4345f,89,16,44,22,.86f,-.04f,high:.61f),
+                    Great(1,.27f,-.345f,.50f,60,-1,34,19,.845f,-.015f,high:.88f),
+                    Great(1.5f,-.035f,-.172f,.535f,17,4,-6,-5,.85f,.025f,6,high:1f),
+                    Great(2,-.295f,-.215f,.48f,-30,1,-42,-23,.825f,.045f,9,high:.62f),
                     // Settle into the common return pose before the next windup. A fast tangent
                     // at this boundary used to push both wrists behind the shoulder plane.
                     Great(2.56f,-.35f,-.34f,.39f,-34,3,-49,-25,.825f,.045f,10,high:.16f),
@@ -140,10 +140,10 @@ namespace Emberdelve.Player
                 new Move("great_riposte_cut",.70f,new[]
                 {
                     GreatGuard(0),
-                    Great(.5f,.03f,-.244f,.54f,51,5,-7,0,.83f,-.035f,high:.36f,guard:.25f),
-                    Great(1,.15f,-.157f,.58f,53,0,31,16,.855f,.01f,high:.76f),
-                    Great(1.5f,-.018f,-.182f,.598f,13,4,0,-3,.845f,.055f,high:1f),
-                    Great(2,-.213f,-.385f,.49f,-38,30,-39,-20,.83f,.05f,9,high:.56f),
+                    Great(.5f,.03f,-.284f,.54f,51,5,-7,0,.83f,-.035f,high:.36f,guard:.25f),
+                    Great(1,.16f,-.267f,.56f,55,10,31,16,.855f,.01f,high:.76f),
+                    Great(1.5f,.012f,-.152f,.614f,16,21,-14,-3,.845f,.055f,high:1f),
+                    Great(2,-.233f,-.365f,.69f,-38,30,-39,-20,.83f,.05f,9,high:.56f),
                     Great(3,-.25f,-.25f,.33f,-79,38,-46,-22,.84f,.025f,8),
                     Great(3.5f,-.035f,-.285f,.445f,-42,70,-12,-6,.87f,0),
                     GreatReady(4)
@@ -275,6 +275,18 @@ namespace Emberdelve.Player
             float poleHeight = Vector3.Dot(pole - _frame.Eye, _frame.Rotation * Vector3.up);
             float highPass = left ? Mathf.InverseLerp(-.37f, -.26f, poleHeight) *
                 Mathf.InverseLerp(.30f, .70f, Vector3.Dot(fingerKey, _frame.Rotation * Vector3.up)) : 0f;
+            // The high cuts lead with raised elbows. A pole alone cannot hold their
+            // elevation while the hands travel through the shoulder plane. Bias the
+            // existing bend search, keeping the wrist and arm limits in the same solve.
+            bool highCut = _swing && (_patternId == "great_slash_rl" || _patternId == "great_riposte_cut");
+            float lift = highCut ? Mathf.InverseLerp(-.34f, -.225f, poleHeight) : 0f;
+            Vector3 poseUp = _frame.Rotation * Vector3.up;
+            // As the trailing hand crosses the chest, lead the right elbow down before
+            // the next windup. Otherwise the upper bend can persist through ready,
+            // turning the palm across the hilt on the next thrust.
+            float settle = !left && _swing && _patternId == "great_slash_rl" &&
+                _elapsed > .5f * (_timing.Windup + _timing.ActiveEnd)
+                ? Mathf.InverseLerp(-.20f, -.345f, poleHeight) : 0f;
             Vector3 lastKnuckles = HintFrame * memory.Knuckles;
             Vector3 lastFingers = HintFrame * memory.Fingers;
             // Recompute the elbow circle about the shoulder-to-wrist line as the grip frame
@@ -332,6 +344,11 @@ namespace Emberdelve.Player
                     float score = 700f * excess * excess + 4500000f * crossed * crossed + 300000f * raised * raised +
                         2f * handTurn * handTurn + 1.75f * over * over + 1.6f * sideOver * sideOver + 60f * spike * spike +
                         1850f * (1f - Vector3.Dot(desired, candidate)) + (tracking ? 2200f * (1f - Vector3.Dot(previous, candidate)) : 0f);
+                    float elevation = Vector3.Dot(arm, poseUp);
+                    float heightError = elevation - (left ? .36f : .53f);
+                    score += 48000f * lift * heightError * heightError;
+                    float recoveryError = elevation + .43f;
+                    score += 1050000f * settle * recoveryError * recoveryError;
                     if (score >= best) continue;
                     best = score;
                     bend = candidate;
