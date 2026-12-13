@@ -103,7 +103,7 @@ namespace Emberdelve.Player
         /// <summary>Poses the weapons and arms immediately from the last <see cref="Present"/> (review renders; the game does it in LateUpdate).</summary>
         public void PoseNow() => PoseNow(float.PositiveInfinity);
         /// <summary>As <see cref="PoseNow()"/>, <paramref name="deltaTime"/> seconds after the previous pose (blends and the sword table's clocks run; 0 repeats the same frame).</summary>
-        public void PoseNow(float deltaTime) { _poseDt=deltaTime; _gazeLeaned=false; TwistSpine(); if (_rig != null && _utilityObject != null) PoseUtility(); PoseHeld(); SettleLateralShoes(); PoseStationaryTurn(_poseDt); RestoreFrame(); }
+        public void PoseNow(float deltaTime) { _poseDt=deltaTime; _gazeLeaned=false; TwistSpine(); if (_rig != null && _utilityObject != null) PoseUtility(); PoseHeld(); SettleLateralShoes(); PoseStationaryTurn(_poseDt); PoseBodyMovement(_poseDt); RestoreFrame(); }
         private FingerJointLimits _fingerLimits;
 
         private static void Discard(Object o) { if(o==null) return; if(Application.isPlaying) Destroy(o); else DestroyImmediate(o); }
@@ -349,6 +349,7 @@ namespace Emberdelve.Player
             }
             if(!visible)
             {
+                ResetPosture();
                 _returnTime=0f; if (_helmLift>0f) SetHelmLift(0f);
                 _drawing=false; _drawProgress=0f;
                 var hiddenBow=_mainObject!=null ? _mainObject.GetComponentInChildren<BowPresentation>() : null;
@@ -360,6 +361,7 @@ namespace Emberdelve.Player
             ReturnFromUtility(visible);
             SettleLateralShoes();
             PoseStationaryTurn(_poseDt);
+            PoseBodyMovement(_poseDt);
             RestoreFrame();
         }
 

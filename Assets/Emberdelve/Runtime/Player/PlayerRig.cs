@@ -780,11 +780,15 @@ namespace Emberdelve.Player
             else transform.position = position;
         }
 
+        // The observer has no simulated motor. Its presentation queries the same raid geometry as the owner.
+        internal LayerMask ClientLevelMask { get; private set; }
+
         /// <summary>Initializes a client view without minting items, filling vitals or starting simulation.</summary>
         public void InitializeReplicatedClass(CharacterClassData data, GameConfig config)
         {
             if (!NetRole.IsClientOnly || data == null || config == null) return;
             WireRig();
+            ClientLevelMask = config.levelMask;
             _class = data;
             _mainHand = null;
             _offhand = null;

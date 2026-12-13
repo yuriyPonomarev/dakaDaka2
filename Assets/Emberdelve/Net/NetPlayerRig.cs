@@ -219,6 +219,7 @@ namespace Emberdelve.Net
             var remoteWeapons = Rig.GetComponent<RemoteWeaponPresentation>();
             if (remoteWeapons != null)
             {
+                remoteWeapons.PresentObserverStance(NetRole.IsClientOnly && !IsOwner ? pose.IsValid && pose.Crouched : (bool?)null);
                 remoteWeapons.PresentCrossbowLoaded(pose.IsValid ? pose.Main.ToString() : "", pose.IsValid && pose.CrossbowLoaded);
                 remoteWeapons.PresentDraw(pose.IsValid ? pose.Main.ToString() : "",
                     pose.IsValid && pose.Drawing && !Rig.IsDead && !Rig.IsExtracted, pose.DrawProgress);
@@ -450,6 +451,7 @@ namespace Emberdelve.Net
 
         public override void OnNetworkDespawn()
         {
+            if (_rig != null) _rig.GetComponent<RemoteWeaponPresentation>()?.PresentObserverStance(null);
             _armorTarget = null; _armorPresented = false; _presentedArmor = default;
             if (_rig != null) _rig.FloorMovementChanged -= PublishFloorMovement;
             FloorMovement.OnValueChanged -= OnFloorMovementChanged;
