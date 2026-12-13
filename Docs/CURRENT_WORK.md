@@ -1,5 +1,7 @@
 # DakaDaka - current work
 
+[Продолжение проверки анимаций](Reviews/PLAYER_ANIMATION_FOLLOWUP_20261213.md). LAT02/R8 и GREAT-ARMS/R8 приняты режиссёром в проверенных сценариях, QUIVER01/R4 принят в Solo. Открыты GAP01 и L13f, требуется сверка сигнала контакта с видимой кладкой. Подтверждён [фильм QUIVER01/R4 и двух R8](../Logs/acceptance/animation-followup-20261213/DakaDaka-Animation-Followup.mp4) с [главами](../Logs/acceptance/animation-followup-20261213/chapters.md).
+
 [Фильмы анимации и принятые GREAT/R3, M07/K4-live и BOTGRIP01](Reviews/PLAYER_ANIMATION_FILMS_20261213.md). Четыре фильма собраны. L13/R5 принят для видео по переносу опоры и восьми остановкам, но L13f остаётся открытым из-за резкого переката Warrior и выноса ноги Archer. Код L13 остаётся без коммита до закрытия. Артефакты находятся в локальном Logs.
 
 12 декабря в пайплайн анимации добавлены [исполнитель](../.agents/skills/dakadaka-animation-executor/SKILL.md) и независимый [режиссёр анимации](../.agents/skills/dakadaka-animation-art-director/SKILL.md). Исполнитель передаёт MP4 каждой версии, координатор публикует замечания режиссёра в текущем чате до правок, режиссёр проверяет новое видео.
