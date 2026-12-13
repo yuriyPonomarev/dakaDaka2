@@ -218,7 +218,8 @@ namespace Emberdelve.Flow
             {
                 int index = partySlot * roster.PartySize + member;
                 if (target.ActorSlots.ContainsValue(index)) continue;
-                if (!TryResolveLanding(target, index, refill, out Vector3 landing, out reason)) return false;
+                if (!TryResolveLanding(target, index, refill, out Vector3 landing, out reason,
+                        initialBotSeats: floor == 1 && !started ? target.Map.RuntimeLayout?.playerSpawns : null)) return false;
                 if (!_director.TryCreateRoyaleBot(prefab, character, party, floor, landing, out rig, out reason, refill)) return false;
                 if (newParty) target.PartySlots.Add(party, partySlot);
                 target.ActorSlots.Add(rig.PlayerId, index);
@@ -324,17 +325,23 @@ namespace Emberdelve.Flow
             if (!TryActivate(floor, out reason)) return false;
             if (target.Encounter == null && !RoyaleFloorEncounter.TryCreate(_director, target.Map, floor, durationSeconds,
                 out target.Encounter, out reason)) return false;
-            var arrivals = new List<PlayerRig>();
-            foreach (int id in target.ActorSlots.Keys)
+            // Actors in transit have no blocking capsule. Reserve the actual landings in a
+            // private copy so a second fallback respects the first without changing the map.
+            var layout = target.Map.RuntimeLayout;
+            var seats = floor == 1 ? new List<Vector2Int>(layout.playerSpawns) : null;
+            var arrivals = new List<(PlayerRig rig, Vector3 landing)>();
+            foreach (var slot in target.ActorSlots)
             {
-                PlayerRig rig = null;
-                foreach (var session in _director.Players) if (session.PlayerId == id) { rig = session.Rig; break; }
-                if (!PrepareArrival(rig, floor, target, out _, out reason)) return false;
-                arrivals.Add(rig);
+                if (!_director.TryGetSession(slot.Key, out var session)
+                    || !PrepareArrival(session.Rig, floor, target, out var landing, out reason,
+                        initialBotSeats: session.IsBot ? seats : null)) return false;
+                if (seats != null) seats[slot.Value] = layout.CellFromWorld(landing);
+                arrivals.Add((session.Rig, landing));
             }
-            // No frame/yield occurs between validating the full cohort and releasing it.
+            // Commit the validated positions without another search after the clock starts.
             if (!_director.TryStartRoyaleFloor(floor, durationSeconds, out reason)) return false;
-            foreach (var rig in arrivals) if (!TryArrive(rig, floor, out reason)) return false;
+            foreach (var arrival in arrivals)
+                if (!CommitArrival(arrival.rig, floor, target, arrival.landing, out reason)) return false;
             return true;
         }
 
@@ -399,6 +406,11 @@ namespace Emberdelve.Flow
                 || target.Mode != _director.RoyaleMode.Value || !target.Map.gameObject.activeInHierarchy
                 || !_director.IsRoyaleFloorOpen(floor)) return false;
             if (!PrepareArrival(rig, floor, target, out var landing, out reason)) return false;
+            return CommitArrival(rig, floor, target, landing, out reason);
+        }
+
+        private bool CommitArrival(PlayerRig rig, int floor, Floor target, Vector3 landing, out string reason)
+        {
             if (!_director.TryArriveAtNextFloor(rig, floor, landing, Quaternion.identity, out reason)) return false;
             target.Arrived.Add(rig.PlayerId);
             return true;
@@ -417,16 +429,12 @@ namespace Emberdelve.Flow
             }
             // No yield between validating the whole party's landings and committing them.
             for (int i = 0; i < members.Count; i++)
-            {
-                var rig = members[i].Rig;
-                if (!_director.TryArriveAtNextFloor(rig, floor, landings[i], Quaternion.identity, out reason)) return false;
-                target.Arrived.Add(rig.PlayerId);
-            }
+                if (!CommitArrival(members[i].Rig, floor, target, landings[i], out reason)) return false;
             return true;
         }
 
         private bool PrepareArrival(PlayerRig rig, int floor, Floor target, out Vector3 landing, out string reason,
-            List<Vector3> reservedLandings = null)
+            List<Vector3> reservedLandings = null, IReadOnlyList<Vector2Int> initialBotSeats = null)
         {
             landing = default; reason = "Arrival actor is not ready";
             if (rig == null || rig.Movement == null || target.Arrived.Contains(rig.PlayerId)) return false;
@@ -434,7 +442,7 @@ namespace Emberdelve.Flow
             if (session == null || session.HasResult || session.State != RunState.Running || rig.IsDead || rig.IsExtracted || !rig.IsInFloorTransit || (session.Floor + 1 != floor && !(session.AwaitingInitialFloor && session.Floor == floor))) return false;
             if (!target.ActorSlots.TryGetValue(rig.PlayerId, out int index))
             { reason = "Arrival requires a reserved destination seat"; return false; }
-            if (!TryResolveLanding(target, index, target.IndependentArrivals, out landing, out reason, reservedLandings)) return false;
+            if (!TryResolveLanding(target, index, target.IndependentArrivals, out landing, out reason, reservedLandings, initialBotSeats)) return false;
             var layout = target.Map.RuntimeLayout;
             if (session.IsBot)
             {
@@ -450,7 +458,7 @@ namespace Emberdelve.Flow
         }
 
         private static bool TryResolveLanding(Floor target, int index, bool allowNearby, out Vector3 landing, out string reason,
-            List<Vector3> reservedLandings = null)
+            List<Vector3> reservedLandings = null, IReadOnlyList<Vector2Int> initialBotSeats = null)
         {
             landing = default;
             reason = "Destination landing position is unavailable";
@@ -468,6 +476,12 @@ namespace Emberdelve.Flow
                         .36f, Physics.AllLayers, QueryTriggerInteraction.Ignore);
             }
             if (TryCell(anchor, out landing)) { reason = null; return true; }
+            if (initialBotSeats != null)
+            {
+                foreach (var cell in target.Map.InitialBotAlternatives(index, initialBotSeats))
+                    if (TryCell(cell, out landing)) { reason = null; return true; }
+                return false;
+            }
             if (!allowNearby || target.Map.RuntimeNavGrid == null) return false;
             // A teammate can already be standing on the reserved spawn when a later actor enters.
             var nav = target.Map.RuntimeNavGrid;

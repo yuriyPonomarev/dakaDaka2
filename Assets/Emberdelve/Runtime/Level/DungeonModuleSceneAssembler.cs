@@ -935,20 +935,85 @@ namespace Emberdelve.Level
             return true;
         }
 
-        private bool HasSpawnSightline(Vector2Int first, Vector2Int second)
+        // The normal anchor failed at admission. Search at most three traversable steps
+        // inside its room in fixed breadth-first order, keeping the initial party rules.
+        internal IEnumerable<Vector2Int> InitialBotAlternatives(int index, IReadOnlyList<Vector2Int> seats)
+        {
+            if (!_royaleSpawnMode.HasValue || _runtimeNav == null) yield break;
+            var anchor = _runtimeLayout.playerSpawns[index];
+            var room = _runtimeLayout.rooms.Find(r => Inside(r, anchor));
+            if (room == null) yield break;
+
+            // The object occupying the anchor must never become cover for its replacement,
+            // even when a temporary obstacle belongs to the level geometry itself.
+            Vector3 feet = _runtimeLayout.CellCenterWorld(anchor) + Vector3.up * .15f;
+            var blockers = Physics.OverlapCapsule(feet + Vector3.up * .38f, feet + Vector3.up * 1.44f,
+                .36f, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+            int size = (int)_royaleSpawnMode.Value;
+            int center = index / size * size;
+            float scale = _runtimeLayout.CellSize * _runtimeLayout.CellSize;
+            var steps = _miniMapFloor ? MiniMapNavSteps : RaidNavSteps;
+            var seen = new HashSet<Vector2Int> { anchor };
+            var queue = new Queue<(Vector2Int cell, int depth)>();
+            queue.Enqueue((anchor, 0));
+            while (queue.Count > 0)
+            {
+                var (current, depth) = queue.Dequeue();
+                foreach (var step in steps)
+                {
+                    var cell = current + step;
+                    if (!Inside(room, cell) || seen.Contains(cell) || !IsReachableGroundCell(cell)
+                        || !_runtimeNav.CanTraverse(current.x, current.y, cell.x, cell.y)) continue;
+                    seen.Add(cell);
+                    if (depth < 2) queue.Enqueue((cell, depth + 1));
+                    if (!_runtimeLayout.playerSpawns.Contains(cell) && !NearPlacedContent(cell) && Spaced(cell))
+                        yield return cell;
+                }
+            }
+
+            static bool Inside(RoomSpec bounds, Vector2Int cell) => cell.x >= bounds.minCell.x && cell.x <= bounds.maxCell.x
+                && cell.y >= bounds.minCell.y && cell.y <= bounds.maxCell.y;
+
+            bool Spaced(Vector2Int cell)
+            {
+                for (int i = 0; i < seats.Count; i++)
+                {
+                    if (i == index) continue;
+                    int distance = (seats[i] - cell).sqrMagnitude;
+                    if (i / size == index / size)
+                    {
+                        if (distance < 4 || ((index == center || i == center) && distance * scale > 36f)) return false;
+                    }
+                    else if (distance * scale < 64f || HasSpawnSightline(cell, seats[i], blockers)) return false;
+                }
+                return true;
+            }
+        }
+
+        private bool HasSpawnSightline(Vector2Int first, Vector2Int second, Collider[] blockedAnchor = null)
         {
             Vector3 a = _runtimeLayout.CellCenterWorld(first), b = _runtimeLayout.CellCenterWorld(second);
             // Bots can acquire opponents within24m. Nearby opposing parties need real map cover,
             // not a damage grace period or a player-only exception. Check both torso and head height.
             if ((a - b).sqrMagnitude > 24f * 24f) return false;
+            // Keep plan generation identical. At admission the generated root also holds
+            // live enemies, so a fallback needs level geometry on both rays.
+            int mask = blockedAnchor == null ? Physics.DefaultRaycastLayers : LayerMask.GetMask(GameConfig.LevelLayerName);
             foreach (float height in new[] { 1.2f, 1.7f })
             {
                 Vector3 start = a + Vector3.up * height, end = b + Vector3.up * height;
                 Vector3 delta = end - start;
                 bool covered = false;
                 foreach (var hit in Physics.RaycastAll(start, delta.normalized, delta.magnitude,
-                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                    if (hit.transform.IsChildOf(generatedRoot)) { covered = true; break; }
+                    mask, QueryTriggerInteraction.Ignore))
+                {
+                    if (!hit.transform.IsChildOf(generatedRoot)) continue;
+                    if (blockedAnchor != null && (Array.IndexOf(blockedAnchor, hit.collider) >= 0
+                        || hit.rigidbody != null || hit.collider.GetComponentInParent<EnemyAgent>() != null
+                        || hit.collider.GetComponentInParent<PlayerRig>() != null)) continue;
+                    covered = true;
+                    break;
+                }
                 if (!covered) return true;
             }
             return false;

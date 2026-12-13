@@ -58,8 +58,45 @@ namespace Emberdelve.Combat.Tests
         public void BotFinalExitRequiresUninterruptedHoldAndPreservesLoot(RoyalePartyMode mode, int capacity, bool host)
             => VerifyInitialWorld(mode, capacity, true, 11, descend: true, botExtraction: true, networkPickup: host);
 
+        [Test]
+        public void AlternativeNeedsMapCoverIndependentOfTheBlockedAnchor()
+        {
+            var root = new GameObject("Isolated landing cover");
+            var layout = ScriptableObject.CreateInstance<DungeonLayoutData>();
+            try
+            {
+                layout.origin = new Vector3(13000f, 0f, 13000f);
+                var map = root.AddComponent<DungeonModuleSceneAssembler>();
+                var type = typeof(DungeonModuleSceneAssembler);
+                type.GetField("_runtimeLayout", Private).SetValue(map, layout);
+                type.GetField("generatedRoot", Private).SetValue(map, root.transform);
+                var check = type.GetMethod("HasSpawnSightline", Private);
+                bool Exposed(Collider[] blocked) => (bool)check.Invoke(map,
+                    new object[] { Vector2Int.zero, Vector2Int.right * 5, blocked });
+
+                var wall = new GameObject("Cover").AddComponent<BoxCollider>();
+                wall.transform.SetParent(root.transform);
+                wall.gameObject.layer = LayerMask.NameToLayer(GameConfig.LevelLayerName);
+                wall.transform.position = layout.CellCenterWorld(Vector2Int.right) + Vector3.up * 1.45f;
+                Physics.SyncTransforms();
+                Assert.False(Exposed(null), "Ordinary plan coverage is unchanged");
+                Assert.False(Exposed(new Collider[0]), "A level wall blocks both rays");
+                Assert.True(Exposed(new Collider[] { wall }), "The obstruction cannot also supply cover");
+                wall.gameObject.AddComponent<Rigidbody>().isKinematic = true;
+                Physics.SyncTransforms();
+                Assert.True(Exposed(new Collider[0]), "A mobile collider cannot supply cover");
+            }
+            finally { Object.DestroyImmediate(root); Object.DestroyImmediate(layout); }
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void BlockedEighthBotStartsWithFullRosterOnSeed11(bool underMap)
+            => VerifyInitialWorld(RoyalePartyMode.Solo, 16, true, 11, blockedSeatUnderMap: underMap);
+
         private void VerifyInitialWorld(RoyalePartyMode mode, int capacity, bool automatic, ulong seed, bool descend = false,
-            bool zoneRecovery = false, bool botLoot = false, bool networkPickup = false, bool botDescent = false, bool botExtraction = false)
+            bool zoneRecovery = false, bool botLoot = false, bool networkPickup = false, bool botDescent = false, bool botExtraction = false,
+            bool? blockedSeatUnderMap = null)
         {
             var setup = EditorSceneManager.GetSceneManagerSetup();
             var previousRole = NetRole.Current;
@@ -111,9 +148,17 @@ namespace Emberdelve.Combat.Tests
                 Assert.True(director.TryJoin(cancelled, -1, false, character, out reason), reason);
                 Assert.True(cancelled.IsInFloorTransit);
                 Assert.That(cancelled.PartyId, Is.EqualTo(1 / (int)mode), "Automatic admission respects the selected party size");
-                Assert.True(director.RemovePlayer(cancelled.PlayerId, "Cancelled initial admission"));
-                Object.DestroyImmediate(cancelledObject);
                 var identities = new HashSet<int> { player.CombatId };
+                if (blockedSeatUnderMap.HasValue)
+                {
+                    actors.Add(cancelled);
+                    Assert.True(identities.Add(cancelled.CombatId));
+                }
+                else
+                {
+                    Assert.True(director.RemovePlayer(cancelled.PlayerId, "Cancelled initial admission"));
+                    Object.DestroyImmediate(cancelledObject);
+                }
                 void RecordBot(PlayerRig bot)
                 {
                     typeof(PlayerMovement).GetMethod("Awake", Private).Invoke(bot.Movement, null);
@@ -123,6 +168,94 @@ namespace Emberdelve.Combat.Tests
                     Assert.True(bot.IsInFloorTransit);
                     kits.Add(bot.PlayerId, LoadoutSnapshot.Capture(bot.Inventory, bot.Equipment).ToJson());
                     ammunition.Add(bot.PlayerId, CaptureAmmo(bot));
+                }
+                if (blockedSeatUnderMap.HasValue)
+                {
+                    const int seat = 9;
+                    var blockedLayout = map.RuntimeLayout;
+                    var anchors = blockedLayout.playerSpawns.ToArray();
+                    Assert.That(coordinator.CopyPreparedPlan(1).LayoutHash, Is.EqualTo("4A236A4E"));
+                    var feet = blockedLayout.CellCenterWorld(anchors[seat]) + Vector3.up * .15f;
+                    var attempts = new List<int>();
+                    Vector3 reserved = default;
+                    bool Spawn(int floor, int party, out PlayerRig rig, out string why)
+                    {
+                        attempts.Add(party);
+                        if (!coordinator.TrySpawnBot(floor, party, prefab, character, out rig, out why)) return false;
+                        if (party == seat) reserved = rig.transform.position;
+                        RecordBot(rig);
+                        return true;
+                    }
+                    var population = new RoyalePopulationDriver(director, 1, 120, 15, Spawn);
+                    Assert.False(population.Tick(0, true, out _));
+                    var blocker = new GameObject("Initial bot landing obstruction").AddComponent<BoxCollider>();
+                    try
+                    {
+                        var geometry = (Transform)typeof(DungeonModuleSceneAssembler).GetField("generatedRoot", Private).GetValue(map);
+                        if (blockedSeatUnderMap.Value)
+                        {
+                            blocker.transform.SetParent(geometry, true);
+                            blocker.gameObject.layer = LayerMask.NameToLayer(GameConfig.LevelLayerName);
+                        }
+                        blocker.transform.position = feet + Vector3.up;
+                        // No safe local alternative. Keep all existing identities and the clock on hold.
+                        blocker.size = new Vector3(6.5f, .5f, 6.5f);
+                        Physics.SyncTransforms();
+                        Assert.False(population.Tick(15, true, out reason));
+                        Assert.That(reason, Is.EqualTo("Destination landing position is unavailable"));
+                        Assert.That(coordinator.ReservedCount(1), Is.EqualTo(9));
+                        Assert.That(director.Players.Count, Is.EqualTo(9));
+                        Assert.False(director.TryGetRoyaleFloorClock(1, out _, out _));
+                        foreach (var actor in actors) Assert.True(actor.IsInFloorTransit);
+
+                        // Only the anchor remains blocked throughout admission, preflight and release.
+                        blocker.size = Vector3.one * .5f;
+                        Physics.SyncTransforms();
+                        Assert.That(DungeonModuleSceneAssembler.TryFindClearSpawnCell(blockedLayout, map.transform,
+                            anchors[seat], anchors[seat], anchors[seat], out _), Is.EqualTo(!blockedSeatUnderMap.Value));
+                        Assert.That(Physics.OverlapCapsule(feet + Vector3.up * .38f, feet + Vector3.up * 1.44f,
+                            .36f, Physics.AllLayers, QueryTriggerInteraction.Ignore), Does.Contain(blocker));
+                        Assert.True(population.Tick(16, true, out reason), reason);
+                        Assert.True(population.Tick(17, true, out reason), reason);
+                        Assert.That(attempts, Is.EqualTo(new[] { 2, 3, 4, 5, 6, 7, 8, 9, 9, 10, 11, 12, 13, 14, 15 }));
+                        Assert.That(director.Players.Count, Is.EqualTo(capacity));
+                        Assert.That(coordinator.ReservedCount(1), Is.EqualTo(capacity));
+                        Assert.True(director.TryGetRoyaleFloorClock(1, out _, out _));
+                        Assert.That(blockedLayout.playerSpawns, Is.EqualTo(anchors));
+                        var chosen = blockedLayout.CellFromWorld(reserved);
+                        CollectionAssert.DoesNotContain(anchors, chosen);
+                        Assert.True(map.RuntimeNavGrid.IsWalkable(chosen.x, chosen.y));
+                        Assert.That((chosen - anchors[seat]).sqrMagnitude, Is.InRange(1, 18));
+                        Assert.True(DungeonModuleSceneAssembler.TryFindClearSpawnCell(blockedLayout, map.transform,
+                            chosen, chosen, chosen, out _));
+                        var origin = blockedLayout.CellCenterWorld(chosen);
+                        int nearby = 0;
+                        for (int i = 0; i < capacity; i++)
+                        {
+                            var actor = actors[i];
+                            Assert.That(actor.PartyId, Is.EqualTo(i));
+                            Assert.False(actor.IsInFloorTransit);
+                            Assert.That(actor.transform.position, Is.EqualTo(i == seat ? reserved :
+                                blockedLayout.CellCenterWorld(anchors[i]) + Vector3.up * .15f));
+                            if (i == seat) continue;
+                            var delta = blockedLayout.CellCenterWorld(anchors[i]) - origin;
+                            Assert.That(delta.magnitude, Is.GreaterThanOrEqualTo(8f));
+                            if (delta.magnitude > 24f) continue;
+                            nearby++;
+                            foreach (float height in new[] { 1.2f, 1.7f })
+                            {
+                                var hits = Physics.RaycastAll(origin + Vector3.up * height, delta.normalized, delta.magnitude,
+                                    LayerMask.GetMask(GameConfig.LevelLayerName), QueryTriggerInteraction.Ignore);
+                                Assert.True(System.Array.Exists(hits, hit => hit.collider != blocker && hit.rigidbody == null
+                                    && hit.transform.IsChildOf(geometry) && hit.collider.GetComponentInParent<EnemyAgent>() == null
+                                    && hit.collider.GetComponentInParent<PlayerRig>() == null), $"Exposed to seat {i} at {height} m");
+                            }
+                        }
+                        TestContext.WriteLine($"seed={seed} slot={seat} anchor={anchors[seat]} chosen={chosen} " +
+                            $"underMap={blockedSeatUnderMap.Value} nearby={nearby} roster={actors.Count} clock={population.Started}");
+                    }
+                    finally { Object.DestroyImmediate(blocker.gameObject); Physics.SyncTransforms(); }
+                    return;
                 }
                 if (automatic)
                 {
