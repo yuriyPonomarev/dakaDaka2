@@ -55,7 +55,7 @@ namespace Emberdelve.Tests.Visual
                 var support = animator.GetBoneTransform(HumanBodyBones.LeftHand);
                 var ready = hilt.position;
                 Assert.Greater(ready.y, 1.25f);
-                float turn = 0, distance = 0, maxError = 0;
+                float turn = 0, distance = 0, maxError = 0, maxAxisError = 0;
                 Vector3 Joint(HumanBodyBones bone) => animator.GetBoneTransform(bone).position;
                 void CheckSupport()
                 {
@@ -63,6 +63,10 @@ namespace Emberdelve.Tests.Visual
                     distance = Mathf.Max(distance, Vector3.Distance(support.position, second));
                     Vector3 middle = Joint(HumanBodyBones.LeftMiddleProximal) - support.position;
                     Vector3 axis = (Joint(HumanBodyBones.LeftIndexProximal) - Joint(HumanBodyBones.LeftLittleProximal)).normalized;
+                    // Contact alone permits the prop to rotate through a closed hand.
+                    // Measure the signed direction of both knuckle rows, never abs(dot).
+                    Vector3 other = Joint(HumanBodyBones.RightIndexProximal) - Joint(HumanBodyBones.RightLittleProximal);
+                    maxAxisError = Mathf.Max(maxAxisError, Mathf.Max(Vector3.Angle(hilt.up, axis), Vector3.Angle(hilt.up, other)));
                     Vector3 fingers = Vector3.ProjectOnPlane(middle, axis).normalized;
                     Vector3 centre = support.position + fingers * (.8f * middle.magnitude) - Vector3.Cross(fingers, axis) * .025f;
                     maxError = Mathf.Max(maxError, Vector3.Distance(centre, second));
@@ -111,6 +115,7 @@ namespace Emberdelve.Tests.Visual
                 Assert.AreEqual("ready", view.SwordTracker.State);
                 CheckSupport();
                 Assert.Less(maxError, .003f, "Left palm lost the lower contact on the hilt.");
+                Assert.Less(maxAxisError, 90f, "The grip reversed across a closed fist.");
                 Assert.Less(distance, .10f, "The support wrist lost the hilt.");
             }
             finally { Object.DestroyImmediate(root); }

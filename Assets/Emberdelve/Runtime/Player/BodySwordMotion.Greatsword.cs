@@ -7,21 +7,36 @@ namespace Emberdelve.Player
         // Original two-hand poses. Longsword montage timings, our chain directions.
         // The feet stay planted. PoseStance yields them to the locomotion layer in motion.
         private static Key Great(float phase, float x, float y, float z, float yaw, float pitch,
-            float chest, float hips, float height, float shift, float lean = 6f)
+            float chest, float hips, float height, float shift, float lean = 6f, float high = 0f, float guard = 0f, float thrust = 0f, float roll = 0f)
         {
             Vector3 grip = new Vector3(x, y, z);
             Vector3 blade = Direction(yaw, pitch);
             Vector3 support = grip - blade * RemoteWeaponPresentation.SecondHandBelow;
             Quaternion trunk = Quaternion.Euler(lean, chest, 0f);
             Vector3 collar = new Vector3(0f, height - 1.15f, shift + .04f);
-            Vector3 Elbow(float side, Vector3 hand) =>
-                Vector3.Lerp(collar + trunk * new Vector3(side * .38f, -.26f, -.07f), hand, .33f);
+            // The plane in which each arm opens is a property of the action. In particular
+            // the elbows rise before the upper cut and fold back beside the head in guard.
+            Vector3 Elbow(float side, Vector3 hand)
+            {
+                bool right = side > 0;
+                Vector3 low = Vector3.Lerp(collar + trunk * new Vector3(side * .32f, -.19f, .14f), hand, .18f);
+                Vector3 draw = collar + trunk * new Vector3(side * .26f, -.095f, .18f);
+                Vector3 cut = collar + new Vector3(right ? .32f : .03f, right ? .13f : .08f, .20f);
+                Vector3 block = collar + new Vector3(right ? -.19f : -.31f, right ? .075f : .12f, right ? .19f : -.15f);
+                return Vector3.Lerp(Vector3.Lerp(Vector3.Lerp(low, draw, thrust), cut, high), block, guard);
+            }
+            Vector3 radius = Vector3.Lerp(new Vector3(.55f, -.32f, -.78f), new Vector3(-.84f, -.48f, -.12f), thrust);
+            radius = Vector3.Lerp(radius, new Vector3(-.35f, -.94f, -.16f), high);
+            radius = Vector3.Lerp(radius, new Vector3(-.66f, -.75f, -.06f), guard);
+            radius = Vector3.ProjectOnPlane(radius, blade).normalized;
+            Vector3 fingers = Quaternion.AngleAxis(16f + roll, blade) * -radius;
             return new Key
             {
                 Phase = phase,
                 Pose = new Pose
                 {
                     Grip = grip, Blade = blade, Elbow = Elbow(1f, grip),
+                    RightFingers = fingers, RightPalm = Vector3.Cross(fingers, blade),
                     LeftHand = support, LeftElbow = Elbow(-1f, support),
                     ChestYaw = chest, ChestPitch = -lean, PelvisYaw = hips,
                     Body = new Stance
@@ -40,18 +55,18 @@ namespace Emberdelve.Player
             };
         }
 
-        private static Key GreatReady(float phase) => Great(phase, .105f,-.265f,.415f, 140,73, 7,6,.895f,0,3);
-        private static Key GreatGuard(float phase) => Great(phase,-.235f,.012f,.23f, 19,-18, -71,-36,.805f,-.035f,4);
-        private static Key GreatChamber(float phase) => Great(phase,.32f,-.285f,.23f, -6,8, 58,31,.85f,-.025f);
-        private static Key GreatFollow(float phase) => Great(phase,-.30f,-.30f,.29f, -83,-6, -50,-25,.825f,.045f,11);
+        private static Key GreatReady(float phase) => Great(phase, .087f,-.255f,.39f, 140,73, 7,6,.895f,0,3);
+        private static Key GreatGuard(float phase) => Great(phase,-.26f,.01f,.165f, 19,-18, -71,-36,.805f,-.035f,4,guard:1f);
+        private static Key GreatChamber(float phase) => Great(phase,.32f,-.285f,.23f, -6,8, 58,31,.85f,-.025f,thrust:.60f);
+        private static Key GreatFollow(float phase) => Great(phase,-.38f,-.40f,.39f, -34,4, -50,-25,.825f,.045f,11);
 
         private static Key[] GreatBlock(float weight) => new[]
         {
             GreatGuard(0f),
-            Great(.23f,-.235f-.06f*weight,.012f-.225f*weight,.23f-.04f*weight,19-14*weight,-18+14*weight,
-                -71+32*weight,-36+14*weight,.80f-.03f*weight,-.065f-.045f*weight,4-12*weight),
-            Great(.53f,-.235f-.055f*weight,.012f-.345f*weight,.23f-.02f*weight,19-22*weight,-18+8*weight,
-                -71+21*weight,-36+11*weight,.80f-.02f*weight,-.065f-.015f*weight,4+6*weight),
+            Great(.23f,-.26f-.03f*weight,.012f-.225f*weight,.17f-.03f*weight,19-14*weight,-18+14*weight,
+                -71+32*weight,-36+14*weight,.80f-.03f*weight,-.065f-.045f*weight,4-12*weight,guard:1f),
+            Great(.53f,-.26f-.03f*weight,.012f-.345f*weight,.18f-.015f*weight,19-22*weight,-18+8*weight,
+                -71+21*weight,-36+11*weight,.80f-.02f*weight,-.065f-.015f*weight,4+6*weight,guard:1f),
             GreatGuard(1f)
         };
 
@@ -59,15 +74,16 @@ namespace Emberdelve.Player
             new[]
             {
                 GreatReady(0),
-                Great(.4f,-.105f,-.085f,.42f,42,19,-31,-14,.85f,-.025f),
-                Great(.75f,-.212f,-.022f,.30f,23,-14,-64,-32,.805f,-.055f),
+                Great(.4f,-.105f,-.085f,.42f,42,19,-31,-14,.85f,-.025f,guard:.52f),
+                Great(.75f,-.212f,-.022f,.30f,23,-14,-64,-32,.805f,-.055f,guard:.92f),
                 GreatGuard(1)
             },
             new[]
             {
                 GreatGuard(0),
-                Great(.30f,-.19f,-.045f,.37f,29,-10,-57,-27,.82f,-.04f),
-                Great(.68f,.015f,-.215f,.44f,50,53,-9,-5,.87f,-.01f),
+                Great(.30f,-.165f,-.125f,.42f,33,-3,-57,-27,.82f,-.04f,guard:.73f,roll:-9f),
+                Great(.68f,.035f,-.305f,.538f,49,61,-9,-5,.87f,-.01f,guard:.13f,roll:-14f),
+                Great(.89f,.08f,-.252f,.395f,126,73,5,5,.893f,-.001f),
                 GreatReady(1)
             },
             new[]
@@ -76,13 +92,15 @@ namespace Emberdelve.Player
                 {
                     GreatReady(0),
                     Great(.25f,.245f,-.29f,.42f,41,61,28,16,.87f,-.015f),
-                    Great(.56f,.345f,-.37f,.26f,-6,15,56,30,.845f,-.055f),
-                    Great(.88f,.365f,-.35f,.16f,-7,7,77,40,.835f,-.075f),
-                    Great(1,.34f,-.325f,.245f,-9,7,57,32,.84f,-.045f),
-                    Great(1.48f,.19f,-.215f,.535f,-9,5,14,12,.85f,.045f),
-                    Great(1.88f,.105f,-.17f,.68f,-6,4,-18,1,.86f,.105f),
-                    Great(2,.105f,-.17f,.68f,-6,4,-18,1,.86f,.105f),
-                    Great(2.42f,.18f,-.19f,.56f,-8,6,9,10,.86f,.07f),
+                    Great(.56f,.325f,-.37f,.18f,-6,15,56,30,.845f,-.055f,thrust:.78f),
+                    // Set the palm direction before extending. Carry it through contact so the
+                    // support hand can stay below the leading wrist without a second reach.
+                    Great(.88f,.345f,-.365f,.09f,-9,18,77,40,.835f,-.075f,thrust:1f,roll:36f),
+                    Great(1,.34f,-.34f,.17f,-9,16,57,32,.84f,-.045f,thrust:1f,roll:40f),
+                    Great(1.48f,.118f,-.20f,.645f,-7,-15,14,12,.85f,.045f,thrust:1f,roll:42f),
+                    Great(1.88f,-.003f,-.229f,.848f,-6,-19,-18,1,.86f,.105f,thrust:1f,roll:42f),
+                    Great(2,-.003f,-.229f,.848f,-6,-19,-18,1,.86f,.105f,thrust:1f,roll:42f),
+                    Great(2.42f,.14f,-.19f,.59f,-4,1,9,10,.86f,.07f,thrust:.88f,roll:20f),
                     GreatChamber(3),
                     Great(3.55f,.21f,-.31f,.405f,3,44,26,15,.88f,0),
                     GreatReady(4)
@@ -90,11 +108,16 @@ namespace Emberdelve.Player
                 new Move("great_slash_rl",.90f,new[]
                 {
                     GreatChamber(0),
-                    Great(.42f,.30f,-.17f,.34f,55,43,35,18,.87f,-.02f),
-                    Great(.78f,.275f,-.08f,.30f,112,21,49,22,.86f,-.04f),
-                    Great(1,.32f,-.15f,.36f,72,8,47,19,.845f,-.015f),
-                    Great(1.5f,.07f,-.19f,.60f,1,1,-1,-5,.835f,.025f,9),
-                    Great(2,-.25f,-.255f,.39f,-65,-5,-42,-23,.825f,.045f,11),
+                    Great(.42f,.30f,-.17f,.34f,55,43,35,18,.87f,-.02f,high:.35f),
+                    // Keep both cuffs below the visor as the arms cross the face. The shared
+                    // pose clears the sight line before the shoulders turn through centre.
+                    Great(.78f,.142f,-.218f,.3625f,89,16,44,22,.86f,-.04f,high:.61f),
+                    Great(1,.13f,-.235f,.32f,51,-9,40,19,.845f,-.015f,high:.88f),
+                    Great(1.5f,-.015f,-.212f,.505f,2,-10,4,-5,.85f,.025f,6,high:1f),
+                    Great(2,-.245f,-.215f,.45f,-30,1,-42,-23,.825f,.045f,9,high:.62f),
+                    // Settle into the common return pose before the next windup. A fast tangent
+                    // at this boundary used to push both wrists behind the shoulder plane.
+                    Great(2.56f,-.35f,-.34f,.39f,-34,3,-49,-25,.825f,.045f,10,high:.16f),
                     GreatFollow(3),
                     Great(3.35f,-.215f,-.36f,.345f,-73,8,-33,-18,.84f,.025f,9),
                     Great(3.7f,.015f,-.335f,.44f,-29,66,-3,-1,.88f,0),
@@ -104,12 +127,12 @@ namespace Emberdelve.Player
                 new Move("great_slash_lr",.25f,new[]
                 {
                     GreatFollow(0),
-                    Great(.35f,-.295f,-.38f,.285f,-111,11,-52,-27,.82f,.01f,10),
-                    Great(.76f,-.265f,-.135f,.32f,-110,32,-50,-25,.88f,-.04f,3),
+                    Great(.35f,-.285f,-.355f,.37f,-73,17,-52,-27,.82f,.01f,10),
+                    Great(.76f,-.265f,-.135f,.32f,-82,32,-50,-25,.88f,-.04f,3),
                     Great(1,-.28f,-.205f,.385f,-67,7,-39,-18,.86f,-.015f),
-                    Great(1.5f,.045f,-.255f,.61f,0,-3,6,10,.84f,.05f,10),
-                    Great(2,.335f,-.31f,.37f,69,-8,51,26,.825f,.04f,12),
-                    Great(2.24f,.37f,-.375f,.215f,109,-10,62,32,.82f,.025f,13),
+                    Great(1.5f,-.005f,-.27f,.61f,-8,27,6,10,.84f,.05f,10,thrust:.36f),
+                    Great(2,.28f,-.385f,.39f,56,6,51,26,.825f,.04f,12),
+                    Great(2.24f,.345f,-.36f,.25f,88,-2,62,32,.82f,.025f,13),
                     Great(2.6f,.285f,-.33f,.34f,99,29,39,22,.85f,.01f),
                     Great(3,.13f,-.27f,.415f,127,69,11,8,.89f,0,4),
                     GreatReady(4)
@@ -117,10 +140,10 @@ namespace Emberdelve.Player
                 new Move("great_riposte_cut",.70f,new[]
                 {
                     GreatGuard(0),
-                    Great(.5f,.05f,-.185f,.48f,63,-7,-7,0,.83f,-.035f),
-                    Great(1,.24f,-.245f,.44f,44,-18,31,16,.855f,.01f),
-                    Great(1.5f,.045f,-.24f,.57f,-7,3,0,-3,.845f,.055f),
-                    Great(2,-.225f,-.235f,.405f,-52,32,-39,-20,.83f,.05f,9),
+                    Great(.5f,.03f,-.244f,.54f,51,5,-7,0,.83f,-.035f,high:.36f,guard:.25f),
+                    Great(1,.15f,-.157f,.58f,53,0,31,16,.855f,.01f,high:.76f),
+                    Great(1.5f,-.018f,-.182f,.598f,13,4,0,-3,.845f,.055f,high:1f),
+                    Great(2,-.213f,-.385f,.49f,-38,30,-39,-20,.83f,.05f,9,high:.56f),
                     Great(3,-.25f,-.25f,.33f,-79,38,-46,-22,.84f,.025f,8),
                     Great(3.5f,-.035f,-.285f,.445f,-42,70,-12,-6,.87f,0),
                     GreatReady(4)
@@ -137,18 +160,18 @@ namespace Emberdelve.Player
             GreatBlock(.33f), GreatBlock(.64f), GreatBlock(1f));
     }
 
-    // The hilt is a single rigid target. Solve both arms from it after stance, gaze and clavicles,
-    // preserving the wrist-to-palm offset even at the turns between strikes.
+    // Each hand is solved from the SAME frame on the prop, including the direction from
+    // little finger to index. The solve is entirely in world space before either camera draws.
     public sealed partial class RemoteWeaponPresentation
     {
         private struct HiltArm
         {
-            public Vector3 Bend;
-            public float Twist, Tilt;
+            public Vector3 Bend, Knuckles, Fingers;
+            public float Twist, Tilt, Flex;
+            public Transform Thumb, Base, Tip;
         }
         private HiltArm _hiltRight, _hiltLeft;
 
-        // A fresh pair of arms must not inherit the previous grip, paused strike or guard clock.
         private void ReleaseGreatsword()
         {
             _hiltRight = _hiltLeft = default;
@@ -157,45 +180,66 @@ namespace Emberdelve.Player
             _cantShiftSet = _swivelSet = _twistSet = _secondSet = false;
         }
 
+        private struct HandFit
+        {
+            public Vector3 Wrist, Elbow, Bend, Fingers, Knuckles, Palm, Residual;
+            public HiltArm State;
+        }
+
         private void PoseGreatsword(Transform sword, Vector3 grip, Vector3 axis, Vector3 rightHint, Vector3 leftHint, float weight)
         {
-            // Lift from a low two-handed carry while the body enters the stance.
             if (weight < 1f)
                 grip = Vector3.Lerp(_frame.Eye + _frame.Rotation * new Vector3(.105f, -.47f, .34f), grip, weight);
-            Vector3 support = grip - axis * SecondHandBelow;
             if (_leftClavicle != null)
             {
                 Remember(_leftClavicle);
-                SwingMotion.SwingClavicle(_leftClavicle, _leftShoulder, support, weight, ChestNow);
+                SwingMotion.SwingClavicle(_leftClavicle, _leftShoulder, grip - axis * SecondHandBelow, weight, ChestNow);
             }
-            Vector3 ClampReach(Vector3 point, int side)
+            Vector3 fingerKey = _frame.Rotation * _table.LastPose.RightFingers;
+            Vector3 original = axis;
+            HandFit right = default, left = default;
+            Vector3 fingers = Vector3.zero;
+            // Keep the handle rigid. If one wrist runs into its limit, move both contacts
+            // together before applying either arm. A trial does not advance the arm's clock.
+            for (int pass = 0; pass < 10; pass++)
             {
-                Vector3 shoulder = _anatomy.UpperArm[side].position;
-                float length = _anatomy.UpperArmLength[side] + _anatomy.ForearmLength[side];
-                Vector3 delta = point - shoulder;
-                return shoulder + delta.normalized * EaseUnder(delta.magnitude, length - .018f, .045f);
+                fingers = Vector3.ProjectOnPlane(fingerKey, axis).normalized;
+                if (fingers.sqrMagnitude < .5f) fingers = Vector3.ProjectOnPlane(ChestNow * Vector3.up, axis).normalized;
+                float high = Mathf.InverseLerp(.25f, .91f, Vector3.Dot(axis, _frame.Rotation * Vector3.up));
+                float separation = Mathf.Lerp(24f, 56f, high);
+                Vector3 support = Quaternion.AngleAxis(separation - 32f, axis) * fingers;
+                if (pass == 0)
+                {
+                    Quaternion orientation = Quaternion.LookRotation(axis, Vector3.Cross(axis, fingers)) * Quaternion.Euler(90f, 0f, 0f);
+                    grip += OffHead(grip, orientation, _modelLength);
+                }
+                right = FitHiltArm(0, grip, axis, rightHint, fingers, _hiltRight);
+                left = FitHiltArm(1, grip - axis * SecondHandBelow, axis, leftHint, support, _hiltLeft);
+                if (pass == 9) break;
+                Vector3 correction = right.Residual + left.Residual;
+                if (Vector3.Dot(right.Residual, left.Residual) > 0f)
+                    correction = right.Residual.sqrMagnitude > left.Residual.sqrMagnitude ? right.Residual : left.Residual;
+                Vector3 mean = (right.Knuckles + left.Knuckles).normalized;
+                float error = Vector3.Angle(mean, axis);
+                // Stop changing the angle before the final passes to settle both contacts.
+                Vector3 next = pass >= 3 ? axis : Vector3.RotateTowards(axis, mean, Mathf.Clamp(error - 9f, 0, 11f) * Mathf.Deg2Rad, 0f);
+                next = Vector3.RotateTowards(original, next, 25f * Mathf.Deg2Rad, 0f);
+                if (correction.sqrMagnitude < .00000025f && Vector3.Dot(next, axis) > .99999f) break;
+                grip += correction;
+                axis = next;
             }
-            for (int i = 0; i < 2; i++)
-            {
-                grip = ClampReach(grip, 0);
-                grip = ClampReach(grip - axis * SecondHandBelow, 1) + axis * SecondHandBelow;
-            }
-            Vector3 away = OffHead(grip, Quaternion.LookRotation(axis, Vector3.Cross(axis, ChestNow * Vector3.forward)) *
-                Quaternion.Euler(90f, 0f, 0f), _modelLength);
-            grip += away;
-            FitHiltArm(0, grip, axis, rightHint, ref _hiltRight);
-            FitHiltArm(1, grip - axis * SecondHandBelow, axis, leftHint, ref _hiltLeft);
-            Vector3 edge = Vector3.ProjectOnPlane(_middle.position - _right.position, axis);
-            if (edge.sqrMagnitude < 1e-5f) edge = Vector3.ProjectOnPlane(ChestNow * Vector3.up, axis);
+            _hiltRight = right.State;
+            _hiltLeft = left.State;
+            PlaceHiltHand(0, right, ref _hiltRight);
+            PlaceHiltHand(1, left, ref _hiltLeft);
             sword.localScale = Vector3.one;
-            sword.SetPositionAndRotation(grip, Quaternion.LookRotation(axis, Vector3.Cross(axis, edge)) * Quaternion.Euler(90f, 0f, 0f));
+            sword.SetPositionAndRotation(grip, Quaternion.LookRotation(axis, Vector3.Cross(axis, fingers)) * Quaternion.Euler(90f, 0f, 0f));
         }
 
-        private void FitHiltArm(int side, Vector3 target, Vector3 axis, Vector3 pole, ref HiltArm memory)
+        private HandFit FitHiltArm(int side, Vector3 target, Vector3 axis, Vector3 pole, Vector3 fingerKey, HiltArm memory)
         {
             bool left = side == 1;
             Transform shoulder = _anatomy.UpperArm[side], elbow = _anatomy.LowerArm[side], wrist = _anatomy.Hand[side];
-            Remember(shoulder); Remember(elbow); Remember(wrist);
             Transform index = _anatomy.Index[side], little = _anatomy.Little[side], middle = _anatomy.Middle[side];
             Vector3 offset = middle.position - wrist.position, across = (index.position - little.position).normalized;
             float lateral = Vector3.Dot(offset, across), reach = Vector3.ProjectOnPlane(offset, across).magnitude;
@@ -203,18 +247,32 @@ namespace Emberdelve.Player
             float upper = Vector3.Distance(shoulder.position, elbow.position), lower = Vector3.Distance(elbow.position, wrist.position);
             Vector3 from = shoulder.position;
             Quaternion chest = ChestNow;
-            Vector3 preferred = pole - from - (ChestNow * Vector3.up) * .06f;
+            Vector3 preferred = pole - from;
             Vector3 previous = HintFrame * memory.Bend;
-            bool known = previous.sqrMagnitude > .5f;
-            Vector3 bend = known ? previous : preferred, wristAt = target, elbowAt = from;
-            Vector3 fingers = Vector3.zero, knuckles = Vector3.zero, palm = Vector3.zero;
-            float twist = 0f, sideAngle = 0f;
-            // Wrist location depends on the grip frame. Recompute the elbow circle about the
-            // shoulder-to-wrist line as the frame converges. Only the final pose touches the rig.
-            for (int pass = 0; pass < 8; pass++)
+            bool known = previous.sqrMagnitude > .5f && !float.IsInfinity(_poseDt);
+            Vector3 bend = known ? previous : preferred;
+            float handSide = left ? -1f : 1f;
+            Vector3 CentreOffset(Vector3 f, Vector3 b) =>
+                .8f * (left ? f * offset.magnitude : f * reach + b * lateral) + Vector3.Cross(f, b) * (handSide * .025f);
+            Vector3 wristAt = target - CentreOffset(fingerKey, axis);
+            Vector3 fingers = fingerKey, knuckles = axis;
+            float twist = 0f, tilt = 0f, flex = 0f;
+            float minReach = ShortestReach(upper, lower, ElbowMostBent - 3f);
+            float maxReach = upper + lower - .002f;
+            float twistLimit = ForearmTwist - 7f;
+            // Prepare the support forearm before the high pass. The opposite branch would
+            // turn through the index finger as the upper arm crosses the shoulder line.
+            float poleHeight = Vector3.Dot(pole - _frame.Eye, _frame.Rotation * Vector3.up);
+            float highPass = left ? Mathf.InverseLerp(-.37f, -.26f, poleHeight) *
+                Mathf.InverseLerp(.30f, .70f, Vector3.Dot(fingerKey, _frame.Rotation * Vector3.up)) : 0f;
+            Vector3 lastKnuckles = HintFrame * memory.Knuckles;
+            Vector3 lastFingers = HintFrame * memory.Fingers;
+            // Recompute the elbow circle about the shoulder-to-wrist line as the grip frame
+            // converges. Prefer the authored pole while keeping the thumb on the blade side.
+            for (int pass = 0; pass < 7; pass++)
             {
                 Vector3 delta = wristAt - from;
-                float d = Mathf.Clamp(delta.magnitude, ShortestReach(upper, lower, ElbowMostBent - 2f), upper + lower - .002f);
+                float d = Mathf.Clamp(delta.magnitude, minReach, maxReach);
                 Vector3 line = delta.normalized;
                 wristAt = from + line * d;
                 float along = (upper * upper + d * d - lower * lower) / (2f * d);
@@ -224,13 +282,11 @@ namespace Emberdelve.Player
                 Vector3 start = Vector3.ProjectOnPlane(bend, line).normalized;
                 if (start.sqrMagnitude < .5f) start = desired;
                 Vector3 around = Vector3.Cross(line, start);
-                float best = float.PositiveInfinity;
-                // Near a straight arm there are many almost equivalent elbows. Advance on the
-                // current side of the circle, never jump across the body for a better thumb angle.
                 Vector3 reference = Vector3.ProjectOnPlane(previous, line).normalized;
-                bool tracking = known && reference.sqrMagnitude > .5f && !float.IsInfinity(_poseDt);
-                float limit = Mathf.Min(180f, _poseDt * 510f);
-                int count = pass == 0 ? (tracking ? Mathf.Min(18, Mathf.CeilToInt(limit / 10f)) : 18) : 3;
+                bool tracking = known && reference.sqrMagnitude > .5f;
+                float limit = Mathf.Min(180f, _poseDt * 540f);
+                int count = pass == 0 ? (tracking ? Mathf.Min(18, Mathf.CeilToInt((limit + 14f) / 10f)) : 18) : 3;
+                float best = float.PositiveInfinity;
                 for (int i = -count; i <= count; i++)
                 {
                     float angle = i * (pass == 0 ? 10f : 4f / pass) * Mathf.Deg2Rad;
@@ -238,55 +294,138 @@ namespace Emberdelve.Player
                     if (tracking)
                     {
                         float deltaAngle = Vector3.SignedAngle(reference, candidate, line);
-                        if (Mathf.Abs(deltaAngle) > limit)
-                            candidate = Quaternion.AngleAxis(Mathf.Sign(deltaAngle) * limit, line) * reference;
+                        if (Mathf.Abs(deltaAngle) > limit + 14f)
+                            candidate = Quaternion.AngleAxis(Mathf.Sign(deltaAngle) * (limit + 14f), line) * reference;
                     }
                     Vector3 at = center + candidate * radius;
                     Vector3 arm = (at - from).normalized, fore = (wristAt - at).normalized;
                     Vector3 local = HumanJointRanges.InFrame(chest, side, arm);
                     float roll = HumanJointRanges.ArmRoll(local, HumanJointRanges.InFrame(chest, side, fore));
-                    // Keep a margin for the final translation from the wrist to the centre of the palm.
                     float excess = float.IsNaN(roll) ? 0f : Mathf.Max(0f, Mathf.Max(roll - (ShoulderInward - 5f), -ShoulderOutward + 5f - roll));
+                    float raised = Mathf.Max(0f, local.y - .58f);
                     float crossed = Mathf.Max(0f, -.65f - local.x) + Mathf.Max(0f, -.84f - local.z);
                     Vector3 thumb = Vector3.ProjectOnPlane(-arm, fore).normalized;
                     Vector3 flat = Vector3.ProjectOnPlane(axis, fore);
                     float turn = Vector3.SignedAngle(thumb, flat, fore);
-                    float over = Mathf.Max(0f, Mathf.Abs(turn) - 74f) * flat.magnitude;
-                    float score = 160f * excess * excess + 1200000f * crossed * crossed + .035f * over * over +
-                        1550f * (1f - Vector3.Dot(desired, candidate)) + (known ? 4050f * (1f - Vector3.Dot(previous, candidate)) : 0f);
+                    float anticipated = Mathf.Clamp(turn, -twistLimit, twistLimit);
+                    anticipated = Mathf.Lerp(anticipated, -twistLimit, highPass);
+                    if (tracking) anticipated = Mathf.MoveTowards(memory.Twist, anticipated, _poseDt * 660f);
+                    Vector3 accepted = Quaternion.AngleAxis(anticipated, fore) * thumb;
+                    float over = Vector3.Angle(accepted, flat) * flat.magnitude;
+                    float spike = Mathf.Max(0f, Vector3.Angle(candidate, reference) - limit);
+                    if (!tracking) spike = 0f;
+                    float lean = 90f - Vector3.Angle(fore, axis) - neutral;
+                    float sideOver = Mathf.Max(0f, Mathf.Max(lean - WristUlnar, -WristRadial - lean));
+                    float handTurn = tracking ? Mathf.Max(0f, Vector3.Angle(accepted, lastKnuckles) - limit) : 0f;
+                    // Score the thumb direction we can actually reach in this frame, including
+                    // the turn of the forearm. Keep the elbow away from the pole above the shoulder.
+                    float score = 700f * excess * excess + 4500000f * crossed * crossed + 300000f * raised * raised +
+                        2f * handTurn * handTurn + 1.75f * over * over + 1.6f * sideOver * sideOver + 60f * spike * spike +
+                        1850f * (1f - Vector3.Dot(desired, candidate)) + (tracking ? 2200f * (1f - Vector3.Dot(previous, candidate)) : 0f);
                     if (score >= best) continue;
                     best = score;
                     bend = candidate;
                 }
-                elbowAt = center + bend * radius;
+                Vector3 elbowAt = center + bend * radius;
                 Vector3 forearm = (wristAt - elbowAt).normalized;
                 Vector3 up = Vector3.ProjectOnPlane(from - elbowAt, forearm).normalized;
                 Vector3 wanted = Vector3.ProjectOnPlane(axis, forearm);
-                twist = Mathf.Clamp(Vector3.SignedAngle(up, wanted, forearm), -76f, 76f);
-                if (known) twist = Mathf.MoveTowards(memory.Twist, twist, _poseDt * 480f);
+                float turnWanted = Vector3.SignedAngle(up, wanted, forearm);
+                if (known && Mathf.Abs(turnWanted) > 132f && memory.Twist * turnWanted < 0f) turnWanted = -turnWanted;
+                twist = Mathf.Clamp(turnWanted, -twistLimit, twistLimit);
+                twist = Mathf.Lerp(twist, -twistLimit, highPass);
+                if (known)
+                {
+                    // The plane of a nearly straight elbow can move faster than the hand.
+                    // Limit the change in both frames independently.
+                    float priorTurn = Vector3.SignedAngle(up, Vector3.ProjectOnPlane(lastKnuckles, forearm), forearm);
+                    if (Mathf.Abs(priorTurn) < 121f)
+                        twist = Mathf.Clamp(Mathf.MoveTowards(priorTurn, twist, _poseDt * 680f), -twistLimit, twistLimit);
+                    twist = Mathf.MoveTowards(memory.Twist, twist, _poseDt * 810f);
+                }
                 Vector3 thumbLine = Quaternion.AngleAxis(twist, forearm) * up;
-                float tilt = Mathf.Asin(Mathf.Clamp(Vector3.Dot(axis, forearm), -1f, 1f)) * Mathf.Rad2Deg;
-                sideAngle = Mathf.Clamp(tilt, neutral - WristRadial + 6f, neutral + WristUlnar - 6f) * Mathf.Deg2Rad;
-                if (known) sideAngle = Mathf.MoveTowards(memory.Tilt, sideAngle, _poseDt * 440f * Mathf.Deg2Rad);
-                fingers = forearm * Mathf.Cos(sideAngle) - thumbLine * Mathf.Sin(sideAngle);
-                knuckles = thumbLine * Mathf.Cos(sideAngle) + forearm * Mathf.Sin(sideAngle);
-                palm = Vector3.Cross(fingers, knuckles) * (left ? -1f : 1f);
-                wristAt = target - .8f * (left ? fingers * offset.magnitude : fingers * reach + knuckles * lateral) - palm * .025f;
+                Vector3 lateralAxis = Vector3.Cross(forearm, thumbLine) * handSide;
+                // Rotate around the knuckle line too. A wrist bending towards its palm
+                // changes the remaining lateral range; account for this projection explicitly.
+                float curl = Mathf.Atan2(Vector3.Dot(fingerKey, lateralAxis), Vector3.Dot(fingerKey, forearm)) * Mathf.Rad2Deg;
+                if (known && Mathf.Abs(curl) > 150f && memory.Flex * curl < 0f) curl = -curl;
+                flex = Mathf.Clamp(curl, -43f, 46f);
+                if (known)
+                {
+                    float old = Mathf.Atan2(Vector3.Dot(lastFingers, lateralAxis), Vector3.Dot(lastFingers, forearm)) * Mathf.Rad2Deg;
+                    if (Mathf.Abs(old) < 110f)
+                        flex = Mathf.Clamp(Mathf.MoveTowards(old, flex, _poseDt * 540f), -43f, 46f);
+                    flex = Mathf.MoveTowards(memory.Flex, flex, _poseDt * 520f);
+                }
+                float cf = Mathf.Cos(flex * Mathf.Deg2Rad);
+                float TiltLimit(float angle) => Mathf.Atan(Mathf.Tan(angle * Mathf.Deg2Rad) * cf);
+                tilt = Mathf.Atan2(Vector3.Dot(axis, forearm), Mathf.Max(.12f, Vector3.Dot(axis, thumbLine)));
+                tilt = Mathf.Clamp(tilt, TiltLimit(neutral - WristRadial + 6f), TiltLimit(neutral + WristUlnar - 6f));
+                if (known) tilt = Mathf.Clamp(Mathf.MoveTowards(memory.Tilt, tilt, _poseDt * 540f * Mathf.Deg2Rad),
+                    TiltLimit(neutral - WristRadial + 6f), TiltLimit(neutral + WristUlnar - 6f));
+                knuckles = thumbLine * Mathf.Cos(tilt) + forearm * Mathf.Sin(tilt);
+                fingers = (forearm * Mathf.Cos(tilt) - thumbLine * Mathf.Sin(tilt)) * cf + lateralAxis * Mathf.Sin(flex * Mathf.Deg2Rad);
+                wristAt = target - CentreOffset(fingers, knuckles);
             }
-            memory.Twist = twist;
-            memory.Tilt = sideAngle;
-            // Use the last solved frame for the final wrist placement; do not turn it again.
             Vector3 finalLine = (wristAt - from).normalized;
-            float finalDistance = Mathf.Clamp(Vector3.Distance(wristAt, from), ShortestReach(upper, lower, ElbowMostBent - 1f), upper + lower - .001f);
+            float finalDistance = Mathf.Clamp(Vector3.Distance(wristAt, from), minReach, maxReach);
             float advance = (upper * upper + finalDistance * finalDistance - lower * lower) / (2f * finalDistance);
             bend = Vector3.ProjectOnPlane(bend, finalLine).normalized;
-            memory.Bend = Quaternion.Inverse(HintFrame) * bend;
-            elbowAt = from + finalLine * advance + bend * Mathf.Sqrt(Mathf.Max(0f, upper * upper - advance * advance));
-            SetArm(left ? _leftArm : _rightArm, shoulder, elbow, wrist, elbowAt, from + finalLine * finalDistance, bend);
-            across = (index.position - little.position).normalized;
-            Vector3 forward = Vector3.ProjectOnPlane(middle.position - wrist.position, across);
-            wrist.rotation = Quaternion.LookRotation(knuckles, fingers) * Quaternion.Inverse(Quaternion.LookRotation(across, forward)) * wrist.rotation;
-            CloseFist(left ? _leftFingers : _fingers, fingers, palm);
+            Vector3 finalWrist = from + finalLine * finalDistance;
+            Vector3 elbowTarget = from + finalLine * advance + bend * Mathf.Sqrt(Mathf.Max(0f, upper * upper - advance * advance));
+            Vector3 outward = chest * new Vector3(handSide, 0f, 0f);
+            float acrossError = Mathf.Max(0f, Vector3.Dot(from - elbowTarget, outward) - .67f * upper);
+            return new HandFit
+            {
+                Wrist = finalWrist, Residual = finalWrist - wristAt + outward * acrossError,
+                Elbow = elbowTarget,
+                Bend = bend, Fingers = fingers, Knuckles = knuckles, Palm = Vector3.Cross(fingers, knuckles) * handSide,
+                State = new HiltArm
+                {
+                    Thumb = memory.Thumb, Base = memory.Base, Tip = memory.Tip, Twist = twist, Tilt = tilt, Flex = flex,
+                    Bend = Quaternion.Inverse(HintFrame) * bend, Knuckles = Quaternion.Inverse(HintFrame) * knuckles,
+                    Fingers = Quaternion.Inverse(HintFrame) * fingers
+                }
+            };
+        }
+
+        private void PlaceHiltHand(int side, HandFit fit, ref HiltArm state)
+        {
+            bool left = side == 1;
+            Transform shoulder = _anatomy.UpperArm[side], elbow = _anatomy.LowerArm[side], wrist = _anatomy.Hand[side];
+            Remember(shoulder); Remember(elbow); Remember(wrist);
+            SetArm(left ? _leftArm : _rightArm, shoulder, elbow, wrist, fit.Elbow, fit.Wrist, fit.Bend);
+            Vector3 across = (_anatomy.Index[side].position - _anatomy.Little[side].position).normalized;
+            Vector3 forward = Vector3.ProjectOnPlane(_anatomy.Middle[side].position - wrist.position, across);
+            wrist.rotation = Quaternion.LookRotation(fit.Knuckles, fit.Fingers) * Quaternion.Inverse(Quaternion.LookRotation(across, forward)) * wrist.rotation;
+            var joints = left ? _leftFingers : _fingers;
+            CloseFist(joints, fit.Fingers, fit.Palm);
+            // The ring and little fingers are very close together on the warrior mesh.
+            // Stagger the proximal joints and oppose the thumb across the curled fingers.
+            for (int digit = 0; digit < 4; digit++)
+            {
+                Transform root = joints[3 * digit], mid = joints[3 * digit + 1];
+                if (root == null || mid == null) continue;
+                float curl = (60f + 3f * digit) * Mathf.Deg2Rad;
+                float spread = digit == 3 ? -.18f : .07f - .03f * digit;
+                Vector3 aim = fit.Fingers * Mathf.Cos(curl) + fit.Palm * Mathf.Sin(curl) + fit.Knuckles * spread;
+                root.rotation = Quaternion.FromToRotation(mid.position - root.position, aim) * root.rotation;
+            }
+            if (state.Thumb == null)
+            {
+                Animator avatar = wrist.GetComponentInParent<Animator>();
+                if (!avatar || !avatar.isHuman) return;
+                state.Thumb = avatar.GetBoneTransform(left ? HumanBodyBones.LeftThumbProximal : HumanBodyBones.RightThumbProximal);
+                state.Base = avatar.GetBoneTransform(left ? HumanBodyBones.LeftThumbIntermediate : HumanBodyBones.RightThumbIntermediate);
+                state.Tip = avatar.GetBoneTransform(left ? HumanBodyBones.LeftThumbDistal : HumanBodyBones.RightThumbDistal);
+            }
+            if (state.Thumb == null || state.Base == null || state.Tip == null) return;
+            Remember(state.Thumb);
+            Remember(state.Base);
+            Vector3 near = fit.Fingers * .58f + fit.Knuckles * .44f + fit.Palm * .68f;
+            Vector3 far = fit.Fingers * .84f + fit.Knuckles * .13f + fit.Palm * .52f;
+            state.Thumb.rotation = Quaternion.FromToRotation(state.Base.position - state.Thumb.position, near) * state.Thumb.rotation;
+            state.Base.rotation = Quaternion.FromToRotation(state.Tip.position - state.Base.position, far) * state.Base.rotation;
         }
     }
 }
