@@ -208,6 +208,9 @@ namespace Emberdelve.Player
             if (_ranged == null) _ranged = _rig.GetComponent<RangedCombat>();
             if (_weapons != null)
             {
+                // Clients receive the held item from NetPlayerRig. Here the local inventory owns the selection.
+                var held = _rig.Inventory != null && _rig.HeldMeleeWeapon == null ? _rig.Inventory.HeldItem : null;
+                _weapons.PresentHeldUtility(held);
                 bool ranged = weapon != null && weapon.IsRanged && _ranged != null && !_rig.IsDead;
                 _weapons.PresentCrossbowLoaded(weapon != null ? weapon.weaponId : "", ranged && _ranged.Magazine > 0);
                 _weapons.PresentDraw(weapon != null ? weapon.weaponId : "", ranged && _ranged.IsDrawing, ranged ? Mathf.Clamp01(_ranged.Charge) : 0f);

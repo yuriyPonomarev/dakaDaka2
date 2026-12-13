@@ -45,9 +45,74 @@ namespace Emberdelve.Player
             if (_tail != null)
             {
                 float length = applying ? Mathf.Lerp(.055f,.14f,p) : .055f;
+                _tail.localRotation = Quaternion.identity;
                 _tail.localScale = new Vector3(.105f,.003f,length);
                 _tail.localPosition = new Vector3(0,.018f,.0175f + length * .5f);
             }
+        }
+
+        private const int WindingSegments = 36;
+        private Mesh _winding;
+        private MeshRenderer _windingRenderer;
+        private readonly Vector3[] _strip = new Vector3[(WindingSegments + 1) * 2];
+
+        // The free end stays on the forearm while the roll travels around it.
+        internal void ShowWinding(Vector3 start, Vector3 axis, Vector3 radial, float radius, float turns, float raise)
+            => ReleaseWinding(start, axis, radial, radius, turns, raise, 0f);
+
+        internal void ReleaseWinding(Vector3 start, Vector3 axis, Vector3 radial, float radius, float turns, float raise, float free)
+        {
+            if (free >= 1f || raise < .15f || turns <= .001f)
+            {
+                if (_windingRenderer != null) _windingRenderer.enabled = false;
+                return;
+            }
+            if (_winding == null)
+            {
+                var obj = new GameObject("Linen on forearm", typeof(MeshFilter), typeof(MeshRenderer));
+                obj.transform.SetParent(transform, false);
+                _winding = new Mesh { name = "Wound linen strip" };
+                _winding.MarkDynamic();
+                obj.GetComponent<MeshFilter>().sharedMesh = _winding;
+                _windingRenderer = obj.GetComponent<MeshRenderer>();
+                Dress(_windingRenderer, _linen);
+                var triangles = new int[WindingSegments * 12];
+                for (int i = 0; i < WindingSegments; i++)
+                {
+                    int v = i * 2, t = i * 12;
+                    triangles[t] = v; triangles[t+1] = v+2; triangles[t+2] = v+1;
+                    triangles[t+3] = v+1; triangles[t+4] = v+2; triangles[t+5] = v+3;
+                    for (int k = 0; k < 6; k += 3)
+                    { triangles[t+6+k] = triangles[t+k]; triangles[t+7+k] = triangles[t+2+k]; triangles[t+8+k] = triangles[t+1+k]; }
+                }
+                _winding.vertices = _strip;
+                _winding.triangles = triangles;
+            }
+            _windingRenderer.enabled = true;
+            Vector3 tangent = Vector3.Cross(axis, radial);
+            Vector3 edge = start;
+            for (int i = 0; i <= WindingSegments; i++)
+            {
+                float u = turns * Mathf.Lerp(free, 1f, (float)i / WindingSegments);
+                float angle = u * Mathf.PI * 3.5f;
+                edge = start + axis * (.063f * u) + radius * (radial * Mathf.Cos(angle) + tangent * Mathf.Sin(angle));
+                _strip[i*2] = transform.InverseTransformPoint(edge - axis * .016f);
+                _strip[i*2+1] = transform.InverseTransformPoint(edge + axis * .016f);
+            }
+            _winding.vertices = _strip;
+            _winding.RecalculateNormals();
+            _winding.RecalculateBounds();
+            Vector3 spool = _roll.position;
+            Vector3 join = edge - spool;
+            if (join.sqrMagnitude < .000001f) return;
+            _tail.SetPositionAndRotation((edge + spool) * .5f, Quaternion.LookRotation(join, Vector3.Cross(join, axis)));
+            _tail.localScale = new Vector3(.032f, .002f, join.magnitude);
+        }
+
+        private void OnDestroy()
+        {
+            if (_winding == null) return;
+            if (Application.isPlaying) Destroy(_winding); else DestroyImmediate(_winding);
         }
 
         private static GameObject Part(Transform parent, string name, PrimitiveType type, Vector3 position,

@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Emberdelve.Player
 {
     [DefaultExecutionOrder(100)]
-    public sealed class RemoteWeaponPresentation : MonoBehaviour
+    public sealed partial class RemoteWeaponPresentation : MonoBehaviour
     {
         private PlayerRig _rig;
         private PotionDrinkPresentation _drink;
@@ -49,12 +49,19 @@ namespace Emberdelve.Player
         }
         private GameObject _mainObject,_offObject,_utilityObject;
         private string _utilityId;
-        public void PresentUtility(string itemId)
+        public void PresentUtility(string itemId) => SetUtility(itemId, null);
+        internal void PresentHeldUtility(ItemData item) => SetUtility(item != null ? item.itemId : "", item);
+        private void SetUtility(string itemId, ItemData item)
         {
             if (_utilityId == itemId && (string.IsNullOrEmpty(itemId) || _utilityObject != null)) return;
+            _returnTime = _hasUtilityPose && string.IsNullOrEmpty(itemId) ? .18f : 0f;
+            _hasUtilityPose = _wasWrapping = _releasingLinen = false;
+            _utilityPhase = 0f;
+            if (_helmLift > 0f) SetHelmLift(0f);
             _utilityId=itemId;
-            if (_utilityObject != null) { _utilityObject.SetActive(false); Destroy(_utilityObject); }
-            _utilityObject=HandheldUtilityVisual.Create(HandheldUtilityVisual.Find(itemId),transform);
+            _drinkRaise=0f;
+            if (_utilityObject != null) { _utilityObject.SetActive(false); Discard(_utilityObject); }
+            _utilityObject=HandheldUtilityVisual.Create(item != null ? item : HandheldUtilityVisual.Find(itemId),transform);
         }
         private Renderer[] _mainRenderers,_offRenderers;
         private WeaponData _main,_off;
@@ -96,7 +103,7 @@ namespace Emberdelve.Player
         /// <summary>Poses the weapons and arms immediately from the last <see cref="Present"/> (review renders; the game does it in LateUpdate).</summary>
         public void PoseNow() => PoseNow(float.PositiveInfinity);
         /// <summary>As <see cref="PoseNow()"/>, <paramref name="deltaTime"/> seconds after the previous pose (blends and the sword table's clocks run; 0 repeats the same frame).</summary>
-        public void PoseNow(float deltaTime) { _poseDt=deltaTime; _gazeLeaned=false; TwistSpine(); PoseHeld(); RestoreFrame(); }
+        public void PoseNow(float deltaTime) { _poseDt=deltaTime; _gazeLeaned=false; TwistSpine(); if (_rig != null && _utilityObject != null) PoseUtility(); PoseHeld(); RestoreFrame(); }
         private FingerJointLimits _fingerLimits;
 
         private static void Discard(Object o) { if(o==null) return; if(Application.isPlaying) Destroy(o); else DestroyImmediate(o); }
@@ -137,6 +144,7 @@ namespace Emberdelve.Player
                     _leftFingers[finger*3+joint]=animator.GetBoneTransform(HumanBodyBones.LeftIndexProximal+finger*3+joint);
                 for(int finger=0;finger<4;finger++) for(int joint=0;joint<3;joint++)
                     _fingers[finger*3+joint]=animator.GetBoneTransform(HumanBodyBones.RightIndexProximal+finger*3+joint);
+                BindUtilityFace(model);
                 return;
             }
             foreach(var bone in model.GetComponentsInChildren<Transform>())
@@ -335,45 +343,11 @@ namespace Emberdelve.Player
             if (_utilityObject != null)
             {
                 _utilityObject.SetActive(visible);
-                if (visible)
-                {
-                    LeanWithGaze();   // before the arms reach the item, so the hands stay on it
-                    Vector3 grip=_rig.transform.TransformPoint(new Vector3(.24f,1.02f,.30f));
-                    Quaternion rotation = _rig.transform.rotation;
-                    var bottle = _utilityObject.GetComponent<PotionBottleVisual>();
-                    if (bottle != null)
-                    {
-                        bool drinking = _drink != null && _drink.IsDrinking;
-                        float progress = drinking ? _drink.Progress : 0f;
-                        _drinkRaise = Mathf.MoveTowards(_drinkRaise, drinking ? PotionDrinkPresentation.Raise(progress) : 0f, Time.deltaTime * 7f);
-                        // Bottle lip reaches the face while the base tips outwards.
-                        grip = Vector3.Lerp(grip, _rig.AimOrigin + _rig.transform.TransformVector(new Vector3(.05f,-.17f,.25f)), _drinkRaise);
-                        rotation *= Quaternion.Euler(-95f * _drinkRaise, 0f, -10f * _drinkRaise);
-                        bottle.SetDrinkProgress(progress, drinking);
-                        if (drinking && progress < .25f)
-                            Reach(_leftShoulder,_leftElbow,_left,Carried(grip + rotation * new Vector3(0,.145f,0)));
-                    }
-                    var bandage = _utilityObject.GetComponent<BandageVisual>();
-                    if (bandage != null)
-                    {
-                        bool applying = _drink != null && _drink.IsDrinking;
-                        float p = applying ? _drink.Progress : 0f;
-                        _drinkRaise = Mathf.MoveTowards(_drinkRaise, applying ? PotionDrinkPresentation.Raise(p) : 0f, Time.deltaTime * 7f);
-                        float turn = p * Mathf.PI * 12f;
-                        Vector3 wrist = _rig.transform.TransformPoint(new Vector3(-.09f, 1.12f, .38f));
-                        Vector3 wrap = wrist + _rig.transform.TransformVector(new Vector3(.075f + .055f * Mathf.Sin(turn), .035f * Mathf.Cos(turn), .015f));
-                        grip = Vector3.Lerp(grip, wrap, _drinkRaise);
-                        rotation *= Quaternion.Euler(0f, 0f, Mathf.Sin(turn) * 30f * _drinkRaise);
-                        if (_drinkRaise > 0f) Reach(_leftShoulder,_leftElbow,_left,Carried(wrist));
-                        bandage.SetApplyProgress(p, applying);
-                    }
-                    // The item's place is the body's own (keyed at a level view): carried with the chest by the lean.
-                    _utilityObject.transform.SetPositionAndRotation(Carried(bottle != null ? grip + rotation * new Vector3(0,-.055f,0) : grip),_leanTurn*rotation);
-                    Reach(_rightShoulder,_rightElbow,_right,Carried(grip));
-                }
+                if (visible) PoseUtility();
             }
             if(!visible)
             {
+                _returnTime=0f; if (_helmLift>0f) SetHelmLift(0f);
                 _drawing=false; _drawProgress=0f;
                 var hiddenBow=_mainObject!=null ? _mainObject.GetComponentInChildren<BowPresentation>() : null;
                 if(hiddenBow!=null) hiddenBow.SetDraw(0f);
@@ -381,6 +355,7 @@ namespace Emberdelve.Player
                 return;
             }
             PoseHeld();
+            ReturnFromUtility(visible);
             RestoreFrame();
         }
 
@@ -2513,6 +2488,6 @@ namespace Emberdelve.Player
             // never pulled off the forearm to meet it.
             if(shoulder==null || elbow==null) wrist.position=target;
         }
-        private void OnDestroy() { if(_quiver!=null) Discard(_quiver); if(_mainObject!=null) Destroy(_mainObject); if(_offObject!=null) Destroy(_offObject); if(_utilityObject!=null) Destroy(_utilityObject); }
+        private void OnDestroy() { ReleaseUtilityFace(); if(_quiver!=null) Discard(_quiver); if(_mainObject!=null) Destroy(_mainObject); if(_offObject!=null) Destroy(_offObject); if(_utilityObject!=null) Destroy(_utilityObject); }
     }
 }

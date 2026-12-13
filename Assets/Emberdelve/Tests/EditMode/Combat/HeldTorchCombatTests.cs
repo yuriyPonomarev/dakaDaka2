@@ -211,6 +211,170 @@ namespace Emberdelve.Combat.Tests
             Assert.That(_rig.CanGuard, Is.False);
         }
 
+        [TestCase("BloodDraught")]
+        [TestCase("LinenBandage")]
+        public void LocallySimulatedBodyShowsTheSelectedConsumableAndClearsItOnWeaponSelection(string asset)
+        {
+            var item = AssetDatabase.LoadAssetAtPath<ItemData>("Assets/Emberdelve/Data/Item_" + asset + ".asset");
+            Assert.That(item, Is.Not.Null);
+            var held = _rig.Inventory.Slots.FirstOrDefault(slot => slot.Item == item);
+            ulong stack = held.StackId != 0 ? held.StackId : AddStack(item);
+            Hold(stack);
+            PlayerAvatar.Bind(_rig);
+            var avatar = _rig.GetComponent<PlayerAvatar>();
+            Lifecycle(avatar, "PresentBotCombat");
+
+            var type = item.IsBandage ? typeof(BandageVisual) : typeof(PotionBottleVisual);
+            var models = _rig.transform.Cast<Transform>().Where(child => child.GetComponent(type) != null).ToArray();
+            Assert.That(models.Length, Is.EqualTo(1), "The shared body must carry the selected bag item.");
+            Assert.That(models[0].gameObject.activeSelf, Is.True);
+            Assert.That(_rig.transform.Find("RemoteMainHand"), Is.Null);
+
+            _rig.Health.SetHealth(_rig.MaxHealth * .4f);
+            Assert.That(_rig.Inventory.TryUseStack(stack), Is.True);
+            var channel = _rig.GetComponent<ConsumableChannel>();
+            Assert.That(channel.ChannelStackId, Is.EqualTo(stack));
+            // EditMode has no movement ticks. The actor is standing for the entire use.
+            channel.SpeedRatioOverride = () => 0f;
+            channel.Tick(item.useChannelSeconds * .5f);
+            Lifecycle(avatar, "PresentBotCombat");
+            var clock = _rig.GetComponent<PotionDrinkPresentation>();
+            Assert.That(clock.IsDrinking, Is.True, channel.LastCancelReason);
+            Assert.That(clock.Progress, Is.EqualTo(.5f).Within(.001f));
+            Assert.That(models[0] != null && models[0].gameObject.activeSelf, Is.True);
+
+            if (item.IsBandage)
+            {
+                Stow(0);
+                channel.Tick(.01f);
+                Assert.That(channel.CancelledDrinks, Is.EqualTo(1));
+            }
+            else
+            {
+                channel.Tick(item.useChannelSeconds);
+                Assert.That(channel.CompletedDrinks, Is.EqualTo(1));
+                Stow(0);
+            }
+            Lifecycle(avatar, "PresentBotCombat");
+            Assert.That(clock.IsDrinking, Is.False);
+            Assert.That(models[0] == null || !models[0].gameObject.activeSelf, Is.True);
+            Assert.That(_rig.transform.Find("RemoteMainHand"), Is.Not.Null);
+        }
+
+        [Test] public void WoundLinenKeepsItsFirstTurnOnTheArmAsTheSpoolTravels()
+        {
+            var item = AssetDatabase.LoadAssetAtPath<ItemData>("Assets/Emberdelve/Data/Item_LinenBandage.asset");
+            var spool = BandageVisual.Create(item, _rig.transform);
+            var view = spool.GetComponent<BandageVisual>();
+            var winding = typeof(BandageVisual).GetMethod("ShowWinding", BindingFlags.Instance | BindingFlags.NonPublic);
+            var arm = new Vector3(.04f, 1.35f, .34f);
+            var initial = arm + Vector3.up * .05f;
+            foreach (float phase in new[] { .35f, .75f })
+            {
+                spool.transform.SetPositionAndRotation(arm + new Vector3(phase * .15f, .10f, .03f),
+                    Quaternion.Euler(0, phase * 90f, 0));
+                view.SetApplyProgress(phase, true);
+                winding?.Invoke(view, new object[] { arm, Vector3.right, Vector3.up, .05f, phase, 1f });
+                var strip = spool.transform.Find("Linen on forearm");
+                Assert.That(strip, Is.Not.Null, "A winding must already touch the receiving forearm.");
+                var vertices = strip.GetComponent<MeshFilter>().sharedMesh.vertices;
+                var fixedEnd = strip.TransformPoint((vertices[0] + vertices[1]) * .5f);
+                Assert.That(Vector3.Distance(fixedEnd, initial), Is.LessThan(.001f));
+                var end = strip.TransformPoint((vertices[vertices.Length-1] + vertices[vertices.Length-2]) * .5f);
+                var tail = spool.transform.Find("Loose cloth end");
+                var liveEnd = tail.TransformPoint(Vector3.forward * .5f);
+                Assert.That(Vector3.Distance(liveEnd, end), Is.LessThan(.001f));
+            }
+            view.SetApplyProgress(0f, false);
+            winding?.Invoke(view, new object[] { arm, Vector3.right, Vector3.up, .05f, 0f, 0f });
+            Assert.That(spool.transform.Find("Linen on forearm").GetComponent<Renderer>().enabled, Is.False);
+        }
+
+        [Test] public void DrinkingCanLiftAndReseatTheExistingGreatHelmWithoutMovingTheHead()
+        {
+            var body = _rig.GetComponent<RemoteWeaponPresentation>();
+            var helmet = _rig.GetComponentsInChildren<SkinnedMeshRenderer>().Single(skin => skin.name == "GreatHelm");
+            var head = _rig.GetComponentInChildren<Animator>().GetBoneTransform(HumanBodyBones.Head);
+            Vector3 headAtRest = head.position;
+            var baked = new Mesh();
+            try
+            {
+                Vector3 Lowest()
+                {
+                    helmet.BakeMesh(baked);
+                    return baked.vertices.Select(helmet.transform.TransformPoint).OrderBy(v => v.y).First();
+                }
+                float rest = Lowest().y;
+                var move = typeof(RemoteWeaponPresentation).GetMethod("SetHelmLift", BindingFlags.Instance | BindingFlags.NonPublic);
+                move?.Invoke(body, new object[] { 1f });
+                Assert.That(helmet.gameObject.activeInHierarchy && helmet.enabled, Is.True);
+                Assert.That(Lowest().y - rest, Is.GreaterThan(.105f), "Raise the physical lower rim and mail clear of the lips.");
+                Assert.That(Vector3.Distance(head.position, headAtRest), Is.LessThan(.001f));
+                move?.Invoke(body, new object[] { 0f });
+                Assert.That(Lowest().y, Is.EqualTo(rest).Within(.001f));
+            }
+            finally { Object.DestroyImmediate(baked); }
+        }
+
+        [Test] public void InterruptedBandageReleasesContactBeforeBothHandsReturnToCarry()
+        {
+            var item = AssetDatabase.LoadAssetAtPath<ItemData>("Assets/Emberdelve/Data/Item_LinenBandage.asset");
+            var existing = _rig.Inventory.Slots.FirstOrDefault(slot => slot.Item == item);
+            ulong stack = existing.StackId != 0 ? existing.StackId : AddStack(item);
+            Hold(stack);
+            _rig.Health.SetHealth(_rig.MaxHealth * .4f);
+            Assert.That(_rig.Inventory.TryUseStack(stack), Is.True);
+            var channel = _rig.GetComponent<ConsumableChannel>();
+            channel.SpeedRatioOverride = () => 0f;
+            var view = _rig.GetComponent<RemoteWeaponPresentation>();
+            var avatar = _rig.GetComponent<PlayerAvatar>();
+            var rig = _rig.transform.Find("ClassAvatar").GetComponentInChildren<Animator>();
+            var right = rig.GetBoneTransform(HumanBodyBones.RightHand);
+            var left = rig.GetBoneTransform(HumanBodyBones.LeftHand);
+            const float dt = 1f / 30f;
+            void Sample()
+            {
+                Lifecycle(view, "Update");
+                Lifecycle(avatar, "PresentBotCombat");
+                view.PoseNow(dt);
+            }
+            for (int i = 0; i < 61; i++) { channel.Tick(dt); Sample(); }
+            Assert.That(channel.ChannelProgress, Is.InRange(.50f, .52f));
+            var linen = _rig.transform.Cast<Transform>().Single(t => t.GetComponent<BandageVisual>() != null);
+            var strip = linen.Find("Linen on forearm");
+            Assert.That(strip != null && strip.GetComponent<Renderer>().enabled, Is.True, "Cancel an already wound strip.");
+            var points = new Vector3[2, 27];
+            points[0,0] = right.position; points[1,0] = left.position;
+            _rig.Health.ApplyDamage(new DamageInfo(1f, _rig.transform.position, Vector3.forward,
+                _rig.transform.position, 0, EntityKind.Neutral, DamageType.Physical, false, false, 0));
+            Assert.That(channel.CancelledDrinks, Is.EqualTo(1));
+            Assert.That(_rig.Inventory.HeldStackId, Is.EqualTo(stack));
+            int detached = -1;
+            for (int i = 1; i < points.GetLength(1); i++)
+            {
+                Sample();
+                points[0,i] = right.position; points[1,i] = left.position;
+                if (detached < 0 && !strip.GetComponent<Renderer>().enabled) detached = i;
+            }
+            Assert.That(detached, Is.GreaterThan(0));
+            for (int hand = 0; hand < 2; hand++)
+            {
+                Vector3 start = points[hand,0];
+                Vector3 path = points[hand,points.GetLength(1)-1] - start;
+                Assert.That(path.magnitude, Is.GreaterThan(.22f), "The raised hand must actually return to carry.");
+                Assert.That(Vector3.Distance(start, points[hand,detached]), Is.LessThan(.035f),
+                    "Release the linen while the wrists remain at the last contact.");
+                for (int i = 1; i < points.GetLength(1); i++)
+                {
+                    Vector3 step = points[hand,i] - points[hand,i-1];
+                    Assert.That(Vector3.Dot(step, path.normalized), Is.GreaterThan(-.008f),
+                        "A returning wrist must not rebound up its path.");
+                    Assert.That(step.magnitude, Is.LessThan(path.magnitude * .18f),
+                        "Do not spend a fifth of the entire lowering stroke in one 30 Hz frame.");
+                }
+            }
+        }
+
         [Test] public void TorchRoundTripPreservesSpentMagazineAndLooseReserve()
         {
             Stow(1);

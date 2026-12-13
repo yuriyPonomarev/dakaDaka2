@@ -25,6 +25,10 @@ namespace Emberdelve.Player
         }
         public bool IsDrinking => _rig != null && !_rig.IsDead && !_rig.IsExtracted &&
             (NetRole.IsClientOnly ? _networkDrinking : Channel != null && Channel.IsChanneling);
+        // A newly selected stack must not inherit the previous stack's unfinished gesture.
+        // On clients the replicated pose and consumption state already come from the server.
+        internal bool IsUsingHeldStack => IsDrinking && (NetRole.IsClientOnly ||
+            (_rig.Inventory != null && Channel.ChannelStackId == _rig.Inventory.HeldStackId));
         public float Progress => !IsDrinking ? 0f : NetRole.IsClientOnly
             ? Mathf.Clamp01(_progress + Mathf.Min(.15f, Time.unscaledTime - _sampledAt) / Mathf.Max(.01f, _duration))
             : Channel.ChannelProgress;
