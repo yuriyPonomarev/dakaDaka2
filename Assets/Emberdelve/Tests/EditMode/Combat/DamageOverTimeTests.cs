@@ -14,10 +14,19 @@ namespace Emberdelve.Combat.Tests
             public float Taken;
             public int Ticks;
             public DamageType LastType;
-            public bool IsDead => false;
-            public float CurrentHealth => 100f;
+            public float Health = 100f;
+            public System.Action DamageCallback;
+            public bool IsDead => CurrentHealth <= 0f;
+            public float CurrentHealth => Mathf.Max(0f, Health - Taken);
             public float MaxHealth => 100f;
-            public void ApplyDamage(DamageInfo damage) { Taken += damage.Amount; Ticks++; LastType = damage.Type; }
+            public void ApplyDamage(DamageInfo damage)
+            {
+                Taken += damage.Amount;
+                Ticks++;
+                LastType = damage.Type;
+                if (IsDead) GetComponent<StatusComponent>().ClearStatuses();
+                DamageCallback?.Invoke();
+            }
             public float GetArmorRating() => Armor;
         }
 
@@ -79,6 +88,65 @@ namespace Emberdelve.Combat.Tests
                 Run(status, 4f);
                 Assert.AreEqual(3, dummy.Ticks);
                 Assert.AreEqual(3f * (1f - 0.789f), dummy.Taken, 1e-2f, "each 1-damage tick is reduced to 0.211, not floored at 1");
+            }
+            finally { Object.DestroyImmediate(go); }
+        }
+
+        [Test]
+        public void LethalTickClearsMultipleStatuses()
+        {
+            var (dummy, status, go) = Make(0f);
+            try
+            {
+                dummy.Health = 2f;
+                status.ApplyStatus(new StatusSpec(StatusKind.Slow, 3f, 0.5f), 0);
+                status.ApplyStatus(new StatusSpec(StatusKind.Bleed, 3f, 6f), 0);
+
+                status.Tick(1f);
+
+                Assert.IsTrue(dummy.IsDead);
+                Assert.AreEqual(0, status.ActiveCount);
+                Assert.AreEqual(1, status.DamageOverTimeTicks);
+                Assert.AreEqual(2f, status.DamageOverTimeDealt, 1e-3f);
+            }
+            finally { Object.DestroyImmediate(go); }
+        }
+
+        [Test]
+        public void ClearAndReapplyDuringDamageLeavesNewStatusesForNextTick()
+        {
+            var (dummy, status, go) = Make(0f);
+            try
+            {
+                status.ApplyStatus(new StatusSpec(StatusKind.Slow, 3f, 0.5f), 0);
+                status.ApplyStatus(new StatusSpec(StatusKind.Bleed, 3f, 6f), 0);
+                dummy.DamageCallback = () =>
+                {
+                    dummy.DamageCallback = null;
+                    status.ClearStatuses();
+                    status.ApplyStatus(new StatusSpec(StatusKind.Bleed, 1.5f, 6f), 0);
+                    status.ApplyStatus(new StatusSpec(StatusKind.Empowered, 2f, 1.25f), 0);
+                    status.Tick(1f);
+                };
+
+                status.Tick(1f);
+
+                Assert.AreEqual(2, status.ActiveCount);
+                Assert.AreEqual(1.5f, status.RemainingOf(StatusKind.Bleed));
+                Assert.AreEqual(2f, status.RemainingOf(StatusKind.Empowered));
+                Assert.AreEqual(1, status.DamageOverTimeTicks);
+                Assert.AreEqual(2f, status.DamageOverTimeDealt, 1e-3f);
+
+                status.Tick(1f);
+                Assert.AreEqual(0.5f, status.RemainingOf(StatusKind.Bleed));
+                Assert.AreEqual(1f, status.RemainingOf(StatusKind.Empowered));
+                Assert.AreEqual(2, status.DamageOverTimeTicks);
+                Assert.AreEqual(6f, status.DamageOverTimeDealt, 1e-3f);
+
+                status.Tick(0.5f);
+                Assert.IsFalse(status.HasStatus(StatusKind.Bleed));
+                Assert.AreEqual(3, status.DamageOverTimeTicks);
+                Assert.AreEqual(8f, status.DamageOverTimeDealt, 1e-3f);
             }
             finally { Object.DestroyImmediate(go); }
         }

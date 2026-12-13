@@ -36,6 +36,8 @@ namespace Emberdelve.Combat
         }
 
         private readonly List<Entry> _entries = new List<Entry>(4);
+        private bool _ticking;
+        private int _nextTickIndex = -1;
 
         /// <summary>Changes when an apply, clear, or expiry changes a captured multiplier.</summary>
         public int Version { get; private set; }
@@ -164,7 +166,7 @@ namespace Emberdelve.Combat
                     // equal entries: keep the lower index (older one), drop the higher
                     if (beats && (!equal || j < i))
                     {
-                        _entries.RemoveAt(i);
+                        RemoveEntryAt(i);
                         break;
                     }
                 }
@@ -180,15 +182,23 @@ namespace Emberdelve.Combat
                     if (_entries[i].Kind != StatusKind.Slow) continue;
                     if (shortest < 0 || _entries[i].Remaining < _entries[shortest].Remaining) shortest = i;
                 }
-                _entries.RemoveAt(shortest);
+                RemoveEntryAt(shortest);
                 slows--;
             }
+        }
+
+        private void RemoveEntryAt(int index)
+        {
+            _entries.RemoveAt(index);
+            // Removal can shift the entries the current tick has yet to visit.
+            if (index <= _nextTickIndex) _nextTickIndex--;
         }
 
         public void ClearStatuses()
         {
             if (_entries.Count == 0) return;
             _entries.Clear();
+            _nextTickIndex = -1;
             Version++;
             GameEvents.RaiseStatusChanged(SelfCombatId(), StatusKind.None, 0f);
         }
@@ -207,42 +217,66 @@ namespace Emberdelve.Combat
         /// <summary>Advances every entry by <paramref name="deltaTime"/> and expires the finished ones individually (internal so a gate can step time exactly).</summary>
         internal void Tick(float deltaTime)
         {
-            for (int i = _entries.Count - 1; i >= 0; i--)
-            {
-                Entry entry = _entries[i];
-                if (StatusKinds.IsDamageOverTime(entry.Kind))
-                {
-                    float step = Mathf.Min(Mathf.Max(0f, deltaTime), Mathf.Max(0f, entry.Remaining));
-                    entry.Owed += entry.PerSecond * step;
-                    entry.TickTimer += step;
-                    // Float steps leave a sliver of the duration: the last tick takes it, and a sliver of damage is never dealt alone
-                    // (the 1-damage floor of armor would turn it into a whole point).
-                    bool ending = entry.Remaining - step <= DotEndEpsilon;
-                    if (ending) { entry.Owed += entry.PerSecond * Mathf.Max(0f, entry.Remaining - step); entry.Remaining = step; }
-                    if (entry.TickTimer >= DotTickSeconds - DotEndEpsilon || ending)
-                    {
-                        float owed = entry.Owed;
-                        entry.Owed = 0f;
-                        entry.TickTimer = 0f;
-                        _entries[i] = entry;
-                        if (owed >= 0.01f) DealDamageOverTime(entry.Kind, owed, entry.Source);
-                        if (i >= _entries.Count) continue;   // the tick killed the owner and its statuses were cleared
-                        entry = _entries[i];
-                    }
-                }
-                entry.Remaining -= deltaTime;
+            if (_ticking) return;
 
-                if (entry.Remaining <= 0f)
+            _ticking = true;
+            _nextTickIndex = _entries.Count - 1;
+            try
+            {
+                while (_nextTickIndex >= 0) AdvanceEntry(_nextTickIndex--, deltaTime);
+            }
+            finally
+            {
+                _nextTickIndex = -1;
+                _ticking = false;
+            }
+        }
+
+        private void AdvanceEntry(int index, float deltaTime)
+        {
+            Entry entry = _entries[index];
+            float damage = 0f;
+            if (StatusKinds.IsDamageOverTime(entry.Kind))
+            {
+                float step = Mathf.Min(Mathf.Max(0f, deltaTime), Mathf.Max(0f, entry.Remaining));
+                entry.Owed += entry.PerSecond * step;
+                entry.TickTimer += step;
+                // Flush any positive remainder with the final tick, avoiding a separate sub-epsilon hit.
+                bool ending = entry.Remaining - step <= DotEndEpsilon;
+                if (ending)
                 {
-                    _entries.RemoveAt(i);
-                    Version++;
-                    // "ended" is only news when no other entry of the kind (a longer, weaker slow) keeps it alive
-                    GameEvents.RaiseStatusChanged(SelfCombatId(), entry.Kind, Find(entry.Kind) >= 0 ? RemainingOf(entry.Kind) : 0f);
+                    entry.Owed += entry.PerSecond * Mathf.Max(0f, entry.Remaining - step);
+                    entry.Remaining = step;
                 }
-                else
+                if (entry.TickTimer >= DotTickSeconds - DotEndEpsilon || ending)
                 {
-                    _entries[i] = entry;
+                    damage = entry.Owed;
+                    entry.Owed = 0f;
+                    entry.TickTimer = 0f;
                 }
+            }
+
+            entry.Remaining -= deltaTime;
+            if (damage >= 0.01f)
+            {
+                // Commit this step before damage callbacks can refresh or clear the status.
+                _entries[index] = entry;
+                DealDamageOverTime(entry.Kind, damage, entry.Source);
+                index = Find(entry.Kind); // Damage can clear the statuses or shift their indices.
+                if (index < 0) return;
+                entry = _entries[index];
+            }
+
+            if (entry.Remaining <= 0f)
+            {
+                RemoveEntryAt(index);
+                Version++;
+                // A longer, weaker slow may keep the same kind active after this entry expires.
+                GameEvents.RaiseStatusChanged(SelfCombatId(), entry.Kind, RemainingOf(entry.Kind));
+            }
+            else
+            {
+                _entries[index] = entry;
             }
         }
 
