@@ -1,5 +1,7 @@
 # DakaDaka - current work
 
+[Фильмы анимации и принятые GREAT/R3, M07/K4-live и BOTGRIP01](Reviews/PLAYER_ANIMATION_FILMS_20261213.md). Четыре фильма собраны. L13/R5 принят для видео по переносу опоры и восьми остановкам, но L13f остаётся открытым из-за резкого переката Warrior и выноса ноги Archer. Код L13 остаётся без коммита до закрытия. Артефакты находятся в локальном Logs.
+
 12 декабря в пайплайн анимации добавлены [исполнитель](../.agents/skills/dakadaka-animation-executor/SKILL.md) и независимый [режиссёр анимации](../.agents/skills/dakadaka-animation-art-director/SKILL.md). Исполнитель передаёт MP4 каждой версии, координатор публикует замечания режиссёра в текущем чате до правок, режиссёр проверяет новое видео.
 
 В пилоте Warrior guard в Solo на seed 11 независимый режиссёр вернул E01 после [r01](../Logs/acceptance/animation-director-pilot-20261212/Warrior-guard-r01.mp4). Увеличение фрагмента записи в [r02](../Logs/acceptance/animation-director-pilot-20261212/Warrior-guard-r02.mp4) не дало нужного ракурса. E01 закрыт после [новой записи r03](../Logs/acceptance/animation-director-pilot-20261212/fixed-capture/Warrior-guard-fixed-r03.mp4) с неподвижной боковой камеры, 51 кадр при 30 кадрах/с.
