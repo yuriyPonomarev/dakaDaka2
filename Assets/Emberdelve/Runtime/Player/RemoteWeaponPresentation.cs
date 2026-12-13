@@ -103,7 +103,7 @@ namespace Emberdelve.Player
         /// <summary>Poses the weapons and arms immediately from the last <see cref="Present"/> (review renders; the game does it in LateUpdate).</summary>
         public void PoseNow() => PoseNow(float.PositiveInfinity);
         /// <summary>As <see cref="PoseNow()"/>, <paramref name="deltaTime"/> seconds after the previous pose (blends and the sword table's clocks run; 0 repeats the same frame).</summary>
-        public void PoseNow(float deltaTime) { _poseDt=deltaTime; _gazeLeaned=false; TwistSpine(); if (_rig != null && _utilityObject != null) PoseUtility(); PoseHeld(); SettleLateralShoes(); RestoreFrame(); }
+        public void PoseNow(float deltaTime) { _poseDt=deltaTime; _gazeLeaned=false; TwistSpine(); if (_rig != null && _utilityObject != null) PoseUtility(); PoseHeld(); SettleLateralShoes(); PoseStationaryTurn(_poseDt); RestoreFrame(); }
         private FingerJointLimits _fingerLimits;
 
         private static void Discard(Object o) { if(o==null) return; if(Application.isPlaying) Destroy(o); else DestroyImmediate(o); }
@@ -327,13 +327,15 @@ namespace Emberdelve.Player
             if(renderers==null) return;
             foreach(var renderer in renderers) if(renderer!=null) renderer.enabled=visible;
         }
-        private void LateUpdate()
+        private void LateUpdate() => PoseLateFrame(Time.deltaTime);
+
+        private void PoseLateFrame(float dt)
         {
             if(_rig==null) return;
             bool visible=BodyFirstPersonView.ShowsBody(_rig) && !_rig.IsExtracted && !_rig.IsDead
                 && !DungeonModuleSceneAssembler.IsPositionOnRetiredFloor(transform.position);
             UpdateBotSwing(visible && !_rig.IsInFloorTransit);
-            _poseDt=Time.deltaTime; _gazeLeaned=false;
+            _poseDt=dt; _gazeLeaned=false;
             Visibility(_mainRenderers,visible); Visibility(_offRenderers,visible);
             // The quiver belongs to a carried bow; PoseBow shows and places it.
             if(_quiver!=null && _quiver.activeSelf && !(visible && _main!=null && _main.CanBowGuard)) _quiver.SetActive(false);
@@ -357,6 +359,7 @@ namespace Emberdelve.Player
             PoseHeld();
             ReturnFromUtility(visible);
             SettleLateralShoes();
+            PoseStationaryTurn(_poseDt);
             RestoreFrame();
         }
 
