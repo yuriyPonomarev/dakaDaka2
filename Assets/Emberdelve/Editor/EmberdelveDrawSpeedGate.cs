@@ -122,7 +122,7 @@ namespace Emberdelve.EditorTools
             var data = new SerializedObject(_authority); data.FindProperty("config").objectReferenceValue = _config; data.ApplyModifiedPropertiesWithoutUndo();
             _authority.SetClock(() => _clock); _authority.AutoStepSwings = false; _authority.AdvanceKitsTo(0);
             OwnInput(); for (int i = 0; i < 6; i++) yield return null;
-            IEnumerator[] sections = { ClassDraw(_archer, _bow, true), ClassDraw(_warrior, _crossbow, false), FrozenRates(), HeldBowReload(), CancellationPaths() };
+            IEnumerator[] sections = { ClassDraw(_archer, _bow, true), ClassDraw(_warrior, _crossbow, false), FrozenRates(), HeldBowReload(), ResetBowInput(), CancellationPaths() };
             foreach (IEnumerator section in sections) while (section.MoveNext()) yield return section.Current;
             Check(before == SharedAssets(), "all shared class/weapon/profile/item assets unchanged");
             InputSettings original = _originalSettings; RestoreInput();
@@ -411,6 +411,39 @@ namespace Emberdelve.EditorTools
             until=Time.time+ranged.ActiveDrawDuration; while(Time.time<until) yield return null;
             release=Release(); while(release.MoveNext()) yield return release.Current;
             Check(!ranged.IsReloading && ranged.Magazine==magazine-1,"releasing R before shot leaves no deferred reload request");
+        }
+
+        private IEnumerator ResetBowInput()
+        {
+            PlayerRig rig = Rig(_archer, _bow);
+            var ranged = rig.GetComponent<RangedCombat>();
+            int magazine = ranged.Magazine, shots = _shots, accepted = _authority.AcceptedCount;
+            IEnumerator press = Press(rig); while (press.MoveNext()) yield return press.Current;
+            float until = Time.time + ranged.ActiveDrawDuration;
+            while (Time.time < until) yield return null;
+            Check(rig.Input.PrimaryHeld && ranged.Charge >= .99f, "a live charged draw precedes the reset");
+
+            InputSystem.ResetDevice(_mouse); yield return null;
+            Check(!rig.Input.PrimaryHeld && !rig.Input.PrimaryReleased, "a device reset has no release edge");
+            Cleared(rig, "reset during charged draw");
+            Check(_shots == shots && ranged.Magazine == magazine && _authority.AcceptedCount == accepted,
+                "device reset never fires the charged shot");
+
+            MouseLeft(true); yield return null;
+            Check(rig.Input.PrimaryPressed && ranged.IsDrawing && ranged.Charge == 0f,
+                "first press after reset starts from zero without a cleanup click");
+            until = Time.time + ranged.ActiveDrawDuration;
+            while (Time.time < until) yield return null;
+            MouseLeft(false); yield return null;
+            Check(_shots == shots + 1 && ranged.Magazine == magazine - 1 && _authority.AcceptedCount == accepted + 1,
+                "first deliberate release after reset fires once");
+
+            MouseLeft(true); yield return null;
+            Check(rig.Input.PrimaryHeld && ranged.DrawRecoveryRemaining > 0f, "pending press precedes the second reset");
+            InputSystem.ResetDevice(_mouse); yield return null;
+            while (ranged.DrawRecoveryRemaining > 0f) yield return null;
+            Cleared(rig, "reset while waiting for recovery");
+            Check(_shots == shots + 1 && ranged.Magazine == magazine - 1, "no delayed launch after reset");
         }
 
         private IEnumerator CancellationPaths()

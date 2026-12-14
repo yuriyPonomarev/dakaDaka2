@@ -2994,10 +2994,12 @@ namespace Emberdelve.EditorTools
                         int rejectedBefore = _localAuthority.RejectedCount;
 
                         // THE REAL PATH: press, hold for the draw, release.
+                        input.PrimaryHeldOverride = true;
                         input.PrimaryPressedOverride = true;
                         yield return null;
                         input.PrimaryPressedOverride = null;
                         yield return WaitSeconds(Mathf.Max(0.1f, weapon.drawTime) + 0.12f);
+                        input.PrimaryHeldOverride = null;
                         input.PrimaryReleasedOverride = true;
                         yield return null;
                         input.PrimaryReleasedOverride = null;

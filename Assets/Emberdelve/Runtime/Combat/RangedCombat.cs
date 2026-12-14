@@ -234,11 +234,12 @@ namespace Emberdelve.Combat
 
             // Remember only a fresh press on this bow. A held button coming back from UI cannot arm it.
             // Mouse up and down can share an input update. The release belongs only to the old draw.
-            bool repressed = input.PrimaryReleased && input.PrimaryPressed && input.PrimaryHeld && _weapon.releaseRecoverySeconds > 0f;
+            bool recoveringBow = _weapon.releaseRecoverySeconds > 0f;
+            bool repressed = input.PrimaryReleased && input.PrimaryPressed && input.PrimaryHeld && recoveringBow;
             bool releaseDraw = input.PrimaryReleased && (_drawing || !repressed);
             bool canDraw = !_drawing && !_reloading && _magazine > 0;
             if (!canDraw || !input.PrimaryHeld || releaseDraw) _waitingForRecovery = false;
-            else if (input.PrimaryPressed && _weapon.releaseRecoverySeconds > 0f && Time.time < _drawReadyAt)
+            else if (input.PrimaryPressed && recoveringBow && Time.time < _drawReadyAt)
                 _waitingForRecovery = true;
 
             if (canDraw && (input.PrimaryPressed || _waitingForRecovery) && Time.time >= _drawReadyAt)
@@ -250,6 +251,9 @@ namespace Emberdelve.Combat
                 _drawing = true;
                 _drawStartedAt = Time.time;
             }
+
+            // Device resets cancel the action without a release edge. Never fire or keep aiming on a lost hold.
+            if (recoveringBow && _drawing && !input.PrimaryHeld && !releaseDraw) CancelDraw();
 
             if (_drawing)
             {
