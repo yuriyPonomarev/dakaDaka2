@@ -699,9 +699,18 @@ namespace Emberdelve.Movement
 
             // Update path: the controller's own velocity, exactly as before. Step path (U3A4b): the dt-consistent planar velocity of the
             // previous Step, so the ramp is a function of (state, frame, dt) only and does not depend on the render frame rate.
-            float currentHorizontal = relativeToViewTransform
-                ? new Vector3(controller.velocity.x, 0f, controller.velocity.z).magnitude
-                : _stepVelocity.magnitude;
+            Vector3 direction = relativeToViewTransform
+                ? ViewRelativeDirection(raw, viewTransform != null ? viewTransform : transform)
+                : ViewRelativeDirection(raw, frame.Yaw);
+            Vector2 previous = relativeToViewTransform
+                ? new Vector2(controller.velocity.x, controller.velocity.z)
+                : _stepVelocity;
+            // Small steering corrections (up to 20 degrees) keep the full speed.
+            // At a right angle or a reversal there is no speed to carry into the
+            // new direction. Use the same acceleration as starting from rest.
+            const float steeringCosine = .9396926f;
+            float along = previous.x * direction.x + previous.y * direction.z;
+            float currentHorizontal = Mathf.Min(previous.magnitude, Mathf.Max(0f, along) / steeringCosine);
             if (Mathf.Abs(currentHorizontal - targetSpeed) > 0.05f)
             {
                 _horizontalSpeed = Mathf.Lerp(currentHorizontal, targetSpeed, dt * speedChangeRate);
@@ -725,9 +734,6 @@ namespace Emberdelve.Movement
             IsMoving = targetSpeed > 0.05f;
             SpeedMultiplier = BaseMoveSpeed > 0f ? _horizontalSpeed / BaseMoveSpeed : 0f;
 
-            Vector3 direction = relativeToViewTransform
-                ? ViewRelativeDirection(raw, viewTransform != null ? viewTransform : transform)
-                : ViewRelativeDirection(raw, frame.Yaw);
             Vector3 desired = direction * _horizontalSpeed;
             DesiredMoveIntent = desired;
 

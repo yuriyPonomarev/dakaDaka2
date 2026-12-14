@@ -81,6 +81,36 @@ namespace Emberdelve.Combat.Tests
             Assert.That(motor.LandingSlowRemaining, Is.Zero);
         }
 
+        [TestCase(30)]
+        [TestCase(60)]
+        [TestCase(120)]
+        public void FlatApproachOnlyCarriesSpeedIntoCompatibleDirections(int hz)
+        {
+            Physics.SyncTransforms();
+            float dt = 1f / hz;
+            motor.CapturePredictionState(out var state);
+            state.VerticalVelocity = -2f;
+            state.PlanarVx = Speed;
+            foreach (float yaw in new[] { 90f, 100f, 135f, 0f, -90f })
+            {
+                motor.RestorePredictionState(in state);
+                var input = new MoveInputFrame { MoveY = 1f, Yaw = yaw };
+                motor.Step(in input, dt);
+                Vector3 desired = motor.DesiredMoveIntent;
+                Vector3 direction = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+                Assert.That(Vector3.Dot(desired.normalized, direction), Is.GreaterThan(.999f));
+                if (yaw == 90f || yaw == 100f)
+                    Assert.That(desired.magnitude, Is.EqualTo(Speed).Within(.0001f));
+                else if (yaw == 135f)
+                    Assert.That(desired.magnitude, Is.InRange(.7f * Speed, .95f * Speed));
+                else
+                    Assert.That(desired.magnitude, Is.EqualTo(Speed * 11f * dt).Within(.0001f));
+            }
+
+            motor.Step(default, dt);
+            Assert.That(motor.DesiredMoveIntent, Is.EqualTo(Vector3.zero), "Do not coast on release");
+        }
+
         [Test]
         public void ReplayAfterTeleportFollowsSameTreads()
         {
