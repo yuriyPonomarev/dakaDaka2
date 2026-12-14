@@ -14,6 +14,7 @@ namespace Emberdelve.Player
             public Vector3 Toe;
             public Quaternion Level;
             public float ToeOverhang;
+            public bool NarrowDescent;
         }
 
         private readonly TerrainPlant[] _terrainPlants = new TerrainPlant[2];
@@ -52,10 +53,15 @@ namespace Emberdelve.Player
             // the normal planting range. Stay in flight until support returns,
             // even as the ray under the centre crosses each new tread.
             bool carrying = _terrainCarryTime > 0f && _terrainWeight > 0f;
-            bool falling = descending && (carrying || root.y - center.point.y > .25f);
+            // The centre can briefly lose the next step while the rear of
+            // the sole still reaches the preceding one on a narrow flight.
+            bool steppingDown = _terrainPlants[0].NarrowDescent || _terrainPlants[1].NarrowDescent;
+            bool overLip = descending && steppingDown && !carrying &&
+                TerrainFloor(root - forward * .14f, out var tread) && Mathf.Abs(root.y - tread.point.y) < .10f;
+            bool falling = descending && !overLip && (carrying || root.y - center.point.y > .25f);
             // The centre ray can see the lower step while the rear of the
             // capsule rests on the lip. Keep the heels on the reachable tread.
-            bool resting = carrying && !walking && _postureGrounded && root.y - center.point.y > .10f &&
+            bool resting = !walking && _postureGrounded && root.y - center.point.y > .17f &&
                 TerrainFloor(root - forward * .14f, out var lip) && Mathf.Abs(root.y - lip.point.y) < .07f;
             if (falling || resting) terrain = true;
             if (terrain) _terrainExit = .65f;
@@ -100,7 +106,14 @@ namespace Emberdelve.Player
                         Vector3 offset = Vector3.ProjectOnPlane(goal - toe, Vector3.up);
                         bool hold = trailing && !loaded && offset.sqrMagnitude > .0001f;
                         if (!hold) toe += Vector3.ClampMagnitude(offset, 3f * dt);
-                        if (hold) toe.y = goal.y;
+                        if (hold)
+                        {
+                            // A loaded heel may already be rolled up. Lowering
+                            // it before the other sole lands can break contact.
+                            if (Quaternion.Angle(_terrainFrames[i], _anatomy.Root.rotation) > 10f)
+                                frame = _terrainFrames[i];
+                            toe.y = goal.y;
+                        }
                         else toe.y = Mathf.MoveTowards(toe.y, goal.y, 1.65f * dt);
                         float clearance = !hold && offset.sqrMagnitude > .0001f ? .023f : 0f;
                         Place(i, toe - frame * ToeLocal(i), frame, .002f, clearance);
@@ -378,17 +391,25 @@ namespace Emberdelve.Player
                 // The motor rises before crossing a lip and drops after it.
                 // Keep phase continuous across render ticks and avoid a long
                 // trailing reach when first encountering a flight of stairs.
-                float transfer = delta > 0f ? -.18f : .28f;
+                // On closely spaced drops the usual .39 m toe target lands
+                // two steps below. Confirm the adjacent lips on both sides
+                // and use the shortest footprint that clears the rear edge.
+                bool narrow = delta < -.17f && (_postureGrounded || steppingDown) &&
+                    _terrainPlants[0].ToeOverhang == 0f && _terrainPlants[1].ToeOverhang == 0f &&
+                    TerrainFloor(from - direction * .40f, out var prior) && prior.point.y > start.point.y + .15f &&
+                    TerrainFloor(edge + direction * .39f, out var beyond) && beyond.point.y < start.point.y + delta - .15f;
+                float transfer = delta > 0f ? -.18f : narrow ? .36f : .28f;
                 distance = _terrainTravel + Vector3.Dot(edge - root, direction) + transfer;
-                if (distance < .43f * leg || distance > .85f * leg) return false;
+                if (distance < (narrow ? .31f : .43f) * leg || distance > .85f * leg) return false;
                 if (delta > 0f) distance = Mathf.Min(distance, leg * .68f);
-                Vector3 toe = edge + direction * (delta > 0f ? .32f : .39f);
+                Vector3 toe = edge + direction * (narrow ? .31f : delta > 0f ? .32f : .39f);
                 float y = start.point.y + delta;
                 Vector3 heel = toe - forward * (BootFront + BootBack + .012f);
                 if (!TerrainFloor(heel, out var back) || Mathf.Abs(back.point.y - y) > .01f ||
                     !TerrainFloor(toe + forward * .035f, out var tip) || Mathf.Abs(tip.point.y - y) > .01f)
                     return false;
                 landing = PlantAt(toe);
+                landing.NarrowDescent = narrow;
                 return Mathf.Abs(landing.Toe.y - y) < .01f;
             }
 

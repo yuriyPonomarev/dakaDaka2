@@ -732,7 +732,38 @@ namespace Emberdelve.Movement
             DesiredMoveIntent = desired;
 
             Vector3 motion = desired * dt + new Vector3(0f, _verticalVelocity, 0f) * dt;
+            FollowLowerTread(ref motion);
             if (motion.sqrMagnitude > 0f) controller.Move(motion);
+        }
+
+        // At walking speed the grounded gravity bias can be slower than a flight of stairs.
+        // Look at the new footprint, not last Move's flags (a prediction nudge can replace them).
+        private void FollowLowerTread(ref Vector3 motion)
+        {
+            if (!IsGrounded || motion.y >= 0f) return;
+            Vector3 planar = new Vector3(motion.x, 0f, motion.z);
+            float travel = planar.magnitude;
+            if (travel <= -motion.y || travel > controller.radius) return;
+
+            // A continuous slope also produces a drop between the two rays.
+            // Only follow a change in height between two nearly level treads.
+            const float minTreadNormalY = .9998f;
+            float skin = controller.skinWidth;
+            float reach = controller.stepOffset + skin;
+            Vector3 next = transform.position + planar;
+            if (!Physics.Raycast(next, Vector3.down, out RaycastHit lower, reach, groundMask, QueryTriggerInteraction.Ignore)
+                || lower.distance <= skin - motion.y
+                || lower.normal.y < minTreadNormalY) return;
+
+            // Require a higher tread within the same footprint. A flat landing or a void
+            // ahead keeps the ordinary fall. Never feed this extra displacement into gravity.
+            Vector3 rear = next - planar * (controller.radius / travel) + Vector3.up * controller.radius;
+            if (!Physics.Raycast(rear, Vector3.down, out RaycastHit upper, controller.radius + reach,
+                    groundMask, QueryTriggerInteraction.Ignore)
+                || upper.normal.y < minTreadNormalY) return;
+            float drop = upper.point.y - lower.point.y;
+            if (drop <= skin || drop > controller.stepOffset) return;
+            motion.y = -Mathf.Min(travel, lower.distance);
         }
 
         /// <summary>

@@ -153,7 +153,11 @@ namespace Emberdelve.Tests.Visual
         public void ArcherCarriesBothFeetAcrossUnsupportedCemeteryDescent()
             => CheckStairs("Archer", .174833f, false, true);
 
-        private static void CheckStairs(string hero, float speedPerTick, bool up, bool cemetery)
+        [Test]
+        public void ArcherUsesReachableTreadsWhenMotorFollowsTheDescent()
+            => CheckStairs("Archer", .174833f, false, true, true);
+
+        private static void CheckStairs(string hero, float speedPerTick, bool up, bool cemetery, bool follow = false)
         {
             var actor = new GameObject(hero + " stair stride");
             var course = new GameObject("Stair test");
@@ -235,10 +239,19 @@ namespace Emberdelve.Tests.Visual
                     var ankle = new[] { HumanBodyBones.LeftFoot, HumanBodyBones.RightFoot };
                     float[] restart = { 2.539895f, 2.435189f, 2.304770f, 2.158066f, 2.001048f, 1.837497f, 1.669810f, 1.499502f };
                     float[] drop = { 1.579571f, 1.624614f, 1.712391f, 1.785640f, 1.873418f, 1.961195f, 2.048973f, 2.136751f };
+                    // Capture 011436-657 follows the next tread immediately.
+                    // Keep the older unsupported trace for prolonged falls.
+                    float[] descent = { .112093f, .181986f, .294724f, .379068f, .482678f, .576801f,
+                        .671684f, .774869f, .861607f, .973264f, 1.052337f, 1.171983f, 1.243789f,
+                        1.331567f, 1.435897f, 1.523675f };
+                    if (follow)
+                        drop = new[] { 1.579571f, 1.624614f, 1.755033f, 1.785640f, 1.889673f, 1.975794f, 2.059774f, 2.172420f };
                     for (int frame = 13; frame <= 87; frame++)
                     {
                         float z = frame <= 23 ? approach[frame - 13] : Mathf.Max(2.604f, 4.876833f - (frame - 23) * speedPerTick);
                         float y = frame < 20 ? .03f : Mathf.Max(-1.570376f, .013543f - (frame - 20) * .087778f);
+                        if (follow && frame >= 21)
+                            y = frame <= 36 ? -descent[frame - 21] : -1.570376f;
                         if (frame >= 59)
                         {
                             z = restart[Mathf.Min(frame - 59, restart.Length - 1)];
@@ -249,7 +262,9 @@ namespace Emberdelve.Tests.Visual
                         Vector3 eyes = head.position;
                         input[0] = root - prior;
                         prior = root;
-                        grounded.SetValue(body, frame <= 20 || (frame >= 39 && frame <= 60) || frame == 62 || frame >= 67);
+                        bool supported = follow ? frame != 34 && frame != 36 && frame != 61
+                            : frame <= 20 || (frame >= 39 && frame <= 60) || frame == 62 || frame >= 67;
+                        grounded.SetValue(body, supported);
                         fit.Invoke(body, input);
                         Assert.That(head.position, Is.EqualTo(eyes));
                         Assert.That(actor.transform.position, Is.EqualTo(root));
@@ -261,7 +276,7 @@ namespace Emberdelve.Tests.Visual
                             Vector3 point = boots.transform.TransformPoint(vertices[tips[j]]);
                             if (frame >= 24)
                                 Assert.That(Vector3.ProjectOnPlane(point - last[j], Vector3.up).magnitude,
-                                    Is.LessThan(.30f), $"Free toe {j} at {frame}");
+                                    Is.LessThan(follow && frame <= 36 ? .38f : .30f), $"Free toe {j} at {frame}");
                             if ((frame >= 48 && frame <= 58) || frame >= 85)
                                 Assert.That(Vector3.Distance(last[j], point), Is.LessThan(.002f), $"Unsteady boot {j} at {frame}");
                             if (frame == 59)
@@ -270,6 +285,8 @@ namespace Emberdelve.Tests.Visual
                             Vector3 knee = anim.GetBoneTransform(lower[j]).position;
                             float bend = Vector3.Angle(knee - anim.GetBoneTransform(upper[j]).position,
                                 anim.GetBoneTransform(ankle[j]).position - knee);
+                            if (follow && frame >= 24 && frame <= 36)
+                                Assert.That(Mathf.Abs(bend - lastKnee[j]), Is.LessThan(40f), $"Steep step knee {j} at {frame}");
                             if (frame >= 39 && frame <= 57)
                                 Assert.That(Mathf.Abs(bend - lastKnee[j]), Is.LessThan(25f), $"Knee {j} at {frame}");
                             lastKnee[j] = bend;
@@ -287,7 +304,7 @@ namespace Emberdelve.Tests.Visual
                                 else right = Mathf.Min(right, clearance);
                             }
                             Assert.That(gap, Is.GreaterThan(-.003f), $"Boot through edge at {frame}");
-                            if (frame >= 67)
+                            if (frame >= 67 || (follow && supported && frame <= 58))
                                 Assert.That(gap, Is.LessThan(.010f), $"Lost both contacts at {frame}");
                             if ((frame >= 48 && frame <= 58) || frame >= 85)
                                 Assert.That(Mathf.Max(left, right), Is.LessThan(.010f), $"Unsupported boot at {frame}");
