@@ -13,6 +13,7 @@ namespace Emberdelve.Player
         {
             public Vector3 Toe;
             public Quaternion Level;
+            public float ToeOverhang;
         }
 
         private readonly TerrainPlant[] _terrainPlants = new TerrainPlant[2];
@@ -21,16 +22,19 @@ namespace Emberdelve.Player
         private Vector3 _terrainStart, _terrainRoot;
         private Quaternion _terrainStartFrame;
         private int _terrainSupport;
+        private float _terrainCarryTime;
         private float _terrainWeight, _terrainTravel, _terrainDistance, _terrainExit;
 
         private void PoseTerrainStep(Vector3 travel)
         {
+            bool descending = travel.y < 0f && !_postureGrounded && _terrainWeight > 0f;
             travel.y = 0f;
             Vector3 root = transform.position;
             bool walking = _walkWeight > .01f && travel.sqrMagnitude > .00000025f;
             if (_terrainWeight <= 0f && !walking) return;
             if (_lateralWeight > 0f || _turnWeight > 0f || PostureFloorMask == 0 ||
-                !TerrainFloor(root, out var center) || Mathf.Abs(center.point.y - root.y) > .25f)
+                !TerrainFloor(root, out var center) || center.point.y - root.y > .25f ||
+                (!descending && root.y - center.point.y > .25f))
             {
                 _terrainWeight = 0f;
                 return;
@@ -44,6 +48,16 @@ namespace Emberdelve.Player
                 Uneven(boot.position + forward * BootFront) || Uneven(boot.position - forward * BootBack);
             bool terrain = walking && (center.normal.y < .9998f || ChangesAt(_rightFoot) || ChangesAt(_leftFoot)
                 || Uneven(root + direction * 1.65f) || Uneven(root - direction * 1.65f));
+            // A descending capsule can clear alternate nosings by more than
+            // the normal planting range. Stay in flight until support returns,
+            // even as the ray under the centre crosses each new tread.
+            bool carrying = _terrainCarryTime > 0f && _terrainWeight > 0f;
+            bool falling = descending && (carrying || root.y - center.point.y > .25f);
+            // The centre ray can see the lower step while the rear of the
+            // capsule rests on the lip. Keep the heels on the reachable tread.
+            bool resting = carrying && !walking && _postureGrounded && root.y - center.point.y > .10f &&
+                TerrainFloor(root - forward * .14f, out var lip) && Mathf.Abs(root.y - lip.point.y) < .07f;
+            if (falling || resting) terrain = true;
             if (terrain) _terrainExit = .65f;
             else if (walking && _terrainWeight > 0f && _terrainExit > 0f && root != _terrainRoot)
             {
@@ -57,7 +71,70 @@ namespace Emberdelve.Player
             float weight = Mathf.SmoothStep(0f, 1f, _terrainWeight);
             float leg = _anatomy.ThighLength[0] + _anatomy.ShinLength[0];
             float width = leg * .13f;
-            if (entering)
+            if (falling || resting)
+            {
+                // Continue the swing after toe-off. The leading foot reaches
+                // first, then draws back as the trailing knee comes through.
+                _terrainCarryTime = carrying ? _terrainCarryTime + dt : dt;
+                float recover = resting ? 1f : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.19f, .50f, _terrainCarryTime));
+                PoseShoeToes(weight);
+                // After a short fall one heel may still be a tread too high.
+                // Keep it loaded while the other boot clears the lip, then
+                // bring it down only once the first sole has touched down.
+                int first = 1 - _terrainSupport;
+                Vector3 firstToe = _terrainAnkles[first] + _terrainFrames[first] * ToeLocal(first);
+                Vector3 remaining = root + Across(first) + forward * .055f - firstToe;
+                bool loaded = remaining.y > .015f && remaining.x * remaining.x + remaining.z * remaining.z < .000025f;
+                for (int i = 0; i < 2; i++)
+                {
+                    bool trailing = i == _terrainSupport;
+                    float roll = Mathf.Lerp(trailing ? 27f : 5f, 0f, recover);
+                    Quaternion target = _anatomy.Root.rotation * Quaternion.Euler(roll, 0f, 0f);
+                    Quaternion frame = Quaternion.RotateTowards(_terrainFrames[i], target, 240f * dt);
+                    Vector3 toe = _terrainAnkles[i] + _terrainFrames[i] * ToeLocal(i) + (root - _terrainRoot);
+                    float lead = trailing ? Mathf.Lerp(-.085f, .14f, recover) : Mathf.Lerp(.30f, .055f, recover);
+                    float lift = trailing ? .035f * Mathf.Sin(Mathf.PI * recover) : -.035f;
+                    Vector3 goal = root + Across(i) + forward * lead + Vector3.up * (resting ? -.07f : lift);
+                    if (resting)
+                    {
+                        Vector3 offset = Vector3.ProjectOnPlane(goal - toe, Vector3.up);
+                        bool hold = trailing && !loaded && offset.sqrMagnitude > .0001f;
+                        if (!hold) toe += Vector3.ClampMagnitude(offset, 3f * dt);
+                        if (hold) toe.y = goal.y;
+                        else toe.y = Mathf.MoveTowards(toe.y, goal.y, 1.65f * dt);
+                        float clearance = !hold && offset.sqrMagnitude > .0001f ? .023f : 0f;
+                        Place(i, toe - frame * ToeLocal(i), frame, .002f, clearance);
+                    }
+                    else
+                    {
+                        toe = Vector3.MoveTowards(toe, goal, (trailing ? 1.05f : 1.85f) * dt);
+                        Place(i, toe - frame * ToeLocal(i), frame, .036f, .016f);
+                    }
+                }
+                _terrainRoot = root;
+                return;
+            }
+            _terrainCarryTime = 0f;
+            if (carrying && walking)
+            {
+                // Rebase the next swing at the actual landing pose. Discard
+                // the old stride and its world-space anchor from before flight.
+                _terrainSupport = 1 - _terrainSupport;
+                int side = _terrainSupport;
+                Vector3 contact = _terrainAnkles[side] + _terrainFrames[side] * ToeLocal(side);
+                TerrainPlant plant = PlantAt(contact);
+                if (contact.y - plant.Toe.y > .10f)
+                {
+                    // Roll about the ball of the foot without pulling an
+                    // overhanging toe backwards onto the previous tread.
+                    plant = PlantAt(contact - forward * .09f);
+                    plant.ToeOverhang = .09f;
+                }
+                _terrainPlants[side] = plant;
+                _terrainTravel = 0f;
+                BeginStride();
+            }
+            else if (entering)
             {
                 for (int i = 0; i < 2; i++)
                 {
@@ -90,6 +167,7 @@ namespace Emberdelve.Player
                 // knee would straighten completely, let the heel roll up.
                 int side = _terrainSupport;
                 TerrainPlant support = PlantAt(_terrainPlants[side].Toe);
+                Vector3 pivot = ToeLocal(side) - Vector3.forward * _terrainPlants[side].ToeOverhang;
                 // When the floor itself changes under a loaded foot, the old
                 // launch pose is no longer valid. Re-establish double support
                 // against the new surfaces before starting another swing.
@@ -114,7 +192,7 @@ namespace Emberdelve.Player
                 do
                 {
                     frame = support.Level * Quaternion.Euler(roll, 0f, 0f);
-                    ankle = support.Toe - frame * ToeLocal(side);
+                    ankle = support.Toe - frame * pivot;
                     if (Vector3.Distance(hip, ankle) <= length || roll >= 62f) break;
                     roll = Mathf.Min(62f, roll + 2f);
                 } while (true);
@@ -130,7 +208,7 @@ namespace Emberdelve.Player
                     while (true)
                     {
                         frame = support.Level * Quaternion.Euler(limited, 0f, 0f);
-                        ankle = support.Toe - frame * ToeLocal(side);
+                        ankle = support.Toe - frame * pivot;
                         if (limited >= roll || Vector3.Distance(hip, ankle) <= reach) break;
                         limited = Mathf.Min(roll, limited + 2f);
                     }
@@ -255,6 +333,14 @@ namespace Emberdelve.Player
                         TerrainFloor(heel, out var rear) && Mathf.Abs(rear.point.y - heel.y) < .008f &&
                         TerrainFloor(tip, out var front) && Mathf.Abs(front.point.y - tip.y) < .008f)
                         target = shorter;
+                }
+                if (_terrainPlants[next].ToeOverhang > 0f)
+                {
+                    // On the first recovery stride the other foot has already
+                    // cleared a riser. Keep the rear boot on the nearer flight.
+                    float lead = Vector3.Dot(target.Toe - _terrainStart, direction);
+                    if (lead > 1.55f * _terrainDistance)
+                        target = PlantAt(target.Toe - direction * (lead - 1.55f * _terrainDistance));
                 }
                 _terrainPlants[next] = target;
             }

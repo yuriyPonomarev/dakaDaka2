@@ -147,19 +147,28 @@ namespace Emberdelve.Tests.Visual
         [TestCase("Archer", .175f, true)]
         [TestCase("Archer", .175f, false)]
         public void TransferUsesSuccessiveTreadsWithoutReplanting(string hero, float speedPerTick, bool up)
+            => CheckStairs(hero, speedPerTick, up, false);
+
+        [Test]
+        public void ArcherCarriesBothFeetAcrossUnsupportedCemeteryDescent()
+            => CheckStairs("Archer", .174833f, false, true);
+
+        private static void CheckStairs(string hero, float speedPerTick, bool up, bool cemetery)
         {
             var actor = new GameObject(hero + " stair stride");
             var course = new GameObject("Stair test");
             var baked = new Mesh();
             try
             {
-                const float rise = .12f, run = .49f, first = 1.65f;
+                int count = cemetery ? 14 : 6;
+                float rise = cemetery ? .20f : .12f, run = cemetery ? .36f : .49f;
+                float first = cemetery ? 5.50f - (count - 1) * run : 1.65f;
                 Vector3 origin = Vector3.up * 100f;
                 int level = LayerMask.NameToLayer("Emv_Level");
-                for (int i = 0; i <= 6; i++)
+                for (int i = 0; i <= count; i++)
                 {
                     float start = i == 0 ? -2f : first + (i - 1) * run;
-                    float end = i == 6 ? 8f : first + i * run;
+                    float end = i == count ? 8f : first + i * run;
                     var block = new GameObject("Tread " + i);
                     block.layer = level;
                     block.transform.SetParent(course.transform);
@@ -211,6 +220,82 @@ namespace Emberdelve.Tests.Visual
                 type.GetField("_poseDt", Private).SetValue(body, 1f / 30f);
                 var input = new object[] { actor.transform.forward * speedPerTick };
                 Physics.SyncTransforms();
+
+                if (cemetery)
+                {
+                    // Seed 11, 30 Hz, west stair. Replay the measured root from
+                    // frame 13 through landing and idle, then restart walking.
+                    float[] approach = { 6.435894f, 6.331189f, 6.200769f, 6.054065f, 5.897047f,
+                        5.733497f, 5.565809f, 5.395502f, 5.223535f, 5.050517f, 4.876833f };
+                    Vector3 prior = origin + new Vector3(0f, count * rise + .03f, 6.5f);
+                    var grounded = type.GetField("_postureGrounded", Private);
+                    var lastKnee = new float[2];
+                    var upper = new[] { HumanBodyBones.LeftUpperLeg, HumanBodyBones.RightUpperLeg };
+                    var lower = new[] { HumanBodyBones.LeftLowerLeg, HumanBodyBones.RightLowerLeg };
+                    var ankle = new[] { HumanBodyBones.LeftFoot, HumanBodyBones.RightFoot };
+                    float[] restart = { 2.539895f, 2.435189f, 2.304770f, 2.158066f, 2.001048f, 1.837497f, 1.669810f, 1.499502f };
+                    float[] drop = { 1.579571f, 1.624614f, 1.712391f, 1.785640f, 1.873418f, 1.961195f, 2.048973f, 2.136751f };
+                    for (int frame = 13; frame <= 87; frame++)
+                    {
+                        float z = frame <= 23 ? approach[frame - 13] : Mathf.Max(2.604f, 4.876833f - (frame - 23) * speedPerTick);
+                        float y = frame < 20 ? .03f : Mathf.Max(-1.570376f, .013543f - (frame - 20) * .087778f);
+                        if (frame >= 59)
+                        {
+                            z = restart[Mathf.Min(frame - 59, restart.Length - 1)];
+                            y = frame < 67 ? -drop[frame - 59] : -2.172420f;
+                        }
+                        Vector3 root = origin + new Vector3(0f, count * rise + y, z);
+                        actor.transform.position = root;
+                        Vector3 eyes = head.position;
+                        input[0] = root - prior;
+                        prior = root;
+                        grounded.SetValue(body, frame <= 20 || (frame >= 39 && frame <= 60) || frame == 62 || frame >= 67);
+                        fit.Invoke(body, input);
+                        Assert.That(head.position, Is.EqualTo(eyes));
+                        Assert.That(actor.transform.position, Is.EqualTo(root));
+                        Assert.That((float)active.GetValue(body), Is.Positive, $"Lost terrain at {frame}");
+                        boots.BakeMesh(baked);
+                        baked.GetVertices(vertices);
+                        for (int j = 0; j < 2; j++)
+                        {
+                            Vector3 point = boots.transform.TransformPoint(vertices[tips[j]]);
+                            if (frame >= 24)
+                                Assert.That(Vector3.ProjectOnPlane(point - last[j], Vector3.up).magnitude,
+                                    Is.LessThan(.30f), $"Free toe {j} at {frame}");
+                            if ((frame >= 48 && frame <= 58) || frame >= 85)
+                                Assert.That(Vector3.Distance(last[j], point), Is.LessThan(.002f), $"Unsteady boot {j} at {frame}");
+                            if (frame == 59)
+                                Assert.That(Vector3.Dot(point - last[j], actor.transform.forward), Is.GreaterThan(-.015f));
+                            last[j] = point;
+                            Vector3 knee = anim.GetBoneTransform(lower[j]).position;
+                            float bend = Vector3.Angle(knee - anim.GetBoneTransform(upper[j]).position,
+                                anim.GetBoneTransform(ankle[j]).position - knee);
+                            if (frame >= 39 && frame <= 57)
+                                Assert.That(Mathf.Abs(bend - lastKnee[j]), Is.LessThan(25f), $"Knee {j} at {frame}");
+                            lastKnee[j] = bend;
+                        }
+                        if (frame >= 24)
+                        {
+                            float gap = float.PositiveInfinity, left = float.PositiveInfinity, right = float.PositiveInfinity;
+                            foreach (Vector3 v in vertices)
+                            {
+                                Vector3 point = boots.transform.TransformPoint(v) - origin;
+                                int tread = Mathf.Clamp(Mathf.FloorToInt((point.z - first) / run) + 1, 0, count);
+                                float clearance = point.y - tread * rise;
+                                gap = Mathf.Min(gap, clearance);
+                                if (point.x < 0f) left = Mathf.Min(left, clearance);
+                                else right = Mathf.Min(right, clearance);
+                            }
+                            Assert.That(gap, Is.GreaterThan(-.003f), $"Boot through edge at {frame}");
+                            if (frame >= 67)
+                                Assert.That(gap, Is.LessThan(.010f), $"Lost both contacts at {frame}");
+                            if ((frame >= 48 && frame <= 58) || frame >= 85)
+                                Assert.That(Mathf.Max(left, right), Is.LessThan(.010f), $"Unsupported boot at {frame}");
+                        }
+                        restore.Invoke(body, null);
+                    }
+                    return;
+                }
 
                 int previous = up ? 0 : 6, held = -1;
                 Vector3 anchor = default;
