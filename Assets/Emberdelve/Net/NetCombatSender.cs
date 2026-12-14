@@ -57,6 +57,10 @@ namespace Emberdelve.Net
         private bool _rangedMode;
         private bool _drawHeld;
         private bool _drawCancelPending;
+        private WeaponData _heldBow;
+        private uint _bowStartSequence, _bowReleaseSequence;
+        private float _bowReadyAt, _bowConfirmedReadyAt, _bowRecovery;
+        private bool _bowRetried;
         private bool _guardHeld;
         private bool _attackHeld;
         private float _nextAttackRefresh;
@@ -86,6 +90,7 @@ namespace Emberdelve.Net
                 else if (intent != CombatIntentKind.Reload) _queue.Enqueue(intent);
             }
             _drawHeld = false;
+            _heldBow = null;
             // Separate priority slot: a full ordinary queue must not lose or delay cancellation.
             _drawCancelPending = cancel;
         }
@@ -174,12 +179,39 @@ namespace Emberdelve.Net
             _lastSendAt = now;
             _sequence++;
             _sent++;
+            if (kind == CombatIntentKind.DrawStart && _heldBow != null)
+                _bowStartSequence = _sequence;
+            if (kind == CombatIntentKind.DrawRelease)
+            {
+                // Predict from the actual send, not a release still waiting in the throttle queue.
+                _bowRecovery = _rig.ActiveWeapon != null ? _rig.ActiveWeapon.releaseRecoverySeconds : 0f;
+                _bowReleaseSequence = _sequence;
+                _bowReadyAt = Time.time + _bowRecovery;
+            }
             _owner.CombatIntentRpc((int)kind, _sequence);
             Debug.Log(NetTuning.LogPrefix + "[client] combat-intent sent seq=" + _sequence + " kind=" + kind);
         }
 
         private void OnResult(CombatResultWire result)
         {
+            if (result.Kind == (byte)CombatIntentKind.DrawRelease && result.Sequence == _bowReleaseSequence)
+            {
+                if (result.OutcomeKind == CombatOutcome.Refused) _bowReadyAt = 0f;
+                else _bowConfirmedReadyAt = Time.time + _bowRecovery;
+            }
+            if (result.Kind == (byte)CombatIntentKind.DrawStart && result.Sequence == _bowStartSequence
+                && result.OutcomeKind == CombatOutcome.Refused && _drawHeld && _heldBow != null)
+            {
+                _drawHeld = false;
+                // Jitter can put the predicted start just before server recovery. Retry only once,
+                // using receipt of the last accepted release as a conservative upper bound.
+                if (result.ReasonCode == CombatRefusalCode.TooEarly && !_bowRetried)
+                {
+                    _bowRetried = true;
+                    _bowReadyAt = _bowConfirmedReadyAt;
+                }
+                else _heldBow = null;
+            }
             // Real-input weapon detection: the client does not know which hand the server wields, the server's refusal tells it.
             if (result.OutcomeKind == CombatOutcome.Refused && result.ReasonCode == CombatRefusalCode.WrongWeapon)
             {
@@ -229,6 +261,7 @@ namespace Emberdelve.Net
                 CancelDrawInput();
                 return;
             }
+            if (_heldBow != null && _heldBow != _rig.ActiveWeapon) CancelDrawInput();
             // Replicated equipment is already available; do not burn the first click probing WrongWeapon.
             if (_rig.ActiveWeapon != null) _rangedMode = _rig.ActiveWeapon.IsRanged;
 
@@ -263,7 +296,15 @@ namespace Emberdelve.Net
                     if (ranged != null && ranged.HasAuthoritativeAmmo && !ranged.IsReloading
                         && ranged.Magazine < _rig.ActiveWeapon.magazineSize && ranged.Reserve > 0
                         && Enqueue(CombatIntentKind.Reload))
+                    {
+                        _heldBow = null;
                         _nextHeldReloadRequest = Time.unscaledTime + .25f;
+                    }
+                }
+                if (_rig.ActiveWeapon != null && _rig.ActiveWeapon.releaseRecoverySeconds > 0f)
+                {
+                    BowInput(_rig.ActiveWeapon, input.PrimaryPressed, input.PrimaryHeld, input.PrimaryReleased);
+                    return;
                 }
                 if (input.PrimaryPressed && !_drawHeld) { _drawHeld = Enqueue(CombatIntentKind.DrawStart); }
                 if (input.PrimaryReleased && _drawHeld) { Enqueue(CombatIntentKind.DrawRelease); _drawHeld = false; }
@@ -278,6 +319,31 @@ namespace Emberdelve.Net
             }
             else ReleaseHeldAttack();
 
+        }
+
+        private void BowInput(WeaponData weapon, bool pressed, bool held, bool released)
+        {
+            if (released || !held)
+            {
+                _heldBow = null;
+                if (_drawHeld)
+                {
+                    if (!released || !Enqueue(CombatIntentKind.DrawRelease)) { CancelDrawInput(); return; }
+                    _drawHeld = false;
+                }
+                // A fresh down after up in the same update waits behind the queued release.
+                if (!pressed || !held) return;
+            }
+
+            if (pressed && !_drawHeld)
+            {
+                _heldBow = weapon;
+                _bowRetried = false;
+            }
+            // Wait outside the queue so a release or cancellation can still discard this press.
+            if (_heldBow != weapon || _drawHeld || Time.time < _bowReadyAt || _drawCancelPending
+                || _queue.Count != 0 || Time.unscaledTime - _lastSendAt < CombatNetLimits.ClientMinIntervalSeconds) return;
+            _drawHeld = Enqueue(CombatIntentKind.DrawStart);
         }
 
         // ---- scripted drivers ------------------------------------------------------------------------
@@ -753,21 +819,40 @@ namespace Emberdelve.Net
                     SingleShotReloadProof();
                     return;
                 }
-                if (_counter >= _params.Shots * 3) { NextPhase(4); return; }
+                // Re-press once on the next frame after a shot. Use the same input path as the
+                // owner, holding through recovery and starting the hold timer only on send.
+                bool press = _counter % 2 == 0;
+                if (press || !_drawHeld)
+                {
+                    BowInput(_rig.ActiveWeapon, press, true, false);
+                    if (press) _counter++;
+                    _nextAt = Time.unscaledTime + _params.Hold;
+                    return;
+                }
                 if (Time.unscaledTime < _nextAt) return;
-                int step = _counter % 3;
-                if (step == 0) { Enqueue(CombatIntentKind.DrawStart); _nextAt = Time.unscaledTime + _params.Hold; }
-                else if (step == 1) { Enqueue(CombatIntentKind.DrawRelease); _nextAt = Time.unscaledTime + 1.5f; }
-                else { _nextAt = Time.unscaledTime; }
+                // The final full shot and the new press for the early-release probe share a frame.
                 _counter++;
+                bool last = _counter >= _params.Shots * 2;
+                BowInput(_rig.ActiveWeapon, last, last, true);
+                if (last) NextPhase(4);
                 return;
             }
 
-            if (_phase == 4) // the early release
+            if (_phase == 4) // no further press, only hold through recovery and release early
             {
+                if (_counter == 0 && !_drawHeld)
+                {
+                    BowInput(_rig.ActiveWeapon, false, true, false);
+                    _nextAt = Time.unscaledTime + _params.Early;
+                    return;
+                }
                 if (Time.unscaledTime < _nextAt) return;
-                if (_counter == 0) { Enqueue(CombatIntentKind.DrawStart); _nextAt = Time.unscaledTime + _params.Early; _counter = 1; }
-                else if (_counter == 1) { Enqueue(CombatIntentKind.DrawRelease); _nextAt = Time.unscaledTime + 1.5f; _counter = 2; }
+                if (_counter == 0)
+                {
+                    BowInput(_rig.ActiveWeapon, false, false, true);
+                    _nextAt = Time.unscaledTime + 1.5f;
+                    _counter++;
+                }
                 else Finish("shots-done");
             }
         }

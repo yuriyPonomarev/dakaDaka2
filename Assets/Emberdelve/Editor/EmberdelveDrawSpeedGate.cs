@@ -7,6 +7,7 @@ using Emberdelve.Combat;
 using Emberdelve.Core;
 using Emberdelve.Data;
 using Emberdelve.Items;
+using Emberdelve.Net.Rules;
 using Emberdelve.Player;
 using Emberdelve.Stats;
 using UnityEditor;
@@ -252,7 +253,13 @@ namespace Emberdelve.EditorTools
             Check(_shots == shots + 1, "release emits no repeated launch");
             Check(rig.CurrentHealth == hp, "release does not refill health: " + hp + " -> " + rig.CurrentHealth);
             Check(rig.Mana.CurrentMana == mana, "release does not refill mana: " + mana + " -> " + rig.Mana.CurrentMana);
-            if (!archer)
+            if (archer)
+            {
+                IEnumerator repeat = RepeatDuringRecovery(rig);
+                while (repeat.MoveNext()) yield return repeat.Current;
+                shots += 2; // two additional accepted releases before the cancellation check below
+            }
+            else
             {
                 Check(weapon.magazineSize == 1 && !weapon.reloadWhileHeld && ranged.Magazine == 0,
                     "single-shot crossbow is empty after one bolt and requires manual reload");
@@ -293,6 +300,59 @@ namespace Emberdelve.EditorTools
             DamageInfo damage = DamageResolver.Resolve(weapon, in intent, in hit, target, rig.GetOutgoingDamageMultiplier(weapon));
             Close(damage.Amount, archer ? 31.45408f : 18.6f, "same half-charge damage unchanged", .0002f);
         }
+        private IEnumerator RepeatDuringRecovery(PlayerRig rig)
+        {
+            var ranged = rig.GetComponent<RangedCombat>();
+            int magazine = ranged.Magazine, shots = _shots, accepted = _authority.AcceptedCount;
+            NextClock();
+            ranged.RemoteDriven = true;
+            Check(!ranged.ServerBeginDraw(out var reason) && reason == CombatRefusalCode.TooEarly
+                && !ranged.ServerDraw.IsDrawing, "server refuses premature start without opening its charge clock");
+            ranged.RemoteDriven = false;
+
+            MouseLeft(true); yield return null;
+            Check(rig.Input.PrimaryHeld && ranged.DrawRecoveryRemaining > 0f, "second press lands during recovery");
+            bool idle = true;
+            while (ranged.DrawRecoveryRemaining > 0f)
+            {
+                idle &= !ranged.IsDrawing && ranged.Charge == 0f && ranged.ActiveDrawDuration == 0f;
+                yield return null;
+            }
+            Check(idle && ranged.IsDrawing && !rig.Input.PrimaryPressed, "one held re-press starts on the first eligible frame");
+            Close(ranged.Charge, 0f, "waiting does not pre-charge the second shot");
+            Close(ranged.ActiveDrawDuration, _bow.drawTime / 1.12f, "second draw captures normal duration");
+            Visual(rig, false);
+            float until = Time.time + ranged.ActiveDrawDuration;
+            while (Time.time < until) yield return null;
+            MouseLeft(false); MouseLeft(true); yield return null;
+            Check(rig.Input.PrimaryReleased && rig.Input.PrimaryPressed && rig.Input.PrimaryHeld,
+                "mouse up and down occurred in one Input System update");
+            Check(_shots == shots + 1 && ranged.Magazine == magazine - 1 && _authority.AcceptedCount == accepted + 1,
+                "second release launches and spends exactly once");
+            Check(!ranged.IsDrawing && ranged.DrawRecoveryRemaining > 0f, "same-frame press waits for recovery");
+            NextClock();
+            while (ranged.DrawRecoveryRemaining > 0f) yield return null;
+            Check(ranged.IsDrawing && ranged.Charge == 0f && rig.Input.PrimaryHeld && !rig.Input.PrimaryPressed,
+                "same-frame re-press starts exactly once without an extra edge or pre-charge");
+            until = Time.time + ranged.ActiveDrawDuration;
+            while (Time.time < until) yield return null;
+            MouseLeft(false); yield return null;
+            Check(_shots == shots + 2 && ranged.Magazine == magazine - 2 && _authority.AcceptedCount == accepted + 2,
+                "third release launches and spends exactly once");
+
+            MouseLeft(true); yield return null;
+            MouseLeft(false); yield return null;
+            Check(ranged.DrawRecoveryRemaining > 0f && !ranged.IsDrawing, "quick tap during recovery never starts drawing");
+            MouseLeft(true); yield return null;
+            rig.Input.QuickWheelCaptured = true; yield return null;
+            rig.Input.QuickWheelCaptured = false;
+            while (ranged.DrawRecoveryRemaining > 0f) yield return null;
+            yield return null;
+            Check(rig.Input.PrimaryHeld && !ranged.IsDrawing, "wheel cancelled pending press, held level alone cannot restart");
+            MouseLeft(false); yield return null;
+            Check(_shots == shots + 2 && ranged.Magazine == magazine - 2, "discarded presses never shoot or spend");
+        }
+
         private void Rate(PlayerRig rig, float factor, bool copy = false)
         {
             if (copy) rig.Class.attributeCurveProfile = Clone(rig.Class.attributeCurveProfile);

@@ -36,6 +36,7 @@ namespace Emberdelve.Combat
         private int _reserve;
         private int _maxReserve;
         private bool _drawing;
+        private bool _waitingForRecovery;
         private float _drawStartedAt;
         private WeaponData _drawWeapon;
         private float _drawAuthoredTime;
@@ -191,7 +192,7 @@ namespace Emberdelve.Combat
             EmberdelveInput input = rig.Input;
             if (input == null || !input.GameplayInputEnabled || input.QuickWheelCaptured || InventoryInputFocus.OwnsEscape) { CancelDraw(); rig.SetGuardHeld(false); return; }
 
-            if (rig.IsDead || rig.WeaponInputSuppressed)
+            if (rig.IsDead || rig.IsExtracted || rig.WeaponInputSuppressed)
             {
                 CancelDraw();
                 rig.SetGuardHeld(false);
@@ -231,8 +232,18 @@ namespace Emberdelve.Combat
                 else StartReload();
             }
 
-            if (input.PrimaryPressed && !_drawing && !_reloading && _magazine > 0 && Time.time >= _drawReadyAt)
+            // Remember only a fresh press on this bow. A held button coming back from UI cannot arm it.
+            // Mouse up and down can share an input update. The release belongs only to the old draw.
+            bool repressed = input.PrimaryReleased && input.PrimaryPressed && input.PrimaryHeld && _weapon.releaseRecoverySeconds > 0f;
+            bool releaseDraw = input.PrimaryReleased && (_drawing || !repressed);
+            bool canDraw = !_drawing && !_reloading && _magazine > 0;
+            if (!canDraw || !input.PrimaryHeld || releaseDraw) _waitingForRecovery = false;
+            else if (input.PrimaryPressed && _weapon.releaseRecoverySeconds > 0f && Time.time < _drawReadyAt)
+                _waitingForRecovery = true;
+
+            if (canDraw && (input.PrimaryPressed || _waitingForRecovery) && Time.time >= _drawReadyAt)
             {
+                _waitingForRecovery = false;
                 _drawWeapon = _weapon;
                 _drawAuthoredTime = _weapon.drawTime;
                 _drawDuration = ActionSpeedRules.DrawDuration(_drawAuthoredTime, rig.ActionSpeedFactor);
@@ -245,11 +256,12 @@ namespace Emberdelve.Combat
                 rig.SetDrawVisual(Charge);
                 rig.SetAimingPenalty(MoveMultiplier(_weapon, true, false));
 
-                if (input.PrimaryReleased)
+                if (releaseDraw)
                 {
                     float charge = Charge;
                     WeaponData drawnWeapon = _drawWeapon;
                     CancelDraw();
+                    _waitingForRecovery = repressed;
 
                     if (charge >= drawnWeapon.minChargeToFire) Fire(charge);
                     else GameEvents.RaiseToast(OwnerId, "Shot released too early");
@@ -463,6 +475,7 @@ namespace Emberdelve.Combat
         /// <summary>Abandons an in-progress draw, e.g. because a skill is about to fire instead.</summary>
         public void CancelDraw()
         {
+            _waitingForRecovery = false;
             _serverDraw.Cancel();
             _drawing = false;
             _drawWeapon = null;
