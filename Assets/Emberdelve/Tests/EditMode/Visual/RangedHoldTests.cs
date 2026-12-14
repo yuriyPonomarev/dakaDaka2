@@ -52,6 +52,31 @@ namespace Emberdelve.Tests.Visual
             Assert.That(worst, Is.LessThan(.005f), "weapon off its ready hold by " + (worst * 100f).ToString("0.0") + " cm at " + at);
         }
 
+        [TestCase(30)]
+        [TestCase(60)]
+        [TestCase(120)]
+        public void ReleasedStringWristStaysBelowTheEyesAsItPassesTheFace(int hz)
+        {
+            WeaponData bow = Find(false);
+            Assert.That(bow, Is.Not.Null);
+            var tracker = new BodyRangedMotion.Tracker();
+            float dt = 1f / hz;
+            for (int i = 0; i < hz; i++)
+                BodyRangedMotion.Step(tracker, bow, true, 1f, false, 0f, false, false, default, dt);
+            for (int i = 0; i < hz / 10; i++)
+            {
+                var pose = BodyRangedMotion.Step(tracker, bow, false, 0f, false, 0f, false, false, default, dt);
+                Assert.That(tracker.State, Is.EqualTo("release"));
+                // Before arm IK, rotate about the arrow line as the shared presenter does.
+                // Keep room for the knuckles above the wrist during the first tenth of a second.
+                var turn = Quaternion.LookRotation(pose.Ahead, pose.Up);
+                var axis = pose.Weapon + turn * new Vector3(.024f, .015f, 0f);
+                var cant = Quaternion.AngleAxis(RemoteWeaponPresentation.AimBowCant * BodyRangedMotion.BowRaised(pose), pose.Ahead);
+                var wrist = axis + cant * (pose.RightHand - axis);
+                Assert.That(wrist.y, Is.LessThan(-.09f), $"release sample {i} at {hz} Hz");
+            }
+        }
+
         private static Vector3 InWeapon(in BodyRangedMotion.Pose p, Vector3 point) =>
             Quaternion.Inverse(Quaternion.LookRotation(p.Ahead, p.Up)) * (point - p.Weapon);
 

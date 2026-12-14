@@ -218,6 +218,51 @@ namespace Emberdelve.Player
             return Sample(keys, Times, phase);
         }
 
+        // Right wrist and elbow guide in millimetres, sampled at the montage's 30 Hz.
+        // Down in the canted bow frame is down and right on the body. The first key also
+        // starts the hand-over, so the wrist leaves its string contact continuously.
+        // Round the elbow's low point as the wrist passes the jaw and settles by the ear.
+        private static readonly (Vector3 wrist, Vector3 elbow)[] BowFollowThrough =
+        {
+            (new Vector3(0, -190, 0), Vector3.zero),
+            (new Vector3(0, -190, 0), Vector3.zero),
+            (new Vector3(-10, -192, 28), new Vector3(-6, -7, -1)),
+            (new Vector3(1, -160, 28), new Vector3(4, 4, 0)),
+            (new Vector3(-1, -94, 14), new Vector3(11, 14, 1)),
+            (new Vector3(-14, -26, 6), new Vector3(18, 27, 2)),
+            (new Vector3(-6, -19, 3), new Vector3(15, 24, 2)),
+            (new Vector3(-4, -10, -2), new Vector3(6, 10, 1)),
+            (new Vector3(-2, -4, 0), new Vector3(-2, -3, 0)),
+            (Vector3.zero, new Vector3(-4, -8, 0)),
+            (Vector3.zero, new Vector3(-2, -4, 0)),
+            default
+        };
+
+        private static Pose BowReleasePose(float seconds)
+        {
+            Pose pose = AtPhase(BowRelease, seconds / BowReleaseSeconds);
+            float frame = seconds * 30f;
+            int last = BowFollowThrough.Length - 1;
+            if (frame >= last) return pose;
+            int i = Mathf.Max(1, Mathf.FloorToInt(frame));
+            float t = Mathf.Max(0f, frame - i);
+            var prior = BowFollowThrough[i - 1];
+            var a = BowFollowThrough[i];
+            var b = BowFollowThrough[i + 1];
+            var next = BowFollowThrough[Mathf.Min(i + 2, last)];
+            // Hermite interpolation with stationary ends for render rates above the key rate.
+            Vector3 Offset(Vector3 before, Vector3 start, Vector3 end, Vector3 after)
+            {
+                Vector3 enter = i == 1 ? Vector3.zero : .5f * (end - before);
+                Vector3 leave = i + 1 == last ? Vector3.zero : .5f * (after - start);
+                return .001f * (Vector3.Lerp(start, end, t * t * (3f - 2f * t))
+                    + t * (1f - t) * ((1f - t) * enter - t * leave));
+            }
+            pose.RightHand += Offset(prior.wrist, a.wrist, b.wrist, next.wrist);
+            pose.RightElbow += Offset(prior.elbow, a.elbow, b.elbow, next.elbow);
+            return pose;
+        }
+
         // ---- What a body shows from one frame to the next --------------------------------------------------------------
 
         /// <summary>The table's memory for one body: what it did last frame, the release, the shot, the reload's end, the guard.</summary>
@@ -355,7 +400,7 @@ namespace Emberdelve.Player
             }
             else if (!crossbow && s.ReleaseFor < BowReleaseSeconds)
             {
-                target = AtPhase(BowRelease, s.ReleaseFor / BowReleaseSeconds); source = SourceRelease; state = "release";
+                target = BowReleasePose(s.ReleaseFor); source = SourceRelease; state = "release";
                 fingers = StringRelease; fingerPhase = s.ReleaseFor / BowReleaseSeconds;
             }
             else if (crossbow && s.FireFor < CrossbowFireSeconds)
@@ -391,7 +436,7 @@ namespace Emberdelve.Player
             float[] start = switched && fromString ? s.Target : null;
             if (switched && (source == SourceRelease || source == SourceFire))
             {
-                Write(AtPhase(source == SourceRelease ? BowRelease : CrossbowFire, 0f), s.Start);
+                Write(source == SourceRelease ? BowReleasePose(0f) : AtPhase(CrossbowFire, 0f), s.Start);
                 start = s.Start;
             }
             s.Blend.Step(s.Target, switched, reaction.IsActive && reaction.Kind == CombatReactionKind.GuardBroken && switched, blend, dt, s.Result, start);
