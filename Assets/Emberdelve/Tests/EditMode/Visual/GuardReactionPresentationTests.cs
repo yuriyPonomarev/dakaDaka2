@@ -11,6 +11,75 @@ namespace Emberdelve.Tests.Visual
 {
     public sealed class GuardReactionPresentationTests
     {
+        [TestCase("Archer", 30)]
+        [TestCase("Archer", 60)]
+        [TestCase("Warrior", 60)]
+        public void RapierHeavyBlockReturnsToHeldGuardWithoutDroppingTheHand(string hero, int rate)
+        {
+            var weapon = AssetDatabase.LoadAssetAtPath<WeaponData>("Assets/Emberdelve/Data/Weapon_EmberRapier.asset");
+            var root = new GameObject("Held rapier after impact");
+            try
+            {
+                var model = Object.Instantiate(Resources.Load<GameObject>("Emberdelve/PlayerVisuals/" + hero + "LowPoly"), root.transform);
+                var anim = model.GetComponentInChildren<Animator>();
+                anim.Rebind();
+                anim.Update(0f);
+                var body = HumanJointRanges.Body.From(anim);
+                var readings = new float[HumanJointRanges.MotionCount * 2];
+                var view = root.AddComponent<RemoteWeaponPresentation>();
+                view.BindBody(root.transform, model);
+                var restore = typeof(RemoteWeaponPresentation).GetMethod("Update", BindingFlags.NonPublic | BindingFlags.Instance);
+                var aim = new SwingFrame(Vector3.up * 1.65f, Quaternion.identity);
+                float dt = 1f / rate;
+                void Step(CombatReactionState state)
+                {
+                    restore.Invoke(view, null);
+                    anim.Update(dt);
+                    view.Present(weapon.weaponId, "", "", true, false, 0f, default, aim, bot: true);
+                    view.PresentReaction(state);
+                    view.PoseNow(dt);
+                }
+                for (int i = 0; i < rate; i++) Step(default);
+                var held = root.transform.Find("RemoteMainHand");
+                var fingers = new[] { HumanBodyBones.RightThumbDistal, HumanBodyBones.RightIndexDistal,
+                    HumanBodyBones.RightMiddleDistal, HumanBodyBones.RightRingDistal, HumanBodyBones.RightLittleDistal };
+                Vector3 Contact(HumanBodyBones id) => Quaternion.Inverse(held.rotation) * (anim.GetBoneTransform(id).position - held.position);
+                var grip = System.Array.ConvertAll(fingers, Contact);
+                var start = body.Hand[0].position;
+                var before = start;
+                float duration = CombatReactionRules.BlockSeconds(CombatReactionKind.BlockHeavy, CombatFlowTuning.Default);
+                float drop = 0f, drift = 0f, maxStep = 0f, peak = 0f, minBend = 180f;
+                // Keep RMB held for another half second, including the table hand-over.
+                for (int i = 0; i * dt < duration + .5f; i++)
+                {
+                    float t = i * dt;
+                    Step(t < duration ? new CombatReactionState(CombatReactionKind.BlockHeavy, duration - t, duration) : default);
+                    HumanJointRanges.Measure(body, readings);
+                    for (var axis = HumanJointRanges.Motion.ArmBehind; axis <= HumanJointRanges.Motion.WristSide; axis++)
+                    {
+                        float angle = readings[HumanJointRanges.Slot(axis, 0)];
+                        var limit = HumanJointRanges.For(axis);
+                        Assert.That(angle, Is.InRange(limit.Min, limit.Max), $"Right {axis} at {t:F3} s");
+                    }
+                    minBend = Mathf.Min(minBend, readings[HumanJointRanges.Slot(HumanJointRanges.Motion.Elbow, 0)]);
+                    peak = Mathf.Max(peak, readings[HumanJointRanges.Slot(HumanJointRanges.Motion.ArmRoll, 0)]);
+                    var wrist = body.Hand[0].position;
+                    drop = Mathf.Max(drop, start.y - wrist.y);
+                    maxStep = Mathf.Max(maxStep, Vector3.Distance(wrist, before));
+                    before = wrist;
+                    for (int finger = 0; finger < fingers.Length; finger++)
+                        drift = Mathf.Max(drift, Vector3.Distance(grip[finger], Contact(fingers[finger])));
+                }
+                TestContext.WriteLine($"Roll {peak:F2}, elbow min {minBend:F2}, drop {drop:F4}, step {maxStep:F4}, fingertips {drift:F5} m");
+                Assert.That(minBend, Is.GreaterThanOrEqualTo(HumanJointRanges.BentEnough), "Roll must remain measurable");
+                Assert.That(drop, Is.InRange(.02f, .12f), "Absorb the hit without dropping guard");
+                Assert.That(maxStep, Is.LessThan(1.8f * dt), "Continuous return at the sampled rate");
+                Assert.That(drift, Is.LessThan(.003f), "Five fingertips stay on the hilt");
+                Assert.That(Vector3.Distance(before, start), Is.LessThan(.01f), "Return to the held pose");
+            }
+            finally { Object.DestroyImmediate(root); }
+        }
+
         [TestCase("Archer", "EmberRapier")]
         [TestCase("Archer", "HollowBow")]
         [TestCase("Warrior", "EmberCrossbow")]

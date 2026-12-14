@@ -62,7 +62,10 @@ namespace Emberdelve.Player
         private Vector3 _rapierGuardHand, _rapierGuardElbow, _rapierGuardGrip;
         private Quaternion _rapierHandTurn, _rapierWeaponTurn;
         private Vector3 _rapierGuardScale;
-        private bool _rapierHasGuard;
+        private bool _rapierHasGuard, _rapierHoldingHeavy;
+        private Quaternion _guardChest, _guardUpper, _guardForearm, _guardWrist;
+        private Vector3 _guardHinge;
+        private float _guardFlex;
 
         private float _rapierRelease;
         private Transform _bowGuardWeapon;
@@ -93,7 +96,7 @@ namespace Emberdelve.Player
             if (_rapierGuardWeapon != weapon)
             {
                 _rapierGuardWeapon = weapon;
-                _rapierHasGuard = false;
+                _rapierHasGuard = _rapierHoldingHeavy = false;
                 _rapierRelease = 0f;
             }
             Vector3 eye = _frame.Eye;
@@ -101,7 +104,12 @@ namespace Emberdelve.Player
             var kind = _reaction.Kind;
             bool lost = kind == CombatReactionKind.GuardBroken;
             bool reacting = _reaction.IsActive && (kind == CombatReactionKind.BlockHeavy || lost);
-            if (_swing || _recoil || (_reaction.IsActive && !reacting)) { _rapierRelease = 0f; return; }
+            if (_swing || _recoil || (_reaction.IsActive && !reacting))
+            {
+                _rapierHoldingHeavy = false;
+                _rapierRelease = 0f;
+                return;
+            }
             if (!reacting && _rapierRelease <= 0f)
             {
                 if (_guard) RememberGuard();
@@ -117,17 +125,26 @@ namespace Emberdelve.Player
             float mix;
             if (reacting)
             {
+                _rapierHoldingHeavy = !lost;
                 mix = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .13f, phase));
                 _rapierRelease = releaseSeconds;
             }
             else
             {
-                _rapierRelease = Mathf.Max(0f, _rapierRelease - _poseDt);
+                // The reaction table ends low. Keep the braced arm until the table has
+                // blended back into the held guard. A real release starts lowering immediately.
+                if (!_rapierHoldingHeavy || !_guard || !_table.Blend.Active)
+                    _rapierRelease = Mathf.Max(0f, _rapierRelease - _poseDt);
                 mix = Mathf.SmoothStep(0f, 1f, _rapierRelease / releaseSeconds);
             }
-            Vector3 give = lost ? new Vector3(.16f, -.31f, -.09f) : new Vector3(.052f, -.056f, -.066f);
+            if (_rapierHoldingHeavy)
+            {
+                CarryRapierGuard(weapon, frame, pulse, mix);
+                return;
+            }
+            Vector3 give = new Vector3(.16f, -.31f, -.09f);
             Quaternion turn = Quaternion.Slerp(Quaternion.identity,
-                lost ? Quaternion.Euler(43f, 18f, -23f) : Quaternion.Euler(12f, 7f, -8f), pulse);
+                Quaternion.Euler(43f, 18f, -23f), pulse);
             Vector3 desiredHand = eye + frame * (_rapierGuardHand + give * pulse);
             Vector3 desiredElbow = eye + frame * (_rapierGuardElbow + give * (.45f * pulse));
             Quaternion wrist = Quaternion.Slerp(_right.rotation, frame * turn * _rapierHandTurn, mix);
@@ -151,7 +168,40 @@ namespace Emberdelve.Player
                 _rapierHandTurn = back * _right.rotation;
                 _rapierWeaponTurn = back * weapon.rotation;
                 _rapierGuardScale = weapon.localScale;
+                _guardChest = back * ChestNow;
+                _guardUpper = back * _rightShoulder.rotation;
+                _guardForearm = _rightElbow.localRotation;
+                _guardWrist = _right.localRotation;
+                Vector3 upper = _rightElbow.position - _rightShoulder.position;
+                Vector3 fore = _right.position - _rightElbow.position;
+                _guardFlex = Vector3.Angle(upper, fore);
+                _guardHinge = _rightElbow.parent.InverseTransformDirection(Vector3.Cross(upper, fore).normalized);
             }
+        }
+
+        // The chest recoils under the raised guard. A fixed world-space wrist pulled
+        // the arm straight twice. Carry part of the chest turn at the shoulder and
+        // let the elbow open a little in its own plane, preserving the wrist and grip.
+        private void CarryRapierGuard(Transform weapon, Quaternion frame, float pulse, float mix)
+        {
+            Remember(_rightShoulder); Remember(_rightElbow); Remember(_right); Remember(weapon);
+            Quaternion handBack = Quaternion.Inverse(_right.rotation);
+            Vector3 localGrip = handBack * (weapon.position - _right.position);
+            Quaternion localTurn = handBack * weapon.rotation;
+            Quaternion guardBack = Quaternion.Inverse(_rapierHandTurn);
+            Quaternion chestTurn = ChestNow * Quaternion.Inverse(frame * _guardChest);
+            Quaternion upper = Quaternion.Slerp(Quaternion.identity, chestTurn, .45f) * frame * _guardUpper;
+            float opening = Mathf.Min(6f, Mathf.Max(0f, _guardFlex - 40f)) * pulse;
+            Quaternion forearm = Quaternion.AngleAxis(-opening, _guardHinge) * _guardForearm;
+            _rightShoulder.rotation = Quaternion.Slerp(_rightShoulder.rotation, upper, mix);
+            _rightElbow.localRotation = Quaternion.Slerp(_rightElbow.localRotation, forearm, mix);
+            _right.localRotation = Quaternion.Slerp(_right.localRotation, _guardWrist, mix);
+            // The hilt stays fixed in the guarding fist throughout the impact.
+            float contact = _guard && _reaction.IsActive ? 1f : mix;
+            Vector3 grip = Vector3.Lerp(localGrip, guardBack * _rapierGuardGrip, contact);
+            Quaternion turn = Quaternion.Slerp(localTurn, guardBack * _rapierWeaponTurn, contact);
+            weapon.SetPositionAndRotation(_right.position + _right.rotation * grip, _right.rotation * turn);
+            weapon.localScale = Vector3.Lerp(weapon.localScale, _rapierGuardScale, mix);
         }
     }
 }
