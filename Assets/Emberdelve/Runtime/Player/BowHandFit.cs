@@ -172,7 +172,7 @@ namespace Emberdelve.Player
                 public readonly Vector3[] Tip = new Vector3[5];
                 public readonly bool[] TipKnown = new bool[5];
                 public bool Measured;
-                public float MiddleTipCurl;
+                public bool ArcherGlove;
             }
 
             private static readonly Dictionary<long, Shape> Shapes = new Dictionary<long, Shape>();
@@ -308,9 +308,9 @@ namespace Emberdelve.Player
                     }
                     // The Archer glove's last middle phalanx stops short on the conservative leather
                     // envelope. Fit its measured pad after the other joints have settled.
-                    if (_shape.MiddleTipCurl > 0f)
+                    if (_shape.ArcherGlove)
                     {
-                        float curl = Mathf.Clamp(MostBend[2] - Bend(1, 2, k, sign), 0f, _shape.MiddleTipCurl);
+                        float curl = Mathf.Clamp(MostBend[2] - Bend(1, 2, k, sign), 0f, 6f);
                         Transform tip = _fingers[5];
                         tip.rotation = Quaternion.AngleAxis(sign * curl, k) * tip.rotation;
                     }
@@ -435,6 +435,17 @@ namespace Emberdelve.Player
             {
                 Transform root = _thumb[0];
                 if (root == null || _thumb[1] == null || _thumb[2] == null) return;
+                // Rotating the base alone leaves the Archer glove's folded distal pad inside the grip.
+                // This shared local pose seats it against the back of the wrap, below the top binding.
+                // Calibrated on the baked three-joint chain in the glove's own bind frames.
+                if (_shape.ArcherGlove && root.parent == Hand)
+                {
+                    foreach (Transform joint in _thumb) changing?.Invoke(joint);
+                    root.localRotation = new Quaternion(.392907f, -.808947f, .051837f, .434278f).normalized;
+                    _thumb[1].localRotation = new Quaternion(.131588f, .072489f, .095259f, .984068f).normalized;
+                    _thumb[2].localRotation = new Quaternion(.338933f, .020755f, .118957f, .933048f).normalized;
+                    return;
+                }
                 float gap = ThumbGap(out Vector3 at);
                 bool inside = gap < Margin;
                 Vector3 local = _toBow.MultiplyPoint3x4(at);
@@ -606,7 +617,7 @@ namespace Emberdelve.Player
                         middleTipSkins++;
                         // Calibrated against the baked glove and rendered riser in draw, hold and
                         // release. Keep the unadjusted fit for other gloves or layered fingertips.
-                        _shape.MiddleTipCurl = middleTipSkins == 1 && mesh.name == "Archer_GlovesLeather" ? 6f : 0f;
+                        _shape.ArcherGlove = middleTipSkins == 1 && mesh.name == "Archer_GlovesLeather";
                     }
                     // The fingertips end where their skin does.
                     for (int s = 2; s < Segments; s += 3)
