@@ -8,6 +8,8 @@ using Emberdelve.Stats;
 namespace Emberdelve.Player
 {
     // Cosmetic only: follows the existing rig and cannot move it or add hit shapes.
+    // Sample the current PlayerLook and aim before the common body solve (100) and eye camera (25000).
+    [DefaultExecutionOrder(50)]
     public sealed class PlayerAvatar : MonoBehaviour
     {
         private PlayerRig _rig;
@@ -35,6 +37,7 @@ namespace Emberdelve.Player
         private int _armLayer=-1;
         private string _armState;
         private float _armWeight;
+        private static readonly int RunHash = Animator.StringToHash("Run");
         private static readonly int LocoScaleHash=Animator.StringToHash(LocomotionGait.ScaleParameter);
         public void PresentArmor(string head, string chest, string legs, string hands, string feet, string back)
         {
@@ -63,6 +66,8 @@ namespace Emberdelve.Player
             if(_rig==null || _class==_rig.Class) return;
             _class=_rig.Class; if(_model!=null) Destroy(_model);
             _gaitLimits = Vector2.zero;
+            _velocity = Vector3.zero;
+            _bodyTurn = 0f;
             if(_class==null || _class.characterVisual==null) return;
             _classMovementFactor = AttributeCurveProfile.CaptureMovement(_class.attributeCurveProfile).Evaluate(_class.dexterity);
             _model=Instantiate(_class.characterVisual,transform); _model.name="ClassAvatar";
@@ -105,7 +110,16 @@ namespace Emberdelve.Player
         private void PoseGroundMovement(Vector3 delta, float dt)
         {
             float motionBlend = 1f - Mathf.Exp(-dt / .08f);
-            if(dt>0) _velocity=Vector3.Lerp(_velocity,delta/dt,motionBlend);
+            if (dt > 0f)
+            {
+                Vector3 travel = delta / dt;
+                _velocity = Vector3.Lerp(_velocity, travel, motionBlend);
+                // Opposite samples can cancel for a single tick on a reversal. Keep the loop
+                // and the planted-foot phase instead of crossing through Idle and restarting.
+                if ((_state == "Walk" || _state == "Run") && _velocity.magnitude <= LocomotionGait.StandBelow
+                    && travel.magnitude > LocomotionGait.StandBelow)
+                    _velocity = travel.normalized * (LocomotionGait.StandBelow + .001f);
+            }
             float speed=_velocity.magnitude;
             bool fighting=_remoteGuard || _rig.IsGuarding || _remoteSwing;
             bool guarding=_remoteGuard || _rig.IsGuarding;
@@ -126,6 +140,18 @@ namespace Emberdelve.Player
                 _armWeight=Mathf.MoveTowards(_armWeight,arms==AvatarArms.Free ? 0f : 1f,dt*AvatarArms.WeightRate);
                 _animator.SetLayerWeight(_armLayer,_armWeight);
             }
+            // This frame was sampled before the new CrossFade request. Follow the
+            // actual clip through both ends of a sprint, even on a quick release.
+            if (_weapons != null && _animator != null)
+            {
+                float run = _animator.GetCurrentAnimatorStateInfo(0).shortNameHash == RunHash ? 1f : 0f;
+                if (_animator.IsInTransition(0))
+                {
+                    bool entering = _animator.GetNextAnimatorStateInfo(0).shortNameHash == RunHash;
+                    run = Mathf.Lerp(run, entering ? 1f : 0f, _animator.GetAnimatorTransitionInfo(0).normalizedTime);
+                }
+                _weapons.RunSample = run;
+            }
             if(next!=_state)
             {
                 _state=next;
@@ -145,7 +171,17 @@ namespace Emberdelve.Player
                 else _animator.speed=moving ? Mathf.Abs(rate) : 1f;   // older controllers: rate only, no reverse
             }
             float lateral = _weapons != null ? _weapons.LateralWeight(_velocity, moving && !fighting, dt) : 0f;
+            // The smoothed velocity crosses false headings on W -> D or D -> SA.
+            // Filter yaw once, toward the observed travel direction. Keep the leg
+            // cycle on its original smoothed velocity including a strafe reversal.
             float torsoTurn = Mathf.Lerp(turn, turn * .22f, lateral);
+            if (moving && !fighting && dt > 0f && delta.sqrMagnitude > .00000001f)
+            {
+                LocomotionGait.Resolve(delta.normalized, transform.forward, stride, 1f, out _, out float heading);
+                float across = Mathf.Abs(Vector3.Dot(delta.normalized, transform.right));
+                float side = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.78f, .97f, across));
+                torsoTurn = Mathf.Lerp(heading, heading * .22f, side);
+            }
             _bodyTurn=Mathf.Lerp(_bodyTurn,moving && !fighting && !_rig.IsDead ? torsoTurn : 0f,1f-Mathf.Exp(-dt/.15f));
             _model.transform.localRotation=Quaternion.Euler(0f,_bodyTurn,0f);
             float legTarget = 0f;
@@ -158,6 +194,7 @@ namespace Emberdelve.Player
             _legTurn = Mathf.Lerp(_legTurn, legTarget, 1f - Mathf.Exp(-dt / .15f));
             if (_weapons != null)
             {
+                _weapons.LongStep = longStep;
                 _weapons.SampleWalkingPose(_state == "Walk" && !fighting, dt);
                 float pelvisTurn = _weapons.TurnWalkingLegs(_legTurn * (1f - lateral));
                 if (_state == "Walk")

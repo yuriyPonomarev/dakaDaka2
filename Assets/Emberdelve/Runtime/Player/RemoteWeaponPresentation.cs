@@ -117,6 +117,7 @@ namespace Emberdelve.Player
             _rapierGrid = null;
             if (_mainId == "two_handed_sword") ReleaseGreatsword();
             _stringFit = _walkWeight = _bowCarryWeight = _stepReach = _hipSway = 0f;
+            _strideKnown = false;
             _models=WeaponViewModelSet.Load();
             _right=_left=_rightElbow=_leftElbow=_rightShoulder=_leftShoulder=_spine=null;
             _hips=_lowerSpine=_leftUpperLeg=_leftLowerLeg=_leftFoot=_rightUpperLeg=_rightLowerLeg=_rightFoot=null;
@@ -177,8 +178,13 @@ namespace Emberdelve.Player
         {
             _walkWeight = Mathf.MoveTowards(_walkWeight, walking ? 1f : 0f, dt * StanceRate);
             if (_body == null || _leftFoot == null || _rightFoot == null || _hips == null) return;
-            _stepReach = Mathf.Clamp(Vector3.Dot(_rightFoot.position - _leftFoot.position, _body.forward), -.8f, .8f);
-            _hipSway = Mathf.Clamp(Vector3.Dot(_hips.position - _body.position, _body.right), -.045f, .045f);
+            // The legs still take a full stride. Feed only the slower, smaller part of
+            // that motion into the shared chest and bow carry, never into aim or timing.
+            float follow = 1f - Mathf.Exp(-dt / .065f);
+            float reach = Vector3.Dot(_rightFoot.position - _leftFoot.position, _body.forward);
+            float sway = Vector3.Dot(_hips.position - _body.position, _body.right);
+            _stepReach = Mathf.Lerp(_stepReach, walking ? .32f * Mathf.Clamp(reach, -.8f, .8f) : 0f, follow);
+            _hipSway = Mathf.Lerp(_hipSway, walking ? .32f * Mathf.Clamp(sway, -.045f, .045f) : 0f, follow);
         }
 
         // Fit the ankle track to the distance the root travels during the shared walk cycle.
@@ -310,7 +316,7 @@ namespace Emberdelve.Player
                 _soundPlayed = true;
                 Emberdelve.Feedback.WorldAudio.PlayAttached(Emberdelve.Feedback.WorldAudio.SwingFor(_mainId), _rig.transform, Vector3.up * 1.4f, .7f);
             }
-            _guard=guard; _swing=swing && _pattern!=null; _elapsed=elapsed; _timing=timing; _frame=frame;
+            _guard=guard; _swing=swing && _pattern!=null; _elapsed=elapsed; _timing=timing; _frame=StandingPoseFrame(frame);
         }
         private void Replace(ref GameObject target,ref Renderer[] renderers,WeaponData weapon,bool main)
         {
@@ -1381,6 +1387,7 @@ namespace Emberdelve.Player
         {
             if(_gazeLeaned) return;
             _gazeLeaned=true;
+            SteadyWalkingPosture(_poseDt);
             float pitch=BodyAimOffset.PitchOf(_frame.Rotation);
             _gazePitch=_gazeKnown && !float.IsInfinity(_poseDt) ? Mathf.Lerp(_gazePitch,pitch,1f-Mathf.Exp(-Mathf.Max(0f,_poseDt)/GazeFollow)) : pitch;
             _gazeKnown=true;

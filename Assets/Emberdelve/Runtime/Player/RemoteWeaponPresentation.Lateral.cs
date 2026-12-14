@@ -20,7 +20,10 @@ namespace Emberdelve.Player
             {
                 _entrySupport = side < 0f ? 1 : 0;
                 _lateralPhase = side < 0f ? .425f : .675f;
-                _entryDistance = _hasShoePose ? 0f : float.PositiveInfinity;
+                // Only plant a stationary launch. A departing walk can have its
+                // support boot 40 cm behind the hips. Holding it through another
+                // half metre to the side would pull the whole torso to the floor.
+                _entryDistance = _hasShoePose && _strideFlex <= .4f ? 0f : float.PositiveInfinity;
             }
             _lateralWeight = Mathf.MoveTowards(_lateralWeight, target, dt * 7f);
             return _lateralWeight;
@@ -343,8 +346,12 @@ namespace Emberdelve.Player
                     {
                         // This shoe carries weight until the other is close to
                         // touchdown. The ongoing gait supplies the next lift.
-                        float blend = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(Transfer, 1.44f, _entryDistance));
-                        ankle = Vector3.Lerp(planted, ankle, blend);
+                        // Lift the departing shoe before moving it sideways. At
+                        // 4.3 m/s the old handoff moved a loaded heel 33 mm in 1/30 s.
+                        float release = Mathf.InverseLerp(Transfer, 1.44f, _entryDistance);
+                        float blend = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.15f, 1f, release));
+                        float lift = .016f * Mathf.Sin(Mathf.PI * release);
+                        ankle = Vector3.Lerp(planted, ankle, blend) + normal * lift;
                         current = Quaternion.Slerp(facing, current, blend);
                     }
                 }

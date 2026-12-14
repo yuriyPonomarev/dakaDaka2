@@ -128,6 +128,64 @@ namespace Emberdelve.Tests.Visual
             }
         }
 
+        [TestCase("Warrior", "TwoHandedSword", false)]
+        [TestCase("Warrior", "TwoHandedSword", true)]
+        [TestCase("Archer", "HollowBow", false)]
+        [TestCase("Archer", "HollowBow", true)]
+        public void CrouchedAimLowersTheSharedWeaponOnlyOnce(string hero, string weapon, bool guarding)
+        {
+            var actor = new GameObject(hero + " eye and grip");
+            try
+            {
+                var data = AssetDatabase.LoadAssetAtPath<CharacterClassData>($"Assets/Emberdelve/Data/Class_{hero}.asset");
+                var main = AssetDatabase.LoadAssetAtPath<WeaponData>($"Assets/Emberdelve/Data/Weapon_{weapon}.asset");
+                var rig = actor.AddComponent<PlayerRig>();
+                rig.AssignParty(0, false);
+                var motor = actor.GetComponent<PlayerMovement>();
+                var cc = actor.GetComponent<CharacterController>();
+                typeof(PlayerMovement).GetField("controller", Private).SetValue(motor, cc);
+                typeof(PlayerRig).GetField("movement", Private).SetValue(rig, motor);
+                typeof(PlayerRig).GetField("_class", Private).SetValue(rig, data);
+                motor.ApplyClass(data, Physics.AllLayers);
+                PlayerAvatar.Bind(rig);
+                var avatar = actor.GetComponent<PlayerAvatar>();
+                var body = actor.GetComponent<RemoteWeaponPresentation>();
+                var restore = typeof(RemoteWeaponPresentation).GetMethod("Update", Private);
+                var late = typeof(RemoteWeaponPresentation).GetMethod("PoseLateFrame", Private);
+                var model = actor.transform.Find("ClassAvatar");
+                var anim = model.GetComponentInChildren<Animator>();
+                anim.Rebind();
+                anim.Update(0f);
+                Transform head = anim.GetBoneTransform(HumanBodyBones.Head);
+                Assert.That(BodyFirstPersonView.EyeInHead(anim, model, data.standEyeHeight, out var inHead, out _), Is.True);
+                float Tick(float height)
+                {
+                    restore.Invoke(body, null);
+                    anim.Update(1f / 30f);
+                    var frame = new SwingFrame(actor.transform.position + Vector3.up * height, actor.transform.rotation);
+                    avatar.PresentCombat(main.weaponId, "", "", guarding, false, 0f, default, frame, bot: true);
+                    late.Invoke(body, new object[] { 1f / 30f });
+                    return (head.position + head.rotation * inHead).y;
+                }
+                float standing = 0f;
+                for (int i = 0; i < 32; ++i) standing = Tick(data.standEyeHeight);
+                Transform item = actor.transform.Find("RemoteMainHand");
+                float gap = standing - item.position.y;
+                float prior = standing;
+                motor.SetCrouched(true);
+                for (int i = 0; i < 20; ++i)
+                {
+                    float eyes = Tick(data.crouchEyeHeight);
+                    Assert.That(Mathf.Abs(eyes - prior), Is.LessThan(.105f), "Abrupt descent at 30 Hz");
+                    prior = eyes;
+                }
+                Assert.That(standing - prior, Is.GreaterThan(.34f));
+                Assert.That(prior - item.position.y, Is.EqualTo(gap).Within(.075f),
+                    "The pose and grip must travel together, including the raised ready carry");
+            }
+            finally { Object.DestroyImmediate(actor); }
+        }
+
         [TestCase("Warrior", false)]
         [TestCase("Archer", false)]
         [TestCase("Warrior", true)]

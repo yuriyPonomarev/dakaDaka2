@@ -228,7 +228,7 @@ namespace Emberdelve.Player
             // The hand-over from one source to the next (see PoseHandOver), on the pose as flat numbers (PoseNumbers).
             internal readonly PoseHandOver Blend = new PoseHandOver(PoseNumbers, PoseTurns, null);
             internal readonly float[] Target = new float[PoseNumbers], Result = new float[PoseNumbers], Start = new float[PoseNumbers];
-            internal bool HasShown, WasDrawing, WasReloading, WasLoaded, GuardHeld;
+            internal bool HasShown, WasDrawing, WasReloading, WasLoaded, GuardHeld, GuardFromString;
             internal float LastCharge, ReleaseFor = float.PositiveInfinity, FireFor = float.PositiveInfinity, TailFor = float.PositiveInfinity;
             internal float GuardFor, LowerFor = float.PositiveInfinity;
             // The clocks of the guard's raise and of a reload, picking up their pace from a standstill (BodySwordMotion.EasedClock).
@@ -316,7 +316,12 @@ namespace Emberdelve.Player
                 // The reference's raise and reload start at full pace (the bow hand at 16 cm a frame, the crossbow's at 18), as a
                 // sword's strike does: their clocks are eased in (BodySwordMotion.EasedClock). Handed over from a body at rest
                 // they overshot and stuttered (the bow reload's elbow 9, 6, 12 cm a frame; owner, 7 Dec 2026: no jerk anywhere).
-                float raised = s.GuardClock.At(s.GuardFor);
+                // After a nocked draw the arms are already up. Playing the raise from the hip underneath
+                // the draw's momentum sweeps the string arm across the face. Join the held key directly.
+                if (s.Source != SourceGuard)
+                    s.GuardFromString = !crossbow && s.Source == SourceDraw && s.Shown.Draw > .01f;
+                if (s.GuardFromString) blend = GuardRaiseSeconds;
+                float raised = s.GuardFromString ? GuardRaiseSeconds : s.GuardClock.At(s.GuardFor);
                 target = AtPhase(crossbow ? CrossbowGuardRaise : BowGuardRaise, Mathf.Clamp01(raised / GuardRaiseSeconds));
                 source = SourceGuard; state = "guard";
                 fingers = StringGuardRaise; fingerPhase = Mathf.Clamp01(raised / GuardRaiseSeconds);
@@ -380,7 +385,10 @@ namespace Emberdelve.Player
             Write(target, s.Target);
             // The bow's release goes on from the draw's hold and the crossbow's shot from its aim: handed over from their own
             // start (see PoseHandOver), not as a new motion.
-            float[] start = null;
+            // A fixed destination as the start makes PoseHandOver ease from the last shown draw
+            // over the raise, without extrapolating the pull or adding the rise of the ready arm.
+            bool fromString = source == SourceGuard && s.GuardFromString;
+            float[] start = switched && fromString ? s.Target : null;
             if (switched && (source == SourceRelease || source == SourceFire))
             {
                 Write(AtPhase(source == SourceRelease ? BowRelease : CrossbowFire, 0f), s.Start);
@@ -388,6 +396,15 @@ namespace Emberdelve.Player
             }
             s.Blend.Step(s.Target, switched, reaction.IsActive && reaction.Kind == CombatReactionKind.GuardBroken && switched, blend, dt, s.Result, start);
             Pose pose = Read(s.Result, target);
+            if (fromString && s.GuardFor < GuardRaiseSeconds)
+            {
+                // In the canted bow frame, carry the wrist low and out to the right before lifting it
+                // to guard. Zero offset and slope at both ends. Shown below retains the arc if interrupted.
+                float t = s.GuardFor / GuardRaiseSeconds;
+                float arc = 16f * t * t * (1f - t) * (1f - t);
+                pose.RightHand += new Vector3(.11f, -.16f, .045f) * arc;
+                pose.RightElbow += new Vector3(.07f, -.055f, 0f) * arc;
+            }
             if (inBowHand) { pose = InBowHand(pose, crossbow); Write(pose, s.Result); s.Blend.Shown(s.Result); }
             s.Shown = pose; s.HasShown = true; s.State = state; s.CrossbowReloadSeconds = reloadAt;
             return pose;
