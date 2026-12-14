@@ -1,5 +1,7 @@
 # DakaDaka - current work
 
+[Движение и лук](Reviews/FIRST_PERSON_MOVEMENT_20261214.md) · [фильм лучника R6 и воина R4](../Logs/acceptance/movement-20261214/video/Owner-R6/Solo-R6.mp4). Режиссёр одобрил показанные действия и исправление возврата руки, игровая оценка владельца открыта. Первый шаг отдельно снят при обычном входе.
+
 [Полировка анимации](Reviews/PLAYER_ANIMATION_POLISH_20261213.md) принята в проверенных сценариях для LAT02/R10, GREAT-ARMS/R10 и R12, GAP01/R11 и R12 в обеих фазах и L13/R7. [Итоговый фильм](../Logs/acceptance/animation-polish-20261213/DakaDaka-Animation-Polish.mp4) · [главы](../Logs/acceptance/animation-polish-20261213/chapters.md). Игровые записи получены на унаследованном рабочем дереве, чистая компиляция проверена отдельно. Предыдущие [проверки и фильм](Reviews/PLAYER_ANIMATION_FOLLOWUP_20261213.md) · [фильм QUIVER01/R4 и двух R8](../Logs/acceptance/animation-followup-20261213/DakaDaka-Animation-Followup.mp4) · [главы](../Logs/acceptance/animation-followup-20261213/chapters.md) · [ранние фильмы](Reviews/PLAYER_ANIMATION_FILMS_20261213.md).
 
 [Продолжение от 13 декабря](Reviews/PLAYER_ANIMATION_CONTINUATION_20261213.md) описывает повтор запуска seed 11 и проверенные анимации.
