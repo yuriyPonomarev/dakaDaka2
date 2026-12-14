@@ -933,6 +933,11 @@ namespace Emberdelve.EditorTools
                       serverHit != null && GI(serverHit, "enemy") == targetEnemyId,
                     "the staged " + _archerStage + " Archer is the exact enemy damaged by the client");
             }
+            else
+            {
+                Check(fixture != null && serverHit != null && GI(serverHit, "enemy") == targetEnemyId,
+                    "the real client attack damaged the combat-capable enemy staged in the clear lane");
+            }
             Match actionA = targetEnemyId > 0 ? WaitForRegex(logA, @"\[client\] enemy-animation id=" + targetEnemyId + @" action=Hit kind=", 12, a) : null;
             Match actionB = targetEnemyId > 0 ? WaitForRegex(logB, @"\[client\] enemy-animation id=" + targetEnemyId + @" action=Hit kind=", 12, b) : null;
             Check(actionA != null, "client A triggered the enemy Hit animator parameter for the exact enemy damaged by its real attack");
@@ -980,8 +985,11 @@ namespace Emberdelve.EditorTools
             Match stateAttackB = WaitForRegex(logB, @"\[client\] enemy-animation-state id=" + targetEnemyId + @" state=(Attack|Overhead) kind=", 8, b);
             Check(stateAttackA != null, "client A AnimatorStateInfo entered the actual Attack (or Overhead) state");
             Check(stateAttackB != null, "late-joining client B AnimatorStateInfo entered the actual Attack (or Overhead) state");
-            Match stateDeathA = WaitForRegex(logA, @"\[client\] enemy-animation-state id=" + targetEnemyId + @" state=Death kind=", 8, a);
-            Match stateDeathB = WaitForRegex(logB, @"\[client\] enemy-animation-state id=" + targetEnemyId + @" state=Death kind=", 8, b);
+            // Dormant actors may hold a frame from Death before they receive a real death trigger.
+            string deathAfterTrigger = @"\[client\] enemy-animation id=" + targetEnemyId + @" action=Death kind=[^\r\n]+[\s\S]*?"
+                + @"\[client\] enemy-animation-state id=" + targetEnemyId + @" state=Death kind=";
+            Match stateDeathA = serverDeath != null && deathA != null ? WaitForRegex(logA, deathAfterTrigger, 8, a) : null;
+            Match stateDeathB = serverDeath != null && deathB != null ? WaitForRegex(logB, deathAfterTrigger, 8, b) : null;
             Check(stateDeathA != null, "client A AnimatorStateInfo entered the actual Death state");
             Check(stateDeathB != null, "late-joining client B AnimatorStateInfo entered the actual Death state");
             QuitClient(a, quitA, logA, "client");

@@ -524,7 +524,14 @@ namespace Emberdelve.Net
                 {
                     EnemyAgent candidate = enemies[i];
                     if (candidate == null || !candidate.isActiveAndEnabled || candidate.IsDead) continue;
-                    if ((gallery || open) && EnemyData.VisualVariantFor(candidate.Data, 0) != EnemyData.ArcherVisual) continue;
+                    if (gallery || open)
+                    {
+                        if (EnemyData.VisualVariantFor(candidate.Data, 0) != EnemyData.ArcherVisual) continue;
+                    }
+                    else if (!candidate.IsArcher && candidate.AttackPatternAt(0) == null)
+                    {
+                        continue; // This target must be able to start a real attack after the client hit.
+                    }
                     float distance = (candidate.transform.position - owner.Rig.transform.position).sqrMagnitude;
                     if (distance >= nearest) continue;
                     nearest = distance;
@@ -534,7 +541,7 @@ namespace Emberdelve.Net
 
             if (owner?.Rig?.Movement == null || target == null)
             {
-                _logError("combat-enemy-proof fixture unavailable: scripted player or live enemy missing");
+                _logError("combat-enemy-proof fixture unavailable: scripted player or live combat-capable enemy missing");
                 return;
             }
 
