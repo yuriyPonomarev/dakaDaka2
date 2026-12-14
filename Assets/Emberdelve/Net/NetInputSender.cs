@@ -154,7 +154,6 @@ namespace Emberdelve.Net
             _viewInitialized = true;
             _yaw = _args != null && _args.HasScriptYaw ? _args.ScriptYaw : MoveInputFrame.WrapDegrees(_owner.transform.eulerAngles.y);
             _pitch = 0f;
-            if (_spec != null) _timeline = new NetScriptTimeline(_spec, _yaw);
         }
 
         private void SampleRealInput()
@@ -181,7 +180,8 @@ namespace Emberdelve.Net
 
         private void SampleScript()
         {
-            if (_timeline == null) return;
+            // Floor replication can initialize the view before the first script sample.
+            _timeline ??= new NetScriptTimeline(_spec, _args != null && _args.HasScriptYaw ? _args.ScriptYaw : _yaw);
 
             if (!_scriptStarted)
             {

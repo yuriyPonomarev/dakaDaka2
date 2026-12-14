@@ -98,6 +98,38 @@ namespace Emberdelve.Tests.NetInventory
             finally { type.GetMethod("Dispose").Invoke(server, null); }
         }
 
+        [TestCase("walk-forward:1.2", false, 90f)]
+        [TestCase("walk-forward:1.2", true, 30f)]
+        [TestCase("walk-forward:1.2@45", true, 45f)]
+        public void FirstMovementScriptSampleStartsAfterFloorReset(string script, bool useScriptYaw, float expectedYaw)
+        {
+            Actor();
+            var sender = _actor.AddComponent<NetInputSender>();
+            var launch = new System.Collections.Generic.List<string>
+            {
+                "-ember-net", "client", "-ember-net-script", script,
+                "-ember-net-script-start-file", "Assets/Emberdelve/Prefabs/Net/Emberdelve_NetPlayer.prefab"
+            };
+            if (useScriptYaw) launch.AddRange(new[] { "-ember-net-script-yaw", "30" });
+            sender.Configure(_actor.GetComponent<NetPlayerRig>(), NetLaunchArgs.Parse(launch.ToArray()));
+
+            sender.ResetForFloorMovement(Quaternion.Euler(0, 120, 0));
+            sender.ResetForFloorMovement(Quaternion.Euler(0, 90, 0));
+
+            var sample = typeof(NetInputSender).GetMethod("SampleScript", Private);
+            var timelineField = typeof(NetInputSender).GetField("_timeline", Private);
+            var startedField = typeof(NetInputSender).GetField("_scriptStarted", Private);
+            sample.Invoke(sender, null);
+            Assert.That(startedField.GetValue(sender), Is.EqualTo(true));
+            Assert.That(sender.ViewYaw, Is.EqualTo(expectedYaw).Within(0.001f));
+            var timeline = timelineField.GetValue(sender);
+
+            sender.ResetForFloorMovement(Quaternion.Euler(0, 180, 0));
+            sample.Invoke(sender, null);
+            Assert.That(timelineField.GetValue(sender), Is.SameAs(timeline));
+            Assert.That(sender.ViewYaw, Is.EqualTo(expectedYaw).Within(0.001f));
+        }
+
         [Test] public void OwnerClearsHistoryAndIgnoresOldAckOrTransition()
         {
             var rig = Actor(); var network = _actor.GetComponent<NetPlayerRig>();
