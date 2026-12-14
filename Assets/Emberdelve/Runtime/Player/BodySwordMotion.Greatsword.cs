@@ -234,6 +234,17 @@ namespace Emberdelve.Player
                 grip = Vector3.Lerp(grip, _frame.Eye + aim * path, carry);
                 float approach = influence * Mathf.SmoothStep(0f, 1f, (t - .155f) / .145f) * gather;
                 grip += aim * new Vector3(.085f, -.008f, .03f) * approach;
+                // After a heavy block the grip starts below the shoulders. Lead both
+                // hands out of that low contact before the torso turns, so the right
+                // elbow opens above the wrist instead of rolling underneath it.
+                if (_swing && !_recoil && _patternId == "great_riposte_cut" &&
+                    _reaction.Kind == Combat.CombatReactionKind.BlockHeavy)
+                {
+                    float lift = Mathf.SmoothStep(0f, 1f, t / .11f) * Mathf.SmoothStep(1f, 0f, (t - .11f) / .27f);
+                    float reach = Mathf.SmoothStep(0f, 1f, (t - .29f) / .11f) * Mathf.SmoothStep(1f, 0f, (t - .4f) / .11f);
+                    float blend = influence * Mathf.SmoothStep(0f, 1f, _reaction.Remaining / .2f);
+                    grip += aim * (new Vector3(-.02f, .08f, .12f) * lift + new Vector3(-.03f, .06f, .03f) * reach) * blend;
+                }
                 // Follow through with the support shoulder and both contacts.
                 // Unwind them together before the lead arm returns to ready.
                 float follow = carry * Mathf.SmoothStep(0f, 1f, (t - .421f) / .121f)

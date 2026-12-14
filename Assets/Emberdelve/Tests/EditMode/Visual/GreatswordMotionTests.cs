@@ -63,6 +63,64 @@ namespace Emberdelve.Tests.Visual
             finally { Object.DestroyImmediate(root); }
         }
 
+        // Solo grants this reply during the heavy reaction. A settled guard
+        // does not exercise the turn of the forearm from the lower contact.
+        [TestCase(30)]
+        [TestCase(60)]
+        [TestCase(120)]
+        public void WarriorRaisesTheLeadElbowAfterAHeavyBlock(int hz)
+        {
+            var root = new GameObject("Warrior heavy block reply");
+            try
+            {
+                var model = Object.Instantiate(Resources.Load<GameObject>("Emberdelve/PlayerVisuals/WarriorLowPoly"), root.transform);
+                var animator = model.GetComponentInChildren<Animator>();
+                animator.Rebind();
+                animator.Update(0f);
+                var view = root.AddComponent<RemoteWeaponPresentation>();
+                view.BindBody(root.transform, model);
+                var restore = typeof(RemoteWeaponPresentation).GetMethod("Update", BindingFlags.NonPublic | BindingFlags.Instance);
+                var sword = AssetDatabase.LoadAssetAtPath<WeaponData>("Assets/Emberdelve/Data/Weapon_TwoHandedSword.asset");
+                Assert.IsTrue(sword.TryResolveRiposteStrike(0, out _, out var reply));
+                var eye = new SwingFrame(Vector3.up * 1.66f, Quaternion.identity);
+                const CombatReactionKind kind = CombatReactionKind.BlockHeavy;
+                float duration = CombatReactionRules.BlockSeconds(kind, CombatFlowTuning.Default);
+                float dt = 1f / hz;
+                int stride = hz / 30;
+                Vector3 Joint(HumanBodyBones id) => animator.GetBoneTransform(id).position;
+
+                // Start the reply 0.5 s after contact, keeping the guard up until that tick.
+                for (int tick = -hz * 2; tick <= 18 * stride; tick++)
+                {
+                    bool swing = tick >= 0;
+                    bool guard = tick >= -39 * stride && !swing;
+                    float sinceContact = tick * dt + .5f;
+                    restore.Invoke(view, null);
+                    animator.Update(dt);
+                    view.Present(sword.weaponId, "", swing ? reply.patternId : "", guard, swing, Mathf.Max(0, tick) * dt,
+                        swing ? reply.Timing : default, eye);
+                    view.PresentReaction(sinceContact < 0f ? default : new CombatReactionState(kind, duration - sinceContact, duration));
+                    view.PoseNow(dt);
+                    if (tick == -1)
+                    {
+                        Assert.AreEqual(kind.ToString(), view.SwordTracker.State);
+                        Assert.Less(Joint(HumanBodyBones.RightHand).y, 1.38f, "Expected a low contact before the reply.");
+                    }
+                    if (tick < 10 * stride) continue;
+                    Vector3 elbow = Joint(HumanBodyBones.RightLowerArm);
+                    Vector3 upper = elbow - Joint(HumanBodyBones.RightUpperArm);
+                    Assert.Greater(upper.y, .06f, $"Leading elbow dropped at {tick * dt:F3}s");
+                    if (tick != 12 * stride) continue;
+                    Assert.That(upper.y, Is.EqualTo(.136f).Within(.01f), "Elbow above the shoulder at 0.4 s");
+                    Assert.Less(Joint(HumanBodyBones.Head).y - elbow.y, .065f, "Lead arm fell below the head");
+                    Assert.That(Vector3.Angle(upper, Joint(HumanBodyBones.RightHand) - elbow),
+                        Is.EqualTo(24.67f).Within(4f), "Elbow flexion at 0.4 s");
+                    Assert.Greater(Joint(HumanBodyBones.LeftLowerArm).y - Joint(HumanBodyBones.LeftUpperArm).y, .045f);
+                }
+            }
+            finally { Object.DestroyImmediate(root); }
+        }
+
         [Test]
         public void WarriorJointAudit()
         {
