@@ -14,6 +14,86 @@ namespace Emberdelve.Tests.Visual
         private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
 
         [Test]
+        public void EarlierGuardKeepsTheLoadedPoseThenReturnsBothFeetAndArm()
+        {
+            var archer = AssetDatabase.LoadAssetAtPath<CharacterClassData>("Assets/Emberdelve/Data/Class_Archer.asset");
+            var weapon = AssetDatabase.LoadAssetAtPath<WeaponData>("Assets/Emberdelve/Data/Weapon_EmberRapier.asset");
+            var pattern = AssetDatabase.LoadAssetAtPath<SwingPatternData>("Assets/Emberdelve/Data/Pattern_RapierDiagonalRL.asset");
+            var root = new GameObject("Guard before predicted wall");
+            try
+            {
+                root.transform.rotation = Quaternion.Euler(0, 252f, 0);
+                var model = Object.Instantiate(archer.characterVisual, root.transform, false);
+                var view = root.AddComponent<RemoteWeaponPresentation>();
+                view.BindBody(root.transform, model);
+                view.PresentStance(true);
+                var frame = new SwingFrame(Vector3.up * archer.standEyeHeight, root.transform.rotation);
+                var timing = new SwingTiming(.58125f, .07142857f, .21429f, .625f);
+                view.Present(weapon.weaponId, "", pattern.patternId, false, true, .6333332f, timing, frame);
+                view.PoseNow();
+                Assert.That(view.PosedFromTable);
+                var hilt = root.transform.Find("RemoteMainHand");
+                var animator = model.GetComponentInChildren<Animator>(true);
+                Transform Bone(HumanBodyBones id) => animator.GetBoneTransform(id);
+                var hand = Bone(HumanBodyBones.RightHand);
+                var left = Bone(HumanBodyBones.LeftFoot);
+                var right = Bone(HumanBodyBones.RightFoot);
+                var hip = Bone(HumanBodyBones.Hips);
+                var head = Bone(HumanBodyBones.Head);
+                var tracked = new[] { left, right, hip, head, hand, hilt };
+                Vector3[] Points() => System.Array.ConvertAll(tracked, t => t.position);
+                var start = Points();
+                var bones = root.GetComponentsInChildren<Transform>(true);
+                var positions = System.Array.ConvertAll(bones, t => t.localPosition);
+                var rotations = System.Array.ConvertAll(bones, t => t.localRotation);
+                var grip = hand.InverseTransformPoint(hilt.position);
+                var turn = Quaternion.Inverse(hand.rotation) * hilt.rotation;
+                void Set(string key, object value) => typeof(RemoteWeaponPresentation).GetField(key, Private).SetValue(view, value);
+                Set("_rapierPoint", new Vector3(-2.12567f, 1.072028f, -.78f));
+                Set("_rapierNormal", Vector3.forward);
+                Set("_rapierPlant", 1f);
+                Set("_rapierSupport", 1f);
+                typeof(RemoteWeaponPresentation).GetMethod("CarryRapier", Private)
+                    .Invoke(view, new object[] { hilt, 1f, 1f, 1f });
+                var loaded = Points();
+                var anatomy = (HumanJointRanges.Body)typeof(RemoteWeaponPresentation).GetField("_anatomy", Private).GetValue(view);
+                var rest = (Quaternion[])typeof(HumanJointRanges.Body).GetField("FootRest", Private).GetValue(anatomy);
+                Vector3 Toe(int side) => anatomy.Foot[side].position + anatomy.Foot[side].rotation *
+                    Quaternion.Inverse(rest[side]) * new Vector3(0f, -anatomy.RestAnkleHeight[side] - .003f, .21f);
+                var support = new[] { Toe(0), Toe(1) };
+                Assert.That(Vector3.Distance(loaded[0], start[0]) + Vector3.Distance(loaded[1], start[1]), Is.GreaterThan(.15f));
+                var recover = typeof(RemoteWeaponPresentation).GetMethod("RecoverRapierGuard", Private);
+                var last = loaded;
+                Set("_recoil", true);
+                // Replay one underlying table pose to isolate the added offset.
+                // The live run separately verifies the moving recoil and actual block.
+                for (int k = 0; k <= 75; k++)
+                {
+                    for (int i = 0; i < bones.Length; i++)
+                        bones[i].SetLocalPositionAndRotation(positions[i], rotations[i]);
+                    var guard = new MeleeSwingStatus(18, 1, default, SwingEndReason.GuardStop,
+                        .6416664f + k / 120f, 50, 92, 49, null, comboStep: 2, timing: timing, presentationFrame: frame);
+                    recover.Invoke(view, new object[] { hilt, guard });
+                    var now = Points();
+                    for (int i = 0; i < now.Length; i++)
+                    {
+                        float max = k == 0 ? .003f : i < 2 ? .035f : .085f;
+                        Assert.That(Vector3.Distance(now[i], last[i]), Is.LessThan(max), $"step {k}, {tracked[i].name}");
+                        if (i < 2 && k < 12)
+                            Assert.That(Vector3.Distance(Toe(i), support[i]), Is.LessThan(.003f));
+                    }
+                    Assert.That(Vector3.Distance(grip, hand.InverseTransformPoint(hilt.position)), Is.LessThan(.0001f));
+                    Assert.That(Quaternion.Angle(turn, Quaternion.Inverse(hand.rotation) * hilt.rotation), Is.LessThan(.1f));
+                    last = now;
+                }
+                for (int i = 0; i < last.Length; i++)
+                    Assert.That(Vector3.Distance(last[i], start[i]), Is.LessThan(.0001f));
+            }
+            finally { Object.DestroyImmediate(root); }
+        }
+
+
+        [Test]
         public void DiagonalForecastFindsTheFirstWallSampleAndLeavesTheArmAndGripIntact()
         {
             var archer = AssetDatabase.LoadAssetAtPath<CharacterClassData>("Assets/Emberdelve/Data/Class_Archer.asset");
@@ -53,6 +133,36 @@ namespace Emberdelve.Tests.Visual
                 var point = (Vector3)typeof(RemoteWeaponPresentation).GetField("_rapierPoint", Private).GetValue(view);
                 var touch = (float)typeof(RemoteWeaponPresentation).GetField("_rapierTouch", Private).GetValue(view);
                 Assert.That(touch, Is.EqualTo(sample).Within(.00001f));
+                var grid = typeof(RemoteWeaponPresentation).GetField("_rapierGrid", Private).GetValue(view);
+                var shield = GuardShieldPose.Resolve(origin + new Vector3(-2.75f, 1.645f, -.15f),
+                    Quaternion.Euler(0, 54f, 0));
+                var earlier = grid.GetType().GetMethod("EarlierShield");
+                var query = new object[] { frame, shield, pattern.sweepRadius, 76, null };
+                Assert.That((bool)earlier.Invoke(grid, query), Is.True);
+                int guardAt = (int)query[3];
+                Assert.That(guardAt, Is.InRange(0, 75));
+                SwingGeometry.PathSegment(frame, pattern, pattern.BladeLength(weapon), guardAt / (float)count, out var a, out var b);
+                Assert.That(shield.TrySweep(a, b, pattern.sweepRadius, out float distance));
+                var sphere = a + (b - a).normalized * distance;
+                Assert.That(Vector3.Distance((Vector3)query[4], sphere), Is.LessThan(.001f));
+                Assert.That((bool)earlier.Invoke(grid, query), Is.False, "Exclude contacts at or beyond the prior stop");
+
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Prefabs/Visual/Weapons/WV_kite_shield.prefab");
+                var shieldView = Object.Instantiate(prefab, root.transform, false);
+                GuardShieldPose.ApplyModel(shieldView.transform, shield);
+                typeof(RemoteWeaponPresentation).GetField("_offRenderers", Private)
+                    .SetValue(view, shieldView.GetComponentsInChildren<Renderer>(true));
+                var projection = new object[] { sphere, frame.Eye, null };
+                Assert.That((bool)typeof(RemoteWeaponPresentation).GetMethod("TryShieldSurface", Private)
+                    .Invoke(view, projection), Is.True);
+                Vector3 contact = (Vector3)projection[2];
+                float nearest = float.PositiveInfinity;
+                foreach (var filter in shieldView.GetComponentsInChildren<MeshFilter>())
+                foreach (var vertex in filter.sharedMesh.vertices)
+                    nearest = Mathf.Min(nearest, Vector3.Distance(contact, filter.transform.TransformPoint(vertex)));
+                Assert.That(nearest, Is.LessThan(.0001f));
+                Assert.That(Vector3.Distance(contact, sphere), Is.LessThan(.25f));
+
                 SwingGeometry.PathSegment(frame, pattern, pattern.BladeLength(weapon), 76f / count, out var from, out var to);
                 Assert.That(Physics.Linecast(from, to, out var actual, 1 << wall.layer, QueryTriggerInteraction.Ignore));
                 Assert.That(Vector3.Distance(point, actual.point), Is.LessThan(.0001f));

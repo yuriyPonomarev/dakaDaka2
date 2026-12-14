@@ -45,6 +45,22 @@ namespace Emberdelve.Player
                 _bounds = all;
             }
 
+            public bool EarlierShield(SwingFrame frame, GuardShieldShape shield, float radius,
+                ref int end, out Vector3 sample)
+            {
+                for (int i = 0; i < end; i++)
+                {
+                    Vector3 a = frame.Eye + frame.Rotation * _bases[i];
+                    Vector3 b = frame.Eye + frame.Rotation * _tips[i];
+                    if (!shield.TrySweep(a, b, radius, out float distance)) continue;
+                    sample = a + (b - a).normalized * distance;
+                    end = i;
+                    return true;
+                }
+                sample = default;
+                return false;
+            }
+
             public bool Find(SwingFrame frame, out RaycastHit contact, out float fraction)
             {
                 bool Blocked(Bounds box) => Physics.CheckBox(frame.Eye + frame.Rotation * box.center,
@@ -88,6 +104,12 @@ namespace Emberdelve.Player
             _rapierFrame = default;
             _rapierTouch = _rapierBlend = _rapierPlant = _rapierSupport = 0f;
             _rapierReboundAt = -1f;
+            _rapierApproach = default;
+            _rapierGuardExit = _rapierCheckedGuard = _rapierShieldAhead = false;
+            _rapierShieldPoint = _rapierShieldOffset = default;
+            _rapierDefender = null;
+            _rapierGuardFrame = default;
+            _rapierShieldTouch = _rapierExtraStep = 0f;
         }
 
         // A forecast can prepare the pose, never stop gameplay or trigger feedback.
@@ -100,6 +122,77 @@ namespace Emberdelve.Player
             _rapierNormal = hit.normal;
             _rapierTouch = swing.Timing.Windup + u * swing.Timing.Active;
             return true;
+        }
+
+        private bool _rapierCheckedGuard, _rapierShieldAhead;
+        private float _rapierShieldTouch, _rapierExtraStep;
+        private PlayerRig _rapierDefender;
+        private Vector3 _rapierShieldOffset;
+        private SwingFrame _rapierGuardFrame;
+        private Vector3 _rapierShieldPoint;
+        private static readonly Collider[] NearbyGuards = new Collider[8];
+
+        // One local check when committing to a near-wall cut. This only aims
+        // the arm. The wall forecast still drives the feet, and authority
+        // still decides whether the shield actually stops this swing.
+        private void CheckRapierGuard(in MeleeSwingStatus swing)
+        {
+            _rapierCheckedGuard = true;
+            int count = Physics.OverlapSphereNonAlloc(_rapierPoint, 1.65f, NearbyGuards,
+                1 << LayerMask.NameToLayer(GameConfig.PlayerLayerName), QueryTriggerInteraction.Ignore);
+            int end = Mathf.RoundToInt((_rapierTouch - swing.Timing.Windup) * swing.SampleCount / swing.Timing.Active);
+            Vector3 point = default;
+            RemoteWeaponPresentation defender = null;
+            for (int i = 0; i < count; i++)
+            {
+                var collider = NearbyGuards[i];
+                NearbyGuards[i] = null;
+                if (!collider.TryGetComponent(out PlayerRig other) || other == _rig || other.IsDead ||
+                    !CombatTeams.AreHostile(_rig, other) || !other.TryGetGuardShield(out var shield) ||
+                    !other.TryGetComponent(out RemoteWeaponPresentation view) || view._offRenderers == null || !view._offObject || !view.HoldsShield ||
+                    !_rapierGrid.EarlierShield(swing.PresentationFrame, shield, _pattern.sweepRadius, ref end, out var sample))
+                    continue;
+                defender = view;
+                point = sample;
+            }
+            if (!defender || !defender.TryShieldSurface(point, _rightShoulder.position, out _rapierShieldPoint)) return;
+            _rapierDefender = defender._rig;
+            _rapierGuardFrame = swing.PresentationFrame;
+            _rapierShieldOffset = defender._offObject.transform.InverseTransformPoint(_rapierShieldPoint);
+            _rapierShieldTouch = swing.Timing.Windup + swing.Timing.Active * end / swing.SampleCount;
+            _rapierShieldAhead = true;
+            // Prepare the longer lead step before the sole lands. Once the
+            // foot is loaded, keep it in place even if the guard drops.
+            float distance = Vector3.ProjectOnPlane(_rapierShieldPoint - _body.position, Vector3.up).magnitude;
+            _rapierExtraStep = .115f * Mathf.SmoothStep(0f, 1f, (distance - 1.8f) / .50f);
+        }
+
+        // The swept sphere centre may lie outside the visible trim. Pick a
+        // reachable vertex on the attacker's side of the actual raised model.
+        private bool TryShieldSurface(Vector3 point, Vector3 socket, out Vector3 surface)
+        {
+            surface = default;
+            Vector3 toward = point + (socket - point).normalized * .14f;
+            float best = .32f * .32f;
+            bool found = false;
+            foreach (var renderer in _offRenderers)
+            {
+                if (!renderer || !renderer.enabled || !renderer.gameObject.activeInHierarchy ||
+                    !renderer.TryGetComponent(out MeshFilter filter) || !filter.sharedMesh || !filter.sharedMesh.isReadable)
+                    continue;
+                filter.sharedMesh.GetVertices(WallVertices);
+                Matrix4x4 world = renderer.localToWorldMatrix;
+                foreach (Vector3 vertex in WallVertices)
+                {
+                    Vector3 v = world.MultiplyPoint3x4(vertex);
+                    float d = (v - toward).sqrMagnitude;
+                    if (d >= best) continue;
+                    surface = v;
+                    best = d;
+                    found = true;
+                }
+            }
+            return found;
         }
 
         private void BraceRapier()
@@ -117,8 +210,14 @@ namespace Emberdelve.Player
             }
             if (_recoil)
             {
+                if (swing.GuardStopped)
+                {
+                    RecoverRapierGuard(_mainObject.transform, swing);
+                    return;
+                }
                 if (!swing.WallStopped || !swing.HasWallPoint || swing.WallNormal.sqrMagnitude < .9f ||
                     Mathf.Abs(swing.WallNormal.y) > .25f || _table.State != "recoil") return;
+                _rapierShieldAhead = false;
                 _rapierPoint = swing.WallPoint;
                 _rapierNormal = swing.WallNormal;
                 if (_rapierReboundAt < 0f) _rapierReboundAt = swing.Elapsed;
@@ -137,7 +236,11 @@ namespace Emberdelve.Player
                 if (_elapsed > _timing.ActiveEnd + Time.fixedDeltaTime) _rapierPredicted = false;
                 _rapierBlend = Mathf.MoveTowards(_rapierBlend, _rapierPredicted ? 1f : 0f, 10f * _poseDt);
             }
-            if (_rapierBlend <= 0f || swing.Timing.WallRecoil <= 0f) return;
+            if (_rapierBlend <= 0f || swing.Timing.WallRecoil <= 0f)
+            {
+                _rapierApproach = default;
+                return;
+            }
             float time = _recoil ? swing.Elapsed - _rapierTouch : Mathf.Min(0f, swing.Elapsed - _rapierTouch);
             float lead = Mathf.SmoothStep(0f, 1f, (time + .22f) / .22f);
             float returnTime = Mathf.Min(.34f, swing.Timing.WallRecoil * .7f);
@@ -151,10 +254,106 @@ namespace Emberdelve.Player
                 (1f - Mathf.SmoothStep(0f, 1f, (exit - .22f) / .32f)) * _rapierBlend;
             if (body <= 0f && _rapierSupport <= 0f) return;
             float release = (1f - Mathf.SmoothStep(0f, 1f, time / .16f)) * _rapierBlend;
+            if (!_recoil && !_rapierCheckedGuard && _rapierPredicted && time >= -.216f && swing.Timing.Active > 0f)
+                CheckRapierGuard(swing);
+            if (_rapierShieldAhead)
+            {
+                // Reject a dropped guard or a change of aim before committing.
+                if (!_rapierPredicted || !_rapierDefender || !_rapierDefender.TryGetGuardShield(out var current) ||
+                    Vector3.Distance(current.Position, _rapierShieldPoint) > .85f ||
+                    Quaternion.Angle(_rapierGuardFrame.Rotation, swing.PresentationFrame.Rotation) > 10f ||
+                    Vector3.Distance(_rapierGuardFrame.Eye, swing.PresentationFrame.Eye) > .28f)
+                    _rapierShieldAhead = false;
+                else
+                {
+                    _rapierShieldPoint = current.Position + current.Rotation * (_rapierShieldOffset * current.Scale);
+                    time = Mathf.Min(0f, swing.Elapsed - _rapierShieldTouch);
+                }
+            }
             float open = Mathf.SmoothStep(0f, 1f, (time + .07f) / .07f) * release;
             float bind = Mathf.SmoothStep(0f, 1f, (time + .024f) / .018f) * release;
+            if (_rapierShieldAhead)
+            {
+                // Start steering during preparation, before opening the elbow.
+                // Arrive at the raised rim on the swept sample.
+                bind = Mathf.SmoothStep(0f, 1f, (time + .120f) / .117f) * release;
+                open = Mathf.SmoothStep(0f, 1f, (time + .098f) / .095f) * release;
+            }
             CarryRapier(_mainObject.transform, body, open, bind);
         }
+
+        // The table tracks its own recoil, not the extra near-wall pose seen
+        // on the previous frame. Keep that pose only while this swing owns it.
+        private struct RapierApproach
+        {
+            public float Body, Advance, Plant, Support;
+            public Quaternion Upper, Elbow, Wrist;
+        }
+        private RapierApproach _rapierApproach;
+        private bool _rapierGuardExit;
+
+        private void RecoverRapierGuard(Transform hilt, in MeleeSwingStatus swing)
+        {
+            if (!swing.GuardStopped || _rapierApproach.Body <= 0f || swing.SampleCount <= 0) return;
+            if (!_rapierGuardExit)
+            {
+                _rapierGuardExit = true;
+                _rapierReboundAt = swing.Elapsed;
+                _rapierPredicted = false;
+            }
+            // The first presented stop may be a simulation tick after the hit.
+            // Start at the last shown load and finish before authority releases it.
+            float stop = swing.Timing.Windup + swing.Timing.Active * swing.WallContactSample / swing.SampleCount;
+            float remaining = stop + swing.Timing.WallRecoil - _rapierReboundAt;
+            if (remaining <= 0f) return;
+            float time = Mathf.Max(0f, swing.Elapsed - _rapierReboundAt);
+            float exit = time / remaining;
+            float body = _rapierApproach.Body *
+                (1f - Mathf.SmoothStep(0f, 1f, time / Mathf.Min(.34f, remaining * .7f)));
+            _rapierPlant = _rapierApproach.Plant * (1f - Mathf.SmoothStep(0f, 1f, (exit - .22f) / .32f));
+            _rapierSupport = _rapierApproach.Support * (1f - Mathf.SmoothStep(0f, 1f, (exit - .71f) / .25f));
+            if (body <= 0f && _rapierSupport <= 0f) return;
+
+            // Keep the lead sole down until the weight has begun to move back.
+            // The predicted point is no longer an aim target or a contact.
+            CarryRapier(hilt, body, 0f, 0f);
+            // Carry the arrested arm back with the socket. Join the return
+            // side of the table only, after its unimpeded follow-through.
+            float fade = Mathf.SmoothStep(0f, 1f, (exit - .40f) / .32f);
+            if (fade >= 1f) return;
+
+            // Blend joints, never endpoints. The table's grip stays fixed in
+            // the palm as the forearm and wrist pass into the live recoil.
+            Vector3 grip = _right.InverseTransformPoint(hilt.position);
+            Quaternion turn = Quaternion.Inverse(_right.rotation) * hilt.rotation;
+            Quaternion upper = Quaternion.Slerp(_body.rotation * _rapierApproach.Upper, _rightShoulder.rotation, fade);
+            Quaternion elbow = Quaternion.Slerp(_rapierApproach.Elbow, Quaternion.Inverse(_rightShoulder.rotation) * _rightElbow.rotation, fade);
+            Quaternion wrist = Quaternion.Slerp(_rapierApproach.Wrist, Quaternion.Inverse(_rightElbow.rotation) * _right.rotation, fade);
+            _rightShoulder.rotation = upper;
+            _rightElbow.rotation = upper * elbow;
+            _right.rotation = _rightElbow.rotation * wrist;
+            hilt.SetPositionAndRotation(_right.TransformPoint(grip), _right.rotation * turn);
+
+            // The live table can still sweep into the wall or the ground.
+            // Limit the whole chain as one rotation, preserving every length.
+            Vector3 socket = _rightShoulder.position;
+            Vector3 ray = HiltEnd(hilt) - socket;
+            Vector3 safe = ray;
+            Limit(_rapierNormal, Vector3.Dot(_rapierPoint - socket, _rapierNormal) + Mathf.Min(.008f, time * .3f));
+            Limit(Vector3.up, _body.position.y - socket.y + .02f);
+            if (safe == ray) return;
+            Quaternion lift = Quaternion.FromToRotation(ray, safe);
+            _rightShoulder.rotation = lift * _rightShoulder.rotation;
+            hilt.SetPositionAndRotation(socket + lift * (hilt.position - socket), lift * hilt.rotation);
+
+            void Limit(Vector3 normal, float min)
+            {
+                if (Vector3.Dot(safe, normal) >= min) return;
+                float length = Mathf.Sqrt(Mathf.Max(0f, safe.sqrMagnitude - min * min));
+                safe = Vector3.ProjectOnPlane(safe, normal).normalized * length + normal * min;
+            }
+        }
+
 
         // Keep the solved forearm, hand, fingers and hilt together. Open the arm
         // about its own elbow hinge, then aim the whole chain about the socket.
@@ -165,7 +364,20 @@ namespace Emberdelve.Player
             Vector3 upper = elbow - shoulder, fore = _right.position - elbow, distal = tip - elbow;
             Vector3 hinge = Vector3.Cross(upper, fore);
             Vector3 target = _rapierPoint + _rapierNormal * .0005f;
-            Vector3 towards = Vector3.ProjectOnPlane(target - _hips.position, Vector3.up);
+            Vector3 wall = target;
+            if (_rapierShieldAhead)
+            {
+                target = _rapierShieldPoint;
+                // Unfold the wrist towards the forearm for a high parry.
+                // Keep the entire prop, palm and fingers on the same pivot.
+                Quaternion align = Quaternion.FromToRotation(tip - _right.position, fore);
+                float straighten = Mathf.Clamp(Vector3.Angle(tip - _right.position, fore) - 22f, 0f, 31f);
+                Quaternion unfold = Quaternion.RotateTowards(Quaternion.identity, align, straighten * reach);
+                _right.rotation = unfold * _right.rotation;
+                hilt.SetPositionAndRotation(_right.position + unfold * (hilt.position - _right.position), unfold * hilt.rotation);
+                distal = HiltEnd(hilt) - elbow;
+            }
+            Vector3 towards = Vector3.ProjectOnPlane(wall - _hips.position, Vector3.up);
             if (towards.sqrMagnitude < .01f || hinge.sqrMagnitude < 1e-9f) return;
             Vector3 forward = towards.normalized;
             Vector3 pivot = _lowerSpine.position;
@@ -192,7 +404,7 @@ namespace Emberdelve.Player
             trunk = InsideRanges(_anatomy.PelvisFrame, trunk * chest, HumanJointRanges.Motion.SpineTwist,
                 HumanJointRanges.Motion.SpineBend, HumanJointRanges.Motion.SpineSide) * Quaternion.Inverse(chest);
             Vector3 socket = pivot + trunk * (shoulder - pivot);
-            float open = Mathf.Max(0f, Vector3.Angle(upper, fore) - 24f);
+            float open = Mathf.Max(0f, Vector3.Angle(upper, fore) - (_rapierShieldAhead ? 17f : 24f));
             Quaternion extend = Quaternion.AngleAxis(open * reach * extension, hinge);
             Vector3 ray = extend * upper + distal;
             // The rear ankle limits how far the hips can advance at this height.
@@ -213,7 +425,7 @@ namespace Emberdelve.Player
             bool rightTrails = _rapierRightTrails;
             PrepareBoot(ref right, 0, rightTrails);
             PrepareBoot(ref left, 1, !rightTrails);
-            float stride = .255f * drive;
+            float stride = (.255f + (_rapierShieldAhead ? _rapierExtraStep : 0f)) * drive;
             float advance = stride;
             for (int i = 0; i < 6 && bind > 0f; i++)
             {
@@ -224,9 +436,17 @@ namespace Emberdelve.Player
                 // Limit the whole step by leg size, not by a fixed adjustment
                 // about the anticipated stride.
                 float stance = _anatomy.ThighLength[0] + _anatomy.ShinLength[0];
-                advance = Mathf.Clamp(advance + missing, 0f, .4f * stance);
+                advance = Mathf.Clamp(advance + missing, 0f, (_rapierShieldAhead ? .46f : .4f) * stance);
             }
-            Vector3 shift = RapierStep(forward * Mathf.Lerp(stride, advance, bind), right.Ankle, left.Ankle);
+            // Do not chase the changing arm length with the pelvis while
+            // unfolding the arm. Refine the reach over the final portion only.
+            float transfer = _rapierShieldAhead ? Mathf.SmoothStep(0f, 1f, (bind - .80f) / .20f) : bind;
+            if (_rapierShieldAhead)
+                advance = Mathf.Clamp(advance, stride - .055f, stride + .045f);
+            float step = _rapierGuardExit
+                ? _rapierApproach.Advance * (body / _rapierApproach.Body)
+                : Mathf.Lerp(stride, advance, transfer);
+            Vector3 shift = RapierStep(forward * step, right.Ankle, left.Ankle);
 
             if (body <= 0f)
             {
@@ -240,7 +460,7 @@ namespace Emberdelve.Player
             Vector3 aimed = Vector3.Slerp(ray, goal.normalized * ray.magnitude, bind);
             // Keep the returning tip clear even while the uncorrected animation
             // is still travelling into the side wall.
-            float floor = Vector3.Dot(goal, _rapierNormal) + (1f - bind) * body * (_recoil ? .1f : .03f);
+            float floor = Vector3.Dot(wall - socket - shift, _rapierNormal) + (1f - bind) * body * (_recoil ? .1f : .03f);
             if (Vector3.Dot(aimed, _rapierNormal) < floor)
             {
                 float tangent = Mathf.Sqrt(Mathf.Max(0f, aimed.sqrMagnitude - floor * floor));
@@ -267,6 +487,17 @@ namespace Emberdelve.Player
             SeatBoot(right, 0, startR);
             SeatBoot(left, 1, startL);
 
+            if (!_recoil && !_rapierGuardExit)
+            {
+                _rapierApproach = new RapierApproach
+                {
+                    Body = body, Advance = step, Support = _rapierSupport, Plant = _rapierPlant,
+                    Upper = Quaternion.Inverse(_body.rotation) * _rightShoulder.rotation,
+                    Elbow = Quaternion.Inverse(_rightShoulder.rotation) * _rightElbow.rotation,
+                    Wrist = Quaternion.Inverse(_rightElbow.rotation) * _right.rotation
+                };
+            }
+
             Vector3 LocalToe(int side) => Quaternion.Inverse(_anatomy.FootRest[side]) *
                 new Vector3(0f, -_anatomy.RestAnkleHeight[side] - .003f, BootFront);
 
@@ -277,7 +508,8 @@ namespace Emberdelve.Player
                 {
                     float step = _rapierPlant;
                     Vector3 ahead = Vector3.ProjectOnPlane(frame * Vector3.forward, Vector3.up).normalized;
-                    float length = .21f * Mathf.SmoothStep(0f, 1f, extension / .8f);
+                    float length = (.21f + _rapierExtraStep) * Mathf.SmoothStep(0f, 1f, extension / .8f);
+                    leg.Ankle += (side == 0 ? 1f : -1f) * _body.right * (.18f * _rapierExtraStep * step);
                     leg.Ankle += length * (step * ahead + Vector3.up * (.85f * step * (1f - step)));
                     return;
                 }
@@ -307,7 +539,36 @@ namespace Emberdelve.Player
                     float excess = angle - ankle.Max + 2f;
                     shoe = Quaternion.AngleAxis(excess * support, frame * Vector3.right) * shoe;
                 }
+                if (_rapierShieldAhead && _rapierExtraStep > 0f && _rapierPlant > 0f && rightTrails == (side == 1))
+                    AlignLeadKnee(leg, side);
             }
+        }
+
+        // A longer step to a raised guard can fold the lead thigh inward.
+        // On the knee's circle about the hip-to-ankle axis, take the nearest
+        // point in the allowed half-plane. Neither endpoint has to move.
+        private void AlignLeadKnee(PlantedLeg leg, int side)
+        {
+            float limit = (HumanJointRanges.For(HumanJointRanges.Motion.HipSide).Min + .05f) * Mathf.Deg2Rad;
+            Vector3 normal = _anatomy.PelvisFrame * new Vector3(
+                (side == 0 ? 1f : -1f) * Mathf.Cos(limit), Mathf.Sin(limit), 0f);
+            Vector3 thigh = leg.Lower.position - leg.Upper.position;
+            if (Vector3.Dot(normal, thigh) >= 0f) return;
+            Vector3 axis = (leg.Foot.position - leg.Upper.position).normalized;
+            Vector3 centre = axis * Vector3.Dot(thigh, axis);
+            Vector3 radial = thigh - centre;
+            Vector3 outward = Vector3.ProjectOnPlane(normal, axis);
+            float scale = outward.magnitude;
+            if (scale < .0001f) return;
+            outward /= scale;
+            float offset = -Vector3.Dot(centre, normal) / scale;
+            float span = radial.sqrMagnitude - offset * offset;
+            Vector3 tangent = Vector3.ProjectOnPlane(radial, outward);
+            if (span <= 0f || tangent.sqrMagnitude < 1e-8f) return;
+            Vector3 target = outward * offset + tangent.normalized * Mathf.Sqrt(span);
+            Quaternion shoe = leg.Foot.rotation;
+            leg.Upper.rotation = Quaternion.FromToRotation(radial, target) * leg.Upper.rotation;
+            leg.Foot.rotation = shoe;
         }
 
         private Vector3 RapierStep(Vector3 delta, Vector3 right, Vector3 left)
