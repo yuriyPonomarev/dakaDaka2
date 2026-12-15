@@ -141,7 +141,8 @@ namespace DakaDaka.CryptDemo.EditorTools
                 asm.jewelerTable = AssetDatabase.LoadAssetAtPath<LootTable>(Data + "/Loot_JewelerCache.asset");
                 const string visuals = "Assets/Emberdelve/Resources/Emberdelve/NetEnemyVisuals/";
                 asm.servitor = AssetDatabase.LoadAssetAtPath<EnemyData>(Data + "/Enemy_HollowServitor.asset");
-                asm.servitorVisual = AssetDatabase.LoadAssetAtPath<GameObject>(visuals + "EnemyVisual_Minion.prefab");
+                // the servitor has no model of its own: the skeleton axeman's body (the old mannequin skeletons are out of the game, owner 8 Dec 2026)
+                asm.servitorVisual = AssetDatabase.LoadAssetAtPath<GameObject>(visuals + "EnemyVisual_" + EnemyData.SkeletonAxemanVisual + ".prefab");
                 asm.archer = AssetDatabase.LoadAssetAtPath<EnemyData>(Data + "/Enemy_HollowBowman.asset");
                 asm.archerVisual = AssetDatabase.LoadAssetAtPath<GameObject>(visuals + "EnemyVisual_Archer.prefab");
                 asm.bellKeeper = AssetDatabase.LoadAssetAtPath<EnemyData>(Data + "/Enemy_BellKeeper.asset");

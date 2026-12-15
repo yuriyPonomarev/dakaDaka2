@@ -136,9 +136,8 @@ namespace Emberdelve.UI
                     {
                         var enemy = spec?.enemy;
                         if (enemy == null || !seen.Add(enemy.enemyId)) continue;
-                        AddEntry(enemy.displayName, () => _spawner.SpawnEnemy(enemy, enemy.isElite ? "Warrior" : "Minion"));
-                        if (!enemy.isElite)
-                            AddEntry(enemy.displayName + " (Rogue)", () => _spawner.SpawnEnemy(enemy, "Rogue"));
+                        // each monster in its own body (the old mannequin skeletons are out of the game, owner 8 Dec 2026)
+                        AddEntry(enemy.displayName, () => _spawner.SpawnEnemy(enemy, EnemyData.VisualVariantFor(enemy, 0)));
                     }
                     const string knightPath = "Emberdelve/Developer/Enemy_OathbrokenKnight";
                     var knight = Resources.Load<EnemyData>(knightPath);

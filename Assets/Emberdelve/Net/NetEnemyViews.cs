@@ -567,8 +567,7 @@ namespace Emberdelve.Net
         private void LogAction(string action)
         {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            string[] names = { "Minion", "Rogue", "Warrior", "Mage" };
-            string kind = _visualKind < names.Length ? names[_visualKind] : "Unknown";
+            string kind = EnemyPresentationWire.NameOfVisual(_visualKind);
             Debug.Log(NetTuning.LogPrefix + "[client] enemy-animation id=" + _enemyId + " action=" + action + " kind=" + kind);
 #endif
         }

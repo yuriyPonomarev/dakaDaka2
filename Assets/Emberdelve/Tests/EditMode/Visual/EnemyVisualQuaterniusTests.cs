@@ -293,7 +293,8 @@ namespace Emberdelve.Tests.Visual
         public void AshenWarden_BothImportedAttacksMatchTheLivePatterns()
         {
             var enemy = AssetDatabase.LoadAssetAtPath<EnemyData>("Assets/Emberdelve/Data/Enemy_AshenWarden.asset");
-            Assert.AreEqual("Warrior", EnemyData.VisualVariantFor(enemy, 0));
+            // the warden wears the skeleton axeman's body in the game (owner, 8 Dec 2026); the Warrior stays the source of its baked maul patterns
+            Assert.AreEqual(EnemyData.SkeletonAxemanVisual, EnemyData.VisualVariantFor(enemy, 0));
             Assert.AreEqual(2, enemy.attackWeapon.swingPatterns.Length);
             var resource = Resources.Load<GameObject>("Emberdelve/NetEnemyVisuals/EnemyVisual_Warrior");
             Assert.IsNotNull(resource);
@@ -540,7 +541,7 @@ namespace Emberdelve.Tests.Visual
         // ---------------------------------------------------------------- mapping
 
         [Test]
-        public void VariantFor_MapsEliteToWarrior_AndAlternatesTheRest()
+        public void VariantFor_GivesEachModelItsOwnBody_AndTheRestTheAxeman()
         {
             string[] guids = AssetDatabase.FindAssets("t:EnemyData");
             Assert.Greater(guids.Length, 0);
@@ -550,18 +551,15 @@ namespace Emberdelve.Tests.Visual
                 for (int spawn = 0; spawn < 4; spawn++)
                 {
                     string variant = EmberdelveEnemyVisualFactory.VariantFor(data, spawn);
-                    if (data.IsCinderWarden || data.IsArcher || data.IsAlarmRinger || data.enemyId == EnemyData.TempleWidowId || data.enemyId == EnemyData.SkeletonAxemanId || data.IsOathbrokenKnight)
-                    {
-                        // Original models with their own builders (Cinder Warden, Saltmarsh Archer and Ember Keeper, Bell Keeper, Temple Widow,
-                        // the Oathbroken Knight since he became a network boss on 2 Dec 2026):
-                        // one body, its net visual in Resources.
-                        Assert.IsNotNull(Resources.Load<GameObject>("Emberdelve/NetEnemyVisuals/EnemyVisual_" + variant), variant + " has its net visual");
-                        Assert.AreEqual(EnemyData.VisualVariantFor(data, 0), variant, data.name + " never alternates bodies");
-                        continue;
-                    }
-                    Assert.IsNotNull(EmberdelveEnemyVisualFactory.Find(variant), variant + " is a built variant");
-                    if (data.isElite) Assert.AreEqual("Warrior", variant);
-                    else Assert.AreEqual((spawn & 1) == 0 ? "Minion" : "Rogue", variant);
+                    // every monster has one body, its net visual in Resources
+                    Assert.IsNotNull(Resources.Load<GameObject>("Emberdelve/NetEnemyVisuals/EnemyVisual_" + variant), variant + " has its net visual");
+                    Assert.AreEqual(EnemyData.VisualVariantFor(data, 0), variant, data.name + " never alternates bodies");
+                    // the old mannequin skeletons are out of the game (owner, 8 Dec 2026): only the combat checks' dummies use them
+                    CollectionAssert.DoesNotContain(new[] { "Minion", "Rogue", "Warrior" }, variant, data.name + " wears an old skeleton");
+                    bool ownModel = data.IsCinderWarden || data.IsArcher || data.IsAlarmRinger || data.enemyId == EnemyData.EmberKeeperId
+                        || data.enemyId == EnemyData.TempleWidowId || data.IsOathbrokenKnight;
+                    // a monster without a model of its own (the Hollow Servitor, the Ashen Warden) wears the skeleton axeman's body
+                    if (!ownModel) Assert.AreEqual(EnemyData.SkeletonAxemanVisual, variant, data.name);
                 }
             }
         }

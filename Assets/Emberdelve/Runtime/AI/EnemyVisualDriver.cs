@@ -51,6 +51,8 @@ namespace Emberdelve.AI
         private float _attackClipLength = 1f;
         private float _overheadClipLength = 1f;
         private bool _hasOverhead;
+        /// <summary>The visual is the skeleton axeman's body (its controller has the axeman's own attack states).</summary>
+        private bool _axemanBody;
         private int _phaseVariant;
         private int _phaseChosen;
         private EnemyBowRig _bowRig;
@@ -90,6 +92,7 @@ namespace Emberdelve.AI
                 _hasParameters = animator.runtimeAnimatorController != null;
                 CacheAttackClipLength();
                 _hasOverhead = animator.runtimeAnimatorController != null && animator.HasState(0, Animator.StringToHash(EnemyAttackPhase.OverheadState));
+                _axemanBody = animator.runtimeAnimatorController != null && animator.HasState(0, Animator.StringToHash(SkeletonAxemanTimeline.States[0]));
             }
             _bowRig = GetComponent<EnemyBowRig>();
             _strides = GetComponent<LocomotionStrides>();
@@ -207,7 +210,8 @@ namespace Emberdelve.AI
                 _bowRig.SetRaise(archer ? EnemyAttackPhase.ArcherBowRaise(bowTime) : 0f);
                 _bowRig.SetDraw(archer && phase.Phase == 1 ? EnemyAttackPhase.ArcherBowDraw(bowTime) : 0f);
             }
-            bool fullTail = !archer && !caster && !_agent.UsesCinderClub && _agent.Data != null && _agent.Data.enemyId == Emberdelve.Data.EnemyData.SkeletonAxemanId;
+            bool fullTail = !archer && !caster && !_agent.UsesCinderClub
+                && (_axemanBody || _agent.Data != null && _agent.Data.enemyId == Emberdelve.Data.EnemyData.SkeletonAxemanId);
             if (phase.Phase != 0)
             {
                 _tail = false;
@@ -240,6 +244,13 @@ namespace Emberdelve.AI
                 Emberdelve.Data.SwingPatternData own = archer || _agent.UsesCinderClub ? null : _agent.AttackPatternAt(chosen);
                 bool ownTimeline = own != null && own.HasEnemyClipWindows && !string.IsNullOrEmpty(own.enemyStateName)
                     && animator.HasState(0, Animator.StringToHash(own.enemyStateName));
+                // A monster without a model of its own wears the skeleton axeman's body (owner, 8 Dec 2026): its attack i plays the axeman's
+                // attack i on that clip's own windows, as the network client shows it (NetEnemyViews), so the blow lands in the active phase.
+                if (!ownTimeline && _axemanBody && !archer && !caster && !_agent.UsesCinderClub)
+                {
+                    Emberdelve.Data.SwingPatternData axe = SkeletonAxemanTimeline.Pattern(chosen);
+                    if (axe != null && animator.HasState(0, Animator.StringToHash(axe.enemyStateName))) { own = axe; ownTimeline = true; }
+                }
                 if (ownTimeline) { stateName = own.enemyStateName; clipLength = own.enemyClipSeconds; }
                 // A caster throws overhand or underhand, each its own state.
                 if (caster) { stateName = _agent.CastStateName; clipLength = ClipLengthOf(stateName, _attackClipLength); }

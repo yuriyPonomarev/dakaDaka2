@@ -1027,8 +1027,9 @@ namespace Emberdelve.EditorTools
             return visual;
         }
 
+        // a model with its own builder (the Cinder Warden, the skeleton axeman, ...) has only its net visual in Resources
         private static GameObject LoadVisualPrefab(string name) => name == EnemyData.CinderWardenVisual
             ? Resources.Load<GameObject>("Emberdelve/NetEnemyVisuals/EnemyVisual_" + name)
-            : AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath(name));
+            : AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath(name)) ?? Resources.Load<GameObject>("Emberdelve/NetEnemyVisuals/EnemyVisual_" + name);
     }
 }

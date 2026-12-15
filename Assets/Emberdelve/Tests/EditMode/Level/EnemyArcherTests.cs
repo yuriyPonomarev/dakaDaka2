@@ -94,8 +94,9 @@ namespace Emberdelve.Level.Tests
             try
             {
                 Assert.That(melee.IsArcher, Is.False);
-                Assert.That(EnemyData.VisualVariantFor(melee, 0), Is.EqualTo("Minion"));
-                Assert.That(EnemyData.VisualVariantFor(melee, 1), Is.EqualTo("Rogue"));
+                // a melee monster without a model of its own wears the skeleton axeman's body (owner, 8 Dec 2026)
+                Assert.That(EnemyData.VisualVariantFor(melee, 0), Is.EqualTo(EnemyData.SkeletonAxemanVisual));
+                Assert.That(EnemyData.VisualVariantFor(melee, 1), Is.EqualTo(EnemyData.SkeletonAxemanVisual));
             }
             finally { Object.DestroyImmediate(melee); }
         }

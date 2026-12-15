@@ -35,9 +35,11 @@ namespace Emberdelve.Data
         public float BodyScale => IsCinderWarden ? 1.50f : isElite ? 1.25f : 1f;
 
         /// <summary>
-        /// The authored visual variant a monster of <paramref name="enemy"/> wears at spawn record <paramref name="spawnIndex"/>: the Cinder Warden's
-        /// own model, the Archer for a bowman, the Warrior for elites, and Minion / Rogue alternating for the rest so a room does not look cloned.
-        /// One source for the scene builder, the modular assembler and the floor content spawner.
+        /// The authored visual variant a monster of <paramref name="enemy"/> wears at spawn record <paramref name="spawnIndex"/>: each monster's
+        /// own model (the Cinder Warden, the Archer for a bowman, the keepers, the widow, the axeman, the knight), and the skeleton axeman's body
+        /// for a monster without a model of its own (the Hollow Servitor, the elite Ashen Warden): the old mannequin skeletons (Warrior, Minion,
+        /// Rogue) are out of the game (owner, 8 Dec 2026); their prefabs stay only as dummies of the automated combat checks.
+        /// One source for the scene builder, the modular assembler, the floor content spawner and the developer spawn panel.
         /// </summary>
         public static string VisualVariantFor(EnemyData enemy, int spawnIndex)
         {
@@ -48,8 +50,7 @@ namespace Emberdelve.Data
             if (enemy != null && enemy.enemyId == TempleWidowId) return TempleWidowVisual;
             if (enemy != null && enemy.enemyId == SkeletonAxemanId) return SkeletonAxemanVisual;
             if (enemy != null && enemy.IsArcher) return ArcherVisual;
-            if (enemy != null && enemy.isElite) return "Warrior";
-            return (spawnIndex & 1) == 0 ? "Minion" : "Rogue";
+            return SkeletonAxemanVisual;
         }
 
         [Header("Vitals")]
