@@ -8,11 +8,13 @@ using System.Reflection;
 using Emberdelve.AI;
 using Emberdelve.Combat;
 using Emberdelve.Core;
+using Emberdelve.Flow;
 using Emberdelve.Interaction;
 using Emberdelve.Items;
 using Emberdelve.Level;
 using Emberdelve.Net.Rules;
 using Emberdelve.Player;
+using Emberdelve.Rules;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Layouts;
@@ -26,6 +28,10 @@ namespace Emberdelve.Net
     internal sealed class PackagedRaidReview : MonoBehaviour
     {
         private const string ClientFlag = "-ember-packaged-raid-review", ServerFlag = "-ember-packaged-raid-observer";
+        private const string LandingProbeFlag = "-ember-packaged-landing-probe";
+        private const string LandingRefusal = NetTuning.LogPrefix + "[server] Royale population: Destination landing position is unavailable";
+        private static readonly FieldInfo PopulationFloors = typeof(RoyaleFloorCoordinator)
+            .GetField("_floors", BindingFlags.Instance | BindingFlags.NonPublic);
         private const string SlotA = "packaged-review-a", SlotB = "packaged-review-b";
         private const float JoinBudget = 85f, InitialLootBudget = 55f, RaidBudget = 210f, ResultHold = 10f;
         private static readonly string[] Mirrors =
@@ -53,7 +59,8 @@ namespace Emberdelve.Net
             public string Label;
         }
 
-        private string _role;
+        private string _role, _landingProbePath;
+        private bool _landingFailureRecorded;
         private float _armedAt, _joinedAt, _startAt, _nextLootScan, _nextInteract, _interactUntil, _targetSince;
         private float _nextAttack, _attackUntil, _attackAt, _healthBeforeSwing, _nextServerSample;
         private float _resultAt, _resultVisibleAt, _retryAt, _observerDeathAt, _nextRoute, _stalledSince, _enemyCacheAt;
@@ -114,6 +121,11 @@ namespace Emberdelve.Net
                     review.gameObject.AddComponent<PackagedRaidFrames>().Begin(profile);
                 review._armedAt = Time.unscaledTime;
                 GameEvents.RunEnded += review.OnRunEnded;
+                if (server && Array.IndexOf(args, LandingProbeFlag) >= 0)
+                {
+                    review._landingProbePath = Path.Combine(profile, "initial-landing-refusal.txt");
+                    Application.logMessageReceived += review.OnLandingRefusal;
+                }
                 review.Log("armed profile=" + profile);
             }
             catch (Exception error)
@@ -639,6 +651,104 @@ namespace Emberdelve.Net
             else if (now - _retryAt > 65f) Finish("retry did not yield a new living owned rig");
         }
 
+        // Subscribe to the existing synchronous failure cue so the same tick's physics state is sampled.
+        // No physics sync, placement changes or population retries occur in this observer.
+        private void OnLandingRefusal(string condition, string stack, LogType type)
+        {
+            if (_landingFailureRecorded || condition != LandingRefusal || NetRole.Current != NetRoleKind.DedicatedServer) return;
+            _landingFailureRecorded = true;
+            Application.logMessageReceived -= OnLandingRefusal;
+            try
+            {
+                var lines = DescribeInitialLanding().ToArray();
+                using (var file = new FileStream(_landingProbePath, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+                using (var writer = new StreamWriter(file))
+                    foreach (string line in lines) writer.WriteLine(line);
+                foreach (string line in lines) Log("landing-probe " + line);
+            }
+            catch (Exception error) { Log("incomplete stage=landing-probe reason=" + error.Message); }
+        }
+
+        private static IEnumerable<string> DescribeInitialLanding()
+        {
+            if (!GameServices.TryGet<RunDirector>(out var director))
+            { yield return "incomplete director unavailable"; yield break; }
+            var coordinator = director.FloorCoordinator;
+            if (director.TryGetRoyaleFloorClock(1, out _, out _) || !coordinator.IsAdmissionClosed(1) ||
+                !coordinator.TryGetVacantParty(1, out int party) ||
+                !(PopulationFloors?.GetValue(coordinator) is System.Collections.IDictionary floors) || floors[1] == null)
+            { yield return "incomplete no closed first-floor admission with a vacancy"; yield break; }
+            object floor = floors[1];
+            var type = floor.GetType();
+            if (!(type.GetField("Map")?.GetValue(floor) is DungeonModuleSceneAssembler map) ||
+                !(type.GetField("Mode")?.GetValue(floor) is RoyalePartyMode mode) ||
+                !(type.GetField("PartySlots")?.GetValue(floor) is Dictionary<int, int> parties) ||
+                !(type.GetField("ActorSlots")?.GetValue(floor) is Dictionary<int, int> actors))
+            { yield return "incomplete floor authority seat data unavailable"; yield break; }
+
+            var roster = new RoyaleRoster(mode);
+            if (!parties.TryGetValue(party, out int group))
+            {
+                group = 0;
+                while (parties.ContainsValue(group)) group++;
+            }
+            int slot = Enumerable.Range(group * roster.PartySize, roster.PartySize).First(index => !actors.ContainsValue(index));
+            DungeonLayoutData layout = map.RuntimeLayout;
+            DungeonModulePlan plan = coordinator.CopyPreparedPlan(1);
+            string summary = "utc=" + DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture) + " frame=" + Time.frameCount +
+                " floor=1 party=" + party + " slot=" + slot + " reserved=" + actors.Count + "/" + roster.Capacity +
+                " seatOwners=" + string.Join(",", actors.OrderBy(pair => pair.Value).Select(pair => pair.Value + ":" + pair.Key)) +
+                " mode=" + mode + " seed=" + plan?.Seed + " hash=" + plan?.LayoutHash;
+            if (layout == null || slot >= layout.playerSpawns.Count)
+            { yield return summary + " failed=layout-or-anchor"; yield break; }
+            var cell = layout.playerSpawns[slot];
+            Vector3 point = layout.CellCenterWorld(cell) + Vector3.up * .15f;
+            Vector3 bottom = point + Vector3.up * .38f, top = point + Vector3.up * 1.44f;
+            const float radius = .36f;
+            var nav = map.RuntimeNavGrid;
+            RoomSpec room = layout.rooms.FirstOrDefault(room => cell.x >= room.minCell.x && cell.x <= room.maxCell.x &&
+                cell.y >= room.minCell.y && cell.y <= room.maxCell.y);
+            bool authoredClear = DungeonModuleSceneAssembler.TryFindClearSpawnCell(layout, map.transform, cell, cell, cell, out _);
+            bool blocked = Physics.CheckCapsule(bottom, top, radius, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+            Collider[] contacts = Physics.OverlapCapsule(bottom, top, radius, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+            var secret = map.GetComponentsInChildren<DungeonDoorInteractable>(true).FirstOrDefault(door => door.ContainsSecretRoomPoint(point));
+            var ground = Physics.RaycastAll(point + Vector3.up * .5f, Vector3.down, .85f, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+            bool supported = ground.Any(hit => hit.collider != null && hit.collider.transform.IsChildOf(map.transform) &&
+                hit.normal.y >= .7f && Mathf.Abs(hit.point.y - layout.origin.y) <= .1f);
+            string failed = authoredClear ? (blocked ? "all-layer-capsule" : "state-mismatch") : secret != null ? "secret-room" :
+                contacts.Any(hit => hit != null && hit.transform.IsChildOf(map.transform)) ? "map-descendant-capsule" :
+                !supported ? "ground-support" : "authored-shape-state-mismatch";
+            yield return summary + " failed=" + failed + " cell=" + cell + " position=" + Point(point) + " room=" + (room?.roomName ?? "-") +
+                " nav=" + (nav != null ? nav.name : "-") + " navWalkable=" + (nav != null && nav.IsWalkable(cell.x, cell.y)) +
+                " navCenter=" + (nav != null ? Point(nav.CellCenter(cell.x, cell.y)) : "-") +
+                " authoredClear=" + authoredClear + " supported=" + supported + " secret=" + (secret != null ? secret.name : "-") +
+                " capsuleBottom=" + Point(bottom) + " capsuleTop=" + Point(top) + " radius=0.36 mask=all triggers=ignore";
+            foreach (Collider hit in contacts.Where(hit => hit != null).OrderBy(hit => hit.GetInstanceID()))
+            {
+                EnemyAgent enemy = hit.GetComponentInParent<EnemyAgent>();
+                PlayerRig actor = hit.GetComponentInParent<PlayerRig>();
+                LootPickup loot = hit.GetComponentInParent<LootPickup>();
+                yield return "overlap id=" + hit.GetInstanceID() + " type=" + hit.GetType().Name + " path=" + Hierarchy(hit.transform) +
+                    " layer=" + hit.gameObject.layer + ":" + LayerMask.LayerToName(hit.gameObject.layer) +
+                    " mapChild=" + hit.transform.IsChildOf(map.transform) + " center=" + Point(hit.bounds.center) + " size=" + Point(hit.bounds.size) +
+                    " enemy=" + (enemy != null ? enemy.CombatId + ":" + enemy.Brain?.State + ":" + Point(enemy.transform.position) : "-") +
+                    " player=" + (actor != null ? actor.PlayerId + ":transit=" + actor.IsInFloorTransit : "-") + " floorLoot=" + (loot != null ? loot.NetworkLootId.ToString() : "-");
+            }
+            foreach (RaycastHit hit in ground.Where(hit => hit.collider != null).OrderBy(hit => hit.distance))
+                yield return "support-hit type=" + hit.collider.GetType().Name + " path=" + Hierarchy(hit.collider.transform) +
+                    " point=" + Point(hit.point) + " normalY=" + hit.normal.y.ToString("F4", CultureInfo.InvariantCulture) +
+                    " mapChild=" + hit.collider.transform.IsChildOf(map.transform);
+        }
+
+        private static string Hierarchy(Transform item)
+        {
+            string path = item.name;
+            for (Transform parent = item.parent; parent != null; parent = parent.parent) path = parent.name + "/" + path;
+            return path;
+        }
+
+        private static string Point(Vector3 point) => string.Format(CultureInfo.InvariantCulture, "({0:F4},{1:F4},{2:F4})", point.x, point.y, point.z);
+
         private void UpdateServer(float now)
         {
             if (NetRole.Current != NetRoleKind.DedicatedServer)
@@ -802,6 +912,7 @@ namespace Emberdelve.Net
         private void OnDestroy()
         {
             GameEvents.RunEnded -= OnRunEnded;
+            Application.logMessageReceived -= OnLandingRefusal;
             if (_authority != null) _authority.HitResolved -= OnServerHit;
             if (_inventory != null)
             {
