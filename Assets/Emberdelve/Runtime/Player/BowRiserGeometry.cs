@@ -18,6 +18,22 @@ namespace Emberdelve.Player
         /// <summary>The cord whippings' colour on the grip leather material (waxed linen).</summary>
         public static readonly Color CordColor = new Color(.46f, .37f, .25f, 1f);
 
+        /// <summary>
+        /// The bow's wood (limbs, riser body, collars) in the low-poly weapons' look, not the walnut texture (owner, 8 Dec 2026: the
+        /// texture did not suit the facet speckle). The material is the shared vertex-colour one (DakaDaka/Low Poly Character, as
+        /// the arrows): albedo in the vertex colour, sRGB as that shader reads it, alpha = surface kind / 10 (1, wood; its grain
+        /// cells are keyed to the rest position in UV1), every facet its own shade. Tones and tint as the low-poly crossbow
+        /// (Tools/Art/LowPolyWeapons parts.py WOOD_C / WOOD_DK, facet.py TINT).
+        /// </summary>
+        public static readonly Vector3 Walnut = new Vector3(.27f, .19f, .11f), WalnutDark = new Vector3(.15f, .10f, .065f);
+
+        /// <summary>One facet's colour: <paramref name="tone"/> lighter or darker by up to 6% and a little warmer or cooler.</summary>
+        public static Color WoodFacet(System.Random rng, Vector3 tone)
+        {
+            float k = 1f + (float)(rng.NextDouble() * 2.0 - 1.0) * .06f, warm = (float)(rng.NextDouble() * 2.0 - 1.0) * .012f;
+            return new Color(tone.x * (k + warm), tone.y * k, tone.z * (k - warm), .1f);
+        }
+
         /// <summary>Each end of the riser along the bow, where the limb leaves it.</summary>
         public const float End = .140f;
         /// <summary>The leather wrap, where the bow hand holds.</summary>
@@ -477,15 +493,17 @@ namespace Emberdelve.Player
             private readonly List<Vector3> _v = new List<Vector3>();
             private readonly List<Vector2> _uv = new List<Vector2>();
             private readonly List<int> _group = new List<int>();
+            private readonly List<bool> _wood = new List<bool>();
             private readonly List<int>[] _tri = { new List<int>(), new List<int>(), new List<int>(), new List<int>() };
 
-            private int Add(Vector3 p, Vector2 uv, int group) { _v.Add(p); _uv.Add(uv); _group.Add(group); return _v.Count - 1; }
+            private int Add(Vector3 p, Vector2 uv, int group, bool wood) { _v.Add(p); _uv.Add(uv); _group.Add(group); _wood.Add(wood); return _v.Count - 1; }
 
             public void Tri(int sub, int group, Vector3 outward, Vector3 a, Vector3 b, Vector3 c, Vector2 ua, Vector2 ub, Vector2 uc)
             {
                 Vector3 n = Vector3.Cross(b - a, c - a);
                 if (n.sqrMagnitude < 1e-14f) return;
-                int ia = Add(a, ua, group), ib = Add(b, ub, group), ic = Add(c, uc, group);
+                bool wood = sub == WoodSubmesh;
+                int ia = Add(a, ua, group, wood), ib = Add(b, ub, group, wood), ic = Add(c, uc, group, wood);
                 if (Vector3.Dot(n, outward) >= 0f) { _tri[sub].Add(ia); _tri[sub].Add(ib); _tri[sub].Add(ic); }
                 else { _tri[sub].Add(ia); _tri[sub].Add(ic); _tri[sub].Add(ib); }
             }
@@ -500,7 +518,7 @@ namespace Emberdelve.Player
             public Mesh ToMesh(string name)
             {
                 // Weld vertices that share a position, a smoothing group and a texture coordinate, then average normals over
-                // position and group.
+                // position and group. The wood is not welded: each of its triangles keeps its own corners and its own shade.
                 var weld = new Dictionary<(long, long, long, int, long, long), int>();
                 var vertices = new List<Vector3>();
                 var uvs = new List<Vector2>();
@@ -509,6 +527,12 @@ namespace Emberdelve.Player
                 for (int i = 0; i < _v.Count; i++)
                 {
                     var key = (Q(_v[i].x), Q(_v[i].y), Q(_v[i].z), _group[i], (long)Mathf.Round(_uv[i].x * 4096f), (long)Mathf.Round(_uv[i].y * 4096f));
+                    if (_wood[i])
+                    {
+                        remap[i] = vertices.Count;
+                        vertices.Add(_v[i]); uvs.Add(_uv[i]); groups.Add(_group[i]);
+                        continue;
+                    }
                     if (!weld.TryGetValue(key, out int index))
                     {
                         index = vertices.Count; weld[key] = index;
@@ -537,10 +561,23 @@ namespace Emberdelve.Player
                 var normals = new Vector3[vertices.Count];
                 for (int v = 0; v < vertices.Count; v++)
                     normals[v] = smooth[(Q(vertices[v].x), Q(vertices[v].y), Q(vertices[v].z), groups[v])].normalized;
+                // The wood's facet shades (WoodFacet), the collars darker; the other submeshes' materials read no vertex colour.
+                var colors = new Color[vertices.Count];
+                var shades = new System.Random(29);
+                var wood = triangles[WoodSubmesh];
+                for (int t = 0; t < wood.Count; t += 3)
+                {
+                    bool collar = groups[wood[t]] >= GroupCollar && groups[wood[t]] < GroupLeather;
+                    Color shade = WoodFacet(shades, collar ? WalnutDark : Walnut);
+                    colors[wood[t]] = colors[wood[t + 1]] = colors[wood[t + 2]] = shade;
+                }
                 var mesh = new Mesh { name = name, hideFlags = HideFlags.DontSave };
                 if (vertices.Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
                 mesh.SetVertices(vertices);
                 mesh.SetUVs(0, uvs);
+                mesh.SetUVs(1, vertices);                 // the low-poly wood's rest position (its grain cells and speckle)
+                SpeckleSurface.SetRest(mesh, vertices);   // the leather wraps the grip round, stretched: its speckle keys to the shape
+                mesh.colors = colors;
                 mesh.normals = normals;
                 mesh.subMeshCount = SubmeshCount;
                 for (int sub = 0; sub < SubmeshCount; sub++) mesh.SetTriangles(triangles[sub], sub);

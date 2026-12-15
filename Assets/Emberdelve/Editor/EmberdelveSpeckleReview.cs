@@ -50,6 +50,22 @@ namespace Emberdelve.EditorTools
             Debug.Log("[SpeckleReview] done: " + folder + ", shader errors " + errors);
         }
 
+        /// <summary>The studio shots only (mobs, weapons, bows), without the scene's rooms. Batch: ...RenderStudioBatch -spkOut dir.</summary>
+        public static void RenderStudioBatch()
+        {
+            string folder = Arg("-spkOut") ?? "Logs/review/speckle-everywhere";
+            string[] size = (Arg("-spkSize") ?? "960x540").Split('x');
+            int width = int.Parse(size[0]), height = int.Parse(size[1]);
+            Directory.CreateDirectory(folder);
+            int errors = CheckShaders();
+            if (EditorBuildSettings.scenes.Length > 0) EditorSceneManager.OpenScene(EditorBuildSettings.scenes[0].path, OpenSceneMode.Single);
+            var switched = new List<ScriptableRendererFeature>();
+            EmberdelveViewmodelPreview.SwitchOffRetro(switched);
+            try { Studio(folder, width, height); }
+            finally { for (int i = 0; i < switched.Count; i++) if (switched[i] != null) switched[i].SetActive(true); }
+            Debug.Log("[SpeckleReview] studio done: " + folder + ", shader errors " + errors);
+        }
+
         static int CheckShaders()
         {
             int errors = 0;
@@ -155,10 +171,10 @@ namespace Emberdelve.EditorTools
             forward.y = 0f;
             forward.Normalize();
             Vector3 right = Vector3.Cross(Vector3.up, forward);
-            string[] variants = { "Minion", "Warrior", "Mage", EnemyData.ArcherVisual };
+            string[] variants = Mobs;
             for (int i = 0; i < variants.Length; i++)
             {
-                GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(EmberdelveEnemyVisualFactory.PrefabPath(variants[i]));
+                GameObject prefab = LoadMob(variants[i]);
                 if (prefab == null) { Debug.Log("[SpeckleReview] no enemy visual " + variants[i]); continue; }
                 var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
                 instance.transform.SetPositionAndRotation(new Vector3(eye.x, floorY, eye.z) + forward * 3.2f + right * ((i - 1.5f) * 1.05f), Quaternion.LookRotation(-forward));
@@ -168,11 +184,22 @@ namespace Emberdelve.EditorTools
             return list;
         }
 
+        /// <summary>The game's mobs (the old mannequin skeletons are out of the game, owner 8 Dec 2026).</summary>
+        static readonly string[] Mobs = { EnemyData.SkeletonAxemanVisual, EnemyData.TempleWidowVisual, EnemyData.EmberKeeperVisual, EnemyData.ArcherVisual };
+
+        /// <summary>The visual the game spawns (NetEnemyVisuals); the factory's own prefab only where the game has none (the factory's
+        /// Archer is the old mannequin with the procedural bow, not the game's Saltmarsh Archer).</summary>
+        static GameObject LoadMob(string variant) => AssetDatabase.LoadAssetAtPath<GameObject>(EmberdelveEnemyVisualFactory.NetResourcePath(variant))
+            ?? AssetDatabase.LoadAssetAtPath<GameObject>(EmberdelveEnemyVisualFactory.PrefabPath(variant));
+
         static void Pose(GameObject instance, string variantName)
         {
             EmberdelveEnemyVisualFactory.Variant variant = EmberdelveEnemyVisualFactory.Find(variantName);
             Animator animator = instance.GetComponentInChildren<Animator>();
             AnimationClip clip = variant != null ? EmberdelveEnemyVisualFactory.FindClip(variant.Idle) : null;
+            if (clip == null && animator != null && animator.runtimeAnimatorController != null)
+                foreach (AnimationClip c in animator.runtimeAnimatorController.animationClips)
+                    if (c != null && c.name.IndexOf("Idle", System.StringComparison.OrdinalIgnoreCase) >= 0) { clip = c; break; }
             if (clip != null && animator != null) EmberdelveFirstPersonArms.Evaluate(animator, clip, clip.length * .3f);
         }
 
@@ -187,10 +214,10 @@ namespace Emberdelve.EditorTools
                 {
                     EmberdelveViewmodelPreview.Capture(Path.Combine(folder, "studio_mobs_" + (speckle ? "on" : "off") + ".png"), width, height, 30f, true, (root, camera) =>
                     {
-                        string[] variants = { "Minion", "Warrior", "Mage", EnemyData.ArcherVisual };
+                        string[] variants = Mobs;
                         for (int i = 0; i < variants.Length; i++)
                         {
-                            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(EmberdelveEnemyVisualFactory.PrefabPath(variants[i]));
+                            GameObject prefab = LoadMob(variants[i]);
                             if (prefab == null) continue;
                             var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
                             instance.transform.SetParent(root, false);
@@ -220,8 +247,89 @@ namespace Emberdelve.EditorTools
                         camera.transform.localRotation = Quaternion.Euler(8f, 180f, 0f);
                         root.position = new Vector3(500f, 0f, 500f);
                     });
+                    Bows(folder, width, height, speckle ? "on" : "off");
                 }
                 finally { if (saved != null) Restore(saved); }
+            }
+        }
+
+        /// <summary>
+        /// The procedural bow (BowPresentation: the player's Hollow Bow in both views, also the factory's old archer) whole and close,
+        /// and the game's archer (Saltmarsh Archer, its bow part of its body mesh) close on its bow hand. With the speckle on, the bow
+        /// is also shot with its wood back on the weapon's walnut texture ("_texture"), as before the low-poly wood (8 Dec 2026).
+        /// </summary>
+        static void Bows(string folder, int width, int height, string tag)
+        {
+            var bowData = AssetDatabase.LoadAssetAtPath<WeaponData>("Assets/Emberdelve/Data/Weapon_HollowBow.asset");
+            var shots = new List<(string, Vector3, bool)> { ("studio_bow_whole_", new Vector3(.55f, .05f, 2.0f), false), ("studio_bow_close_", new Vector3(.18f, .30f, .62f), false) };
+            if (tag == "on") { shots.Add(("studio_bow_whole_", new Vector3(.55f, .05f, 2.0f), true)); shots.Add(("studio_bow_close_", new Vector3(.18f, .30f, .62f), true)); }
+            foreach (var (name, eye, textured) in shots)
+                EmberdelveViewmodelPreview.Capture(Path.Combine(folder, name + (textured ? "texture" : tag) + ".png"), width, height, 30f, false, (root, camera) =>
+                {
+                    if (bowData != null) Emberdelve.Player.BowPresentation.Build(root, bowData);
+                    if (textured) TextureWood(root, bowData);
+                    Vector3 look = name.Contains("close") ? new Vector3(0f, .30f, 0f) : Vector3.zero;
+                    camera.transform.localPosition = eye;
+                    camera.transform.localRotation = Quaternion.LookRotation(look - eye);
+                    root.position = new Vector3(500f, 1f, 500f);
+                }, .02f);
+            // The player archer's bow in first person, as the game builds and poses it (EmberdelveBowReview's setup): at rest and drawn.
+            float fov = 68f;
+            var config = AssetDatabase.LoadAssetAtPath<Emberdelve.Core.GameConfig>("Assets/Emberdelve/Data/EmberdelveGameConfig.asset");
+            if (config != null) fov = config.fieldOfView;
+            var fpShots = new List<(string, float, bool)> { ("fp_bow_rest_", 0f, false), ("fp_bow_draw_", .8f, false) };
+            if (tag == "on") { fpShots.Add(("fp_bow_rest_", 0f, true)); fpShots.Add(("fp_bow_draw_", .8f, true)); }
+            foreach (var (name, draw, textured) in fpShots)
+                EmberdelveViewmodelPreview.Capture(Path.Combine(folder, name + (textured ? "texture" : tag) + ".png"), width, height, fov, true, (root, camera) =>
+                {
+                    if (bowData == null) return;
+                    camera.transform.SetPositionAndRotation(EmberdelveViewmodelPreview.Origin + new Vector3(0f, 1.66f, 0f), Quaternion.identity);
+                    var set = Emberdelve.Player.WeaponViewModelSet.Load();
+                    var arms = (GameObject)PrefabUtility.InstantiatePrefab(set.ArmsFor("archer"));
+                    arms.transform.SetParent(camera.transform, false);
+                    var driver = arms.GetComponent<Emberdelve.Player.FirstPersonArmsDriver>();
+                    driver.Bind(null, camera, set);
+                    driver.SetWeapons(bowData, null);
+                    Emberdelve.Player.WeaponVisualRig rig = Emberdelve.Player.WeaponVisualBuilder.Build(bowData, camera.transform, camera.transform);
+                    driver.SetVisual(rig);
+                    AnimationClip idle = AssetDatabase.LoadAssetAtPath<AnimationClip>(EmberdelveFirstPersonArms.ClipPath(Emberdelve.Player.FirstPersonArmsDriver.IdleState));
+                    EmberdelveFirstPersonArms.PoseInstance(arms, idle, 0.3f);
+                    rig.SetDrawProgress(draw);
+                    var bow = rig.GetComponentInChildren<Emberdelve.Player.BowPresentation>();
+                    driver.PoseBow(camera.transform, bow, draw);
+                    if (textured) TextureWood(rig.transform, bowData);
+                }, 0.05f);
+            GameObject archer = LoadMob(EnemyData.ArcherVisual);
+            if (archer == null) return;
+            EmberdelveViewmodelPreview.Capture(Path.Combine(folder, "studio_archer_bow_" + tag + ".png"), width, height, 30f, true, (root, camera) =>
+            {
+                var instance = (GameObject)PrefabUtility.InstantiatePrefab(archer);
+                instance.transform.SetParent(root, false);
+                Pose(instance, EnemyData.ArcherVisual);
+                Animator animator = instance.GetComponentInChildren<Animator>();
+                Transform hand = animator != null && animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.LeftHand) : null;
+                if (hand == null) foreach (Transform t in instance.GetComponentsInChildren<Transform>()) if (t.name == "Hand_L") { hand = t; break; }
+                Vector3 target = hand != null ? root.InverseTransformPoint(hand.position) : new Vector3(0f, 1.1f, 0f);
+                Vector3 eye = target + new Vector3(.25f, .10f, .95f);
+                camera.transform.localPosition = eye;
+                camera.transform.localRotation = Quaternion.LookRotation(target - eye);
+                Debug.Log("[SpeckleReview] archer " + AssetDatabase.GetAssetPath(archer) + " bow hand " + (hand != null ? hand.name : "none") + " at " + target.ToString("F3"));
+                root.position = new Vector3(500f, 0f, 500f);
+            }, .02f);
+        }
+
+        /// <summary>The bow's wood (limbs and the riser's wood submesh) back on the weapon's own textured material.</summary>
+        static void TextureWood(Transform under, WeaponData bowData)
+        {
+            foreach (MeshRenderer renderer in under.GetComponentsInChildren<MeshRenderer>())
+            {
+                if (renderer.name == "CarvedRecurveBow") renderer.sharedMaterial = bowData.shaftMaterial;
+                else if (renderer.name == "Riser")
+                {
+                    Material[] materials = renderer.sharedMaterials;
+                    materials[Emberdelve.Player.BowRiserGeometry.WoodSubmesh] = bowData.shaftMaterial;
+                    renderer.sharedMaterials = materials;
+                }
             }
         }
 

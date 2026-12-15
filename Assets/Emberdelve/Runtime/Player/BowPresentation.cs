@@ -7,7 +7,11 @@ namespace Emberdelve.Player
     {
         const int Rings = BowSolidGeometry.Rings, Sides = BowSolidGeometry.Sides;
         Mesh _mesh, _riserMesh;
-        Vector3[] _vertices = new Vector3[Rings * Sides * 2];
+        readonly Vector3[] _ring = new Vector3[Rings * Sides * 2];
+        // Every triangle of the limbs has its own three corners, so each facet keeps its own shade (BowRiserGeometry.WoodFacet):
+        // the ring vertex each corner stands on, and the corners' positions.
+        int[] _cornerRing;
+        Vector3[] _vertices;
         Transform _upperString, _lowerString, _arrow;
         public float Draw { get; private set; }
         // How far a full draw moves the nock in bow space: sideways and straight back. The defaults are the shape the avatars and
@@ -57,18 +61,37 @@ namespace Emberdelve.Player
                     }
             for (int i = 0; i < triangles.Length / 2; i += 3)
             { int swap = triangles[i]; triangles[i] = triangles[i + 1]; triangles[i + 1] = swap; }
-            var uv = new Vector2[bow._vertices.Length];
-            for (int i = 0; i < uv.Length; i++) uv[i] = new Vector2((i % Sides) / (float)Sides, (i / Sides % Rings) / (float)(Rings - 1));
-            bow._mesh.vertices = bow._vertices; bow._mesh.uv = uv; bow._mesh.triangles = triangles;
+            // The limbs' wood: walnut facets on the shared low-poly material, grain and speckle keyed to the unbent limb (UV1).
+            // The texture UV and UV3 rest stay for the weapon's own material, used only when the low-poly one is missing.
+            int corners = triangles.Length;
+            bow._cornerRing = triangles;
+            bow._vertices = new Vector3[corners];
+            var uv = new Vector2[corners];
+            var rest = new Vector3[corners];
+            var colors = new Color[corners];
+            var order = new int[corners];
+            var shades = new System.Random(17);
+            for (int c = 0; c < corners; c++)
+            {
+                int i = triangles[c];
+                uv[c] = new Vector2((i % Sides) / (float)Sides, (i / Sides % Rings) / (float)(Rings - 1));
+                rest[c] = BowSolidGeometry.RingVertex(i / (Rings * Sides), i / Sides % Rings, i % Sides, 0f);
+                if (c % 3 == 0) colors[c] = colors[c + 1] = colors[c + 2] = BowRiserGeometry.WoodFacet(shades, BowRiserGeometry.Walnut);
+                order[c] = c;
+            }
+            bow._mesh.vertices = bow._vertices; bow._mesh.uv = uv; bow._mesh.colors = colors; bow._mesh.triangles = order;
+            bow._mesh.SetUVs(1, rest);
+            SpeckleSurface.SetRest(bow._mesh, rest);
+            Material wood = Emberdelve.Combat.AmmunitionGeometry.Material != null ? Emberdelve.Combat.AmmunitionGeometry.Material : weapon.shaftMaterial;
             root.AddComponent<MeshFilter>().sharedMesh = bow._mesh;
-            root.AddComponent<MeshRenderer>().sharedMaterial = weapon.shaftMaterial;
+            root.AddComponent<MeshRenderer>().sharedMaterial = wood;
             // The handle: carved riser, wrapped grip, shelf and window (BowRiserGeometry). Static, so it is built once per bow.
             var riser = new GameObject("Riser");
             riser.transform.SetParent(root.transform, false);
             bow._riserMesh = BowRiserGeometry.Build();
             riser.AddComponent<MeshFilter>().sharedMesh = bow._riserMesh;
             var riserRenderer = riser.AddComponent<MeshRenderer>();
-            riserRenderer.sharedMaterials = new[] { weapon.shaftMaterial, weapon.gripMaterial, weapon.edgeMaterial, weapon.gripMaterial };
+            riserRenderer.sharedMaterials = new[] { wood, weapon.gripMaterial, weapon.edgeMaterial, weapon.gripMaterial };
             // The cord whippings share the grip's leather material in a lighter linen colour.
             var cord = new MaterialPropertyBlock();
             cord.SetColor("_BaseColor", BowRiserGeometry.CordColor);
@@ -108,8 +131,9 @@ namespace Emberdelve.Player
                 for (int r = 0; r < Rings; r++)
                 {
                     for (int j = 0; j < Sides; j++)
-                        _vertices[side * Rings * Sides + r * Sides + j] = BowSolidGeometry.RingVertex(side, r, j, Draw);
+                        _ring[side * Rings * Sides + r * Sides + j] = BowSolidGeometry.RingVertex(side, r, j, Draw);
                 }
+            for (int c = 0; c < _vertices.Length; c++) _vertices[c] = _ring[_cornerRing[c]];
             _mesh.vertices = _vertices; _mesh.RecalculateNormals(); _mesh.RecalculateBounds();
             Segment(_upperString, Curve(1, 1), Nock); Segment(_lowerString, Curve(1, -1), Nock);
             _arrow.localPosition = Nock;

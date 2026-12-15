@@ -25,12 +25,14 @@ struct Attributes
     float2 texcoord     : TEXCOORD0;
     float2 staticLightmapUV   : TEXCOORD1;
     float2 dynamicLightmapUV  : TEXCOORD2;
+    float4 speckleRest        : TEXCOORD3;  // optional speckle coordinate (FacetSpeckle.hlsl EmberSpeckleCoord)
     UNITY_VERTEX_INPUT_INSTANCE_ID
 };
 
 struct Varyings
 {
     float2 uv                       : TEXCOORD0;
+    float4 speckleRest              : TEXCOORD4;
 
 #if defined(REQUIRES_WORLD_SPACE_POS_INTERPOLATOR)
     float3 positionWS               : TEXCOORD1;
@@ -176,6 +178,7 @@ Varyings LitPassVertex(Attributes input)
     #endif
 
     output.uv = TRANSFORM_TEX(input.texcoord, _BaseMap);
+    output.speckleRest = input.speckleRest;
 
     // already normalized from normal transform to WS.
     output.normalWS = normalInput.normalWS;
@@ -248,7 +251,7 @@ void LitPassFragment(
 
     InputData inputData;
     InitializeInputData(input, surfaceData.normalTS, inputData);
-    inputData.normalWS = EmberFacetSpeckle(inputData.normalWS, float3(input.uv, 0), _Speckle, _SpeckleCell);
+    inputData.normalWS = EmberFacetSpeckle(inputData.normalWS, EmberSpeckleCoord(input.speckleRest, input.uv), _Speckle, _SpeckleCell);
     SETUP_DEBUG_TEXTURE_DATA(inputData, UNDO_TRANSFORM_TEX(input.uv, _BaseMap));
 
 #if defined(_DBUFFER)

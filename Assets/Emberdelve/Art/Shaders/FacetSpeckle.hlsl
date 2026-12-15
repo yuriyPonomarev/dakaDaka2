@@ -39,4 +39,13 @@ float3 EmberFacetSpeckle(float3 n, float3 coord, float strength, float cellPixel
     return normalize(n + weight * tilt);
 }
 
+// The surface coordinate of the Lit Speckle passes: a mesh may carry its own in UV3, a rest position (xyz, w = 2; written by
+// Emberdelve.Player.SpeckleSurface), where its texture UV is stretched (the procedural bow wraps the whole texture round a limb a
+// few centimetres across, and that stretch fades the speckle out as if the surface were seen edge-on, 8 Dec 2026). Otherwise
+// the texture UV. A mesh without UV3 reads w 0 (or 1), so it keeps the UV.
+float3 EmberSpeckleCoord(float4 rest, float2 uv)
+{
+    return rest.w > 1.5 ? rest.xyz : float3(uv, 0);
+}
+
 #endif
