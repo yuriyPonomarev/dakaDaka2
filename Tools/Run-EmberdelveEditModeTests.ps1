@@ -5,10 +5,23 @@ param(
     [string]$UnityExe='C:\Program Files\Unity\Hub\Editor\6000.2.5f1\Editor\Unity.exe',
     [string]$OutputDirectory,
     [ValidateRange(1,100000)][int]$MinimumTests=1,
-    [ValidateRange(30,3600)][int]$TimeoutSeconds=900,
+    # The whole suite (2018 tests, 15 Dec 2026) runs 13 minutes on DakaDaka_ci and longer on the D: mirrors; 900 s cut it off.
+    [ValidateRange(30,3600)][int]$TimeoutSeconds=2400,
     [switch]$EnableAudio
 )
 $ErrorActionPreference='Stop'
+# A killed or exiting Editor (or a file sync) can still hold its log for a moment: read shared, and retry.
+function Read-SharedText([string]$path){
+    for($try=0;;$try++){
+        try{
+            $stream=[IO.File]::Open($path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
+            try{return (New-Object IO.StreamReader($stream)).ReadToEnd()}finally{$stream.Dispose()}
+        }catch [IO.IOException]{
+            if($try -ge 20){return '(could not read '+$path+': '+$_.Exception.Message+')'}
+            Start-Sleep -Milliseconds 500
+        }
+    }
+}
 . (Join-Path $PSScriptRoot 'MirrorGuard.ps1')
 . (Join-Path $PSScriptRoot 'VerificationAudio.ps1')
 $project = Resolve-TestMirror $ProjectPath
@@ -52,16 +65,17 @@ $problems=[Collections.Generic.List[string]]::new()
 $tests=0; $failed=0; $skipped=0; $inconclusive=0; $status='MissingResults'
 if(Test-Path -LiteralPath $xmlPath){
     try{
-        [xml]$xml=[IO.File]::ReadAllText($xmlPath)
+        [xml]$xml=Read-SharedText $xmlPath
         $run=$xml.'test-run'
         if($null -eq $run){throw 'NUnit test-run element missing'}
         $tests=[int]$run.total; $failed=[int]$run.failed
         $skipped=[int]$run.skipped; $inconclusive=[int]$run.inconclusive; $status=[string]$run.result
     }catch{$problems.Add('Invalid result XML: '+$_.Exception.Message)}
 }else{$problems.Add('No NUnit result XML was produced')}
-$log=if(Test-Path -LiteralPath $logPath){[IO.File]::ReadAllText($logPath)}else{''}
+$log=if(Test-Path -LiteralPath $logPath){Read-SharedText $logPath}else{''}
 [regex]::Matches($log,'(?m)^.*(?:error CS\d+|[A-Za-z]+Exception:|Aborting batchmode due to failure)[^\r\n]*') |
     ForEach-Object {$_.Value.Trim()} | Select-Object -Unique | ForEach-Object {$problems.Add($_)}
+if($timedOut){$problems.Add('Timed out after '+$TimeoutSeconds+' s; the Editor was stopped')}
 $passed=(!$timedOut -and $exitCode -eq 0 -and $status -eq 'Passed' -and $tests -ge $MinimumTests -and $failed -eq 0 -and $skipped -eq 0 -and $inconclusive -eq 0 -and $problems.Count -eq 0)
 $result=[pscustomobject]@{project=$project;filter=$TestFilter;passed=$passed;exitCode=$exitCode;timedOut=$timedOut;tests=$tests;failed=$failed;skipped=$skipped;inconclusive=$inconclusive;status=$status;enableAudio=[bool]$EnableAudio;problems=@($problems.ToArray());results=$xmlPath;log=$logPath;elapsedSeconds=[Math]::Round(([DateTime]::UtcNow-$started).TotalSeconds,2)}
 $result | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $summaryPath -Encoding utf8
