@@ -667,8 +667,9 @@ namespace Emberdelve.EditorTools
                 MeleeCombat melee = _rig.GetComponent<MeleeCombat>();
                 RangedCombat ranged = _rig.GetComponent<RangedCombat>();
 
-                Check(loadout.Primary != null && loadout.Primary.weaponId == "ashen_short_sword",
-                    $"warrior primary is the sword ({Name(loadout.Primary)})");
+                // The reference Fighter's kit: the arming sword with the shield (owner, 8 Dec 2026).
+                Check(loadout.Primary != null && loadout.Primary.weaponId == "arming_sword",
+                    $"warrior primary is the arming sword ({Name(loadout.Primary)})");
                 Check(loadout.Secondary != null && loadout.Secondary.weaponId == "ember_crossbow",
                     $"warrior secondary is the crossbow ({Name(loadout.Secondary)})");
                 Check(loadout.EquippedCount == 2, $"warrior kit exposes two weapon slots ({loadout.EquippedCount})");
@@ -5151,9 +5152,17 @@ namespace Emberdelve.EditorTools
                 Check(hudRoot != null && hudRoot.Find("ManaFill") != null, "HUD builds a mana bar");
                 Text manaLabel = hudRoot != null ? FindChildText(hudRoot, "ManaLabel") : null;
                 Check(manaLabel != null && manaLabel.text.Contains("Mana"), $"HUD mana readout ({(manaLabel != null ? manaLabel.text : "none")})");
+                // Since the icon HUD (17 Nov 2026) the passives show with their icons in the inventory window, not as a HUD list.
                 Text kitLabel = hudRoot != null ? FindChildText(hudRoot, "KitLabel") : null;
-                Check(kitLabel != null && kitLabel.text.Contains("Ashen Might") && kitLabel.text.Contains("Bulwark Training"),
-                    "HUD names both passives");
+                bool ashenMight = false, bulwarkTraining = false;
+                foreach (SkillData passive in caster.PassiveSkills)
+                {
+                    if (passive == null) continue;
+                    ashenMight |= passive.displayName == "Ashen Might";
+                    bulwarkTraining |= passive.displayName == "Bulwark Training";
+                }
+                Check(ashenMight && bulwarkTraining, "the kit carries both passives");
+                Check(kitLabel == null || !kitLabel.gameObject.activeInHierarchy, "the HUD shows no passive list (the inventory window does)");
                 Check(!string.IsNullOrEmpty(caster.KeyLabel(0)) && caster.KeyLabel(0) != "?",
                     $"skill slot 1 reports its real binding ({caster.KeyLabel(0)})");
 
@@ -5346,7 +5355,8 @@ namespace Emberdelve.EditorTools
                         $"the refusal is reported to the HUD (slot {capturedSlot}: {capturedReason})");
 
                     Text cooldownLabel = skillBar != null ? FindChildText(skillBar, "CooldownLabel") : null;
-                    Check(cooldownLabel != null && cooldownLabel.text.Contains("s"),
+                    // The icon HUD writes the seconds left as a bare number over the radial fill ("7", "0.4").
+                    Check(cooldownLabel != null && float.TryParse(cooldownLabel.text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float shownCooldown) && shownCooldown > 0f,
                         $"the skill slot shows the remaining cooldown ({(cooldownLabel != null ? cooldownLabel.text : "none")})");
 
                     yield return WaitUntil(() => caster.IsReady(0), dash.EffectiveCooldown + 6f);
@@ -5400,7 +5410,21 @@ namespace Emberdelve.EditorTools
                     if (cryTarget == null) yield break;
 
                     cryTarget.enabled = false;
-                    PlaceEnemyAhead(cryTarget, 4.0f, 0f);
+                    // The cry hits only along a clear line from the caster's centre to the target's (the authority's rule, a 0.35 m probe on
+                    // the level mask). The spawn room can have a prop 4 m ahead (13 Dec 2026: "line of sight is blocked"), so the target takes
+                    // the first clear spot inside the cry's radius.
+                    LayerMask cryMask = _director != null && _director.Config != null ? _director.Config.levelMask : Physics.DefaultRaycastLayers;
+                    bool cryClear = false;
+                    foreach (float depth in new[] { 4.0f, 3.5f, 3.0f, 2.5f })
+                    {
+                        foreach (float lateral in new[] { 0f, 0.8f, -0.8f })
+                        {
+                            PlaceEnemyAhead(cryTarget, depth, lateral);
+                            if (HitScanner.HasLineOfSight(_rig.CombatCenter, cryTarget.CombatCenter, cryMask, 0.35f)) { cryClear = true; break; }
+                        }
+                        if (cryClear) break;
+                    }
+                    Check(cryClear, $"a spot inside the cry's radius has a clear line of sight from the caster ({Vector3.Distance(_rig.CombatCenter, cryTarget.CombatCenter):F1} m)");
                     cryTarget.enabled = true;
                     Physics.SyncTransforms();
                     yield return WaitFrames(2);

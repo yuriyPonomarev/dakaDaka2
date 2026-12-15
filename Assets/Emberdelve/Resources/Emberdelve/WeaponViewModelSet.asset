@@ -69,6 +69,9 @@ MonoBehaviour:
   - weaponId: skeleton_great_axe
     reason: 'enemy only: the skeleton axeman''s great axe is part of its own skinned
       model (SkeletonAxeman.fbx), no view model'
+  - weaponId: cinder_club
+    reason: 'enemy only: the Cinder Warden''s club is part of its own model (CinderWarden.prefab,
+      built by EmberdelveCinderWarden), no view model'
   spareModels:
   - ornate_medieval_mace
   - ornate_war_hammer

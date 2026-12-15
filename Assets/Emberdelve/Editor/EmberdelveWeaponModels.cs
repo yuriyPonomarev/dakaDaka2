@@ -82,6 +82,7 @@ namespace Emberdelve.EditorTools
             new[] { "ember_keeper_fireball", "enemy only: the Ember Keeper's thrown fireball flies as its own projectile model (WeaponData.projectilePrefab, EmberKeeperFireball.prefab), no view model" },
             new[] { "widow_daggers", "enemy only: the Temple Widow's daggers are part of her own skinned model (TempleWidow.fbx), no view model" },
             new[] { "skeleton_great_axe", "enemy only: the skeleton axeman's great axe is part of its own skinned model (SkeletonAxeman.fbx), no view model" },
+            new[] { "cinder_club", "enemy only: the Cinder Warden's club is part of its own model (CinderWarden.prefab, built by EmberdelveCinderWarden), no view model" },
         };
 
         /// <summary>Imported weapon models no WeaponData uses (kept for later weapons; the war hammer is the Warrior enemy's weapon).</summary>
