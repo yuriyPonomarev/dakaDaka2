@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -19,6 +20,7 @@ namespace DakaDaka.LowPolyTest.EditorTools
         public const string Root = "Assets/DakaDakaLowPolyTest";
         public const string ScenePath = Root + "/LowPolyCrypt.unity";
         public const string AssetPath = Root + "/LowPolyCrypt_Generated.asset";
+        public const string TorchAccentsPrefabPath = "Assets/Emberdelve/Prefabs/VFX/Pixelfx/PixelFx_TorchAccents.prefab";
         private const ulong CaptureMask = 1UL << 20;
 
         // ------------------------------------------------------------------ geometry accumulator
@@ -1014,6 +1016,33 @@ namespace DakaDaka.LowPolyTest.EditorTools
                 g.Lathe("Skin", new[] { V(0, 0), V(0.092f, 0), V(0.098f, l * 0.25f), V(0.08f, l * 0.6f), V(0.058f, l * 0.93f), V(0.05f, l), V(0, l) }, 8));
         }
 
+        private static bool AttachTorchAccents(Transform flameBase)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(TorchAccentsPrefabPath);
+            if (prefab == null || flameBase.parent.Find(prefab.name) != null) return false;
+            var accents = (GameObject)PrefabUtility.InstantiatePrefab(prefab, flameBase.parent);
+            accents.transform.localPosition = flameBase.localPosition;
+            return true;
+        }
+
+        public static string InstallTorchAccents()
+        {
+            var scene = SceneManager.GetSceneByPath(ScenePath);
+            if (scene.isLoaded && scene.isDirty)
+                throw new InvalidOperationException("Save the open LowPolyCrypt scene before installing torch accents.");
+            bool opened = !scene.isLoaded;
+            if (opened) scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Additive);
+            try
+            {
+                var torch = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<LowPolyFlicker>(true))
+                    .Single(flicker => flicker.tongues.Length > 0);
+                if (!AttachTorchAccents(torch.tongues[0])) return $"{ScenePath} already has torch accents";
+                if (!EditorSceneManager.SaveScene(scene)) throw new InvalidOperationException($"Could not save {ScenePath}.");
+                return $"{ScenePath} now has torch accents";
+            }
+            finally { if (opened) EditorSceneManager.CloseScene(scene, true); }
+        }
+
         private static void Hands(Transform cameraT, out Light torchLight, out Transform[] tongues)
         {
             const uint handLayer = 2u; // lit only by the dedicated hand light, never blown out by the torch
@@ -1071,6 +1100,7 @@ namespace DakaDaka.LowPolyTest.EditorTools
                 list.Add(go.transform);
             }
             tongues = list.ToArray();
+            AttachTorchAccents(tongues[0]);
             torchLight = PointLight("TorchLight", hands.transform, fire + new Vector3(0.05f, 0.12f, -0.1f), new Color(1f, 0.76f, 0.52f), 6.5f, 13f, true);
             Light handLight = PointLight("HandLight", hands.transform, new Vector3(-0.2f, 0.35f, 0.15f), new Color(1f, 0.82f, 0.62f), 1.0f, 3.5f, false);
             handLight.GetUniversalAdditionalLightData().renderingLayers = handLayer;

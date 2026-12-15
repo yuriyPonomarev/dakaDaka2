@@ -1,0 +1,69 @@
+{
+  "source": "https://github.com/patch-gg/pixelfx",
+  "commit": "5294518ce7c72e48b6100a744596e0acf57f2826",
+  "license": "MIT",
+  "copyright": [
+    "2026 Patch",
+    "2026 Hugo Duprez"
+  ],
+  "exports": [
+    {
+      "id": "water/splash",
+      "options": {
+        "palette": [
+          "#172326",
+          "#283a3e",
+          "#3a5357",
+          "#4b6a70",
+          "#638a8e",
+          "#8ba9a6",
+          "#b4c6bc",
+          "#e4e6d3"
+        ],
+        "stone": false
+      },
+      "sha256": {
+        "splash.png": "98fbbfb0a5a53924ea367c8e093ba97db20c662ab5a83832f59688aceedacd90",
+        "splash.json": "1d55d64b1fcc92afd7da0b8f10cce59cca0d780b37a0dcab837a5f3b8c8923f2"
+      }
+    },
+    {
+      "id": "pickups/collect-burst",
+      "options": {
+        "palette": [
+          "#291709",
+          "#47230e",
+          "#684016",
+          "#956128",
+          "#c1873a",
+          "#edb75c",
+          "#ffe6ad",
+          "#fff7df"
+        ]
+      },
+      "sha256": {
+        "collect-burst.png": "d87b8f667e297be0dbc7c2408088fb55ac26dd41b4bda964262416bd87077837",
+        "collect-burst.json": "8a2fc229a3465d9569fd698511024313fa78eeb8adb1a196cce2a172804fb467"
+      }
+    },
+    {
+      "id": "impacts/heavy-landing",
+      "options": {
+        "palette": [
+          "#231c19",
+          "#3d3128",
+          "#57473b",
+          "#766352",
+          "#a28f7c",
+          "#c7c0ad",
+          "#f2ebda"
+        ],
+        "stone": "#8b7c71"
+      },
+      "sha256": {
+        "heavy-landing.png": "2ece86a4bbb9390c9c3f98c30a2ec3746a2a520a9488f17223687ea01f6db40b",
+        "heavy-landing.json": "e4a29ab98adb40f6d91f483e6d045de5b1617ff460034c32ba6b459507235b23"
+      }
+    }
+  ]
+}
