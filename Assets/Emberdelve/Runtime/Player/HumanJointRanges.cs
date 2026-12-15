@@ -11,7 +11,8 @@ namespace Emberdelve.Player
     ///
     /// Ranges: the normal active ranges of an adult from clinical goniometry tables (AAOS), with the weapon arm's limits the
     /// project set earlier (<see cref="RemoteWeaponPresentation"/>: wrist 40 towards the little finger and 20 towards the thumb,
-    /// forearm 80 either way, upper arm 85 outward and 65 inward). The trunk leans back as far as 45 (clinical tables: 30) for
+    /// forearm 80 either way, upper arm 85 outward and 100 inward: the owner widened it from 65 on 14 Dec 2026 for the
+    /// reference's high two-handed hold). The trunk leans back as far as 45 (clinical tables: 30) for
     /// the lean towards the view: the owner's halfway (7 Dec 2026) between our 30 and the reference's trunk, which takes 57 of
     /// a 90 degree upward look (<see cref="BodyAimOffset"/>).
     ///
@@ -52,7 +53,7 @@ namespace Emberdelve.Player
             new Range(-45f, 45f, "head tilted sideways, + to its right"),
             new Range(-90f, 60f, "upper arm behind the chest's side plane"),
             new Range(-90f, 45f, "upper arm past the midline plane towards the other side"),
-            new Range(-RemoteWeaponPresentation.ShoulderOutward, RemoteWeaponPresentation.ShoulderInward, "upper arm turned, + inward (elbow bent)"),
+            new Range(-RemoteWeaponPresentation.ShoulderOutward, RemoteWeaponPresentation.ShoulderInwardMost, "upper arm turned, + inward (elbow bent)"),
             new Range(0f, 150f, "elbow bent"),
             new Range(-RemoteWeaponPresentation.ForearmTwist, RemoteWeaponPresentation.ForearmTwist, "forearm turned from thumb-up, + palm down (elbow bent)"),
             new Range(-70f, 80f, "wrist bent, + towards the palm"),

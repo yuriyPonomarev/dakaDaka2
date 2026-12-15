@@ -160,28 +160,21 @@ namespace Emberdelve.EditorTools
             WeaponData great = Weapon("Weapon_TwoHandedSword");
             if (great != null && greatLR != null && greatOverhead != null && greatThrust != null && greatRiposte != null)
             {
-                // Reference Longsword (two-handed, ripostes): attack 1 has no direction value, attack 2 is -177 (a level line),
-                // attack 3 is -35 (to the left and down). An attack without the value is a thrust by the rule above, and
-                // the user asked for a thrust as the opening attack (25 Nov 2026): the chain opens with the thrust, on attack 1's
-                // timing.
-                // Move multipliers are the zweihander's: the longsword rows did not decode.
-                Time(greatThrust, 0.932f, 0.229f, 0.283f, 0.825f, 0.65f);    // attack 1: hit 0.932-1.161, transition 1.444
-                // Attack 2 goes from the right shoulder to the LEFT: seen in the user's recording of the reference two-handed sword
-                // (25 Nov 2026, 23:35). The crosshair angle (-177) is only the tilt of a line and does not say which way along it the
-                // blade travels; the earlier reading "left to right" was wrong for this attack.
-                Time(greatRL, 0.679f, 0.234f, 0.054f, 0.825f, 0.65f);        // attack 2: hit 0.679-0.913, transition 0.967
-                // Attack 3 is a swing back to the RIGHT. OUR OWN CHOICE at the user's request (26 Nov 2026: "thrust, swing to the
-                // left, swing to the right"), not the reference: its third attack cuts down to the left (seen in the recording).
-                // The left-to-right slash takes attack 3's reference timing; the reference cut stays in the list outside the chain.
-                Time(greatLR, 0.757f, 0.233f, 0.727f, 0.825f, 0.65f);        // attack 3: hit 0.757-0.990, blend out at 1.717
-                SwingPatternData cut3 = Cut(great, "Pattern_GreatCut3", "great_cut_3", greatRL, -35f, true, 3, 0.757f, 0.233f, 0.727f, 0.825f, 0.65f);   // attack 3: hit 0.757-0.990, blend out at 1.717
-                Time(greatRiposte, 0.333f, 0.167f, 0.333f, 0.85f, 0.85f);    // riposte 1: hit 0.333-0.500, transition 0.833
+                // Longsword: the tip crosses from the left on attack 2 and the reply, then down to the
+                // left on attack 3. Keep the thrust linear for wall prediction. Only the chain changes
+                // slots, so the existing indices still resolve to the same named patterns on the wire.
+                Time(greatThrust, 0.932f, 0.229f, 0.283f, 0.825f, 0.65f);
+                Time(greatRL, 0.679f, 0.234f, 0.054f, 0.825f, 0.65f);       // spare wide slash
+                Time(greatLR, 0.679f, 0.234f, 0.054f, 0.825f, 0.65f);       // attack 2, transition 0.967
+                SwingPatternData cut3 = Cut(great, "Pattern_GreatCut3", "great_cut_3", greatRL, -35f, true, 3, 0.757f, 0.233f, 0.727f, 0.825f, 0.65f);
+                Time(greatRiposte, 0.333f, 0.167f, 0.333f, 0.85f, 0.85f);
+                LongswordPaths(greatLR, cut3, greatRiposte);
                 Assign(great, greatLR, greatRL, greatOverhead, greatThrust, greatRiposte, cut3);
                 great.comboSteps = new[]
                 {
                     new ComboStep(3, 1.00f, comboWindow: 0.733f),   // the thrust; 1.894 - 1.161
-                    new ComboStep(1, 1.05f, comboWindow: 0.392f),   // the right-to-left slash; 1.305 - 0.913
-                    new ComboStep(0, 1.10f)                         // the left-to-right slash
+                    new ComboStep(0, 1.05f, comboWindow: 0.392f),   // left to right, 1.305 - 0.913
+                    new ComboStep(5, 1.10f)                         // down to the left
                 };
                 great.comboWindow = 0.39f;               // default for a step without its own window
                 great.comboFinisherRecovery = 0f;
@@ -242,6 +235,46 @@ namespace Emberdelve.EditorTools
             // burns is our choice. The reference torch only slows (TorchAttackHitSlow), so the torch does not burn.
             Dot("Weapon_HollowClaw", StatusKind.Bleed, 5f, 3f);
             Dot("Weapon_CinderClub", StatusKind.Burn, 9f, 3f);
+        }
+
+        // Original contact paths in aim space (pitch positive down). The damage segment is longer
+        // than the model. Match the tip's crossing phase and the existing forward reach, keeping
+        // the sweep in front even as the visible model turns behind the shoulders.
+        private static void LongswordPaths(SwingPatternData second, SwingPatternData third, SwingPatternData reply)
+        {
+            second.keys = new[]
+            {
+                new SwingKey(0f, new Vector3(0.08f, 0.05f, 0.5f), -76f, -10f),
+                new SwingKey(0.125f, new Vector3(0.14f, 0.08f, 0.86f), -32f, -1f),
+                new SwingKey(0.25f, new Vector3(0.19f, 0.08f, 1.05f), -7f, 5f),
+                new SwingKey(0.375f, new Vector3(0.21f, 0.08f, 1.06f), 6f, 7f),
+                new SwingKey(0.5f, new Vector3(0.22f, 0.07f, 1.03f), 12f, 7f),
+                new SwingKey(0.75f, new Vector3(0.22f, 0.07f, 0.99f), 10f, 6f),
+                new SwingKey(1f, new Vector3(0.21f, 0.07f, 0.95f), 5f, 6f)
+            };
+            third.keys = new[]
+            {
+                new SwingKey(0f, new Vector3(0.25f, 0.1f, 1.02f), 122f, -22f),
+                new SwingKey(0.125f, new Vector3(0.24f, 0.08f, 0.93f), 118f, -36f),
+                new SwingKey(0.25f, new Vector3(0.16f, 0.03f, 0.87f), 94f, -43f),
+                new SwingKey(0.375f, new Vector3(0.08f, -0.02f, 0.92f), 57f, -39f),
+                new SwingKey(0.5f, new Vector3(-0.05f, -0.1f, 1.01f), 27f, -25f),
+                new SwingKey(0.625f, new Vector3(-0.18f, -0.21f, 1.062f), 6f, -6f),
+                new SwingKey(0.75f, new Vector3(-0.3f, -0.3f, 1.01f), -14f, 5f),
+                new SwingKey(0.875f, new Vector3(-0.39f, -0.35f, 0.9f), -32f, 14f),
+                new SwingKey(1f, new Vector3(-0.44f, -0.38f, 0.71f), -48f, 21f)
+            };
+            reply.kind = SwingKind.HorizontalLeftToRight;
+            reply.impactPowerScale = 1.2f;   // keep the reply's original impact despite reclassifying the arc
+            reply.keys = new[]
+            {
+                new SwingKey(0f, new Vector3(0.05f, 0.04f, 0.47f), -96f, -12f),
+                new SwingKey(0.25f, new Vector3(0.13f, 0.06f, 0.86f), -37f, 1f),
+                new SwingKey(0.4f, new Vector3(0.17f, 0.07f, 0.984f), -6f, 6f),
+                new SwingKey(0.5f, new Vector3(0.19f, 0.07f, 0.974f), 2f, 7f),
+                new SwingKey(0.75f, new Vector3(0.21f, 0.06f, 0.9f), 14f, 7f),
+                new SwingKey(1f, new Vector3(0.21f, 0.06f, 0.86f), 12f, 6f)
+            };
         }
 
         /// <summary>

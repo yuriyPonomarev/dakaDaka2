@@ -73,6 +73,7 @@ namespace Emberdelve.Player
         private bool _guard,_swing;
         private bool _drawing;
         private float _drawProgress;
+        private bool? _bowShot;
         private bool _crossbowLoaded;
         public void PresentCrossbowLoaded(string weapon, bool loaded) =>
             _crossbowLoaded = loaded && weapon == _mainId && _main != null && _main.CanCrossbowGuard;
@@ -84,11 +85,12 @@ namespace Emberdelve.Player
         {
             _reloadSet = true; _reloadShown = reloading && weapon == _mainId; _reloadProgressShown = Mathf.Clamp01(progress);
         }
-        public void PresentDraw(string weapon, bool drawing, float progress)
+        public void PresentDraw(string weapon, bool drawing, float progress, bool? bowShot = null)
         {
             _drawing = drawing && weapon == _mainId && !_guard && !_swing && !_recoil
                 && !float.IsNaN(progress) && !float.IsInfinity(progress) && progress >= 0f && progress <= 1f;
             _drawProgress = _drawing ? progress : 0f;
+            _bowShot = weapon == _mainId ? bowShot : null;
         }
         private bool _soundPlayed;
         private float _elapsed,_modelLength=1;
@@ -106,17 +108,20 @@ namespace Emberdelve.Player
         /// <summary>Poses the weapons and arms immediately from the last <see cref="Present"/> (review renders; the game does it in LateUpdate).</summary>
         public void PoseNow() => PoseNow(float.PositiveInfinity);
         /// <summary>As <see cref="PoseNow()"/>, <paramref name="deltaTime"/> seconds after the previous pose (blends and the sword table's clocks run; 0 repeats the same frame).</summary>
-        public void PoseNow(float deltaTime) { _poseDt=deltaTime; _gazeLeaned=false; TwistSpine(); if (_rig != null && _utilityObject != null) PoseUtility(); PoseHeld(); SettleLateralShoes(); PoseStationaryTurn(_poseDt); BraceRapier(); PoseBodyMovement(_poseDt); FinishQuiverPose(); LimitFingers(); SettleStringCarry(); RestoreFrame(); }
+        public void PoseNow(float deltaTime) { _poseDt=deltaTime; _gazeLeaned=false; NextStanceEye(); TwistSpine(); if (_rig != null && _utilityObject != null) PoseUtility(); PoseHeld(); SettleLateralShoes(); PoseStationaryTurn(_poseDt); BraceRapier(); PoseBodyMovement(_poseDt); FinishQuiverPose(); LimitFingers(); SettleStringCarry(); RestoreFrame(); }
         // Last on every pose: the fingers back inside their anatomical ranges (owner, 7 Dec 2026: no finger bent inside out).
         private FingerJointLimits _fingerLimits;
         private void LimitFingers() => _fingerLimits?.Apply(Remember);
         private static void Discard(Object o) { if(o==null) return; if(Application.isPlaying) Destroy(o); else DestroyImmediate(o); }
         private void BindBones(GameObject model)
         {
+            FinishGreatChange();
+            _canChangeGreat = false;
+            _greatRun = 0f;
             ResetRapierContact();
             _rapierGrid = null;
             if (_mainId == "two_handed_sword") ReleaseGreatsword();
-            _stringFit = _walkWeight = _bowCarryWeight = _stepReach = _hipSway = 0f;
+            _stringFit = _walkWeight = _walkCarryWeight = _bowCarryWeight = _stepReach = _hipSway = 0f;
             _strideKnown = false;
             _models=WeaponViewModelSet.Load();
             _right=_left=_rightElbow=_leftElbow=_rightShoulder=_leftShoulder=_spine=null;
@@ -170,21 +175,30 @@ namespace Emberdelve.Player
         }
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ClearCache() => Weapons.Clear();
-        private float _walkWeight, _bowCarryWeight, _stepReach, _hipSway;
+        // _walkWeight: the legs walk (stride shaping, stairs). _walkCarryWeight: the walk also sways the
+        // chest and the carried bow, which an attack or a raised guard holds still.
+        private float _walkWeight, _walkCarryWeight, _bowCarryWeight, _stepReach, _hipSway;
+
+        internal void SampleWalkingPose(bool walking, float dt) => SampleWalkingPose(walking, true, dt);
 
         // Sample the animated feet before the lateral correction or weapon IK. Their relative
         // travel preserves the phase on backward steps and across changes of direction.
-        internal void SampleWalkingPose(bool walking, float dt)
+        // An attack keeps the walking legs and stills only the carry: the stride shaping held the
+        // planted rear leg in reach, and without it the pelvis dropped 1.1-1.4 cm a frame as the rear
+        // foot lifted, three frames running (walk max 0.86; 14 Dec 2026).
+        internal void SampleWalkingPose(bool walking, bool carry, float dt)
         {
             _walkWeight = Mathf.MoveTowards(_walkWeight, walking ? 1f : 0f, dt * StanceRate);
+            bool swaying = walking && carry;
+            _walkCarryWeight = Mathf.MoveTowards(_walkCarryWeight, swaying ? 1f : 0f, dt * StanceRate);
             if (_body == null || _leftFoot == null || _rightFoot == null || _hips == null) return;
             // The legs still take a full stride. Feed only the slower, smaller part of
             // that motion into the shared chest and bow carry, never into aim or timing.
             float follow = 1f - Mathf.Exp(-dt / .065f);
             float reach = Vector3.Dot(_rightFoot.position - _leftFoot.position, _body.forward);
             float sway = Vector3.Dot(_hips.position - _body.position, _body.right);
-            _stepReach = Mathf.Lerp(_stepReach, walking ? .32f * Mathf.Clamp(reach, -.8f, .8f) : 0f, follow);
-            _hipSway = Mathf.Lerp(_hipSway, walking ? .32f * Mathf.Clamp(sway, -.045f, .045f) : 0f, follow);
+            _stepReach = Mathf.Lerp(_stepReach, swaying ? .32f * Mathf.Clamp(reach, -.8f, .8f) : 0f, follow);
+            _hipSway = Mathf.Lerp(_hipSway, swaying ? .32f * Mathf.Clamp(sway, -.045f, .045f) : 0f, follow);
         }
 
         // Fit the ankle track to the distance the root travels during the shared walk cycle.
@@ -299,9 +313,12 @@ namespace Emberdelve.Player
             if (_rapierSwing != 0 && (pattern != _patternId || main != _mainId || (!swing && !recoil))) ResetRapierContact();
             _bot=bot;
             _recoil=recoil; _stopFraction=stopFraction; _recoilProgress=recoilProgress;
-            if (main != _mainId && _mainId != null && (main == "two_handed_sword" || _mainId == "two_handed_sword"))
-                ReleaseGreatsword();
-            if(main!=_mainId) { _stringFit=0f; _mainId=main; _main=Resolve(main); Replace(ref _mainObject,ref _mainRenderers,_main,true); _patternId=null; }
+            if (main != _mainId)
+            {
+                BeginGreatChange(main);
+                _stringFit=0f; _mainId=main; _main=Resolve(main); _patternId=null;
+                if (_greatChange != GreatChange.Stowing) Replace(ref _mainObject,ref _mainRenderers,_main,true);
+            }
             if(off!=_offId) { _offId=off; _off=Resolve(off); Replace(ref _offObject,ref _offRenderers,_off,false); }
             if(pattern!=_patternId)
             {
@@ -353,7 +370,8 @@ namespace Emberdelve.Player
             bool visible=BodyFirstPersonView.ShowsBody(_rig) && !_rig.IsExtracted && !_rig.IsDead
                 && !DungeonModuleSceneAssembler.IsPositionOnRetiredFloor(transform.position);
             UpdateBotSwing(visible && !_rig.IsInFloorTransit);
-            _poseDt=dt; _gazeLeaned=false;
+            _poseDt=dt; _gazeLeaned=false; NextStanceEye();
+            if (!visible) { FinishGreatChange(); _canChangeGreat = false; }
             Visibility(_mainRenderers,visible); Visibility(_offRenderers,visible);
             // The quiver belongs to a carried bow; PoseBow shows and places it.
             if(_quiver!=null && _quiver.activeSelf && !(visible && _main!=null && _main.CanBowGuard)) _quiver.SetActive(false);
@@ -428,6 +446,12 @@ namespace Emberdelve.Player
             LearnHinge(ref _rightArm,_rightShoulder,_rightElbow,_right);
             LearnHinge(ref _leftArm,_leftShoulder,_leftElbow,_left);
             // The table paths lean after their stance (it sets the trunk); every other pose leans first, before its arms reach.
+            AdvanceGreatChange();
+            if (_greatChange == GreatChange.Stowing)
+            {
+                PosedFromTable = PoseFromTable(_mainObject.transform);
+                return;
+            }
             if(!PosesFromTable()) LeanWithGaze();
             if (_main != null && _main.isUnarmed && _pattern != null && (_swing || _recoil) && _utilityObject == null)
                 PosePunch();
@@ -611,11 +635,14 @@ namespace Emberdelve.Player
                 _quiver.transform.SetParent(transform,false);
                 QuiverPart("Case",new Vector3(0f,0f,0f),new Vector3(.075f,.36f,.075f),_main.gripMaterial);
                 QuiverPart("Rim",new Vector3(0f,.175f,0f),new Vector3(.085f,.02f,.085f),_main.shaftMaterial);
-                for(int i=0;i<4;i++)
+                // Five low-poly arrows, nocks up and fletching clear of the rim; cut short, since their heads stay inside the case.
+                for(int i=0;i<5;i++)
                 {
-                    Vector3 at=new Vector3((i%2-.5f)*.03f,.24f,(i/2-.5f)*.03f);
-                    QuiverPart("Shaft"+i,at,new Vector3(.008f,.12f,.008f),_main.shaftMaterial);
-                    QuiverPart("Feather"+i,at+Vector3.up*.03f,new Vector3(.03f,.06f,.003f),_main.gripMaterial);
+                    float a=i*Mathf.PI*2f/5f+.3f, spread=i==0 ? 0f : 1f;
+                    var arrow=new GameObject("Arrow"+i).transform; arrow.SetParent(_quiver.transform,false);
+                    arrow.localPosition=new Vector3(Mathf.Cos(a)*.019f*spread,.335f+(i%2)*.012f,Mathf.Sin(a)*.019f*spread);
+                    arrow.localRotation=Quaternion.Euler(Mathf.Sin(a)*4f*spread,i*71f,-Mathf.Cos(a)*4f*spread)*Quaternion.Euler(90f,0f,0f);
+                    AmmunitionGeometry.CreateModel(arrow,AmmunitionKind.Arrow,.45f,_main.shaftMaterial).layer=gameObject.layer;
                 }
             }
             if(!_quiver.activeSelf) _quiver.SetActive(true);
@@ -700,7 +727,8 @@ namespace Emberdelve.Player
         private void UpdateBotSwing(bool visible)
         {
             bool posing = visible && _bot && _pattern != null && (_recoil || (_swing && _elapsed < _timing.Total));
-            bool warning = posing && _swing && _elapsed < _timing.Windup;
+            // The local body also uses the bot pose path. Only opponents need a ground warning.
+            bool warning = posing && !_rig.IsLocallyControlled && _swing && _elapsed < _timing.Windup;
             if (warning && _tellPattern != _pattern)
             {
                 if (_attackTell != null)
@@ -1189,11 +1217,15 @@ namespace Emberdelve.Player
 
         private bool PoseFromTable(Transform t)
         {
-            BodySwordMotion.Set tables=BodySwordMotion.SetFor(_main);   // the weapon's own tables (arming sword, rapier)
+            bool stowing = _greatChange == GreatChange.Stowing;
+            BodySwordMotion.Set tables=stowing ? _greatOutgoing : BodySwordMotion.SetFor(_main);
             if(tables==null) { _table.Hold=0f; _cantShiftSet=false; return false; }
-            bool shield=HoldsShield;
+            bool shield=!stowing && HoldsShield;
+            bool great=stowing || _mainId == "two_handed_sword";
             if(!BodySwordMotion.Step(_table,tables,_pattern,_swing,_elapsed,_timing,_recoil,_stopFraction,_recoilProgress,_guard && !shield,_reaction,shield,_poseDt,out var pose))
             { _cantShiftSet=false; return false; }
+            if (great && (_greatChange != GreatChange.None || _table.State == "ready"))
+                GreatReady(ref pose);
             _table.Hold=_holdWeight=Mathf.MoveTowards(_table.Hold,1f,_poseDt*HoldBlendIn);
             float w=Mathf.SmoothStep(0f,1f,_holdWeight);
             if(pose.Body.Valid && _anatomy!=null) PoseStance(pose.Body,w, _mainId == "arming_sword" && _table.State == "ready" && !_guard && !_reaction.IsActive); else TurnBody(pose,w);
@@ -1210,8 +1242,9 @@ namespace Emberdelve.Player
                 else SwingMotion.SwingClavicle(_rightClavicle,_rightShoulder,grip,w,ChestNow);
             }
             if(keyedShoulders && !shield && _leftClavicle!=null) { Remember(_leftClavicle); SwingMotion.TurnClavicle(_leftClavicle,_leftShoulder,pose.LeftShoulder.x,pose.LeftShoulder.y,w,ChestNow); }
-            if(_main.weaponId=="two_handed_sword" && _anatomy!=null && _anatomy.HasHand(0) && _anatomy.HasHand(1))
+            if(great && _anatomy!=null && _anatomy.HasHand(0) && _anatomy.HasHand(1))
             {
+                if (GreatFreeHand(t,grip,blade,pose)) return true;
                 PoseGreatsword(t,grip,blade,eye+aim*pose.Elbow,eye+aim*pose.LeftElbow,w);
                 BraceThrust(t);
                 return true;
@@ -1227,13 +1260,22 @@ namespace Emberdelve.Player
                 _rightElbow.localRotation=Quaternion.Slerp(elbow,_rightElbow.localRotation,w);
                 _right.localRotation=Quaternion.Slerp(hand,_right.localRotation,w);
             }
-            if(_swing && _table.State=="arming_cut_1" && _anatomy!=null && _rightClavicle!=null)
-                ClearCutSleeve(w);
+            if(_anatomy!=null && _rightClavicle!=null)
+            {
+                if(_swing && _table.State=="arming_cut_1")
+                    ClearCutSleeve(w,_table.StrikeClock.At(_elapsed),_timing);
+                else if(_table.GuardCutWeight>0f)
+                    ClearCutSleeve(w*_table.GuardCutWeight,_table.StrikeClock.At(_table.GuardCutAt),_table.TailTiming);
+            }
             if(!shield && _left!=null && _leftElbow!=null && _leftShoulder!=null)
             {
                 Remember(_leftShoulder); Remember(_leftElbow); Remember(_left);
                 Quaternion ls=_leftShoulder.localRotation, le=_leftElbow.localRotation;
                 ReachFreeArm(eye+aim*pose.LeftHand,eye+aim*pose.LeftElbow);
+                // The riposte too: with the chest on our rest (BodySwordMotion.ReferenceChestRest) its free arm stood 61.7 degrees
+                // behind the chest at 0.217 s (range 60; 15 Dec 2026).
+                if((_table.State=="guard" || _table.State=="arming_riposte") && _main.weaponId=="arming_sword" && _off==null && _anatomy!=null)
+                    LimitGuardFreeArm();
                 if(w<1f)
                 {
                     _leftShoulder.localRotation=Quaternion.Slerp(ls,_leftShoulder.localRotation,w);
@@ -1245,14 +1287,32 @@ namespace Emberdelve.Player
             return true;
         }
 
+        // The sword guard leaves the other hand free. When the torso turns under it,
+        // carry the whole free arm forward about the shoulder, preserving its local roll.
+        private void LimitGuardFreeArm()
+        {
+            Quaternion chest=_anatomy.ChestFrame;
+            Vector3 upper=Quaternion.Inverse(chest)*(_leftElbow.position-_leftShoulder.position).normalized;
+            float behind=Mathf.Asin(Mathf.Clamp(-upper.z,-1f,1f))*Mathf.Rad2Deg;
+            float maximum=HumanJointRanges.For(HumanJointRanges.Motion.ArmBehind).Max;
+            if(behind<=maximum-RangeMargin) return;
+            Vector3 side=new Vector3(upper.x,upper.y,0f);
+            if(side.sqrMagnitude<1e-8f) side=Vector3.down;
+            float limited=EaseUnder(behind,maximum,RangeMargin)*Mathf.Deg2Rad;
+            Vector3 wanted=side.normalized*Mathf.Cos(limited)-Vector3.forward*Mathf.Sin(limited);
+            Quaternion rotate=Quaternion.FromToRotation(Vector3.down,wanted)
+                             *Quaternion.Inverse(Quaternion.FromToRotation(Vector3.down,upper));
+            _leftShoulder.rotation=chest*rotate*Quaternion.Inverse(chest)*_leftShoulder.rotation;
+        }
+
         // The drawn-across sleeve meets the tabard at the end of cut one. Bring the
         // collar forward while the elbow passes the ribs, keeping the solved fist frame.
-        private void ClearCutSleeve(float weight)
+        private void ClearCutSleeve(float weight,float seconds,in SwingTiming timing)
         {
-            float t=_table.StrikeClock.At(_elapsed)-_timing.ActiveEnd;
-            if(t<=-.25f*_timing.Active || t>=.4f*_timing.Recovery) return;
-            float enter=Mathf.InverseLerp(-.25f*_timing.Active,0f,t);
-            float leave=Mathf.InverseLerp(.4f*_timing.Recovery,.075f*_timing.Recovery,t);
+            float t=seconds-timing.ActiveEnd;
+            if(t<=-.25f*timing.Active || t>=.4f*timing.Recovery) return;
+            float enter=Mathf.InverseLerp(-.25f*timing.Active,0f,t);
+            float leave=Mathf.InverseLerp(.4f*timing.Recovery,.075f*timing.Recovery,t);
             float fit=weight*Mathf.SmoothStep(0f,1f,enter)*Mathf.SmoothStep(0f,1f,leave);
             Vector3 shoulder=_rightShoulder.position, elbow=_rightElbow.position, fist=_right.position;
             Vector3 upper=elbow-shoulder, fore=fist-elbow, axis=(fist-shoulder).normalized;
@@ -1267,7 +1327,9 @@ namespace Emberdelve.Player
             float d=reach.magnitude, a=upper.magnitude, b=fore.magnitude;
             if(d<=Mathf.Abs(a-b)+.001f || d>=a+b-.001f) return;
             Vector3 direction=reach/d;
-            Vector3 pole=Quaternion.AngleAxis(2f*fit,direction)*Quaternion.FromToRotation(axis,direction)
+            // The elbow's plane turned 8 degrees (2 before): with the chest on our rest (BodySwordMotion.ReferenceChestRest) the
+            // forearm went 0.9 cm into the trunk at 0.617 s; 13 degrees of collar instead of 9 left it there (15 Dec 2026).
+            Vector3 pole=Quaternion.AngleAxis(8f*fit,direction)*Quaternion.FromToRotation(axis,direction)
                          *Vector3.ProjectOnPlane(upper,axis).normalized;
             float along=(a*a+d*d-b*b)/(2f*d);
             Vector3 joint=start+direction*along+pole*Mathf.Sqrt(Mathf.Max(0f,a*a-along*along));
@@ -1276,6 +1338,26 @@ namespace Emberdelve.Player
             _rightShoulder.rotation=Quaternion.LookRotation(joint-start,hinge)*armFrame;
             _rightElbow.rotation=Quaternion.LookRotation(fist-joint,hinge)*foreFrame;
             _right.rotation=handFrame;
+            KeepForearmTurn(ForearmTwist-RangeMargin);
+        }
+
+        /// <summary>
+        /// Turning the elbow's plane about a held hand turns the forearm from thumb-up as much (HumanJointRanges, Forearm). Past
+        /// <paramref name="limit"/> the hand turns with the forearm: the sleeve's plane turned 8 degrees took the forearm to -83.8
+        /// at the end of cut one (range 80; 15 Dec 2026).
+        /// </summary>
+        private void KeepForearmTurn(float limit)
+        {
+            if(_index==null || _little==null) return;
+            Vector3 fore=_right.position-_rightElbow.position;
+            if(fore.sqrMagnitude<1e-8f) return;
+            fore.Normalize();
+            Vector3 thumbUp=Vector3.ProjectOnPlane(_rightShoulder.position-_rightElbow.position,fore);
+            Vector3 knuckles=Vector3.ProjectOnPlane(_index.position-_little.position,fore);
+            if(thumbUp.sqrMagnitude<1e-8f || knuckles.sqrMagnitude<1e-8f) return;
+            float turn=Vector3.SignedAngle(thumbUp,knuckles,fore);
+            float over=turn-Mathf.Clamp(turn,-limit,limit);
+            if(over!=0f) _right.rotation=Quaternion.AngleAxis(-over,fore)*_right.rotation;
         }
 
         // The hanging fingers of the leading hand approach the padded knee when the torso folds over it.
@@ -1335,7 +1417,7 @@ namespace Emberdelve.Player
                 Vector3 elbowAt=shoulder+line*along+bend*height, wristAt=shoulder+line*reach;
                 if(Vector3.Dot(bend,across)<-FreeElbowAcross-.01f) return false;   // in front of the chest
                 float r=HumanJointRanges.ArmRoll(HumanJointRanges.InFrame(chest,1,elbowAt-shoulder).normalized,HumanJointRanges.InFrame(chest,1,wristAt-elbowAt).normalized);
-                return float.IsNaN(r) || (r>=roll.Min+RangeMargin && r<=roll.Max-RangeMargin);
+                return float.IsNaN(r) || (r>=roll.Min+RangeMargin && r<=Mathf.Min(roll.Max,ShoulderInward)-RangeMargin);
             }
             for(int i=0;i<=36;i++)
             {
@@ -1555,7 +1637,7 @@ namespace Emberdelve.Player
             float progress=_reloadSet ? _reloadProgressShown : ranged!=null ? ranged.ReloadProgress : 0f;
             bool crossbow=BodyRangedMotion.IsCrossbow(_main);
             var pose=BodyRangedMotion.Step(_rangedTable,_main,_drawing,_drawProgress,reloading,progress,_crossbowLoaded,_guard,_reaction,
-                float.IsInfinity(_poseDt) ? 0f : _poseDt);
+                float.IsInfinity(_poseDt) ? 0f : _poseDt, _bowShot);
             _rangedTable.Hold=Mathf.MoveTowards(_rangedTable.Hold,1f,(float.IsInfinity(_poseDt) ? 1f : _poseDt)*HoldBlendIn);
             float w=Mathf.SmoothStep(0f,1f,_rangedTable.Hold);
             if(pose.Body.Valid) PoseStance(pose.Body,w); else TurnChest(0f);
@@ -1565,9 +1647,9 @@ namespace Emberdelve.Player
             // the same transform. The nock, full draw and release keep the combat frame.
             bool carrying = !crossbow && !_guard && !_reaction.IsActive && _rangedTable.State == "ready";
             if (carrying)
-                _bowCarryWeight = Mathf.MoveTowards(_bowCarryWeight, _walkWeight, _poseDt * 8f);
+                _bowCarryWeight = Mathf.MoveTowards(_bowCarryWeight, _walkCarryWeight, _poseDt * 8f);
             else if (!crossbow && _rangedTable.State == "draw")
-                _bowCarryWeight = Mathf.Min(_bowCarryWeight, _walkWeight * (1f - Mathf.SmoothStep(0f, 1f, _drawProgress / BowPresentation.ArrowTakenAt)));
+                _bowCarryWeight = Mathf.Min(_bowCarryWeight, _walkCarryWeight * (1f - Mathf.SmoothStep(0f, 1f, _drawProgress / BowPresentation.ArrowTakenAt)));
             else
                 _bowCarryWeight = 0f;
             if (_bowCarryWeight > 0f)
@@ -1575,6 +1657,8 @@ namespace Emberdelve.Player
                 eye += _body.right * (_hipSway * .65f * _bowCarryWeight);
                 aim = Quaternion.AngleAxis(_stepReach * 5f * _bowCarryWeight, _body.up) * aim;
             }
+            // The string hand once it has let go: in the view's own frame, not moved onto the sight or canted with the bow.
+            Vector3 eyeFree=eye; Quaternion aimFree=aim;
             Quaternion turn=aim*Quaternion.LookRotation(pose.Ahead,pose.Up);
             Vector3 at=eye+aim*pose.Weapon;
             t.localScale=Vector3.one;
@@ -1646,8 +1730,15 @@ namespace Emberdelve.Player
             if(heldBow==null) { BowPush=0f; BowArmStraight=0f; }
             if(push!=Vector3.zero) { t.position+=push; eye+=push; bowWrist+=push; }
             // Keep the right hand in the same frame as the moving visual contact on both views.
-            Vector3 rightWrist=eye+aim*pose.RightHand;
+            Vector3 rightWrist=eye+aim*pose.RightHand, stringElbow=eye+aim*pose.RightElbow;
             Quaternion rightFrame=Quaternion.LookRotation(aim*pose.RightFingers,aim*pose.RightPalm);
+            float letGo=FreeStringHand(crossbow);
+            if(letGo>0f)
+            {
+                rightWrist=Vector3.Lerp(rightWrist,eyeFree+aimFree*pose.RightHand,letGo);
+                stringElbow=Vector3.Lerp(stringElbow,eyeFree+aimFree*pose.RightElbow,letGo);
+                rightFrame=Quaternion.Slerp(rightFrame,Quaternion.LookRotation(aimFree*pose.RightFingers,aimFree*pose.RightPalm),letGo);
+            }
             bool fitting=heldBow!=null && _mainId=="hollow_bow" && _rangedTable.StringFingersShown;
             bool onString=fitting && _rangedTable.State=="draw";
             if(onString)
@@ -1701,7 +1792,7 @@ namespace Emberdelve.Player
                 rightFrame=t.rotation*Quaternion.Slerp(Quaternion.identity,_stringTurn,fit)*Quaternion.Inverse(t.rotation)*rightFrame;
             }
             if(onString && fit>0f) ReachStringShoulder(rightWrist,fit*w);
-            KeyArm(0,rightWrist,eye+aim*pose.RightElbow,rightFrame*Vector3.forward,rightFrame*Vector3.up,w,onString ? fit : 0f);
+            KeyArm(0,rightWrist,stringElbow,rightFrame*Vector3.forward,rightFrame*Vector3.up,w,onString ? fit : 0f);
             if(fitting && _rangedTable.State=="release") RelaxStringWrist(w);
             else if(onString && fit>0f && pose.Draw<=.01f) RelaxStringWrist(w*fit,true);
             if(heldBow!=null && (fitted || push!=Vector3.zero))
@@ -1769,6 +1860,22 @@ namespace Emberdelve.Player
         /// left so the arrow's path shows better").
         /// </summary>
         public const float AimBowCant=45f;
+        private float _stringHandFree;
+        /// <summary>
+        /// How far the string hand has left the bow's frame (0 on the string, 1 free). The reference flicks the released hand back
+        /// past the ear in its view: 17-18 cm right of its camera, 7 cm below and 23-27 cm behind (AM_Longbow_Stand_Attack
+        /// 3.6-3.8 s, 23-29 cm from the head bone). Carried with the bow's 45 degree cant about the arrow's line, ours came 9 cm
+        /// in towards the head and lay 16.6 cm from it (15 Dec 2026). The keys still pass the face canted for the first
+        /// twentieth of a second; the hand then leaves the bow's frame over the next 0.15 s, and the draw takes it back.
+        /// </summary>
+        private float FreeStringHand(bool crossbow)
+        {
+            string state=_rangedTable.State;
+            if(crossbow) return _stringHandFree=0f;
+            if(state=="release") return _stringHandFree=Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.05f,.2f,_rangedTable.ReleaseFor));
+            float goal=state=="ready" ? 1f : 0f;
+            return _stringHandFree=float.IsInfinity(_poseDt) ? goal : Mathf.MoveTowards(_stringHandFree,goal,Mathf.Max(0f,_poseDt)*6f);
+        }
         /// <summary>The bow's cant in the last pose (degrees, top to the left positive; for reviews).</summary>
         public float BowCantShown { get; private set; }
 
@@ -1984,6 +2091,13 @@ namespace Emberdelve.Player
             return along*BowPush;
         }
         private Vector3 _eyeInHead; private bool _eyeKnown;
+        // How far the weapon key's chest and head moved the eye above the pelvis since the last frame, in body space.
+        // A walking strike lunges with them; the walk's eye steadying used to hold that back with the pelvis (10 cm
+        // back and 3.5 cm down on a thrust, 14 Dec 2026).
+        private Vector3 _stanceEyeStep, _stanceEyeAbove;
+        private bool _stanceEyeBefore, _stanceEyeNow;
+        private Vector3 EyeInBody() => Quaternion.Inverse(_body.rotation)*(_head.position+_head.rotation*_eyeInHead-_body.position);
+        private void NextStanceEye() { _stanceEyeBefore=_stanceEyeNow; _stanceEyeNow=false; _stanceEyeStep=Vector3.zero; }
         private float _arrowShiftGoal, _arrowShiftShown;
 
         /// <summary>
@@ -2114,13 +2228,33 @@ namespace Emberdelve.Player
         // One arm to a key: the wrist to its place with the elbow towards the key's, then the hand turned so its fingers (wrist to
         // the middle finger's base) and its palm face as the key's. Blended in from the animated pose by w. `exact` (0-1) takes the
         // wrist all the way to a target the arm can reach, past the ease at the end of its reach (see ArmReach).
+        /// <summary>
+        /// How far (m) a key's elbow must stand off our shoulder-wrist line before its side of the line is taken as it is. Read
+        /// from our shoulder (not the reference's: ours stands lower and further back) a near-straight arm's elbow can cross
+        /// that line within a frame: after the crossbow's reload the string arm's upper arm turned 168 degrees in three frames
+        /// (15 Dec 2026). Nearer the line the bend eases to the arm's natural side, down and out (RightElbowHint, LeftElbowHint).
+        /// </summary>
+        public const float ElbowSideSure=.05f;
+
+        private Vector3 SureElbowSide(int side,Vector3 shoulder,Vector3 wrist,Vector3 elbowAt)
+        {
+            Vector3 line=wrist-shoulder, bend=elbowAt-shoulder;
+            if(line.sqrMagnitude<1e-8f) return bend;
+            Vector3 off=Vector3.ProjectOnPlane(bend,line.normalized);
+            float d=off.magnitude;
+            if(d>=ElbowSideSure) return bend;
+            Vector3 natural=Vector3.ProjectOnPlane(HintFrame*(side==0 ? RightElbowHint : LeftElbowHint),line.normalized);
+            if(natural.sqrMagnitude<1e-8f) return bend;
+            return bend+natural.normalized*(ElbowSideSure-d);
+        }
+
         private void KeyArm(int side,Vector3 wrist,Vector3 elbowAt,Vector3 fingers,Vector3 palm,float w,float exact=0f)
         {
             Transform shoulder=side==0 ? _rightShoulder : _leftShoulder, elbow=side==0 ? _rightElbow : _leftElbow, hand=side==0 ? _right : _left;
             if(shoulder==null || elbow==null || hand==null) return;
             Remember(shoulder); Remember(elbow); Remember(hand);
             Quaternion s0=shoulder.localRotation, e0=elbow.localRotation, h0=hand.localRotation;
-            ReachArm(shoulder,elbow,hand,wrist,elbowAt-shoulder.position,exact);
+            ReachArm(shoulder,elbow,hand,wrist,SureElbowSide(side,shoulder.position,wrist,elbowAt),exact);
             if(_anatomy!=null && _anatomy.HasHand(side))
             {
                 Vector3 f=_anatomy.Middle[side].position-hand.position, across=_anatomy.Index[side].position-_anatomy.Little[side].position;
@@ -2179,18 +2313,26 @@ namespace Emberdelve.Player
             {
                 Quaternion pelvis=_anatomy.PelvisFrame;
                 Quaternion chestTurn = s.ChestTurn;
-                if (walkingSword && _walkWeight > 0f)
+                if (walkingSword && _walkCarryWeight > 0f)
                 {
                     Quaternion counterTurn = Quaternion.Euler(0f, _stepReach * 6.5f, _hipSway * 65f);
-                    chestTurn = Quaternion.Slerp(Quaternion.identity, counterTurn, _walkWeight) * chestTurn;
+                    chestTurn = Quaternion.Slerp(Quaternion.identity, counterTurn, _walkCarryWeight) * chestTurn;
                 }
-                Quaternion wanted=InsideRanges(pelvis,body*chestTurn,HumanJointRanges.Motion.SpineTwist,HumanJointRanges.Motion.SpineBend,HumanJointRanges.Motion.SpineSide,KeyTrunkBack);
+                Quaternion keyed=InsideRanges(pelvis,body*chestTurn,HumanJointRanges.Motion.SpineTwist,HumanJointRanges.Motion.SpineBend,HumanJointRanges.Motion.SpineSide,KeyTrunkBack);
+                // A measured key's chest on our rest chest (BodySwordMotion.ReferenceChestRest). The fix is the chest bone's alone:
+                // shared with the lower spine it tipped that back 3-4.5 degrees (the reference's stands upright) and carried the
+                // shoulders and the head back with it.
+                Quaternion wanted=keyed;
+                if(s.RestFix>0f)
+                    wanted=InsideRanges(pelvis,body*chestTurn*Quaternion.Slerp(Quaternion.identity,BodySwordMotion.ReferenceChestRest,s.RestFix),
+                        HumanJointRanges.Motion.SpineTwist,HumanJointRanges.Motion.SpineBend,HumanJointRanges.Motion.SpineSide,KeyTrunkBack);
                 Quaternion target=Quaternion.Slerp(_anatomy.ChestFrame,wanted,w)*_anatomy.ChestRest;
                 Transform lower=_lowerSpine!=null && _lowerSpine!=chest && _lowerSpine!=_hips ? _lowerSpine : null;
                 if(lower!=null)
                 {
                     Remember(lower);
-                    lower.rotation=Quaternion.Slerp(Quaternion.identity,target*Quaternion.Inverse(chest.rotation),.5f)*lower.rotation;
+                    Quaternion shared=Quaternion.Slerp(_anatomy.ChestFrame,keyed,w)*_anatomy.ChestRest;
+                    lower.rotation=Quaternion.Slerp(Quaternion.identity,shared*Quaternion.Inverse(chest.rotation),.5f)*lower.rotation;
                 }
                 Remember(chest); chest.rotation=target;
             }
@@ -2207,6 +2349,15 @@ namespace Emberdelve.Player
                     _neck.rotation=Quaternion.Slerp(Quaternion.identity,target*Quaternion.Inverse(head.rotation),.5f)*_neck.rotation;
                 }
                 Remember(head); head.rotation=target;
+            }
+            if(_eyeKnown && _head!=null && _body!=null && _hips!=null)
+            {
+                // The eye above the pelvis as the key's chest and head place it. The walk's eye steadying follows a strike's
+                // change of it at once and keeps filtering only the gait's own motion. Measured from the chest instead, it
+                // missed the lunge of the spine below the chest (eye 5.75 cm per frame squared sideways in a walking thrust).
+                Vector3 above=EyeInBody()-Quaternion.Inverse(_body.rotation)*(_hips.position-_body.position);
+                if(_stanceEyeBefore) _stanceEyeStep+=above-_stanceEyeAbove;
+                _stanceEyeAbove=above; _stanceEyeNow=true;
             }
             // The lateral gait already solved the planted ankle and level sole. Reaching
             // to that same ankle from the weapon layer would pitch the toes back into the floor.
@@ -2695,8 +2846,14 @@ namespace Emberdelve.Player
         public const float WristUlnar=40f, WristRadial=20f;
         /// <summary>Turn of the forearm either way from thumb-up (palm down / palm up).</summary>
         public const float ForearmTwist=80f;
-        /// <summary>Turn of the upper arm about its own length: forearm swung outward / inward across the body.</summary>
-        public const float ShoulderOutward=85f, ShoulderInward=65f;
+        /// <summary>
+        /// Turn of the upper arm about its own length: forearm swung outward / inward across the body. The arm solvers keep
+        /// inside <see cref="ShoulderInward"/>; the body's range inward is <see cref="ShoulderInwardMost"/> (owner, 14 Dec 2026;
+        /// was 65): the reference's high two-handed hold turns the right upper arm 94-127 inward (AM_Longsword_Stand_Attack_02
+        /// 0.8-1.3 s, Stand_Attack_03 0-0.1 s, Guard_Attack_01 0.6-1.0 s). A solver goes past 65 only where its weapon needs
+        /// it (the greatsword's third cut): elsewhere the wider turn crossed the forearms (14 Dec 2026 measurements).
+        /// </summary>
+        public const float ShoulderOutward=85f, ShoulderInward=65f, ShoulderInwardMost=100f;
         /// <summary>Degrees per second the elbow may swing to a better position.</summary>
         public const float SwivelRate=360f;
         /// <summary>Degrees either way of the shown elbow within which a key pose's elbow is searched each frame.</summary>

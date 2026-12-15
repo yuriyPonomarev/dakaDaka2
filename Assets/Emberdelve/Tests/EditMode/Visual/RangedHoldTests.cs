@@ -52,6 +52,28 @@ namespace Emberdelve.Tests.Visual
             Assert.That(worst, Is.LessThan(.005f), "weapon off its ready hold by " + (worst * 100f).ToString("0.0") + " cm at " + at);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void FullDrawOnlyPlaysReleaseForAConfirmedShotWhenSimulationSuppliesTheOutcome(bool shot)
+        {
+            var bow = AssetDatabase.LoadAssetAtPath<WeaponData>("Assets/Emberdelve/Data/Weapon_HollowBow.asset");
+            Assert.That(bow, Is.Not.Null);
+            var tracker = new BodyRangedMotion.Tracker();
+            for (int i = 0; i < 30; i++)
+                BodyRangedMotion.Step(tracker, bow, true, 1f, false, 0f, false, false, default, Dt, bowShot: false);
+            Assert.That(tracker.State, Is.EqualTo("draw"));
+
+            // Opening a menu can end the draw on the very frame that pauses the clock.
+            for (int i = 0; i <= 30; i++)
+            {
+                float elapsed = Mathf.Max(0, i - 1) * Dt;
+                BodyRangedMotion.Step(tracker, bow, false, 0f, false, 0f, false, false, default, i == 0 ? 0f : Dt,
+                    bowShot: shot && elapsed < bow.releaseRecoverySeconds);
+                bool releasing = shot && elapsed < BodyRangedMotion.BowReleaseSeconds;
+                Assert.That(tracker.State, Is.EqualTo(releasing ? "release" : "ready"), $"frame {i}");
+            }
+        }
+
         [TestCase(30)]
         [TestCase(60)]
         [TestCase(120)]

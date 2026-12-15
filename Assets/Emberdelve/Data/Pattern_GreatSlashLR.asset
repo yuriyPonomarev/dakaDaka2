@@ -14,9 +14,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Data.SwingPatternData
   patternId: great_slash_lr
   kind: 0
-  windupTime: 0.757
-  activeTime: 0.233
-  recoveryTime: 0.727
+  windupTime: 0.679
+  activeTime: 0.234
+  recoveryTime: 0.054
   wallRecoilTime: 0.7
   damageMultiplier: 1
   impactPowerScale: 1
@@ -36,22 +36,30 @@ MonoBehaviour:
   restRoll: 14
   keys:
   - t: 0
-    basePos: {x: -0.69270796, y: -0.3, z: 0.42491916}
-    bladeYaw: -70
-    bladePitch: -4
+    basePos: {x: 0.08, y: 0.05, z: 0.5}
+    bladeYaw: -76
+    bladePitch: -10
+  - t: 0.125
+    basePos: {x: 0.14, y: 0.08, z: 0.86}
+    bladeYaw: -32
+    bladePitch: -1
   - t: 0.25
-    basePos: {x: -0.34489763, y: -0.3, z: 0.87819445}
-    bladeYaw: -35
-    bladePitch: -4
+    basePos: {x: 0.19, y: 0.08, z: 1.05}
+    bladeYaw: -7
+    bladePitch: 5
+  - t: 0.375
+    basePos: {x: 0.21, y: 0.08, z: 1.06}
+    bladeYaw: 6
+    bladePitch: 7
   - t: 0.5
-    basePos: {x: 0.2, y: -0.3, z: 1.05}
-    bladeYaw: 0
-    bladePitch: -4
+    basePos: {x: 0.22, y: 0.07, z: 1.03}
+    bladeYaw: 12
+    bladePitch: 7
   - t: 0.75
-    basePos: {x: 0.7448976, y: -0.3, z: 0.87819445}
-    bladeYaw: 35
-    bladePitch: -4
+    basePos: {x: 0.22, y: 0.07, z: 0.99}
+    bladeYaw: 10
+    bladePitch: 6
   - t: 1
-    basePos: {x: 1.092708, y: -0.3, z: 0.42491916}
-    bladeYaw: 70
-    bladePitch: -4
+    basePos: {x: 0.21, y: 0.07, z: 0.95}
+    bladeYaw: 5
+    bladePitch: 6

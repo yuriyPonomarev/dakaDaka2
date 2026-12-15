@@ -39,6 +39,11 @@ namespace Emberdelve.Player
             public bool Valid;
             public Vector3 Pelvis, KneeL, KneeR, AnkleL, AnkleR;
             public Quaternion PelvisTurn, ChestTurn, HeadTurn, FootTurnL, FootTurnR;
+            /// <summary>
+            /// How much of <see cref="ReferenceChestRest"/> the chest takes: 1 for a key measured on the reference, 0 for a pose
+            /// authored on our own body; blended between them as the poses are.
+            /// </summary>
+            public float RestFix;
 
             public static Stance Lerp(in Stance a, in Stance b, float t) => LerpUnclamped(a, b, Mathf.Clamp01(t));
 
@@ -53,7 +58,7 @@ namespace Emberdelve.Player
                     AnkleL = Vector3.LerpUnclamped(a.AnkleL, b.AnkleL, t), AnkleR = Vector3.LerpUnclamped(a.AnkleR, b.AnkleR, t),
                     PelvisTurn = Quaternion.SlerpUnclamped(a.PelvisTurn, b.PelvisTurn, t), ChestTurn = Quaternion.SlerpUnclamped(a.ChestTurn, b.ChestTurn, t),
                     HeadTurn = Quaternion.SlerpUnclamped(a.HeadTurn, b.HeadTurn, t), FootTurnL = Quaternion.SlerpUnclamped(a.FootTurnL, b.FootTurnL, t),
-                    FootTurnR = Quaternion.SlerpUnclamped(a.FootTurnR, b.FootTurnR, t),
+                    FootTurnR = Quaternion.SlerpUnclamped(a.FootTurnR, b.FootTurnR, t), RestFix = Mathf.LerpUnclamped(a.RestFix, b.RestFix, t),
                 };
             }
         }
@@ -77,6 +82,7 @@ namespace Emberdelve.Player
             /// thrust, the end of a cut); the hand's own turn does (owner, 7 Dec 2026: no jerk of the weapon or the body anywhere).
             /// </summary>
             public Vector3 RightFingers, RightPalm;
+            internal float HandSpread;
             /// <summary>
             /// The reference's sword-side shoulder joint (metres from the standing eye, aim frame; zero when a key has none). The
             /// elbow's swing about the shoulder-grip line is read on the reference's own arm: the key's elbow seen from our
@@ -110,6 +116,7 @@ namespace Emberdelve.Player
                     HeadYaw = Mathf.LerpUnclamped(a.HeadYaw, b.HeadYaw, t),
                     HeadPitch = Mathf.LerpUnclamped(a.HeadPitch, b.HeadPitch, t),
                     RightFingers = Vector3.SlerpUnclamped(a.RightFingers, b.RightFingers, t).normalized,
+                    HandSpread = Mathf.LerpUnclamped(a.HandSpread, b.HandSpread, t),
                     RightPalm = Vector3.SlerpUnclamped(a.RightPalm, b.RightPalm, t).normalized,
                     RightShoulderJoint = Vector3.LerpUnclamped(a.RightShoulderJoint, b.RightShoulderJoint, t),
                     RightShoulder = Vector2.LerpUnclamped(a.RightShoulder, b.RightShoulder, t),
@@ -166,9 +173,24 @@ namespace Emberdelve.Player
             return new Stance
             {
                 Valid = true, Pelvis = P(0), KneeL = P(3), KneeR = P(6), AnkleL = P(9), AnkleR = P(12),
-                PelvisTurn = T(15), ChestTurn = T(21), HeadTurn = T(27), FootTurnL = T(33), FootTurnR = T(39),
+                PelvisTurn = T(15), ChestTurn = T(21), HeadTurn = T(27), FootTurnL = T(33), FootTurnR = T(39), RestFix = 1f,
             };
         }
+
+        /// <summary>
+        /// A measured key's chest turn is the reference pose over the reference's own rest chest; ours stands 10-12 degrees further
+        /// forward at rest. Taken as it was onto our rest, the upper spine leant that much past the reference in every armed stance
+        /// (spine_02 to spine_03: sword ready 12.5 degrees against 1.3, longbow 9.0 against 0.8, crossbow 4.3 against 0.1), the head
+        /// stood 6.6 cm ahead of the reference's, swung 32.9 cm across in the second cut against its 17.6, and the forearm passed
+        /// 24.5 cm from it against 31.6. The chest bone takes this back tilt (RemoteWeaponPresentation.PoseStance; the lower spine
+        /// does not). 9 degrees, not the 11 that level the spine's segments: the head is what the first-person view shows, and with
+        /// 11 it stood 3.2 cm behind the reference's and swung 14.3 cm. With 9 (stick exports, 15 Dec 2026): spine 3.8, 0.7, -3.0
+        /// degrees; the head 0.3 cm behind the reference's in the sword's ready stance, 19.9 cm across in the second cut (first and
+        /// third: 9.5 and 12.3 against 10.6 and 12.1), the forearm 28.4 cm from it. Original poses authored on our own body (the
+        /// greatsword's) do not take it (<see cref="Stance.RestFix"/>). A property: the key tables in the other parts of this class
+        /// read it while their static fields start, before a field here would be set.
+        /// </summary>
+        internal static Quaternion ReferenceChestRest => Quaternion.Euler(-9f, 0f, 0f);
 
         // phase; grip xyz; blade yaw, pitch; right elbow xyz; left hand xyz; left elbow xyz; chest yaw, pitch; pelvis yaw; head yaw, pitch.
         private static Key K(float phase, float gx, float gy, float gz, float bladeYaw, float bladePitch, float ex, float ey, float ez,
@@ -339,7 +361,7 @@ namespace Emberdelve.Player
                     // Turns: along the great arc between the two keys at the key interval's own pace (no stop at a key).
                     PelvisTurn = Quaternion.Slerp(sa.PelvisTurn, sb.PelvisTurn, u), ChestTurn = Quaternion.Slerp(sa.ChestTurn, sb.ChestTurn, u),
                     HeadTurn = Quaternion.Slerp(sa.HeadTurn, sb.HeadTurn, u), FootTurnL = Quaternion.Slerp(sa.FootTurnL, sb.FootTurnL, u),
-                    FootTurnR = Quaternion.Slerp(sa.FootTurnR, sb.FootTurnR, u),
+                    FootTurnR = Quaternion.Slerp(sa.FootTurnR, sb.FootTurnR, u), RestFix = Mathf.Lerp(sa.RestFix, sb.RestFix, u),
                 };
             }
             else if (b.Body.Valid && u >= .5f) body = b.Body;
@@ -349,6 +371,7 @@ namespace Emberdelve.Player
                 Grip = V(a.Grip, b.Grip, ap.Grip, bn.Grip),
                 Blade = blade.sqrMagnitude > 1e-8f ? blade.normalized : Vector3.Slerp(a.Blade, b.Blade, u),
                 RightFingers = fingers.sqrMagnitude > 1e-8f ? fingers.normalized : Vector3.Slerp(a.RightFingers, b.RightFingers, u),
+                HandSpread = Mathf.Clamp01(F(a.HandSpread, b.HandSpread, ap.HandSpread, bn.HandSpread)),
                 RightPalm = palm.sqrMagnitude > 1e-8f ? palm.normalized : Vector3.Slerp(a.RightPalm, b.RightPalm, u),
                 Elbow = V(a.Elbow, b.Elbow, ap.Elbow, bn.Elbow),
                 RightShoulderJoint = V(a.RightShoulderJoint, b.RightShoulderJoint, ap.RightShoulderJoint, bn.RightShoulderJoint),
@@ -362,6 +385,21 @@ namespace Emberdelve.Player
                 HeadYaw = F(a.HeadYaw, b.HeadYaw, ap.HeadYaw, bn.HeadYaw),
                 HeadPitch = F(a.HeadPitch, b.HeadPitch, ap.HeadPitch, bn.HeadPitch),
             };
+        }
+
+        // Carry the forearm in front of the cuirass as the opening cut finishes low across the body.
+        private static void FitArmingFollowThrough(ref Pose pose, Move move, in SwingTiming timing, float seconds)
+        {
+            if (move.PatternId != "arming_cut_1" || seconds < timing.ActiveEnd) return;
+            float acrossTorso = Mathf.InverseLerp(.30f, -.08f, pose.Grip.z);
+            float fit = Mathf.SmoothStep(0f, 1f, acrossTorso);
+            float forward = .20f * fit;
+            pose.Grip.z += forward;
+            pose.Elbow.z += forward * .5f;
+            // Ease the elbow around the shoulder-to-grip line as the arm crosses the chest.
+            Vector3 shoulder = pose.RightShoulderJoint;
+            Quaternion swivel = Quaternion.AngleAxis(-8f * fit, pose.Grip - shoulder);
+            pose.Elbow = shoulder + swivel * (pose.Elbow - shoulder);
         }
 
         /// <summary>Seconds of a strike's phase on the swing's own clock (the tail after <see cref="SwingTiming.Total"/>).</summary>
@@ -643,8 +681,14 @@ namespace Emberdelve.Player
             internal SwingPatternData TailPattern;
             internal SwingTiming TailTiming;
             internal float TailAt, LastElapsed;
+            internal Move GuardCut;
+            internal SwingPatternData GuardCutPattern;
+            internal float GuardCutAt, GuardCutWeight;
+            internal Quaternion GuardHandArc;
             // The clocks of a strike shown from its beginning and of the guard's raise, picking up their pace from a standstill.
             internal readonly EasedClock StrikeClock = new EasedClock(), GuardClock = new EasedClock(), LowerClock = new EasedClock();
+            internal float ReadyFor, GreatJoin;
+            internal Pose GreatStart;
             internal float GuardFor, LowerFor = float.PositiveInfinity;
             /// <summary>How far the arms have blended from the animated pose into the table's (0..1, kept by the presenter).</summary>
             internal float Hold;
@@ -707,13 +751,20 @@ namespace Emberdelve.Player
         }
 
         // The target moved by flat numbers: directions and turns made whole again; the stance only if the target has one.
-        private static Pose Read(float[] a, in Pose target)
+        private static Pose Read(float[] a, in Pose target, bool rigidGrip)
         {
             int i = 0;
             Pose p = target;
             p.Grip = V(a, ref i); p.Elbow = V(a, ref i); p.LeftHand = V(a, ref i); p.LeftElbow = V(a, ref i);
             p.Blade = Unit(V(a, ref i), target.Blade);
             Quaternion hand = Q(a, ref i) * Quaternion.Inverse(HandTurn(target.RightFingers, target.RightPalm));   // turned from the target's
+            // A high reply can interrupt into the low entry. Use a single rotation there:
+            // a separate shortest arc for the axis can pass through the palm normal.
+            if (rigidGrip)
+            {
+                p.Blade = hand * target.Blade;
+                p.LeftHand = p.Grip - p.Blade * RemoteWeaponPresentation.SecondHandBelow;
+            }
             p.RightFingers = hand * target.RightFingers; p.RightPalm = hand * target.RightPalm;
             p.ChestYaw = a[i++]; p.ChestPitch = a[i++]; p.PelvisYaw = a[i++]; p.HeadYaw = a[i++]; p.HeadPitch = a[i++];
             int at = ShoulderAt;
@@ -727,7 +778,9 @@ namespace Emberdelve.Player
             return p;
         }
 
-        // Spread the early RL cut across more frames; rejoin before the wall sample.
+        // Spread the early RL cut across more frames; rejoin before the wall sample. A light warp (0.04; 0.21 before): with the
+        // chest on our rest (ReferenceChestRest) the hand's turning speed at the first frame of the strike changed by 47 degrees
+        // per frame with 0.21, 43 with 0.12 and 40 with 0.04 (AnatomyRangeTests.HandJerkLimit 45; 15 Dec 2026).
         private static float RapierDiagonalVisualTime(in SwingTiming timing, float seconds)
         {
             if (timing.Active <= 0f) return seconds;
@@ -736,20 +789,59 @@ namespace Emberdelve.Player
             if (!(phase > 0f && phase < endPhase)) return seconds;
             float u = phase / endPhase;
             float edge = u * (1f - u);
-            return seconds + timing.Active * (.21f * 16f * edge * edge * (.58f - u));
+            return seconds + timing.Active * (.04f * 16f * edge * edge * (.58f - u));
         }
 
         private static Pose SampleShownStrike(Move move, in SwingTiming timing, float seconds, SwingPatternData pattern = null)
         {
-            return SampleStrike(move, pattern, timing, seconds);
+            Pose pose = SampleStrike(move, pattern, timing, seconds);
+            FitArmingFollowThrough(ref pose, move, timing, seconds);
+            return pose;
+        }
+
+        // The chest turns through about a right angle between these poses. Blend the arm targets
+        // in that moving frame so the hands go around the torso with the shoulders.
+        private static Pose BlendCutIntoGuard(Tracker s, in Pose cut, in Pose guard, float t)
+        {
+            Pose p = Pose.Lerp(cut, guard, t);
+            Quaternion from = Quaternion.Inverse(cut.Body.ChestTurn), to = Quaternion.Inverse(guard.Body.ChestTurn);
+            Quaternion chest = p.Body.ChestTurn;
+            Vector3 shoulder = p.RightShoulderJoint, cutShoulder = cut.RightShoulderJoint, guardShoulder = guard.RightShoulderJoint;
+            Vector3 Point(Vector3 a, Vector3 b) =>
+                shoulder + chest * Vector3.Lerp(from * (a - cutShoulder), to * (b - guardShoulder), t);
+            Vector3 Direction(Vector3 a, Vector3 b) => chest * Vector3.Slerp(from * a, to * b, t);
+            p.Grip = Point(cut.Grip, guard.Grip);
+            p.Elbow = Point(cut.Elbow, guard.Elbow);
+            p.LeftHand = Point(cut.LeftHand, guard.LeftHand);
+            p.LeftElbow = Point(cut.LeftElbow, guard.LeftElbow);
+            p.Blade = Direction(cut.Blade, guard.Blade);
+            Quaternion cutHand = from * HandTurn(cut.RightFingers, cut.RightPalm);
+            Quaternion guardHand = to * HandTurn(guard.RightFingers, guard.RightPalm);
+            // The moving keys can pass 180 degrees apart during the fade. Keep the same arc
+            // as on the preceding frame so the wrist does not reverse around the grip.
+            Quaternion arc = guardHand * Quaternion.Inverse(cutHand);
+            if (Quaternion.Dot(arc, s.GuardHandArc) < 0f)
+                arc = new Quaternion(-arc.x, -arc.y, -arc.z, -arc.w);
+            Vector3 axis = new Vector3(arc.x, arc.y, arc.z);
+            float angle = 2f * Mathf.Atan2(axis.magnitude, arc.w) * Mathf.Rad2Deg;
+            if (axis.sqrMagnitude < 1e-12f)
+                axis = new Vector3(s.GuardHandArc.x, s.GuardHandArc.y, s.GuardHandArc.z);
+            s.GuardHandArc = arc;
+            Quaternion hand = chest * Quaternion.AngleAxis(t * angle, axis) * cutHand;
+            p.RightFingers = hand * Vector3.forward;
+            p.RightPalm = hand * Vector3.up;
+            return p;
         }
 
         // This step's shown pose for `target` (source switched or not).
         private static Pose HandOver(Tracker s, in Pose target, bool switched, bool impact, float seconds, float dt)
         {
             Write(target, s.Target);
-            s.Blend.Step(s.Target, switched, impact, seconds, dt, s.Result);
-            return Read(s.Result, target);
+            // The two-handed poses already include their entry. Carry the difference from the
+            // previous source without subtracting the first part of the new turn a second time.
+            bool continuous = s.Tables == Sets[2] && switched && !impact;
+            s.Blend.Step(s.Target, switched, impact, seconds, dt, s.Result, continuous ? s.Target : null);
+            return Read(s.Result, target, s.Tables == Sets[2] && s.TailMove?.PatternId == "great_thrust" && s.Blend.Active);
         }
 
         /// <summary>
@@ -770,27 +862,31 @@ namespace Emberdelve.Player
             float recoilProgress, bool guard, in CombatReactionState reaction, bool shield, float dt, out Pose pose) =>
             Step(s, set ?? Arming, pattern, pattern != null ? pattern.patternId : null, swing, elapsed, timing, recoil, stop, recoilProgress, guard, reaction, shield, dt, out pose);
 
-        public static bool Step(Tracker s, Set set, string patternId, bool swing, float elapsed, in SwingTiming timing, bool recoil, float stop, float recoilProgress,
-            bool guard, in CombatReactionState reaction, bool shield, float dt, out Pose pose) =>
-            Step(s, set, null, patternId, swing, elapsed, timing, recoil, stop, recoilProgress, guard, reaction, shield, dt, out pose);
-
         private static bool Step(Tracker s, Set set, SwingPatternData pattern, string patternId, bool swing, float elapsed, in SwingTiming timing, bool recoil,
             float stop, float recoilProgress, bool guard, in CombatReactionState reaction, bool shield, float dt, out Pose pose)
         {
             pose = set.Ready;
             if (!(dt >= 0f)) dt = 0f;
+            if (s.Tables != set || !guard || swing || recoil || shield || reaction.IsActive)
+            {
+                s.GuardCut = null;
+                s.GuardCutWeight = 0f;
+            }
             s.Tables = set;
+            bool great = set == Sets[2];
             bool hasMove = set.TryFind(patternId, out Move move);
             bool knocked = reaction.IsActive && (reaction.Kind == CombatReactionKind.Deflected || reaction.Kind == CombatReactionKind.GuardBroken);
             if (guard && !s.GuardHeld)
             {
                 s.GuardFor = 0f;
-                s.GuardClock.Start(0f, GuardRaiseSeconds, (seconds, points) => MotionPoints(SampleGuardRaise(set, seconds), points));
+                if (great) s.GuardClock.Stop();
+                else s.GuardClock.Start(0f, GuardRaiseSeconds, (seconds, points) => MotionPoints(SampleGuardRaise(set, seconds), points));
             }
             if (!guard && s.GuardHeld)
             {
                 s.LowerFor = 0f;
-                s.LowerClock.Start(0f, LowerDuration(set), (seconds, points) => MotionPoints(SampleGuardLower(set, seconds), points));
+                if (great) s.LowerClock.Stop();
+                else s.LowerClock.Start(0f, LowerDuration(set), (seconds, points) => MotionPoints(SampleGuardLower(set, seconds), points));
             }
             s.GuardHeld = guard;
             if (!knocked && (swing || recoil) && !hasMove)
@@ -803,7 +899,7 @@ namespace Emberdelve.Player
             bool swinging = false;
             if (knocked && TrySampleReaction(set, reaction, out target))
             {
-                source = SourceReaction + (int)reaction.Kind; blend = KnockBlendIn; state = reaction.Kind.ToString();
+                source = SourceReaction + (int)reaction.Kind; blend = great ? .15f : KnockBlendIn; state = reaction.Kind.ToString();
                 s.TailMove = null; s.LowerFor = float.PositiveInfinity;
             }
             else if (swing)
@@ -813,7 +909,7 @@ namespace Emberdelve.Player
                 {
                     s.Source = -1;
                     // Only a strike shown from its beginning eases its clock in; one taken up part-way is handed over as it is.
-                    if (elapsed <= 0.05f)
+                    if (!great && elapsed <= 0.05f)
                     {
                         Move shown = move; SwingTiming clock = timing; SwingPatternData path = pattern;
                         s.StrikeClock.Start(elapsed, timing.Windup, (seconds, points) => MotionPoints(SampleStrike(shown, path, clock, seconds), points));
@@ -825,7 +921,7 @@ namespace Emberdelve.Player
                     ? RapierDiagonalVisualTime(timing, elapsed)
                     : elapsed;
                 target = SampleShownStrike(move, timing, s.StrikeClock.At(visualSeconds), pattern);
-                blend = SwingBlendIn; state = move.PatternId;
+                blend = great ? (move.PatternId == "great_thrust" ? .30f : .18f) : SwingBlendIn; state = move.PatternId;
                 s.TailMove = move; s.TailPattern = pattern; s.TailTiming = timing; s.TailAt = elapsed; s.LastElapsed = elapsed; s.LowerFor = float.PositiveInfinity;
                 swinging = true;
             }
@@ -839,14 +935,42 @@ namespace Emberdelve.Player
             }
             else if (reaction.IsActive && reaction.IsBlock && !shield && TrySampleReaction(set, reaction, out target))
             {
-                source = SourceReaction + (int)reaction.Kind; blend = ReactionBlendIn; state = reaction.Kind.ToString();
+                source = SourceReaction + (int)reaction.Kind; blend = great
+                    ? reaction.Kind == CombatReactionKind.BlockWeak ? .05f : reaction.Kind == CombatReactionKind.BlockMid ? .10f : .15f
+                    : ReactionBlendIn;
+                state = reaction.Kind.ToString();
                 s.TailMove = null;
             }
             else if (guard)
             {
                 // The reference's raise starts at full pace (the hand at 11 cm a frame), as a strike does: its clock is eased in.
                 target = SampleGuardRaise(set, s.GuardClock.At(s.GuardFor));
+                if (great && s.GuardFor > GuardRaiseSeconds)
+                    target = GreatHold(target, s.GuardFor - GuardRaiseSeconds, true);
                 source = SourceGuard; blend = GuardBlendIn; state = "guard";
+                // A replicated interruption can enter guard while the upper body is still crossing the chest.
+                if (s.WasSwinging && s.TailMove?.PatternId == "arming_cut_1" && !s.Blend.Active
+                    && s.LastElapsed + dt < s.TailTiming.Total)
+                {
+                    s.GuardCut = s.TailMove;
+                    s.GuardCutPattern = s.TailPattern;
+                    s.GuardHandArc = Quaternion.identity;
+                    s.GuardCutAt = s.LastElapsed;
+                }
+                if (s.GuardCut != null)
+                {
+                    s.GuardCutAt += dt;
+                    float t = Mathf.Clamp01(s.GuardFor / GuardBlendIn);
+                    float u = t * t * t * (10f + t * (-15f + 6f * t));
+                    s.GuardCutWeight = 1f - u;
+                    if (t >= 1f) s.GuardCut = null;
+                    else
+                    {
+                        // The cut as it was shown, with its pattern: sampled without it, the pose could jump at the guard.
+                        Pose cut = SampleShownStrike(s.GuardCut, s.TailTiming, s.StrikeClock.At(s.GuardCutAt), s.GuardCutPattern);
+                        target = BlendCutIntoGuard(s, cut, target, u);
+                    }
+                }
                 s.TailMove = null;
             }
             else if (s.LowerClock.At(s.LowerFor) < LowerDuration(set))
@@ -865,7 +989,9 @@ namespace Emberdelve.Player
             }
             else
             {
-                target = set.Ready; source = SourceReady; blend = ReadyBlendIn; state = "ready";
+                if (great && !float.IsInfinity(dt)) s.ReadyFor = s.State == "ready" ? s.ReadyFor + dt : 0f;
+                target = great ? GreatHold(set.Ready, s.ReadyFor, false) : set.Ready;
+                source = SourceReady; blend = ReadyBlendIn; state = "ready";
             }
             s.WasSwinging = swinging;
             if (guard) s.GuardFor += dt;
@@ -874,7 +1000,8 @@ namespace Emberdelve.Player
             source += set.Index * SourcesPerSet;   // another weapon's tables are another source
             bool switched = source != s.Source;
             if (switched) { s.Fade = 0f; s.FadeLength = blend; s.Source = source; }
-            pose = HandOver(s, target, switched, knocked, blend, dt);
+            if (great) GreatEntry(s, switched, state, dt, ref target);
+            pose = HandOver(s, target, switched && s.GuardCut == null, knocked, blend, dt);
             s.Fade += dt;
             s.Shown = pose; s.HasShown = true; s.State = state;
             return true;

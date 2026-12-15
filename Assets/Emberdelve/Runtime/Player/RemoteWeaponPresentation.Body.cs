@@ -21,6 +21,9 @@ namespace Emberdelve.Player
         private void ResetPosture()
         {
             _postureRig = null;
+            _greatSideSupport = -1;
+            _greatWalking = _greatSettling = false;
+            _greatPlanted = false;
             _terrainWeight = 0f;
             _crouchPlantsKnown = false;
             _crouchWalking = false;
@@ -32,7 +35,7 @@ namespace Emberdelve.Player
         // reaches the eyes. Solve in body space before gaze, actions of the arms and
         // crouch/jump. There is no history of view rotation or world-space camera lag.
         private Vector3 _strideEye, _strideVelocity, _strideRoot;
-        private float _strideSettle, _strideFlex, _strideLateral, _stairOffset;
+        private float _strideSettle, _strideFlex, _strideLateral, _stairOffset, _stanceEyeFollow;
         private bool _strideKnown;
         internal float RunSample { private get; set; }
         internal float LongStep { private get; set; }
@@ -47,8 +50,7 @@ namespace Emberdelve.Player
                 return;
             }
 
-            Vector3 eye = _head.position + _head.rotation * _eyeInHead;
-            Vector3 local = Quaternion.Inverse(_body.rotation) * (eye - _body.position);
+            Vector3 local = EyeInBody();
             Vector3 step = _body.position - _strideRoot;
             _strideRoot = _body.position;
             if (!_strideKnown || step.sqrMagnitude > .64f)
@@ -77,8 +79,9 @@ namespace Emberdelve.Player
             // Exclude stairs, takeoff and drops.
             if (_terrainWeight <= 0f && !_jumpPose && Mathf.Abs(step.y) <= .02f)
                 _strideEye.y -= step.y;
-            // Prepare for the lower crossover stance as the feet spread.
-            float entry = _entryDistance < EntryEnd ? .055f : .03f;
+            // Prepare for the lower crossover stance as the feet spread, about 6 cm below the idle. Starting with 2.5 cm left the first
+            // trough to the clip below: the eye dropped 2.8 cm in one frame there (15 Dec 2026).
+            float entry = _entryDistance < EntryEnd ? .035f : .015f;
             _strideEye.y -= entry * Mathf.Max(0f, _lateralWeight - _strideLateral);
             _strideLateral = _lateralWeight;
             // The retargeted Jog loop lifts the pelvis by 25 cm and spreads the
@@ -89,11 +92,19 @@ namespace Emberdelve.Player
             float height = _body.position.y + _anatomy.RestHipsHeight - legLength * .055f;
             float lift = .94f * jog * (height - _hips.position.y);
             local.y += lift;
+            // A strike's chest and head motion reaches the eye unfiltered, forward and up. Only a strike's, and not sideways,
+            // where the eye above the pelvis also carries the gait's roll: passed always, the change made the walk's side sway
+            // jerk (0.28 -> 0.97 cm per frame squared) and a stop after a guarded back walk lurch 8 cm (15 Dec 2026).
+            _stanceEyeFollow = Mathf.MoveTowards(_stanceEyeFollow, _swing || _recoil ? 1f : 0f, dt * StanceRate);
+            Vector3 strike = _stanceEyeStep * _stanceEyeFollow;
+            strike.x = 0f;
+            _strideEye += strike;
             _strideEye = Vector3.SmoothDamp(_strideEye, local, ref _strideVelocity, .17f, Mathf.Infinity, dt);
             Vector3 shift = _body.rotation * (_strideEye - local);
             // Keep a little flexion in reserve at mid-stance, especially during
             // crossover. Do not have a straight leg lift its planted boot on a trough.
-            float flex = Mathf.Lerp(.021f, .034f, _lateralWeight) * Mathf.SmoothStep(0f, 1f, _strideFlex);
+            // 2.6 cm on the side walk: 3.4 cm held its eye another 0.8 cm lower (15 Dec 2026).
+            float flex = Mathf.Lerp(.021f, .026f, _lateralWeight) * Mathf.SmoothStep(0f, 1f, _strideFlex);
             shift.y -= flex * (1f - .33f * _terrainWeight);
             // The extended walk reaches half a metre in front of the hip.
             // Reserve knee flexion before the heel arrives instead of waiting
@@ -215,6 +226,264 @@ namespace Emberdelve.Player
             return new SwingFrame(eye, frame.Rotation);
         }
 
+        // A stance key describes the sole at rest plus the unloading arc.
+        // Keep that arc separate from the ankle roll fitted by StanceLeg.
+        private float GreatFootLift(int side)
+        {
+            var stance = _table.Shown.Body;
+            float y = side == 0 ? stance.AnkleR.y : stance.AnkleL.y;
+            return Mathf.Max(0f, y - BodySwordMotion.ReferenceAnkleHeight)
+                * (_anatomy.RestHipsHeight / BodySwordMotion.ReferencePelvisHeight);
+        }
+
+        // A recovery key can rewind the legs even after the answering step has
+        // reached ready. Keep the two contacts through that upper-body blend.
+        private struct GreatContact
+        {
+            public Vector3 Toe;
+            public Quaternion Level;
+            public Vector3 Heel => Toe - Level * Vector3.forward * (BootFront + BootBack);
+
+            public float DistanceTo(GreatContact other) => Mathf.Max(
+                Vector3.Distance(Toe, other.Toe), Vector3.Distance(Heel, other.Heel));
+        }
+
+        private GreatContact _greatRight, _greatLeft, _greatFrom;
+        private bool _greatPlanted;
+        private int _greatSwing;
+        private float _greatPhase, _greatClearance;
+
+        private GreatContact GreatTarget(int side, float crouch)
+        {
+            var stance = _table.Shown.Body;
+            Quaternion level = transform.rotation * Quaternion.Slerp(side == 0 ? stance.FootTurnR : stance.FootTurnL,
+                Quaternion.identity, crouch);
+            Vector3 ankle = _anatomy.Foot[side].position;
+            if ((_greatWalking || _greatSettling) && _table.State == "ready" && crouch <= 0f)
+            {
+                Vector3 key = side == 0 ? stance.AnkleR : stance.AnkleL;
+                ankle = transform.position + transform.rotation * key * (_anatomy.RestHipsHeight / BodySwordMotion.ReferencePelvisHeight);
+            }
+            Vector3 toe = ankle + level * Vector3.forward * BootFront;
+            toe.y = 0f;
+            return new GreatContact { Toe = toe, Level = level };
+        }
+
+        private bool _greatWalking, _greatSettling;
+        private float _greatWalkDistance, _greatWalkLength, _greatWalkLift;
+        private Vector3 _greatDirection;
+        private GreatContact _greatLanding;
+
+        // On level ground, the support toe stays on a particular stone. Drive
+        // the free leg by distance covered, even while the run clip fades in.
+        private void WalkGreatFeet(Vector3 travel, float dt)
+        {
+            _greatSettling = false;
+            float distance = travel.magnitude;
+            Vector3 direction = travel / distance;
+            bool forward = Vector3.Dot(direction, transform.forward) > 0f;
+            float leg = _anatomy.ThighLength[0] + _anatomy.ShinLength[0];
+            float lead = leg * (forward ? .15f : .45f);
+            float trail = leg * (forward ? .49f : .16f);
+            if (!_greatWalking || Vector3.Dot(direction, _greatDirection) < .7f)
+            {
+                if (!_greatPlanted)
+                {
+                    _greatRight = GreatTarget(0, 0f);
+                    _greatLeft = GreatTarget(1, 0f);
+                }
+                _greatWalking = _greatPlanted = true;
+                _greatSwing = Vector3.Dot(_greatRight.Toe - _greatLeft.Toe, direction) < 0f ? 0 : 1;
+                _greatWalkDistance = 0f;
+            }
+            _greatDirection = direction;
+            bool right = _greatSwing == 0;
+            if (_greatWalkDistance <= 0f)
+            {
+                _greatFrom = right ? _greatRight : _greatLeft;
+                GreatContact support = right ? _greatLeft : _greatRight;
+                Vector3 planted = support.Toe - support.Level * Vector3.forward * BootFront;
+                Vector3 origin = transform.position - travel;
+                _greatWalkLength = Mathf.Clamp(Vector3.Dot(planted - origin, direction) + trail, .28f * leg, .72f * leg);
+                Vector3 track = transform.right * ((right ? .13f : -.13f) * leg);
+                Vector3 toe = origin + direction * (_greatWalkLength + lead) + track + transform.forward * BootFront;
+                toe.y = 0f;
+                _greatLanding = new GreatContact { Toe = toe, Level = transform.rotation };
+            }
+            _greatWalkDistance += distance;
+            float phase = Mathf.Clamp01(_greatWalkDistance / _greatWalkLength);
+            float t = Mathf.SmoothStep(0f, 1f, phase);
+            var airborne = new GreatContact {
+                Toe = Vector3.Lerp(_greatFrom.Toe, _greatLanding.Toe, t),
+                Level = Quaternion.Slerp(_greatFrom.Level, _greatLanding.Level, t)
+            };
+            _greatWalkLift = Mathf.Sin(phase * Mathf.PI) * Mathf.Lerp(.068f, .14f, Mathf.InverseLerp(2f, 4.5f, distance / dt));
+            if (right) _greatRight = airborne;
+            else _greatLeft = airborne;
+            PlantGreatStance(0, 0f, _greatRight, right ? _greatWalkLift : 0f);
+            PlantGreatStance(1, 0f, _greatLeft, right ? 0f : _greatWalkLift);
+            if (phase >= 1f)
+            {
+                _greatSwing = 1 - _greatSwing;
+                _greatWalkDistance = 0f;
+            }
+        }
+
+        private void TransferGreatFeet(float dt)
+        {
+            GreatContact right = GreatTarget(0, 0f), left = GreatTarget(1, 0f);
+            string state = _table.State;
+            // GreatEntry already keys the two arcs one after the other.
+            bool keyed = state == "guard" || state == "lower" || state == "great_riposte_cut";
+            float liftR = 0f, liftL = 0f;
+            if (_greatWalking)
+            {
+                // Land the free boot before releasing the load-bearing shoe.
+                _greatWalking = false;
+                _greatSettling = true;
+                _greatFrom = _greatSwing == 0 ? _greatRight : _greatLeft;
+                _greatPhase = 0f;
+                _greatClearance = .045f;
+            }
+            // A guard raised or lowered on the stop keys the feet too. Coming out of a stride, they first land on
+            // their targets; snapped there, the boots jumped 37 and 70 cm in one frame (back walk in guard, 15 Dec 2026).
+            if (!_greatPlanted || keyed && !_greatSettling)
+            {
+                _greatPlanted = true;
+                _greatSettling = false;
+                _greatSwing = -1;
+                _greatRight = right;
+                _greatLeft = left;
+                liftR = GreatFootLift(0);
+                liftL = GreatFootLift(1);
+            }
+            else if (state != "great_riposte_cut back to ready")
+            {
+                // Both feet can travel in a single shoulder or reaction blend.
+                // Unload the larger change first, keeping the other toe fixed.
+                if (_greatSwing < 0)
+                {
+                    float r = _greatRight.DistanceTo(right), l = _greatLeft.DistanceTo(left);
+                    float distance = Mathf.Max(r, l);
+                    if (distance > .025f)
+                    {
+                        _greatSwing = r >= l ? 0 : 1;
+                        _greatFrom = r >= l ? _greatRight : _greatLeft;
+                        _greatPhase = _greatWalkLift = 0f;
+                        _greatClearance = Mathf.Clamp(distance * .35f, .030f, .045f);
+                    }
+                }
+                if (_greatSwing >= 0)
+                {
+                    bool movingRight = _greatSwing == 0;
+                    GreatContact target = movingRight ? right : left;
+                    _greatPhase = Mathf.Min(1f, _greatPhase + dt / .18f);
+                    float u = Mathf.SmoothStep(0f, 1f, _greatPhase);
+                    float height = Mathf.Sin(Mathf.PI * _greatPhase) * _greatClearance + _greatWalkLift * (1f - u);
+                    var contact = new GreatContact {
+                        Toe = Vector3.Lerp(_greatFrom.Toe, target.Toe, u),
+                        Level = Quaternion.Slerp(_greatFrom.Level, target.Level, u)
+                    };
+                    if (movingRight) { _greatRight = contact; liftR = height; }
+                    else { _greatLeft = contact; liftL = height; }
+                    if (_greatPhase >= 1f) _greatSwing = -1;
+                }
+            }
+            if (_greatSwing < 0 && _stanceWeight >= .999f && _walkWeight <= 0f &&
+                _greatRight.DistanceTo(right) <= .025f && _greatLeft.DistanceTo(left) <= .025f) _greatSettling = false;
+            PlantGreatStance(0, 0f, _greatRight, liftR);
+            PlantGreatStance(1, 0f, _greatLeft, liftL);
+        }
+
+        private void PlantGreatStance(int side, float crouch, GreatContact contact, float lift)
+        {
+            Transform foot = _anatomy.Foot[side], upper = _anatomy.UpperLeg[side], lower = _anatomy.LowerLeg[side];
+            Vector3 ankle = foot.position;
+            if (!PostureFloor(ankle, out float plate) || Mathf.Abs(plate - transform.position.y) > .09f) return;
+            float depth = _anatomy.RestAnkleHeight[side] + BootPad;
+            Quaternion level = contact.Level;
+            // The stance leg limits dorsiflexion. Rotating around a fixed ankle
+            // would push the toe through the floor. Roll about the ball instead.
+            Vector3 pivot = new Vector3(0f, -depth, BootFront);
+            Vector3 toe = contact.Toe;
+            toe.y = plate + lift * Mathf.Lerp(1f, .55f, crouch);
+            Vector3 knee = lower.position;
+            Quaternion rest = _anatomy.FootRest[side];
+            Quaternion frame = level;
+            // A long push-off extends the leg. Bring the heel up around the
+            // same toe until the ankle enters the two-bone reach sphere.
+            float pitch = 0f;
+            if (_greatWalking || _greatSettling)
+            {
+                knee = upper.position + transform.forward * .42f + transform.right * (side == 0 ? .05f : -.05f);
+                float reach = _anatomy.ThighLength[side] + _anatomy.ShinLength[side] - .002f;
+                while (pitch < 40f && (toe - frame * pivot - upper.position).sqrMagnitude > reach * reach)
+                {
+                    pitch += 2f;
+                    frame = level * Quaternion.Euler(pitch, 0f, 0f);
+                }
+            }
+            for (int pass = 0; pass < 3; pass++)
+            {
+                StanceLeg(side, upper, lower, foot, toe - frame * pivot, knee, frame * rest);
+                Vector3 ahead = foot.rotation * Quaternion.Inverse(rest) * Vector3.forward;
+                float roll = Mathf.Asin(Mathf.Clamp01(-ahead.y)) * Mathf.Rad2Deg;
+                Quaternion next = level * Quaternion.Euler(Mathf.Clamp(roll, pitch, 42f) * (1f - crouch), 0f, 0f);
+                if (Quaternion.Angle(frame, next) < .25f) break;
+                frame = next;
+            }
+            StanceLeg(side, upper, lower, foot, toe - frame * pivot, knee, frame * rest);
+            foot.rotation = frame * rest;
+        }
+
+        // On a level stride the low end changes from heel to toe. Lift only
+        // the ankle by the missing clearance, preserving the clip's foot roll.
+        private void ClearGreatSole(int side)
+        {
+            Transform foot = _anatomy.Foot[side];
+            Vector3 ankle = foot.position;
+            if (!PostureFloor(ankle, out float plate) || Mathf.Abs(plate - transform.position.y) > .09f) return;
+            Quaternion rotation = foot.rotation;
+            Quaternion frame = rotation * Quaternion.Inverse(_anatomy.FootRest[side]);
+            float along = (frame * Vector3.forward).y;
+            float low = ankle.y - (frame * Vector3.up).y * (_anatomy.RestAnkleHeight[side] + BootPad)
+                - Mathf.Abs((frame * Vector3.right).y) * .055f + Mathf.Min(BootFront * along, -BootBack * along);
+            if (low >= plate) return;
+            ankle.y += plate - low;
+            Transform lower = _anatomy.LowerLeg[side];
+            StanceLeg(side, _anatomy.UpperLeg[side], lower, foot, ankle, lower.position, rotation);
+            foot.rotation = rotation;
+        }
+
+        private int _greatSideSupport = -1;
+
+        // A short stop can end while the lateral layer is still fading.
+        // SettleLateralShoes then drops its anchor without a fresh entry step.
+        // Keep the loaded ankle until the free shoe lands or reach runs out.
+        private void ResumeGreatSideStep(bool moving)
+        {
+            if (!moving)
+            {
+                _greatSideSupport = _settleTime > StepDownTime ? 1 - _firstToLand : -1;
+                return;
+            }
+            int side = _greatSideSupport;
+            if (side < 0) return;
+            _greatSideSupport = -1;
+            if (!_wasStrafing || _startLateral || _entryDistance < EntryEnd || _lateralNormal.y < .99f) return;
+            Vector3 free = _anatomy.Foot[1 - side].position;
+            float clearance = Vector3.Dot(free - _lateralFloor, _lateralNormal) - _anatomy.RestAnkleHeight[1 - side];
+            if (clearance <= .012f) return;
+            Pose plant = _shoeAnchor[side];
+            Transform upper = _anatomy.UpperLeg[side], lower = _anatomy.LowerLeg[side], foot = _anatomy.Foot[side];
+            float reach = _anatomy.ThighLength[side] + _anatomy.ShinLength[side] - .001f;
+            if ((upper.position - plant.position).sqrMagnitude > reach * reach) return;
+            StanceLeg(side, upper, lower, foot, plant.position, lower.position, plant.rotation);
+            foot.rotation = plant.rotation;
+            _lastShoe[side] = plant;
+            _greatSideSupport = side;
+        }
+
         private void PoseBodyMovement(float dt)
         {
             if (_rig == null || !_rig.IsInPlay || _rig.IsDead || _rig.IsInFloorTransit)
@@ -263,9 +532,39 @@ namespace Emberdelve.Player
             }
             _postureGrounded = grounded;
             _postureRoot = root;
+            bool great = (_mainId == "two_handed_sword" || _greatChange == GreatChange.Stowing) &&
+                _table.HasShown && _table.Shown.Body.Valid;
+            bool greatStance = great &&
+                _standing && _stanceWeight >= .999f && _walkWeight <= 0f && _lateralWeight <= 0f &&
+                _turnWeight <= 0f && _terrainWeight <= 0f && !_jumpPose && _landingTime <= 0f &&
+                travel.sqrMagnitude < .00000025f;
+            Vector3 along = Vector3.ProjectOnPlane(travel, Vector3.up);
+            bool level = great && _crouchAmount <= 0f && !_jumpPose && _landingTime <= 0f &&
+                _terrainWeight <= 0f && _lateralWeight <= 0f && _turnWeight <= 0f && Mathf.Abs(travel.y) < .02f;
+            bool moving = along.sqrMagnitude > .00000025f;
+            if (great && _lateralWeight > 0f && _turnWeight <= 0f && _terrainWeight <= 0f &&
+                _crouchAmount <= 0f && !_jumpPose && _landingTime <= 0f)
+                ResumeGreatSideStep(moving);
+            else _greatSideSupport = -1;
+            bool greatStride = level && moving && Mathf.Abs(Vector3.Dot(along.normalized, transform.forward)) > .90f;
+            bool stopping = level && !moving && _greatPlanted;
+            if (!greatStride && !stopping && (!greatStance || _crouchAmount > 0f)) _greatPlanted = _greatWalking = _greatSettling = false;
             if (_crouchAmount <= 0f && !_jumpPose && _landingTime <= 0f)
             {
                 PoseTerrainStep(travel);
+                if ((greatStance || greatStride || stopping) && _terrainWeight <= 0f)
+                {
+                    PoseShoeToes(1f);
+                    if (greatStride) WalkGreatFeet(along, dt);
+                    else TransferGreatFeet(dt);
+                    return;
+                }
+                if (great && !greatStance && _terrainWeight <= 0f && _lateralWeight <= 0f && _turnWeight <= 0f)
+                {
+                    PoseShoeToes(1f);
+                    ClearGreatSole(0);
+                    ClearGreatSole(1);
+                }
                 return;
             }
 
@@ -323,6 +622,11 @@ namespace Emberdelve.Player
             Carry(_quiver);
             Place(0, right);
             Place(1, left);
+            if (greatStance && !_crouchWalking && crouch < 1f)
+            {
+                PlantGreatStance(0, crouch, GreatTarget(0, crouch), GreatFootLift(0));
+                PlantGreatStance(1, crouch, GreatTarget(1, crouch), GreatFootLift(1));
+            }
             PoseShoeToes(Mathf.Max(crouch, _jumpPose || compression > 0f ? 1f : 0f));
 
             Vector3 Target(int side)
@@ -336,7 +640,9 @@ namespace Emberdelve.Player
                     goal -= transform.forward * (leg * gather * (side == 0 ? .10f : .13f));
                     return goal;
                 }
-                float high = 0f;
+                // A stationary guard still changes footprints. Preserve the keyed
+                // swing above the plate even at the bottom of the squat.
+                float high = greatStance ? .55f * GreatFootLift(side) : 0f;
                 if (_crouchWalking)
                 {
                     Vector3 stride = _crouchPlants[side];

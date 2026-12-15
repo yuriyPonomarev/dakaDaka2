@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Pattern_GreatRiposteCut
   m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Data.SwingPatternData
   patternId: great_riposte_cut
-  kind: 2
+  kind: 0
   windupTime: 0.333
   activeTime: 0.167
   recoveryTime: 0.333
@@ -36,14 +36,26 @@ MonoBehaviour:
   restRoll: 14
   keys:
   - t: 0
-    basePos: {x: 0.45, y: 0.55, z: 0.4}
-    bladeYaw: 35
-    bladePitch: -60
+    basePos: {x: 0.05, y: 0.04, z: 0.47}
+    bladeYaw: -96
+    bladePitch: -12
+  - t: 0.25
+    basePos: {x: 0.13, y: 0.06, z: 0.86}
+    bladeYaw: -37
+    bladePitch: 1
+  - t: 0.4
+    basePos: {x: 0.17, y: 0.07, z: 0.984}
+    bladeYaw: -6
+    bladePitch: 6
   - t: 0.5
-    basePos: {x: 0.1, y: 0.1, z: 1}
-    bladeYaw: -10
-    bladePitch: 5
+    basePos: {x: 0.19, y: 0.07, z: 0.974}
+    bladeYaw: 2
+    bladePitch: 7
+  - t: 0.75
+    basePos: {x: 0.21, y: 0.06, z: 0.9}
+    bladeYaw: 14
+    bladePitch: 7
   - t: 1
-    basePos: {x: -0.4, y: -0.32, z: 0.85}
-    bladeYaw: -45
-    bladePitch: 40
+    basePos: {x: 0.21, y: 0.06, z: 0.86}
+    bladeYaw: 12
+    bladePitch: 6

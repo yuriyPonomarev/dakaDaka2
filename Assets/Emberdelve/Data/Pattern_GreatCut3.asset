@@ -36,38 +36,38 @@ MonoBehaviour:
   restRoll: 14
   keys:
   - t: 0
-    basePos: {x: 0.4778641, y: -0.1054375, z: 0.786238}
-    bladeYaw: 72.75774
-    bladePitch: -33.772236
+    basePos: {x: 0.25, y: 0.1, z: 1.02}
+    bladeYaw: 122
+    bladePitch: -22
   - t: 0.125
-    basePos: {x: 0.45339525, y: -0.12257072, z: 0.8637366}
-    bladeYaw: 57.13064
-    bladePitch: -30.460274
+    basePos: {x: 0.24, y: 0.08, z: 0.93}
+    bladeYaw: 118
+    bladePitch: -36
   - t: 0.25
-    basePos: {x: 0.41465712, y: -0.14969547, z: 0.9320148}
-    bladeYaw: 42.77461
-    bladePitch: -25.432125
+    basePos: {x: 0.16, y: 0.03, z: 0.87}
+    bladeYaw: 94
+    bladePitch: -43
   - t: 0.375
-    basePos: {x: 0.36383104, y: -0.18528427, z: 0.9872277}
-    bladeYaw: 29.6999
-    bladePitch: -19.132828
+    basePos: {x: 0.08, y: -0.02, z: 0.92}
+    bladeYaw: 57
+    bladePitch: -39
   - t: 0.5
-    basePos: {x: 0.30377918, y: -0.22733305, z: 1.0262659}
-    bladeYaw: 17.644913
-    bladePitch: -11.982907
+    basePos: {x: -0.05, y: -0.1, z: 1.01}
+    bladeYaw: 27
+    bladePitch: -25
   - t: 0.625
-    basePos: {x: 0.23788323, y: -0.2734739, z: 1.0469313}
-    bladeYaw: 6.2317343
-    bladePitch: -4.346552
+    basePos: {x: -0.18, y: -0.21, z: 1.062}
+    bladeYaw: 6
+    bladePitch: -6
   - t: 0.75
-    basePos: {x: 0.16985396, y: -0.3211085, z: 1.0480599}
-    bladeYaw: -4.95013
-    bladePitch: 3.4576046
+    basePos: {x: -0.3, y: -0.3, z: 1.01}
+    bladeYaw: -14
+    bladePitch: 5
   - t: 0.875
-    basePos: {x: 0.1035223, y: -0.36755443, z: 1.0295883}
-    bladeYaw: -16.315908
-    bladePitch: 11.12865
+    basePos: {x: -0.39, y: -0.35, z: 0.9}
+    bladeYaw: -32
+    bladePitch: 14
   - t: 1
-    basePos: {x: 0.04262358, y: -0.41019616, z: 0.9925568}
-    bladeYaw: -28.277348
-    bladePitch: 18.351526
+    basePos: {x: -0.44, y: -0.38, z: 0.71}
+    bladeYaw: -48
+    bladePitch: 21

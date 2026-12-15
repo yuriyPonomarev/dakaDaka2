@@ -18,6 +18,9 @@ namespace Emberdelve.Player
         private float _lastQuiverPhase;
         private Vector3 _actionGripInPelvis, _backNockInBone;
         private Quaternion _actionHandInPelvis;
+        // The quiver hand's elbow direction about the shoulder-wrist line, in the pelvis's frame, kept from frame to frame.
+        private Vector3 _quiverBend;
+        private bool _quiverBendSet;
         private Transform _quiverBackRig, _quiverBackMountBone;
 
         private void UpdateQuiverMount()
@@ -122,6 +125,7 @@ namespace Emberdelve.Player
             {
                 _actionGripInPelvis = pelvis.InverseTransformPoint(HandGrip());
                 _actionHandInPelvis = Quaternion.Inverse(pelvis.rotation) * _right.rotation;
+                _quiverBendSet = false;
             }
             _lastQuiverAction = contact;
             _lastQuiverPhase = phase;
@@ -296,13 +300,39 @@ namespace Emberdelve.Player
             Vector3 pole = ChestNow * new Vector3(.82f, -.34f, -.34f);
             Vector3 authoredPole = _rightElbow.position - _rightShoulder.position;
             ReachArm(_rightShoulder, _rightElbow, _right, wrist,
-                Vector3.Slerp(authoredPole.normalized, pole.normalized, weight), weight);
+                SteadyQuiverBend(wrist, Vector3.Slerp(authoredPole.normalized, pole.normalized, weight)), weight);
             _right.rotation = Quaternion.Slerp(keyedTurn, carryTurn, weight);
             Vector3 alongHand = HandGrip() - _right.position;
             Vector3 alongForearm = _right.position - _rightElbow.position;
             if (alongHand.sqrMagnitude < 1e-8f || alongForearm.sqrMagnitude < 1e-8f) return;
             Quaternion cuff = Quaternion.FromToRotation(alongHand, alongForearm);
             _right.rotation = Quaternion.Slerp(Quaternion.identity, cuff, weight) * _right.rotation;
+        }
+
+        /// <summary>
+        /// The elbow's direction about the shoulder-wrist line turns towards <paramref name="asked"/> at most SwivelRate. The
+        /// reload's carry from the back case to the hip passes the hand 17 cm from the shoulder, where that line swings fast
+        /// and its asked elbow with it: the Archer's upper arm turned 89 degrees in a frame at 0.65 of the reload, the hand 84
+        /// against it (with the chest on our rest, BodySwordMotion.ReferenceChestRest, 15 Dec 2026). As CarryTo keeps its own.
+        /// </summary>
+        private Vector3 SteadyQuiverBend(Vector3 wrist, Vector3 asked)
+        {
+            Vector3 line = wrist - _rightShoulder.position;
+            if (line.sqrMagnitude < 1e-8f) return asked;
+            line.Normalize();
+            Vector3 wanted = Vector3.ProjectOnPlane(asked, line);
+            if (wanted.sqrMagnitude < 1e-8f) return asked;
+            Transform pelvis = _hips ? _hips : _body;
+            Vector3 shown = _quiverBendSet ? Vector3.ProjectOnPlane(pelvis.rotation * _quiverBend, line) : Vector3.zero;
+            if (shown.sqrMagnitude > 1e-8f && !float.IsInfinity(_poseDt))
+            {
+                float swivel = Vector3.SignedAngle(shown, wanted, line);
+                wanted = Quaternion.AngleAxis(Mathf.Clamp(swivel, -_poseDt * SwivelRate, _poseDt * SwivelRate), line) * shown;
+            }
+            wanted.Normalize();
+            _quiverBend = Quaternion.Inverse(pelvis.rotation) * wanted;
+            _quiverBendSet = true;
+            return wanted;
         }
 
         private static Quaternion IntoQuiver(Transform quiver) => Quaternion.LookRotation(-quiver.up, quiver.forward);

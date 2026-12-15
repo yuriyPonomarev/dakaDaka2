@@ -96,7 +96,7 @@ namespace Emberdelve.Combat.Tests
         public void Patterns_AreTheAuthoredCombos_AndAllValid()
         {
             Assert.That(_arming.swingPatterns.Length, Is.EqualTo(5), "right-left, left-right, overhead, thrust, riposte cut");
-            Assert.That(_great.swingPatterns.Length, Is.EqualTo(6), "wide left-right, wide right-left, overhead, thrust, riposte cut, the directed third cut");
+            Assert.That(_great.swingPatterns.Length, Is.EqualTo(6), "left-right, spare right-left, overhead, thrust, riposte cut, directed third cut");
             Assert.That(_arming.swingPatterns[_arming.riposteSwingPatterns[0]].patternId, Is.EqualTo("arming_riposte"), "the riposte opens with the high diagonal cut");
             Assert.That(_great.swingPatterns[_great.riposteSwingPatterns[0]].patternId, Is.EqualTo("great_riposte_cut"));
             Assert.That(_short.swingPatterns[_short.riposteSwingPatterns[0]].patternId, Is.EqualTo("short_riposte_1"));
@@ -119,6 +119,69 @@ namespace Emberdelve.Combat.Tests
             Assert.That(_arming.swingPatterns[1], Is.Not.SameAs(_short.swingPatterns[1]));
             Assert.That(_arming.swingPatterns[0].patternId, Is.EqualTo("arming_cut_1"));
             Assert.That(_short.swingPatterns[0].patternId, Is.EqualTo("short_cut_1"));
+        }
+
+        [Test]
+        public void TwoHanded_ChainAndReplyKeepTheirWindowsAndCrossTheAimInOrder()
+        {
+            Assert.That(_great.comboSteps.Length, Is.EqualTo(3));
+            Assert.That(_great.RiposteStrikeCount, Is.EqualTo(1));
+            Assert.That(_great.TryResolveRiposteStrike(0, out int replyIndex, out var reply), Is.True);
+            Assert.That(replyIndex, Is.EqualTo(4));
+            Assert.That(reply.patternId, Is.EqualTo("great_riposte_cut"));
+            Assert.That(reply.impactPowerScale, Is.EqualTo(1.2f));
+            Assert.That(_great.riposteDamageMultiplier, Is.EqualTo(1.5f));
+            CheckTiming(reply.Timing, .333f, .500f, .833f);
+            CheckCut(reply, SwingKind.HorizontalLeftToRight, .40f, 2.68f);
+
+            var thrust = Step(0, 3, "great_thrust", 1f, .733f);
+            CheckTiming(_great.ComboTiming(0, thrust), .932f, 1.161f, 1.444f);
+            Assert.That(thrust.kind, Is.EqualTo(SwingKind.Thrust));
+            Assert.That(thrust.ActivePose(1f).Base.z, Is.GreaterThan(thrust.ActivePose(0f).Base.z));
+            var second = Step(1, 0, "great_slash_lr", 1.05f, .392f);
+            CheckTiming(_great.ComboTiming(1, second), .679f, .913f, .967f);
+            CheckCut(second, SwingKind.HorizontalLeftToRight, .25f, 2.76f);
+            var third = Step(2, 5, "great_cut_3", 1.10f, 0f);
+            CheckTiming(_great.ComboTiming(2, third), .757f, .990f, 1.717f);
+            CheckCut(third, SwingKind.HorizontalRightToLeft, .625f, 2.76f);
+
+            SwingPatternData Step(int step, int index, string id, float multiplier, float window)
+            {
+                bool ok = _great.TryResolveComboStep(step, index, out var data, out var pattern, out var reason);
+                Assert.That(ok, Is.True, reason);
+                Assert.That(pattern.patternId, Is.EqualTo(id));
+                Assert.That(data.damageMultiplier, Is.EqualTo(multiplier));
+                Assert.That(data.comboWindow, Is.EqualTo(window));
+                return pattern;
+            }
+
+            void CheckTiming(SwingTiming timing, float start, float end, float total)
+            {
+                Assert.That(timing.Windup, Is.EqualTo(start).Within(.0001f));
+                Assert.That(timing.ActiveEnd, Is.EqualTo(end).Within(.0001f));
+                Assert.That(timing.Total, Is.EqualTo(total).Within(.0001f));
+            }
+
+            void CheckCut(SwingPatternData cut, SwingKind kind, float crossing, float reach)
+            {
+                Assert.That(cut.kind, Is.EqualTo(kind));
+                Assert.That(BladeTrajectories.ClassifyKeys(cut), Is.EqualTo(BladeTrajectories.Of(kind)));
+                int count = SwingGeometry.SampleCount(cut, _great);
+                var warning = BladeWarning.Describe(cut, _great, Vector3.zero, 0f, 0f, null, count);
+                warning.SegmentAt(0, out _, out var start);
+                warning.SegmentAt(count, out _, out var end);
+                float side = kind == SwingKind.HorizontalLeftToRight ? 1f : -1f;
+                Assert.That(start.x * side, Is.Negative, cut.patternId);
+                Assert.That(end.x * side, Is.Positive, cut.patternId);
+                Assert.That(end.y, Is.LessThan(start.y), cut.patternId);
+                // The visible tip crosses the centre at a different phase in each move.
+                warning.SegmentAt(Mathf.RoundToInt(count * crossing), out var origin, out var tip);
+                Assert.That(Mathf.Abs(tip.x), Is.LessThan(.12f), cut.patternId);
+                Assert.That(tip.z, Is.EqualTo(reach).Within(.04f), cut.patternId);
+                Vector3 target = Vector3.forward * 2f;
+                Assert.That(SwingGeometry.SweepDepth(origin, tip, target, target, .1f, cut.sweepRadius, out _),
+                    Is.GreaterThan(0f), cut.patternId);
+            }
         }
 
         [Test]

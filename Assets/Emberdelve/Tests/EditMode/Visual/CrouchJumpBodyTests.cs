@@ -128,6 +128,193 @@ namespace Emberdelve.Tests.Visual
             }
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void GreatGuardTransfersWeightAboveTheFloor(bool low)
+        {
+            const string hero = "Warrior", weapon = "TwoHandedSword";
+            var actor = new GameObject("Guard foot contact");
+            var floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var mesh = new Mesh();
+            try
+            {
+                floor.transform.localScale = new Vector3(5f, 1f, 5f);
+                floor.transform.position = Vector3.down * .5f;
+                actor.transform.position = Vector3.up * .015f;
+                var data = AssetDatabase.LoadAssetAtPath<CharacterClassData>($"Assets/Emberdelve/Data/Class_{hero}.asset");
+                var main = AssetDatabase.LoadAssetAtPath<WeaponData>($"Assets/Emberdelve/Data/Weapon_{weapon}.asset");
+                var rig = actor.AddComponent<PlayerRig>();
+                rig.AssignParty(0, false);
+                var motor = actor.GetComponent<PlayerMovement>();
+                var cc = actor.GetComponent<CharacterController>();
+                typeof(PlayerMovement).GetField("controller", Private).SetValue(motor, cc);
+                typeof(PlayerRig).GetField("movement", Private).SetValue(rig, motor);
+                typeof(PlayerRig).GetField("_class", Private).SetValue(rig, data);
+                motor.ApplyClass(data, Physics.AllLayers);
+                PlayerAvatar.Bind(rig);
+                var avatar = actor.GetComponent<PlayerAvatar>();
+                var body = actor.GetComponent<RemoteWeaponPresentation>();
+                var restore = typeof(RemoteWeaponPresentation).GetMethod("Update", Private);
+                var late = typeof(RemoteWeaponPresentation).GetMethod("PoseLateFrame", Private);
+                var model = actor.transform.Find("ClassAvatar");
+                var anim = model.GetComponentInChildren<Animator>();
+                anim.Rebind();
+                anim.Update(0f);
+                var shoes = System.Array.Find(anim.GetComponentsInChildren<SkinnedMeshRenderer>(true),
+                    part => part.name == "BootsLeather");
+                var rest = shoes.sharedMesh.vertices;
+                var points = new System.Collections.Generic.List<Vector3>(rest.Length);
+                var last = new Vector3[2];
+                var previous = new float[2];
+                var lifted = new bool[2];
+                Physics.SyncTransforms();
+                motor.SetCrouched(low);
+                for (int tick = -32; tick < 42; ++tick)
+                {
+                    restore.Invoke(body, null);
+                    anim.Update(1f / 30f);
+                    float height = low ? data.crouchEyeHeight : data.standEyeHeight;
+                    var frame = new SwingFrame(actor.transform.position + Vector3.up * height, actor.transform.rotation);
+                    avatar.PresentCombat(main.weaponId, "", "", tick >= 0 && tick < 21, false, 0f, default, frame, bot: true);
+                    late.Invoke(body, new object[] { 1f / 30f });
+                    if (tick < -1) continue;
+                    shoes.BakeMesh(mesh);
+                    mesh.GetVertices(points);
+                    float support = float.PositiveInfinity;
+                    for (int side = 0; side < 2; side++)
+                    {
+                        float gap = float.PositiveInfinity;
+                        for (int i = 0; i < points.Count; i++)
+                            if ((rest[i].x > 0f ? 0 : 1) == side)
+                                gap = Mathf.Min(gap, shoes.transform.TransformPoint(points[i]).y);
+                        Assert.That(gap, Is.GreaterThan(-.005f), $"Boot {side} under floor at {tick}");
+                        support = Mathf.Min(support, gap);
+                        lifted[side] |= gap > .014f;
+                        Vector3 ankle = anim.GetBoneTransform(side == 0 ? HumanBodyBones.RightFoot : HumanBodyBones.LeftFoot).position;
+                        if (low && tick >= 0 && gap < .009f && previous[side] < .009f)
+                            Assert.That(Vector3.ProjectOnPlane(ankle - last[side], Vector3.up).magnitude, Is.LessThan(.012f),
+                                $"Loaded boot {side} moved at {tick}");
+                        previous[side] = gap;
+                        last[side] = ankle;
+                    }
+                    Assert.That(support, Is.LessThan(.012f), $"Both feet unloaded at {tick}");
+                }
+                Assert.That(lifted[0] && lifted[1], Is.True);
+                if (low) return;
+
+                float Sole(int side)
+                {
+                    shoes.BakeMesh(mesh);
+                    mesh.GetVertices(points);
+                    float gap = float.PositiveInfinity;
+                    for (int i = 0; i < points.Count; i++)
+                        if ((rest[i].x > 0f ? 0 : 1) == side)
+                            gap = Mathf.Min(gap, shoes.transform.TransformPoint(points[i]).y);
+                    return gap;
+                }
+
+                // Rewind both footprint headings in one sample as a new body
+                // key can do. Only one sole may leave the plate at a time.
+                var type = typeof(RemoteWeaponPresentation);
+                var table = (BodySwordMotion.Tracker)type.GetField("_table", Private).GetValue(body);
+                var key = table.LastPose;
+                key.Body.FootTurnR = Quaternion.Euler(0f, 27f, 0f) * key.Body.FootTurnR;
+                key.Body.FootTurnL = Quaternion.Euler(0f, -15f, 0f) * key.Body.FootTurnL;
+                table.GetType().GetField("Shown", Private).SetValue(table, key);
+                var state = table.GetType().GetProperty("State");
+                var step = type.GetMethod("TransferGreatFeet", Private);
+                Transform hip = anim.GetBoneTransform(HumanBodyBones.Hips);
+                Transform right = anim.GetBoneTransform(HumanBodyBones.RightFoot);
+                Vector3 pelvis = hip.position;
+                Quaternion planted = right.rotation;
+                state.SetValue(table, "great_riposte_cut back to ready");
+                step.Invoke(body, new object[] { 1f / 30f });
+                Assert.That(Quaternion.Angle(planted, right.rotation), Is.LessThan(1f), "Recovery replayed the foot turn");
+                state.SetValue(table, "stand_equip");
+                bool rightUp = false, leftUp = false;
+                for (int i = 0; i < 13; i++)
+                {
+                    step.Invoke(body, new object[] { 1f / 30f });
+                    float r = Sole(0), l = Sole(1);
+                    Assert.That(Mathf.Min(r, l), Is.InRange(-.005f, .012f), $"Support during transfer {i}");
+                    rightUp |= r > .015f;
+                    leftUp |= l > .015f;
+                }
+                Assert.That(rightUp && leftUp, Is.True, "Both changes of direction require unloading");
+                Assert.That(Quaternion.Angle(planted, right.rotation), Is.GreaterThan(15f));
+
+                // A toe-down stride can be below the floor with the ankle
+                // above it. Correct only the leg while retaining the shoe roll.
+                right.rotation = Quaternion.AngleAxis(12f, actor.transform.right) * right.rotation;
+                Quaternion pitched = right.rotation;
+                Assert.That(Sole(0), Is.LessThan(-.005f), "The test must enter the floor");
+                type.GetMethod("ClearGreatSole", Private).Invoke(body, new object[] { 0 });
+                Assert.That(Sole(0), Is.GreaterThan(-.005f));
+                Assert.That(Quaternion.Angle(pitched, right.rotation), Is.LessThan(.1f));
+                Assert.That(Vector3.Distance(pelvis, hip.position), Is.LessThan(.0001f));
+                // Translation must not pull the weight-bearing toe with it.
+                state.SetValue(table, "ready");
+                var walk = type.GetMethod("WalkGreatFeet", Private);
+                Transform left = anim.GetBoneTransform(HumanBodyBones.LeftFoot);
+                Vector3 Toe(Transform foot, int side)
+                {
+                    var modelRig = (HumanJointRanges.Body)type.GetField("_anatomy", Private).GetValue(body);
+                    var shoeRest = (Quaternion[])typeof(HumanJointRanges.Body).GetField("FootRest", Private).GetValue(modelRig);
+                    Quaternion shoe = foot.rotation * Quaternion.Inverse(shoeRest[side]);
+                    return foot.position + shoe * new Vector3(0f, -modelRig.RestAnkleHeight[side] - .004f, .21f);
+                }
+                Vector3 pinned = default;
+                for (int i = 0; i < 5; i++)
+                {
+                    Vector3 delta = Vector3.forward * .075f;
+                    actor.transform.position += delta;
+                    walk.Invoke(body, new object[] { delta, 1f / 30f });
+                    if (i == 0) pinned = Toe(left, 1);
+                    Assert.That(Vector3.Distance(pinned, Toe(left, 1)), Is.LessThan(.008f), $"Propelled support toe {i}");
+                }
+                for (int i = 0; i < 4; i++)
+                {
+                    step.Invoke(body, new object[] { 1f / 30f });
+                    Assert.That(Vector3.Distance(pinned, Toe(left, 1)), Is.LessThan(.008f), $"Stop dragged support toe {i}");
+                }
+
+                // Interrupt the first half of a lateral stop before the free
+                // shoe touches down. This is the mirrored case (left planted).
+                var resume = type.GetMethod("ResumeGreatSideStep", Private);
+                var anchors = (Pose[])type.GetField("_shoeAnchor", Private).GetValue(body);
+                anchors[1] = new Pose(left.position, left.rotation);
+                type.GetField("_firstToLand", Private).SetValue(body, 0);
+                type.GetField("_settleTime", Private).SetValue(body, .27f);
+                type.GetField("_lateralNormal", Private).SetValue(body, Vector3.up);
+                type.GetField("_lateralFloor", Private).SetValue(body, Vector3.zero);
+                type.GetField("_entryDistance", Private).SetValue(body, float.PositiveInfinity);
+                resume.Invoke(body, new object[] { false });
+                type.GetField("_wasStrafing", Private).SetValue(body, true);
+                for (int i = 0; i < 3; i++)
+                {
+                    actor.transform.position += Vector3.left * .035f;
+                    Vector3 beforeHip = hip.position, free = right.position;
+                    resume.Invoke(body, new object[] { true });
+                    Assert.That(Vector3.Distance(pinned, Toe(left, 1)), Is.LessThan(.008f), $"Lateral support slid at {i}");
+                    Assert.That(Sole(1), Is.InRange(-.005f, .012f));
+                    Assert.That(hip.position, Is.EqualTo(beforeHip));
+                    Assert.That(right.position, Is.EqualTo(free));
+                }
+                var rigBody = (HumanJointRanges.Body)type.GetField("_anatomy", Private).GetValue(body);
+                type.GetField("_lateralFloor", Private).SetValue(body, right.position - Vector3.up * rigBody.RestAnkleHeight[0]);
+                actor.transform.position += Vector3.left * .035f;
+                Vector3 released = left.position;
+                resume.Invoke(body, new object[] { true });
+                Assert.That(left.position, Is.EqualTo(released), "New support must release the old toe");
+            }
+            finally
+            {
+                Object.DestroyImmediate(mesh);
+                Object.DestroyImmediate(actor);
+                Object.DestroyImmediate(floor);
+            }
+        }
+
         [TestCase("Warrior", "TwoHandedSword", false)]
         [TestCase("Warrior", "TwoHandedSword", true)]
         [TestCase("Archer", "HollowBow", false)]

@@ -39,13 +39,13 @@ MonoBehaviour:
     recoveryScale: 1
     activeScale: 1
     comboWindow: 0.733
-  - patternIndex: 1
+  - patternIndex: 0
     damageMultiplier: 1.05
     windupScale: 1
     recoveryScale: 1
     activeScale: 1
     comboWindow: 0.392
-  - patternIndex: 0
+  - patternIndex: 5
     damageMultiplier: 1.1
     windupScale: 1
     recoveryScale: 1

@@ -172,7 +172,7 @@ namespace Emberdelve.Player
                 AnkleR = V(sa.AnkleR, sb.AnkleR, sp.AnkleR, sn.AnkleR),
                 PelvisTurn = Quaternion.Slerp(sa.PelvisTurn, sb.PelvisTurn, u), ChestTurn = Quaternion.Slerp(sa.ChestTurn, sb.ChestTurn, u),
                 HeadTurn = Quaternion.Slerp(sa.HeadTurn, sb.HeadTurn, u), FootTurnL = Quaternion.Slerp(sa.FootTurnL, sb.FootTurnL, u),
-                FootTurnR = Quaternion.Slerp(sa.FootTurnR, sb.FootTurnR, u),
+                FootTurnR = Quaternion.Slerp(sa.FootTurnR, sb.FootTurnR, u), RestFix = Mathf.Lerp(sa.RestFix, sb.RestFix, u),
             };
             var pose = new Pose
             {
@@ -303,11 +303,11 @@ namespace Emberdelve.Player
 
         /// <summary>
         /// One frame of a body's bow or crossbow given the authority's state: drawing (and the charge), reloading (and its progress),
-        /// a crossbow loaded, the guard and a block reaction. A bow released with enough charge plays its release; a crossbow that
-        /// was loaded and is not any more (and does not reload) plays its shot.
+        /// a crossbow loaded, the guard and a block reaction. Network poses and staged draws have no bow shot
+        /// confirmation, so they infer the release from the last charge.
         /// </summary>
         public static Pose Step(Tracker s, WeaponData weapon, bool drawing, float charge, bool reloading, float reloadProgress, bool loaded,
-            bool guard, in CombatReactionState reaction, float dt)
+            bool guard, in CombatReactionState reaction, float dt, bool? bowShot = null)
         {
             if (!(dt >= 0f)) dt = 0f;
             bool crossbow = IsCrossbow(weapon);
@@ -334,7 +334,8 @@ namespace Emberdelve.Player
                 s.ReloadClock.Start(0f, BodySwordMotion.StrikeEaseIn, (seconds, points) => MotionPoints(AtPhase(reload, seconds / reloadSeconds), points));
             }
             float minCharge = weapon != null ? weapon.minChargeToFire : .18f;
-            if (!crossbow && s.WasDrawing && !drawing && !reloading && !guard && s.LastCharge >= minCharge) s.ReleaseFor = 0f;
+            if (!crossbow && s.WasDrawing && !drawing && !reloading && !guard && (bowShot ?? s.LastCharge >= minCharge))
+                s.ReleaseFor = 0f;
             if (crossbow && s.WasLoaded && !loaded && !reloading && !guard) s.FireFor = 0f;
             if (s.WasReloading && !reloading) s.TailFor = 0f;
             if (drawing || guard) { s.TailFor = float.PositiveInfinity; }

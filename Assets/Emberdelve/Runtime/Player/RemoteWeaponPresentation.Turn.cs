@@ -138,9 +138,10 @@ namespace Emberdelve.Player
             float drop = 0f;
             for (int side = 0; side < 2; side++)
             {
+                // 0.36 m/s, the 12 mm a frame it moved at 30 Hz; a fixed step a frame settled 4.8 times faster at 144 Hz.
                 if (_turnSteps == 0 || side != _turnFoot)
                     _turnFeet[side].y = Mathf.MoveTowards(_turnFeet[side].y,
-                        TurnFloor(_turnFeet[side]) + _anatomy.RestAnkleHeight[side] + .003f, .012f);
+                        TurnFloor(_turnFeet[side]) + _anatomy.RestAnkleHeight[side] + .003f, .36f * dt);
                 Vector3 span = _anatomy.UpperLeg[side].position - _turnFeet[side];
                 float reach = .975f * (_anatomy.ThighLength[side] + _anatomy.ShinLength[side]);
                 float vertical = Mathf.Sqrt(Mathf.Max(0f, reach * reach - span.x * span.x - span.z * span.z));

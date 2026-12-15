@@ -171,7 +171,10 @@ namespace Emberdelve.Player
             float transfer = Mathf.Cos(2f * Mathf.PI * (_lateralPhase - .5f * swingEnd));
             Vector3 shift = Vector3.ProjectOnPlane(centre - hip, up) - right * (.015f * leg * transfer);
             float rise = Mathf.Lerp(.035f, .021f, _lateralJog) * transfer * transfer;
-            float height = ground.y + _anatomy.RestHipsHeight - leg * (.105f - rise);
+            // The reference's side walk (AS_Stand_WalkL/R) carries the pelvis 1.2 cm below its forward walk (AS_Stand_WalkF)
+            // and 0.8 cm below its idle, bobbing 6.4 cm. Set 10.5 % of the leg below rest, ours sank 6-7 cm below our forward
+            // walk and took the eye with it (15 Dec 2026). The reach of both legs still limits it below.
+            float height = ground.y + _anatomy.RestHipsHeight - leg * (.035f - rise);
             height = Mathf.Min(height, ReachableHip(0, _rightUpperLeg, rightGoal), ReachableHip(1, _leftUpperLeg, leftGoal));
             // Reserve enough reach for the shoe that is actually bearing weight.
             // A blended forward clip can otherwise pull that contact off the floor.

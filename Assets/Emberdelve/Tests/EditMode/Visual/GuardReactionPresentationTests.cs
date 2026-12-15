@@ -11,6 +11,49 @@ namespace Emberdelve.Tests.Visual
 {
     public sealed class GuardReactionPresentationTests
     {
+        [Test]
+        public void LocalRiposteShowsGroundWarningOnlyUnderBotControl()
+        {
+            var weapon = AssetDatabase.LoadAssetAtPath<WeaponData>("Assets/Emberdelve/Data/Weapon_TwoHandedSword.asset");
+            var pattern = System.Array.Find(weapon.swingPatterns, p => p.patternId == "great_riposte_cut");
+            var root = new GameObject("Riposte warning");
+            try
+            {
+                var rig = root.AddComponent<PlayerRig>();
+                var view = root.AddComponent<RemoteWeaponPresentation>();
+                view.Bind(rig, root);
+                var frame = new SwingFrame(Vector3.up * 1.65f, Quaternion.identity);
+                view.Present(weapon.weaponId, "", pattern.patternId, false, true, pattern.Timing.Windup * .9f,
+                    pattern.Timing, frame, bot: true);
+                // EditMode normally hides the local body. Exercise the visible path used in Play.
+                var update = typeof(RemoteWeaponPresentation).GetMethod("UpdateBotSwing", BindingFlags.NonPublic | BindingFlags.Instance);
+                void Show(bool local)
+                {
+                    rig.AssignParty(0, local);
+                    update.Invoke(view, new object[] { true });
+                }
+
+                Show(true);
+                Assert.IsNull(root.GetComponentInChildren<AttackTelegraphVisual>(true));
+                Show(false);
+                var tell = root.GetComponentInChildren<AttackTelegraphVisual>();
+                Assert.IsNotNull(tell);
+                Assert.That(tell.LastLength, Is.EqualTo(pattern.EffectiveReach(weapon)));
+                Show(true);
+                Assert.IsFalse(tell.gameObject.activeSelf, "A previously displayed warning must go away too.");
+            }
+            finally
+            {
+                // Release the generated meshes and materials immediately in EditMode.
+                foreach (var tell in root.GetComponentsInChildren<AttackTelegraphVisual>(true))
+                {
+                    foreach (var part in tell.GetComponentsInChildren<MeshFilter>(true)) Object.DestroyImmediate(part.sharedMesh);
+                    foreach (var part in tell.GetComponentsInChildren<MeshRenderer>(true)) Object.DestroyImmediate(part.sharedMaterial);
+                }
+                Object.DestroyImmediate(root);
+            }
+        }
+
         [TestCase("Archer", 30)]
         [TestCase("Archer", 60)]
         [TestCase("Warrior", 60)]

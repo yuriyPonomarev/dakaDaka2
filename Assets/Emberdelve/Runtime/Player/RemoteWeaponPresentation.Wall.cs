@@ -9,7 +9,7 @@ namespace Emberdelve.Player
     {
         private Transform _measuredHilt;
         private Vector3 _localEnd, _wallImpulse, _wallTransfer;
-        private float _impactProgress, _lastPairSide;
+        private float _impactProgress;
         private bool _braced;
 
         // The view and the combat segment have different reach. Start transferring
@@ -72,7 +72,7 @@ namespace Emberdelve.Player
             if (weight <= 0f) return;
             Vector3 at = HiltEnd(hilt);
             float depth = Vector3.Dot(at - wall.point, wall.normal);
-            float push = Mathf.Min(depth - .01f, Mathf.Clamp(depth, -.25f, .25f) * weight);
+            float push = Mathf.Min(depth - .01f, Mathf.Clamp(depth, -.25f, .85f) * weight);
             _wallTransfer = -wall.normal * push +
                 Vector3.ClampMagnitude(Vector3.ProjectOnPlane(wall.point - at, wall.normal), .12f) * weight;
         }
@@ -162,95 +162,129 @@ namespace Emberdelve.Player
             return best + Vector3.ClampMagnitude(Vector3.ProjectOnPlane(best - hit.point, hit.normal), .002f);
         }
 
-        private Vector3 PlantedTransfer(Vector3 delta)
+        private Vector3 PlantedTransfer(Vector3 delta, Vector3 ankleR, Vector3 ankleL)
         {
-            Vector3 shift = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(delta, Vector3.up), .16f);
-            for (int side = 0; side < 2; side++)
+            Vector3 planar = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(delta, Vector3.up), .16f);
+            Vector3 shift = Over(planar);
+            // The pelvis sinks at most 8.5 cm over the planted feet. Past that it carries less of the lunge forward:
+            // unbounded, a lunge from a long stride sank it toward the floor (15 Dec 2026).
+            if (shift.y < -.085f)
             {
-                Vector3 leg = _anatomy.UpperLeg[side].position - _anatomy.Foot[side].position;
-                float reach = _anatomy.ThighLength[side] + _anatomy.ShinLength[side] - .002f;
-                Vector3 horizontal = Vector3.ProjectOnPlane(leg + shift, Vector3.up);
-                float height = Mathf.Sqrt(Mathf.Max(0f, reach * reach - horizontal.sqrMagnitude));
-                shift.y = Mathf.Clamp(height - leg.y, -.085f, shift.y);
+                float carried = 0f, over = 1f;
+                for (int i = 0; i < 10; i++)
+                {
+                    float mid = .5f * (carried + over);
+                    if (Over(planar * mid).y < -.085f) over = mid; else carried = mid;
+                }
+                shift = Over(planar * carried);
+                shift.y = Mathf.Max(shift.y, -.085f);
             }
             return shift;
+
+            Vector3 Over(Vector3 move)
+            {
+                for (int side = 0; side < 2; side++)
+                {
+                    Vector3 leg = _anatomy.UpperLeg[side].position - (side == 0 ? ankleR : ankleL);
+                    float reach = _anatomy.ThighLength[side] + _anatomy.ShinLength[side] - .002f;
+                    Vector3 horizontal = Vector3.ProjectOnPlane(leg + move, Vector3.up);
+                    float height = Mathf.Sqrt(Mathf.Max(0f, reach * reach - horizontal.sqrMagnitude));
+                    move.y = Mathf.Min(height - leg.y, move.y);
+                }
+                return move;
+            }
         }
 
-        // Rotate the pair of solved arms about the line through BOTH shoulder
-        // sockets. Every hand, finger and the prop undergo the same rigid motion.
-        // Lean from the waist and close the remaining distance over planted feet.
+        // Take the excess distance through the stance and shoulders first. The shoulder
+        // line is nearly fore-aft at the beginning of the lunge, so it cannot pitch
+        // the two arms as a unit without throwing both hands sideways.
         private void CarryThrust(Transform hilt, Vector3 tip, Vector3 offset)
         {
-            // The first wall sample can arrive while the tip is still high and
-            // off-axis. A single cap on XYZ then steals reach from the normal.
-            // Limit the approach and the angular correction independently.
-            Vector3 forward = _body.forward;
-            float advance = Mathf.Clamp(Vector3.Dot(offset, forward), -.25f, .34f);
-            offset = forward * advance + Vector3.ClampMagnitude(Vector3.ProjectOnPlane(offset, forward), .22f);
-            Vector3 pivot = _lowerSpine.position;
-            Vector3 shoulder = (_rightShoulder.position + _leftShoulder.position) * .5f;
-            Vector3 axis = (_rightShoulder.position - _leftShoulder.position).normalized;
             Vector3 target = tip + offset;
-            float yaw = Vector3.SignedAngle(Vector3.ProjectOnPlane(tip - pivot, Vector3.up),
-                Vector3.ProjectOnPlane(target - pivot, Vector3.up), Vector3.up);
-            Quaternion turn = Quaternion.AngleAxis(Mathf.Clamp(yaw, -8f, 8f), Vector3.up);
-            float lean = Mathf.Clamp(advance * 62f, -10f, 18f);
-            Quaternion trunk = default, arms = default;
-            Vector3 center = default, shift = default;
-            // Keep the ankles planted. If the hips run out of travel, lean
-            // farther from the waist and re-aim the solved pair of arms.
-            for (int pass = 0; pass < 5; pass++)
-            {
-                trunk = turn * Quaternion.AngleAxis(lean, _body.right);
-                center = pivot + trunk * (shoulder - pivot);
-                arms = trunk;
-                Vector3 hinge = trunk * axis;
-                for (int pitch = 0; pitch < 5; pitch++)
-                {
-                    Vector3 ray = arms * (tip - shoulder);
-                    Vector3 delta = target - center - ray;
-                    shift = PlantedTransfer(delta);
-                    float slope = Vector3.Cross(hinge, ray).y;
-                    if (Mathf.Abs(delta.y - shift.y) < .00005f || pitch == 4 || Mathf.Abs(slope) < .5f) break;
-                    float angle = Mathf.Clamp((delta.y - shift.y) / slope * Mathf.Rad2Deg, -20f, 20f);
-                    arms = Quaternion.AngleAxis(angle, hinge) * arms;
-                }
-
-                float missing = Vector3.Dot(target - center - shift - arms * (tip - shoulder), forward);
-                if (missing < .0001f || lean >= 28f) break;
-                float height = Mathf.Max(.18f, center.y - pivot.y);
-                lean = Mathf.Min(28f, lean + (missing + .003f) / height * Mathf.Rad2Deg);
-            }
-
-            // During recoil the two IK reach limits exchange roles. Carry the
-            // sideways motion over neighbouring samples instead of snapping both
-            // wrists sideways together. Leave the actual impact unconstrained.
-            Vector3 pair = center + arms * ((_left.position + _right.position) * .5f - shoulder);
-            float side = Vector3.Dot(pair + shift - _body.position, _body.right);
-            if (_braced && _recoilProgress > _impactProgress && _poseDt > 0f)
-            {
-                float eased = Mathf.MoveTowards(_lastPairSide, side, 2.4f * _poseDt);
-                shift = PlantedTransfer(shift + _body.right * (eased - side));
-            }
-            _lastPairSide = Vector3.Dot(pair + shift - _body.position, _body.right);
-
             Vector3 ankleR = _rightFoot.position, ankleL = _leftFoot.position;
             Vector3 kneeR = _rightLowerLeg.position, kneeL = _leftLowerLeg.position;
+            Quaternion footR = _rightFoot.rotation, footL = _leftFoot.rotation;
             Quaternion look = _head != null ? _head.rotation : Quaternion.identity;
+            Vector3 prop = hilt.position - tip;
+            Quaternion grip = hilt.rotation;
+            var right = Capture(_rightShoulder, _rightElbow, _right);
+            var left = Capture(_leftShoulder, _leftElbow, _left);
+
+            float advance = Vector3.Dot(offset, _body.forward);
+            float weight = Mathf.Clamp01(advance / .50f);
+            Vector3 across = Vector3.ProjectOnPlane(_rightShoulder.position - _leftShoulder.position, Vector3.up);
+            float square = Vector3.SignedAngle(across, _body.right, Vector3.up) * weight;
+            float lean = Mathf.Clamp(advance * 60f, -10f, 31f);
             Remember(_hips);
             Remember(_lowerSpine);
             Remember(_head);
-            Remember(_rightShoulder);
-            Remember(_leftShoulder);
+            _hips.rotation = Quaternion.AngleAxis(square * .5f, Vector3.up) * _hips.rotation;
+            Vector3 shift = PlantedTransfer(_body.forward * (advance * .55f), ankleR, ankleL);
             _hips.position += shift;
-            _lowerSpine.rotation = trunk * _lowerSpine.rotation;
-            Quaternion counter = arms * Quaternion.Inverse(trunk);
-            _rightShoulder.rotation = counter * _rightShoulder.rotation;
-            _leftShoulder.rotation = counter * _leftShoulder.rotation;
+            _lowerSpine.rotation = Quaternion.AngleAxis(lean, _body.right) *
+                Quaternion.AngleAxis(square * .5f, Vector3.up) * _lowerSpine.rotation;
             if (_head != null) _head.rotation = look;
-            hilt.SetPositionAndRotation(center + shift + arms * (hilt.position - shoulder), arms * hilt.rotation);
-            StanceLeg(0, _rightUpperLeg, _rightLowerLeg, _rightFoot, ankleR, kneeR + shift * .5f, _rightFoot.rotation);
-            StanceLeg(1, _leftUpperLeg, _leftLowerLeg, _leftFoot, ankleL, kneeL + shift * .5f, _leftFoot.rotation);
+            Protract(_rightClavicle, _rightShoulder);
+            Protract(_leftClavicle, _leftShoulder);
+
+            // With the point fixed, each wrist describes a sphere. Intersect it with
+            // arm reach and rotate the entire grip by the smallest necessary angle.
+            Quaternion turn = Quaternion.identity;
+            for (int pass = 0; pass < 6; pass++)
+            {
+                bool moved = Fit(_rightShoulder, right.ray, right.reach);
+                if (!Fit(_leftShoulder, left.ray, left.reach) && !moved) break;
+            }
+            // Yield if a requested point is outside even the extended stance.
+            for (int pass = 0; pass < 3; pass++)
+            {
+                Limit(_rightShoulder, right.ray, right.reach);
+                Limit(_leftShoulder, left.ray, left.reach);
+            }
+            ReachArm(_rightShoulder, _rightElbow, _right, target - turn * right.ray, turn * right.pole, 1f);
+            ReachArm(_leftShoulder, _leftElbow, _left, target - turn * left.ray, turn * left.pole, 1f);
+            _right.rotation = turn * right.rotation;
+            _left.rotation = turn * left.rotation;
+            hilt.SetPositionAndRotation(target + turn * prop, turn * grip);
+            StanceLeg(0, _rightUpperLeg, _rightLowerLeg, _rightFoot, ankleR, kneeR + shift * .5f, footR);
+            StanceLeg(1, _leftUpperLeg, _leftLowerLeg, _leftFoot, ankleL, kneeL + shift * .5f, footL);
+
+            (Vector3 ray, Vector3 pole, Quaternion rotation, float reach) Capture(Transform shoulder, Transform elbow, Transform hand)
+            {
+                Remember(shoulder);
+                Remember(elbow);
+                Remember(hand);
+                Vector3 upper = elbow.position - shoulder.position;
+                Vector3 pole = Vector3.ProjectOnPlane(upper, hand.position - shoulder.position).normalized;
+                return (tip - hand.position, pole, hand.rotation, upper.magnitude + Vector3.Distance(elbow.position, hand.position) - .002f);
+            }
+
+            void Protract(Transform collar, Transform shoulder)
+            {
+                if (collar == null || weight <= 0f) return;
+                Remember(collar);
+                Quaternion toward = Quaternion.FromToRotation(shoulder.position - collar.position, target - collar.position);
+                collar.rotation = Quaternion.RotateTowards(Quaternion.identity, toward, 44f * weight) * collar.rotation;
+            }
+
+            bool Fit(Transform shoulder, Vector3 ray, float reach)
+            {
+                ray = turn * ray;
+                Vector3 seek = target - shoulder.position;
+                if ((seek - ray).sqrMagnitude <= reach * reach) return false;
+                float scale = Mathf.Max(.0001f, 2f * ray.magnitude * seek.magnitude);
+                float cosine = (ray.sqrMagnitude + seek.sqrMagnitude - reach * reach) / scale;
+                float excess = Vector3.Angle(ray, seek) - Mathf.Acos(Mathf.Clamp(cosine, -1f, 1f)) * Mathf.Rad2Deg;
+                if (excess < .001f) return false;
+                turn = Quaternion.RotateTowards(Quaternion.identity, Quaternion.FromToRotation(ray, seek), excess) * turn;
+                return true;
+            }
+
+            void Limit(Transform shoulder, Vector3 ray, float reach)
+            {
+                Vector3 arm = target - turn * ray - shoulder.position;
+                target += Vector3.ClampMagnitude(arm, reach) - arm;
+            }
         }
     }
 }
