@@ -2,7 +2,7 @@
 C# partial class: where the hands, the elbows and the weapon are (from the standing eye, in the aim frame) and the whole
 stance (hip joints, knees, ankles from the root on the ground; pelvis, chest, head and feet turns from rest).
 
-usage: python -I body_keys.py <export Content/DungeonCrawler root> <study dir> <out .cs> [--tol 2.0] [--set sword|bow|crossbow]
+usage: python -I body_keys.py <export Content/DungeonCrawler root> <study dir> <out .cs> [--tol 2.0] [--set sword|rapier|ranged]
 
 Input: the per-frame stick skeletons written by player_bones.py (<study dir>/Player/<weapon>/bones/<clip>.json) and the
 phase marks of player_tp_study.py (<study dir>/Player/<weapon>/tp_study.json). The root of each clip is measured here
@@ -326,29 +326,67 @@ def pattern_end(pattern_id):
     return None
 
 
-def sword(ref, tol):
+# What a sword set is made of: its weapon folder, the prefix of its fields (the arming sword's have none), its ready stance, its
+# strikes (our pattern, the reference montage, a comment, and whether the hand keeps our own path) and its reactions.
+ARMING = {
+    'weapon': 'ArmingSword', 'prefix': '',
+    'ready': 'Upright blade at the right of the chest, the left side leading (reference ready stance).',
+    'guard': 'The held guard: the blade flat across the face, its tip to the left (reference Guard loop).',
+    'moves': (('arming_cut_1', 'Stand_Attack_01', 'Cut 1: from the ready stance up over the right shoulder, down across to the left hip.', False),
+              ('arming_cut_2', 'Stand_Attack_02', 'Cut 2: from where cut 1 ended (low left) up across the face, down across to the right hip.', False),
+              ('arming_thrust', 'Stand_Attack_03', 'Thrust: from where cut 2 ended (low right, the body wound up to the right) straight ahead.', False),
+              ('arming_riposte', 'Guard_Attack_01', 'Riposte: out of the guard up across the face, down to the right.', False)),
+    'reactions': (('Deflected', 'Deflected', 'Deflected: knocked down and away, back to ready (phase = share of the reaction).'),
+                  ('BlockWeak', 'Block_Weak', 'Block_Weak: the guard barely gives.'),
+                  ('BlockMid', 'Block_Mid', 'Block_Mid: the guard is pushed down and in, held there, then raised again.'),
+                  ('BlockHeavy', 'Block_Heavy', 'Block_Heavy: the guard is beaten down to the right hip, the body turned away, then comes back up.')),
+}
+
+# The rapier keeps our own chain (owner, 26 Nov 2026, kept 8 Dec 2026: "the rapier as it is now, only a proper animation for
+# it"): a thrust from the right, a thrust from the left, a diagonal down to the left, a diagonal down to the right; each on the
+# reference timing of its place in the reference chain. Each strike takes the body of the reference montage nearest its shape;
+# the reference has no thrust from the left, so that one is the reference thrust carried over to the left by our own path
+# (SwingMotion.Body, BodySwordMotion.SampleStrike). The three reference cuts outside the chain and the riposte are the reference's own.
+RAPIER = {
+    'weapon': 'Rapier', 'prefix': 'Rapier',
+    'ready': 'The rapier upright at the right of the chest, the left side leading (reference ready stance).',
+    'guard': 'The held guard: the blade across the face, its point ahead to the left (reference Guard loop).',
+    'moves': (('rapier_thrust', 'Stand_Attack_01', 'Thrust from the right into the centre: the body turns left and drives the point out (reference thrust).', False),
+              ('rapier_thrust_left', 'Stand_Attack_01', 'Thrust from the left into the centre (ours; the reference has none): the reference thrust\'s body and hand, carried over to the left by our own path.', True),
+              ('rapier_diagonal_rl', 'Guard_Attack_01', 'Diagonal down to the left (ours, -45): the reference\'s nearest cut, its riposte (-65), over the right shoulder down across to the left.', False),
+              ('rapier_diagonal_lr', 'Stand_Attack_02', 'Diagonal down to the right (ours, -135): the reference\'s nearest cut, its second attack (-125), high from the left down to the right.', False),
+              ('rapier_riposte', 'Guard_Attack_01', 'Riposte: out of the guard over the right shoulder, down across to the left (-65).', False),
+              ('rapier_cut_2', 'Stand_Attack_02', 'Reference second attack (-125, outside our chain): high from the left down to the right.', False),
+              ('rapier_cut_3', 'Stand_Attack_03', 'Reference third attack (-90, outside our chain): raised overhead, the point driven down ahead.', False),
+              ('rapier_cut_4', 'Stand_Attack_4', 'Reference fourth attack (180, outside our chain): flat from the left across to the right.', False)),
+    'reactions': (('Deflected', 'Deflected', 'Deflected: knocked down and away, back to ready (phase = share of the reaction).'),
+                  ('BlockWeak', 'Block_Weak', 'Block_Weak: the guard barely gives.'),
+                  ('BlockMid', 'Block_Mid', 'Block_Mid: the guard is pushed down, held there, then raised again.'),
+                  ('BlockHeavy', 'Block_Heavy', 'Block_Heavy: the guard is beaten down to the right hip, then comes back up.')),
+}
+
+
+def sword(ref, tol, kit=ARMING):
     report, parts = [], []
+    pre = kit['prefix']
     def clip(n):
-        return ref.clip('AM_ArmingSword_' + n)
+        return ref.clip('AM_%s_%s' % (kit['weapon'], n))
 
     idle = clip('Stand_Attack_01')
     first = features(ref, idle['frames'][0])
-    parts.append('        /// <summary>Upright blade at the right of the chest, the left side leading (reference ready stance).</summary>\n'
-                 '        public static readonly Pose Ready =\n            ' + sword_key(ref, first, 0).replace('\n                    ', '\n                ') + '.Pose;\n')
+    parts.append('        /// <summary>%s</summary>\n'
+                 '        public static readonly Pose %sReady =\n            ' % (kit['ready'], pre) + sword_key(ref, first, 0).replace('\n                    ', '\n                ') + '.Pose;\n')
     guard = clip('Guard')
     loop = features(ref, min(guard['frames'], key=lambda fr: abs(fr['t'] - 0.4)))
-    parts.append('        /// <summary>The held guard: the blade flat across the face, its tip to the left (reference Guard loop).</summary>\n'
-                 '        public static readonly Pose GuardLoop =\n            ' + sword_key(ref, loop, 0).replace('\n                    ', '\n                ') + '.Pose;\n')
+    parts.append('        /// <summary>%s</summary>\n'
+                 '        public static readonly Pose %sGuardLoop =\n            ' % (kit['guard'], pre) + sword_key(ref, loop, 0).replace('\n                    ', '\n                ') + '.Pose;\n')
     keys, _ = table(ref, guard, 0.0, 0.4, [0.0, 0.4], tol, sword_key, report)
-    parts.append(array('GuardRaise', 'Guard 0-0.4 s (phase = share of GuardRaiseSeconds).', keys))
+    parts.append(array(pre + 'GuardRaise', 'Guard 0-0.4 s (phase = share of GuardRaiseSeconds).', keys))
     keys, _ = table(ref, guard, 2.0, 2.4, [2.0, 2.4], tol, sword_key, report)
-    parts.append(array('GuardLower', 'Guard End section 2.0-2.4 s (share of GuardLowerSeconds).', keys))
+    parts.append(array(pre + 'GuardLower', 'Guard End section 2.0-2.4 s (share of GuardLowerSeconds).', keys))
 
     moves = []
-    for pattern, name, text in (('arming_cut_1', 'Stand_Attack_01', 'Cut 1: from the ready stance up over the right shoulder, down across to the left hip.'),
-                                ('arming_cut_2', 'Stand_Attack_02', 'Cut 2: from where cut 1 ended (low left) up across the face, down across to the right hip.'),
-                                ('arming_thrust', 'Stand_Attack_03', 'Thrust: from where cut 2 ended (low right, the body wound up to the right) straight ahead.'),
-                                ('arming_riposte', 'Guard_Attack_01', 'Riposte: out of the guard up across the face, down to the right.')):
+    for pattern, name, text, own in kit['moves']:
         c = clip(name)
         ph = ref.phases(c['name'])
         ends = [0.0] + [p[2] for p in ph if p[0] in ('wind-up', 'active', 'recovery')]
@@ -365,17 +403,14 @@ def sword(ref, tol):
         keys, _ = table(ref, c, 0.0, c['length'], ends, tol, sword_key, report)
         tail = c['length'] - ends[3]
         moves.append('            // %s (%s)\n            // Reference marks: wind-up 0-%.3f s, active -%.3f, recovery -%.3f, back to ready -%.3f.\n'
-                     '            new Move("%s", %sf, new[]\n            {\n%s\n            }),'
-                     % (text, name, ends[1], ends[2], ends[3], ends[4], pattern, ('%.2f' % tail),
+                     '            new Move("%s", %sf, %snew[]\n            {\n%s\n            }),'
+                     % (text, name, ends[1], ends[2], ends[3], ends[4], pattern, ('%.2f' % tail), 'true, ' if own else '',
                         ',\n'.join('                ' + k for k in keys)))
-    parts.append('        private static readonly Move[] Moves =\n        {\n' + '\n'.join(moves) + '\n        };\n')
-    for field, name, text in (('Deflected', 'Deflected', 'Deflected: knocked down and away, back to ready (phase = share of the reaction).'),
-                              ('BlockWeak', 'Block_Weak', 'Block_Weak: the guard barely gives.'),
-                              ('BlockMid', 'Block_Mid', 'Block_Mid: the guard is pushed down and in, held there, then raised again.'),
-                              ('BlockHeavy', 'Block_Heavy', 'Block_Heavy: the guard is beaten down to the right hip, the body turned away, then comes back up.')):
+    parts.append('        private static readonly Move[] %sMoves =\n        {\n' % pre + '\n'.join(moves) + '\n        };\n')
+    for field, name, text in kit['reactions']:
         c = clip(name)
         keys, _ = table(ref, c, reaction_start(c), c['length'], [reaction_start(c), c['length']], tol, sword_key, report)
-        parts.append(array(field, text + ' %.2f s in the reference.' % c['length'], keys))
+        parts.append(array(pre + field, text + ' %.2f s in the reference.' % c['length'], keys))
     return parts, report
 
 
@@ -588,11 +623,18 @@ def main():
         print('\n'.join(report))
         print('wrote %s (%d lines)' % (out, text.count('\n')))
         return
-    ref = Reference(root, study, 'ArmingSword')
+    kit = RAPIER if fp.arg('--set', 'sword') == 'rapier' else ARMING
+    ref = Reference(root, study, kit['weapon'])
     print('standing eye %s, hip joints %s, rest ankle %.1f cm (from the root on the ground)'
           % ([round(c, 1) for c in ref.eye], [round(c, 1) for c in ref.hips], ref.ankle))
-    parts, report = sword(ref, tol)
-    text = HEADER % {'tol': tol} + '\n'.join(parts) + '    }\n}\n'
+    parts, report = sword(ref, tol, kit)
+    head = HEADER % {'tol': tol}
+    if kit is RAPIER:
+        head = head.replace('body_keys.py <export root> D:/DarkAndDarker-study <this file>',
+                            'body_keys.py <export root> D:/DarkAndDarker-study <this file> --set rapier').replace(
+            'from the reference\'s own montages (measured sparse key poses).',
+            'from the reference\'s own rapier montages (measured sparse key poses).')
+    text = head + '\n'.join(parts) + '    }\n}\n'
     with open(out, 'w', encoding='utf-8', newline='\n') as f:
         f.write(text)
     print('\n'.join(report))
