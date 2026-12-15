@@ -76,6 +76,21 @@ For every visual check follow [the shared visual verification procedure](Tools/L
 
 Architecture/model changes also require the [depth and joins checks](Tools/LocalTesting/unity-tester/references/graphical-review.md#architecture-depth-and-joins). Do not leave coplanar duplicate opaque surfaces or hide defective joins with render priority. Inspect actual Play camera sweeps at near/far distances, both sides and connector orientations, across affected module types and multiple seeds. A screenshot or recording showing flicker, gaps, floating support or intersecting parts blocks visual acceptance even when automated tests pass; keep the defect open until corrected evidence exists.
 
+## Verification artifacts (owner decision, 15 December 2026)
+
+Builds, recordings and logs had filled the disks: 0.13 GB was left free on C: under about 440 GB of old player builds, frame sequences and logs. Keep what proves a result, not every intermediate.
+
+- Retention is automatic. `Tools/Clean-Artifacts.ps1` runs as a dry run by default; `-Apply` deletes. Run-All runs it once a day per mirror while holding that mirror and writes the list to `<run>\clean.log`; `-NoClean` skips it.
+  - Mirror builds. `Builds/HarnessPlayers` keeps each profile and its newest previous payload. `Builds/HarnessCache` keeps the 10 most recently used entries. `Builds/Playable` keeps the newest 3. Every `Builds/<gate>/<stamp>` proof folder keeps its newest 10.
+  - Mirror logs. Files older than 7 days go: mirrors are scratch. `Logs/local-testing` and `Logs/v2_assets` stay.
+  - This checkout. `Logs/runs` older than 14 days lose their `*.log` files; results and summaries stay. Numbered frame images in `Logs/acceptance` and `Logs/review` go after 7 days; videos, sheets, stills, samples and JSON stay. `Builds/Playable` keeps the newest 3.
+  - Always kept: a folder that holds a `KEEP` file, with everything under it, and any file a document names by its path. On a mirror a document may also name a run folder in `Logs/acceptance` or `Logs/review` by its name alone: its results stay, its numbered frames and project copies go.
+- Evidence that must outlive a week goes to this checkout's `Logs/acceptance/<task>/` as MP4, GIF or contact sheet plus measurements. Do not rely on mirror folders or frame sequences for it.
+- Record only what the change affects (the class, the weapon, the scenario), with one recording per decision, not one per trial value. Compare trial values by numbers first (stick exports, `samples.tsv`, test output).
+- While iterating, run the narrowest fixture (`-EditModeFilter <Namespace.Class.Test>`). Run the full set once at the end of the slice, as the Verification matrix says.
+- Scratch scripts, traces and dumps go to the session scratchpad or the OS temp folder, never to the `Logs/` root or the repository. Remove temporary diagnostics from code before the slice ends.
+- Do not copy assets (`.asset`, `.fbx`, `.prefab`, `.blend`) into `Logs` as backups. Keep them with git: a patch, a stash or a branch.
+
 ## Harness commands (read Docs/HARNESS.md for details)
 
 - Before a slice: `python Tools/harness.py checkpoint Logs/harness/before-<slice>.json` (content comparison, NEVER acceptance).

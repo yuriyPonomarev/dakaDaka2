@@ -14,12 +14,15 @@ param(
     [ValidateRange(60,86400)][int]$TimeoutSeconds=7200,
     [ValidatePattern('^[A-Za-z_][A-Za-z0-9_.]*$')][string]$EditModeFilter='Emberdelve',
     [string]$PlayableOutput,
-    [switch]$EnableAudio
+    [switch]$EnableAudio,
+    [switch]$NoClean
 )
 # Runs gates (one batch Unity on the CI mirror), optional EditMode tests and optional playable build.
 # Usage: Tools\Run-All.ps1 [-Set fast|combat|net|visual|all|Gate1,Gate2] [-EditMode] [-Build] [-NoSync] [-Mirror <pool mirror>] [-Purpose tests|review]
 # Without -Mirror the first free mirror of the pool is used (Tools/MirrorGuard.ps1, Logs/local-testing/mirror-pool.json); named sets,
 # Net* gates and builds always take the primary ..\DakaDaka_ci. A busy pool queues for -MirrorWaitSeconds (30 min).
+# Once a day per mirror, holding it, old verification artifacts go by Tools/Clean-Artifacts.ps1 (AGENTS.md "Verification
+# artifacts"); its list goes to <run>\clean.log. -NoClean skips that.
 $ErrorActionPreference='Stop'
 if($SkipGates -and !$EditMode -and !$Build){throw '-SkipGates requires -EditMode or -Build'}
 if($SkipGates){$Set='none'}
@@ -86,6 +89,14 @@ New-Item -ItemType Directory -Path $outDir -Force | Out-Null
 $gatesOut=Join-Path $outDir 'gates'
 if($SelectionPlan){Copy-Item -LiteralPath $SelectionPlan -Destination (Join-Path $outDir 'selection-plan.json')}
 Write-Output ('BUILD CACHE '+$env:EMBER_BUILD_CACHE)
+if(!$NoClean){
+    try{
+        $cleanLog=Join-Path $outDir 'clean.log'
+        & (Join-Path $PSScriptRoot 'Clean-Artifacts.ps1') -Mirror $ci -Main -Daily -Apply *>&1 | Out-File -LiteralPath $cleanLog -Encoding utf8
+        $last=Get-Content -LiteralPath $cleanLog -Tail 1
+        if($last -and $last -notmatch ' 0,00 GB in 0 items| 0\.00 GB in 0 items'){Write-Output $last}
+    }catch{Write-Output ('CLEAN skipped: ' + $_.Exception.Message)}
+}
 $lines=New-Object System.Collections.Generic.List[string]
 $lines.Add('MIRROR ' + $ci)
 $allPassed=$true

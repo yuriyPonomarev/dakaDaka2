@@ -9,7 +9,7 @@
 
 ## Record and deliver
 
-1. Start the selected capture before the action. Keep the rendered frames, MP4 and measurements together under `Logs/acceptance/<run>/`. For a review that requires audio, record Unity game audio through the outcome.
+1. Start the selected capture before the action. Keep the rendered frames, MP4 and measurements together under `Logs/acceptance/<run>/`. Frames go after 7 days, and a mirror's logs go entirely ([verification artifacts](../../../../AGENTS.md#verification-artifacts-owner-decision-15-december-2026)). Lasting evidence is the MP4, GIF or contact sheet with its measurements in this checkout; put a `KEEP` file in a folder only when its frames must stay. Record only what the change affects, one recording per decision. For a review that requires audio, record Unity game audio through the outcome.
 2. Execute the assigned scenario with real frame progression. For a player scenario, wait for a living actor. Preserve equipment and admission rules. For viewport checks, measure actual `Screen.width` and `Screen.height` alongside the requested dimensions.
 3. Check that the saved evidence shows the action and its result. For recorded game audio, check the audio track as well. Attach the video in the current chat after each run with the scenario and outcome. If background capture fails, keep the evidence and report the blocker. Include which parts of visual or audio review remain open.
 4. Restore transient settings. Stop Play and close the verified review Editor owned by the run. Confirm its exit and lock release. Leave held Unity lock files intact. Report measured results and any visual or listening judgement actually performed.

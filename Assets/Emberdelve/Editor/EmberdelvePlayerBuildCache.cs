@@ -181,7 +181,7 @@ namespace Emberdelve.EditorTools
                     { throw new AggregateException("Player publication and rollback both failed; prepared and prior payloads retained", publishError, rollbackError); }
                     throw;
                 }
-                // Retain the old generated payload for diagnosis; no recursive cleanup here.
+                // Retain the old generated payload for diagnosis; Tools/Clean-Artifacts.ps1 keeps only the newest one.
                 return;
             }
             string root = Path.GetFullPath(source).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
@@ -280,6 +280,8 @@ namespace Emberdelve.EditorTools
                     CopyPayload(payload, destination);
                     if (key != Fingerprint(identity, inputs) || !Valid(key, destination, manifest))
                     { error = "Inputs or cached payload changed while copying"; return false; }
+                    // The manifest's time is the entry's last use: Tools/Clean-Artifacts.ps1 keeps the most recently used.
+                    try { File.SetLastWriteTimeUtc(record, DateTime.UtcNow); } catch (Exception) { }
                     Debug.Log(Tag + "HIT profile=" + profile + " key=" + key + " seconds=" + watch.Elapsed.TotalSeconds.ToString("F2", System.Globalization.CultureInfo.InvariantCulture));
                     return true;
                 }
