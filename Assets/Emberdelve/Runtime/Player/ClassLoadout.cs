@@ -852,7 +852,7 @@ namespace Emberdelve.Player
 
             if (weaponAnchor == null) return;
             if (weapon == null) { SyncArms(null); return; }
-            Transform aimFrame = _rig != null && _rig.Look != null ? _rig.Look.AimTransform : weaponAnchor;
+            Transform aimFrame = _rig != null && _rig.Look != null ? _rig.Look.AimFrame : weaponAnchor;
             _visual = WeaponVisualBuilder.Build(weapon, weaponAnchor, aimFrame);
             // Server/observer rigs still need the swing transform, but their camera weapon is
             // not a world model. PlayerAvatar owns the visible remote hands and equipment.

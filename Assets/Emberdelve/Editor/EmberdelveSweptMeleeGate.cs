@@ -70,6 +70,7 @@ namespace Emberdelve.EditorTools
         private static readonly Vector3 Origin = new Vector3(3000f, 0f, 3000f);
 
         private WeaponData _sword;
+        private WeaponData _classSword;   // the warrior class's own sword: the real rig holds it (the arming sword since 8 Dec 2026)
         private WeaponData _rapier;
         private WeaponData _crossbow;
         private WeaponData _claw;
@@ -397,10 +398,12 @@ namespace Emberdelve.EditorTools
             _sword = AssetDatabase.LoadAssetAtPath<WeaponData>(EmberdelvePaths.Data + "/Weapon_AshenShortSword.asset");
             _arcSword = EmberdelveDarkerCombat.FlatArcFixture(_sword);   // mechanics scenarios swing flat arcs with the sword's own timing
             _rapier = AssetDatabase.LoadAssetAtPath<WeaponData>(EmberdelvePaths.Data + "/Weapon_EmberRapier.asset");
+            CharacterClassData warrior = AssetDatabase.LoadAssetAtPath<CharacterClassData>(EmberdelvePaths.Data + "/Class_Warrior.asset");
+            _classSword = warrior != null ? warrior.primaryWeapon : null;
             _crossbow = AssetDatabase.LoadAssetAtPath<WeaponData>(EmberdelvePaths.Data + "/Weapon_EmberCrossbow.asset");
             _claw = AssetDatabase.LoadAssetAtPath<WeaponData>(EmberdelvePaths.Data + "/Weapon_HollowClaw.asset");
             Check(_arcSword != null && _rapier != null && _crossbow != null && _claw != null, "weapon assets are available");
-            if (_arcSword == null || _rapier == null || _crossbow == null || _claw == null) throw new InvalidOperationException("weapon assets missing");
+            if (_arcSword == null || _classSword == null || _rapier == null || _crossbow == null || _claw == null) throw new InvalidOperationException("weapon assets missing");
 
             GameConfig sceneConfig = AssetDatabase.LoadAssetAtPath<GameConfig>(EmberdelvePaths.Data + "/EmberdelveGameConfig.asset");
             Check(sceneConfig != null && sceneConfig.hitLocations != null, "the game config references a hit-location table asset");
@@ -1171,12 +1174,13 @@ namespace Emberdelve.EditorTools
 
             WeaponVisualRig visual = rig.Loadout.Visual;
             WeaponData held = rig.ActiveWeapon;
-            Check(held == _sword, "the warrior rig holds the sword");
+            Check(held == _classSword, $"the warrior rig holds its class's sword ({(held != null ? held.weaponId : "nothing")})");
             for (int pi = 0; pi < held.swingPatterns.Length; pi++)
             {
                 SwingPatternData p = held.swingPatterns[pi];
-                Vector3 transitionBase = rig.Look.AimTransform.InverseTransformPoint(visual.transform.position);
-                Quaternion transitionRotation = Quaternion.Inverse(rig.Look.AimTransform.rotation) * visual.transform.rotation;
+                // the visual's own frame: the authority's eye turned as the camera (the camera itself may stand at the body's eyes)
+                Vector3 transitionBase = rig.Look.AimFrame.InverseTransformPoint(visual.transform.position);
+                Quaternion transitionRotation = Quaternion.Inverse(rig.Look.AimFrame.rotation) * visual.transform.rotation;
                 visual.PlaySwing(held, p);
                 Check(visual.IsSwinging && visual.Pattern == p, $"{p.patternId}: the visual rig plays this pattern");
                 Check(rig.TryGetAimPose(out Vector3 eyeNow, out float yawNow, out float pitchNow), "the rig reports an aim pose");
@@ -1705,7 +1709,7 @@ namespace Emberdelve.EditorTools
             if (rig == null) yield break;
 
             MeleeCombat melee = rig.GetComponent<MeleeCombat>();
-            Check(melee != null && melee.enabled && melee.Weapon == _sword, "the rig's MeleeCombat is live with the sword");
+            Check(melee != null && melee.enabled && melee.Weapon == _classSword, "the rig's MeleeCombat is live with the class's sword");
             if (melee == null) yield break;
 
             // park every enemy and take the rig to an empty spot so the only things in range are this gate's props
@@ -1747,8 +1751,8 @@ namespace Emberdelve.EditorTools
             Check(melee.TryBeginSwing(0), "MeleeCombat asks the authority to begin the slash and is accepted");
             Check(_authority.SwingsStarted == startedBefore + 1, "the authority started exactly one swing");
             Check(_authority.LastSequenceFor(rig.CombatId) > sequenceBefore, "the request consumed a fresh command sequence");
-            Check(melee.IsSwinging && melee.ActivePattern == _sword.swingPatterns[0], "MeleeCombat plays the slash pattern");
-            Check(visual.IsSwinging && visual.Pattern == _sword.swingPatterns[0], "the weapon visual plays the same pattern");
+            Check(melee.IsSwinging && melee.ActivePattern == _classSword.swingPatterns[0], "MeleeCombat plays the opening pattern");
+            Check(visual.IsSwinging && visual.Pattern == _classSword.swingPatterns[0], "the weapon visual plays the same pattern");
             Check(_authority.TryGetMeleeSwingStatus(melee.LastSwingId, out MeleeSwingStatus acceptedHud), "the HUD reads an accepted swing interval");
             Check(melee.CooldownRemaining > 0f && melee.CooldownRemaining <= acceptedHud.RepeatInterval + 1e-3f && cooldownReadoutBefore <= 0f, $"the HUD cooldown readout runs within its accepted interval ({melee.CooldownRemaining:F2} s)");
             Check(!melee.TryBeginSwing(0), "a second begin is refused while the swing runs");
@@ -1762,7 +1766,7 @@ namespace Emberdelve.EditorTools
             if (target.Received.Count == 1)
             {
                 DamageInfo info = target.Received[0];
-                float expected = _sword.baseDamage * rig.GetOutgoingDamageMultiplier(_sword) * _table.Multiplier(info.Location);
+                float expected = _classSword.baseDamage * rig.GetOutgoingDamageMultiplier(_classSword) * _table.Multiplier(info.Location);
                 Near(expected, info.Amount, 0.01f, $"the damage is base x the rig's own multiplier x the {info.Location} location ({info.Amount:F2})");
                 Check(info.SourceCombatId == rig.CombatId && info.SourceKind == EntityKind.LocalPlayer, "attributed to the rig");
             }
@@ -1780,7 +1784,7 @@ namespace Emberdelve.EditorTools
             // and 0.15 s of it has just been spent above, so the follow-up press comes on the next frame instead of after another pause.
             yield return null;
             Check(_authority.TryGetExpectedComboStep(rig.CombatId, out int expectedStep) && expectedStep == 1, "the authority expects combo step 1 next");
-            Check(melee.TryBeginSwing() && melee.ComboStep == 1 && melee.ActivePattern == _sword.swingPatterns[_sword.comboSteps[1].patternIndex],
+            Check(melee.TryBeginSwing() && melee.ComboStep == 1 && melee.ActivePattern == _classSword.swingPatterns[_classSword.comboSteps[1].patternIndex],
                 "the next press is combo step 1, the chain's second cut");
             guard = 0f;
             while (melee.IsSwinging && guard < 3f) { guard += Time.deltaTime; yield return null; }

@@ -198,7 +198,7 @@ namespace Emberdelve.EditorTools
             if (visual != null)
             {
                 visual.ApplySwingTime(bareWindup + bareActive * .5f);
-                Vector3 expected = rig.Look.AimTransform.TransformPoint(_sword.swingPatterns[0].ActivePose(.5f).Base);
+                Vector3 expected = rig.Look.AimFrame.TransformPoint(_sword.swingPatterns[0].ActivePose(.5f).Base);
                 Check(Vector3.Distance(visual.BladeBase, expected) < .0001f,
                     "visual reaches authored midpoint at the accepted windup + half the accepted active time");
             }

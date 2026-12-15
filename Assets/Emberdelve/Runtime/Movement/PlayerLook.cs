@@ -54,8 +54,15 @@ namespace Emberdelve.Movement
                 ? Mathf.Clamp(crouchEyeHeight / standEyeHeight, 0.3f, 1f)
                 : 1f;
 
-        /// <summary>The transform the player looks through (the aim frame the swing visual is placed in).</summary>
+        /// <summary>The transform the player looks through (the camera).</summary>
         public Transform AimTransform => cameraTransform != null ? cameraTransform : transform;
+
+        /// <summary>
+        /// The frame the authority builds the swing in: at <see cref="AimOrigin"/>, turned as the camera. The swing visual and its
+        /// trail are placed in it, so they follow the damage segment and not the camera at the body's animated eyes (the head
+        /// stood 17 cm from the pivot in the swept-melee gate, 15 Dec 2026).
+        /// </summary>
+        public Transform AimFrame => lookPivot != null && lookPivot != transform ? lookPivot : AimTransform;
 
         private void Awake()
         {
