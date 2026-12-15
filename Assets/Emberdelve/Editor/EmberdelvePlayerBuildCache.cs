@@ -35,6 +35,29 @@ namespace Emberdelve.EditorTools
             }
         }
 
+        static readonly HashSet<string> TextInputs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ".asset", ".meta", ".cs", ".json", ".unity", ".prefab", ".mat", ".controller", ".overrideController", ".anim", ".mask",
+            ".asmdef", ".asmref", ".rsp", ".txt", ".shader", ".hlsl", ".cginc", ".shadergraph", ".shadersubgraph", ".uss", ".uxml",
+            ".tss", ".inputactions", ".physicMaterial", ".lighting", ".playable", ".signal", ".spriteatlas", ".xml", ".yaml"
+        };
+
+        /// <summary>
+        /// The hash of a build input. Text inputs hash with CRLF read as LF: the checkout holds Unity's YAML with CRLF
+        /// (core.autocrlf) and Unity re-saves the URP and graphics settings with LF during a player build, so every build
+        /// "changed" five inputs without changing them and was never stored (15 Dec 2026). Other files hash their exact bytes.
+        /// </summary>
+        public static string InputHash(string path)
+        {
+            if (!TextInputs.Contains(Path.GetExtension(path)) || new FileInfo(path).Length > 16 * 1024 * 1024) return HashFile(path);
+            byte[] bytes = File.ReadAllBytes(path);
+            int n = 0;
+            for (int i = 0; i < bytes.Length; i++)
+                if (bytes[i] != (byte)'\r' || i + 1 >= bytes.Length || bytes[i + 1] != (byte)'\n') bytes[n++] = bytes[i];
+            using (var hash = SHA256.Create())
+                return BitConverter.ToString(hash.ComputeHash(bytes, 0, n)).Replace("-", "").ToLowerInvariant();
+        }
+
         // Unity's Mono maps even SHA256Cng to managed SHA-256. Use Windows CNG directly
         // for streaming file hashes: identical SHA-256, without the managed multi-GB cost.
         [DllImport("bcrypt.dll", CharSet = CharSet.Unicode)]
@@ -93,19 +116,44 @@ namespace Emberdelve.EditorTools
             }
         }
 
-        public static string Fingerprint(string identity, IDictionary<string, string> roots)
+        public static string Fingerprint(string identity, IDictionary<string, string> roots) => Fingerprint(identity, Inventory(roots));
+
+        /// <summary>Every input file as (root/relative path, content hash), in the fingerprint's order.</summary>
+        public static List<KeyValuePair<string, string>> Inventory(IDictionary<string, string> roots)
         {
-            var text = new StringBuilder(identity).Append('\n');
+            var files = new List<KeyValuePair<string, string>>();
             foreach (var root in roots.OrderBy(x => x.Key, StringComparer.Ordinal))
             {
                 if (!Directory.Exists(root.Value)) throw new DirectoryNotFoundException(root.Value);
                 string full = Path.GetFullPath(root.Value).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
                 foreach (string file in Files(full))
-                    text.Append(root.Key).Append('/').Append(file.Substring(full.Length).Replace('\\', '/'))
-                        .Append('\0').Append(HashFile(file)).Append('\n');
+                    files.Add(new KeyValuePair<string, string>(root.Key + "/" + file.Substring(full.Length).Replace('\\', '/'), InputHash(file)));
             }
+            return files;
+        }
+
+        static string Fingerprint(string identity, List<KeyValuePair<string, string>> inventory)
+        {
+            var text = new StringBuilder(identity).Append('\n');
+            foreach (var file in inventory) text.Append(file.Key).Append('\0').Append(file.Value).Append('\n');
             using (var hash = SHA256.Create())
                 return BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(text.ToString()))).Replace("-", "").ToLowerInvariant();
+        }
+
+        /// <summary>The inputs that differ between two inventories (added, removed or changed), at most eight named.</summary>
+        static string Changes(List<KeyValuePair<string, string>> before, List<KeyValuePair<string, string>> after)
+        {
+            var old = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var file in before) old[file.Key] = file.Value;
+            var changed = new List<string>();
+            foreach (var file in after)
+            {
+                if (!old.TryGetValue(file.Key, out string hash)) changed.Add("+" + file.Key);
+                else if (hash != file.Value) changed.Add("~" + file.Key);
+                old.Remove(file.Key);
+            }
+            foreach (string gone in old.Keys) changed.Add("-" + gone);
+            return " changed=" + changed.Count + (changed.Count > 0 ? " " + string.Join(" | ", changed.Take(8)) : "");
         }
 
         public static Manifest Describe(string key, string payload)
@@ -266,7 +314,8 @@ namespace Emberdelve.EditorTools
                 string project = Directory.GetParent(Application.dataPath).FullName;
                 var inputs = Inputs(project);
                 string identity = Identity(options, profile);
-                string key = Fingerprint(identity, inputs);
+                var inventory = Inventory(inputs);
+                string key = Fingerprint(identity, inventory);
                 string cache = Path.Combine(project, "Builds", "HarnessCache");
                 Directory.CreateDirectory(cache);
                 string record = Path.Combine(cache, key + ".json");
@@ -292,12 +341,13 @@ namespace Emberdelve.EditorTools
                 build.locationPathName = Path.Combine(fresh, Path.GetFileName(options.locationPathName));
                 if (!BuildFresh(build, out error)) return false; // no manifest published on failure
                 AssetDatabase.SaveAssets();
-                if (key != Fingerprint(identity, inputs) || PersistentAssetsDirty())
+                var built = Inventory(inputs);
+                if (key != Fingerprint(identity, built) || PersistentAssetsDirty())
                 {
                     // A build hook can change source/settings. Deliver this successful fresh build,
                     // but never label it a reusable snapshot of the previous inputs.
                     CopyPayload(fresh, destination);
-                    Debug.Log(Tag + "NOT_STORED profile=" + profile + " reason=inputs-changed-during-build");
+                    Debug.Log(Tag + "NOT_STORED profile=" + profile + " reason=inputs-changed-during-build" + Changes(inventory, built));
                     return true;
                 }
                 manifest = Describe(key, fresh);

@@ -36,6 +36,28 @@ namespace Emberdelve.Tests.Harness
             Assert.That(EmberdelvePlayerBuildCache.Fingerprint("net-proof", inputs), Is.Not.EqualTo(initial));
         }
 
+        [Test] public void TextInputsIgnoreLineEndingsButNotContent()
+        {
+            // Unity re-saves the URP settings with LF during a build while the checkout holds CRLF (15 Dec 2026).
+            string asset = Path.Combine(root, "PC_High.asset");
+            File.WriteAllText(asset, "%YAML 1.1\r\nm_Name: PC_High\r\n");
+            var inputs = new Dictionary<string, string> { { "Assets", root } };
+            string crlf = EmberdelvePlayerBuildCache.Fingerprint("net-proof", inputs);
+            File.WriteAllText(asset, "%YAML 1.1\nm_Name: PC_High\n");
+            Assert.That(EmberdelvePlayerBuildCache.Fingerprint("net-proof", inputs), Is.EqualTo(crlf));
+            File.WriteAllText(asset, "%YAML 1.1\nm_Name: PC_Low\n");
+            Assert.That(EmberdelvePlayerBuildCache.Fingerprint("net-proof", inputs), Is.Not.EqualTo(crlf));
+            // A lone CR is content, and a binary input keeps its exact bytes.
+            File.WriteAllText(asset, "%YAML 1.1\rm_Name: PC_High\r");
+            Assert.That(EmberdelvePlayerBuildCache.Fingerprint("net-proof", inputs), Is.Not.EqualTo(crlf));
+            File.Delete(asset);
+            string binary = Path.Combine(root, "image.png");
+            File.WriteAllBytes(binary, new byte[] { 1, 13, 10, 2 });
+            string exact = EmberdelvePlayerBuildCache.Fingerprint("net-proof", inputs);
+            File.WriteAllBytes(binary, new byte[] { 1, 10, 2 });
+            Assert.That(EmberdelvePlayerBuildCache.Fingerprint("net-proof", inputs), Is.Not.EqualTo(exact));
+        }
+
         [TestCase(0)][TestCase(3)][TestCase(400001)]
         public void FileHashMatchesStandardSha256AcrossStreamingChunks(int length)
         {
