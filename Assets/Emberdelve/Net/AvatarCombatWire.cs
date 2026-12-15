@@ -20,6 +20,8 @@ namespace Emberdelve.Net
         public bool Drawing;
         public bool CrossbowLoaded;
         public float DrawProgress;
+        /// <summary>How the body's last draw ended: 0 unknown, 1 cancelled, 2 an accepted shot (the bow's release plays only then).</summary>
+        public byte BowShot;
         public int SwingId;
         public float Elapsed, Windup, Active, Recovery;
         public Vector3 EyeOffset;
@@ -32,7 +34,7 @@ namespace Emberdelve.Net
         public bool IsValid => Finite(DrinkProgress) && DrinkProgress >= 0f && DrinkProgress <= 1f
             && Finite(DrawProgress) && DrawProgress >= 0f && DrawProgress <= 1f
             && (!CrossbowLoaded || (Main.ToString() == "ember_crossbow" && Utility.Length == 0 && !Reloading))
-            && (Drawing || DrawProgress == 0f)
+            && (Drawing || DrawProgress == 0f) && BowShot <= 2
             && (!Drawing || (Main.Length > 0 && Utility.Length == 0 && !Swing && !Recoil && !Guard && !Drinking && !Reloading))
             && Finite(ReloadProgress) && ReloadProgress >= 0f && ReloadProgress <= 1f
             && Finite(ReloadDuration) && ReloadDuration >= 0f && ReloadDuration <= 120f
@@ -66,7 +68,7 @@ namespace Emberdelve.Net
             s.SerializeValue(ref Main); s.SerializeValue(ref Off); s.SerializeValue(ref Pattern); s.SerializeValue(ref Utility);
             s.SerializeValue(ref Drinking); s.SerializeValue(ref DrinkProgress); s.SerializeValue(ref DrinkDuration);
             s.SerializeValue(ref Reloading); s.SerializeValue(ref ReloadProgress); s.SerializeValue(ref ReloadDuration);
-            s.SerializeValue(ref CrossbowLoaded); s.SerializeValue(ref Drawing); s.SerializeValue(ref DrawProgress);
+            s.SerializeValue(ref CrossbowLoaded); s.SerializeValue(ref Drawing); s.SerializeValue(ref DrawProgress); s.SerializeValue(ref BowShot);
             s.SerializeValue(ref Crouched); s.SerializeValue(ref Bot);
             s.SerializeValue(ref InFloorTransit);
             s.SerializeValue(ref Swing); s.SerializeValue(ref Guard); s.SerializeValue(ref SwingId);
@@ -78,7 +80,7 @@ namespace Emberdelve.Net
         public bool Equals(AvatarCombatWire o) => Utility.Equals(o.Utility)&&Main.Equals(o.Main)&&Off.Equals(o.Off)&&Pattern.Equals(o.Pattern)
             && Drinking==o.Drinking&&DrinkProgress==o.DrinkProgress&&DrinkDuration==o.DrinkDuration
             && Reloading==o.Reloading&&ReloadProgress==o.ReloadProgress&&ReloadDuration==o.ReloadDuration
-            && CrossbowLoaded==o.CrossbowLoaded && Drawing==o.Drawing&&DrawProgress==o.DrawProgress
+            && CrossbowLoaded==o.CrossbowLoaded && Drawing==o.Drawing&&DrawProgress==o.DrawProgress&&BowShot==o.BowShot
             && Recoil==o.Recoil&&StopFraction==o.StopFraction&&RecoilDuration==o.RecoilDuration
             && InFloorTransit==o.InFloorTransit && Crouched==o.Crouched && Bot==o.Bot && Swing==o.Swing&&Guard==o.Guard&&SwingId==o.SwingId&&Elapsed==o.Elapsed&&Windup==o.Windup&&Active==o.Active&&Recovery==o.Recovery
             && EyeOffset.Equals(o.EyeOffset)&&Aim.Equals(o.Aim)&&SampleTime==o.SampleTime

@@ -75,6 +75,10 @@ namespace Emberdelve.Combat
         /// <summary>Rounds the reserve can still take; loose arrows and bolts load up to this many from one stack.</summary>
         internal int ReserveSpace => _weapon != null ? Mathf.Max(0, _maxReserve - _reserve) : 0;
         public bool IsDrawing => _drawing;
+        /// <summary>Whether the last draw ended in an accepted shot (false while drawing and after a cancel): a bow's body
+        /// plays the release only after a shot, here and on every observer (15 Dec 2026).</summary>
+        public bool LastDrawShot => _lastDrawShot;
+        private bool _lastDrawShot;
         private float _drawReadyAt = float.NegativeInfinity;
 
         /// <summary>Move-speed multiplier of a ranged weapon's state: drawn or aimed, reloading, or neither (1). Bad data counts as 1.</summary>
@@ -249,6 +253,7 @@ namespace Emberdelve.Combat
                 _drawAuthoredTime = _weapon.drawTime;
                 _drawDuration = ActionSpeedRules.DrawDuration(_drawAuthoredTime, rig.ActionSpeedFactor);
                 _drawing = true;
+                _lastDrawShot = false;
                 _drawStartedAt = Time.time;
             }
 
@@ -322,6 +327,7 @@ namespace Emberdelve.Combat
             _drawAuthoredTime = authored;
             _drawDuration = duration;
             _drawing = true;
+            _lastDrawShot = false;
             _drawStartedAt = Time.time;
             return true;
         }
@@ -518,6 +524,7 @@ namespace Emberdelve.Combat
                             && authority.LaunchProjectile(rig.CombatSender, intent, out rejectReason);
             // The weapon recovers from the release before the next draw (the reference bow's follow-through).
             if (accepted) _drawReadyAt = Time.time + Mathf.Max(0f, _weapon.releaseRecoverySeconds);
+            _lastDrawShot = accepted;
 
             CombatDiagnostics.Log("ranged-shot",
                 $"[RangedCombat] projectile #{sequence} ({_weapon.weaponId}) charge {charge:F2}, accepted={accepted}", this);

@@ -58,6 +58,8 @@ namespace Emberdelve.Movement
         // the transform's own displacement over the dt that was passed in) instead of CharacterController.velocity, which Unity
         // derives from the RENDER delta time. The offline Update path never reads or writes it.
         private Vector2 _stepVelocity;
+        // The last Move was stopped sideways: its planar velocity is a wall slide, not a turn (part of the predicted state).
+        private bool _sideContact;
 
         // U3A4b: when set (owning client of a networked player), the speeds and capsule numbers come from the server's resolved values
         // instead of a class asset / attribute stack, so the client can run the same Step.
@@ -338,6 +340,7 @@ namespace Emberdelve.Movement
             _horizontalSpeed = 0f;
             _verticalVelocity = 0f;
             _stepVelocity = Vector2.zero;
+            _sideContact = false;
             bool wasEnabled = controller != null && controller.enabled;
             if (wasEnabled) controller.enabled = false;
             transform.position = position;
@@ -408,6 +411,7 @@ namespace Emberdelve.Movement
                 VerticalVelocity = _verticalVelocity,
                 PlanarVx = _stepVelocity.x,
                 PlanarVz = _stepVelocity.y,
+                SideContact = _sideContact,
                 JumpCooldown = _jumpCooldown,
                 CapsuleHeight = _currentHeight,
                 Crouched = _crouched,
@@ -425,6 +429,7 @@ namespace Emberdelve.Movement
         {
             _verticalVelocity = state.VerticalVelocity;
             _stepVelocity = new Vector2(state.PlanarVx, state.PlanarVz);
+            _sideContact = state.SideContact;
             _jumpCooldown = state.JumpCooldown;
             _crouched = state.Crouched;
             _airTime = state.AirTime > 0f ? state.AirTime : 0f;
@@ -679,6 +684,7 @@ namespace Emberdelve.Movement
         {
             if (IsDashing)
             {
+                _sideContact = false;
                 MoveDash(dt);
                 return;
             }
@@ -711,6 +717,10 @@ namespace Emberdelve.Movement
             const float steeringCosine = .9396926f;
             float along = previous.x * direction.x + previous.y * direction.z;
             float currentHorizontal = Mathf.Min(previous.magnitude, Mathf.Max(0f, along) / steeringCosine);
+            // Pushed along a wall the last move was cut to its share along the wall, not turned: the speed asked for is the
+            // slide's over that share (exact for the controller's projection). Read as a turn, every frame cut it again and a
+            // diagonal push slid at 13-39 % of the walk depending on the frame rate instead of cos 45 = 71 % (15 Dec 2026).
+            if (_sideContact && along > .0001f) currentHorizontal = Mathf.Max(currentHorizontal, previous.sqrMagnitude / along);
             if (Mathf.Abs(currentHorizontal - targetSpeed) > 0.05f)
             {
                 _horizontalSpeed = Mathf.Lerp(currentHorizontal, targetSpeed, dt * speedChangeRate);
@@ -740,6 +750,7 @@ namespace Emberdelve.Movement
             Vector3 motion = desired * dt + new Vector3(0f, _verticalVelocity, 0f) * dt;
             FollowLowerTread(ref motion);
             if (motion.sqrMagnitude > 0f) controller.Move(motion);
+            _sideContact = motion.sqrMagnitude > 0f && (controller.collisionFlags & CollisionFlags.Sides) != 0;
         }
 
         // At walking speed the grounded gravity bias can be slower than a flight of stairs.

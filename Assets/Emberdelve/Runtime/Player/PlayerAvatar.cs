@@ -34,6 +34,7 @@ namespace Emberdelve.Player
         private float _classMovementFactor;
         private Vector2 _gaitLimits;
         private float _timeAtRest;
+        private int _stillFrames;
         private int _armLayer=-1;
         private string _armState;
         private float _armWeight;
@@ -83,7 +84,7 @@ namespace Emberdelve.Player
             _renderers=_model.GetComponentsInChildren<Renderer>(true);
             if(_weapons==null) _weapons=gameObject.AddComponent<RemoteWeaponPresentation>();
             _weapons.Bind(_rig,_model);
-            _lastPosition=transform.position; _state=null; _legTurn=0f; _timeAtRest=0f;
+            _lastPosition=transform.position; _state=null; _legTurn=0f; _timeAtRest=0f; _stillFrames=0;
             _armLayer=_animator!=null ? _animator.GetLayerIndex(AvatarArms.Layer) : -1; _armState=null; _armWeight=0f;
         }
         private void LateUpdate()
@@ -123,10 +124,15 @@ namespace Emberdelve.Player
             float speed=_velocity.magnitude;
             bool fighting=_remoteGuard || _rig.IsGuarding || _remoteSwing;
             bool guarding=_remoteGuard || _rig.IsGuarding;
-            if (_rig.IsLocallyControlled && dt > 0f)
+            // Every body stops the same way: the owner's own and the ones others see (only the owner's counted before, so
+            // observers saw the stop about 0.17 s later; 15 Dec 2026). A replica can repeat its interpolated position for a
+            // frame when the snapshot buffer runs short, so it rests from its second still frame.
+            if (dt > 0f)
             {
                 float stillDistance = LocomotionGait.StandBelow * dt;
-                _timeAtRest = delta.sqrMagnitude < stillDistance * stillDistance ? _timeAtRest + dt : 0f;
+                bool still = delta.sqrMagnitude < stillDistance * stillDistance;
+                _stillFrames = still ? _stillFrames + 1 : 0;
+                _timeAtRest = still && (_rig.IsLocallyControlled || _stillFrames > 1) ? _timeAtRest + dt : 0f;
             }
             string gait=GroundGait(speed, motionBlend);
             // With the arm layer the legs keep their gait under a guard or a strike (they used to stand still and slide); the arms
@@ -195,7 +201,7 @@ namespace Emberdelve.Player
             if (_weapons != null)
             {
                 _weapons.LongStep = longStep;
-                _weapons.SampleWalkingPose(_state == "Walk" && !fighting, dt);
+                _weapons.SampleWalkingPose(_state == "Walk", !fighting, dt);
                 float pelvisTurn = _weapons.TurnWalkingLegs(_legTurn * (1f - lateral));
                 if (_state == "Walk")
                 {
@@ -259,7 +265,12 @@ namespace Emberdelve.Player
                 _weapons.PresentHeldUtility(held);
                 bool ranged = weapon != null && weapon.IsRanged && _ranged != null && !_rig.IsDead;
                 _weapons.PresentCrossbowLoaded(weapon != null ? weapon.weaponId : "", ranged && _ranged.Magazine > 0);
-                _weapons.PresentDraw(weapon != null ? weapon.weaponId : "", ranged && _ranged.IsDrawing, ranged ? Mathf.Clamp01(_ranged.Charge) : 0f);
+                // Only an accepted shot plays a bow's release, for every bow; UI capture, a lost mouse hold or a swap also end a draw.
+                bool? bowShot = null;
+                if (ranged && !BodyRangedMotion.IsCrossbow(weapon) && _ranged.isActiveAndEnabled && _ranged.Weapon == weapon)
+                    bowShot = _ranged.LastDrawShot;
+                _weapons.PresentDraw(weapon != null ? weapon.weaponId : "", ranged && _ranged.IsDrawing,
+                    ranged ? Mathf.Clamp01(_ranged.Charge) : 0f, bowShot);
             }
             var offhand = _rig.OffhandWeapon;
             string main = weapon != null ? weapon.weaponId : "";
@@ -270,8 +281,13 @@ namespace Emberdelve.Player
                 float stop = Mathf.Clamp01((float)swing.WallContactSample / Mathf.Max(1, swing.SampleCount));
                 float recoil = swing.Timing.WallRecoil > 0f
                     ? Mathf.Clamp01((swing.Elapsed - swing.Timing.Windup - swing.Timing.Active * stop) / swing.Timing.WallRecoil) : 1f;
+                // The swing keeps the authority's aim, from the eyes where the body stands now. The authority
+                // refreshes its eye on fixed steps before the body moves: walking, the hands trailed the body
+                // by one frame of travel (8-10 cm) and by two on a combo's first frame (14 Dec 2026). Network
+                // clients already place the frame on the body (NetPlayerRig).
+                var shown = new SwingFrame(_rig.AimOrigin, swing.PresentationFrame.Rotation);
                 PresentCombat(main, off, _melee.ActivePattern.patternId, false, !swing.Recoiled, swing.Elapsed,
-                    swing.Timing, swing.PresentationFrame, swing.Recoiled, stop, recoil, true);
+                    swing.Timing, shown, swing.Recoiled, stop, recoil, true);
                 PresentReaction(_rig.CombatReaction);
                 return;
             }

@@ -222,7 +222,8 @@ namespace Emberdelve.Net
                 remoteWeapons.PresentObserverStance(NetRole.IsClientOnly && !IsOwner ? pose.IsValid && pose.Crouched : (bool?)null);
                 remoteWeapons.PresentCrossbowLoaded(pose.IsValid ? pose.Main.ToString() : "", pose.IsValid && pose.CrossbowLoaded);
                 remoteWeapons.PresentDraw(pose.IsValid ? pose.Main.ToString() : "",
-                    pose.IsValid && pose.Drawing && !Rig.IsDead && !Rig.IsExtracted, pose.DrawProgress);
+                    pose.IsValid && pose.Drawing && !Rig.IsDead && !Rig.IsExtracted, pose.DrawProgress,
+                    pose.IsValid && pose.BowShot != 0 ? pose.BowShot == 2 : (bool?)null);
             }
         }
 

@@ -120,6 +120,8 @@ namespace Emberdelve.Net
         public const byte FlagDashing = 1 << 1;
         /// <summary>The player is in the air or slowed by a landing; air time and the landing slowdown follow the dash numbers.</summary>
         public const byte FlagLanding = 1 << 2;
+        /// <summary>The last move was stopped sideways: the ramp reads its planar velocity as a wall slide.</summary>
+        public const byte FlagSideContact = 1 << 3;
 
         public float AirTime;
         public float LandingSlow;
@@ -173,7 +175,8 @@ namespace Emberdelve.Net
                 PlanarVz = state.PlanarVz,
                 JumpCooldown = state.JumpCooldown,
                 CapsuleHeight = state.CapsuleHeight,
-                StateFlags = (byte)((state.Crouched ? FlagCrouched : 0) | (state.IsDashing ? FlagDashing : 0) | (state.HasLandingState ? FlagLanding : 0)),
+                StateFlags = (byte)((state.Crouched ? FlagCrouched : 0) | (state.IsDashing ? FlagDashing : 0) | (state.HasLandingState ? FlagLanding : 0)
+                    | (state.SideContact ? FlagSideContact : 0)),
                 AirTime = state.HasLandingState ? state.AirTime : 0f,
                 LandingSlow = state.HasLandingState ? state.LandingSlow : 0f,
                 DashRemaining = state.IsDashing ? state.DashRemaining : 0f,
@@ -196,6 +199,7 @@ namespace Emberdelve.Net
                 JumpCooldown = JumpCooldown,
                 CapsuleHeight = CapsuleHeight,
                 Crouched = (StateFlags & FlagCrouched) != 0,
+                SideContact = (StateFlags & FlagSideContact) != 0,
                 DashRemaining = (StateFlags & FlagDashing) != 0 ? DashRemaining : 0f,
                 DashSpeed = (StateFlags & FlagDashing) != 0 ? DashSpeed : 0f,
                 DashDirX = (StateFlags & FlagDashing) != 0 ? DashDirX : 0f,

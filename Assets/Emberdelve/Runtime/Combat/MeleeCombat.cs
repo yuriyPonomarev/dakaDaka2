@@ -28,6 +28,9 @@ namespace Emberdelve.Combat
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(PlayerRig))]
+    // Before PlayerMovement (0): a strike chained on the frame the previous one ends reaches the authority before the
+    // walk reads its move factor. Otherwise that frame walked without the attack's penalty (+0.34 m/s, 14 Dec 2026).
+    [DefaultExecutionOrder(-10)]
     public sealed class MeleeCombat : MonoBehaviour
     {
         private enum Phase { Idle, Windup, Active, Recovery }
@@ -241,14 +244,26 @@ namespace Emberdelve.Combat
                     if (_phaseTimer <= 0f && _phase == Phase.Active)
                     {
                         _phase = Phase.Recovery;
-                        _phaseTimer = _timing.Recovery;
+                        _phaseTimer = _timing.Recovery + Mathf.Min(0f, _phaseTimer);
                     }
                     break;
 
                 case Phase.Recovery:
                     _phaseTimer -= dt;
                     PollAuthority();
-                    if (_phaseTimer <= 0f) _phase = Phase.Idle;
+                    // The recovery ends on the authority's clock, where the move penalty ends; the sum of frame
+                    // times can reach it a frame later.
+                    if (_phaseTimer > 0f && AuthoritySwingEnded()) _phaseTimer = 0f;
+                    if (_phaseTimer <= 0f)
+                    {
+                        _phase = Phase.Idle;
+                        // Chain a queued or held press on the frame the recovery ends. Waiting for the next
+                        // frame left one idle frame between combo strikes: the attack's move penalty lifted
+                        // for that frame and the walk surged by 0.24-0.34 m/s (14 Dec 2026). A refusal keeps
+                        // the press for the idle case below, as before.
+                        if ((primaryHeld || Time.time <= _bufferedUntil) && !secondaryHeld && Time.time >= _readyTime
+                            && TryBeginSwing()) _bufferedUntil = -1f;
+                    }
                     break;
             }
         }
@@ -448,7 +463,19 @@ namespace Emberdelve.Combat
         private void EnterActive()
         {
             _phase = Phase.Active;
-            _phaseTimer = _timing.Active;
+            // Keep the frame's overshoot: the client's phases then end on the authority's clock. Dropping
+            // it at each phase change ended the recovery up to two frames after the authority's swing, and
+            // the walk surged by 0.34 m/s for that frame between combo strikes (14 Dec 2026).
+            _phaseTimer = _timing.Active + Mathf.Min(0f, _phaseTimer);
+        }
+
+        /// <summary>True once the authority's clock has passed this swing's full time (a wall recoil keeps its own end).</summary>
+        private bool AuthoritySwingEnded()
+        {
+            if (_swingId == 0 || _recoilStarted) return false;
+            if (!GameServices.TryGet<ICombatAuthority>(out ICombatAuthority authority)) return false;
+            return authority.TryGetMeleeSwingStatus(_swingId, out MeleeSwingStatus status)
+                && status.Elapsed >= status.Timing.Total;
         }
 
         /// <summary>Reads the authority's state of this swing: a wall stop ends the active phase with a recoil.</summary>

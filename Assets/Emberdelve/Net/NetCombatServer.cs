@@ -647,6 +647,8 @@ namespace Emberdelve.Net
                 pose.Drawing = true;
                 pose.DrawProgress = ranged.Charge;
             }
+            // Observers play a bow's release only after an accepted shot, not after a cancelled full draw.
+            if (ranged != null && ranged.isActiveAndEnabled) pose.BowShot = (byte)(ranged.LastDrawShot ? 2 : 1);
             // The reaction keeps its end time while it is the same one, so it does not rewrite the pose for clock jitter.
             CombatReactionWire reaction = CombatReactionWire.From(rig.CombatReaction, conn.NetRig.NetworkManager.ServerTime.Time);
             AvatarCombatWire previous = conn.NetRig.AvatarCombat.Value;
@@ -861,11 +863,14 @@ namespace Emberdelve.Net
             RuntimeAnimatorController controller = driver != null && driver.Animator != null ? driver.Animator.runtimeAnimatorController : null;
             string name = controller != null ? controller.name : string.Empty;
             if (name.EndsWith("_Archer", StringComparison.Ordinal) || agent.IsArcher) return EnemyPresentationWire.ArcherKind;
+            // a monster without a model of its own wears the skeleton axeman's body (EnemyData.VisualVariantFor)
+            if (name.EndsWith("_" + EnemyData.SkeletonAxemanVisual, StringComparison.Ordinal)) return EnemyPresentationWire.SkeletonAxemanKind;
+            // the old mannequin skeletons stay only as dummies of the automated combat checks, which bind them explicitly
             if (name.EndsWith("_Rogue", StringComparison.Ordinal)) return 1;
             if (name.EndsWith("_Warrior", StringComparison.Ordinal)) return 2;
             if (name.EndsWith("_Mage", StringComparison.Ordinal)) return 3;
             if (name.EndsWith("_Minion", StringComparison.Ordinal)) return 0;
-            return agent.Data != null && agent.Data.isElite ? (byte)2 : (byte)0;
+            return EnemyPresentationWire.SkeletonAxemanKind;
         }
 
         // ---- helpers ---------------------------------------------------------------------------

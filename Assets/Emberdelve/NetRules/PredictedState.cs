@@ -19,6 +19,8 @@ namespace Emberdelve.Net.Rules
         public float JumpCooldown;
         public float CapsuleHeight;
         public bool Crouched;
+        /// <summary>The last move was stopped sideways (a wall): its planar velocity is a slide, not a turn.</summary>
+        public bool SideContact;
 
         /// <summary>A dash in progress: seconds left, speed (m/s) and flat direction. Zero when not dashing. The server sends it
         /// in the Ack so a client that replays from the Ack replays the dash too instead of walking and snapping back.</summary>

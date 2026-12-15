@@ -111,6 +111,30 @@ namespace Emberdelve.Combat.Tests
             Assert.That(motor.DesiredMoveIntent, Is.EqualTo(Vector3.zero), "Do not coast on release");
         }
 
+        // A diagonal push into a wall slides along it at the walk's share along the wall, at any frame rate.
+        [TestCase(30)]
+        [TestCase(60)]
+        [TestCase(120)]
+        public void DiagonalPushIntoAWallSlidesAtTheProjectedSpeed(int hz)
+        {
+            Floor(0f, 8f, 0f);
+            var wall = new GameObject("Wall");
+            wall.transform.SetParent(scene.transform);
+            wall.transform.position = origin + new Vector3(2f, 1f, 1.1f);
+            wall.AddComponent<BoxCollider>().size = new Vector3(12f, 3f, 1f);
+            Physics.SyncTransforms();
+            var push = new MoveInputFrame { MoveY = 1f, Yaw = 45f };
+            float dt = 1f / hz;
+            for (int i = 0; i < hz * 2 / 5; ++i) motor.Step(in push, dt);
+            float x0 = cc.transform.position.x;
+            int frames = hz / 5;
+            for (int i = 0; i < frames; ++i) motor.Step(in push, dt);
+            float slide = (cc.transform.position.x - x0) / (frames * dt);
+            Assert.That(cc.transform.position.z - origin.z, Is.LessThan(.6f), "the wall stops the push across it");
+            Assert.That(slide, Is.EqualTo(Speed * Mathf.Cos(45f * Mathf.Deg2Rad)).Within(.06f * Speed),
+                $"slide speed at {hz} Hz");
+        }
+
         [Test]
         public void ReplayAfterTeleportFollowsSameTreads()
         {
