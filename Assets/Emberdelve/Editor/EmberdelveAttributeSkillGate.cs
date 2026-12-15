@@ -221,7 +221,8 @@ namespace Emberdelve.EditorTools
 
             private CharacterClassData _warriorClass;
             private CharacterClassData _archerClass;
-            private WeaponData _sword;
+            private WeaponData _sword;          // the warrior class's primary weapon
+            private float _swordBaseDamage, _swordReach, _swordRadius;   // its authored numbers, captured at load
             private WeaponData _bow;
             private WeaponData _claw;
             private ItemData _cuirass;
@@ -466,7 +467,13 @@ namespace Emberdelve.EditorTools
             {
                 _warriorClass = LoadAsset<CharacterClassData>(EmberdelvePaths.Data + "/Class_Warrior.asset", "Class_Warrior");
                 _archerClass = LoadAsset<CharacterClassData>(EmberdelvePaths.Data + "/Class_Archer.asset", "Class_Archer");
-                _sword = LoadAsset<WeaponData>(EmberdelvePaths.Data + "/Weapon_AshenShortSword.asset", "Weapon_AshenShortSword");
+                // The warrior's sword is whatever its class asset starts with (the arming sword since 8 Dec 2026); its authored
+                // numbers are captured here, so the per-swing "definition untouched" check follows the class data.
+                _sword = _warriorClass.primaryWeapon;
+                if (_sword == null) throw new System.Exception($"{Tag} Class_Warrior authors no primary weapon");
+                _swordBaseDamage = _sword.baseDamage;
+                _swordReach = _sword.reach;
+                _swordRadius = _sword.hitSphereRadius;
                 _bow = LoadAsset<WeaponData>(EmberdelvePaths.Data + "/Weapon_HollowBow.asset", "Weapon_HollowBow");
                 _claw = LoadAsset<WeaponData>(EmberdelvePaths.Data + "/Weapon_HollowClaw.asset", "Weapon_HollowClaw");
                 _cuirass = LoadAsset<ItemData>(EmberdelvePaths.Data + "/Item_BoiledCuirass.asset", "Item_BoiledCuirass");
@@ -1651,8 +1658,8 @@ namespace Emberdelve.EditorTools
             /// windup -> authority TryBeginMeleeSwing -> swept sweep through the host hit volumes) and
             /// asserted from the DamageInfo the authority actually produced, captured on the host before it
             /// reaches the health pool. Docs/Design/ATTRIBUTES.md gives WIS no part in an ordinary attack, so
-            /// 26 base x 1.12 (STR 16 -> modifier 3 -> 1 + 0.04*3) x 1.2 (Ashen Might) = 34.944 has to come out
-            /// the same way at WIS 8, 10, 18 and 30.
+            /// the class sword's base (28 for the arming sword since 8 Dec 2026) x 1.12 (STR 16 -> modifier 3 -> 1 + 0.04*3)
+            /// x 1.2 (Ashen Might) has to come out the same way at WIS 8, 10, 18 and 30.
             /// </summary>
             private IEnumerator RunWarriorOrdinaryAttackUnchanged()
             {
@@ -1665,7 +1672,7 @@ namespace Emberdelve.EditorTools
 
                 Check(melee != null, "the warrior rig carries the MeleeCombat component a sword swing runs through");
                 Check(melee != null && melee.enabled, "MeleeCombat is live because the class put a melee weapon in the main hand");
-                Check(rig.MainHandWeapon == _sword, "the Ashen Short Sword the class asset authored is what the warrior holds");
+                Check(rig.MainHandWeapon == _sword, $"the sword the class asset authored ('{_sword.weaponId}') is what the warrior holds");
                 Check(_sword.DamageScale == WeaponDamageScale.Melee, "the sword scales off STR from its own definition, not from a name");
                 CheckClose("warrior outgoing multiplier with no WIS gear worn", 1.344f, rig.GetOutgoingDamageMultiplier(_sword),
                     "STR 1.12 x Ashen Might 1.2 x no status: the ordinary damage picture before any WIS experiment");
@@ -1683,7 +1690,7 @@ namespace Emberdelve.EditorTools
 
             private IEnumerator SwingWarriorSword(string label, int charmBonus, int expectedWis, float expectedScale)
             {
-                const float expected = 34.944f;
+                float expected = _swordBaseDamage * 1.12f * 1.2f;
 
                 PlayerRig rig = _warrior;
                 MeleeCombat melee = rig.GetComponent<MeleeCombat>();
@@ -1726,7 +1733,7 @@ namespace Emberdelve.EditorTools
                 {
                     DamageInfo damage = _captured[0];
                     CheckClose($"{label}: resolved damage", expected, damage.Amount,
-                        "26 * 1.12 (STR modifier 3) * 1.2 (Ashen Might), the same whatever WIS is worn");
+                        $"{_swordBaseDamage:0.##} * 1.12 (STR modifier 3) * 1.2 (Ashen Might), the same whatever WIS is worn");
                     Check(damage.SourceCombatId == rig.CombatId && damage.SourceKind == EntityKind.LocalPlayer,
                         $"{label}: attributed to the warrior that swung it ({damage.SourceKind} #{damage.SourceCombatId})");
                     Check(damage.Type == _sword.damageType, $"{label}: the damage type still comes from the sword definition ({damage.Type})");
@@ -1740,8 +1747,8 @@ namespace Emberdelve.EditorTools
                     $"{label}: the authority accepted exactly one swing ({acceptedBefore} -> {_authority.AcceptedCount})");
                 Check(_authority.RejectedCount == rejectedBefore,
                     $"{label}: nothing was refused ({rejectedBefore} -> {_authority.RejectedCount})");
-                Check(_sword.baseDamage == 26f && _sword.reach == 2.3f && _sword.hitSphereRadius == 0.6f,
-                    $"{label}: the sword definition still holds its authored numbers");
+                Check(_sword.baseDamage == _swordBaseDamage && _sword.reach == _swordReach && _sword.hitSphereRadius == _swordRadius,
+                    $"{label}: the sword definition still holds its authored numbers ({_swordBaseDamage:0.##} / {_swordReach:0.##} m / {_swordRadius:0.##} m)");
 
                 Debug.Log($"{Tag} {label}: cha={rig.AttributeStats.GetAttribute(SixAttribute.Wisdom)} " +
                           $"scale={rig.AttributeStats.GetAbilityEffectScale():F4} damage={(hostHealthBefore - host.CurrentHealth):F4} " +

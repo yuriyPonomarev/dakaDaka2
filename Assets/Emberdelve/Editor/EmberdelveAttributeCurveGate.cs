@@ -237,8 +237,13 @@ namespace Emberdelve.EditorTools
             Check(bare.MaxHealth == (archer ? 90 : 120) && bare.MaxMana == (archer ? 90 : 70),
                 "HP and mana formulas preserved on both classes");
             Close(bare.ManaRegenPerSecond, archer ? 4f : 3f, "mana regen unchanged");
-            Close(rig.AttributeStats.GetWeaponDamage(data.primaryWeapon), archer ? 38.08f : 29.12f,
+            // Each class's own primary weapon (the warrior's arming sword since 8 Dec 2026, the archer's bow) at its STR or DEX
+            // 16 modifier, x1.12; the base comes from the class asset so a later class weapon moves the expectation with it.
+            Check(data.primaryWeapon != null, "the class authors a primary weapon");
+            if (data.primaryWeapon == null) return;
+            Close(rig.AttributeStats.GetWeaponDamage(data.primaryWeapon), data.primaryWeapon.baseDamage * 1.12f,
                 "weapon modifier math unchanged");
+            float held = StartingHeldFactor(data);
             rig.Health.SetHealth(archer ? 60f : 80f);
             Check(EmberdelveKitFixtures.SpendMana(rig.Mana, 30), "spend mana through real pool");
             float hp = rig.CurrentHealth, mp = rig.Mana.CurrentMana;
@@ -255,12 +260,26 @@ namespace Emberdelve.EditorTools
             Close(rig.Movement.ResolveWalkSpeed(), archer ? 6.3310835f : 5.137425f, "movement reads same effective capture");
             Check(rig.CurrentHealth == hp && rig.Mana.CurrentMana == mp, "equip does not refill either pool");
             Close(bare.WalkSpeed, archer ? 5.315875f : 4.3f, "old effective capture remains immutable after equip");
-            RealWalking(rig, archer ? 6.24666905f : 4.8291795f);
+            RealWalking(rig, (archer ? 6.3310835f : 5.137425f) * held);
             Check(rig.Equipment.TryUnequip(EquipmentSlot.Feet, out reason), "unequip actual boots: " + reason);
             Close(rig.EffectiveStats.WalkSpeed, archer ? 5.315875f : 4.3f, "unequip exact baseline restoration");
             Close(worn.WalkSpeed, archer ? 6.3310835f : 5.137425f, "old worn capture remains immutable after unequip");
             Check(rig.CurrentHealth == hp && rig.Mana.CurrentMana == mp, "unequip and walking do not refill either pool");
-            RealWalking(rig, archer ? 5.2449966667f : 4.042f);
+            RealWalking(rig, (archer ? 5.315875f : 4.3f) * held);
+        }
+
+        /// <summary>
+        /// The held-weapon factor a class starts with, from its own authored weapons: 1 - (primary + a contributing shield) / 300.
+        /// Written out here rather than read from CombatFlowRules, so the gate still checks the rule (archer bow 4 points; warrior
+        /// arming sword 20 + Emberbulwark shield 8 since 8 Dec 2026).
+        /// </summary>
+        private static float StartingHeldFactor(CharacterClassData data)
+        {
+            WeaponData main = data.primaryWeapon;
+            WeaponData off = data.offhandShield;
+            bool offContributes = off != null && off.IsShield && !(main != null && main.twoHanded);
+            float points = (main != null ? main.heldMoveSpeedPenalty : 0f) + (offContributes ? off.heldMoveSpeedPenalty : 0f);
+            return 1f - points / 300f;
         }
 
         private void RealWalking(PlayerRig rig, float literalPhysicalSpeed)

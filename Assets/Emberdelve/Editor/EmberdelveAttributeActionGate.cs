@@ -173,7 +173,9 @@ namespace Emberdelve.EditorTools
 
             private CharacterClassData _warrior;
             private CharacterClassData _archer;
-            private WeaponData _sword;
+            private WeaponData _sword;          // the warrior class's primary weapon
+            private WeaponData _shortSword;     // authored-data fixture: Weapon_AshenShortSword (the warrior's sword before 8 Dec 2026)
+            private WeaponData _armingSword;    // authored-data fixture: Weapon_ArmingSword
             private WeaponData _shieldWeapon;
             private WeaponData _bow;
             private WeaponData _crossbow;
@@ -266,7 +268,12 @@ namespace Emberdelve.EditorTools
             {
                 _warrior = LoadAsset<CharacterClassData>(EmberdelvePaths.Data + "/Class_Warrior.asset", "Class_Warrior");
                 _archer = LoadAsset<CharacterClassData>(EmberdelvePaths.Data + "/Class_Archer.asset", "Class_Archer");
-                _sword = LoadAsset<WeaponData>(EmberdelvePaths.Data + "/Weapon_AshenShortSword.asset", "Weapon_AshenShortSword");
+                // The warrior's sword is whatever its class asset starts with (the arming sword since 8 Dec 2026), so the sword
+                // numbers below follow the class data; the short sword stays a named authored-data fixture.
+                _sword = _warrior.primaryWeapon;
+                if (_sword == null) throw new System.Exception($"{Tag} Class_Warrior authors no primary weapon");
+                _shortSword = LoadAsset<WeaponData>(EmberdelvePaths.Data + "/Weapon_AshenShortSword.asset", "Weapon_AshenShortSword");
+                _armingSword = LoadAsset<WeaponData>(EmberdelvePaths.Data + "/Weapon_ArmingSword.asset", "Weapon_ArmingSword");
                 _shieldWeapon = LoadAsset<WeaponData>(EmberdelvePaths.Data + "/Weapon_EmberbulwarkShield.asset", "Weapon_EmberbulwarkShield");
                 _bow = LoadAsset<WeaponData>(EmberdelvePaths.Data + "/Weapon_HollowBow.asset", "Weapon_HollowBow");
                 _crossbow = LoadAsset<WeaponData>(EmberdelvePaths.Data + "/Weapon_EmberCrossbow.asset", "Weapon_EmberCrossbow");
@@ -332,7 +339,10 @@ namespace Emberdelve.EditorTools
                 Check(!_sword.finesse && !_bow.finesse && !_crossbow.finesse && !_claw.finesse,
                     "no other definition claims the finesse marker");
 
-                CheckClose("sword baseDamage untouched", 26f, _sword.baseDamage, "damage numbers are not attribute data");
+                CheckClose("short sword baseDamage untouched", 26f, _shortSword.baseDamage, "damage numbers are not attribute data");
+                CheckClose("arming sword baseDamage untouched", 28f, _armingSword.baseDamage, "damage numbers are not attribute data");
+                Check(_sword.reach + _sword.hitSphereRadius >= 2.4f,
+                    $"the warrior's class sword '{_sword.weaponId}' reaches the 2.4 m target of the sword attacks below");
                 CheckClose("bow baseDamage untouched", 34f, _bow.baseDamage, "damage numbers are not attribute data");
                 CheckClose("crossbow baseDamage untouched", 24f, _crossbow.baseDamage, "damage numbers are not attribute data");
                 CheckClose("rapier baseDamage untouched", 19f, _rapier.baseDamage, "damage numbers are not attribute data");
@@ -358,7 +368,7 @@ namespace Emberdelve.EditorTools
                 CheckClose("warrior sprint keeps its authored 5.2 (DEX modifier 0)", 5.2f * WarriorHeld, rig.Movement.ResolveGroundSpeed(true, false), "no invented sprint ratio");
                 CheckClose("warrior crouch is walking x0.65 (reference crouch modifier)", 4.3f * 0.65f * WarriorHeld, rig.Movement.ResolveGroundSpeed(false, true), "crouch follows the walking speed");
 
-                CheckClose("warrior sword query 26 * 1.12 (STR modifier 3)", 29.12f, rig.AttributeStats.GetWeaponDamage(_sword), "melee scales off STR");
+                CheckClose($"warrior sword query {_sword.baseDamage:0.##} * 1.12 (STR modifier 3)", _sword.baseDamage * 1.12f, rig.AttributeStats.GetWeaponDamage(_sword), "melee scales off STR");
                 CheckClose("warrior crossbow query 24 * 1.0 (DEX modifier 0)", 24f, rig.AttributeStats.GetWeaponDamage(_crossbow), "a ranged weapon never reads STR");
                 CheckClose("warrior rapier query 19 * 1.12 (finesse picks STR 3 over DEX 0)", 21.28f, rig.AttributeStats.GetWeaponDamage(_rapier), "finesse, first modifier order");
 
@@ -434,11 +444,11 @@ namespace Emberdelve.EditorTools
 
                 // 7. Real authority damage: STR sword.
                 SubmitAttack("warrior sword at 2.4m", rig, _sword, 2.4f, 1f, _sword.reach + _sword.hitSphereRadius,
-                    true, 34.944f, "26 * 1.12 (STR) * 1.2 (Ashen Might), applied once");
+                    true, _sword.baseDamage * 1.12f * 1.2f, $"{_sword.baseDamage:0.##} * 1.12 (STR) * 1.2 (Ashen Might), applied once");
                 CheckClose("warrior outgoing multiplier query 1.12 * 1.2", 1.344f, rig.GetOutgoingDamageMultiplier(_sword),
                     "attribute factor and legacy passive factor, one each");
-                Check(Mathf.Abs(LastDelta - 26f * 1.344f * 1.12f) > 1f,
-                    $"the sword delta is not the attribute factor applied twice ({LastDelta:F3} against {26f * 1.344f * 1.12f:F3})");
+                Check(Mathf.Abs(LastDelta - _sword.baseDamage * 1.344f * 1.12f) > 1f,
+                    $"the sword delta is not the attribute factor applied twice ({LastDelta:F3} against {_sword.baseDamage * 1.344f * 1.12f:F3})");
 
                 // 8. DEX crossbow: a ranged weapon on a STR-heavy class still reads DEX. The authority only
                 // accepts the weapon the rig actually holds, so the crossbow comes into the hand through the
@@ -478,7 +488,7 @@ namespace Emberdelve.EditorTools
                 CheckClose("warrior outgoing multiplier with the self buff 1.12 * 1.2 * 1.25", 1.68f,
                     rig.GetOutgoingDamageMultiplier(_sword), "status factor preserved alongside the attribute factor");
                 SubmitAttack("warrior sword while Empowered", rig, _sword, 2.4f, 1f,
-                    _sword.reach + _sword.hitSphereRadius, true, 43.68f, "26 * 1.12 * 1.2 * 1.25");
+                    _sword.reach + _sword.hitSphereRadius, true, _sword.baseDamage * 1.12f * 1.2f * 1.25f, $"{_sword.baseDamage:0.##} * 1.12 * 1.2 * 1.25");
                 rig.ClearStatuses();
 
                 // 11. The authority's own validation is still real: cooldown, range and line of sight.
@@ -870,7 +880,8 @@ namespace Emberdelve.EditorTools
 
             /// <summary>
             /// D1b fixture migration. The warrior holds the sword and carries the shield, and since D1b the resolved ground speed
-            /// includes the held-weapon penalty (sword 10 + shield 8 points on a 300 base, Docs/Tasks/D1b.md). Every number in this
+            /// includes the held-weapon penalty (the class sword's own points + shield 8 on a 300 base, Docs/Tasks/D1b.md; the
+            /// short sword's 10 until 8 Dec 2026, the arming sword's 20 since). Every number in this
             /// gate is the ATTRIBUTE rule's number (authored base x DEX factor x passives + flat, clamped), which is unchanged, so the
             /// warrior's resolved speeds are asserted as that rule number x this held factor. Since B1 the archer's bow carries a held penalty too (see ArcherHeld).
             /// </summary>

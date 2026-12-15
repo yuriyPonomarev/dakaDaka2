@@ -74,7 +74,8 @@ namespace Emberdelve.EditorTools
         // millimetres of a 1000 fps acceleration ramp (the step is below the float spacing), so the rig sticks.
         private static readonly Vector3 WalkOrigin = new Vector3(-400f, 0f, -400f);
 
-        private WeaponData _sword;
+        private WeaponData _sword;        // the warrior class's primary weapon: what the rig holds (the arming sword since 8 Dec 2026)
+        private WeaponData _shortSword;   // Weapon_AshenShortSword: the source of the flat-arc mechanics fixture (_arcSword)
         private WeaponData _rapier;
         private WeaponData _shield;
         private WeaponData _crossbow;
@@ -229,6 +230,8 @@ namespace Emberdelve.EditorTools
             Check(Mathf.Abs(expected - actual) <= tolerance, $"{label} (expected {expected:F4}, got {actual:F4})");
         }
 
+        // Mechanics fixture, not the class weapon: the short sword's own numbers (chain, zones, slow, held and impact points) with
+        // flat arcs, swung by the gate's fake swingers. Sections that drive the real rig use _sword, the class's primary weapon.
         private WeaponData _arcSword;
 
         private Scenario NewScenario(WeaponData weapon, Vector3? eye = null, float yaw = 0f, float pitch = 0f)
@@ -293,9 +296,9 @@ namespace Emberdelve.EditorTools
         private static int ChainPattern(WeaponData weapon, int step) =>
             weapon.HasComboChain && step >= 0 && step < weapon.comboSteps.Length ? weapon.comboSteps[step].patternIndex : 0;
 
-        // Real-time marks of the sword's first chain step, derived from its data: a press just inside the recovery, and a moment
-        // shortly after the whole swing (well inside the 0.5 s press buffer).
-        private SwingTiming FirstStepTiming => _arcSword.ComboTiming(0, _arcSword.swingPatterns[_arcSword.comboSteps[0].patternIndex]);
+        // Real-time marks of the rig sword's first chain step (the client swings the class weapon), derived from its data: a press
+        // just inside the recovery, and a moment shortly after the whole swing (inside the 0.5 s press buffer).
+        private SwingTiming FirstStepTiming => _sword.ComboTiming(0, _sword.swingPatterns[ChainPattern(_sword, 0)]);
         private float RecoveryPressAt => FirstStepTiming.ActiveEnd + 0.25f * FirstStepTiming.Recovery;
         private float AfterFirstSwing => FirstStepTiming.Total + 0.22f;
 
@@ -428,8 +431,13 @@ namespace Emberdelve.EditorTools
 
         private void SetupAndData()
         {
-            _sword = AssetDatabase.LoadAssetAtPath<WeaponData>(EmberdelvePaths.Data + "/Weapon_AshenShortSword.asset");
-            _arcSword = EmberdelveDarkerCombat.FlatArcFixture(_sword);   // mechanics scenarios swing flat arcs with the sword's own timing
+            // The rig holds what the warrior class starts with, so the rig sections follow the class data.
+            CharacterClassData warriorClass = AssetDatabase.LoadAssetAtPath<CharacterClassData>(EmberdelvePaths.Data + "/Class_Warrior.asset");
+            _sword = warriorClass != null ? warriorClass.primaryWeapon : null;
+            Check(_sword != null, "the warrior class authors a primary weapon");
+            _shortSword = AssetDatabase.LoadAssetAtPath<WeaponData>(EmberdelvePaths.Data + "/Weapon_AshenShortSword.asset");
+            // mechanics fixture: scenarios swing flat arcs with the short sword's own numbers and timing
+            _arcSword = _shortSword != null ? EmberdelveDarkerCombat.FlatArcFixture(_shortSword) : null;
             _rapier = AssetDatabase.LoadAssetAtPath<WeaponData>(EmberdelvePaths.Data + "/Weapon_EmberRapier.asset");
             _shield = AssetDatabase.LoadAssetAtPath<WeaponData>(EmberdelvePaths.Data + "/Weapon_EmberbulwarkShield.asset");
             _crossbow = AssetDatabase.LoadAssetAtPath<WeaponData>(EmberdelvePaths.Data + "/Weapon_EmberCrossbow.asset");
@@ -437,7 +445,7 @@ namespace Emberdelve.EditorTools
             _claw = AssetDatabase.LoadAssetAtPath<WeaponData>(EmberdelvePaths.Data + "/Weapon_HollowClaw.asset");
             _maul = AssetDatabase.LoadAssetAtPath<WeaponData>(EmberdelvePaths.Data + "/Weapon_WardenMaul.asset");
             Check(_arcSword != null && _rapier != null && _shield != null && _crossbow != null && _bow != null && _claw != null && _maul != null, "weapon assets are available");
-            if (_arcSword == null || _rapier == null || _shield == null || _crossbow == null || _bow == null || _claw == null || _maul == null) throw new InvalidOperationException("weapon assets missing");
+            if (_sword == null || _arcSword == null || _rapier == null || _shield == null || _crossbow == null || _bow == null || _claw == null || _maul == null) throw new InvalidOperationException("weapon assets missing");
 
             GameConfig sceneConfig = AssetDatabase.LoadAssetAtPath<GameConfig>(EmberdelvePaths.Data + "/EmberdelveGameConfig.asset");
             _table = sceneConfig != null && sceneConfig.hitLocations != null ? sceneConfig.hitLocations : HitLocationTable.Default;
@@ -476,9 +484,11 @@ namespace Emberdelve.EditorTools
             Near(0f, _arcSword.comboFinisherRecovery, 1e-6f, "sword finisher recovery is part of the last pattern");
             // Reference short sword directions for the first two: -122 (down to the right), 375 (to the left, rising). The third
             // attack is a thrust by the user's decision of 25 Nov 2026 (the reference's third cut, 340, is kept outside the chain).
-            Check(_sword.swingPatterns[0].kind == SwingKind.HorizontalLeftToRight && _sword.swingPatterns[1].kind == SwingKind.HorizontalRightToLeft
-                  && _sword.swingPatterns[2].kind == SwingKind.Thrust && _sword.comboSteps[2].patternIndex == 2,
+            Check(_shortSword.swingPatterns[0].kind == SwingKind.HorizontalLeftToRight && _shortSword.swingPatterns[1].kind == SwingKind.HorizontalRightToLeft
+                  && _shortSword.swingPatterns[2].kind == SwingKind.Thrust && _shortSword.comboSteps[2].patternIndex == 2,
                 "the chain's patterns are a cut down to the right (left-to-right by its measured path), a cut to the left, then a thrust");
+            // The rig sections swing the class sword's chain steps 1 and 2 from its own data.
+            Check(_sword.HasComboChain && _sword.comboSteps.Length >= 2, $"the class sword '{_sword.weaponId}' has a chain of at least two steps for the rig sections");
             foreach (SwingPatternData p in _arcSword.swingPatterns)
             {
                 Near(1f, p.damageMultiplier, 1e-6f, p.patternId + ": the pattern shape is x1 (the multiplier is the chain's)");
@@ -847,7 +857,7 @@ namespace Emberdelve.EditorTools
                 AddBody(rs, new Vector3(0f, 1.6f, 1.8f), 0.33f);
                 Check(!BeginForged(rs.Who, 1, _rapier.comboSteps[1].patternIndex, out r) && r.Contains("no running combo chain"), $"rapier step 2 without step 1 is refused ({r})");
                 Check(!BeginForged(rs.Who, 0, 2, out r), $"a sword pattern index on the rapier is refused ({r})");
-                Check(!BeginForged(rs.Who, 0, 0, out r, "ashen_short_sword") && r.Contains("not the equipped weapon"), $"the sword's id on the rapier is refused ({r})");
+                Check(!BeginForged(rs.Who, 0, 0, out r, _sword.weaponId) && r.Contains("not the equipped weapon"), $"the class sword's id on the rapier is refused ({r})");
                 rs.Dispose();
             }
 
@@ -1400,10 +1410,10 @@ namespace Emberdelve.EditorTools
             _rig.Health.Heal(1000f);
 
             float walk = _rig.Movement.ResolveWalkSpeed();
-            float held = 1f - (_arcSword.heldMoveSpeedPenalty + _shield.heldMoveSpeedPenalty) / 300f;
+            float held = 1f - (_sword.heldMoveSpeedPenalty + _shield.heldMoveSpeedPenalty) / 300f;
             float idleWalk = _rig.Movement.ResolveGroundSpeed(false, false);
             float idleSprint = _rig.Movement.ResolveGroundSpeed(true, false);
-            Near(walk * held, idleWalk, 1e-4f, $"held weapon: walk = {walk:F3} x (1 - (10 + 8)/300) = x{held:F3}");
+            Near(walk * held, idleWalk, 1e-4f, $"held weapon: walk = {walk:F3} x (1 - ({_sword.heldMoveSpeedPenalty:0.#} + {_shield.heldMoveSpeedPenalty:0.#})/300) = x{held:F3}");
             Check(idleSprint > idleWalk + 0.1f, "held weapon: sprint is still faster than walk");
 
             // the rig swings step 1 then step 2, the authority clock decides the phase
@@ -1411,12 +1421,12 @@ namespace Emberdelve.EditorTools
             _authority.SetClock(() => _clock);
             _rig.TryGetAimPose(out _, out float yaw, out float pitch);
             float t0 = _clock;
-            MeleeSwingIntent intent = new MeleeSwingIntent(_rig.CombatId, _arcSword.weaponId, 0, 0, yaw, pitch, CombatRegistry.NextSequence(_rig.CombatId));
+            MeleeSwingIntent intent = new MeleeSwingIntent(_rig.CombatId, _sword.weaponId, ChainPattern(_sword, 0), 0, yaw, pitch, CombatRegistry.NextSequence(_rig.CombatId));
             Check(_authority.TryBeginMeleeSwingAsOwner(intent, out int swingId, out string why), $"move phases: the rig's swing is accepted ({why})");
 
-            SwingPatternData slash = _arcSword.swingPatterns[0];
+            SwingPatternData slash = _sword.swingPatterns[ChainPattern(_sword, 0)];
             // the rig swings chain step 1: the pattern's timing as the authority resolves it (the combo step scales applied)
-            SwingTiming stepOne = _arcSword.ComboTiming(0, slash);
+            SwingTiming stepOne = _sword.ComboTiming(0, slash);
             float w = stepOne.Windup, a = stepOne.Active, r = stepOne.Recovery;
 
             float prepare = slash.windupMoveMultiplier, hit = slash.activeMoveMultiplier, recover = slash.recoveryMoveMultiplier;
@@ -1434,10 +1444,10 @@ namespace Emberdelve.EditorTools
 
             // chain step 2 has its own phase boundaries (its step scales): the slowdown follows THAT step's windup and hit window
             float t1 = _clock;
-            MeleeSwingIntent second = new MeleeSwingIntent(_rig.CombatId, _arcSword.weaponId, 1, 1, yaw, pitch, CombatRegistry.NextSequence(_rig.CombatId));
+            MeleeSwingIntent second = new MeleeSwingIntent(_rig.CombatId, _sword.weaponId, ChainPattern(_sword, 1), 1, yaw, pitch, CombatRegistry.NextSequence(_rig.CombatId));
             Check(_authority.TryBeginMeleeSwingAsOwner(second, out int secondId, out why), $"move phases: step 2 accepted ({why})");
-            SwingPatternData backSlash = _arcSword.swingPatterns[1];
-            SwingTiming stepTwo = _arcSword.ComboTiming(1, backSlash);
+            SwingPatternData backSlash = _sword.swingPatterns[ChainPattern(_sword, 1)];
+            SwingTiming stepTwo = _sword.ComboTiming(1, backSlash);
             _clock = t1 + stepTwo.Windup * 0.5f;
             Near(idleWalk * backSlash.windupMoveMultiplier, _rig.Movement.ResolveGroundSpeed(false, false), 1e-4f, "step 2: its own windup is still the prepare slowdown");
             _clock = t1 + stepTwo.Windup + stepTwo.Active * 0.5f;
@@ -1514,7 +1524,8 @@ namespace Emberdelve.EditorTools
             justUnder.impactPower = 19.9f;
             WeaponData buckler = UnityEngine.Object.Instantiate(_shield);
             _cleanup.Add(buckler);
-            buckler.impactResist = _arcSword.impactResist + 1f;   // a buckler guards better than the bare blade kit, below the heater shield
+            buckler.impactResist = _sword.impactResist + 1f;   // a buckler guards better than the rig's bare blade kit (the class sword), below the heater shield
+            Check(buckler.impactResist < _shield.impactResist, $"buckler fixture: its {buckler.impactResist} resist sits below the heater shield's {_shield.impactResist}");
 
             // control: no guard raised
             DamageInfo? control = SwingAtRig(_arcSword, true);
@@ -1670,14 +1681,16 @@ namespace Emberdelve.EditorTools
             }
             Check(bladeOpenerCaught > 0, "blade guard: turning into the right-to-left opener catches it on the blade");
 
-            // The shipped sword's own cuts (reference directions): the steep opener comes down from the defender's upper side, so the
-            // guard has to be raised into it. Measured here so the answer is data, and logged for the network scripts' poses.
+            // The shipped swords' own cuts (reference directions): the steep opener comes down from the defender's upper side, so the
+            // guard has to be raised into it. Measured here so the answer is data, and logged for the network scripts' poses. Both the
+            // class sword and the short sword (still in older warriors' hands) are measured.
+            foreach (WeaponData real in _sword == _shortSword ? new[] { _sword } : new[] { _sword, _shortSword })
             foreach (bool shield in new[] { false, true })
             {
                 _rig.SetOffhandWeapon(shield ? _rig.Class.offhandShield : null);
                 for (int step = 0; step < 2; step++)
                 {
-                    int pattern = _sword.comboSteps[step].patternIndex;
+                    int pattern = real.comboSteps[step].patternIndex;
                     foreach (float distance in new[] { 1.1f, 1.5f })
                     {
                         var caught = new List<string>();
@@ -1687,15 +1700,15 @@ namespace Emberdelve.EditorTools
                             {
                                 _rig.Look.ApplyAimPose(yaw, pitch);
                                 _rig.SetGuardHeld(true);
-                                DamageInfo? hit = SwingAtRig(_sword, true, pattern, legacyPattern: step != 0, distance: distance);
+                                DamageInfo? hit = SwingAtRig(real, true, pattern, legacyPattern: step != 0, distance: distance);
                                 bool contact = shield ? hit.HasValue && hit.Value.GuardShieldContact : hit.HasValue && hit.Value.GuardBladeContact;
                                 if (hit.HasValue && hit.Value.Blocked && contact) caught.Add(yaw.ToString("0") + "/" + pitch.ToString("0"));
                                 _rig.SetGuardHeld(false);
                                 Cooldown(3f);
                             }
                         }
-                        Debug.Log(Tag + " REAL " + (shield ? "shield" : "blade") + " guard catches " + _sword.swingPatterns[pattern].patternId + " at " + distance.ToString("0.0") + " m, yaw/pitch: " + string.Join(", ", caught));
-                        if (step == 0) Check(caught.Count > 0, "guard vs the reference opener: some raised pose catches it on the " + (shield ? "shield" : "blade") + " at " + distance.ToString("0.0") + " m");
+                        Debug.Log(Tag + " REAL " + (shield ? "shield" : "blade") + " guard catches " + real.swingPatterns[pattern].patternId + " at " + distance.ToString("0.0") + " m, yaw/pitch: " + string.Join(", ", caught));
+                        if (step == 0) Check(caught.Count > 0, "guard vs the reference opener (" + real.weaponId + "): some raised pose catches it on the " + (shield ? "shield" : "blade") + " at " + distance.ToString("0.0") + " m");
                     }
                 }
             }
@@ -1744,7 +1757,7 @@ namespace Emberdelve.EditorTools
             _rig.SetGuardHeld(true);
             Check(_rig.IsGuarding, "D1c5 guard: the rig guard is up");
             activeBefore = _authority.ActiveSwingCount;
-            MeleeSwingIntent rigIntent = new MeleeSwingIntent(_rig.CombatId, _arcSword.weaponId, 0, 0, yaw, pitch, CombatRegistry.NextSequence(_rig.CombatId));
+            MeleeSwingIntent rigIntent = new MeleeSwingIntent(_rig.CombatId, _sword.weaponId, ChainPattern(_sword, 0), 0, yaw, pitch, CombatRegistry.NextSequence(_rig.CombatId));
             ok = _authority.TryBeginMeleeSwingAsOwner(rigIntent, out id, out why);
             Check(!ok && why.Contains("guarding"), $"D1c5 guard: the real rig cannot begin a swing while guarding ({why})");
             Check(_authority.ActiveSwingCount == activeBefore && !_authority.IsSwingInProgress(_rig.CombatId), "D1c5 guard: the refused rig swing left no swing behind");
@@ -1972,9 +1985,9 @@ namespace Emberdelve.EditorTools
 
             _rig.TryGetAimPose(out _, out float yaw, out float pitch);
             float t0 = _clock;
-            MeleeSwingIntent intent = new MeleeSwingIntent(_rig.CombatId, _arcSword.weaponId, 0, 0, yaw, pitch, CombatRegistry.NextSequence(_rig.CombatId));
+            MeleeSwingIntent intent = new MeleeSwingIntent(_rig.CombatId, _sword.weaponId, ChainPattern(_sword, 0), 0, yaw, pitch, CombatRegistry.NextSequence(_rig.CombatId));
             Check(_authority.TryBeginMeleeSwingAsOwner(intent, out int swingId, out string why), $"swap lock: a swing begins ({why})");
-            SwingTiming p = _arcSword.ComboTiming(0, _arcSword.swingPatterns[0]);   // chain step 1 as the authority resolves it
+            SwingTiming p = _sword.ComboTiming(0, _sword.swingPatterns[ChainPattern(_sword, 0)]);   // chain step 1 as the authority resolves it
             _authority.TryGetExpectedComboStep(_rig.CombatId, out int comboBefore);
             int acceptedBefore = _authority.AcceptedCount;
 
@@ -2028,7 +2041,7 @@ namespace Emberdelve.EditorTools
             _clock += 3f;
             _authority.StepSwings();
             _rig.TryGetAimPose(out _, out yaw, out pitch);
-            MeleeSwingIntent again = new MeleeSwingIntent(_rig.CombatId, _arcSword.weaponId, 0, 0, yaw, pitch, CombatRegistry.NextSequence(_rig.CombatId));
+            MeleeSwingIntent again = new MeleeSwingIntent(_rig.CombatId, _sword.weaponId, ChainPattern(_sword, 0), 0, yaw, pitch, CombatRegistry.NextSequence(_rig.CombatId));
             Check(_authority.TryBeginMeleeSwingAsOwner(again, out int forcedId, out why), $"swap lock: another swing begins ({why})");
             _clock += 0.1f;
             Check(loadout.ForceSwitchToSlot(1) && _rig.ActiveWeapon == _crossbow, "swap lock: a forced change goes through");
@@ -2043,7 +2056,7 @@ namespace Emberdelve.EditorTools
             {
                 int countBefore = _rig.WeaponChangeCount;
                 _rig.TryGetAimPose(out _, out yaw, out pitch);
-                MeleeSwingIntent first = new MeleeSwingIntent(_rig.CombatId, _arcSword.weaponId, 0, 0, yaw, pitch, CombatRegistry.NextSequence(_rig.CombatId));
+                MeleeSwingIntent first = new MeleeSwingIntent(_rig.CombatId, _sword.weaponId, ChainPattern(_sword, 0), 0, yaw, pitch, CombatRegistry.NextSequence(_rig.CombatId));
                 Check(_authority.TryBeginMeleeSwingAsOwner(first, out int abaId, out why), $"A-B-A rig: a swing begins ({why})");
                 _authority.TryGetMeleeSwingStatus(abaId, out MeleeSwingStatus abaSt);
                 _clock += abaSt.Timing.Total + 0.01f;
@@ -2053,14 +2066,14 @@ namespace Emberdelve.EditorTools
                 Check(_rig.WeaponChangeCount == countBefore + 2, $"A-B-A rig: the weapon-change counter went up by two ({_rig.WeaponChangeCount - countBefore})");
                 Check(_authority.TryGetExpectedComboStep(_rig.CombatId, out int expectedAfter) && expectedAfter == 0, "A-B-A rig: the chain is gone although the sword is in hand again");
                 _rig.TryGetAimPose(out _, out yaw, out pitch);
-                MeleeSwingIntent forged = new MeleeSwingIntent(_rig.CombatId, _arcSword.weaponId, 1, 1, yaw, pitch, CombatRegistry.NextSequence(_rig.CombatId));
+                MeleeSwingIntent forged = new MeleeSwingIntent(_rig.CombatId, _sword.weaponId, ChainPattern(_sword, 1), 1, yaw, pitch, CombatRegistry.NextSequence(_rig.CombatId));
                 Check(!_authority.TryBeginMeleeSwingAsOwner(forged, out _, out why) && why.Contains("weapon changed"), $"A-B-A rig: step 2 is refused ({why})");
 
                 // and mid swing (forced path, the player swap itself is locked)
                 _clock += 3f;
                 _authority.StepSwings();
                 _rig.TryGetAimPose(out _, out yaw, out pitch);
-                MeleeSwingIntent midIntent = new MeleeSwingIntent(_rig.CombatId, _arcSword.weaponId, 0, 0, yaw, pitch, CombatRegistry.NextSequence(_rig.CombatId));
+                MeleeSwingIntent midIntent = new MeleeSwingIntent(_rig.CombatId, _sword.weaponId, ChainPattern(_sword, 0), 0, yaw, pitch, CombatRegistry.NextSequence(_rig.CombatId));
                 Check(_authority.TryBeginMeleeSwingAsOwner(midIntent, out int midId, out why), $"A-B-A rig mid-swing: a swing begins ({why})");
                 _clock += 0.1f;
                 Check(loadout.ForceSwitchToSlot(1) && loadout.ForceSwitchToSlot(0) && _rig.ActiveWeapon == _sword, "A-B-A rig mid-swing: forced away and back");
@@ -2395,9 +2408,11 @@ namespace Emberdelve.EditorTools
 
             _rig.TryGetAimPose(out _, out float yaw, out float pitch);
             float t0 = _clock;
-            MeleeSwingIntent intent = new MeleeSwingIntent(_rig.CombatId, _arcSword.weaponId, 0, 0, yaw, pitch, CombatRegistry.NextSequence(_rig.CombatId));
+            MeleeSwingIntent intent = new MeleeSwingIntent(_rig.CombatId, _sword.weaponId, ChainPattern(_sword, 0), 0, yaw, pitch, CombatRegistry.NextSequence(_rig.CombatId));
             Check(_authority.TryBeginMeleeSwingAsOwner(intent, out int swingId, out string why), $"follow-ups: a swing begins ({why})");
-            foreach (float at in new[] { 0.1f, 0.4f, 0.7f })
+            // early, middle and late in the class sword's first chain step (0.1 / 0.4 / 0.7 s for the short sword's 0.73 s swing)
+            float swingTotal = _sword.ComboTiming(0, _sword.swingPatterns[ChainPattern(_sword, 0)]).Total;
+            foreach (float at in new[] { 0.14f * swingTotal, 0.55f * swingTotal, 0.95f * swingTotal })
             {
                 _clock = t0 + at;
                 Check(loadout.TryReplaceWeaponSlot(0, other) == null && _rig.ActiveWeapon == _sword, $"follow-ups ({at:F1} s into the swing): replacing the weapon in hand is refused, the sword stays");
@@ -2407,7 +2422,7 @@ namespace Emberdelve.EditorTools
             }
             Check(_rig.Inventory.TotalUnits >= 1, "follow-ups: the blade is still in the bag");
 
-            _clock = t0 + _arcSword.swingPatterns[0].TotalTime + 0.05f;
+            _clock = t0 + swingTotal + 0.05f;
             _authority.StepSwings();
             bool equippedAfter = _rig.Equipment.TryEquipItem(blade, out string afterWhy);
             Check(equippedAfter && _rig.ActiveWeapon == blade.grantedWeapon, $"follow-ups: after the swing the weapon item equips ({afterWhy})");
@@ -2635,7 +2650,7 @@ namespace Emberdelve.EditorTools
             yield return Cruise(0.9f, 0.55f, v => slowed = v, 0.3f, () => { hit = SwingAtRig(_arcSword, true); slowAtHit = _rig.Status.SpeedMultiplier; });
             Check(hit.HasValue, "hit slow walk: the enemy sword hit the player");
             Near(0.9f, slowAtHit, 1e-4f, "hit slow walk: x0.9 on the player right after the hit");
-            Near(_rig.Movement.ResolveWalkSpeed() * (1f - 18f / 300f) * 0.9f, slowed, 0.35f, "hit slow walk: the cruise speed is about the held-weapon walk speed x0.9");
+            Near(_rig.Movement.ResolveWalkSpeed() * (1f - (_sword.heldMoveSpeedPenalty + _shield.heldMoveSpeedPenalty) / 300f) * 0.9f, slowed, 0.35f, "hit slow walk: the cruise speed is about the held-weapon walk speed x0.9");
             float ratio = baseline > 0f ? slowed / baseline : 0f;
             Debug.Log($"{Tag} cruise speed baseline {baseline:F3} m/s, slowed {slowed:F3} m/s, ratio {ratio:F3}");
             Check(baseline > 2f, $"hit slow walk: the baseline walk really moved the rig ({baseline:F2} m/s)");

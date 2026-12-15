@@ -39,7 +39,7 @@ MonoBehaviour:
   crouchHeight: 1.15
   standEyeHeight: 1.66
   crouchEyeHeight: 1.05
-  primaryWeapon: {fileID: 11400000, guid: 61fcdd9150fffb04da2f52cf24d63e2a, type: 2}
+  primaryWeapon: {fileID: 11400000, guid: 9c3ea2ad6732ad54591c6403afacf894, type: 2}
   offhandShield: {fileID: 11400000, guid: 262b3efffcb95634da0fb83b61c5d46c, type: 2}
   secondaryWeapon: {fileID: 11400000, guid: c3f01a7347cce4145a8f3d74925c3e28, type: 2}
   activeSkills:

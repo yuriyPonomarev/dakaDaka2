@@ -37,8 +37,8 @@ namespace Emberdelve.EditorTools
         public static ItemData LinenBandage;
         public static ItemData SmolderingTonic;
         public static ItemData Relic;
-        public static ItemData ArrowBundle;
-        public static ItemData BoltBundle;
+        public static ItemData Arrows;
+        public static ItemData Bolts;
         public static ItemData Cuirass;
         public static ItemData Boots;
         public static ItemData AshenCloak;
@@ -122,6 +122,35 @@ namespace Emberdelve.EditorTools
             ApplyChestSpawns();
             BuildNavGrid();
             BuildConfig();
+        }
+
+        public const int LooseAmmoStack = 40;
+
+        private static ItemData LooseAmmunition(string file, string itemId, string displayName, string weaponId, Vector2Int footprint,
+            string description, Vector3 worldSize)
+        {
+            ItemData item = LoadOrCreate<ItemData>(EmberdelvePaths.Data + "/" + file, i =>
+            {
+                i.itemId = itemId;
+                i.displayName = displayName;
+                i.kind = ItemKind.AmmoPack;
+                i.value = 1;
+                i.ammoGrant = 1;
+                i.ammoWeaponId = weaponId;
+                i.iconColor = new Color(0.6f, 0.62f, 0.55f);
+                i.worldMaterial = EmberdelveMaterials.ArrowMat;
+                i.worldSize = worldSize;
+            });
+            // Marked dirty only on a real change: a rewrite turns the checkout's line endings into Unity's,
+            // and the catalog gate compares the data tree byte for byte.
+            if (item.description != description || item.gridFootprint != footprint || item.maxStack != LooseAmmoStack)
+            {
+                item.description = description;
+                item.gridFootprint = footprint;
+                item.maxStack = LooseAmmoStack;
+                EditorUtility.SetDirty(item);
+            }
+            return item;
         }
 
         private static T LoadOrCreate<T>(string path, System.Action<T> configure) where T : ScriptableObject
@@ -366,6 +395,14 @@ namespace Emberdelve.EditorTools
 
             // Deliberately declares Parry to prove the shield rule masks it back off.
             SetDefense(Shield, DefenseRole.Shield, DefenseCapability.Block | DefenseCapability.Parry, -1f, -1f, false);
+
+            // The warrior carries the reference Fighter's kit, an arming sword with the shield (owner, 8 Dec 2026): its body motion is
+            // ported from the reference. The reference short sword is an off-hand weapon and never goes with a shield.
+            if (Warrior != null && ArmingSword != null && Warrior.primaryWeapon != ArmingSword)
+            {
+                Warrior.primaryWeapon = ArmingSword;
+                EditorUtility.SetDirty(Warrior);
+            }
 
             if (Warrior != null && Warrior.offhandShield != Shield)
             {
@@ -788,36 +825,13 @@ namespace Emberdelve.EditorTools
                 i.worldSize = new Vector3(0.3f, 0.36f, 0.3f);
             });
 
-            ArrowBundle = LoadOrCreate<ItemData>(EmberdelvePaths.Data + "/Item_ArrowBundle.asset", i =>
-            {
-                i.itemId = "arrow_bundle";
-                i.displayName = "Arrow Bundle";
-                i.description = "Eight arrows for a bow. Open in preparation or use from a quick slot.";
-                i.kind = ItemKind.AmmoPack;
-                i.value = 10;
-                i.maxStack = 4;
-                i.ammoGrant = 8;
-                i.ammoWeaponId = "hollow_bow";
-                i.iconColor = new Color(0.6f, 0.62f, 0.55f);
-                i.worldMaterial = EmberdelveMaterials.ArrowMat;
-                i.worldSize = new Vector3(0.26f, 0.26f, 0.26f);
-            });
-
-            ArrowBundle.ammoWeaponId = "hollow_bow";
-            ArrowBundle.description = "Eight arrows for a bow. Open in preparation or use from a quick slot.";
-            EditorUtility.SetDirty(ArrowBundle);
-            BoltBundle = LoadOrCreate<ItemData>(EmberdelvePaths.Data + "/Item_BoltBundle.asset", i =>
-            {
-                i.itemId = "bolt_bundle";
-                i.displayName = "Bolt Bundle";
-                i.description = "Eight bolts for a crossbow. Open in preparation or use from a quick slot.";
-                i.kind = ItemKind.AmmoPack;
-                i.value = 10; i.maxStack = 4; i.ammoGrant = 8;
-                i.ammoWeaponId = "ember_crossbow";
-                i.iconColor = new Color(0.6f, 0.62f, 0.55f);
-                i.worldMaterial = EmberdelveMaterials.ArrowMat;
-                i.worldSize = new Vector3(0.26f, 0.26f, 0.26f);
-            });
+            // Arrows and bolts (owner, 7 Dec 2026): one round per item, a vertical 1x3 / 1x2 footprint and up to 40 in a
+            // stack. Using a stack loads as many as the weapon's reserve can hold. There are no bundles; OfflineProfile
+            // replaces a bundle in an old save with eight loose rounds.
+            Arrows = LooseAmmunition("Item_RecoveredArrow.asset", "recovered_arrow", "Arrow", "hollow_bow", new Vector2Int(1, 3),
+                "Arrows for a bow. Use from the bag to load as many as the reserve can hold. Up to 40 in a stack.", new Vector3(0.04f, 0.04f, 0.72f));
+            Bolts = LooseAmmunition("Item_RecoveredBolt.asset", "recovered_bolt", "Bolt", "ember_crossbow", new Vector2Int(1, 2),
+                "Bolts for a crossbow. Use from the bag to load as many as the reserve can hold. Up to 40 in a stack.", new Vector3(0.04f, 0.04f, 0.42f));
 
             // Equipment items. Each one declares the cells it needs in the bag, the slot it fills, and the
             // modifiers it contributes while worn, so a new piece of gear is an asset rather than a code path.
@@ -1150,7 +1164,7 @@ namespace Emberdelve.EditorTools
                 {
                     new LootEntry { item = Draught, minAmount = 1, maxAmount = 1, weight = 4, maxCopies = 1 },
                     new LootEntry { item = Coin, minAmount = 2, maxAmount = 5, weight = 5, maxCopies = 2 },
-                    new LootEntry { item = ArrowBundle, minAmount = 1, maxAmount = 2, weight = 3, maxCopies = 1 },
+                    new LootEntry { item = Arrows, minAmount = 8, maxAmount = 16, weight = 3, maxCopies = 1 },
                     new LootEntry { item = Boots, minAmount = 1, maxAmount = 1, weight = 1, maxCopies = 1 },
                 };
             });
@@ -1650,7 +1664,8 @@ namespace Emberdelve.EditorTools
                 c.standEyeHeight = 1.64f;
                 c.crouchEyeHeight = 1.0f;
                 c.primaryWeapon = Bow;
-                c.startingItems = EmberdelveTorchContent.WithStarterTorch(new[] { ArrowBundle, Draught, LinenBandage });
+                c.startingItems = EmberdelveTorchContent.WithStarterTorch(new[] { Arrows, Draught, LinenBandage });
+                c.startingItemCounts = new[] { 8 };
                 c.startingReserveAmmo = 20;
                 c.maxReserveAmmo = 34;
                 c.blockReduction = 0f;
@@ -1681,7 +1696,7 @@ namespace Emberdelve.EditorTools
                 e.hearingRange = 8f;
                 e.memoryDuration = 6f;
                 e.investigateTime = 3.5f;
-                e.lootTable = new[] { Coin, Draught, ArrowBundle };
+                e.lootTable = new[] { Coin, Draught, Arrows };
                 e.lootRolls = 2;
                 e.lootDropChance = 0.8f;
                 e.bodyMaterial = EmberdelveMaterials.EnemyBody;
@@ -1745,7 +1760,7 @@ namespace Emberdelve.EditorTools
                 {
                     new LootEntry { item = Coin, minAmount = 1, maxAmount = 1, weight = 8, maxCopies = 2 },
                     new LootEntry { item = Draught, minAmount = 1, maxAmount = 1, weight = 8, maxCopies = 2 },
-                    new LootEntry { item = ArrowBundle, minAmount = 1, maxAmount = 1, weight = 8, maxCopies = 2 },
+                    new LootEntry { item = Arrows, minAmount = 6, maxAmount = 10, weight = 8, maxCopies = 2 },
                 };
             });
 
@@ -1815,12 +1830,12 @@ namespace Emberdelve.EditorTools
                 l.extractionCell = new Vector2Int(21, 19);
 
                 l.lootSpawns.Add(new LootSpawnSpec { cell = new Vector2Int(3, 4), item = Coin, amount = 3 });
-                l.lootSpawns.Add(new LootSpawnSpec { cell = new Vector2Int(13, 3), item = ArrowBundle, amount = 1 });
+                l.lootSpawns.Add(new LootSpawnSpec { cell = new Vector2Int(13, 3), item = Arrows, amount = 8 });
                 l.lootSpawns.Add(new LootSpawnSpec { cell = new Vector2Int(5, 11), item = Draught, amount = 1 });
                 l.lootSpawns.Add(new LootSpawnSpec { cell = new Vector2Int(12, 10), item = Coin, amount = 2 });
                 l.lootSpawns.Add(new LootSpawnSpec { cell = new Vector2Int(21, 10), item = Relic, amount = 1 });
                 l.lootSpawns.Add(new LootSpawnSpec { cell = new Vector2Int(5, 18), item = Relic, amount = 1 });
-                l.lootSpawns.Add(new LootSpawnSpec { cell = new Vector2Int(14, 13), item = ArrowBundle, amount = 1 });
+                l.lootSpawns.Add(new LootSpawnSpec { cell = new Vector2Int(14, 13), item = Arrows, amount = 8 });
                 l.lootSpawns.Add(new LootSpawnSpec { cell = new Vector2Int(11, 9), item = Draught, amount = 1 });
 
                 l.enemySpawns.Add(new EnemySpawnSpec { cell = new Vector2Int(13, 11), enemy = Servitor });
@@ -2247,7 +2262,8 @@ namespace Emberdelve.EditorTools
                 var entries = new System.Collections.Generic.List<LootEntry>();
                 if (servitor.lootTable != null)
                     foreach (ItemData item in servitor.lootTable)
-                        if (item != null) entries.Add(new LootEntry { item = item, minAmount = 1, maxAmount = 1, weight = 8, maxCopies = 2 });
+                        if (item != null) entries.Add(new LootEntry { item = item, minAmount = item.IsRecoveredAmmo ? 6 : 1,
+                            maxAmount = item.IsRecoveredAmmo ? 10 : 1, weight = 8, maxCopies = 2 });
                 t.entries = entries.ToArray();
             });
 
@@ -2354,7 +2370,7 @@ namespace Emberdelve.EditorTools
             {
                 Bow.projectileGravity = 9.81f;
                 Bow.ammoDisplayName = "Arrows";
-                Bow.recoveredAmmo = AssetDatabase.LoadAssetAtPath<ItemData>(EmberdelvePaths.Data + "/Item_RecoveredArrow.asset");
+                Bow.recoveredAmmo = Arrows != null ? Arrows : AssetDatabase.LoadAssetAtPath<ItemData>(EmberdelvePaths.Data + "/Item_RecoveredArrow.asset");
                 Bow.projectileMaxFlightTime = 1.6f;
                 Bow.projectileFalloff = new[]
                 {
@@ -2367,7 +2383,7 @@ namespace Emberdelve.EditorTools
             if (Crossbow != null)
             {
                 Crossbow.projectileGravity = 9.81f;
-                Crossbow.recoveredAmmo = AssetDatabase.LoadAssetAtPath<ItemData>(EmberdelvePaths.Data + "/Item_RecoveredBolt.asset");
+                Crossbow.recoveredAmmo = Bolts != null ? Bolts : AssetDatabase.LoadAssetAtPath<ItemData>(EmberdelvePaths.Data + "/Item_RecoveredBolt.asset");
                 Crossbow.projectileMaxFlightTime = 1.2f;
                 Crossbow.projectileFalloff = new[]
                 {
