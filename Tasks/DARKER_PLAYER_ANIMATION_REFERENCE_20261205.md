@@ -640,3 +640,67 @@ Runs:
 The bow's limbs do not coincide although the hands, the grip and the string do: our hollow bow is shorter than the reference's longbow (at full draw its limb tips stand 20–30 cm inside the reference's). Weapon model size, not motion; the owner decides whether the bow grows.
 
 Not verified yet (needs a mirror): the re-exported sticks with the riposte/thrust keys and the exporter fixes, the anatomy audit on the new code and bodies, the model videos, Visual, SweptMelee, EditMode `Emberdelve.Tests.Visual` (with `AnatomyRangeTests`), NetCombat.
+
+## 11. Camera at the eyes, the bow's string hand, the arrow on the sight (8 December 2026, uncommitted)
+
+The owner asked: what happens to the fingers when shooting the bow, why the camera leaves the head when looking down, why the hood shows in first person; shift the bow so the nocked arrow points at the screen centre in both views, and bind the camera rigidly to the eyes. Summary and test runs: [CURRENT_WORK](../Docs/CURRENT_WORK.md).
+
+### Camera
+
+- **Reference (section 1, decoded and measured):** the first-person camera is the body's `camera` bone. It translates with the animated upper body and never rotates.
+- **Ours now:** the camera stands at the posed body's eyes every frame. `BodyFirstPersonView.EyeInHead` measures the eye bones' midpoint plus the eye surface in the head's frame at bind, or falls back to the class eye height. The camera turns only with the aim. The earlier limit on how far the camera may follow the head was removed.
+- **Measured** (`body-side-video-20261208-r3`): 0.000 cm from the eyes over 823 frames in both views, at pitch +70 (down), +35, 0 and -50.
+- **Head wear:** in first person a part carrying at least half its skin weight on the head is drawn as shadow only. This covers the Archer's hood (0.60) and the Warrior's great helm (0.91).
+
+### String hand (reference longbow montages, measured)
+
+`Tools/DarkerReference/finger_keys.py` poses the reference body (`SK_DC_PC_Male_Body`) with each montage's own animation at 30 Hz. For every finger it measures three signed bends in the plane across the knuckle line, towards the palm:
+- knuckle: the wrist-to-knuckle line against the first segment;
+- middle: the first segment against the second;
+- end: the second segment against the end bone's turn.
+
+| Table | Source |
+|---|---|
+| `StringReady` | `AS_Longbow_Stand_Idle`, first frame |
+| `StringDraw` | `AM_Longbow_Stand_Attack` 0–2.0 s (phase = charge) |
+| `StringRelease` | `AM_Longbow_Stand_Attack` 3.467 s to the end (phase over 0.926 s) |
+| `StringReload` | `AM_Longbow_Reload` 0–2.5 s, then back to ready |
+| `StringGuardRaise` / `StringGuardLower` | `AM_Longbow_Guard` 0–0.4 s / 1.567 s to the end |
+| `StringBlockWeak` / `Mid` / `Heavy` | `AM_Longbow_Block_*` from the hit pose |
+
+- **Full draw (reference):** the index finger is straight at the knuckle and bent 49° and 73° beyond it. The middle finger is bent 50°, 79° and 56°. The ring and little fingers curl into the palm (84/68/78 and 93/73/59).
+- **After the shot:** the fingers open over about 0.3 s. The fastest change is 10.7° per 1/30 s.
+- **Ours:** `RemoteWeaponPresentation.BendRightFingers` turns each segment from its knuckle's line by the summed bend. The end segment, which has no tip bone in our rig, turns by its own bend about the knuckle line. The tables hand over with the pose's blend. The little finger's knuckle is held to 90° by the joint limits (the reference reaches 92.5°).
+- **Measured against the reference** (r3):
+  - Mean 0.6–0.8° per state.
+  - Worst joint: 4.3° in ready and release. In the draw, 16.6°: the index end joint 0.06 s into the hand-over blend (mean 1.8°).
+  - Fastest change: 12.8° per frame.
+  - First against third person at the same charge: 0.10° apart.
+
+### Arrow on the sight
+
+- **The problem:** the reference's hold puts the arrow beside the line of sight, so in our first person the nocked arrow pointed off the screen centre.
+- **The rule:** a line is drawn through the centre of the view exactly when it lies in one plane with the view's axis. The sideways shift (along the view's right) that achieves this is solved from the posed eyes, the view's heading and the arrow's line on the string.
+- **The solve:** it runs only while the arrow is on the string and the view's right makes up at least half of the plane's normal. Otherwise the last value is kept. The shown shift follows at most 0.4 m/s and is weighted by how far the bow is raised.
+- **Every body gets it**, so third person shows the same pose.
+- **Measured:**
+  - The shift is 4.7–5.3 cm to the left.
+  - At full draw the arrow's line passes 1.4 px from the centre of 1280×720 level and 1.5 px looking down.
+  - The largest shift change is 1.25 cm per frame. Recording r2 had a 13 cm jump in one frame as the bow came down; this jump also turned the bow hand 64° and failed `BodiesTurnTheirHandsWithoutFlips`, which passes again.
+  - First against third person, same draw: 0.09 cm apart.
+  - The first draw after a spawn eases in from zero (2.3 cm apart from a body that had already shot).
+- **The owner's extra 7 cm (8 December, after recording r3):** the aimed bow stands a further 7 cm left (`AimBowLeft`), weighted by the raise, on every body.
+  - Recording r4: the shift at full draw is -11.7 to -12.3 cm.
+  - The arrow's line now passes 30 px from the screen centre (32 px looking down). It still runs close to the centre, because the arrow is nearly parallel to the sight.
+  - First and third person stay the same pose: finger joints 0.10° apart, and `BodiesTurnTheirHandsWithoutFlips` passes (`Logs/runs/20261208-044320-250`).
+- **Back 5 cm right and canted 45° left (owner, 8 December, after recording r4):** the extra shift is now 2 cm (`AimBowLeft`).
+  - The aimed bow is turned 45° with its top to the left (`AimBowCant`), about the arrow's line through the nock, weighted by the raise. The arrow keeps its line, and the hands, elbows and arrows turn with the bow.
+  - Recording r5: the arrow line passes 10.7 px from the centre (11.6 px looking down). On screen the bow leans 34° top-left: the reference's full-draw hold already tilts it 11° top-right.
+  - The bow hand keeps its place in the bow's frame within 1 cm, so the grip holds.
+  - This is our change for the owner, not the reference's hold.
+  - The owner kept it after r5: 45° from the hold (34° on screen), not 45° on screen.
+- **Straight bow arm (owner, 8 December, after recording r5):** "the hand that holds the bow must be straight (not bent at the elbow) while drawing and shooting".
+  - Measured: the reference's bow elbow is bent 46–50° from the full draw to the shot and 26° at the release (`AM_Longbow_Stand_Attack` 2.0–3.43 s and 3.47 s, from `S/Longbow/bones/AM_Longbow_Stand_Attack.json`; shoulder to wrist 49.9 of 54.4 cm). It bends 60–86° while the bow is raised.
+  - Measured from our keys: the reference raises its bow over 0.45–0.8 of the draw and pulls the string over 0.7–0.9 (`BodyRangedMotion.Keys.cs` `BowDraw`).
+  - Ours: the bow, both hands and the arrows move along the arrow's line until the bow arm is an arm's length, the elbow at 5° (`StraightBowArm`), fully from 75% of the raise, in the draw and the release. The arrow keeps its line and its place on the sight; the string hand's anchor goes about 9 cm ahead with the bow.
+  - This is our change for the owner, not the reference's hold. Recording r6 (raise-weighted): bow elbow 7.0–7.2° at full straightening in both views, grip unchanged.
