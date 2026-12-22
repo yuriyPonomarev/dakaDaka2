@@ -17,7 +17,7 @@ namespace Emberdelve.Player
     ///   reference's camera bone translates with the body but never rotates (measured in every studied montage).
     ///
     /// The separate camera arms and weapon (<see cref="FirstPersonArmsDriver"/>, the loadout's <see cref="WeaponVisualRig"/>)
-    /// still run for the systems that read them but are not drawn.
+    /// still run for the systems that read them but are not drawn; the arms leave their bones unposed meanwhile (<see cref="Covers"/>).
     /// </summary>
     [DefaultExecutionOrder(25000)]
     [DisallowMultipleComponent]
@@ -152,10 +152,12 @@ namespace Emberdelve.Player
             return null;
         }
 
+        /// <summary>The body is drawn in place of the camera arms and the camera weapon.</summary>
+        public bool Covers => Enabled && isActiveAndEnabled && Application.isPlaying && _rig != null && _rig.IsLocallyControlled && !_rig.IsExtracted && _head != null;
+
         private void LateUpdate()
         {
-            bool on = Enabled && Application.isPlaying && _rig != null && _rig.IsLocallyControlled && !_rig.IsExtracted && _head != null;
-            if (!on) { Release(); Unfold(); return; }
+            if (!Covers) { Release(); Unfold(); return; }
             Camera camera = _rig.Look != null ? _rig.Look.AimTransform.GetComponent<Camera>() : null;
             HideCameraRig(camera);
             if (camera == null || !TryEye(out Vector3 eye)) return;
@@ -198,7 +200,7 @@ namespace Emberdelve.Player
             _folded = false;
         }
 
-        // The camera arms and the camera weapon still pose (other systems read them) but are not drawn. Read every frame: a nocked
+        // The camera weapon still poses (other systems read it) but neither it nor the camera arms are drawn. Read every frame: a nocked
         // arrow, a held utility item or a new weapon adds renderers under them at any time.
         private void HideCameraRig(Camera camera)
         {

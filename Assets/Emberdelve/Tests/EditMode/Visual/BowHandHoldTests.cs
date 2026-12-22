@@ -16,6 +16,36 @@ namespace Emberdelve.Tests.Visual
     /// </summary>
     public sealed class BowHandHoldTests
     {
+        [Test]
+        public void RepeatedDrawRestoresTheArrowAndUsesTheCurrentStringShape()
+        {
+            WeaponData data = EmberdelveViewmodelPreview.FindWeapon("hollow_bow");
+            var parent = new GameObject("Bow draw fixture");
+            try
+            {
+                var bow = BowPresentation.Build(parent.transform, data);
+                Mesh limbs = bow.GetComponent<MeshFilter>().sharedMesh;
+                Transform arrow = bow.transform.Find("NockedArrow");
+                Vector3[] relaxed = limbs.vertices;
+                Assert.That(limbs.bounds.size.y, Is.GreaterThan(.9f));
+                bow.SetDraw(1f);
+                Vector3[] drawn = limbs.vertices;
+                CollectionAssert.AreNotEqual(relaxed, drawn);
+                bow.SetDrawShape(0f, .30f);
+                bow.PlaceArrow(Vector3.one, Quaternion.identity);
+                bow.ShowArrow(false);
+                bow.SetDraw(1f);
+                Assert.That(arrow.gameObject.activeSelf, Is.True);
+                Assert.That(arrow.localPosition, Is.EqualTo(bow.Nock));
+                Assert.That(arrow.localPosition.z, Is.EqualTo(-.46f).Within(1e-6f));
+                CollectionAssert.AreEqual(drawn, limbs.vertices);
+                bow.SetDraw(0f);
+                CollectionAssert.AreEqual(relaxed, limbs.vertices);
+                Assert.That(arrow.gameObject.activeSelf, Is.False);
+            }
+            finally { Object.DestroyImmediate(parent); }
+        }
+
         [TestCase("archer", 0f)]
         [TestCase("archer", 1f)]
         [TestCase("", 0f)]

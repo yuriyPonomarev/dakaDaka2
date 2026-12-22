@@ -95,7 +95,7 @@ namespace Emberdelve.Player
         public static float Clearance(Vector3 p)
         {
             float y = Mathf.Clamp(p.y, -End, End);
-            Section s = SectionAt(y);
+            Section s = Mathf.Abs(y) < LimbRoot - .002f ? SectionAt(y) : EndSectionAt(y);
             Vector3 d = p - s.Center;
             float x = d.x, z = Vector3.Dot(d, s.Normal), depth = z >= 0f ? s.Back : s.Belly;
             float r = Mathf.Sqrt(x * x + z * z), gap;
@@ -110,6 +110,82 @@ namespace Emberdelve.Player
             if (y >= GripBottom && y <= GripTop) gap -= LeatherHigh;
             float past = Mathf.Abs(p.y) - End;
             return past > 0f ? Mathf.Max(gap, past) : gap;
+        }
+
+        // The sections past the grip for Clearance alone, every EndStep along the bow. The limb enclosure there is a search of its
+        // own (72 points of the limb's curve): it took most of closing a hand, whose little finger reaches these sections. The mesh
+        // is built from the exact ones. A step the table does not carry within EndError (the enclosure starts with a jump at each
+        // draw) is left to the exact section.
+        private const int EndSteps = 268;
+        private const float EndFrom = LimbRoot - .002f, EndStep = (End - EndFrom) / EndSteps, EndError = 2e-6f;
+        private sealed class EndTable { public readonly Section[] At = new Section[EndSteps + 1]; public readonly bool[] Exact = new bool[EndSteps]; }
+        private static readonly EndTable[] EndSections = new EndTable[2];
+
+        private static Section EndSectionAt(float y)
+        {
+            int side = y < 0f ? 0 : 1;
+            EndTable table = EndSections[side] ??= BuildEnd(side == 0 ? -1f : 1f);
+            float at = (Mathf.Abs(y) - EndFrom) / EndStep;
+            int low = Mathf.Clamp((int)at, 0, EndSteps - 1);
+            return table.Exact[low] ? SectionAt(y) : Between(table.At[low], table.At[low + 1], at - low, y);
+        }
+
+        private static EndTable BuildEnd(float sign)
+        {
+            var table = new EndTable();
+            for (int i = 0; i <= EndSteps; i++) table.At[i] = SectionAt(sign * (EndFrom + i * EndStep));
+            for (int i = 0; i < EndSteps; i++)
+            {
+                float y = sign * (EndFrom + (i + .5f) * EndStep);
+                Section exact = SectionAt(y), shown = Between(table.At[i], table.At[i + 1], .5f, y);
+                table.Exact[i] = Mathf.Abs(exact.A - shown.A) > EndError || Mathf.Abs(exact.Back - shown.Back) > EndError
+                    || Mathf.Abs(exact.Belly - shown.Belly) > EndError || Mathf.Abs(exact.Center.z - shown.Center.z) > EndError;
+            }
+            return table;
+        }
+
+        private static Section Between(in Section a, in Section b, float t, float y) => new Section
+        {
+            Center = new Vector3(0f, y, a.Center.z + (b.Center.z - a.Center.z) * t),
+            Normal = Vector3.LerpUnclamped(a.Normal, b.Normal, t),
+            A = a.A + (b.A - a.A) * t, Back = a.Back + (b.Back - a.Back) * t, Belly = a.Belly + (b.Belly - a.Belly) * t,
+            Cut = float.PositiveInfinity   // the sight window has closed before these sections (WindowClosedAt)
+        };
+
+        // Broad phase only. The straight grip has no limb enclosure or spine tilt.
+        // Over each Hermite interval, its four Bezier controls bound the profile.
+        // A superellipse of power 2.6 fits inside the corresponding power-3 curve.
+        // Expanding each radius by room also covers a radial extension by room.
+        private static readonly Vector3[] GripLimits = BuildGripLimits();
+
+        private static Vector3[] BuildGripLimits()
+        {
+            float Upper(float[] keys, int i)
+            {
+                float h = KeyY[i + 1] - KeyY[i];
+                float a = i > 0 ? (keys[i + 1] - keys[i - 1]) / (KeyY[i + 1] - KeyY[i - 1]) : 0f;
+                float b = i + 2 < keys.Length ? (keys[i + 2] - keys[i]) / (KeyY[i + 2] - KeyY[i]) : 0f;
+                return Mathf.Max(Mathf.Max(keys[i], keys[i + 1]),
+                    Mathf.Max(keys[i] + a * h / 3f, keys[i + 1] - b * h / 3f));
+            }
+
+            var limits = new Vector3[KeyY.Length - 1];
+            for (int i = 0; i < limits.Length; i++)
+                limits[i] = new Vector3(Upper(KeyA, i), Upper(KeyBack, i), Upper(KeyBelly, i));
+            return limits;
+        }
+
+        internal static bool OutsideGrip(Vector3 p, float room)
+        {
+            if (Mathf.Abs(p.y) >= LimbRoot - .002f) return false;
+            int i = 0;
+            while (p.y > KeyY[i + 1]) i++;
+            Vector3 limits = GripLimits[i];
+            float pad = room + 1e-5f;
+            if (p.y >= GripBottom && p.y <= GripTop) pad += LeatherHigh;
+            float x = Mathf.Abs(p.x) / (limits.x + pad);
+            float z = Mathf.Abs(p.z) / ((p.z >= 0f ? limits.y : limits.z) + pad);
+            return x * x * x + z * z * z > 1f;
         }
 
         // ---------------------------------------------------------------- shape

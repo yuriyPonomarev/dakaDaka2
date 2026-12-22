@@ -290,6 +290,7 @@ namespace DakaDaka.CryptDemo
             {
                 raid.exit = exit; raid.exitYaw = exitYaw;
                 if (raid.authority) report.Append(RaiseMonsters(plan, placed, rot, reach, raid));
+                CryptRoomSight.Install(_root, plan, placed, plugs);
                 raid.ok = true;
                 lastReport = report.ToString();
                 return lastReport;

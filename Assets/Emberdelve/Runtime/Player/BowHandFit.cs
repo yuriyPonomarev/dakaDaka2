@@ -154,9 +154,10 @@ namespace Emberdelve.Player
             private long _shapeKey;
             private Matrix4x4 _toBow;
             private float _bowScale = 1f;
-            // The last fit: the riser, the hand in its frame, the fifteen bones as given and as fitted.
-            private Transform _lastRiser;
-            private Matrix4x4 _lastHand;
+            // The last fit: the riser, the hand in its frame, the fifteen bones as given and as fitted. The thumb starts from the
+            // view's animation and the fingers do not, so each keeps its own: an idle thumb must not search the fingers again.
+            private Transform _lastRiser, _thumbRiser;
+            private Matrix4x4 _lastHand, _thumbHand;
             private readonly Quaternion[] _given = new Quaternion[Segments], _fitted = new Quaternion[Segments];
             // Each finger bone's turn as its mesh was bound: where every grip starts, whatever the view's animation gave the fingers.
             private readonly Quaternion[] _bound = new Quaternion[12];
@@ -178,6 +179,17 @@ namespace Emberdelve.Player
             private static readonly Dictionary<long, Shape> Shapes = new Dictionary<long, Shape>();
             private static readonly Quaternion[] Opened = new Quaternion[3];
             private static readonly float[] Turned = new float[3], Limit = new float[3];
+
+            // A digit's skin while its joints turn about one axis (bow space): each point as the part that stays, the part that goes
+            // with the cosine and the part that goes with the sine of the turn, from its segment's joint. A search then moves no bone.
+            private const int Kept = Parts * Sectors + 1;
+            private static readonly Vector3[] Stay = new Vector3[3 * Kept], Cosine = new Vector3[3 * Kept], Sine = new Vector3[3 * Kept];
+            private static readonly float[] Thick = new float[3 * Kept];
+            private static readonly int[] Count = new int[3];
+            private static readonly Vector3[] JointStay = new Vector3[3], JointCosine = new Vector3[3], JointSine = new Vector3[3];
+            private static readonly Vector3[] Joint = new Vector3[3];
+            private static readonly float[] Cos = new float[3], Sin = new float[3];
+            private Vector3 _knuckle;
 
             /// <summary>True when the skin came from the rig's meshes (else fingers of <see cref="FingerRadius"/>).</summary>
             public bool Measured => _shape.Measured;
@@ -232,7 +244,7 @@ namespace Emberdelve.Player
                     if (Worn(skin)) key = key * 1000003L + skin.sharedMesh.GetInstanceID();
                 if (_shape != null && key == _shapeKey) return;
                 _shapeKey = key;
-                _lastRiser = null;
+                _lastRiser = _thumbRiser = null;
                 if (Shapes.TryGetValue(key, out _shape)) return;
                 _shape = new Shape();
                 MeasureShape();
@@ -268,63 +280,87 @@ namespace Emberdelve.Player
                 Transform index = _fingers[0], middle = _fingers[3], little = _fingers[9];
                 if (index == null || middle == null || little == null) return;
                 WearShape();
-                // The fingers start as bound, so the view's own animation (first-person clip, third-person keys) leaves no twist or
-                // spread in the grip: both views close the same fingers the same way (owner rule, 7 Dec 2026: first person is the
-                // third-person body seen from its eyes).
-                for (int i = 0; i < 12; i++)
-                {
-                    if (!_hasBound[i]) continue;
-                    changing?.Invoke(_fingers[i]);
-                    _fingers[i].localRotation = _bound[i];
-                }
                 _toBow = riser.worldToLocalMatrix;
                 _bowScale = riser.lossyScale.x;
                 Matrix4x4 handOnBow = _toBow * Hand.localToWorldMatrix;
-                if (riser == _lastRiser && Near(handOnBow, _lastHand) && SameGiven())
+                bool fitThumb = true;
+                if (riser == _lastRiser && Near(handOnBow, _lastHand) && SameGiven(0, 12)) Reuse(0, 12, changing);
+                else
                 {
-                    for (int i = 0; i < Segments; i++)
+                    // The fingers start as bound, so the view's own animation (first-person clip, third-person keys) leaves no twist
+                    // or spread in the grip: both views close the same fingers the same way (owner rule, 7 Dec 2026: first person is
+                    // the third-person body seen from its eyes).
+                    for (int i = 0; i < 12; i++)
                     {
-                        Transform bone = Bone(i);
-                        if (bone == null) continue;
-                        changing?.Invoke(bone);
-                        bone.localRotation = _fitted[i];
+                        if (!_hasBound[i]) continue;
+                        changing?.Invoke(_fingers[i]);
+                        _fingers[i].localRotation = _bound[i];
                     }
-                    return;
+                    Given(0, 12);
+                    _lastRiser = riser;
+                    _lastHand = handOnBow;
+                    Vector3 k = ((index.position - little.position) * 1000f).normalized;
+                    Vector3 f = Vector3.ProjectOnPlane((middle.position - Hand.position) * 1000f, k).normalized;
+                    fitThumb = k.sqrMagnitude > .5f && f.sqrMagnitude > .5f;
+                    if (fitThumb)
+                    {
+                        Vector3 palm = Palm(f, k, _left);
+                        // Which way about the knuckle line bends a finger towards the palm, whatever the rig's axes.
+                        float sign = Vector3.Dot(Quaternion.AngleAxis(10f, k) * f, palm) > 0f ? 1f : -1f;
+                        for (int finger = 0; finger < 4; finger++)
+                        {
+                            Fist(finger, f, palm, changing);
+                            CloseFinger(finger, k, sign, changing);
+                        }
+                        // The Archer glove's last middle phalanx stops short on the conservative leather
+                        // envelope. Fit its measured pad after the other joints have settled.
+                        if (_shape.ArcherGlove)
+                        {
+                            float curl = Mathf.Clamp(MostBend[2] - Bend(1, 2, k, sign), 0f, 6f);
+                            Transform tip = _fingers[5];
+                            tip.rotation = Quaternion.AngleAxis(sign * curl, k) * tip.rotation;
+                        }
+                    }
+                    Fitted(0, 12);
                 }
-                for (int i = 0; i < Segments; i++) if (Bone(i) != null) _given[i] = Bone(i).localRotation;
-                _lastRiser = riser;
-                _lastHand = handOnBow;
-                Vector3 k = ((index.position - little.position) * 1000f).normalized;
-                Vector3 f = Vector3.ProjectOnPlane((middle.position - Hand.position) * 1000f, k).normalized;
-                if (k.sqrMagnitude > .5f && f.sqrMagnitude > .5f)
+                if (!fitThumb) { _lastRiser = null; return; }
+                if (riser == _thumbRiser && Near(handOnBow, _thumbHand) && SameGiven(12, Segments)) { Reuse(12, Segments, changing); return; }
+                Given(12, Segments);
+                _thumbRiser = riser;
+                _thumbHand = handOnBow;
+                FitThumb(changing);
+                Fitted(12, Segments);
+            }
+
+            private void Given(int from, int to)
+            {
+                for (int i = from; i < to; i++) if (Bone(i) != null) _given[i] = Bone(i).localRotation;
+            }
+
+            private void Fitted(int from, int to)
+            {
+                for (int i = from; i < to; i++) if (Bone(i) != null) _fitted[i] = Bone(i).localRotation;
+            }
+
+            private void Reuse(int from, int to, System.Action<Transform> changing)
+            {
+                for (int i = from; i < to; i++)
                 {
-                    Vector3 palm = Palm(f, k, _left);
-                    // Which way about the knuckle line bends a finger towards the palm, whatever the rig's axes.
-                    float sign = Vector3.Dot(Quaternion.AngleAxis(10f, k) * f, palm) > 0f ? 1f : -1f;
-                    for (int finger = 0; finger < 4; finger++)
-                    {
-                        Fist(finger, f, palm, changing);
-                        CloseFinger(finger, k, sign, changing);
-                    }
-                    // The Archer glove's last middle phalanx stops short on the conservative leather
-                    // envelope. Fit its measured pad after the other joints have settled.
-                    if (_shape.ArcherGlove)
-                    {
-                        float curl = Mathf.Clamp(MostBend[2] - Bend(1, 2, k, sign), 0f, 6f);
-                        Transform tip = _fingers[5];
-                        tip.rotation = Quaternion.AngleAxis(sign * curl, k) * tip.rotation;
-                    }
-                    FitThumb(changing);
+                    Transform bone = Bone(i);
+                    if (bone == null) continue;
+                    changing?.Invoke(bone);
+                    bone.localRotation = _fitted[i];
                 }
-                for (int i = 0; i < Segments; i++) if (Bone(i) != null) _fitted[i] = Bone(i).localRotation;
             }
 
             private Transform Bone(int segment) => segment < 12 ? _fingers[segment] : _thumb[segment - 12];
 
-            private bool SameGiven()
+            // The rotations a fit started from; a finger bone that starts as bound always does.
+            private bool SameGiven(int from, int to)
             {
-                for (int i = 0; i < Segments; i++)
+                for (int i = from; i < to; i++)
                 {
+                    if (i < 12 && _hasBound[i]) continue;
                     Transform bone = Bone(i);
                     if (bone != null && Mathf.Abs(Quaternion.Dot(bone.localRotation, _given[i])) < .999996f) return false;
                 }
@@ -371,8 +407,9 @@ namespace Emberdelve.Player
                     Turned[j] = 0f;
                 }
                 for (int j = 0; j < 3; j++) Limit[j] = Mathf.Clamp(MostBend[j] - Bend(finger, j, k, sign), 0f, Open[j] + Beyond[j]);
-                int ignored = 0;
-                for (int j = 0; j < 3; j++) if (Gap(first + j) < Margin) ignored |= 1 << j;
+                for (int j = 0; j < 3; j++) Take(first + j, j, _fingers[first + j].position, k);
+                _knuckle = _toBow.MultiplyPoint3x4(_fingers[first].position);
+                int ignored = Touching(0, 0, 0f, sign, true);
                 int still = 0;
                 float from = 0f;
                 while (still < 3)
@@ -382,29 +419,22 @@ namespace Emberdelve.Player
                     for (int i = 1; i <= Coarse; i++)
                     {
                         float s = from + (1f - from) * i / Coarse;
-                        Set(first, still, s, k, sign);
-                        touching = Touching(first, still, ignored);
+                        touching = Touching(still, ignored, s, sign);
                         if (touching >= 0) { hit = s; break; }
                         clear = s;
                     }
-                    if (hit < 0f) break;
+                    if (hit < 0f) { for (int j = still; j < 3; j++) Turned[j] = Limit[j]; break; }
                     for (int i = 0; i < Bisect; i++)
                     {
                         float mid = (clear + hit) * .5f;
-                        Set(first, still, mid, k, sign);
-                        int now = Touching(first, still, ignored);
+                        int now = Touching(still, ignored, mid, sign);
                         if (now >= 0) { hit = mid; touching = now; } else clear = mid;
                     }
-                    Set(first, still, clear, k, sign);
+                    for (int j = still; j < 3; j++) Turned[j] = clear * Limit[j];
                     still = touching + 1;
                     from = clear;
                 }
-            }
-
-            // The moving joints (from `still` on) at progress s of their limits, the others where they stopped; knuckle first.
-            private void Set(int first, int still, float s, Vector3 k, float sign)
-            {
-                for (int j = still; j < 3; j++) Turned[j] = s * Limit[j];
+                // The bones move once, to where the search ended; knuckle first.
                 for (int j = 0; j < 3; j++)
                 {
                     Transform bone = _fingers[first + j];
@@ -413,11 +443,87 @@ namespace Emberdelve.Player
                 }
             }
 
-            private int Touching(int first, int still, int ignored)
+            // A segment's skin and the joint after it, from `pivot` (world), for turns about `axis` (world, unit).
+            private void Take(int segment, int slot, Vector3 pivot, Vector3 axis)
             {
+                Transform bone = Bone(segment);
+                Vector3[] points = _shape.Points[segment];
+                int digit = segment / 3, joint = segment % 3, at = slot * Kept;
+                Vector3 end = joint < 2 ? Bone(segment + 1).position : bone.position;
+                Split(end - pivot, axis, out JointStay[slot], out JointCosine[slot], out JointSine[slot]);
+                if (points != null && points.Length > 0)
+                {
+                    Matrix4x4 m = bone.localToWorldMatrix;
+                    for (int i = 0; i < points.Length; i++, at++)
+                    {
+                        Split(m.MultiplyPoint3x4(points[i]) - pivot, axis, out Stay[at], out Cosine[at], out Sine[at]);
+                        Thick[at] = 0f;
+                    }
+                    Count[slot] = points.Length;
+                    return;
+                }
+                // Without a readable mesh: the bone's axis and a default finger's thickness, as Gap has it.
+                Vector3 a = bone.position, b = joint < 2 ? end : bone.TransformPoint(TipLocal(digit));
+                for (int i = 1; i <= 4; i++, at++)
+                {
+                    Split(Vector3.Lerp(a, b, i / 4f) - pivot, axis, out Stay[at], out Cosine[at], out Sine[at]);
+                    Thick[at] = (segment < 12 ? Mathf.Lerp(FingerRadius[joint], FingerRadius[joint + 1], i / 4f) : ThumbRadius[joint]) * Hand.lossyScale.x;
+                }
+                Count[slot] = 4;
+            }
+
+            // v turned by an angle about `axis` = stay + cosine * cos + sine * sin; returned in bow space.
+            private void Split(Vector3 v, Vector3 axis, out Vector3 stay, out Vector3 cosine, out Vector3 sine)
+            {
+                Vector3 along = axis * Vector3.Dot(v, axis);
+                stay = _toBow.MultiplyVector(along);
+                cosine = _toBow.MultiplyVector(v - along);
+                sine = _toBow.MultiplyVector(Vector3.Cross(axis, v));
+            }
+
+            // The last segment of the taken finger that touches the grip (skin under Margin from the leather) with the joints from
+            // `still` on at progress s of their limits and the others where they stopped, or -1; `all`: every such segment, as bits.
+            // Closing a finger only needs the first contact. The thumb and SkinGap still need the true minimum.
+            private int Touching(int still, int ignored, float s, float sign, bool all = false)
+            {
+                float turn = 0f;
+                Vector3 joint = _knuckle;
+                for (int j = 0; j < 3; j++)
+                {
+                    turn += sign * (j >= still ? s * Limit[j] : Turned[j]) * Mathf.Deg2Rad;
+                    float cos = Mathf.Cos(turn), sin = Mathf.Sin(turn);
+                    Joint[j] = joint; Cos[j] = cos; Sin[j] = sin;
+                    joint += JointStay[j] + JointCosine[j] * cos + JointSine[j] * sin;
+                }
+                int found = all ? 0 : -1;
                 for (int j = 2; j >= still; j--)
-                    if ((ignored & (1 << j)) == 0 && Gap(first + j) < Margin) return j;
-                return -1;
+                {
+                    if ((ignored & (1 << j)) != 0 || !Touches(j, Joint[j], Cos[j], Sin[j])) continue;
+                    if (!all) return j;
+                    found |= 1 << j;
+                }
+                return found;
+            }
+
+            private bool Touches(int slot, Vector3 joint, float cos, float sin)
+            {
+                float far = (FarRadius - NearSurface) * _bowScale;
+                for (int i = slot * Kept, end = i + Count[slot]; i < end; i++)
+                {
+                    Vector3 stay = Stay[i], c = Cosine[i], n = Sine[i], p;
+                    p.x = joint.x + stay.x + c.x * cos + n.x * sin;
+                    p.y = joint.y + stay.y + c.y * cos + n.y * sin;
+                    p.z = joint.z + stay.z + c.z * cos + n.z * sin;
+                    float need = Margin + Thick[i];
+                    if (p.y > -FarHalfHeight && p.y < FarHalfHeight && p.x * p.x + p.z * p.z > FarRadius * FarRadius)
+                    {
+                        if (far >= need || GapOnBow(p) >= need) continue;
+                        return true;
+                    }
+                    if (BowRiserGeometry.OutsideGrip(p, need / _bowScale)) continue;
+                    if (BowRiserGeometry.Clearance(p) * _bowScale < need) return true;
+                }
+                return false;
             }
 
             // A finger joint's bend towards the palm, degrees: its segment against the one before it (the knuckle against the
@@ -455,14 +561,15 @@ namespace Emberdelve.Player
                 axis.Normalize();
                 changing?.Invoke(root);
                 Quaternion start = root.rotation;
+                Vector3 pivot = root.position;
+                for (int j = 0; j < 3; j++) Take(12 + j, j, pivot, axis);
                 float best = 0f, bestGap = gap;
                 for (float angle = ThumbStep; angle <= (inside ? ThumbOut : ThumbIn); angle += ThumbStep)
                 {
-                    root.rotation = Quaternion.AngleAxis(angle, axis) * start;
-                    float now = ThumbGap(out _);
+                    float now = ThumbGap(pivot, angle);
                     if (inside)
                     {
-                        if (now >= Margin) return;
+                        if (now >= Margin) { best = angle; break; }
                         if (now > bestGap) { bestGap = now; best = angle; }
                     }
                     else if (now < Margin) break;
@@ -480,6 +587,24 @@ namespace Emberdelve.Player
                     float gap = Gap(12 + j, out Vector3 point);
                     if (gap < least) { least = gap; at = point; }
                 }
+                return least;
+            }
+
+            // The same least distance with the taken thumb turned by an angle at its base. A point that lies outside the grip by more
+            // than the least so far cannot lower it.
+            private float ThumbGap(Vector3 pivot, float angle)
+            {
+                float cos = Mathf.Cos(angle * Mathf.Deg2Rad), sin = Mathf.Sin(angle * Mathf.Deg2Rad), least = float.MaxValue;
+                Vector3 joint = _toBow.MultiplyPoint3x4(pivot);
+                for (int slot = 0; slot < 3; slot++)
+                    for (int i = slot * Kept, end = i + Count[slot]; i < end; i++)
+                    {
+                        Vector3 p = joint + Stay[i] + Cosine[i] * cos + Sine[i] * sin;
+                        bool far = p.y > -FarHalfHeight && p.y < FarHalfHeight && p.x * p.x + p.z * p.z > FarRadius * FarRadius;
+                        if (!far && BowRiserGeometry.OutsideGrip(p, Mathf.Max(0f, least + Thick[i]) / _bowScale)) continue;
+                        float gap = GapOnBow(p) - Thick[i];
+                        if (gap < least) least = gap;
+                    }
                 return least;
             }
 
@@ -517,9 +642,10 @@ namespace Emberdelve.Player
             }
 
             // Clearance of a world point from the riser (m), with points well away from the grip's middle answered at once.
-            private float BowGap(Vector3 world)
+            private float BowGap(Vector3 world) => GapOnBow(_toBow.MultiplyPoint3x4(world));
+
+            private float GapOnBow(Vector3 p)
             {
-                Vector3 p = _toBow.MultiplyPoint3x4(world);
                 if (p.y > -FarHalfHeight && p.y < FarHalfHeight)
                 {
                     float r2 = p.x * p.x + p.z * p.z;

@@ -362,13 +362,10 @@ namespace Emberdelve.Player
             if(renderers==null) return;
             foreach(var renderer in renderers) if(renderer!=null) renderer.enabled=visible;
         }
-        private void LateUpdate() => PoseLateFrame(Time.deltaTime);
-
         private void PoseLateFrame(float dt)
         {
             if(_rig==null) return;
-            bool visible=BodyFirstPersonView.ShowsBody(_rig) && !_rig.IsExtracted && !_rig.IsDead
-                && !DungeonModuleSceneAssembler.IsPositionOnRetiredFloor(transform.position);
+            bool visible=IsShown;
             UpdateBotSwing(visible && !_rig.IsInFloorTransit);
             _poseDt=dt; _gazeLeaned=false; NextStanceEye();
             if (!visible) { FinishGreatChange(); _canChangeGreat = false; }
@@ -670,7 +667,7 @@ namespace Emberdelve.Player
             // After the release the bow arm stays up for a moment (the string has snapped forward, the arrow is on its way).
             if(draw) _lastDrawAt=Time.time;
             bool up=draw || (Application.isPlaying && Time.time-_lastDrawAt<BowFollowThrough);
-            _bowRaise=Application.isPlaying ? Mathf.MoveTowards(_bowRaise,up ? 1f : 0f,Time.deltaTime*BowRaiseRate) : (draw ? 1f : 0f);
+            _bowRaise=Application.isPlaying ? Mathf.MoveTowards(_bowRaise,up ? 1f : 0f,_poseDt*BowRaiseRate) : (draw ? 1f : 0f);
             float raised=Mathf.SmoothStep(0f,1f,_bowRaise);
             t.localScale=Vector3.one;
             Quaternion rotation=_frame.Rotation*Quaternion.Slerp(Quaternion.Euler(BowCarryEuler),Quaternion.Euler(BowAimEuler),raised);
@@ -1148,6 +1145,21 @@ namespace Emberdelve.Player
                 return most+Ease*Mathf.Log(sum);
             }
 
+            // Distance is a smooth maximum, so it is at least the distance to any one
+            // plane. If both endpoints clear the SAME plane, the entire segment clears
+            // it. Keep a small margin for rounding and use the exact solver near contact.
+            internal bool ClearsSegment(Vector3 a, Vector3 b, float room)
+            {
+                for (int i = 0; i < Directions.Length; i++)
+                {
+                    float limit = Reach[i] + room + 1e-5f;
+                    Vector3 normal = Directions[i];
+                    if (Vector3.Dot(normal, a) > limit && Vector3.Dot(normal, b) > limit)
+                        return true;
+                }
+                return false;
+            }
+
             /// <summary>The way out from a point (the distance's gradient), head bone frame.</summary>
             public Vector3 Outward(Vector3 p)
             {
@@ -1231,17 +1243,29 @@ namespace Emberdelve.Player
             Vector3 along=held*Vector3.up, c=back*(centre-_head.position), start=c;
             for(int pass=0;pass<3;pass++)
             {
-                // Along a line the shell's distance is convex: its least by golden-section search.
-                Vector3 fist=Least(c,along,-FistReach,FistReach), tip=Least(c,along,FistReach,length);
-                float shortBy=FistHeadRoom-_headVolume.Distance(fist); Vector3 near=fist; bool across=true;
-                float s=BladeHeadRoom-_headVolume.Distance(tip);
-                if(s>shortBy) { shortBy=s; near=tip; }
+                float shortBy=0f;
+                Vector3 near=c;
+                bool across=true;
+                // Only search the line and outline where they can actually push the weapon.
+                Vector3 split=c+along*FistReach;
+                if(!_headVolume.ClearsSegment(c-along*FistReach,split,FistHeadRoom))
+                {
+                    near=Least(c,along,-FistReach,FistReach);
+                    shortBy=FistHeadRoom-_headVolume.Distance(near);
+                }
+                if(!_headVolume.ClearsSegment(split,c+along*length,BladeHeadRoom))
+                {
+                    Vector3 tip=Least(c,along,FistReach,length);
+                    float s=BladeHeadRoom-_headVolume.Distance(tip);
+                    if(s>shortBy) { shortBy=s; near=tip; }
+                }
                 // The distance changes no faster than the point moves: an outline all farther than its reach is clear.
                 if(_outline!=null && _headVolume.Distance(c)-_outlineReach<OutlineHeadRoom)
                     foreach(Vector3 p in _outline)
                     {
                         Vector3 q=c+held*p;
-                        s=OutlineHeadRoom-_headVolume.Distance(q);
+                        if(_headVolume.ClearsSegment(q,q,OutlineHeadRoom)) continue;
+                        float s=OutlineHeadRoom-_headVolume.Distance(q);
                         if(s>shortBy) { shortBy=s; near=q; across=false; }
                     }
                 if(shortBy<=1e-4f) break;

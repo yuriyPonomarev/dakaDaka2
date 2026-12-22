@@ -31,6 +31,7 @@ namespace Emberdelve.AI
                 }
                 return false;
             }
+            if (driven && dormant && LiesStill(animator)) return true;
             driven = true;
             // The server needs the posed bones for ground-level hit volumes even without a camera.
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
@@ -44,6 +45,16 @@ namespace Emberdelve.AI
             animator.Update(0f);
             return true;
         }
+
+        // Already in the resting pose with nothing pulling it out: placing it again changes nothing and costs a whole evaluation of
+        // the body (22 Dec 2026: ten sleepers took .4 ms a frame).
+        private static bool LiesStill(Animator animator)
+        {
+            if (animator.speed != 0f || animator.IsInTransition(0) || (animator.layerCount > 1 && animator.GetLayerWeight(1) > 0f)) return false;
+            AnimatorStateInfo state = animator.GetCurrentAnimatorStateInfo(0);
+            return state.shortNameHash == Death && Mathf.Abs(state.normalizedTime - .99f) < 1e-4f;
+        }
+        private static readonly int Death = Animator.StringToHash("Death");
 
         public static void FinishDead(Animator animator, ref bool driven)
         {

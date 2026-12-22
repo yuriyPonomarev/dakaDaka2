@@ -659,14 +659,12 @@ namespace Emberdelve.Combat
                 // complete query only in that rare case to keep contact ordering authoritative.
                 queryHits = Physics.SphereCastAll(start, flight.Radius, direction, length, mask,
                     QueryTriggerInteraction.Ignore);
-                System.Array.Sort(queryHits,
-                    System.Collections.Generic.Comparer<RaycastHit>.Create((a, b) => a.distance.CompareTo(b.distance)));
+                System.Array.Sort(queryHits, NearestHit);
                 hitCount = queryHits.Length;
             }
             else
             {
-                System.Array.Sort(_projectileHits, 0, hitCount,
-                    System.Collections.Generic.Comparer<RaycastHit>.Create((a, b) => a.distance.CompareTo(b.distance)));
+                System.Array.Sort(_projectileHits, 0, hitCount, NearestHit);
             }
             for (int i = 0; i < hitCount; i++)
             {
@@ -703,6 +701,7 @@ namespace Emberdelve.Combat
                 ICombatEntity entity = entities[i];
                 if (entity == null || IsInactiveCombatEntity(entity) || entity.IsDead || entity.CombatId == flight.InstigatorId) continue;
                 if (flight.HitTargets.Contains(entity.CombatId)) continue;
+                if (OutOfBodyReach(entity, start, end)) continue;
                 if (entity is IHitShapeProvider shapeProvider)
                 {
                     _projectileShapeBuffer.Clear();
@@ -735,6 +734,7 @@ namespace Emberdelve.Combat
             for (int i = 0; i < entities.Count; i++)
             {
                 if (!(entities[i] is PlayerRig defender) || IsInactiveCombatEntity(defender) || defender.CombatId == flight.InstigatorId || defender.IsDead) continue;
+                if (OutOfBodyReach(defender, start, end)) continue;
                 if (defender.TrySweepGuard(start, end, flight.Radius, out float bladeDistance, out bool hitShield, out bool hitWeapon, true) && bladeDistance <= distance)
                 {
                     target = defender;
@@ -749,6 +749,16 @@ namespace Emberdelve.Combat
 
             return target != null || wall;
         }
+
+        // No hit volume or guard of a player or a monster is this far from the middle of its body (the tallest stands under 3 m).
+        // A flight asks every body on the floor on every step, and nearly all of them are rooms away.
+        private const float BodyReach = 6f;
+
+        private static bool OutOfBodyReach(ICombatEntity entity, Vector3 start, Vector3 end) =>
+            (entity is PlayerRig || entity is Emberdelve.AI.EnemyAgent)
+            && DistancePointSegmentSquared(entity.CombatCenter, start, end) > BodyReach * BodyReach;
+
+        private static readonly IComparer<RaycastHit> NearestHit = Comparer<RaycastHit>.Create((a, b) => a.distance.CompareTo(b.distance));
 
         private static bool IsInactiveCombatEntity(ICombatEntity entity)
         {
@@ -774,6 +784,13 @@ namespace Emberdelve.Combat
         private static bool TrySweepCapsule(Vector3 start, Vector3 direction, float length,
             Vector3 capsuleA, Vector3 capsuleB, float radius, out float distance)
         {
+            // Out of reach of the sphere round the capsule is out of reach of the capsule: the same answer without the search.
+            float round = radius + (capsuleB - capsuleA).magnitude * .5f + .001f;
+            if (DistancePointSegmentSquared((capsuleA + capsuleB) * .5f, start, start + direction * length) > round * round)
+            {
+                distance = 0f;
+                return false;
+            }
             float lo = 0f, hi = length;
             float r2 = radius * radius;
             for (int i = 0; i < 32; i++)

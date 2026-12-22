@@ -217,14 +217,22 @@ namespace Emberdelve.Player
             return Mathf.Max(1e-4f, (Mathf.Abs(scale.x) + Mathf.Abs(scale.y) + Mathf.Abs(scale.z)) / 3f);
         }
 
+        private RemoteWeaponPresentation _wearer;
+        private bool _soughtWearer;
+        private float _waited;
         private void OnEnable() { _live = false; }
 
         private void LateUpdate()
         {
             if (_renderer == null || _position == null) return;
             // A hidden wearer (the local player's own body, a culled rival) costs nothing and restarts from the drape when shown.
-            if (!_renderer.enabled || !_renderer.isVisible) { _live = false; return; }
-            Simulate(Time.deltaTime);
+            if (!_renderer.enabled || !_renderer.isVisible) { _live = false; _waited = 0f; return; }
+            // Behind a wall the wearer's body keeps its pose between solves (RemoteWeaponPresentation.HoldsPose); the sheet hangs on
+            // its bones and waits with it.
+            if (_wearer == null && !_soughtWearer) { _soughtWearer = true; _wearer = GetComponentInParent<RemoteWeaponPresentation>(); }
+            if (_wearer != null && _wearer.HoldsPose) { _waited += Time.deltaTime; return; }
+            Simulate(Time.deltaTime + _waited);
+            _waited = 0f;
         }
 
         /// <summary>Advances the cloth by <paramref name="deltaTime"/> from the rig's current pose and writes the skin bones.</summary>

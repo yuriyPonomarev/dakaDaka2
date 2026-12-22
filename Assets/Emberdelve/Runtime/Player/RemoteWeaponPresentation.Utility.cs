@@ -247,7 +247,7 @@ namespace Emberdelve.Player
             if (_returnTime <= 0f) return;
             if (!visible || _guard || _swing || _recoil || _drawing || _reaction.Kind != CombatReactionKind.None)
             { _returnTime = 0f; return; }
-            _returnTime = Mathf.Max(0f, _returnTime - Time.deltaTime);
+            _returnTime = Mathf.Max(0f, _returnTime - _poseDt);
             float weight = Ease(0f, .18f, _returnTime);
             for (int side = 0; side < 2; side++)
             {

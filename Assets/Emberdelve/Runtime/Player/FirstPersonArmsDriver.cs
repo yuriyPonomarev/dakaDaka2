@@ -675,9 +675,22 @@ namespace Emberdelve.Player
             // The body carries the eye in combat (lean into a strike, drop into the guard, pushed by a reaction): the picture is
             // rendered from there and the arms go with it, so every pose keeps its place in the picture (CombatEyeMotion).
             Vector3 eye = StepCombatEye(shown, shownPattern, shownTiming, shownTime, reactionState, reactShield, dt);
+            if (_bodyView == null && _rig != null) _rig.TryGetComponent(out _bodyView);
+            if (_bodyView != null && _bodyView.Covers)
+            {
+                // The player's own body is drawn instead (BodyFirstPersonView). Nothing reads these arms' bones then, and solving
+                // them cost half a millisecond a frame (22 Dec 2026). Only the push on a raised bow or crossbow reaches the weapon.
+                if (_blockHeld && _mainData != null && (_mainData.CanCrossbowGuard || (_mainData.weaponId == "hollow_bow" && _mainData.CanBowGuard)))
+                    KnockRangedGuard(frame);
+                if (_trailOn && _trail != null) _trail.EndStroke();
+                _trailOn = false;
+                return;
+            }
             Pose(frame, _camera, localBase, localRotation, _guardBlend, bob + eye + _joltRight + _reaction.Right, bob + eye + _joltLeft + _reaction.Left);
             UpdateViewTrail();
         }
+
+        private BodyFirstPersonView _bodyView;
 
         // ---- the solver -----------------------------------------------------------------------------------
 

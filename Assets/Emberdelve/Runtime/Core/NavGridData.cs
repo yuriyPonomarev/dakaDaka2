@@ -55,13 +55,14 @@ namespace Emberdelve.Core
         public Vector3 WorldFromCellCenterSafe(VectorInt cell) => CellCenter(Mathf.Clamp(cell.x, 0, width - 1), Mathf.Clamp(cell.y, 0, height - 1));
     }
 
-    public readonly struct VectorInt
+    public readonly struct VectorInt : System.IEquatable<VectorInt>
     {
         public readonly int x;
         public readonly int y;
         public VectorInt(int xValue, int yValue) { x = xValue; y = yValue; }
         public override int GetHashCode() => x * 73856093 ^ y * 19349663;
-        public override bool Equals(object obj) => obj is VectorInt other && other.x == x && other.y == y;
+        public bool Equals(VectorInt other) => other.x == x && other.y == y;
+        public override bool Equals(object obj) => obj is VectorInt other && Equals(other);
         public override string ToString() => $"({x},{y})";
     }
 }

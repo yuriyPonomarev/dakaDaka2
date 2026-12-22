@@ -117,8 +117,9 @@ namespace Emberdelve.Player
             if (module == null) module = hit.collider.transform;
             foreach (MeshRenderer renderer in module.GetComponentsInChildren<MeshRenderer>())
             {
-                if (!renderer.enabled || renderer.forceRenderingOff ||
-                    renderer.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly ||
+                if (!renderer.enabled || ((renderer.forceRenderingOff ||
+                    renderer.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly) &&
+                    !DakaDaka.CryptDemo.CryptRoomSight.Hides(renderer)) ||
                     renderer.bounds.SqrDistance(hit.point) > limit || !renderer.TryGetComponent(out MeshFilter filter)) continue;
                 Mesh mesh = filter.sharedMesh;
                 if (!mesh || !mesh.isReadable) continue;

@@ -25,9 +25,13 @@ namespace Emberdelve.AI
         };
 
         private readonly NavGridData _grid;
-        private readonly Queue<VectorInt> _frontier = new Queue<VectorInt>();
-        private readonly Dictionary<VectorInt, VectorInt> _cameFrom = new Dictionary<VectorInt, VectorInt>();
-        private readonly List<VectorInt> _cells = new List<VectorInt>(256);
+
+        // Scratch of the search in progress, by cell index (y * width + x). Shared: every search runs on the main thread and is
+        // over before the next one begins. A cell is seen when its mark is this search's.
+        private static int[] _marks = new int[0], _parents = new int[0], _queue = new int[0];
+        private static int _mark;
+        private static readonly List<VectorInt> _chain = new List<VectorInt>(64);
+        private int _reached;       // cells of _queue the last search went through, in its order
 
         public NavGridPathfinder(NavGridData grid)
         {
@@ -77,16 +81,17 @@ namespace Emberdelve.AI
                 return true;
             }
 
-            // The search above left every reachable cell in _cells: route to the one nearest to the goal.
+            // The search above left every reachable cell in _queue: route to the one nearest to the goal.
             VectorInt target = _grid.CellFromWorld(to);
-            if (_cells.Count == 0) return false;
-            VectorInt best = _cells[0];
+            if (_reached == 0) return false;
+            VectorInt best = Cell(_queue[0]);
             long bestDistance = long.MaxValue;
-            for (int i = 0; i < _cells.Count; i++)
+            for (int i = 0; i < _reached; i++)
             {
-                long dx = _cells[i].x - target.x, dy = _cells[i].y - target.y;
+                VectorInt cell = Cell(_queue[i]);
+                long dx = cell.x - target.x, dy = cell.y - target.y;
                 long d = dx * dx + dy * dy;
-                if (d < bestDistance) { bestDistance = d; best = _cells[i]; }
+                if (d < bestDistance) { bestDistance = d; best = cell; }
             }
             List<VectorInt> cells = BuildCellPath(best);
             Simplify(cells);
@@ -109,19 +114,28 @@ namespace Emberdelve.AI
 
         private bool Search(VectorInt start, VectorInt goal, bool area, Vector2 center, float radius, List<Vector3> path)
         {
-            _frontier.Clear();
-            _cameFrom.Clear();
-            _cells.Clear();
+            int size = _grid.width * _grid.height;
+            if (_marks.Length < size)
+            {
+                _marks = new int[size];
+                _parents = new int[size];
+                _queue = new int[size];
+                _mark = 0;
+            }
+            if (_mark == int.MaxValue) { System.Array.Clear(_marks, 0, _marks.Length); _mark = 0; }
+            _mark++;
 
-            _frontier.Enqueue(start);
-            _cameFrom[start] = start;
+            int head = 0, tail = 0, first = Index(start.x, start.y);
+            _marks[first] = _mark;
+            _parents[first] = first;
+            _queue[tail++] = first;
 
             bool found = false;
 
-            while (_frontier.Count > 0)
+            while (head < tail)
             {
-                VectorInt current = _frontier.Dequeue();
-                _cells.Add(current);
+                int index = _queue[head++];
+                VectorInt current = Cell(index);
 
                 Vector3 world = area ? _grid.CellCenter(current.x, current.y) : default;
                 if (area ? (new Vector2(world.x, world.z) - center).sqrMagnitude <= radius * radius : current.Equals(goal))
@@ -134,6 +148,10 @@ namespace Emberdelve.AI
                 for (int i = 0; i < Steps.Length; i++)
                 {
                     VectorInt next = new VectorInt(current.x + Steps[i].x, current.y + Steps[i].y);
+                    // Most neighbours are already in: ask that first, before the rules of the step.
+                    if (!_grid.IsInside(next.x, next.y)) continue;
+                    int nextIndex = Index(next.x, next.y);
+                    if (_marks[nextIndex] == _mark) continue;
                     if (!_grid.CanTraverse(current.x, current.y, next.x, next.y)) continue;
 
                     if (Steps[i].x != 0 && Steps[i].y != 0)
@@ -144,13 +162,13 @@ namespace Emberdelve.AI
                         if (!_grid.CanTraverse(current.x, current.y + Steps[i].y, next.x, next.y)) continue;
                     }
 
-                    if (_cameFrom.ContainsKey(next)) continue;
-
-                    _cameFrom[next] = current;
-                    _frontier.Enqueue(next);
+                    _marks[nextIndex] = _mark;
+                    _parents[nextIndex] = index;
+                    _queue[tail++] = nextIndex;
                 }
             }
 
+            _reached = head;
             if (!found) return false;
 
             List<VectorInt> cells = BuildCellPath(goal);
@@ -164,22 +182,25 @@ namespace Emberdelve.AI
             return path.Count > 0;
         }
 
+        private int Index(int x, int y) => y * _grid.width + x;
+        private VectorInt Cell(int index) => new VectorInt(index % _grid.width, index / _grid.width);
+
         private List<VectorInt> BuildCellPath(VectorInt goal)
         {
-            List<VectorInt> reversed = new List<VectorInt>(32);
-            VectorInt current = goal;
+            _chain.Clear();
+            int current = Index(goal.x, goal.y);
             int guard = _grid.width * _grid.height + 8;
 
             while (guard-- > 0)
             {
-                reversed.Add(current);
-                VectorInt parent = _cameFrom[current];
-                if (parent.Equals(current)) break;
+                _chain.Add(Cell(current));
+                int parent = _parents[current];
+                if (parent == current) break;
                 current = parent;
             }
 
-            reversed.Reverse();
-            return reversed;
+            _chain.Reverse();
+            return _chain;
         }
 
         /// <summary>Removes waypoints that lie on a straight line between their neighbours.</summary>

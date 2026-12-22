@@ -206,7 +206,7 @@ namespace Emberdelve.Player
                 if (_state == "Walk")
                 {
                     Vector3 strideHeading = Quaternion.AngleAxis(pelvisTurn, transform.up) * _model.transform.forward;
-                    if (lateral < 1f) _weapons.ShapeWalkingStep(strideHeading, longStep);
+                    if (lateral < 1f && !_weapons.WillHoldPose) _weapons.ShapeWalkingStep(strideHeading, longStep);
                 }
                 _weapons.PoseLateralStep(delta, _state == "Run", dt);
             }

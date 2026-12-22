@@ -7,6 +7,7 @@ namespace Emberdelve.Player
     {
         const int Rings = BowSolidGeometry.Rings, Sides = BowSolidGeometry.Sides;
         Mesh _mesh, _riserMesh;
+        bool _limbsReady;
         readonly Vector3[] _ring = new Vector3[Rings * Sides * 2];
         // Every triangle of the limbs has its own three corners, so each facet keeps its own shade (BowRiserGeometry.WoodFacet):
         // the ring vertex each corner stands on, and the corners' positions.
@@ -126,15 +127,22 @@ namespace Emberdelve.Player
         Vector3 Curve(float t, int sign) => BowSolidGeometry.Curve(t, sign, Draw);
         public void SetDraw(float value)
         {
-            Draw = Mathf.Clamp01(value);
-            for (int side = 0; side < 2; side++)
-                for (int r = 0; r < Rings; r++)
-                {
-                    for (int j = 0; j < Sides; j++)
-                        _ring[side * Rings * Sides + r * Sides + j] = BowSolidGeometry.RingVertex(side, r, j, Draw);
-                }
-            for (int c = 0; c < _vertices.Length; c++) _vertices[c] = _ring[_cornerRing[c]];
-            _mesh.vertices = _vertices; _mesh.RecalculateNormals(); _mesh.RecalculateBounds();
+            float next = Mathf.Clamp01(value);
+            // Limb vertices depend only on draw. The string shape and arrow can be
+            // changed independently (including a hand-placed arrow), so restore both below.
+            if (!_limbsReady || Draw != next)
+            {
+                Draw = next;
+                for (int side = 0; side < 2; side++)
+                    for (int r = 0; r < Rings; r++)
+                    {
+                        for (int j = 0; j < Sides; j++)
+                            _ring[side * Rings * Sides + r * Sides + j] = BowSolidGeometry.RingVertex(side, r, j, Draw);
+                    }
+                for (int c = 0; c < _vertices.Length; c++) _vertices[c] = _ring[_cornerRing[c]];
+                _mesh.vertices = _vertices; _mesh.RecalculateNormals(); _mesh.RecalculateBounds();
+                _limbsReady = true;
+            }
             Segment(_upperString, Curve(1, 1), Nock); Segment(_lowerString, Curve(1, -1), Nock);
             _arrow.localPosition = Nock;
             _arrow.localRotation = Quaternion.LookRotation(new Vector3(.024f, .015f, .14f) - Nock, Vector3.up);

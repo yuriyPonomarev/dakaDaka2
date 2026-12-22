@@ -21,6 +21,8 @@ namespace Emberdelve.Player
                 _spectator = gameObject.AddComponent<PortalSpectatorCamera>();
             if (_spectator != null) _spectator.Refresh(rig);
             if (rig == null || !rig.IsInFloorTransit) { Restore(); return; }
+            // a body hidden behind a wall must not be remembered as one that is never drawn
+            DakaDaka.CryptDemo.CryptRoomSight.Release(rig);
             foreach (var collider in GetComponentsInChildren<Collider>(true))
             {
                 if (!_colliders.ContainsKey(collider)) _colliders.Add(collider, collider.enabled);

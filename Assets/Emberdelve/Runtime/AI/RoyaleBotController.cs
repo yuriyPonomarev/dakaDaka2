@@ -325,12 +325,22 @@ namespace Emberdelve.AI
                     new Vector2((float)zone.X, (float)zone.Z)) <= Mathf.Max(0f, (float)zone.Radius - 2f);
         }
 
+        private static readonly RaycastHit[] SightHits = new RaycastHit[32];
+
         private bool CanSeePoint(Transform target, Vector3 point)
         {
             Vector3 delta = point - _rig.AimOrigin;
-            foreach (var hit in Physics.RaycastAll(_rig.AimOrigin, delta.normalized, delta.magnitude,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                if (!hit.transform.IsChildOf(transform) && !hit.transform.IsChildOf(target)) return false;
+            RaycastHit[] hits = SightHits;
+            int count = Physics.RaycastNonAlloc(_rig.AimOrigin, delta.normalized, hits, delta.magnitude,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            if (count == hits.Length)   // a full buffer may have dropped the wall
+            {
+                hits = Physics.RaycastAll(_rig.AimOrigin, delta.normalized, delta.magnitude,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                count = hits.Length;
+            }
+            for (int i = 0; i < count; i++)
+                if (!hits[i].transform.IsChildOf(transform) && !hits[i].transform.IsChildOf(target)) return false;
             return true;
         }
 
