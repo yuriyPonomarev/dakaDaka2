@@ -1,0 +1,56 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cb55b4f173a010344bfb125cbedb5e60, type: 3}
+  m_Name: Swing_PitchTorchReturn
+  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Data.SwingPatternData
+  patternId: pitch_torch_return
+  kind: 1
+  windupTime: 0.72569
+  activeTime: 0.18728
+  recoveryTime: 0.72
+  wallRecoilTime: 0.7
+  damageMultiplier: 1
+  impactPowerScale: 1
+  windupMoveMultiplier: 0.85
+  activeMoveMultiplier: 0.7
+  recoveryMoveMultiplier: 0.85
+  maxTargets: 1
+  reachScale: 1
+  reachInset: 0.3
+  sweepRadius: 0.08
+  contactWindow: 0.02
+  trailMaterial: {fileID: 0}
+  restBase: {x: 0.26, y: -0.2, z: 0.3}
+  restYaw: 12
+  restPitch: -55
+  restRoll: 14
+  keys:
+  - t: 0
+    basePos: {x: 0.42, y: -0.08, z: 0.24}
+    bladeYaw: 60
+    bladePitch: -34
+  - t: 0.25
+    basePos: {x: 0.31, y: -0.13, z: 0.34}
+    bladeYaw: 31
+    bladePitch: -24
+  - t: 0.5
+    basePos: {x: 0.15, y: -0.21, z: 0.4}
+    bladeYaw: -10
+    bladePitch: -11
+  - t: 0.75
+    basePos: {x: 0.02, y: -0.31, z: 0.34}
+    bladeYaw: -43
+    bladePitch: 1
+  - t: 1
+    basePos: {x: -0.07, y: -0.38, z: 0.26}
+    bladeYaw: -67
+    bladePitch: 12

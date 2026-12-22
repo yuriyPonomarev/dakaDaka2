@@ -44,18 +44,34 @@ namespace Emberdelve.EditorTools
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
 
-            var pattern=Asset<SwingPatternData>(DataRoot+"Swing_PitchTorch.asset");
-            pattern.patternId="pitch_torch_swing"; pattern.kind=SwingKind.Overhead;
-            pattern.windupTime=.3f; pattern.activeTime=.22f; pattern.recoveryTime=.4f;
-            pattern.maxTargets=1; pattern.sweepRadius=.08f; pattern.reachInset=.3f;
-            pattern.restBase=new Vector3(.26f,-.2f,.3f); pattern.restPitch=-55f;
-            pattern.keys=new[] { new SwingKey(0,new Vector3(.27f,.1f,.3f),20,-100), new SwingKey(.5f,new Vector3(.2f,-.1f,.4f),10,-10), new SwingKey(1,new Vector3(.1f,-.3f,.35f),0,45) };
-            EditorUtility.SetDirty(pattern);
+            // Collision, transition and combo-close notifies from AM_Torch_Attack and
+            // AM_Torch_Stand_Attack_02. The return cut has its full recovery in its pattern.
+            var opening = Asset<SwingPatternData>(DataRoot + "Swing_PitchTorch.asset");
+            ConfigureStrike(opening, "pitch_torch_swing", SwingKind.Overhead, 0.58448f, 0.18219f, 0.34892f,
+                new SwingKey(0f, new Vector3(-0.02f, 0.04f, 0.28f), -46f, -66f),
+                new SwingKey(0.25f, new Vector3(0.04f, -0.04f, 0.34f), -30f, -44f),
+                new SwingKey(0.5f, new Vector3(0.13f, -0.19f, 0.4f), -12f, -17f),
+                new SwingKey(0.75f, new Vector3(0.21f, -0.37f, 0.37f), 4f, 4f),
+                new SwingKey(1f, new Vector3(0.28f, -0.48f, 0.29f), 20f, 20f));
+            var backhand = Asset<SwingPatternData>(DataRoot + "Swing_PitchTorchReturn.asset");
+            ConfigureStrike(backhand, "pitch_torch_return", SwingKind.HorizontalRightToLeft, 0.72569f, 0.18728f, 0.72f,
+                new SwingKey(0f, new Vector3(0.42f, -0.08f, 0.24f), 60f, -34f),
+                new SwingKey(0.25f, new Vector3(0.31f, -0.13f, 0.34f), 31f, -24f),
+                new SwingKey(0.5f, new Vector3(0.15f, -0.21f, 0.4f), -10f, -11f),
+                new SwingKey(0.75f, new Vector3(0.02f, -0.31f, 0.34f), -43f, 1f),
+                new SwingKey(1f, new Vector3(-0.07f, -0.38f, 0.26f), -67f, 12f));
             var weapon=Asset<WeaponData>(WeaponPath);
             weapon.weaponId=HandheldTorchVisual.WeaponId; weapon.displayName="Pitch Torch";
             weapon.kind=WeaponKind.Melee; weapon.baseDamage=8; weapon.reach=.98f; weapon.hitSphereRadius=.1f;
-            weapon.windupTime=.3f; weapon.activeWindow=.22f; weapon.recoveryTime=.4f; weapon.cooldown=.92f;
-            weapon.swingPatterns=new[]{pattern}; weapon.comboSteps=Array.Empty<ComboStep>();
+            weapon.damageType = Emberdelve.Core.DamageType.Fire;
+            weapon.windupTime = opening.windupTime;
+            weapon.activeWindow = opening.activeTime;
+            weapon.recoveryTime = opening.recoveryTime;
+            weapon.cooldown = opening.TotalTime;
+            weapon.swingPatterns = new[] { opening, backhand };
+            weapon.comboSteps = new[] { new ComboStep(0, 1f), new ComboStep(1, 1f) };
+            weapon.comboWindow = .57333f; // 1.340 - 0.76667, measured from recovery start
+            weapon.comboFinisherRecovery = 0f;
             weapon.capabilities=DefenseCapability.None; weapon.canRiposte=false;
             weapon.twoHanded=false; weapon.isUnarmed=false;
             weapon.impactPower=4; weapon.heldMoveSpeedPenalty=5;
@@ -84,6 +100,24 @@ namespace Emberdelve.EditorTools
             EditorUtility.SetDirty(set); AssetDatabase.SaveAssets();
             Debug.Log("[Emberdelve] Inventory torch authored: catalog, starter bags, weapon and held model.");
         }
+        private static void ConfigureStrike(SwingPatternData pattern, string id, SwingKind kind,
+            float windup, float active, float recovery, params SwingKey[] keys)
+        {
+            pattern.patternId = id;
+            pattern.kind = kind;
+            pattern.windupTime = windup;
+            pattern.activeTime = active;
+            pattern.recoveryTime = recovery;
+            pattern.wallRecoilTime = .7f;
+            pattern.maxTargets = 1;
+            pattern.sweepRadius = .08f;
+            pattern.reachInset = .3f;
+            pattern.restBase = new Vector3(.26f, -.2f, .3f);
+            pattern.restPitch = -55f;
+            pattern.keys = keys;
+            EditorUtility.SetDirty(pattern);
+        }
+
         public static void UpdateSavedTorchFlame()
         {
             if (!Application.isBatchMode) throw new InvalidOperationException("Run this migration on the batch test mirror");

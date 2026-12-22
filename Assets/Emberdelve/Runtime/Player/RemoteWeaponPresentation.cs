@@ -496,7 +496,11 @@ namespace Emberdelve.Player
                     HoldPoint(_rightShoulder,_rightElbow,_right,t.TransformPoint(FirstPersonArmsDriver.CrossbowRightGrip),RightElbowHint,1f);
                     HoldPoint(_leftShoulder,_leftElbow,_left,t.TransformPoint(FirstPersonArmsDriver.CrossbowLeftGrip(reload,ranged!=null ? ranged.ReloadProgress : 0f)),LeftElbowHint,1f);
                 }
-                else if(HasHandFrame && !_main.IsRanged && _main.weaponId!=HandheldTorchVisual.WeaponId)
+                else if (_main.weaponId == HandheldTorchVisual.WeaponId)
+                {
+                    PoseTorch(t);
+                }
+                else if(HasHandFrame && !_main.IsRanged)
                 {
                     PoseMelee(t);
                     PoseRapierReaction(t);
@@ -526,7 +530,7 @@ namespace Emberdelve.Player
                 {
                     t.localScale=Vector3.one;
                     t.SetPositionAndRotation(_right!=null ? _right.position : _body.position+Vector3.up,
-                        _body.rotation*((_main.IsRanged || _main.weaponId == HandheldTorchVisual.WeaponId) ? Quaternion.identity : Quaternion.Euler(150,0,-12)));
+                        _body.rotation*(_main.IsRanged ? Quaternion.identity : Quaternion.Euler(150,0,-12)));
                 }
             }
             if(_offObject!=null)
@@ -753,7 +757,7 @@ namespace Emberdelve.Player
             bool posing = _bot && _pattern != null && (_recoil || (_swing && _elapsed < _timing.Total));
             if (!posing || _spine == null) return;
             // A body that holds its weapon in the fist turns its chest with the shown hand instead (TurnGirdle, from PoseMelee).
-            if (HasHandFrame && _main != null && !_main.IsRanged && _main.weaponId != HandheldTorchVisual.WeaponId) return;
+            if (HasHandFrame && _main != null && !_main.IsRanged) return;
             SwingPose rest = _pattern.RestPose;
             SwingPose swing = _recoil
                 ? SwingPose.Lerp(_pattern.ActivePose(_stopFraction), rest, _recoilProgress)
@@ -870,6 +874,51 @@ namespace Emberdelve.Player
             if(elapsed<timing.Windup) return Mathf.Lerp(.72f,.58f,Mathf.SmoothStep(0f,1f,elapsed/windup));
             if(elapsed<end) return Mathf.Lerp(.58f,.95f,Mathf.SmoothStep(0f,1f,(elapsed-timing.Windup)/Mathf.Max(.01f,timing.Active*.6f)));
             return Mathf.Lerp(.95f,.72f,Mathf.SmoothStep(0f,1f,(elapsed-end)/Mathf.Max(.01f,timing.Total-end)));
+        }
+
+        // A high diagonal blow followed by a wider return across the body. The shaft starts
+        // accelerating before contact and follows through past it, even on a short active window.
+        private void PoseTorch(Transform torch)
+        {
+            float cut = 0f, weight = 0f;
+            bool backhand = _pattern != null && _pattern.kind == SwingKind.HorizontalRightToLeft;
+            if (_pattern != null && (_recoil || _swing))
+            {
+                float lead = .4f * _timing.Active;
+                float start = _timing.Windup - lead, finish = _timing.ActiveEnd + lead;
+                float time = _recoil ? _timing.Windup + _stopFraction * _timing.Active : _elapsed;
+                cut = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(start, finish, time));
+                float blend = _recoil ? 1f - _recoilProgress : time < start
+                    ? Mathf.InverseLerp(0f, start, time)
+                    : 1f - Mathf.InverseLerp(finish, _timing.Total, time);
+                weight = Mathf.SmoothStep(0f, 1f, blend);
+            }
+
+            // Both cuts share a carry. A wall stop leaves the path at the contact sample.
+            float Angle(float carry, float high, float low, float right, float left) =>
+                Mathf.Lerp(carry, backhand ? Mathf.Lerp(right, left, cut) : Mathf.Lerp(high, low, cut), weight);
+            Quaternion aim = _frame.Rotation;
+            Vector3 grip = _frame.Eye + aim * new Vector3(Angle(.28f, -.06f, .34f, .46f, -.16f),
+                Angle(-.31f, .12f, -.55f, -.05f, -.42f), .52f);
+            if (!HasHandFrame)
+            {
+                torch.SetPositionAndRotation(ReachAndHold(grip), aim * Quaternion.Euler(
+                    Angle(38f, -5f, 113f, 48f, 102f), Angle(0f, -28f, 22f, 70f, -74f), 0f));
+                return;
+            }
+
+            TurnGirdle(grip, weight);
+            Vector3 upper = aim * Quaternion.Euler(Angle(32f, -12f, 25f, 9f, 22f),
+                Angle(32f, 18f, 38f, 62f, -17f), 0f) * Vector3.forward;
+            Vector3 lower = aim * Quaternion.Euler(Angle(-16f, -60f, 52f, -32f, 25f),
+                Angle(-9f, -38f, -6f, 0f, -49f), 0f) * Vector3.forward;
+            Vector3 elbow = _rightShoulder.position + upper * Vector3.Distance(_rightShoulder.position, _rightElbow.position);
+            Vector3 wrist = elbow + lower * Vector3.Distance(_rightElbow.position, _right.position);
+            Quaternion hand = aim * Quaternion.Euler(Angle(6f, -49f, 73f, -8f, 48f),
+                Angle(4f, -30f, 14f, 16f, -40f), Angle(0f, 25f, -17f, -49f, 45f));
+            KeyArm(0, wrist, elbow, hand * Vector3.forward, hand * Vector3.right, 1f, 1f);
+            _cant = GripCant;
+            PlaceInFist(torch, 1f);
         }
 
         private void PoseMelee(Transform t)

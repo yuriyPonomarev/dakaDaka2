@@ -232,7 +232,7 @@ namespace Emberdelve.EditorTools
 
             // Damage over time on hit. The skeleton claw bleeds like the reference monster attack bleeds (Panther: 5 physical over
             // 3 s); the cinder club burns at the reference halberd's rate (27 fire over 9 s = 3 a second). Which monster bleeds or
-            // burns is our choice. The reference torch only slows (TorchAttackHitSlow), so the torch does not burn.
+            // burns is our choice. EmberdelveTorchContent assigns direct fire damage to the torch.
             Dot("Weapon_HollowClaw", StatusKind.Bleed, 5f, 3f);
             Dot("Weapon_CinderClub", StatusKind.Burn, 9f, 3f);
         }

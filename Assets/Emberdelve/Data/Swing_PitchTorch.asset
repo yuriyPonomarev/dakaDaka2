@@ -14,10 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Data.SwingPatternData
   patternId: pitch_torch_swing
   kind: 2
-  windupTime: 0.3
-  activeTime: 0.22
-  recoveryTime: 0.4
-  wallRecoilTime: 0.35
+  windupTime: 0.58448
+  activeTime: 0.18219
+  recoveryTime: 0.34892
+  wallRecoilTime: 0.7
   damageMultiplier: 1
   impactPowerScale: 1
   windupMoveMultiplier: 0.85
@@ -35,14 +35,22 @@ MonoBehaviour:
   restRoll: 14
   keys:
   - t: 0
-    basePos: {x: 0.27, y: 0.1, z: 0.3}
-    bladeYaw: 20
-    bladePitch: -100
+    basePos: {x: -0.02, y: 0.04, z: 0.28}
+    bladeYaw: -46
+    bladePitch: -66
+  - t: 0.25
+    basePos: {x: 0.04, y: -0.04, z: 0.34}
+    bladeYaw: -30
+    bladePitch: -44
   - t: 0.5
-    basePos: {x: 0.2, y: -0.1, z: 0.4}
-    bladeYaw: 10
-    bladePitch: -10
+    basePos: {x: 0.13, y: -0.19, z: 0.4}
+    bladeYaw: -12
+    bladePitch: -17
+  - t: 0.75
+    basePos: {x: 0.21, y: -0.37, z: 0.37}
+    bladeYaw: 4
+    bladePitch: 4
   - t: 1
-    basePos: {x: 0.1, y: -0.3, z: 0.35}
-    bladeYaw: 0
-    bladePitch: 45
+    basePos: {x: 0.28, y: -0.48, z: 0.29}
+    bladeYaw: 20
+    bladePitch: 20

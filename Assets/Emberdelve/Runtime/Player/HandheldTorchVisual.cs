@@ -13,33 +13,40 @@ namespace Emberdelve.Player
         public const float LightRange = 12f;
         public Light source;
         public Transform flame;
-        private Transform _volume;
         private PlayerRig _rig;
         private Vector3 _flameScale;
         private Vector3 _flameLocal;
-        /// <summary>World-up lift of the whole fire so it burns at the very end of the head.</summary>
-        public const float FlameLift = .085f;
+        private bool _hasAnchor;
         private GameObject _haze;
         private void Awake()
         {
             _rig = GetComponentInParent<PlayerRig>();
-            if (flame != null) { _flameScale = flame.localScale; _flameLocal = flame.localPosition; }
+            if (flame != null) CacheAnchor();
             if (source == null) return;
             WorldLightAppearance.Configure(source);
             source.range = LightRange;
             var haze = source.transform.Find("LocalLightHaze");
             if (haze != null) { _haze = haze.gameObject; _haze.SetActive(false); }
         }
+
+        private void CacheAnchor()
+        {
+            _flameLocal = flame.localPosition;
+            _flameScale = flame.localScale;
+            _hasAnchor = true;
+        }
+
         public void AlignFlame()
         {
-            if(flame==null)return;
-            flame.rotation=Quaternion.identity;
-            if(_flameLocal==Vector3.zero)_flameLocal=flame.localPosition;
-            flame.position=transform.TransformPoint(_flameLocal)+Vector3.up*FlameLift;
-            if(_volume==null)_volume=flame.Find("Flame/FlameVolume");
-            // Keep the volume centred on the actual combustible head after the hand pose is applied.
-            if(_volume!=null)_volume.SetPositionAndRotation(transform.TransformPoint(new Vector3(0,.502f,0))+Vector3.up*(.13f+FlameLift),Quaternion.identity);
+            if (flame == null) return;
+            if (!_hasAnchor) CacheAnchor(); // Edit Mode previews do not run Awake.
+            // Keep the prefab's volume and particles together at the burning wrap. The light
+            // rises into the fire, even when the head points down at the end of a strike.
+            Vector3 head = transform.TransformPoint(_flameLocal);
+            flame.SetPositionAndRotation(head, Quaternion.identity);
+            if (source != null) source.transform.position = head + Vector3.up * .12f;
         }
+
         private void LateUpdate()
         {
             bool lit = _rig == null || (!_rig.IsDead && !_rig.IsExtracted);

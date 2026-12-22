@@ -16,20 +16,33 @@ MonoBehaviour:
   displayName: Pitch Torch
   kind: 0
   baseDamage: 8
-  damageType: 0
+  damageType: 2
   finesse: 0
-  windupTime: 0.3
-  activeWindow: 0.22
-  recoveryTime: 0.4
-  cooldown: 0.92
+  windupTime: 0.58448
+  activeWindow: 0.18219
+  recoveryTime: 0.34892
+  cooldown: 1.11559
   reach: 0.98
   arcAngle: 110
   hitSphereRadius: 0.1
   swingPatterns:
   - {fileID: 11400000, guid: 99cfb82690fe99a41af61ed0162ea5c0, type: 2}
-  comboSteps: []
-  comboWindow: 0.7
-  comboFinisherRecovery: 0.35
+  - {fileID: 11400000, guid: 5245e0afb4134280a9a61ba5c1baddbc, type: 2}
+  comboSteps:
+  - patternIndex: 0
+    damageMultiplier: 1
+    windupScale: 1
+    recoveryScale: 1
+    activeScale: 1
+    comboWindow: 0
+  - patternIndex: 1
+    damageMultiplier: 1
+    windupScale: 1
+    recoveryScale: 1
+    activeScale: 1
+    comboWindow: 0
+  comboWindow: 0.57333
+  comboFinisherRecovery: 0
   impactZones: []
   hitSlowMultiplier: 1
   hitSlowDuration: 0

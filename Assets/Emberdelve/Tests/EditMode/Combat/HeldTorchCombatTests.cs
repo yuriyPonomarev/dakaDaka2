@@ -491,6 +491,54 @@ namespace Emberdelve.Combat.Tests
             Assert.That(_rig.Inventory.Hotbar.TryAssign(pocket, torch, out reason), Is.True, reason);
             Assert.That(_rig.Inventory.HeldStackId, Is.Zero, "returning to belt must not silently draw it again");
         }
+        private sealed class TorchTarget : ICombatEntity, IHitShapeProvider
+        {
+            public int CombatId { get; } = CombatRegistry.AllocateId();
+            public EntityKind Kind => EntityKind.Enemy;
+            public int TeamId => CombatTeams.MonsterTeam;
+            public Vector3 CombatCenter { get; set; }
+            public Collider HeadCollider => null;
+            public bool IsDead => false;
+            public float CurrentHealth => 100f;
+            public float MaxHealth => 100f;
+            public readonly System.Collections.Generic.List<DamageInfo> Hits = new System.Collections.Generic.List<DamageInfo>();
+            public void CollectHitShapes(System.Collections.Generic.List<HitShape> shapes) =>
+                shapes.Add(new HitShape(HitLocation.Body, CombatCenter, CombatCenter + Vector3.down * .3f, .17f));
+            public void ApplyDamage(DamageInfo damage) => Hits.Add(damage);
+        }
+
+        [Test]
+        public void TorchChainRequiresOpenerHitsOncePerStepWithFireAndResets()
+        {
+            Hold(TorchStack());
+            var weapon = _torch.grantedWeapon;
+            Assert.That(weapon.ComboLength, Is.EqualTo(2));
+            Assert.That(_rig.TryGetAimPose(out var eye, out var yaw, out var pitch), Is.True);
+            var target = new TorchTarget { CombatCenter = eye + _rig.AimDirection * .85f - Vector3.up * .16f };
+            CombatRegistry.Register(target.CombatId, target);
+            try
+            {
+                var skip = new MeleeSwingIntent(_rig.CombatId, weapon.weaponId, 1, 1, yaw, pitch, CombatRegistry.NextSequence(_rig.CombatId));
+                Assert.That(_authority.TryBeginMeleeSwing(_rig.CombatSender, skip, out _, out _), Is.False);
+                var melee = _rig.GetComponent<MeleeCombat>();
+                for (int step = 0; step < 2; step++)
+                {
+                    Assert.That(melee.TryBeginSwing(), Is.True);
+                    Assert.That(melee.ActivePattern, Is.SameAs(weapon.swingPatterns[step]));
+                    Assert.That(_authority.TryGetMeleeSwingStatus(melee.LastSwingId, out var status), Is.True);
+                    Assert.That(status.ComboStep, Is.EqualTo(step));
+                    _now += Mathf.Max(status.RepeatInterval, status.Timing.Total) + .01f;
+                    _authority.StepSwings();
+                    Assert.That(target.Hits.Count, Is.EqualTo(step + 1));
+                    Assert.That(target.Hits[step].Type, Is.EqualTo(DamageType.Fire));
+                    Assert.That(target.Hits[step].Amount, Is.Positive);
+                }
+                Assert.That(_authority.TryGetExpectedComboStep(_rig.CombatId, out var next), Is.True);
+                Assert.That(next, Is.Zero);
+            }
+            finally { CombatRegistry.Unregister(target.CombatId, target); }
+        }
+
         [Test] public void OrdinaryAuthorityAcceptsTorchSwingAndLocksIdentityUntilAttackEnds()
         {
             ulong first = TorchStack(), second = AddStack(_torch);
