@@ -30,7 +30,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             for (int i = start; i < g.v.Count; i++)
             {
                 Vector3 p = g.v[i];
-                g.uv[i] = RelicUV(p.Equals(a) || p.Equals(d) ? pattern.xMin : pattern.xMax,
+                g.uv[i] = FurnishingUV(p.Equals(a) || p.Equals(d) ? pattern.xMin : pattern.xMax,
                     p.Equals(a) || p.Equals(b) ? pattern.yMax : pattern.yMin);
             }
         }
@@ -120,7 +120,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                 bool top = Mathf.Abs(n.y) > Mathf.Max(Mathf.Abs(n.x), Mathf.Abs(n.z));
                 float x = !top && Mathf.Abs(n.x) > Mathf.Abs(n.z) ? p.z : p.x;
                 float y = top ? p.z : p.y;
-                g.uv[i] = RelicUV(256 + x * 202, 346 - y * 207);
+                g.uv[i] = FurnishingUV(256 + x * 202, 346 - y * 207);
             }
         }
 

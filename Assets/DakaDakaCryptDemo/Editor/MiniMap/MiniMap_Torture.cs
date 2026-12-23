@@ -172,9 +172,17 @@ namespace DakaDaka.CryptDemo.EditorTools
             for (int i = 0; i < posts; i++)
             {
                 Vector3 p = a + d * (len * i / (posts - 1));
-                Limb(m.g, m.W(p), m.W(p + V3(0f, 0.95f, 0f)), 0.045f, 0.04f, Pick(Trim), 0f);
+                Color32 pier = Pick(Trim);
+                Limb(m.g, m.W(p), m.W(p + V3(0f, 0.95f, 0f)), .045f, .04f, pier, 0f);
+                if (miniRaidLook)
+                {
+                    FacedBlock(m.g,m.W(p)+Vector3.up*.085f,V3(.166f,.17f,.166f),Quaternion.identity,CutTint(pier),GateRose,.01f);
+                    FacedBlock(m.g,m.W(p)+Vector3.up*.845f,V3(.15f,.105f,.15f),Quaternion.identity,CutTint(pier),Beads,.01f);
+                }
             }
-            Limb(m.g, m.W(a + V3(0f, 0.95f, 0f)), m.W(b + V3(0f, 0.95f, 0f)), 0.055f, 0.055f, Pick(Trim), 0f);
+            var cap = Pick(Trim);
+            if (miniRaidLook) Coping(m.g,m.W(a)+Vector3.up*.95f,m.W(b)+Vector3.up*.95f,.133f,.11f,cap);
+            else Limb(m.g, m.W(a + V3(0f, 0.95f, 0f)), m.W(b + V3(0f, 0.95f, 0f)), .055f, .055f, cap, 0f);
             Limb(m.g, m.W(a + V3(0f, 0.45f, 0f)), m.W(b + V3(0f, 0.45f, 0f)), 0.03f, 0.03f, Pick(Trim), 0f);
             Vector3 mn = Vector3.Min(a, b) - V3(0.1f, 0f, 0.1f), mx = Vector3.Max(a, b) + V3(0.1f, 1.0f, 0.1f);
             m.Solid("TorRail", mn, mx);
@@ -211,7 +219,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             for (int i = 1; i <= 29; i++)
             {
                 float z0 = zs + 0.25f * (i - 1), z1 = z0 + 0.25f, top = -0.2f * i;
-                Box(m.g, m.W(-TorLip, TorDeep, z0), m.W(-2.4f, top, z1), Pick(i % 2 == 0 ? Trim : Ashlar), 0.012f);
+                MasonStep(m.g, m.W(-TorLip, TorDeep, z0), m.W(-2.4f, top, z1), Pick(i % 2 == 0 ? Trim : Ashlar), 0.012f);
                 m.Solid("TorChasmStep", V3(-TorLip, TorDeep, z0), V3(-2.4f, top, z1));
                 Box(m.g, m.W(-2.6f, top, z0), m.W(-2.4f, top + 0.9f, z1), Pick(Trim), 0f);
                 if (i % 3 == 1)
@@ -608,7 +616,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             for (int i = 1; i <= 19; i++)
             {
                 float xe = -7.375f - 0.25f * (i - 1), xw = xe - 0.25f, top = 0.2f * i;
-                Box(m.g, m.W(xw, 0f, -2.0f), m.W(xe, top, -0.25f), Pick(i % 2 == 0 ? Trim : Ashlar), 0.012f);
+                MasonStep(m.g, m.W(xw, 0f, -2.0f), m.W(xe, top, -0.25f), Pick(i % 2 == 0 ? Trim : Ashlar), 0.012f);
                 m.Solid("TorBayStep", V3(xw, 0f, -2.0f), V3(xe, top, -0.25f));
             }
             Vector3 bMin = V3(-12.2f, -0.5f, -2.0f), bMax = V3(-6.5f, 6f, -0.25f);

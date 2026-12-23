@@ -82,7 +82,8 @@ namespace DakaDaka.CryptDemo.EditorTools
         private static void UrnAA(MiniModule m, float x0, float y0, float z0, float x1, float y1, float z1, Color32 col, float bevel = 0f)
         {
             Vector3 a = m.c + V3(x0, y0, z0), b = m.c + V3(x1, y1, z1);
-            Box(m.g, Vector3.Min(a, b), Vector3.Max(a, b), col, bevel);
+            if (miniRaidLook && col.a == Oak.a) RailTimber(m.g,a,b,col,collars:false);
+            else Box(m.g, Vector3.Min(a, b), Vector3.Max(a, b), col, bevel);
         }
 
         /// <summary>Box in a wall frame: O on the wall foot, a along the wall, n into the room; s along, d depth from the wall, y absolute.</summary>
@@ -242,8 +243,24 @@ namespace DakaDaka.CryptDemo.EditorTools
             float mScale = Mathf.Min(1f, (cell - 0.1f) / 1.86f);
             UrnWB(m, O, a, n, s0, s1, 0.04f, 0.52f, 0f, 0.35f, Shade(Pick(Ashlar), 0.9f), 0.015f);
             for (int k = 0; k <= nb; k++)
-                UrnWB(m, O, a, n, s0 + k * pitch, s0 + k * pitch + 0.4f, 0.04f, 0.5f, 0.35f, 2.9f, Shade(Pick(Ashlar), 0.95f));
-            UrnWB(m, O, a, n, s0, s1, 0.04f, 0.5f, 2.9f, 3.05f, Pick(Trim), 0.012f);
+            {
+                float x = s0 + k*pitch;
+                var pier = Shade(Pick(Ashlar), .95f);
+                if (!miniRaidLook) UrnWB(m,O,a,n,x,x+.4f,.04f,.5f,.35f,2.9f,pier);
+                else for (int t = 0; t < 3; t++)
+                {
+                    float y = .35f + .85f*t;
+                    CarvedSlab(m,O,a,n,x,x+.4f,.04f,.55f,y,y+.15f,pier,LeafCourse);
+                    CarvedSlab(m,O,a,n,x,x+.4f,.04f,.473f,y+.15f,y+.85f,pier,Flutes);
+                }
+            }
+            Color32 crown = Pick(Trim);
+            if (miniRaidLook)
+            {
+                for (int j=0; j<nb; j++)
+                    CarvedSlab(m,O,a,n,s0+j*pitch,j==nb-1?s1:s0+(j+1)*pitch,.04f,.55f,2.9f,3.05f,crown,Lozenge);
+            }
+            else UrnWB(m,O,a,n,s0,s1,.04f,.5f,2.9f,3.05f,crown,.012f);
             Vector3 ca = O + a * s0, cb = O + a * s1 + n * 0.55f + up * 3.05f;
             m.Solid("Niches", Vector3.Min(ca, cb), Vector3.Max(ca, cb));
             for (int j = 0; j < nb; j++)
@@ -252,7 +269,14 @@ namespace DakaDaka.CryptDemo.EditorTools
                 for (int t = 0; t < 3; t++)
                 {
                     float yb = 0.35f + 0.85f * t, fy = yb + 0.15f;
-                    UrnWB(m, O, a, n, c0, c1, 0.04f, 0.5f, yb, fy, Shade(Pick(Ashlar), 0.92f));
+                    var slab = Shade(Pick(Ashlar), .92f);
+                    if (miniRaidLook)
+                    {
+                        CarvedSlab(m,O,a,n,c0,c1,.04f,.46f,yb,fy-.09f,slab,Sill);
+                        for (int k=0; k<2; k++)
+                            CarvedSlab(m,O,a,n,k==0?c0:cm,k==0?cm:c1,.04f,.55f,fy-.09f,fy,slab,Beads);
+                    }
+                    else UrnWB(m,O,a,n,c0,c1,.04f,.5f,yb,fy,slab);
                     m.g.Quad(m.W(O + a * c0 + n * 0.07f + up * fy), m.W(O + a * c1 + n * 0.07f + up * fy),
                         m.W(O + a * c1 + n * 0.07f + up * (fy + 0.7f)), m.W(O + a * c0 + n * 0.07f + up * (fy + 0.7f)), n, Shade(Pick(Niche), 0.45f));
                     float r = R(0f, 1f);
@@ -339,7 +363,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             {
                 float z0 = -13.375f + 0.25f * i, z1 = z0 + 0.25f, top = 0.2f * (i + 1);
                 Vector3 a = V3(13.3f, 0f, z0), b = V3(15.5f, top, z1);
-                Box(m.g, m.c + a, m.c + b, Pick(i % 3 == 0 ? Trim : Ashlar), 0.012f);
+                MasonStep(m.g, m.c + a, m.c + b, Pick(i % 3 == 0 ? Trim : Ashlar), 0.012f);
                 m.Solid("GalleryStair", a, b);
             }
             Color32 wood = Shade(Oak, 0.95f);
@@ -349,7 +373,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                 float railY = 1.1f + (zc + 13.3f) * 0.7816f;
                 UrnAA(m, 13.35f, top, zc - 0.04f, 13.45f, railY - 0.04f, zc + 0.04f, wood);
             }
-            Limb(m.g, m.W(13.4f, 1.1f, -13.3f), m.W(13.4f, 4.5f, -8.95f), 0.045f, 0.045f, wood, 0f);
+            Handrail(m.g, m.W(13.4f, 1.1f, -13.3f), m.W(13.4f, 4.5f, -8.95f), .045f, wood);
             for (int g = 0; g < 3; g++)
             {
                 float z0 = -13.375f + 1.5f * g;
@@ -386,8 +410,9 @@ namespace DakaDaka.CryptDemo.EditorTools
                     Color32 bracket = Pick(Ashlar);
                     if (miniRaidLook)
                     {
-                        CarvedSlab(m, O, a, n, c - .1f, c + .1f, -.028f, .28f, y - .5f, y - .19f, bracket, Palmette);
-                        CarvedSlab(m, O, a, n, c - .14f, c + .14f, -.028f, .421f, y - .19f, y - .1f, shelf, Sill);
+                        CarvedSlab(m, O, a, n, c - .1f, c + .1f, -.028f, .334f, y - .5f, y - .26f, bracket, Palmette);
+                        CarvedSlab(m, O, a, n, c - .125f, c + .125f, -.028f, .397f, y - .26f, y - .19f, bracket, Beads);
+                        CarvedSlab(m, O, a, n, c - .14f, c + .14f, -.028f, .476f, y - .19f, y - .1f, shelf, Sill);
                     }
                     else UrnWB(m, O, a, n, c - .1f, c + .1f, .04f, .3f, y - .5f, y - .1f, bracket);
                 }
@@ -586,7 +611,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             {
                 float zt = 7.875f - 0.25f * (j - 1), zb = zt - 0.25f, top = -rise * j;
                 Vector3 a = V3(3.03f, y0, zb), b = V3(4.8f, top, zt);
-                Box(m.g, m.c + a, m.c + b, Pick(j % 3 == 0 ? Trim : Ashlar), 0.012f);
+                MasonStep(m.g, m.c + a, m.c + b, Pick(j % 3 == 0 ? Trim : Ashlar), 0.012f);
                 m.Solid("WellStair", a, b);
                 Box(m.g, m.c + V3(4.8f, y0, zb), m.c + V3(5.0f, top + 0.9f, zt), Shade(Pick(Ashlar), 0.92f), 0f);
                 m.Solid("WellStairCheek", V3(4.8f, y0, zb), V3(5.0f, top + 1.0f, zt));

@@ -379,7 +379,13 @@ namespace DakaDaka.CryptDemo.EditorTools
                 for (int k = 0; k < 2; k++)
                     if (m.At(side, k) != Socket.Wall)
                         arches.Add(new Arch(WallInner + (k == 0 ? -SocketOffset : SocketOffset), DoorHalf, DoorSpring));
-                Skin(g, o, a, up, -n, WallInner * 2f, m.wallHeight, 1.1f, 0.55f, Ashlar, arches.ToArray());
+                void WallCourses() => Skin(g, o, a, up, -n, WallInner * 2f, m.wallHeight, 1.1f, .55f, Ashlar, arches.ToArray());
+                if (miniRaidLook && arches.Count > 0 && !mDry)
+                {
+                    MDryRun(WallCourses);
+                    GateWall(m,side,o,a,-n);
+                }
+                else WallCourses();
 
                 // plinth course along the foot of the wall (on the entry plane), interrupted at doorways; it stops
                 // 0.14 m short of the corners so the plinths of two sides never overlap
@@ -425,16 +431,27 @@ namespace DakaDaka.CryptDemo.EditorTools
                     if (st == Socket.Wall) continue;
                     float along = k == 0 ? -SocketOffset : SocketOffset;
                     var arch = new Arch(WallInner + along, DoorHalf, DoorSpring);
-                    Ring(g, o, a, up, -n, arch, Trim, 0.34f, 0.06f, 9);
-                    Reveal(g, o, a, up, -n, arch, ModuleHalf - WallInner, Trim, true, 9);
+                    void OriginalArch()
+                    {
+                        Ring(g, o, a, up, -n, arch, Trim, .34f, .06f, 9);
+                        Reveal(g, o, a, up, -n, arch, ModuleHalf - WallInner, Trim, true, 9);
+                    }
                     Vector3 sc = m.c + a * along;
+                    if (miniRaidLook && st == Socket.Open && !mDry)
+                    {
+                        MDryRun(OriginalArch);
+                        GateSurround(m,sc+n*WallInner,a,-n);
+                    }
+                    else OriginalArch();
                     if (st == Socket.Open)
                     {
-                        if (miniRaidLook) PortalBadge(m, sc+n*WallInner, -n);
+                        if (miniRaidLook) PortalBadge(m, sc+n*(WallInner-.095f)+up*.044f, -n);
                         // (the dim warm doorway fill is added by MiniMapAssembler, only where the doorway stays passable)
                         // threshold slab through the wall: 2 m x 0.5 m at the entry plane
-                        Vector3 t0 = sc + n * WallInner - a * DoorHalf, t1 = sc + n * ModuleHalf + a * DoorHalf;
-                        Tile(g, t0, t0 + a * DoorHalf * 2f, t1, t1 - a * DoorHalf * 2f, up, Pick(Trim), 0.03f, 0.015f);
+                        float mouth = miniRaidLook ? GateMouth : DoorHalf;
+                        float seam = miniRaidLook ? 1.022f : DoorHalf;
+                        Vector3 t0 = sc + n * WallInner - a * mouth, t1 = sc + n * ModuleHalf + a * seam;
+                        Tile(g, t0, t0 + a * mouth * 2f, t1, t1 - a * seam * 2f, up, Pick(Trim), .03f, .015f);
                     }
                     else
                     {

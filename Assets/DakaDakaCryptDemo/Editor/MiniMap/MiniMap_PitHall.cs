@@ -60,7 +60,9 @@ namespace DakaDaka.CryptDemo.EditorTools
 
         private static void PitBox(MiniModule m, float x0, float y0, float z0, float x1, float y1, float z1, Color32 col, float bevel = 0f)
         {
-            Box(m.g, m.W(Mathf.Min(x0, x1), Mathf.Min(y0, y1), Mathf.Min(z0, z1)), m.W(Mathf.Max(x0, x1), Mathf.Max(y0, y1), Mathf.Max(z0, z1)), col, bevel);
+            if (miniRaidLook && col.a == Oak.a)
+                RailTimber(m.g, m.W(x0,y0,z0), m.W(x1,y1,z1), col);
+            else Box(m.g, m.W(Mathf.Min(x0, x1), Mathf.Min(y0, y1), Mathf.Min(z0, z1)), m.W(Mathf.Max(x0, x1), Mathf.Max(y0, y1), Mathf.Max(z0, z1)), col, bevel);
         }
 
         private static void PitSolid(MiniModule m, string name, float x0, float y0, float z0, float x1, float y1, float z1)
@@ -71,7 +73,8 @@ namespace DakaDaka.CryptDemo.EditorTools
         /// <summary>Square-section timber between two LOCAL points (half = half the side).</summary>
         private static void PitBeam(MiniModule m, Vector3 a, Vector3 b, float half, Color32 col)
         {
-            Limb(m.g, m.W(a), m.W(b), half, half, col, 0f);
+            if (miniRaidLook && col.a == Oak.a) Handrail(m.g, m.W(a), m.W(b), half, col);
+            else Limb(m.g, m.W(a), m.W(b), half, half, col, 0f);
         }
 
         // ------------------------------------------------------------------ floors, pillars, arcades, walls, ceiling
@@ -587,8 +590,18 @@ namespace DakaDaka.CryptDemo.EditorTools
                 for (int k=0;k<=4;k++)
                 {
                     float z=-13.625f+k*1.25f;
-                    PitBox(m,post-.066f,k+.22f,z-.066f,post+.066f,k+.33f,z+.066f,C(67,61,51));
-                    PitBox(m,post-.064f,k+.98f,z-.064f,post+.064f,k+1.04f,z+.064f,C(128,87,46));
+                    if (miniRaidLook)
+                    {
+                        // Strap the outboard post to the tread, including the last post at the landing.
+                        float y = k == 4 ? 3.94f : k+.145f;
+                        float heel = k == 4 ? z-.055f : z+.025f;
+                        FacedBlock(m.g,m.W((post+x)*.5f,y,heel),V3(.286f,.076f,.115f),
+                            Quaternion.identity,Wrought,Forging,.006f);
+                        if (k == 4)
+                            RailTimber(m.g,m.W(post-.05f,y,z-.05f),m.W(post+.05f,4.1f,z+.05f),wood);
+                    }
+                    else PitBox(m,post-.066f,k+.22f,z-.066f,post+.066f,k+.33f,z+.066f,C(67,61,51));
+                    if (!miniRaidLook) PitBox(m,post-.064f,k+.98f,z-.064f,post+.064f,k+1.04f,z+.064f,C(128,87,46));
                 }
             }
             PitSlopeRail(m, false, 1.93f, -13.625f, -8.625f, 0.1f, 4.1f);

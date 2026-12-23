@@ -83,6 +83,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             CoreBand(2.01f, 1.04f, 2.36f, 0.86f);
             CoreBand(2.36f, 0.86f, 2.63f, 0.53f);
             CoreBand(2.63f, 0.53f, 2.75f, 0.20f);
+            if (miniRaidLook) RubbleShoulders(g);
             var rubble = PlugObject("Plug_Rubble", g);
             PlugCollider(rubble, V3(-1f, 0f, 0f), V3(1f, 2.7f, 0.5f), level);
             PlugCollider(rubble, V3(-1.4f, 0f, 0.5f), V3(1.4f, 0.9f, 2.1f), level);
@@ -92,32 +93,40 @@ namespace DakaDaka.CryptDemo.EditorTools
             // ---- door: lintel and boarded tympanum (static), plank leaf on a hinge at its west edge
             const float leafW = 1.86f, leafH = 2.38f, hingeX = -0.93f;
             g = new Geo();
-            Box(g, V3(-1.02f, 2.38f, -0.09f), V3(1.02f, 2.56f, 0.09f), Pick(new[] { Oak }), 0.02f);              // lintel
-            for (float x = -0.9f; x < 0.9f; x += 0.3f)                                                            // tympanum boards
+            if (miniRaidLook) GateFrame(g);
+            else
             {
-                float top = DoorSpring + Mathf.Sqrt(Mathf.Max(0f, DoorHalf * DoorHalf - (x + 0.15f) * (x + 0.15f))) - 0.04f;
-                if (top > 2.58f) Box(g, V3(x, 2.56f, -0.03f), V3(x + 0.28f, top, 0.03f), Shade(Oak, R(0.8f, 0.95f)), 0f);
+                Box(g, V3(-1.02f, 2.38f, -0.09f), V3(1.02f, 2.56f, 0.09f), Pick(new[] { Oak }), 0.02f);              // lintel
+                for (float x = -0.9f; x < 0.9f; x += 0.3f)                                                            // tympanum boards
+                {
+                    float top = DoorSpring + Mathf.Sqrt(Mathf.Max(0f, DoorHalf * DoorHalf - (x + 0.15f) * (x + 0.15f))) - 0.04f;
+                    if (top > 2.58f) Box(g, V3(x, 2.56f, -0.03f), V3(x + 0.28f, top, 0.03f), Shade(Oak, R(0.8f, 0.95f)), 0f);
+                }
+                foreach (float sx in new[] { -1f, 1f })                                                               // jamb posts
+                    Box(g, V3(sx * 1.0f - 0.07f, 0f, -0.09f), V3(sx * 1.0f + 0.07f, 2.38f, 0.09f), Shade(Oak, 0.9f), 0.015f);
             }
-            foreach (float sx in new[] { -1f, 1f })                                                               // jamb posts
-                Box(g, V3(sx * 1.0f - 0.07f, 0f, -0.09f), V3(sx * 1.0f + 0.07f, 2.38f, 0.09f), Shade(Oak, 0.9f), 0.015f);
             var door = PlugObject("Plug_Door", g);
             var hinge = new GameObject("Hinge");
             hinge.transform.SetParent(door.transform, false);
             hinge.transform.localPosition = V3(hingeX, 0f, 0f);
             var lg = new Geo();
-            for (int i = 0; i < 5; i++)                                                                           // planks
+            if (miniRaidLook) GateLeafMesh(lg);
+            else
             {
-                float x0 = i * leafW / 5f + 0.008f, x1 = (i + 1) * leafW / 5f - 0.008f;
-                Box(lg, V3(x0, 0.03f, -0.035f), V3(x1, leafH - R(0f, 0.04f), 0.035f), Shade(Oak, R(0.82f, 1.02f)), 0.012f);
-            }
-            foreach (float y in new[] { 0.42f, 1.2f, 1.98f })                                                     // iron straps both faces
-                foreach (float z in new[] { -0.045f, 0.045f })
-                    Box(lg, V3(0.04f, y - 0.045f, z - 0.01f), V3(leafW - 0.18f, y + 0.045f, z + 0.01f), Iron, 0f);
-            foreach (float z in new[] { -0.07f, 0.07f })                                                          // ring pulls
-            {
-                Vector3 c = V3(leafW - 0.28f, 1.08f, z);
-                Limb(lg, c + V3(-0.07f, 0f, 0f), c + V3(0f, -0.08f, 0f), 0.012f, 0.012f, Iron, 0f);
-                Limb(lg, c + V3(0f, -0.08f, 0f), c + V3(0.07f, 0f, 0f), 0.012f, 0.012f, Iron, 0f);
+                for (int i = 0; i < 5; i++)                                                                           // planks
+                {
+                    float x0 = i * leafW / 5f + 0.008f, x1 = (i + 1) * leafW / 5f - 0.008f;
+                    Box(lg, V3(x0, 0.03f, -0.035f), V3(x1, leafH - R(0f, 0.04f), 0.035f), Shade(Oak, R(0.82f, 1.02f)), 0.012f);
+                }
+                foreach (float y in new[] { 0.42f, 1.2f, 1.98f })                                                     // iron straps both faces
+                    foreach (float z in new[] { -0.045f, 0.045f })
+                        Box(lg, V3(0.04f, y - 0.045f, z - 0.01f), V3(leafW - 0.18f, y + 0.045f, z + 0.01f), Iron, 0f);
+                foreach (float z in new[] { -0.07f, 0.07f })                                                          // ring pulls
+                {
+                    Vector3 c = V3(leafW - 0.28f, 1.08f, z);
+                    Limb(lg, c + V3(-0.07f, 0f, 0f), c + V3(0f, -0.08f, 0f), 0.012f, 0.012f, Iron, 0f);
+                    Limb(lg, c + V3(0f, -0.08f, 0f), c + V3(0.07f, 0f, 0f), 0.012f, 0.012f, Iron, 0f);
+                }
             }
             var leaf = PlugObject("Leaf", lg, hinge.transform);
             var blocker = new GameObject("LeafCollider");

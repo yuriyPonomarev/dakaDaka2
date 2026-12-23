@@ -643,6 +643,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             for (int i = 0; i < posts; i++)
             {
                 float t = (float)i / (posts - 1), px = Mathf.Lerp(x0, x1, t), pz = Mathf.Lerp(z0, z1, t);
+                if (miniRaidLook) PostCollars(g,m.W(px,yFloor,pz),1f,.05f);
                 Box(g, m.W(px - 0.05f, yFloor, pz - 0.05f), m.W(px + 0.05f, yFloor + 1.0f, pz + 0.05f), fe, 0f);
             }
             float ax = Mathf.Min(x0, x1), bx = Mathf.Max(x0, x1), az = Mathf.Min(z0, z1), bz = Mathf.Max(z0, z1);
@@ -672,10 +673,23 @@ namespace DakaDaka.CryptDemo.EditorTools
                 Quaternion q = Quaternion.Euler(0f, Mathf.Atan2(n.x, n.z) * Mathf.Rad2Deg, 0f);
                 Vector3 c0 = m.c + n * ap;
                 Block(g, c0 + up * (VltGal + 0.08f), new Vector3(2f * L, 0.16f, 0.22f), q, Pick(Trim), 0f);
-                Block(g, c0 + up * (VltGal + 1.03f), new Vector3(2f * L, 0.12f, 0.26f), q, Pick(Trim), 0f);
+                Color32 cap = Pick(Trim);
+                Vector3 crest = c0 + up * (VltGal + 1.03f);
+                if (miniRaidLook) Coping(g,crest-u*L,crest+u*L,.26f,.12f,cap);
+                else Block(g,crest,new Vector3(2f*L,.12f,.26f),q,cap,0f);
                 int cnt = Mathf.RoundToInt(2f * L / 0.45f);
                 for (int i = 0; i <= cnt; i++)
-                    Block(g, c0 + u * (-L + 2f * L * i / cnt) + up * (VltGal + 0.55f), new Vector3(0.09f, 0.86f, 0.09f), q, Pick(Trim), 0f);
+                {
+                    Vector3 foot = c0 + u * (-L + 2f * L * i / cnt) + up * VltGal;
+                    Color32 post = Pick(Trim);
+                    if (miniRaidLook)
+                    {
+                        FacedBlock(g,foot+up*.56f,V3(.11f,.66f,.11f),q,CutTint(post),Flutes,.009f);
+                        FacedBlock(g,foot+up*.201f,V3(.17f,.082f,.17f),q,CutTint(post),Beads,.008f);
+                        FacedBlock(g,foot+up*.925f,V3(.16f,.09f,.16f),q,CutTint(post),Beads,.008f);
+                    }
+                    else Block(g,foot+up*.55f,V3(.09f,.86f,.09f),q,post,0f);
+                }
                 if ((f & 1) == 0)
                 {
                     Vector3 c = n * ap;
@@ -727,7 +741,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             for (int j = 1; j <= 12; j++)
             {
                 float xa = 10.875f + 0.25f * (j - 1), xb = xa + 0.25f, top = 0.2f * j;
-                Box(g, m.W(xa, 0f, 6.4f), m.W(xb, top, 8.0f), Pick(Trim), 0f);
+                MasonStep(g, m.W(xa, 0f, 6.4f), m.W(xb, top, 8.0f), Pick(Trim), 0f);
                 m.Solid("StairA", new Vector3(xa, -0.4f, 6.4f), new Vector3(xb, top, 8.0f));
             }
             Box(g, m.W(13.875f, 0f, 6.4f), m.W(15.45f, 2.4f, 11.2f), Pick(Trim), 0f);
@@ -737,7 +751,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             for (int j = 1; j <= 13; j++)
             {
                 float xb = 13.875f - 0.25f * (j - 1), xa = xb - 0.25f, top = 2.4f + 0.2f * j;
-                Box(g, m.W(xa, 0f, 9.6f), m.W(xb, top, 11.2f), Pick(Trim), 0f);
+                MasonStep(g, m.W(xa, 0f, 9.6f), m.W(xb, top, 11.2f), Pick(Trim), 0f);
                 m.Solid("StairB", new Vector3(xa, -0.4f, 9.6f), new Vector3(xb, top, 11.2f));
             }
             Tile(g, m.W(10.625f, VltGal, 9.6f), m.W(8.5f, VltGal, 9.6f), m.W(6.9f, VltGal, 11.2f), m.W(10.625f, VltGal, 11.2f), Vector3.up, Pick(Trim), 0.02f, 0.01f);
@@ -802,7 +816,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             for (int i = 1; i <= 16; i++)
             {
                 float zt = 3.125f - 0.25f * (i - 1), zbt = zt - 0.25f, top = VltLow - 0.2f * i;
-                Box(g, m.W(2.4f, -4f, zbt), m.W(4.0f, top, zt), Pick(Trim), 0f);
+                MasonStep(g, m.W(2.4f, -4f, zbt), m.W(4.0f, top, zt), Pick(Trim), 0f);
                 m.Solid("CryptStair", new Vector3(2.4f, -4.4f, zbt), new Vector3(4.0f, top, zt));
             }
 

@@ -137,7 +137,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             for (int i = 0; i < 4; i++)
             {
                 float z0 = 10.2f + 0.55f * i, h = 0.19f * (i + 1);
-                ChaBox(g, m.W(-ChaHalf, 0f, z0), m.W(ChaHalf, h, z0 + 0.55f), Pick(Trim), 0.02f);
+                MasonStep(g, m.W(-ChaHalf, 0f, z0), m.W(ChaHalf, h, z0 + 0.55f), Pick(Trim), 0.02f);
                 m.Solid("AltarStep", new Vector3(-ChaHalf, 0f, z0), new Vector3(ChaHalf, h, z0 + 0.55f));
             }
             ChaBox(g, m.W(-ChaHalf, 0f, 12.4f), m.W(ChaHalf, 0.95f, 15.5f), Pick(Trim), 0.03f);
@@ -158,10 +158,14 @@ namespace DakaDaka.CryptDemo.EditorTools
                 var door = new Arch(15.5f, 1.5f, 3.2f);
                 Vector3 o = m.W(-15.5f, 0f, -15.5f);
                 Ring(g, o, X, Y, Z, door, Trim, 0.32f, 0.06f, 9);
-                ChaBox(g, m.W(-1.45f, 0f, -15.47f), m.W(-0.03f, 3.2f, -15.3f), Shade(Oak, 0.9f), 0.02f);
-                ChaBox(g, m.W(0.03f, 0f, -15.47f), m.W(1.45f, 3.2f, -15.3f), Oak, 0.02f);
-                ChaBox(g, m.W(-1.5f, 1.0f, -15.3f), m.W(1.5f, 1.14f, -15.22f), Iron, 0f);
-                ChaBox(g, m.W(-1.5f, 2.2f, -15.3f), m.W(1.5f, 2.34f, -15.22f), Iron, 0f);
+                if (miniRaidLook) BarredEntrance(g,m.W(0,0,-15.47f),Quaternion.identity,true);
+                else
+                {
+                    ChaBox(g, m.W(-1.45f, 0f, -15.47f), m.W(-0.03f, 3.2f, -15.3f), Shade(Oak, 0.9f), 0.02f);
+                    ChaBox(g, m.W(0.03f, 0f, -15.47f), m.W(1.45f, 3.2f, -15.3f), Oak, 0.02f);
+                    ChaBox(g, m.W(-1.5f, 1.0f, -15.3f), m.W(1.5f, 1.14f, -15.22f), Iron, 0f);
+                    ChaBox(g, m.W(-1.5f, 2.2f, -15.3f), m.W(1.5f, 2.34f, -15.22f), Iron, 0f);
+                }
             }
 
             // ---------------------------------------------------------------- rubble, fallen stone
@@ -398,13 +402,17 @@ namespace DakaDaka.CryptDemo.EditorTools
                     if (float.IsNaN(runStart)) runStart = zs;
                     Color32 cut=Pick(Trim);
                     ChaBox(g,m.W(x-.115f,y,mid-.12f),m.W(x+.115f,y+.15f,mid+.12f),cut,.014f);
-                    ChaBox(g,m.W(x-.076f,y+.15f,mid-.074f),m.W(x+.076f,y+.69f,mid+.074f),cut,.019f);
+                    if (miniRaidLook)
+                        FacedBlock(g,m.W(x,y+.42f,mid),V3(.152f,.54f,.148f),Quaternion.identity,CutTint(cut),Flutes,.015f);
+                    else ChaBox(g,m.W(x-.076f,y+.15f,mid-.074f),m.W(x+.076f,y+.69f,mid+.074f),cut,.019f);
                     ChaBox(g,m.W(x-.115f,y+.69f,mid-.12f),m.W(x+.115f,y+.82f,mid+.12f),cut,.014f);
                 }
                 else if (!float.IsNaN(runStart))
                 {
                     float runEnd = zs;
-                    ChaBox(g, m.W(x - 0.12f, y + 0.82f, runStart), m.W(x + 0.12f, y + 1.0f, runEnd), Pick(Trim), 0f);
+                    Color32 cap = Pick(Trim);
+                    if (miniRaidLook) Coping(g,m.W(x,y+.91f,runStart),m.W(x,y+.91f,runEnd),.24f,.18f,cap);
+                    else ChaBox(g, m.W(x - .12f, y + .82f, runStart), m.W(x + .12f, y + 1f, runEnd), cap, 0f);
                     ChaBox(g, m.W(x - 0.14f, y, runStart - 0.06f), m.W(x + 0.14f, y + 1.05f, runStart + 0.12f), Pick(Trim), 0f);
                     ChaBox(g, m.W(x - 0.14f, y, runEnd - 0.12f), m.W(x + 0.14f, y + 1.05f, runEnd + 0.06f), Pick(Trim), 0f);
                     m.Solid("Balustrade", new Vector3(x - 0.14f, y, runStart), new Vector3(x + 0.14f, y + 1.0f, runEnd));
@@ -470,7 +478,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             for (int k = 1; k <= 19; k++)
             {
                 float z1 = 9.875f - 0.25f * (k - 1), z0 = z1 - 0.25f, top = -0.2f * k;
-                ChaBox(g, m.W(5.5f, fy, z0), m.W(6.9f, top, z1), Pick(Trim), 0.01f);
+                MasonStep(g, m.W(5.5f, fy, z0), m.W(6.9f, top, z1), Pick(Trim), 0.01f);
                 m.Solid("CryptStep", new Vector3(5.5f, fy, z0), new Vector3(6.9f, top, z1));
             }
             // kerbs round the opening in the aisle floor

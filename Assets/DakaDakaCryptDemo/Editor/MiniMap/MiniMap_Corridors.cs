@@ -266,7 +266,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                 Vector3 p1 = edge + dir * (0.25f * i) + side * (width * 0.5f);
                 Vector3 mn = Vector3.Min(p0, p1), mx = Vector3.Max(p0, p1);
                 mn.y = CorFloor; mx.y = top;
-                Box(m.g, m.W(mn), m.W(mx), Pick(i % 2 == 0 ? Trim : Ashlar), 0.015f);
+                MasonStep(m.g, m.W(mn), m.W(mx), Pick(i % 2 == 0 ? Trim : Ashlar), 0.015f);
                 m.Solid("Step", mn, mx);
             }
         }
@@ -694,7 +694,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             {
                 float top = CorFloor - 0.18125f * i;
                 float za = -1.875f - 0.25f * i, zb = za + 0.25f;
-                Box(m.g, m.W(-0.9f, fy, za), m.W(1.1f, top, zb), Pick(i % 2 == 0 ? Trim : Ashlar), 0.012f);
+                MasonStep(m.g, m.W(-0.9f, fy, za), m.W(1.1f, top, zb), Pick(i % 2 == 0 ? Trim : Ashlar), 0.012f);
                 m.Solid("DeepStep", V3(-0.9f, fy, za), V3(1.1f, top, zb));
             }
             // kerbs round the opening
@@ -829,7 +829,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             for (int i = 1; i <= 25; i++)
             {
                 float xa = -5.625f + 0.25f * (i - 1), top = CorFloor + 0.2f * i;
-                Box(m.g, m.W(xa, CorFloor, 6f), m.W(xa + 0.25f, top, 7.5f), Pick(i % 2 == 0 ? Trim : Ashlar), 0.012f);
+                MasonStep(m.g, m.W(xa, CorFloor, 6f), m.W(xa + 0.25f, top, 7.5f), Pick(i % 2 == 0 ? Trim : Ashlar), 0.012f);
                 m.Solid("UpStep", V3(xa, CorFloor, 6f), V3(xa + 0.25f, top, 7.5f));
             }
             // deck slabs and paving

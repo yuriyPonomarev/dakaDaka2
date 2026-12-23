@@ -48,10 +48,10 @@ namespace DakaDaka.CryptDemo.EditorTools
             {
                 float top = -0.2f * (i + 1);
                 float hiE = 5.5f - i * 0.36f, loE = hiE - 0.36f;
-                Box(m.g, m.W(3.4f, pitY, loE), m.W(5.5f, top, hiE), Shade(Pick(Ashlar), 1.05f), 0f);
+                MasonStep(m.g, m.W(3.4f, pitY, loE), m.W(5.5f, top, hiE), Shade(Pick(Ashlar), 1.05f), 0f);
                 m.Solid("StairE", new Vector3(3.4f, pitY - 0.1f, loE), new Vector3(5.5f, top, hiE));
                 float loW = -5.5f + i * 0.36f, hiW = loW + 0.36f;
-                Box(m.g, m.W(-5.5f, pitY, loW), m.W(-3.4f, top, hiW), Shade(Pick(Ashlar), 1.05f), 0f);
+                MasonStep(m.g, m.W(-5.5f, pitY, loW), m.W(-3.4f, top, hiW), Shade(Pick(Ashlar), 1.05f), 0f);
                 m.Solid("StairW", new Vector3(-5.5f, pitY - 0.1f, loW), new Vector3(-3.4f, top, hiW));
             }
 
@@ -345,7 +345,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             for (int j = 0; j < 20; j++)
             {
                 float x0 = -1.625f + 0.25f * j, x1 = x0 + 0.25f, top = gy - 0.2f * (j + 1);
-                Box(m.g, m.W(x0, 0f, 13.2f), m.W(x1, top, 15.0f), Shade(Pick(Ashlar), 1.05f), 0f);
+                MasonStep(m.g, m.W(x0, 0f, 13.2f), m.W(x1, top, 15.0f), Shade(Pick(Ashlar), 1.05f), 0f);
                 m.Solid("GalleryStair", new Vector3(x0, -0.1f, 13.2f), new Vector3(x1, top, 15.0f));
                 Box(m.g, m.W(x0, top, 13.2f), m.W(x1, top + 0.85f, 13.4f), Pick(Ashlar), 0f);
                 m.Solid("GalleryStairWall", new Vector3(x0, top, 13.2f), new Vector3(x1, top + 0.85f, 13.4f));
@@ -380,7 +380,14 @@ namespace DakaDaka.CryptDemo.EditorTools
                 if (R(0f, 1f) < 0.62f)
                 {
                     float h = R(0.65f, 1.0f);
-                    CemBox(m, O, a, n, s, s + len, 0.04f, 0.26f, 0.3f, 0.3f + h, Pick(Trim));
+                    Color32 cap = Pick(Trim);
+                    if (miniRaidLook)
+                    {
+                        Vector3 p = m.W(O+a*s+ n*.04f+Vector3.up*.3f);
+                        Vector3 q = m.W(O+a*(s+len)+ n*.26f+Vector3.up*(.3f+h));
+                        Parapet(m.g,Vector3.Min(p,q),Vector3.Max(p,q),cap);
+                    }
+                    else CemBox(m, O, a, n, s, s + len, .04f, .26f, .3f, .3f + h, cap);
                     m.Solid("Rail", O + a * s + n * 0.04f + Vector3.up * 0.3f, O + a * (s + len) + n * 0.26f + Vector3.up * (0.3f + h));
                 }
                 s += len;
@@ -416,7 +423,17 @@ namespace DakaDaka.CryptDemo.EditorTools
             }
             else CemBox(m, O, a, n, s0, s1, 0f, .5f, 0f, .4f, foundation);
             for (int k = 0; k <= nb; k++)
-                CemBox(m, O, a, n, s0 + k * pitch, s0 + k * pitch + 0.2f, 0f, 0.5f, 0.4f, top, Shade(Pick(Ashlar), 0.95f));
+            {
+                float x = s0 + k * pitch;
+                Color32 pier = Shade(Pick(Ashlar), .95f);
+                if (!miniRaidLook) CemBox(m, O, a, n, x, x+.2f, 0f, .5f, .4f, top, pier);
+                else for (int t = 0; t < tiers; t++)
+                {
+                    float y = .4f + t * .7f;
+                    CarvedSlab(m,O,a,n,x,x+.2f,0,.457f,y,y+.5f,pier,Flutes);
+                    CarvedSlab(m,O,a,n,x,x+.2f,0,.5f,y+.5f,y+.7f,pier,GateRose);
+                }
+            }
             for (int j = 0; j < nb; j++)
             {
                 float c0 = s0 + j * pitch + 0.2f, c1 = c0 + w, cm = (c0 + c1) * 0.5f;
@@ -425,39 +442,43 @@ namespace DakaDaka.CryptDemo.EditorTools
                     float y0 = 0.4f + 0.7f * t;
                     Color32 lintel = Shade(Pick(Ashlar), .9f);
                     if (miniRaidLook)
-                        CarvedSlab(m, O, a, n, c0, c1, 0, .5f, y0 + .5f, y0 + .7f, lintel,
-                            t == tiers - 1 ? LeafCourse : Sill);
+                    {
+                        CarvedSlab(m,O,a,n,c0,c1,0,.44f,y0+.5f,y0+.62f,lintel,t == tiers-1 ? LeafCourse : Sill);
+                        CarvedSlab(m,O,a,n,c0,c1,0,.5f,y0+.62f,y0+.7f,lintel,Beads);
+                    }
                     else CemBox(m, O, a, n, c0, c1, 0f, .5f, y0 + .5f, y0 + .7f, lintel);
                     // dark back of the cell
                     m.g.Quad(m.W(O + a * c0 + n * 0.06f + up * y0), m.W(O + a * c1 + n * 0.06f + up * y0),
                         m.W(O + a * c1 + n * 0.06f + up * (y0 + 0.5f)), m.W(O + a * c0 + n * 0.06f + up * (y0 + 0.5f)), n, Shade(Pick(Niche), 0.45f));
+                    // The seals and broken fragments move with the lid. Keep the outer sill on the solid.
+                    Vector3 lid = miniRaidLook ? O - n*.23f : O;
                     Color32 plate = Shade(Pick(Trim), 0.78f);
                     float r = R(0f, 1f);
                     if (r < 0.52f)
                     {
                         if (miniRaidLook)
-                            CarvedSlab(m, O, a, n, c0 + .02f, c1 - .02f, .40f, .48f, y0 + .03f, y0 + .47f,
+                            CarvedSlab(m, lid, a, n, c0 + .02f, c1 - .02f, .40f, .48f, y0 + .03f, y0 + .47f,
                                 plate, j % 3 == 2 ? VotiveRose : Tablet);
                         else CemBox(m, O, a, n, c0 + .02f, c1 - .02f, .40f, .48f, y0 + .03f, y0 + .47f, plate);
                         // Family seals vary by burial bay. Keep the broken and open bays empty.
                         if (j%3!=2)
                         {
                             float wide=j%3==0 ? .12f : .19f;
-                            CemBox(m,O,a,n,cm-wide,cm+wide,.477f,.503f,y0+.17f,y0+.33f,C(89,64,43));
-                            CemBox(m,O,a,n,cm-.015f,cm+.015f,.503f,.517f,y0+.186f,y0+.314f,C(175,133,67));
-                            if (j%3==0) CemBox(m,O,a,n,cm-.066f,cm+.066f,.517f,.528f,y0+.249f,y0+.274f,C(175,133,67));
+                            CemBox(m,lid,a,n,cm-wide,cm+wide,.477f,.503f,y0+.17f,y0+.33f,C(89,64,43));
+                            CemBox(m,lid,a,n,cm-.015f,cm+.015f,.503f,.517f,y0+.186f,y0+.314f,C(175,133,67));
+                            if (j%3==0) CemBox(m,lid,a,n,cm-.066f,cm+.066f,.517f,.528f,y0+.249f,y0+.274f,C(175,133,67));
                         }
                     }
                     else if (r < 0.64f)
                     {
                         float f = c0 + 0.02f + (w - 0.04f) * R(0.35f, 0.65f);
-                        CemBox(m, O, a, n, c0 + 0.02f, f - 0.01f, 0.40f, 0.48f, y0 + 0.03f, y0 + 0.47f, plate);
-                        CemBox(m, O, a, n, f + 0.01f, c1 - 0.02f, 0.36f, 0.44f, y0, y0 + 0.43f, Shade(plate, 0.92f));
+                        CemBox(m, lid, a, n, c0 + 0.02f, f - 0.01f, 0.40f, 0.48f, y0 + 0.03f, y0 + 0.47f, plate);
+                        CemBox(m, lid, a, n, f + 0.01f, c1 - 0.02f, 0.36f, 0.44f, y0, y0 + 0.43f, Shade(plate, 0.92f));
                     }
                     else
                     {
                         if (r < 0.80f)
-                            CemBox(m, O, a, n, c0 + 0.04f, c0 + 0.04f + w * R(0.35f, 0.6f), 0.40f, 0.48f, y0 + 0.03f, y0 + 0.03f + R(0.12f, 0.26f), plate);
+                            CemBox(m, lid, a, n, c0 + 0.04f, c0 + 0.04f + w * R(0.35f, 0.6f), 0.40f, 0.48f, y0 + 0.03f, y0 + 0.03f + R(0.12f, 0.26f), plate);
                         if (R(0f, 1f) < 0.6f)
                         {
                             int bones = R(0f, 1f) < 0.5f ? 2 : 3;

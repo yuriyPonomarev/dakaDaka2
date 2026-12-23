@@ -164,9 +164,9 @@ namespace DakaDaka.CryptDemo.EditorTools
             Color32 railCol = Shade(Oak, 0.9f);
             foreach (float pz in new[] { 10.4f, 11.3f, 12.2f })
                 LibAA(m, -9.95f, 5.0f, pz - 0.05f, -9.85f, 6.0f, pz + 0.05f, railCol);
-            Limb(m.g, m.W(-9.9f, 6.0f, 10.4f), m.W(-9.9f, 6.0f, 11.3f), 0.04f, 0.04f, railCol, 0f);
-            Limb(m.g, m.W(-9.9f, 6.0f, 11.3f), m.W(-10.5f, 4.4f, 12.6f), 0.04f, 0.035f, railCol, 0f);
-            Limb(m.g, m.W(-9.9f, 5.5f, 10.4f), m.W(-10.2f, 4.9f, 11.5f), 0.03f, 0.03f, railCol, 0f);
+            Handrail(m.g, m.W(-9.9f, 6.0f, 10.4f), m.W(-9.9f, 6.0f, 11.3f), .04f, railCol);
+            Handrail(m.g, m.W(-9.9f, 6.0f, 11.3f), m.W(-10.5f, 4.4f, 12.6f), .04f, railCol, .035f);
+            Handrail(m.g, m.W(-9.9f, 5.5f, 10.4f), m.W(-10.2f, 4.9f, 11.5f), .03f, railCol);
 
             // ---- light: cool-blue magical lamps, warm candles, blue haze in the well
             Vector3 fMin = V3(-15.5f, -0.5f, -15.5f), fMax = V3(15.5f, 10f, 15.5f);
@@ -328,7 +328,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             {
                 float zh = -7.375f - 0.25f * i, zl = zh - 0.25f, top = -0.2f * (i + 1);
                 Vector3 a = V3(10f, -4f, zl), b = V3(11.6f, top, zh);
-                Box(m.g, m.c + a, m.c + b, Pick(i % 3 == 0 ? Trim : Ashlar), 0.012f);
+                MasonStep(m.g, m.c + a, m.c + b, Pick(i % 3 == 0 ? Trim : Ashlar), 0.012f);
                 m.Solid("DownStair", a, b);
             }
             // curbs on the slab edges round the opening, and railings on its open sides
@@ -355,12 +355,13 @@ namespace DakaDaka.CryptDemo.EditorTools
             LibAA(m, 4f, -4f, -11.6f, 4.22f, -1.55f, -11.35f, trim);
             LibAA(m, 4f, -4f, -9.65f, 4.22f, -1.55f, -9.4f, trim);
             LibAA(m, 4f, -1.8f, -11.6f, 4.22f, -1.55f, -9.4f, trim);
-            LibAA(m, 4f, -4f, -11.35f, 4.15f, -2.3f, -9.65f, plank);
+            if (miniRaidLook) BarredEntrance(m.g,m.W(4f,-4f,-10.5f),Quaternion.Euler(0,90,0),false);
+            else LibAA(m, 4f, -4f, -11.35f, 4.15f, -2.3f, -9.65f, plank);
             LibAA(m, 4f, -2.3f, -11.35f, 4.12f, -1.8f, -9.65f, Shade(plank, 0.6f));
             for (float z = -11.25f; z < -9.7f; z += 0.2f) LibAA(m, 4.12f, -2.3f, z - 0.025f, 4.17f, -1.8f, z + 0.025f, Iron);
-            LibAA(m, 4.15f, -3.6f, -11.35f, 4.19f, -3.45f, -9.65f, Iron);
-            LibAA(m, 4.15f, -2.95f, -11.35f, 4.19f, -2.8f, -9.65f, Iron);
-            LibAA(m, 4.19f, -3.3f, -10.58f, 4.26f, -3.1f, -10.42f, Iron);
+            if (!miniRaidLook) LibAA(m, 4.15f, -3.6f, -11.35f, 4.19f, -3.45f, -9.65f, Iron);
+            if (!miniRaidLook) LibAA(m, 4.15f, -2.95f, -11.35f, 4.19f, -2.8f, -9.65f, Iron);
+            if (!miniRaidLook) LibAA(m, 4.19f, -3.3f, -10.58f, 4.26f, -3.1f, -10.42f, Iron);
 
             // shelves (h 2.7, 3 levels): door and stair lanes kept clear; the east run's first bay has toppled
             Vector3 X = Vector3.right, Z = Vector3.forward;
@@ -400,7 +401,9 @@ namespace DakaDaka.CryptDemo.EditorTools
         private static void LibAA(MiniModule m, float x0, float y0, float z0, float x1, float y1, float z1, Color32 col)
         {
             Vector3 a = m.c + V3(x0, y0, z0), b = m.c + V3(x1, y1, z1);
-            Box(m.g, Vector3.Min(a, b), Vector3.Max(a, b), col, 0f);
+            if (miniRaidLook && col.a == Oak.a && Mathf.Abs(y1-y0) < 1.2f)
+                RailTimber(m.g,a,b,col);
+            else Box(m.g, Vector3.Min(a, b), Vector3.Max(a, b), col, 0f);
         }
 
         /// <summary>Unchamfered block in a rotated unit frame: a along the unit, f out of the back, y up.</summary>
@@ -581,7 +584,8 @@ namespace DakaDaka.CryptDemo.EditorTools
         private static void LibE(MiniModule m, int side, float a0, float a1, float d0, float d1, float y0, float y1, Color32 col)
         {
             Vector3 p = m.c + LibP(side, a0, d0, y0), q = m.c + LibP(side, a1, d1, y1);
-            if (col.a == Oak.a)
+            if (miniRaidLook && col.a == Oak.a && y0 >= 5f) RailTimber(m.g,p,q,col);
+            else if (col.a == Oak.a)
                 KitTimber(new KitXf(m, (p + q) * .5f - m.c, 0f), Vector3.zero, Vector3.Max(p, q) - Vector3.Min(p, q), col);
             else Box(m.g, Vector3.Min(p, q), Vector3.Max(p, q), col, 0f);
         }
@@ -673,10 +677,15 @@ namespace DakaDaka.CryptDemo.EditorTools
             {
                 float z=i*.3f, y=(i+1)*.2f;
                 Color32 slab=Pick(Ashlar);
-                Stone(0,(y-.085f)*.5f,z+.15f,width-.04f,y-.085f,.3f,slab);
-                Stone(0,y-.0425f,z+.135f,width,.085f,.33f,slab,.015f);
                 var a=P(-half,0,z);
                 var b=P(half,y,z+.3f);
+                if (miniRaidLook)
+                    MasonStep(m.g,m.W(Vector3.Min(a,b)),m.W(Vector3.Max(a,b)),slab,.015f);
+                else
+                {
+                    Stone(0,(y-.085f)*.5f,z+.15f,width-.04f,y-.085f,.3f,slab);
+                    Stone(0,y-.0425f,z+.135f,width,.085f,.33f,slab,.015f);
+                }
                 m.Solid("Stair",Vector3.Min(a,b),Vector3.Max(a,b));
             }
             MiniOwnRandom(620+count,() =>
@@ -696,8 +705,10 @@ namespace DakaDaka.CryptDemo.EditorTools
                     }
                     float end=side>0 && count==24 ? run-1.8f : run;
                     Vector3 lo=P(x,.205f,0), hi=P(x,end*2f/3f+.205f,end);
-                    Block(m.g,m.W((lo+hi)*.5f),V3(.152f,.19f,(hi-lo).magnitude),
-                        Quaternion.LookRotation(hi-lo),Pick(Trim),.018f);
+                    Color32 coping=Pick(Trim);
+                    if (miniRaidLook) Coping(m.g,m.W(lo),m.W(hi),.152f,.19f,coping);
+                    else Block(m.g,m.W((lo+hi)*.5f),V3(.152f,.19f,(hi-lo).magnitude),
+                        Quaternion.LookRotation(hi-lo),coping,.018f);
                     if (!mDry)
                     {
                         Vector3 c=m.W((lo+hi)*.5f),half=V3(.076f,.095f,(hi-lo).magnitude*.5f);
@@ -707,8 +718,17 @@ namespace DakaDaka.CryptDemo.EditorTools
                     foreach(float z in new[]{.12f,end-.12f})
                     {
                         float y=z*2f/3f;
-                        Stone(x,y+.31f,z,.21f,.65f,.23f,Pick(Ashlar));
-                        Stone(x,y+.674f,z,.245f,.08f,.265f,Pick(Trim));
+                        Color32 pier=Pick(Ashlar), cap=Pick(Trim);
+                        if (miniRaidLook)
+                        {
+                            FacedBlock(m.g,m.W(P(x,y+.31f,z)),V3(.21f,.65f,.23f),q,CutTint(pier),Flutes,.014f);
+                            FacedBlock(m.g,m.W(P(x,y+.674f,z)),V3(.245f,.08f,.265f),q,CutTint(cap),Beads,.01f,GateRose);
+                        }
+                        else
+                        {
+                            Stone(x,y+.31f,z,.21f,.65f,.23f,pier);
+                            Stone(x,y+.674f,z,.245f,.08f,.265f,cap);
+                        }
                         Vector3 a=P(x-.105f,y,z-.115f),b=P(x+.105f,y+.714f,z+.115f);
                         m.Solid("StairEnd",Vector3.Min(a,b),Vector3.Max(a,b));
                     }

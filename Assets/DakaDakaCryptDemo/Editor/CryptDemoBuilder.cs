@@ -321,6 +321,15 @@ namespace DakaDaka.CryptDemo.EditorTools
                 bool key = i == n / 2;
                 float ro = a.hw + width + (key ? 0.08f : 0f) + R(-0.02f, 0.03f);
                 float f = front + (key ? 0.035f : 0f) + R(0f, 0.015f);
+                if (miniRaidLook && !mDry)
+                {
+                    var stone = Pick(pal);
+                    // The keystone stands proud of the ring. At each springing the impost
+                    // still touches the original inside edge and the reveal.
+                    CarvedWedge(g,Pt(a.hw,a0,-.03f),Pt(a.hw,a1,-.03f),Pt(ro,a1,-.03f),Pt(ro,a0,-.03f),
+                        N, f + .044f, CutTint(stone), key ? GateRose : i % 2 == 0 ? GateLeaf : Limestone);
+                    continue;
+                }
                 Hexa(g, new[]
                 {
                     Pt(a.hw, a0, -0.03f), Pt(ro, a0, -0.03f), Pt(ro, a1, -0.03f), Pt(a.hw, a1, -0.03f),

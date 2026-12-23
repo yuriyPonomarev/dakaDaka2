@@ -1,5 +1,7 @@
 # DakaDaka - current work
 
+[Проходы и ниши](../Tasks/CRYPT_PORTALS_20261223.md) · 23 декабря. [58 сравнений](../Logs/acceptance/crypt-portals-2312/index.html) · [Видео до и после](../Logs/acceptance/crypt-portals-2312/BeforeAfter.mp4). Обновлены десять модулей, арки, двери, лестницы, ограждения и погребальные полки. У закрытых ячеек глубина до плиты 25 см. Проверены повороты створок на 95°, коллизии и 370 ламп, две раскладки в Play, CryptFloorTests 3/3 и Visual 216/216. Модели приняты владельцем. Предыдущий этап сохранён в 8beab3fde.
+
 [Ткань при гибели скелетов](../Tasks/SKELETON_CLOTH_20261223.md) · 23 декабря. [Все шесть падений и ракурсы](../Logs/acceptance/skeleton-cloth-1223/C09/index.html) · [До и после](../Logs/acceptance/skeleton-cloth-1223/C09/Compare.mp4) · [Меч в Solo](../Logs/acceptance/skeleton-cloth-1223/C09/Solo.mp4). Плотная ткань образует крупные складки и меньше скользит по костям и броне. Физика останавливается за 4 с. C09 · 11 тестов одежды, Hands 92, Visual 216. Владелец одобрил C09.
 
 [Рэгдолл скелетов](../Tasks/SKELETON_RAGDOLL_20261223.md) · 23 декабря. [Бои в Solo](../Logs/acceptance/skeleton-ragdoll-1223/R02/Solo.mp4) · [Лестница](../Logs/acceptance/skeleton-ragdoll-1223/R02/Stairs.mp4). Все шесть скелетов падают на суставах и рассыпаются при контакте. Через 4 с после распада остаются видимые меши без физики. Режиссёр одобрил R02. Проверено повторно с плотной тканью в C09. В RunCombatFlow повторились две прежние ошибки блока и преследования.

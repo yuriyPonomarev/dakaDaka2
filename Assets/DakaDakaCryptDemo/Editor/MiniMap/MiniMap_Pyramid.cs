@@ -62,7 +62,11 @@ namespace DakaDaka.CryptDemo.EditorTools
         private static void PyrBox(MiniModule m, Vector3 a, Vector3 b, Color32 col, float bevel, string solid = null)
         {
             Vector3 lo = Vector3.Min(a, b), hi = Vector3.Max(a, b);
-            Box(m.g, m.W(lo), m.W(hi), col, bevel);
+            if (solid is "Step" or "CryptStep" or "GalStep")
+                MasonStep(m.g, m.W(lo), m.W(hi), col, bevel);
+            else if (miniRaidLook && solid is "GalRail" or "GalStairRail" or "BridgeRail")
+                Parapet(m.g, m.W(lo), m.W(hi), col);
+            else Box(m.g, m.W(lo), m.W(hi), col, bevel);
             if (solid != null) m.Solid(solid, lo, hi);
         }
 

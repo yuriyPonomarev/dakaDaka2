@@ -357,7 +357,26 @@ namespace DakaDaka.CryptDemo.EditorTools
             PriBar(m, P(w, 0f), P(w, h), 0.03f, col);
             for (float s = 0.17f; s < w - 0.05f; s += 0.17f) PriBar(m, P(s, 0.1f), P(s, h - 0.05f), 0.016f, col);
             foreach (float v in new[] { 0.2f, h * 0.5f, h - 0.1f }) PriBar(m, P(0f, v), P(w, v), 0.025f, col);
-            PriBlk(m, P(w - 0.12f, h * 0.5f) , new Vector3(0.1f, 0.14f, 0.08f), 0f, Shade(Iron, 0.8f), 0f);
+            if (miniRaidLook)
+            {
+                Vector3 normal = Vector3.Cross(dir,upv).normalized;
+                Quaternion turn = Quaternion.LookRotation(normal,upv);
+                void Plate(float x,float y,float width,float height)
+                {
+                    Vector3 c = m.W(P(x,y));
+                    FacedBlock(m.g,c,V3(width,height,.077f),turn,Wrought,Forging,.007f);
+                    foreach (float side in new[]{-1f,1f})
+                    foreach (float dx in new[]{-.33f,.33f})
+                    {
+                        Vector3 pin = c + dir*(width*dx) + normal*(side*.038f);
+                        KitTubeW(m.g,pin,pin+normal*(side*.012f),.016f,.01f,6,Rivet,false,true,upv);
+                    }
+                }
+                Plate(.113f,.2f,.29f,.103f);
+                Plate(.113f,h-.1f,.29f,.103f);
+                Plate(w-.104f,h*.5f,.217f,.185f);
+            }
+            else PriBlk(m, P(w - .12f, h * .5f), new Vector3(.1f, .14f, .08f), 0f, Shade(Iron, .8f), 0f);
         }
 
         // ------------------------------------------------------------------ the two tunnels
@@ -508,11 +527,26 @@ namespace DakaDaka.CryptDemo.EditorTools
             for (int i = 0; i < pts.Count; i++)
             {
                 Vector3 p = pts[i];
-                if (!(i == 0 && skipFirstPost)) PriBar(m, new Vector3(p.x, y, p.z), new Vector3(p.x, y + 1.08f, p.z), 0.035f, iron);
+                if (!(i == 0 && skipFirstPost))
+                {
+                    PriBar(m, new Vector3(p.x, y, p.z), new Vector3(p.x, y + 1.08f, p.z), .035f, iron);
+                    if (miniRaidLook) PostCollars(m.g,m.W(p.x,y,p.z),1.08f,.035f);
+                }
                 if (i == 0) continue;
                 Vector3 q = pts[i - 1];
                 PriBar(m, new Vector3(q.x, y + 0.55f, q.z), new Vector3(p.x, y + 0.55f, p.z), 0.018f, iron);
                 PriBar(m, new Vector3(q.x, y + 1.05f, q.z), new Vector3(p.x, y + 1.05f, p.z), 0.024f, iron);
+                if (miniRaidLook && Vector3.Distance(q,p) > .53f)
+                {
+                    Vector3 mid = (p+q)*.5f;
+                    mid.y = y+.8f;
+                    Vector3 span = (p-q).normalized*.117f;
+                    foreach (float side in new[]{-1f,1f})
+                    {
+                        PriBar(m,mid+Vector3.up*.25f,mid+side*span,.012f,iron);
+                        PriBar(m,mid-Vector3.up*.25f,mid+side*span,.012f,iron);
+                    }
+                }
                 if (collide) PriSeg(m, "Rail", q, p, y, y + 1.1f, 0.08f, 1.4f);
             }
         }
@@ -626,7 +660,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                 float top = PriGal * j / 23f;
                 float xm = Mathf.Max(Mathf.Abs(x0), Mathf.Abs(x1));
                 float zo = -Mathf.Sqrt(PriR * PriR - xm * xm) + 0.06f;
-                Box(g, m.W(x0, 0f, zo), m.W(x1, top, PriStZ), Pick(Trim), 0f);
+                MasonStep(g, m.W(x0, 0f, zo), m.W(x1, top, PriStZ), Pick(Trim), 0f);
                 m.Solid("Stair", new Vector3(x0, 0f, zo), new Vector3(x1, top, PriStZ));
                 m.Solid("StairRail", new Vector3(x0, top, PriStZ - 0.16f), new Vector3(x1, top + 1.1f, PriStZ - 0.02f));
             }
@@ -682,7 +716,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             for (int j = 1; j <= 24; j++)
             {
                 float x0 = PriStX0 + 0.25f * (j - 1), x1 = x0 + 0.25f, top = -0.2f * j;
-                Box(g, m.W(x0, PriPitY, -0.65f), m.W(x1, top, 0.65f), Pick(Trim), 0f);
+                MasonStep(g, m.W(x0, PriPitY, -0.65f), m.W(x1, top, 0.65f), Pick(Trim), 0f);
                 m.Solid("PitStair", new Vector3(x0, -5.4f, -0.65f), new Vector3(x1, top, 0.65f));
                 if (j % 2 == 1)
                 {
