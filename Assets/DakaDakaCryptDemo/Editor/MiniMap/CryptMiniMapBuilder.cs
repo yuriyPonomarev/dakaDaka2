@@ -352,6 +352,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                 var go = new GameObject(solids[i].name);
                 go.transform.SetParent(collision.transform, false);
                 go.transform.position = (solids[i].min + solids[i].max) * 0.5f;
+                go.transform.localRotation = solids[i].rotation ?? Quaternion.identity;
                 go.layer = level;
                 go.AddComponent<BoxCollider>().size = solids[i].max - solids[i].min;
             }
@@ -418,6 +419,18 @@ namespace DakaDaka.CryptDemo.EditorTools
             return usable;
         }
 
+        private static Mesh ModuleArchitecture(MiniModule m)
+        {
+            string name = "CryptMiniMap_" + m.id;
+            if (!miniRaidLook || m.id != "Library") return m.g.ToMesh(name);
+
+            // The book spines are mostly pairs of coplanar triangles. Share only identical
+            // corners, keeping separate normals, tints and UVs at the hard edges.
+            Mesh mesh = MWeldedMesh(m.g, name);
+            if (mesh.subMeshCount < RaidSlots) mesh.subMeshCount = RaidSlots;
+            return mesh;
+        }
+
         /// <summary>Builds a module with only its usable doorways open and saves it as a prefab with its passport.</summary>
         private static MiniMapModuleData BakeModule(int index, int usable, out int tris)
         {
@@ -430,7 +443,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             MiniCatalog[index].build(m);
             MiniFogs(m);
             Shell(m);
-            Mesh mesh = m.g.ToMesh("CryptMiniMap_" + m.id);
+            Mesh mesh = ModuleArchitecture(m);
             PersistGenerated(mesh);
             tris = mesh.triangles.Length / 3;
             var arch = Prop(root.transform, "Architecture", mesh, stoneMat, Vector3.zero, Quaternion.identity);
@@ -443,6 +456,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                 var go = new GameObject(solids[i].name);
                 go.transform.SetParent(collision.transform, false);
                 go.transform.localPosition = (solids[i].min + solids[i].max) * 0.5f;
+                go.transform.localRotation = solids[i].rotation ?? Quaternion.identity;
                 go.layer = level;
                 go.AddComponent<BoxCollider>().size = solids[i].max - solids[i].min;
             }

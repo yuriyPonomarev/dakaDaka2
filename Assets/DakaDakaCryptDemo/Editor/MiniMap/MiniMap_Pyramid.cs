@@ -144,6 +144,16 @@ namespace DakaDaka.CryptDemo.EditorTools
             for (int side = 0; side < 4; side++)
                 foreach (float p in new[] { -2.75f, 2.75f })
                     PyrSkullGlyph(m.g, m.W(PyrP(side, 4f, p, 2.5f)), Quaternion.LookRotation(SideOut(side)), 0.7f);
+            // A broken bronze cornice returns around each intact apex corner.
+            for(int side=0;side<4;side++)
+                foreach(float sign in new[]{-1f,1f})
+                {
+                    var turn=Quaternion.LookRotation(SideOut(side));
+                    Block(m.g,m.W(PyrP(side,4.018f,sign*2.75f,2.911f)),V3(2.48f,.093f,.092f),turn,C(137,90,49),.01f);
+                    for(int j=0;j<6;j++)
+                        Block(m.g,m.W(PyrP(side,4.025f,sign*(1.73f+.4f*j),2.812f)),
+                            V3(.145f,.106f,.087f),turn,C(106,72,41),.007f);
+                }
             // ember braziers on the third tier corners (each registers its own lamp and haze)
             foreach (float sx in new[] { -1f, 1f })
                 foreach (float sz in new[] { -1f, 1f })

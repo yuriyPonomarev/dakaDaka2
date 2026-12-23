@@ -508,6 +508,11 @@ namespace DakaDaka.CryptDemo.EditorTools
             m.Put("Effigy plinth", miniKit.plinth, new Vector3(0f, -0.05f, 2.1f), 0f, 1.3f);
             m.Put("Effigy of the king", miniKit.warrior, new Vector3(0f, 0.21f, 2.1f), 0f, 1.3f, true);
             m.Solid("Effigy", new Vector3(-0.7f, -0.05f, 1.45f), new Vector3(0.7f, 2.5f, 2.75f));
+            var purse=new KitXf(m,V3(1.37f,-.05f,.405f),-24f);
+            KitTube(purse,V3(0,0,0),V3(0,.1f,0),.115f,.162f,9,C(91,46,26));
+            KitTube(purse,V3(0,.1f,0),V3(.031f,.155f,-.043f),.162f,.058f,9,C(108,59,32));
+            KitTube(purse,V3(.03f,.142f,-.04f),V3(.035f,.163f,-.052f),.08f,.072f,8,C(178,125,62));
+            KitTube(purse,V3(.035f,.163f,-.052f),V3(.05f,.19f,-.101f),.065f,.092f,8,C(95,49,26),true,false);
             // two cold spectral braziers flank the dais (the sarcophagus' cold light), candles on its south corners
             KitBrazier(m, new Vector3(-3.5f, VltLow, 0.4f), VltBoxMin, VltBoxMax, true);
             KitBrazier(m, new Vector3(3.6f, VltLow, -3.0f), VltBoxMin, VltBoxMax, true);

@@ -269,6 +269,15 @@ namespace DakaDaka.CryptDemo.EditorTools
                 Box(m.g, m.W(-4.64f, 5.1f, cz - 0.34f), m.W(4.64f, 5.5f, cz + 0.34f), Pick(Trim), 0.03f);
             Vault(m.g, m.W(-4.6f, 5.5f, 6f), Vector3.right, 9.2f, Vector3.forward, 4f, 1.5f, 8, Web, Trim, new[] { 2.3f, 4.6f, 6.9f });
 
+            // Iron collars anchor hanging chains outside the walking width.
+            foreach (float side in new[]{-1f,1f})
+                foreach(float z in new[]{6.05f,9.95f})
+                {
+                    var c=V3(side*4.3f,0,z);
+                    foreach(float y in new[]{.38f,3.54f,4.88f})
+                        Box(m.g,m.W(c+V3(-.328f,y,-.328f)),m.W(c+V3(.328f,y+.14f,.328f)),KitIronDark,.013f);
+                    MiniOwnRandom(842,()=>KitChain(m,c+V3(-side*.299f,3.6f,0),V3(side*2.71f,5.13f,z),12));
+                }
             // light: a chandelier and two lanterns under the vault
             KitChandelier(m, V3(0f, 3.9f, 8f), 0.7f, 6, V3(0f, 6.98f, 8f), hMin, hMax);
             KitHangingLantern(m, V3(-2.8f, 4.3f, 8f), V3(-2.8f, 6.98f, 8f), hMin, hMax);

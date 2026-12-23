@@ -36,6 +36,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             CorLower(m);
             CorUpper(m);
             CorChamberRuin(m);
+            MiniOwnRandom(8435,()=>KitStatue(m,V3(-9.24f,-1.6f,2.7f),90,.93f));
 
             CorCorridor(m, 3, 0, 2.3f, 4.1f, false, false);   // W z-8: vault collapsed over a heap on the south side
             CorCorridor(m, 1, 0, 3.0f, 4.8f, true, false);    // E z-8: vault collapsed, heap on the north side

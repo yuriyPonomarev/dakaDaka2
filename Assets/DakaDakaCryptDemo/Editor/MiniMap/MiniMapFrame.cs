@@ -323,7 +323,48 @@ namespace DakaDaka.CryptDemo.EditorTools
 
         // ------------------------------------------------------------------ the perimeter shell
 
-        /// <summary>Perimeter wall of one module with its sockets. Runs after the module's own method.</summary>
+        // Raised, room-facing relief on the crown, clear of the leaf and both landing lanes.
+        private static void PortalBadge(MiniModule m, Vector3 origin, Vector3 into)
+        {
+            Quaternion turn=Quaternion.LookRotation(into);
+            void Bar(float x,float y,float w,float h,float roll,Color32 col,float depth=.179f) =>
+                Block(m.g, origin+turn*V3(x,2.88f+y,depth),V3(w,h,.026f),
+                    turn*Quaternion.Euler(0,0,roll),col,.004f);
+            var brass=C(192,139,68);
+            Bar(0,0,.49f,.42f,0,C(76,51,36),.145f);
+            Block(m.g,origin+turn*V3(0,2.88f,.055f),V3(.41f,.34f,.18f),turn,Ashlar[0],.014f);
+            switch (m.id)
+            {
+                case "Chapel":
+                    Bar(0,0,.06f,.34f,0,brass);
+                    Bar(0,.045f,.27f,.05f,0,brass,.197f);
+                    break;
+                case "Library":
+                    for (int i=-1;i<=1;i++) Bar(i*.103f,-.02f,.072f,.24f+i*.054f,i==1?12:0,C(199,159,99));
+                    break;
+                case "Prison":
+                    for (int i=-2;i<=2;i++) Bar(i*.077f,0,.027f,.32f,0,brass);
+                    Bar(0,.06f,.38f,.04f,0,brass,.2f);
+                    break;
+                case "Vault":
+                    for (int i=-1;i<=1;i++) Bar(i*.116f,0,.072f,i==0 ? .30f : .205f,-i*14,brass);
+                    Bar(0,-.116f,.39f,.045f,0,brass,.201f);
+                    break;
+                case "PitHall":
+                    Bar(0,0,.36f,.044f,42,brass);
+                    Bar(0,0,.36f,.044f,-42,brass,.198f);
+                    break;
+                case "Cemetery":
+                    Bar(0,0,.21f,.27f,0,C(155,146,122));
+                    Bar(0,.133f,.145f,.145f,45,C(155,146,122),.185f);
+                    break;
+                default:
+                    Bar(0,0,.22f,.22f,45,brass);
+                    Bar(0,0,.118f,.118f,45,C(96,42,30),.202f);
+                    break;
+            }
+        }
+
         private static void Shell(MiniModule m)
         {
             Geo g = m.g;
@@ -389,6 +430,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                     Vector3 sc = m.c + a * along;
                     if (st == Socket.Open)
                     {
+                        if (miniRaidLook) PortalBadge(m, sc+n*WallInner, -n);
                         // (the dim warm doorway fill is added by MiniMapAssembler, only where the doorway stays passable)
                         // threshold slab through the wall: 2 m x 0.5 m at the entry plane
                         Vector3 t0 = sc + n * WallInner - a * DoorHalf, t1 = sc + n * ModuleHalf + a * DoorHalf;

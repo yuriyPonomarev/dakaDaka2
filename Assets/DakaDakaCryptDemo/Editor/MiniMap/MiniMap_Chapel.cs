@@ -17,7 +17,7 @@ namespace DakaDaka.CryptDemo.EditorTools
         //   Vault  ribbed barrel from y 9 (spring) to 13 (crown); holes z -9.5..-1.5 and z 2.5..10.5 (collapsed).
         //   Aisles x +-4.75..15.5, flat roof at y 9 (holes over the west gallery fall and the east aisle at x 7..11).
         //   Galleries at y 4 on x +-11.5..15.5: east z -4.5..15.5, west z -15.5..-8.5 and -4.5..3 (collapsed between).
-        //   Stair to the west gallery: x -5.5..-11.5, z -11.4..-9.4, 20 risers of 0.2.
+        //   Stair to the west gallery: two flights of ten risers around the west landing.
         // ===================================================================================================================
         private const float ChaSpring = 9f, ChaRise = 4f, ChaCapY = 4f, ChaHalf = 4.05f;
 
@@ -298,6 +298,17 @@ namespace DakaDaka.CryptDemo.EditorTools
             Drum(g, c, 0f, 0.3f, 0.35f, 0f, 0.26f, h - 0.3f, 8, Ashlar, true, 0f);
             Drum(g, c, 0f, 0.26f, h - 0.3f, 0f, 0.42f, h - 0.12f, 8, Trim, true, 0f);
             ChaBox(g, c + new Vector3(-0.46f, h - 0.12f, -0.46f), c + new Vector3(0.46f, h, 0.46f), Pick(Trim), 0.03f);
+            // Paired collars terminate the shaft below the gallery corbel.
+            MiniOwnRandom(8723,() =>
+            {
+                Drum(g,c,0,.341f,.36f,0,.301f,.5f,8,Trim,true,0);
+                Drum(g,c,0,.308f,h-.47f,0,.308f,h-.365f,8,Trim,true,0);
+                for (int j=0;j<8;j++)
+                {
+                    Vector3 v=Quaternion.Euler(0,45*j,0)*Vector3.forward;
+                    Limb(g,c+v*.277f+Vector3.up*.458f,c+v*.246f+Vector3.up*(h-.43f),.034f,.028f,Ashlar[0],0f);
+                }
+            });
             m.Solid("Column", new Vector3(lx - 0.35f, 0f, lz - 0.35f), new Vector3(lx + 0.35f, h, lz + 0.35f));
         }
 
@@ -369,7 +380,10 @@ namespace DakaDaka.CryptDemo.EditorTools
                 if (keep)
                 {
                     if (float.IsNaN(runStart)) runStart = zs;
-                    ChaBox(g, m.W(x - 0.09f, y, mid - 0.1f), m.W(x + 0.09f, y + 0.82f, mid + 0.1f), Pick(Trim), 0f);
+                    Color32 cut=Pick(Trim);
+                    ChaBox(g,m.W(x-.115f,y,mid-.12f),m.W(x+.115f,y+.15f,mid+.12f),cut,.014f);
+                    ChaBox(g,m.W(x-.076f,y+.15f,mid-.074f),m.W(x+.076f,y+.69f,mid+.074f),cut,.019f);
+                    ChaBox(g,m.W(x-.115f,y+.69f,mid-.12f),m.W(x+.115f,y+.82f,mid+.12f),cut,.014f);
                 }
                 else if (!float.IsNaN(runStart))
                 {
@@ -383,17 +397,15 @@ namespace DakaDaka.CryptDemo.EditorTools
             }
         }
 
-        /// <summary>Stone stair to the west gallery: 19 risers of 0.2 and a 20th step flush with the gallery, rising westwards at z -11.4..-9.4.</summary>
         private static void ChaStair(MiniModule m)
         {
-            for (int i = 1; i <= 19; i++)
-            {
-                float xa = -5.5f - 0.3f * i, xb = -5.5f - 0.3f * (i - 1), h = 0.2f * i;
-                ChaBox(m.g, m.W(xa, 0f, -11.4f), m.W(xb, h, -9.4f), Pick(Trim), 0.02f);
-                m.Solid("Stair", new Vector3(xa, 0f, -11.4f), new Vector3(xb, h, -9.4f));
-            }
-            ChaBox(m.g, m.W(-11.5f, 0f, -11.4f), m.W(-11.2f, 4f, -9.4f), Pick(Trim), 0.02f);
-            m.Solid("Stair", new Vector3(-11.5f, 0f, -11.4f), new Vector3(-11.2f, 4f, -9.4f));
+            // Turn the foot away from the south portal. Leave a 1.75 m lane by the arcade.
+            ArchiveFlight(m,new Vector3(-7.5f,0,-6.4f),Vector3.back,2f,10);
+            ChaBox(m.g,m.W(-8.5f,0,-11.4f),m.W(-6.5f,2,-9.4f),Ashlar[0],.02f);
+            m.Solid("Landing",new Vector3(-8.5f,0,-11.4f),new Vector3(-6.5f,2,-9.4f));
+            ArchiveFlight(m,new Vector3(-8.5f,2,-10.4f),Vector3.left,2f,10);
+            ChaBox(m.g,m.W(-11.5f,0,-11.4f),m.W(-8.5f,2,-9.4f),Ashlar[1],.015f);
+            m.Solid("StairBase",new Vector3(-11.5f,0,-11.4f),new Vector3(-8.5f,2,-9.4f));
         }
 
         /// <summary>

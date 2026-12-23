@@ -11,7 +11,7 @@ namespace DakaDaka.CryptDemo.EditorTools
         //
         // Plan: ground floor y=0, balcony ring at y=+5 (deck slab 0.4 m, underside at 4.6), flat ceiling at 10 m.
         // Reading well |x|,|z| <= 7 open to the ceiling; balcony ring 7..15.5 m deep. Stone stair 24 steps on the east edge of
-        // the well (x 5.4..7, z -6.6..0.6) arrives on the east deck; a wooden ladder (visual only) leans on the north fascia.
+        // the well (x 5.4..7, z -6.6..0.6) arrives on the east deck; a wooden ladder (visual only) rests on the east shelves.
         // Ruin: the north-west deck corner (x -15.5..-10, z 10..15.5) has collapsed onto the floor.
         // ===================================================================================================================
 
@@ -85,7 +85,13 @@ namespace DakaDaka.CryptDemo.EditorTools
             LibRun(m, V3(-15.5f, 0, -6.2f), Z, 12f, X, 0f, 3.6f, 5, -1, 5);
 
             // free-standing double rows (aisles >= 1.5 m)
-            LibRow(m, V3(9.9f, 0, -3f), Z, 8f, X, 3.6f, 5);
+            // Keep the room seed stable for the surrounding props, open a cross-aisle at z -1..1.
+            MDryRun(() => LibRow(m, V3(9.9f, 0, -3f), Z, 8f, X, 3.6f, 5));
+            MiniOwnRandom(923, () =>
+            {
+                LibRow(m, V3(9.9f,0,-3f), Z, 2f, X, 1.15f, 2);
+                LibRow(m, V3(9.9f,0,1f), Z, 4f, X, 3.6f, 5);
+            });
             LibRow(m, V3(12.5f, 0, -3f), Z, 8f, X, 3.6f, 5);
             LibRow(m, V3(-12.5f, 0, -5.6f), Z, 8.6f, X, 3.6f, 5);
             LibRow(m, V3(-4f, 0, -10.2f), X, 8f, Z, 3.6f, 5);
@@ -107,15 +113,15 @@ namespace DakaDaka.CryptDemo.EditorTools
 
             LibTable(m, -2.0f, -3.2f, 0f, true, 3.2f);
             LibTable(m, -2.0f, 3.2f, 0f, true, 3.2f);
-            LibBook(m, V3(-2.5f, 0.88f, -2.95f), 20f);
-            LibBook(m, V3(-1.6f, 0.88f, 3.45f), -35f);
-            LibBottle(m, V3(-3.4f, 0.86f, 3.0f));
-            LibBottle(m, V3(-0.5f, 0.86f, -3.4f));
+            LibBook(m, V3(-2.64f, 0.88f, -3.03f), 20f);
+            LibBook(m, V3(-1.36f, 0.88f, 3.41f), -35f);
+            LibBottle(m, V3(-3.33f, 0.86f, 3.0f));
+            LibBottle(m, V3(-1.45f, 0.86f, -3.39f));
 
-            LibLectern(m, -5.0f, 0f, 0f, 90f);
-            LibLectern(m, 3.6f, 0f, 0.4f, 270f);
-            LibLectern(m, 0.5f, 0f, -5.8f, 0f);
-            LibLectern(m, 0.5f, 0f, 5.8f, 180f);
+            LibLectern(m, -5.0f, 0f, 0f, 270f);
+            LibLectern(m, 3.6f, 0f, 0.4f, 90f);
+            LibLectern(m, 0.5f, 0f, -5.8f, 180f);
+            LibLectern(m, 0.5f, 0f, 5.8f, 0f);
             LibSpill(m, V3(-4.0f, 0f, -1.8f), 0.8f, 16, 0.2f);
             LibSpill(m, V3(2.2f, 0f, 5.0f), 0.7f, 12, 0.15f);
 
@@ -128,8 +134,8 @@ namespace DakaDaka.CryptDemo.EditorTools
             // ---- balcony furniture
             LibTable(m, 11.5f, -3.0f, 5f, false, 3.0f);
             LibTable(m, -3.0f, 11.5f, 5f, true, 3.0f);
-            LibBook(m, V3(11.4f, 5.88f, -3.0f), 70f);
-            LibBottle(m, V3(-3.0f, 5.86f, 11.3f));
+            LibBook(m, V3(11.62f, 5.88f, -3.56f), 70f);
+            LibBottle(m, V3(-3.68f, 5.86f, 11.3f));
             LibLectern(m, 11.0f, 5f, 3.5f, 270f);
             LibLectern(m, -11.0f, 5f, 0f, 90f);
             LibLectern(m, 5.0f, 5f, 11.0f, 180f);
@@ -189,10 +195,10 @@ namespace DakaDaka.CryptDemo.EditorTools
             KitGlowCrystal(m, V3(0f, 5f, -13.0f), 1.4f, bMin, bMax);
             KitGlowCrystal(m, V3(13.0f, 5f, 6.0f), 1.4f, bMin, bMax);
             // warm accents: candle clusters on the tables (the kit registers their lamps) and the four chandeliers
-            KitCandles(m, V3(-2.0f, 0.86f, -3.2f), 0.3f, 5, fMin, fMax);
-            KitCandles(m, V3(-2.0f, 0.86f, 3.2f), 0.3f, 5, fMin, fMax);
-            KitCandles(m, V3(11.5f, 5.86f, -3.0f), 0.3f, 5, bMin, bMax);
-            KitCandles(m, V3(-3.0f, 5.86f, 11.5f), 0.3f, 5, bMin, bMax);
+            KitCandles(m, V3(-2.0f, 0.86f, -3.2f), 0.3f, 5, fMin, fMax, readingTray: true);
+            KitCandles(m, V3(-2.0f, 0.86f, 3.2f), 0.3f, 5, fMin, fMax, readingTray: true);
+            KitCandles(m, V3(11.5f, 5.86f, -3.0f), 0.3f, 5, bMin, bMax, readingTray: true);
+            KitCandles(m, V3(-3.0f, 5.86f, 11.5f), 0.3f, 5, bMin, bMax, readingTray: true);
             m.Lamp(V3(-3.6f, 6.7f, 3.6f), candle, 0.4f, 4.4f, fMin, fMax);
             m.Lamp(V3(3.6f, 6.7f, 3.6f), candle, 0.4f, 5.3f, fMin, fMax);
             m.Lamp(V3(-3.6f, 6.7f, -3.6f), candle, 0.4f, 3.1f, fMin, fMax);
@@ -206,8 +212,8 @@ namespace DakaDaka.CryptDemo.EditorTools
             }
             KitBench(m, V3(10.4f, 5f, -3.0f), 90f, 1.8f);
             KitBench(m, V3(-3.0f, 5f, 10.4f), 0f, 1.8f);
-            KitBookStack(m, V3(-3.5f, 0.86f, -3.3f), 4);
-            KitBookStack(m, V3(-0.6f, 0.86f, 3.1f), 3);
+            KitBookStack(m, V3(-3.3f, 0.86f, -3.3f), 4);
+            KitBookStack(m, V3(-0.73f, 0.86f, 3.1f), 3);
             KitScroll(m, V3(-1.0f, 0.86f, -3.0f), 25f);
             KitScroll(m, V3(-3.2f, 0.86f, 3.4f), -40f);
             KitSkull(m, V3(-0.5f, 0.86f, -3.4f), 200f, 1f);
@@ -400,7 +406,8 @@ namespace DakaDaka.CryptDemo.EditorTools
         /// <summary>Unchamfered block in a rotated unit frame: a along the unit, f out of the back, y up.</summary>
         private static void LibB(MiniModule m, Vector3 o, Quaternion q, float a0, float a1, float f0, float f1, float y0, float y1, Color32 col)
         {
-            Block(m.g, m.c + o + q * V3((a0 + a1) * 0.5f, (y0 + y1) * 0.5f, (f0 + f1) * 0.5f), V3(a1 - a0, y1 - y0, f1 - f0), q, col, 0f);
+            KitTimber(new KitXf(m, o, q), V3((a0 + a1) * .5f, (y0 + y1) * .5f, (f0 + f1) * .5f),
+                V3(a1 - a0, y1 - y0, f1 - f0), col);
         }
 
         // ------------------------------------------------------------------ bookshelves
@@ -414,6 +421,17 @@ namespace DakaDaka.CryptDemo.EditorTools
             LibB(m, o, q, hw - 0.06f, hw, 0.08f, depth, 0f, h, wood);
             LibB(m, o, q, -hw, hw, 0.03f, depth + 0.04f, h, h + 0.05f, wood);       // cap
             LibB(m, o, q, -hw + 0.06f, hw - 0.06f, 0.08f, depth - 0.04f, 0f, 0.12f, dark); // kick plate
+            // Framed ends: inset panels, proud stiles, plinth and projecting crown.
+            foreach (float side in new[] {-1f, 1f})
+            {
+                float x = side * (hw - .048f);
+                LibB(m,o,q,x-.043f,x+.043f,depth-.012f,depth+.029f,.08f,h,dark);
+                LibB(m,o,q,x-.022f,x+.022f,depth+.029f,depth+.04f,.18f,h-.09f,wood);
+                foreach (float y in new[] {.17f, h-.14f})
+                    LibB(m,o,q,x-.041f,x+.041f,depth+.03f,depth+.052f,y,y+.045f,C(132,94,52));
+            }
+            LibB(m,o,q,-hw,hw,depth-.037f,depth+.045f,.025f,.116f,wood);
+            LibB(m,o,q,-hw,hw,depth-.011f,depth+.025f,h-.055f,h,Shade(wood,1.14f));
             float s = (h - 0.12f) / levels;
             for (int k = 0; k < levels; k++)
             {
@@ -424,9 +442,11 @@ namespace DakaDaka.CryptDemo.EditorTools
                 while (a < aEnd - 0.1f)
                 {
                     if (R(0f, 1f) < 0.1f) { a += R(0.12f, 0.4f); continue; }
-                    float gw = Mathf.Min(R(0.25f, 0.8f), aEnd - a);   // a group of several books as one block
+                    float gw = Mathf.Min(R(0.25f, 0.8f), aEnd - a);
                     float bh = avail * R(0.62f, 0.97f), bd = R(0.26f, 0.36f), fo = depth - 0.04f - R(0f, 0.04f);
-                    LibB(m, o, q, a, a + gw, fo - bd, fo, yb + 0.04f, yb + 0.04f + bh, Pick(LibBooks));
+                    // Preserve the module random stream. Only the bindings vary inside each run.
+                    Color32 dye = Pick(LibBooks);
+                    if (!mDry) LibVolumes(m,o,q,a,gw,yb+.04f,Mathf.Min(.46f,bh),fo,bd,dye);
                     a += gw;
                 }
             }
@@ -451,25 +471,74 @@ namespace DakaDaka.CryptDemo.EditorTools
                 if (present)
                 {
                     Vector3 o = start + along * (w * (i + 0.5f)) + up * baseY;
-                    if (i == lean) LibShelf(m, o + up * (w * 0.5f * Mathf.Sin(9f * Mathf.Deg2Rad)), q * Quaternion.Euler(0f, 0f, 9f), w, h, levels);
+                    if (i == lean)
+                    {
+                        o += up * (w * .5f * Mathf.Sin(9f * Mathf.Deg2Rad));
+                        var tilt = q * Quaternion.Euler(0,0,9);
+                        LibShelf(m,o,tilt,w,h,levels);
+                        ShelfHull(m,o,tilt,w,h);
+                    }
                     else LibShelf(m, o, q, w, h, levels);
-                    if (span < 0) span = i;
-                    continue;
+                    if (i != lean)
+                    {
+                        if (span < 0) span = i;
+                        continue;
+                    }
                 }
                 if (span >= 0)
                 {
-                    Vector3 p0 = start + along * (w * span) + up * baseY, p1 = start + along * (w * i) + facing * 0.5f + up * (baseY + h);
+                    Vector3 p0 = start + along * (w * span) + up * baseY, p1 = start + along * (w * i) + facing * 0.524f + up * (baseY + h + .05f);
                     m.Solid("Shelf", Vector3.Min(p0, p1), Vector3.Max(p0, p1));
                     span = -1;
                 }
                 if (i < n && i == fall)
                 {
                     Vector3 o = start + along * (w * (i + 0.5f)) + up * (baseY + 0.5f);
-                    LibShelf(m, o, q * Quaternion.Euler(75f, 0f, 0f), w, h, levels);
-                    Vector3 p0 = start + along * (w * i) + up * baseY, p1 = start + along * (w * (i + 1)) + facing * Mathf.Min(3.4f, h * 0.95f) + up * (baseY + 1.0f);
-                    m.Solid("ShelfFallen", Vector3.Min(p0, p1), Vector3.Max(p0, p1));
+                    var tilt = q * Quaternion.Euler(75f,0f,0f);
+                    LibShelf(m,o,tilt,w,h,levels);
+                    ShelfHull(m,o,tilt,w,h,"ShelfFallen");
                     LibSpill(m, start + along * (w * (i + 0.5f)) + facing * 2.9f + up * baseY, 1.3f, 26, 0.3f);
                 }
+            }
+        }
+
+        private static void ShelfHull(MiniModule m, Vector3 o, Quaternion tilt, float w, float h, string name="Shelf")
+        {
+            if (mDry) return;
+            Vector3 half = V3(w*.5f,(h+.05f)*.5f,.255f);
+            Vector3 center = m.W(o+tilt*V3(0,half.y,.285f));
+            solids.Add(new Solid { name=m.id+"_"+name, min=center-half, max=center+half, rotation=tilt });
+        }
+
+        // Folded spines, fore-edges and gilt tooling share the room mesh. No unseen backs or bottoms.
+        private static void LibVolumes(MiniModule m, Vector3 o, Quaternion q, float x, float width,
+            float y, float height, float front, float depth, Color32 dye)
+        {
+            int seed = Mathf.RoundToInt((front + x + height) * 3171f);
+            var random = new System.Random(seed);
+            float Next() => (float)random.NextDouble();
+            float lean = width > .35f && Next() < .18f ? .22f : 0f;
+            int n = Mathf.Max(1, Mathf.RoundToInt((width-lean*height)/(.054f+.029f*Next())));
+            float end = x + width - lean*height;
+            for (int i=0; i<n; i++)
+            {
+                float w = (end-x)/(n-i) * (i==n-1 ? 1f : .78f+.37f*Next());
+                float h = height*(.72f+.28f*Next()), f = front-.045f*Next(), back = f-Mathf.Min(depth,.27f);
+                Color32 leather = Shade(Next()<.7f ? dye : LibBooks[random.Next(LibBooks.Length)],.68f+.4f*Next());
+                Vector3 P(float s,float t,float z) => m.c+o+q*V3(x+.001f+s*(w-.002f)+lean*t,y+t,z);
+                // The gilding is part of the leather, with no floating strips over the spine.
+                int cover = (seed + i * 5 + leather.g / 7) & 7;
+                bool tooled = Next() < .48f;
+                bool paleLabel = tooled && Next() < .34f;
+                if (paleLabel) cover = 1 + cover % 3 * 3;
+                else if (cover % 3 == 1) cover--;
+                Color32 tone = tooled ? C(255, 242, 218) : C(172, 158, 143);
+                RelicQuad(m.g, P(0,0,f), P(1,0,f), P(1,h,f), P(0,h,f), q * Vector3.forward,
+                    leather, new Rect(cover * 128 + 8, 12, 112, 488), tone);
+                m.g.Quad(P(0,0,back),P(0,0,f),P(0,h,f),P(0,h,back),q*Vector3.left,leather);
+                m.g.Quad(P(1,0,back),P(1,0,f),P(1,h,f),P(1,h,back),q*Vector3.right,leather);
+                m.g.Quad(P(0,h,back),P(0,h,f),P(1,h,f),P(1,h,back),q*Vector3.up,C(168,136,92));
+                x+=w;
             }
         }
 
@@ -487,8 +556,11 @@ namespace DakaDaka.CryptDemo.EditorTools
             {
                 float rr = radius * Mathf.Sqrt(R(0f, 1f)), ang = R(0f, 6.2832f);
                 float y = c.y + 0.03f + heap * Mathf.Max(0f, 1f - rr / radius) * R(0.3f, 1f);
-                Block(m.g, m.c + V3(c.x + Mathf.Cos(ang) * rr, y, c.z + Mathf.Sin(ang) * rr), V3(R(0.14f, 0.3f), R(0.04f, 0.09f), R(0.1f, 0.22f)),
-                    Quaternion.Euler(R(-22f, 22f), R(0f, 360f), R(-22f, 22f)), Pick(LibBooks), 0f);
+                Vector3 p = V3(c.x + Mathf.Cos(ang) * rr, y, c.z + Mathf.Sin(ang) * rr);
+                Vector3 size = V3(R(.14f, .3f), R(.04f, .09f), R(.1f, .22f));
+                var q = Quaternion.Euler(R(-22f, 22f), R(0f, 360f), R(-22f, 22f));
+                Color32 cover = KitKind(Pick(LibBooks), 1);
+                KitPrint(new KitXf(m, p, q), size, cover, new Rect(1550, 526, 484, 484));
             }
         }
 
@@ -509,7 +581,9 @@ namespace DakaDaka.CryptDemo.EditorTools
         private static void LibE(MiniModule m, int side, float a0, float a1, float d0, float d1, float y0, float y1, Color32 col)
         {
             Vector3 p = m.c + LibP(side, a0, d0, y0), q = m.c + LibP(side, a1, d1, y1);
-            Box(m.g, Vector3.Min(p, q), Vector3.Max(p, q), col, 0f);
+            if (col.a == Oak.a)
+                KitTimber(new KitXf(m, (p + q) * .5f - m.c, 0f), Vector3.zero, Vector3.Max(p, q) - Vector3.Min(p, q), col);
+            else Box(m.g, Vector3.Min(p, q), Vector3.Max(p, q), col, 0f);
         }
 
         private static void LibES(MiniModule m, int side, float a0, float a1, float d0, float d1, float y0, float y1)
@@ -575,28 +649,82 @@ namespace DakaDaka.CryptDemo.EditorTools
             }
         }
 
-        /// <summary>Stone stair of 24 risers of 0.2 m and treads of 0.3 m on the east edge of the well, arriving on the east deck.</summary>
         private static void LibStair(MiniModule m)
         {
-            for (int i = 0; i < 24; i++)
-            {
-                float za = -6.6f + 0.3f * i, zb = za + 0.3f, top = 0.2f * (i + 1);
-                Vector3 a = V3(5.4f, 0f, za), b = V3(7f, top, zb);
-                Box(m.g, m.c + a, m.c + b, Pick(i % 3 == 0 ? Trim : Ashlar), 0.012f);
-                m.Solid("Stair", a, b);
-            }
+            ArchiveFlight(m, V3(6.2f,0,-6.6f), Vector3.forward, 1.6f, 24);
         }
 
-        /// <summary>Wooden ladder leaning on the north fascia of the balcony (visual only, no collider).</summary>
+        // A continuous stone cheek with coursed facing, recessed risers and separate worn nosings.
+        // The deck in the library is reached sideways, so leave the last 1.8 m open on its right.
+        private static void ArchiveFlight(MiniModule m, Vector3 start, Vector3 forward, float width, int count)
+        {
+            Quaternion q = Quaternion.LookRotation(forward);
+            float half = width*.5f, run = count*.3f;
+            Vector3 P(float x,float y,float z) => start+q*V3(x,y,z);
+            void Stone(float x,float y,float z,float w,float h,float d,Color32 stone,float bevel=.012f) =>
+                Block(m.g,m.W(P(x,y,z)),V3(w,h,d),q,stone,bevel);
+            for (int i=0;i<count;i++)
+            {
+                float z=i*.3f, y=(i+1)*.2f;
+                Color32 slab=Pick(Ashlar);
+                Stone(0,(y-.085f)*.5f,z+.15f,width-.04f,y-.085f,.3f,slab);
+                Stone(0,y-.0425f,z+.135f,width,.085f,.33f,slab,.015f);
+                var a=P(-half,0,z);
+                var b=P(half,y,z+.3f);
+                m.Solid("Stair",Vector3.Min(a,b),Vector3.Max(a,b));
+            }
+            MiniOwnRandom(620+count,() =>
+            {
+                foreach (float side in new[]{-1f,1f})
+                {
+                    float x=side*half;
+                    for (int row=0;row*2<count;row++)
+                    {
+                        float z=(row*2+1)*.3f;
+                        while (z<run-.01f)
+                        {
+                            float len=Mathf.Min(run-z, R(.56f,1.08f));
+                            Stone(x,.2f+.4f*row,z+len*.5f,.092f,.4f,len,Pick(Ashlar));
+                            z+=len;
+                        }
+                    }
+                    float end=side>0 && count==24 ? run-1.8f : run;
+                    Vector3 lo=P(x,.205f,0), hi=P(x,end*2f/3f+.205f,end);
+                    Block(m.g,m.W((lo+hi)*.5f),V3(.152f,.19f,(hi-lo).magnitude),
+                        Quaternion.LookRotation(hi-lo),Pick(Trim),.018f);
+                    if (!mDry)
+                    {
+                        Vector3 c=m.W((lo+hi)*.5f),half=V3(.076f,.095f,(hi-lo).magnitude*.5f);
+                        solids.Add(new Solid {name=m.id+"_Coping",min=c-half,max=c+half,
+                            rotation=Quaternion.LookRotation(hi-lo)});
+                    }
+                    foreach(float z in new[]{.12f,end-.12f})
+                    {
+                        float y=z*2f/3f;
+                        Stone(x,y+.31f,z,.21f,.65f,.23f,Pick(Ashlar));
+                        Stone(x,y+.674f,z,.245f,.08f,.265f,Pick(Trim));
+                        Vector3 a=P(x-.105f,y,z-.115f),b=P(x+.105f,y+.714f,z+.115f);
+                        m.Solid("StairEnd",Vector3.Min(a,b),Vector3.Max(a,b));
+                    }
+                }
+            });
+        }
+
+        // Short book ladder against the outer stack. It cannot be mistaken for a gallery entrance.
         private static void LibLadder(MiniModule m)
         {
-            Color32 wood = Shade(Oak, 0.85f);
-            const float x = 2.2f;
-            Vector3 P(float dx, float y) { return m.W(x + dx, y, 5.2f + 1.45f * y / 5.7f); }
-            Limb(m.g, P(-0.3f, 0f), P(-0.3f, 5.7f), 0.03f, 0.03f, wood, 0f);
-            Limb(m.g, P(0.3f, 0f), P(0.3f, 5.7f), 0.03f, 0.03f, wood, 0f);
-            for (float y = 0.3f; y < 5.5f; y += 0.33f)
-                Limb(m.g, P(-0.3f, y), P(0.3f, y), 0.022f, 0.022f, wood, 0f);
+            Vector3 P(float dx,float y) => m.W(13.71f-.18f*y,y,2.4f+dx);
+            if (!mDry)
+            {
+                Vector3 c=P(0,1.85f), half=V3(.04f,1.88f,.335f);
+                solids.Add(new Solid {name=m.id+"_BookLadder", min=c-half,max=c+half,
+                    rotation=Quaternion.Euler(0,0,Mathf.Atan(.18f)*Mathf.Rad2Deg)});
+            }
+            Color32 wood=Shade(Oak,1.18f);
+            foreach(float dx in new[]{-.29f,.29f})
+                Limb(m.g,P(dx,0),P(dx,3.7f),.044f,.037f,wood,0f);
+            for(float y=.31f;y<3.6f;y+=.31f)
+                Limb(m.g,P(-.29f,y),P(.29f,y),.024f,.024f,wood,0f);
         }
 
         // ------------------------------------------------------------------ furniture and props
@@ -622,29 +750,54 @@ namespace DakaDaka.CryptDemo.EditorTools
             float hl = len * 0.5f, hw = 0.45f;
             float ex = alongX ? hl : hw, ez = alongX ? hw : hl;
             Color32 wood = Shade(Oak, R(0.85f, 1f));
-            LibAA(m, x - ex, baseY + 0.78f, z - ez, x + ex, baseY + 0.86f, z + ez, wood);
-            foreach (float sx in new[] { -1f, 1f })
-                foreach (float sz in new[] { -1f, 1f })
-                    LibAA(m, x + sx * (ex - 0.12f) - 0.05f, baseY, z + sz * (ez - 0.12f) - 0.05f,
-                        x + sx * (ex - 0.12f) + 0.05f, baseY + 0.78f, z + sz * (ez - 0.12f) + 0.05f, Shade(wood, 0.85f));
+            KitJoinery(new KitXf(m, V3(x, baseY, z), alongX ? 0f : 90f), len, .9f, .86f, wood);
             m.Solid("Table", V3(x - ex, baseY, z - ez), V3(x + ex, baseY + 0.86f, z + ez));
-        }
-
-        private static void LibCandle(MiniModule m, Vector3 b)
-        {
-            LibAA(m, b.x - 0.03f, b.y, b.z - 0.03f, b.x + 0.03f, b.y + 0.16f, b.z + 0.03f, C(222, 212, 184));
-            LibAA(m, b.x - 0.02f, b.y + 0.16f, b.z - 0.02f, b.x + 0.02f, b.y + 0.23f, b.z + 0.02f, Ember);
         }
 
         private static void LibBook(MiniModule m, Vector3 c, float yaw)
         {
-            Block(m.g, m.c + c, V3(0.26f, 0.05f, 0.19f), Quaternion.Euler(0f, yaw, 0f), Pick(LibBooks), 0f);
+            var book = new KitXf(m, c - Vector3.up * .02f, yaw);
+            Color32 leather = KitKind(Pick(LibBooks), 1);
+            KitBoxC(book, V3(0, .004f, 0), V3(.26f, .008f, .19f), leather);
+            KitBoxC(book, V3(0, .025f, .002f), V3(.249f, .034f, .173f), KitParchment);
+            KitBoxC(book, V3(0, .025f, -.09f), V3(.258f, .035f, .013f), leather);
+            KitPrint(book.Child(V3(0, .046f, 0), Quaternion.identity), V3(.26f, .008f, .19f),
+                leather, new Rect(1550, 526, 484, 484));
         }
 
         private static void LibBottle(MiniModule m, Vector3 b)
         {
-            Limb(m.g, m.c + b, m.c + b + V3(0f, 0.2f, 0f), 0.04f, 0.04f, C(48, 92, 70), 0f);
-            Limb(m.g, m.c + b + V3(0f, 0.2f, 0f), m.c + b + V3(0f, 0.3f, 0f), 0.018f, 0.018f, C(48, 92, 70), 0f);
+            var x = new KitXf(m, b, 0f);
+            Color32 glass = C(54, 105, 88, 7);
+            void Ring(float start, float end, float r0, float r1, Color32 tint, bool cap = false) =>
+                KitTube(x, V3(0, start, 0), V3(0, end, 0), r0, r1, 8, tint, false, cap);
+            Ring(0, .026f, .047f, .057f, glass);
+            Ring(.026f, .044f, .057f, .056f, glass);
+            // Split the actual bottle wall into glass and paper panels on both sides.
+            int sigil = b.z < 0 ? 1 : 0;
+            Vector3 Neck(int i, float y, float radius)
+            {
+                float a = ((i % 8) + .5f) * Mathf.PI / 4f;
+                return x.P(-Mathf.Sin(a) * radius, y, -Mathf.Cos(a) * radius);
+            }
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 p = Neck(i, .044f, .056f), r = Neck(i + 1, .044f, .056f);
+                Vector3 s = Neck(i + 1, .127f, .055f), t = Neck(i, .127f, .055f);
+                Vector3 normal = (p + r) * .5f - x.P(0, .044f, 0);
+                int panel = (i + 2) % 4;
+                if (panel == 3) m.g.Quad(p, r, s, t, normal, glass);
+                else RelicQuad(m.g, p, r, s, t, normal, KitParchment,
+                    new Rect(1541 + 256 * sigil + 82 * panel, 5, 82, 246), C(255, 249, 224));
+            }
+            Ring(.127f, .14f, .055f, .055f, glass);
+            Ring(.14f, .191f, .055f, .022f, glass);
+            Ring(.191f, .211f, .022f, .021f, glass);
+            Ring(.211f, .235f, .022f, .022f, C(145, 54, 41, 1));
+            Ring(.235f, .241f, .022f, .022f, C(202, 151, 81, 2));
+            Ring(.241f, .256f, .021f, .019f, glass);
+            Ring(.256f, .277f, .026f, .026f, glass, true);
+            Ring(.277f, .301f, .016f, .018f, C(157, 111, 63, 1), true);
         }
 
         /// <summary>Lectern with a slanted desk and an open book. yaw rotates it about its own axis (reader stands at local -z).</summary>
@@ -656,33 +809,99 @@ namespace DakaDaka.CryptDemo.EditorTools
             Color32 wood = Shade(Oak, R(0.8f, 1f));
             Hexa(m.g, new[] { P(-0.24f, 0f, -0.2f), P(0.24f, 0f, -0.2f), P(0.24f, 0f, 0.2f), P(-0.24f, 0f, 0.2f),
                               P(-0.24f, 0.08f, -0.2f), P(0.24f, 0.08f, -0.2f), P(0.24f, 0.08f, 0.2f), P(-0.24f, 0.08f, 0.2f) }, wood, 0f);
-            Hexa(m.g, new[] { P(-0.07f, 0.08f, -0.07f), P(0.07f, 0.08f, -0.07f), P(0.07f, 0.08f, 0.07f), P(-0.07f, 0.08f, 0.07f),
-                              P(-0.07f, 1.0f, -0.07f), P(0.07f, 1.0f, -0.07f), P(0.07f, 1.0f, 0.07f), P(-0.07f, 1.0f, 0.07f) }, Shade(wood, 0.9f), 0f);
+            var frame = new KitXf(m, c, r);
+            KitTimber(frame, V3(0, .54f, 0), V3(.145f, .92f, .145f), wood, .012f);
+            foreach (float y in new[] { .148f, .932f })
+            {
+                KitTimber(frame, V3(0, y, 0), V3(.235f, .136f, .225f), wood, .012f);
+                KitBoxC(frame, V3(0, y, 0), V3(.245f, .032f, .235f), C(150, 103, 54, 2));
+            }
             Hexa(m.g, new[] { P(-0.32f, 1.0f, -0.24f), P(0.32f, 1.0f, -0.24f), P(0.32f, 1.0f, 0.24f), P(-0.32f, 1.0f, 0.24f),
                               P(-0.32f, 1.1f, -0.24f), P(0.32f, 1.1f, -0.24f), P(0.32f, 1.32f, 0.24f), P(-0.32f, 1.32f, 0.24f) }, wood, 0f);
-            Block(m.g, P(0f, 1.235f, 0f), V3(0.4f, 0.04f, 0.28f), r * Quaternion.Euler(-24.6f, 0f, 0f), Pick(LibBooks), 0f);
+            // The sloping surface rises 22 cm over 48 cm. Rest the binding on it.
+            var desk = frame.Child(V3(0, 1.21f, 0), Quaternion.Euler(-Mathf.Atan2(.22f, .48f) * Mathf.Rad2Deg, 0, 0));
+            KitTimber(desk, V3(0, .011f, 0), V3(.651f, .022f, .54f), wood, .005f);
+            KitTimber(desk, V3(0, .046f, -.196f), V3(.52f, .048f, .037f), wood, .006f);
+            KitBoxC(desk, V3(0, .031f, 0), V3(.466f, .018f, .35f), KitKind(Pick(LibBooks), 1));
+            for (int side = 0; side < 2; side++)
+            {
+                int sign = side * 2 - 1;
+                var leaf = desk.Child(V3(.11f * sign, .062f, 0), Quaternion.Euler(0, 0, sign * 3f));
+                KitPrint(leaf, V3(.216f, .036f, .33f), KitParchment, new Rect(1550 + side * 242, 18, 242, 476), .005f);
+            }
             m.Solid("Lectern", c + V3(-0.3f, 0f, -0.3f), c + V3(0.3f, 1.35f, 0.3f));
         }
 
-        /// <summary>Chandelier: iron ring with candles, four chains meeting at an apex and one chain to the ceiling.</summary>
+        // A forged suspension link. Six straight facets keep the eye open from either side.
+        private static void LibLink(Geo g, Vector3 center, Vector3 across, float width, float height)
+        {
+            Vector3 Point(int k)
+            {
+                float a = (k % 6) * Mathf.PI / 3;
+                return center + across * (Mathf.Sin(a) * width) + Vector3.up * (Mathf.Cos(a) * height);
+            }
+            for (int k = 0; k < 6; k++)
+                Limb(g, Point(k), Point(k + 1), .012f, .012f, Iron, 0);
+        }
+
         private static void LibChandelier(MiniModule m, float x, float z, float r, int n, float yRing)
         {
+            // Keep the original single palette draw so the next module receives the same seed.
+            Color32 iron = Pick(new[] { Iron });
+            if (mDry) return;
+            Geo g = m.g;
             Vector3 c = m.W(x, yRing, z);
-            Drum(m.g, c, r - 0.04f, r + 0.04f, 0f, r - 0.04f, r + 0.04f, 0.07f, 14, new[] { Iron }, true, 0f);
-            Vector3 apex = m.W(x, yRing + 1.6f, z);
-            for (int k = 0; k < 4; k++)
+            Color32 brass = C(195, 139, 68, 2), dark = C(67, 55, 47, 2);
+            Vector3 At(float y) => c + Vector3.up * y;
+            Vector3 Dir(float angle) => V3(Mathf.Cos(angle), 0, Mathf.Sin(angle));
+            void Collar(Vector3 p, float inset, float outset, float h, Color32 tint) =>
+                KitTubeW(g, p, p + Vector3.up * h, inset, outset, 8, tint, true, true, Vector3.right);
+
+            const float bottom = -.04f, top = .112f;
+            float outer = r + .046f;
+            KitWheel(g, c, r, .046f, bottom, top, 4 * n, n, brass, dark);
+
+            // Collared stays, links, ceiling rose and central boss.
+            float rise = 1.6f;
+            Vector3 apex = At(rise);
+            for (int i = 0; i < 4; i++)
             {
-                float ang = (45f + 90f * k) * Mathf.Deg2Rad;
-                Limb(m.g, c + V3(Mathf.Cos(ang) * r, 0.035f, Mathf.Sin(ang) * r), apex, 0.012f, 0.012f, Iron, 0f);
+                Vector3 dir = Dir((i + .5f) * Mathf.PI * .5f);
+                Vector3 anchor = At(top) + dir * (r - .01f);
+                Collar(anchor, .057f, .037f, .058f, brass);
+                Vector3 start = anchor + Vector3.up * .05f;
+                Limb(g, start, apex, .018f, .016f, iron, 0f);
+                foreach (float t in new[] { .06f, .92f })
+                    Limb(g, Vector3.Lerp(start, apex, t), Vector3.Lerp(start, apex, t + .032f),
+                        .027f, .027f, brass, 0);
             }
-            Limb(m.g, apex, m.W(x, 9.98f, z), 0.02f, 0.02f, Iron, 0f);
-            Color32 wax = C(222, 212, 184);
+            Collar(apex - .145f * Vector3.up, .026f, .124f, .113f, iron);
+            Collar(apex - .032f * Vector3.up, .127f, .11f, .067f, brass);
+            Collar(apex + .035f * Vector3.up, .11f, .045f, .077f, dark);
+            const float ceiling = 10.02f;
+            float span = ceiling - .12f - (apex.y + .08f);
+            for (int k = 0; k < 8; k++)
+                LibLink(g, apex + Vector3.up * (.08f + (k + .5f) * span / 8),
+                    (k & 1) == 0 ? Vector3.right : Vector3.forward, .053f, span / 16 + .018f);
+            Collar(m.W(x, ceiling - .15f, z), .045f, .147f, .106f, dark);
+            Collar(m.W(x, ceiling - .044f, z), .155f, .194f, .044f, brass);
+
             for (int i = 0; i < n; i++)
             {
-                float ang = Mathf.PI * 2f * i / n;
-                Vector3 p = c + V3(Mathf.Cos(ang) * r, 0.07f, Mathf.Sin(ang) * r);
-                Box(m.g, p + V3(-0.03f, 0f, -0.03f), p + V3(0.03f, 0.2f, 0.03f), wax, 0f);
-                Box(m.g, p + V3(-0.02f, 0.2f, -0.02f), p + V3(0.02f, 0.27f, 0.02f), Ember, 0f);
+                Vector3 dir = Dir(Mathf.PI * 2 * i / n);
+                Vector3 foot = At(top) + dir * r;
+                Vector3 stud = At(.036f) + dir * (outer - .004f);
+                KitTubeW(g, stud, stud + dir * .033f, .042f, .018f, 6, brass, false, true, Vector3.up);
+                Collar(foot - .005f * Vector3.up, .079f, .049f, .045f, iron);
+                KitDripPan(g, foot + .037f * Vector3.up, .119f, .04f, 10, true);
+                Vector3 basePoint = foot + .077f * Vector3.up;
+                float height = .173f + .024f * ((i * 3 + Mathf.RoundToInt(x - z)) & 3);
+                KitWax(g, basePoint, height, .042f, 8, C(239, 222, 185), true);
+                KitTongue(g, basePoint + Vector3.up * (height + .005f), .091f, .023f,
+                    new Vector2(.004f, .003f), i * 1.73f + x - z, false, KitFlameWarm);
+                Vector3 pendant = At(bottom) + dir * r;
+                Collar(pendant - Vector3.up * .054f, .04f, .064f, .058f, brass);
+                Collar(pendant - Vector3.up * .14f, .008f, .041f, .086f, iron);
             }
         }
     }

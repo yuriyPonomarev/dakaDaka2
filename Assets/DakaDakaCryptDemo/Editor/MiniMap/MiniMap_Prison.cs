@@ -48,6 +48,7 @@ namespace DakaDaka.CryptDemo.EditorTools
         private static void MM_Prison(MiniModule m)
         {
             m.wallHeight = 13f;
+            MiniOwnRandom(3317,()=>PriSkeleton(m,V3(10.58f,0,-.27f),-90f));
             m.ruin = 0.4f;
             m.plinth = false;
             m.footRubble = false;
@@ -920,16 +921,49 @@ namespace DakaDaka.CryptDemo.EditorTools
         {
             var x = new KitXf(m, pos, yaw);
             Color32 bone = Pick(KitBonePal);
-            KitBoxC(x, new Vector3(0f, 0.09f, 0f), new Vector3(0.26f, 0.1f, 0.15f), bone);
-            KitLimb(x, new Vector3(0f, 0.12f, -0.02f), new Vector3(0f, 0.58f, -0.06f), 0.022f, 0.02f, bone);
-            for (int i = 0; i < 4; i++) KitBoxC(x, new Vector3(0f, 0.28f + i * 0.07f, -0.04f), new Vector3(0.27f - i * 0.01f, 0.03f, 0.16f), Shade(bone, 0.9f));
-            KitSkull(m, x.L(0f, 0.6f, -0.05f), yaw + R(-20f, 20f), 1f);
-            foreach (float s in new[] { -1f, 1f })
+            void Bone(Vector3 a,Vector3 b,float r) => KitTube(x,a,b,r,r*.86f,6,bone);
+            var spine=V3(-.055f,.57f,-.076f);
+            Bone(V3(0,.1f,0),spine,.025f);
+            Bone(spine,V3(-.09f,.64f,.02f),.022f);
+            KitSkull(m,x.L(-.09f,.61f,.052f),yaw+R(-20f,20f),1.25f);
+            Bone(V3(-.045f,.35f,.109f),V3(-.055f,.545f,.078f),.018f);
+            foreach(float side in new[]{-1f,1f})
             {
-                KitLimb(x, new Vector3(s * 0.1f, 0.1f, 0.02f), new Vector3(s * 0.12f, 0.17f, 0.42f), 0.022f, 0.018f, bone);
-                KitLimb(x, new Vector3(s * 0.12f, 0.17f, 0.42f), new Vector3(s * 0.14f, 0.04f, 0.8f), 0.018f, 0.014f, bone);
-                KitLimb(x, new Vector3(s * 0.14f, 0.52f, -0.05f), new Vector3(s * 0.22f, 0.45f, 0.2f), 0.016f, 0.014f, bone);
-                KitLimb(x, new Vector3(s * 0.22f, 0.45f, 0.2f), new Vector3(s * 0.2f, 0.3f, 0.36f), 0.014f, 0.012f, bone);
+                var hip=V3(side*.096f,.1f,.01f);
+                Bone(V3(0,.093f,-.024f),hip,.045f);
+                Bone(hip,V3(side*.119f,.183f,-.045f),.04f);
+                for(int i=0;i<8;i++)
+                {
+                    float y=.29f+i*.034f;
+                    float r=.128f-.0025f*(i-3)*(i-3);
+                    Vector3 p=V3(-.055f*y/.57f,y,-.076f*y/.57f);
+                    for(int j=1;j<=6;j++)
+                    {
+                        float a=j*Mathf.PI/6;
+                        var next=V3(-.055f*y/.57f+side*r*Mathf.Sin(a),y-.024f*Mathf.Sin(a),
+                            -.076f*y/.57f+.166f*(1-Mathf.Cos(a))*.5f);
+                        Bone(p,next,.009f);
+                        p=next;
+                    }
+                }
+                bool raised=side>0;
+                var knee=raised ? V3(.155f,.385f,.337f) : V3(-.226f,.133f,.417f);
+                var heel=raised ? V3(.2f,.052f,.589f) : V3(-.24f,.048f,.83f);
+                Bone(hip,knee,.025f);
+                Bone(knee,heel,.02f);
+                Bone(knee+Vector3.right*.029f*side,heel+Vector3.right*.029f*side,.009f);
+                var shoulder=spine+V3(side*.175f,-.038f,.032f);
+                var elbow=raised ? V3(.236f,.318f,.106f) : V3(-.305f,.255f,.044f);
+                var wrist=raised ? V3(.086f,.414f,.319f) : V3(-.308f,.062f,.221f);
+                Bone(spine,shoulder,.019f);
+                Bone(shoulder,elbow,.018f);
+                Bone(elbow,wrist,.013f);
+                Bone(elbow+Vector3.right*.025f,wrist+Vector3.right*.024f,.01f);
+                for(int j=-2;j<=2;j++)
+                {
+                    Bone(heel,heel+V3(side*.057f+j*.018f,-.018f,.135f),.012f);
+                    Bone(wrist,wrist+V3(j*.016f,-(raised ? .074f : .023f),.104f),.008f);
+                }
             }
         }
 

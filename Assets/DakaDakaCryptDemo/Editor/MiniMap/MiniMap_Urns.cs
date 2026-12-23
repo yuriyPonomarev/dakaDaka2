@@ -110,6 +110,15 @@ namespace DakaDaka.CryptDemo.EditorTools
             {
                 if ((i == 0 && !startPost) || (i == segs && !endPost)) continue;
                 Vector3 p = Vector3.Lerp(p0, p1, (float)i / segs);
+                // Bronze shoes, cinch bands and clay finials on the burial-well rail.
+                UrnAA(m,p.x-.069f,p.y,p.z-.069f,p.x+.069f,p.y+.13f,p.z+.069f,C(119,80,40));
+                UrnAA(m,p.x-.061f,p.y+.78f,p.z-.061f,p.x+.061f,p.y+.866f,p.z+.061f,C(130,87,52));
+                if (p.y==0 && i%2==0)
+                {
+                    var finial=new KitXf(m,p+Vector3.up,0f);
+                    KitTube(finial,Vector3.zero,Vector3.up*.12f,.064f,.101f,8,UrnGlaze[3]);
+                    KitTube(finial,Vector3.up*.12f,Vector3.up*.203f,.101f,.045f,8,UrnGlaze[3]);
+                }
                 UrnAA(m, p.x - 0.05f, p0.y, p.z - 0.05f, p.x + 0.05f, p0.y + h - 0.09f, p.z + 0.05f, wood);
             }
             Vector3 lo = Vector3.Min(p0, p1), hi = Vector3.Max(p0, p1);
@@ -166,21 +175,8 @@ namespace DakaDaka.CryptDemo.EditorTools
                     ring[k][i] = m.W(pos + (q * new Vector3(Mathf.Cos(ang) * rs[k], y, Mathf.Sin(ang) * rs[k])) * scale);
                 }
             }
-            Vector3 axis = m.W(pos + Vector3.up * (0.4f * scale));
-            for (int k = 0; k < rc - 1; k++)
-            {
-                Color32 band = Shade(clay, (k % 3 == 2) ? 0.84f : 1f);
-                for (int i = 0; i < n; i++)
-                {
-                    int j = (i + 1) % n;
-                    Vector3 f = (ring[k][i] + ring[k][j]) * 0.5f - axis;
-                    f.y = 0f;
-                    m.g.Quad(ring[k][i], ring[k][j], ring[k + 1][j], ring[k + 1][i], f, (i & 1) == 0 ? band : Shade(band, 0.93f));
-                }
-            }
-            if (!broken)
-                Disc(m.g, m.W(pos + Vector3.up * ((ys[rc - 1] - 0.03f) * scale)), Vector3.right, Vector3.forward, rs[rc - 1] * scale * 0.85f, n, Vector3.up, KitDark);
-            else
+            KitGlaze(m.g, ring, ys, m.W(pos), clay, broken);
+            if (broken)
                 for (int i = 0; i < 3; i++)
                     Block(m.g, m.W(pos) + new Vector3(R(-0.3f, 0.3f), 0.025f, R(-0.3f, 0.3f)) * scale, new Vector3(R(0.06f, 0.12f), 0.02f, R(0.06f, 0.1f)) * scale,
                         Quaternion.Euler(R(-12f, 12f), R(0f, 360f), R(-12f, 12f)), Shade(clay, R(0.8f, 1f)), 0f);
@@ -191,23 +187,47 @@ namespace DakaDaka.CryptDemo.EditorTools
         {
             var x = new KitXf(m, pos + Vector3.up * 0.005f, yaw, scale);
             Color32 cloth = Pick(UrnWrap);
-            KitBox(x, V3(-0.93f, 0f, -0.105f), V3(-0.70f, 0.23f, 0.105f), Shade(cloth, 1.04f));
-            KitBox(x, V3(-0.70f, 0f, -0.08f), V3(-0.62f, 0.17f, 0.08f), Shade(cloth, 0.95f));
-            KitBox(x, V3(-0.62f, 0f, -0.19f), V3(0.05f, 0.21f, 0.19f), cloth);
-            KitBox(x, V3(0.05f, 0f, -0.16f), V3(0.30f, 0.18f, 0.16f), Shade(cloth, 0.97f));
-            KitBox(x, V3(0.30f, 0f, -0.14f), V3(0.90f, 0.14f, -0.015f), Shade(cloth, 0.93f));
-            KitBox(x, V3(0.30f, 0f, 0.015f), V3(0.90f, 0.14f, 0.14f), Shade(cloth, 0.93f));
-            KitBox(x, V3(-0.52f, 0.21f, -0.15f), V3(-0.06f, 0.275f, -0.005f), Shade(cloth, 1.02f));
-            KitBox(x, V3(-0.42f, 0.21f, 0.005f), V3(0.04f, 0.275f, 0.15f), Shade(cloth, 0.98f));
-            KitBox(x, V3(-0.86f, 0.23f, -0.07f), V3(-0.81f, 0.236f, -0.025f), KitDark);
-            KitBox(x, V3(-0.86f, 0.23f, 0.025f), V3(-0.81f, 0.236f, 0.07f), KitDark);
-            // bandage rings
-            float[] bx = { -0.5f, -0.3f, -0.1f };
-            foreach (float b in bx)
-                KitBox(x, V3(b - 0.025f, 0.01f, -0.205f), V3(b + 0.025f, 0.225f, 0.205f), Shade(Pick(UrnWrap), R(0.8f, 1f)));
-            KitBox(x, V3(0.095f, 0.01f, -0.18f), V3(0.145f, 0.195f, 0.18f), Shade(Pick(UrnWrap), R(0.75f, 1f)));
-            KitBox(x, V3(0.425f, 0.01f, -0.155f), V3(0.475f, 0.155f, 0.155f), Shade(Pick(UrnWrap), R(0.75f, 1f)));
-            KitBox(x, V3(0.725f, 0.01f, -0.155f), V3(0.775f, 0.155f, 0.155f), Shade(Pick(UrnWrap), R(0.75f, 1f)));
+            // Keep the six original binding tints and random draws, including the dry socket probe.
+            var straps = new Color32[6];
+            for (int k = 0; k < straps.Length; k++)
+                straps[k] = Shade(Pick(UrnWrap), R(k < 3 ? .8f : .75f, 1f));
+            if (mDry) return;
+
+            // Continuous linen over head, neck, folded arms and bound feet. Alternate close
+            // sections mark the bindings, so there is no second shell on top of the cloth.
+            float[] along = { -.93f, -.88f, -.76f, -.684f, -.62f, -.53f, -.47f, -.33f, -.27f, -.13f, -.07f,
+                .09f, .15f, .29f, .42f, .48f, .59f, .72f, .78f, .85f, .90f };
+            float[] half = { .053f, .103f, .105f, .079f, .174f, .199f, .201f, .203f, .203f, .19f, .19f,
+                .172f, .172f, .15f, .141f, .141f, .113f, .092f, .092f, .113f, .093f };
+            float[] height = { .152f, .224f, .231f, .159f, .201f, .243f, .246f, .273f, .273f, .253f, .252f,
+                .203f, .2f, .18f, .158f, .15f, .122f, .095f, .095f, .155f, .132f };
+            const int sides = 8;
+            Vector3 Point(int k, int i)
+            {
+                float a = ((i % sides) + .5f) * Mathf.PI * 2f / sides;
+                float yy = Mathf.Cos(a) / .9238795f;
+                return x.P(along[k], height[k] * (.5f - .5f * yy), half[k] * Mathf.Sin(a) / .9238795f);
+            }
+            int strap = 0, last = along.Length - 1;
+            for (int k = 0; k < last; k++)
+            {
+                bool bound = k == 5 || k == 7 || k == 9 || k == 11 || k == 14 || k == 17;
+                Color32 dye = bound ? Shade(straps[strap++], .7f) : Shade(cloth, 1.07f);
+                float y = 521 + (along[k] + .93f) * 268;
+                for (int i = 0; i < sides; i++)
+                {
+                    Vector3 a = Point(k, i), b = Point(k, i + 1);
+                    Vector3 facing = (a + b) * .5f - x.P(along[k], height[k] * .5f, 0);
+                    var cut = new Rect(776 + i * 14, y, 14, (along[k + 1] - along[k]) * 268);
+                    RelicQuad(m.g, Point(k + 1, i), Point(k + 1, i + 1), b, a, facing, dye, cut, dye);
+                    if (k == 0 || k == last - 1)
+                    {
+                        int cap = k == 0 ? 0 : last;
+                        m.g.Tri(Point(cap, i), Point(cap, i + 1), x.P(along[cap], height[cap] * .5f, 0),
+                            x.q * (k == 0 ? Vector3.left : Vector3.right), KitKind(Shade(cloth, .6f), 1));
+                    }
+                }
+            }
         }
 
         // ------------------------------------------------------------------ niche walls with the dead

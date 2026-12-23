@@ -2,18 +2,23 @@
 // ModularCrypts style). Albedo is the vertex colour (sRGB bytes, as the low-poly builders write it), lit by URP like the
 // raid's flat-coloured placeholder props (PH_*: URP Lit, smoothness 0.25): main and additional lights with shadows,
 // Forward+, fog. Vertex colour alpha keeps the builders' surface kinds: 2 metal and 8 textured metal (metallic),
-// 5 atlas and 8 (albedo times the _Standard atlas at uv0), 7 glass (smoother). A flame material (_Flame = 1) draws
+// 5 atlas and 8 (albedo times the _Standard atlas at uv0), 6 wax and metalwork, 7 glass, 9 furnishings.
+// A flame material (_Flame = 1) draws
 // kind-4 tongues unlit and glowing, swaying like the low-poly flames, and never casts a shadow (its lamp sits inside it).
 Shader "Emberdelve/Dungeon Vertex Colour"
 {
     Properties
     {
+        [NoScaleOffset] _Relics("Bindings, ceramics, labels and cloth (kind 3)", 2D) = "white" {}
+        [NoScaleOffset] _Candlework("Wax and fittings (kind 6)", 2D) = "white" {}
+        [NoScaleOffset] _Furnishings("Oak, textiles and bindings (kind 9)", 2D) = "white" {}
         [NoScaleOffset] _Standard("Atlas (kinds 5 and 8, uv0)", 2D) = "white" {}
         _Smoothness("Smoothness", Range(0,1)) = 0.25
         _MetalSmoothness("Metal Smoothness", Range(0,1)) = 0.42
         [Toggle] _Flame("Flame (unlit, no shadow)", Float) = 0
         _FlameGlow("Flame Glow", Float) = 2.2
         _FlameScale("Flame Sway", Float) = 1
+        _FacetStyle("Painted facets", Range(0, 1)) = 1
         _Speckle("Facet speckle (normal tilt, FacetSpeckle.hlsl)", Range(0, 2)) = 0.45
         _SpeckleCell("Speckle cell, in pixels", Range(0.5, 4)) = 2
     }
@@ -34,9 +39,13 @@ Shader "Emberdelve/Dungeon Vertex Colour"
             float _Flame;
             float _FlameGlow;
             float _FlameScale;
-            float _Speckle, _SpeckleCell;
+            float _Speckle, _SpeckleCell, _FacetStyle;
         CBUFFER_END
         #include "Assets/Emberdelve/Art/Shaders/FacetSpeckle.hlsl"
+        #include "Assets/Emberdelve/Art/Shaders/CryptFacetLighting.hlsl"
+        TEXTURE2D(_Relics); SAMPLER(sampler_Relics);
+        TEXTURE2D(_Candlework); SAMPLER(sampler_Candlework);
+        TEXTURE2D(_Furnishings); SAMPLER(sampler_Furnishings);
         TEXTURE2D(_Standard); SAMPLER(sampler_Standard);
 
         struct VcAttributes
@@ -95,13 +104,21 @@ Shader "Emberdelve/Dungeon Vertex Colour"
             return output;
         }
 
-        // sRGB albedo of the builders, with the atlas for kinds 5 and 8
+        // sRGB albedo of the builders, sampling only the atlas assigned to this surface.
         half3 AlbedoSRGB(VcVaryings input, float kind)
         {
             half3 albedo = input.color.rgb;
-            if (kind == 5 || kind == 8)
+            [branch] if (kind == 3 || kind == 5 || kind == 6 || kind == 8 || kind == 9)
             {
-                half3 atlas = SAMPLE_TEXTURE2D(_Standard, sampler_Standard, input.uv).rgb;
+                half3 atlas;
+                [branch] if (kind == 6)
+                    atlas = SAMPLE_TEXTURE2D(_Candlework, sampler_Candlework, input.uv).rgb;
+                else [branch] if (kind == 3)
+                    atlas = SAMPLE_TEXTURE2D(_Relics, sampler_Relics, input.uv).rgb;
+                else [branch] if (kind == 9)
+                    atlas = SAMPLE_TEXTURE2D(_Furnishings, sampler_Furnishings, input.uv).rgb;
+                else
+                    atlas = SAMPLE_TEXTURE2D(_Standard, sampler_Standard, input.uv).rgb;
                 #ifndef UNITY_COLORSPACE_GAMMA
                     atlas = LinearToSRGB(atlas);
                 #endif
@@ -162,11 +179,15 @@ Shader "Emberdelve/Dungeon Vertex Colour"
                     rgb = ToLinear(rgb) * _FlameGlow;
                     return half4(MixFog(rgb, fogFactor), 1);
                 }
-                half3 normalWS = normalize(input.normalWS) * (front ? 1 : -1);
-                normalWS = EmberFacetSpeckle(normalWS, input.positionWS, kind == 4 ? 0 : _Speckle, _SpeckleCell);   // static meshes: world cells
+                half3 faceWS = normalize(input.normalWS) * (front ? 1 : -1);
+                half3 normalWS = EmberFacetSpeckle(faceWS, input.positionWS,
+                    kind == 4 ? 0 : _Speckle * lerp(1.0h, 0.16h, _FacetStyle), _SpeckleCell);
                 SurfaceData surface = (SurfaceData)0;
                 surface.albedo = ToLinear(albedo);
-                bool metal = kind == 2 || kind == 8;
+                // The lower half is metal. Only lit wax reaches the translucent edge near v=1.
+                bool metal = kind == 2 || kind == 8 || (kind == 6 && input.uv.y < .5);
+                if (kind == 6)
+                    surface.emission = ToLinear(half3(.98h, .51h, .14h)) * smoothstep(.815h, .99h, input.uv.y);
                 surface.metallic = metal ? .6 : 0;
                 surface.smoothness = metal ? _MetalSmoothness : (kind == 7 ? .8 : _Smoothness);
                 surface.occlusion = 1;
@@ -188,6 +209,7 @@ Shader "Emberdelve/Dungeon Vertex Colour"
                 data.bakedGI = SAMPLE_GI(input.lightmapUV, input.vertexSH, normalWS);
                 data.shadowMask = SAMPLE_SHADOWMASK(input.lightmapUV);
                 half4 color = UniversalFragmentPBR(data, surface);
+                color.rgb = CryptPaintedLight(color.rgb, faceWS, data.viewDirectionWS, _FacetStyle);
                 color.rgb = MixFog(color.rgb, data.fogCoord);
                 return half4(color.rgb, 1);
             }

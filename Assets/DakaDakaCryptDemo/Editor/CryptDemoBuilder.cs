@@ -110,7 +110,7 @@ namespace DakaDaka.CryptDemo.EditorTools
 
         private struct Solid
         {
-            public string name; public Vector3 min, max;
+            public string name; public Vector3 min, max; public Quaternion? rotation;
         }
 
         // ------------------------------------------------------------------ build state

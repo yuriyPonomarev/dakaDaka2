@@ -425,6 +425,14 @@ namespace DakaDaka.CryptDemo.EditorTools
                     if (r < 0.52f)
                     {
                         CemBox(m, O, a, n, c0 + 0.02f, c1 - 0.02f, 0.40f, 0.48f, y0 + 0.03f, y0 + 0.47f, plate);
+                        // Family seals vary by burial bay. Keep the broken and open bays empty.
+                        if (j%3!=2)
+                        {
+                            float wide=j%3==0 ? .12f : .19f;
+                            CemBox(m,O,a,n,cm-wide,cm+wide,.477f,.503f,y0+.17f,y0+.33f,C(89,64,43));
+                            CemBox(m,O,a,n,cm-.015f,cm+.015f,.503f,.517f,y0+.186f,y0+.314f,C(175,133,67));
+                            if (j%3==0) CemBox(m,O,a,n,cm-.066f,cm+.066f,.517f,.528f,y0+.249f,y0+.274f,C(175,133,67));
+                        }
                     }
                     else if (r < 0.64f)
                     {

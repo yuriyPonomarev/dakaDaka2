@@ -25,6 +25,7 @@ Shader "Emberdelve/Dungeon World Stone Relief"
         _CavityDarken("Joint Darkening (direct light)", Range(0,1)) = 0.5
         [NoScaleOffset] _SculptureMossMap("Sculpture Moss and Coverage", 2D) = "black" {}
         [NoScaleOffset] _SculptureFissureMap("Sculpture Fissures (R) and Edges (G)", 2D) = "black" {}
+        _FacetStyle("Painted facets", Range(0, 1)) = 1
         _Speckle("Facet speckle (normal tilt, FacetSpeckle.hlsl)", Range(0, 2)) = 0.45
         _SpeckleCell("Speckle cell, in pixels", Range(0.5, 4)) = 2
     }
@@ -50,9 +51,10 @@ Shader "Emberdelve/Dungeon World Stone Relief"
             float _SculptureDetail;
             float _ParallaxDepth;
             float _CavityDarken;
-            float _Speckle, _SpeckleCell;
+            float _Speckle, _SpeckleCell, _FacetStyle;
         CBUFFER_END
         #include "Assets/Emberdelve/Art/Shaders/FacetSpeckle.hlsl"
+        #include "Assets/Emberdelve/Art/Shaders/CryptFacetLighting.hlsl"
         TEXTURE2D(_MetallicGlossMap); SAMPLER(sampler_MetallicGlossMap);
         TEXTURE2D(_OcclusionMap); SAMPLER(sampler_OcclusionMap);
         TEXTURE2D(_SculptureMossMap); SAMPLER(sampler_SculptureMossMap);
@@ -260,8 +262,12 @@ Shader "Emberdelve/Dungeon World Stone Relief"
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 SurfaceData surface;
                 half3 normalWS;
-                StoneSurface(input.positionWS, normalize(input.normalWS), input.sculpture, input.dampOffset, surface, normalWS);
-                normalWS = EmberFacetSpeckle(normalWS, input.positionWS, _Speckle, _SpeckleCell);   // static stone: world cells
+                float3 faceWS = normalize(input.normalWS);
+                StoneSurface(input.positionWS, faceWS, input.sculpture, input.dampOffset, surface, normalWS);
+                // Retain the masonry relief and soften its finest light changes.
+                normalWS = normalize(lerp(normalWS, faceWS, 0.22h * _FacetStyle));
+                normalWS = EmberFacetSpeckle(normalWS, input.positionWS,
+                    _Speckle * lerp(1.0h, 0.22h, _FacetStyle), _SpeckleCell);
                 InputData data = (InputData)0;
                 data.positionWS = input.positionWS;
                 data.positionCS = input.positionCS;
@@ -282,6 +288,7 @@ Shader "Emberdelve/Dungeon World Stone Relief"
                 #endif
                 data.shadowMask = SAMPLE_SHADOWMASK(input.lightmapUV);
                 half4 color = UniversalFragmentPBR(data, surface);
+                color.rgb = CryptPaintedLight(color.rgb, faceWS, data.viewDirectionWS, _FacetStyle);
                 color.rgb = MixFog(color.rgb, data.fogCoord);
                 return half4(color.rgb, 1);
             }

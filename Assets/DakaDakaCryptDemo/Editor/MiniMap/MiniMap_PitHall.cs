@@ -486,20 +486,19 @@ namespace DakaDaka.CryptDemo.EditorTools
             for (int i = 0; i < 4; i++)
             {
                 float a = ax[i] + 0.16f, b = ax[i + 1] - 0.16f;
-                PitBeam(m, new Vector3(-8.4f, 0.4f, a), new Vector3(-8.4f, 3.4f, b), 0.045f, br);      // west
-                PitBeam(m, new Vector3(-8.4f, 0.4f, b), new Vector3(-8.4f, 3.4f, a), 0.045f, br);
-                PitBeam(m, new Vector3(a, 0.4f, 8.4f), new Vector3(b, 3.4f, 8.4f), 0.045f, br);        // north
-                PitBeam(m, new Vector3(b, 0.4f, 8.4f), new Vector3(a, 3.4f, 8.4f), 0.045f, br);
-                if (i < 3)
+                // Short knee braces open the central sightlines from each approach.
+                void Bay(Vector3 left, Vector3 right)
                 {
-                    PitBeam(m, new Vector3(a, 0.4f, -8.4f), new Vector3(b, 3.4f, -8.4f), 0.045f, br);  // south (stops at the collapsed corner)
-                    PitBeam(m, new Vector3(b, 0.4f, -8.4f), new Vector3(a, 3.4f, -8.4f), 0.045f, br);
+                    bool framed = i==1 || i==2;
+                    Vector3 u=framed ? Vector3.up*2.35f : Vector3.up*.4f;
+                    Vector3 span=(right-left)*(framed ? .27f : 1f);
+                    PitBeam(m,left+u,left+span+Vector3.up*3.59f,.071f,br);
+                    PitBeam(m,right+u,right-span+Vector3.up*3.59f,.071f,br);
                 }
-                if (i >= 2)
-                {
-                    PitBeam(m, new Vector3(8.4f, 0.4f, a), new Vector3(8.4f, 3.4f, b), 0.045f, br);    // east, intact half
-                    PitBeam(m, new Vector3(8.4f, 0.4f, b), new Vector3(8.4f, 3.4f, a), 0.045f, br);
-                }
+                Bay(new Vector3(-8.4f,0,a-.05f),new Vector3(-8.4f,0,b+.05f));
+                Bay(new Vector3(a-.05f,0,8.4f),new Vector3(b+.05f,0,8.4f));
+                if (i<3) Bay(new Vector3(a-.05f,0,-8.4f),new Vector3(b+.05f,0,-8.4f));
+                if (i>=2) Bay(new Vector3(8.4f,0,a-.05f),new Vector3(8.4f,0,b+.05f));
             }
 
             // ---- rails: outer and inner, gaps for the stair and the bridge heads
@@ -573,13 +572,25 @@ namespace DakaDaka.CryptDemo.EditorTools
             {
                 float za = -13.625f + 0.25f * (i - 1), zb = za + 0.25f, top = 0.2f * i;
                 Color32 col = Pick(PitWood);
-                PitBox(m, 2f, top - 0.1f, za, 4f, top, zb, col);
+                float lip = .022f+.009f*(i%3);
+                PitBox(m, 2f, top - 0.1f, za-lip, 4f, top, zb, col);
+                foreach(float x in new[]{2.1f,3.9f})
+                    PitBox(m,x-.018f,top-.009f,za+.055f,x+.018f,top+.004f,za+.091f,C(63,55,47));
                 PitBox(m, 2f, top - 0.2f, za, 4f, top - 0.1f, za + 0.04f, Shade(col, 0.8f));
                 PitSolid(m, "HallStair", 2f, Mathf.Max(-0.2f, top - 0.6f), za, 4f, top, zb);
             }
             Color32 wood = Pick(PitWoodOld);
             foreach (float x in new[] { 2.1f, 3.9f })
-                PitBeam(m, new Vector3(x, 0.32f, -13.1f), new Vector3(x, 3.84f, -8.7f), 0.09f, wood);
+            {
+                PitBeam(m, new Vector3(x, .05f, -13.51f), new Vector3(x, 3.88f, -8.72f), .123f, wood);
+                float post = x<3f ? 1.93f : 4.07f;
+                for (int k=0;k<=4;k++)
+                {
+                    float z=-13.625f+k*1.25f;
+                    PitBox(m,post-.066f,k+.22f,z-.066f,post+.066f,k+.33f,z+.066f,C(67,61,51));
+                    PitBox(m,post-.064f,k+.98f,z-.064f,post+.064f,k+1.04f,z+.064f,C(128,87,46));
+                }
+            }
             PitSlopeRail(m, false, 1.93f, -13.625f, -8.625f, 0.1f, 4.1f);
             PitSlopeRail(m, false, 4.07f, -13.625f, -8.625f, 0.1f, 4.1f);
         }

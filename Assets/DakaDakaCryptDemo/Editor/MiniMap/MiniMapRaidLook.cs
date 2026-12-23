@@ -102,7 +102,19 @@ namespace DakaDaka.CryptDemo.EditorTools
             var shader = Shader.Find("Emberdelve/Dungeon Vertex Colour");
             var m = new Material(shader) { name = name };
             if (atlas != null) m.SetTexture("_Standard", atlas);
-            if (flame) m.SetFloat("_Flame", 1f);
+            if (!flame)
+            {
+                m.SetTexture("_Furnishings", AssetDatabase.LoadAssetAtPath<Texture>(Root + "/CryptFurnishings.png"));
+                m.SetTexture("_Relics", AssetDatabase.LoadAssetAtPath<Texture>(Root + "/CryptRelics.png"));
+                m.SetTexture("_Candlework", AssetDatabase.LoadAssetAtPath<Texture>(Root + "/CryptCandlework.png"));
+            }
+            if (flame)
+            {
+                m.SetFloat("_Flame", 1f);
+                // Only small flames remain in the mesh. BendFlame displaces in metres
+                // and KitCandleG authors a 5 cm tongue. Larger fires use particles.
+                m.SetFloat("_FlameScale", .05f);
+            }
             m.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");   // no sky glints on chamfers in the raid scene
             return m;
         }
