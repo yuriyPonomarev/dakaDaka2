@@ -69,6 +69,7 @@ Shader "Emberdelve/Lit Speckle"
 
         // Facet speckle (owner, 8 Dec 2026): a random normal tilt per UV cell of about _SpeckleCell pixels, as LowPolyCharacter.
         _Speckle("Facet speckle (normal tilt)", Range(0, 2)) = 0.45
+        [HideInInspector] _LooseFabric("Two-sided cloth lighting", Float) = 0
         _SpeckleCell("Speckle cell, in pixels", Range(0.5, 4)) = 2
 
         // ObsoleteProperties

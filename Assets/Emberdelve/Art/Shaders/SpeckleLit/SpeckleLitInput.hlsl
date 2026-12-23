@@ -33,6 +33,7 @@ half _DetailNormalMapScale;
 half _Surface;
 float _Speckle;
 float _SpeckleCell;
+float _LooseFabric;
 UNITY_TEXTURE_STREAMING_DEBUG_VARS;
 CBUFFER_END
 

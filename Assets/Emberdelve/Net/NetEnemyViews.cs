@@ -548,6 +548,7 @@ namespace Emberdelve.Net
             if (_knight != null) _knight.SetProxyDead();
             if (_animator != null)
             {
+                SkeletonBreak.Arm(_animator);
                 if (_knight == null && HasParameter(AttackHash, AnimatorControllerParameterType.Trigger)) _animator.ResetTrigger(AttackHash);
                 if (HasParameter(HitHash, AnimatorControllerParameterType.Trigger)) _animator.ResetTrigger(HitHash);
                 if (_knight == null) _animator.SetFloat(SpeedHash, 0f);

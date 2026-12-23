@@ -2,6 +2,7 @@
   "name": "Emberdelve.Review",
   "references": [
     "Emberdelve.Runtime",
+    "Emberdelve.Rules",
     "Unity.InputSystem"
   ],
   "includePlatforms": [],

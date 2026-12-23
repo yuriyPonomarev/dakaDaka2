@@ -198,7 +198,7 @@ Varyings LitGBufferPassVertex(Attributes input)
 }
 
 // Used in Standard (Physically Based) shader
-GBufferFragOutput LitGBufferPassFragment(Varyings input)
+GBufferFragOutput LitGBufferPassFragment(Varyings input, FRONT_FACE_TYPE facing : FRONT_FACE_SEMANTIC)
 {
     UNITY_SETUP_INSTANCE_ID(input);
     UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
@@ -221,6 +221,16 @@ GBufferFragOutput LitGBufferPassFragment(Varyings input)
 #endif
 
     InputData inputData;
+    // The inside of a folded panel needs its own outward normal. Keep both
+    // texture axes fixed when reversing the tangent frame.
+    if (_LooseFabric > 0.5)
+    {
+        half side = IS_FRONT_VFACE(facing, 1.0h, -1.0h);
+        input.normalWS *= side;
+#if defined(REQUIRES_WORLD_SPACE_TANGENT_INTERPOLATOR)
+        input.tangentWS.w *= side;
+#endif
+    }
     InitializeInputData(input, surfaceData.normalTS, inputData);
     inputData.normalWS = EmberFacetSpeckle(inputData.normalWS, EmberSpeckleCoord(input.speckleRest, input.uv), _Speckle, _SpeckleCell);
     SETUP_DEBUG_TEXTURE_DATA(inputData, UNDO_TRANSFORM_TEX(input.uv, _BaseMap));

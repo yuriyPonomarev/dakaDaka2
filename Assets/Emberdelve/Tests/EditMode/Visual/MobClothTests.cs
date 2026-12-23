@@ -220,6 +220,37 @@ namespace Emberdelve.Visual.Tests
         // too". At the old pull the hems kept within 5-6 cm of the drape on this walk. At rest the cloth may lean on a leg
         // (body friction holds it) but must not sag: cutting only the pull left it 7-10 cm off. The Bell Keeper's cape is
         // modelled partly inside his thigh capsules: it rested 6.6 cm off its drape before the change (probe) and 7.2 here.
+        [Test]
+        public void WidowMantleMeshSitsOnItsChestGridBeforeRelease()
+        {
+            // Grid motion alone cannot detect an incorrectly scaled vertex stream.
+            const string path = "Assets/Emberdelve/Resources/Emberdelve/NetEnemyVisuals/EnemyVisual_TempleWidow.prefab";
+            var actor = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(path));
+            var mesh = new Mesh();
+            try
+            {
+                var animator = actor.GetComponentInChildren<Animator>();
+                animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                animator.Rebind();
+                animator.Update(0f);
+                var skin = actor.GetComponentsInChildren<SkinnedMeshRenderer>().Single(r => r.name == "TW_Mantle");
+                var cloth = actor.GetComponentsInChildren<MobClothSimulation>().Single(c => c.Renderers.Contains(skin));
+                cloth.ResetToRest();
+                skin.BakeMesh(mesh);
+                var toGrid = cloth.Anchor.worldToLocalMatrix * skin.transform.localToWorldMatrix;
+                var vertices = mesh.vertices;
+                var bounds = new Bounds(toGrid.MultiplyPoint3x4(vertices[0]), Vector3.zero);
+                foreach (var vertex in vertices) bounds.Encapsulate(toGrid.MultiplyPoint3x4(vertex));
+                Assert.That(bounds.center.magnitude, Is.LessThan(.4f), "Mantle detached from the chest");
+                Assert.That(bounds.size.x, Is.InRange(.4f, 1.1f), "Mantle must span both shoulders");
+            }
+            finally
+            {
+                Object.DestroyImmediate(mesh);
+                Object.DestroyImmediate(actor);
+            }
+        }
+
         [TestCase("EnemyVisual_Archer", 1f, .05f)]
         [TestCase("EnemyVisual_EmberKeeper", .45f, .05f)]
         [TestCase("EnemyVisual_BellKeeper", .88f, .08f)]

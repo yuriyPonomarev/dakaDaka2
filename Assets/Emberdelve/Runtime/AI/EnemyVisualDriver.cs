@@ -160,6 +160,7 @@ namespace Emberdelve.AI
                 if (!_dead)
                 {
                     _dead = true;
+                    SkeletonBreak.Arm(animator);
                     Emberdelve.Feedback.WorldAudio.PlayAttached(Emberdelve.Feedback.WorldSound.EnemyDeath, _agent.transform, Vector3.up, .65f);
                     animator.ResetTrigger(_attackHash);
                     animator.ResetTrigger(_hitHash);

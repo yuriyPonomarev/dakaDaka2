@@ -147,7 +147,12 @@ namespace Emberdelve.AI
             Vector3 moved = _agent.transform.position - _lastPosition;
             _lastPosition = _agent.transform.position;
 
-            if (_agent.IsDead) { Play(Death); return; }
+            if (_agent.IsDead)
+            {
+                if (_state != Death) SkeletonBreak.Arm(_animator);
+                Play(Death);
+                return;
+            }
             bool damaged = _damageSequence != _agent.DamageSequence;
             _damageSequence = _agent.DamageSequence;
             if (damaged)
