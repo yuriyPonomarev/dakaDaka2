@@ -370,12 +370,26 @@ namespace DakaDaka.CryptDemo.EditorTools
             for (int L = 1; L < 3; L++)
             {
                 float y = lv[L];
-                UrnWB(m, O, a, n, s0, s1, 0.04f, 0.5f, y - 0.1f, y, Pick(Trim));
+                Color32 shelf = Pick(Trim);
+                if (miniRaidLook)
+                {
+                    int count = Mathf.CeilToInt((s1 - s0) / 1.15f);
+                    for (int j = 0; j < count; j++)
+                        CarvedSlab(m, O, a, n, Mathf.Lerp(s0, s1, j / (float)count),
+                            Mathf.Lerp(s0, s1, (j + 1) / (float)count), -.028f, .5f, y - .1f, y, shelf, Beads);
+                }
+                else UrnWB(m, O, a, n, s0, s1, .04f, .5f, y - .1f, y, shelf);
                 int cb = Mathf.Max(2, Mathf.RoundToInt((s1 - s0) / 2.2f) + 1);
                 for (int k = 0; k < cb; k++)
                 {
                     float c = s0 + 0.15f + (s1 - s0 - 0.3f) * k / (cb - 1);
-                    UrnWB(m, O, a, n, c - 0.1f, c + 0.1f, 0.04f, 0.3f, y - 0.5f, y - 0.1f, Pick(Ashlar));
+                    Color32 bracket = Pick(Ashlar);
+                    if (miniRaidLook)
+                    {
+                        CarvedSlab(m, O, a, n, c - .1f, c + .1f, -.028f, .28f, y - .5f, y - .19f, bracket, Palmette);
+                        CarvedSlab(m, O, a, n, c - .14f, c + .14f, -.028f, .421f, y - .19f, y - .1f, shelf, Sill);
+                    }
+                    else UrnWB(m, O, a, n, c - .1f, c + .1f, .04f, .3f, y - .5f, y - .1f, bracket);
                 }
             }
             foreach (Vector3 sp in spots)

@@ -2,13 +2,14 @@
 // ModularCrypts style). Albedo is the vertex colour (sRGB bytes, as the low-poly builders write it), lit by URP like the
 // raid's flat-coloured placeholder props (PH_*: URP Lit, smoothness 0.25): main and additional lights with shadows,
 // Forward+, fog. Vertex colour alpha keeps the builders' surface kinds: 2 metal and 8 textured metal (metallic),
-// 5 atlas and 8 (albedo times the _Standard atlas at uv0), 6 wax and metalwork, 7 glass, 9 furnishings.
+// 5 atlas and 8 (albedo times the _Standard atlas at uv0), 6 wax and metalwork, 7 glass, 9 furnishings, 10 cut stone.
 // A flame material (_Flame = 1) draws
 // kind-4 tongues unlit and glowing, swaying like the low-poly flames, and never casts a shadow (its lamp sits inside it).
 Shader "Emberdelve/Dungeon Vertex Colour"
 {
     Properties
     {
+        [NoScaleOffset] _CutStone("Sculpture and dressed stone (kind 10)", 2D) = "white" {}
         [NoScaleOffset] _Relics("Bindings, ceramics, labels and cloth (kind 3)", 2D) = "white" {}
         [NoScaleOffset] _Candlework("Wax and fittings (kind 6)", 2D) = "white" {}
         [NoScaleOffset] _Furnishings("Oak, textiles and bindings (kind 9)", 2D) = "white" {}
@@ -43,6 +44,7 @@ Shader "Emberdelve/Dungeon Vertex Colour"
         CBUFFER_END
         #include "Assets/Emberdelve/Art/Shaders/FacetSpeckle.hlsl"
         #include "Assets/Emberdelve/Art/Shaders/CryptFacetLighting.hlsl"
+        TEXTURE2D(_CutStone);
         TEXTURE2D(_Relics); SAMPLER(sampler_Relics);
         TEXTURE2D(_Candlework); SAMPLER(sampler_Candlework);
         TEXTURE2D(_Furnishings); SAMPLER(sampler_Furnishings);
@@ -108,10 +110,12 @@ Shader "Emberdelve/Dungeon Vertex Colour"
         half3 AlbedoSRGB(VcVaryings input, float kind)
         {
             half3 albedo = input.color.rgb;
-            [branch] if (kind == 3 || kind == 5 || kind == 6 || kind == 8 || kind == 9)
+            [branch] if (kind == 3 || kind == 5 || kind == 6 || kind == 8 || kind == 9 || kind == 10)
             {
                 half3 atlas;
-                [branch] if (kind == 6)
+                [branch] if (kind == 10)
+                    atlas = SAMPLE_TEXTURE2D(_CutStone, sampler_Relics, input.uv).rgb;
+                else [branch] if (kind == 6)
                     atlas = SAMPLE_TEXTURE2D(_Candlework, sampler_Candlework, input.uv).rgb;
                 else [branch] if (kind == 3)
                     atlas = SAMPLE_TEXTURE2D(_Relics, sampler_Relics, input.uv).rgb;

@@ -105,6 +105,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             if (!flame)
             {
                 m.SetTexture("_Furnishings", AssetDatabase.LoadAssetAtPath<Texture>(Root + "/CryptFurnishings.png"));
+                m.SetTexture("_CutStone", AssetDatabase.LoadAssetAtPath<Texture>(Root + "/CryptCutStone.png"));
                 m.SetTexture("_Relics", AssetDatabase.LoadAssetAtPath<Texture>(Root + "/CryptRelics.png"));
                 m.SetTexture("_Candlework", AssetDatabase.LoadAssetAtPath<Texture>(Root + "/CryptCandlework.png"));
             }

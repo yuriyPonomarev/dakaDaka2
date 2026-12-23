@@ -407,7 +407,14 @@ namespace DakaDaka.CryptDemo.EditorTools
             if (nb < 1) return;
             float pitch = (len - 0.2f) / nb, w = pitch - 0.2f, top = 0.4f + 0.7f * tiers;
             Vector3 up = Vector3.up;
-            CemBox(m, O, a, n, s0, s1, 0f, 0.5f, 0f, 0.4f, Shade(Pick(Ashlar), 0.9f));
+            var foundation = Shade(Pick(Ashlar), .9f);
+            if (miniRaidLook)
+            {
+                for (int j = 0; j < nb; j++)
+                    CarvedSlab(m, O, a, n, s0 + j * pitch, j == nb - 1 ? s1 : s0 + (j + 1) * pitch,
+                        0, .5f, 0, .4f, foundation, Sill);
+            }
+            else CemBox(m, O, a, n, s0, s1, 0f, .5f, 0f, .4f, foundation);
             for (int k = 0; k <= nb; k++)
                 CemBox(m, O, a, n, s0 + k * pitch, s0 + k * pitch + 0.2f, 0f, 0.5f, 0.4f, top, Shade(Pick(Ashlar), 0.95f));
             for (int j = 0; j < nb; j++)
@@ -416,7 +423,11 @@ namespace DakaDaka.CryptDemo.EditorTools
                 for (int t = 0; t < tiers; t++)
                 {
                     float y0 = 0.4f + 0.7f * t;
-                    CemBox(m, O, a, n, c0, c1, 0f, 0.5f, y0 + 0.5f, y0 + 0.7f, Shade(Pick(Ashlar), 0.9f));
+                    Color32 lintel = Shade(Pick(Ashlar), .9f);
+                    if (miniRaidLook)
+                        CarvedSlab(m, O, a, n, c0, c1, 0, .5f, y0 + .5f, y0 + .7f, lintel,
+                            t == tiers - 1 ? LeafCourse : Sill);
+                    else CemBox(m, O, a, n, c0, c1, 0f, .5f, y0 + .5f, y0 + .7f, lintel);
                     // dark back of the cell
                     m.g.Quad(m.W(O + a * c0 + n * 0.06f + up * y0), m.W(O + a * c1 + n * 0.06f + up * y0),
                         m.W(O + a * c1 + n * 0.06f + up * (y0 + 0.5f)), m.W(O + a * c0 + n * 0.06f + up * (y0 + 0.5f)), n, Shade(Pick(Niche), 0.45f));
@@ -424,7 +435,10 @@ namespace DakaDaka.CryptDemo.EditorTools
                     float r = R(0f, 1f);
                     if (r < 0.52f)
                     {
-                        CemBox(m, O, a, n, c0 + 0.02f, c1 - 0.02f, 0.40f, 0.48f, y0 + 0.03f, y0 + 0.47f, plate);
+                        if (miniRaidLook)
+                            CarvedSlab(m, O, a, n, c0 + .02f, c1 - .02f, .40f, .48f, y0 + .03f, y0 + .47f,
+                                plate, j % 3 == 2 ? VotiveRose : Tablet);
+                        else CemBox(m, O, a, n, c0 + .02f, c1 - .02f, .40f, .48f, y0 + .03f, y0 + .47f, plate);
                         // Family seals vary by burial bay. Keep the broken and open bays empty.
                         if (j%3!=2)
                         {

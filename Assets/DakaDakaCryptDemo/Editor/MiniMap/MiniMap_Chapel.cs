@@ -289,11 +289,27 @@ namespace DakaDaka.CryptDemo.EditorTools
             }
         }
 
+        private static void ChapelPier(MiniModule m, Vector3 c, float x, float z, float y, float h)
+        {
+            // Same palette sequence as the two boxes and two single-colour drums.
+            var foot = Pick(Trim);
+            var shaft = Pick(Ashlar);
+            Pick(Trim);
+            Pick(Trim);
+            StonePier(m.g, c, h, .41f, .41f, shaft, foot, true);
+            m.Solid("Column", V3(x - .35f, y, z - .35f), V3(x + .35f, y + h, z + .35f));
+        }
+
         /// <summary>Octagonal column h high (capital at the top), at local x,z, with its collider.</summary>
         private static void ChaColumn(MiniModule m, float lx, float lz, float h)
         {
             Geo g = m.g;
             Vector3 c = m.W(lx, 0f, lz);
+            if (miniRaidLook)
+            {
+                ChapelPier(m, c, lx, lz, 0f, h);
+                return;
+            }
             ChaBox(g, c + new Vector3(-0.4f, 0f, -0.4f), c + new Vector3(0.4f, 0.35f, 0.4f), Pick(Trim), 0.03f);
             Drum(g, c, 0f, 0.3f, 0.35f, 0f, 0.26f, h - 0.3f, 8, Ashlar, true, 0f);
             Drum(g, c, 0f, 0.26f, h - 0.3f, 0f, 0.42f, h - 0.12f, 8, Trim, true, 0f);
@@ -516,6 +532,11 @@ namespace DakaDaka.CryptDemo.EditorTools
         {
             Geo g = m.g;
             Vector3 c = m.W(lx, y0, lz);
+            if (miniRaidLook)
+            {
+                ChapelPier(m, c, lx, lz, y0, h);
+                return;
+            }
             ChaBox(g, c + new Vector3(-0.4f, 0f, -0.4f), c + new Vector3(0.4f, 0.35f, 0.4f), Pick(Trim), 0.03f);
             Drum(g, c, 0f, 0.3f, 0.35f, 0f, 0.26f, h - 0.3f, 8, Ashlar, true, 0f);
             Drum(g, c, 0f, 0.26f, h - 0.3f, 0f, 0.42f, h - 0.12f, 8, Trim, true, 0f);

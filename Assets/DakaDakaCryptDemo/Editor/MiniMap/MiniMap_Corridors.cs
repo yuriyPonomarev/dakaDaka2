@@ -327,6 +327,15 @@ namespace DakaDaka.CryptDemo.EditorTools
         private static void CorPillar(MiniModule m, float x, float z, float h, bool intact)
         {
             float r = 0.42f;
+            if (miniRaidLook && intact)
+            {
+                var trim = Pick(Trim);
+                var stone = Pick(Ashlar);
+                for (int i = 0; i < 5; i++) Pick(Trim); // four original bands and cap
+                StonePier(m.g, m.W(x, CorFloor, z), CorCeil - CorFloor, .62f, .62f, stone, trim, false);
+                m.Solid("Pillar", V3(x - .5f, CorFloor, z - .5f), V3(x + .5f, CorCeil, z + .5f));
+                return;
+            }
             Box(m.g, m.W(x - 0.62f, CorFloor, z - 0.62f), m.W(x + 0.62f, CorFloor + 0.4f, z + 0.62f), Pick(Trim), 0.03f);
             if (intact)
             {

@@ -607,8 +607,14 @@ namespace DakaDaka.CryptDemo.EditorTools
             foreach (float a in pierA)
             {
                 Color32 col = Pick(Ashlar);
-                LibE(m, s, a - 0.3f, a + 0.3f, 0.05f, 0.65f, 0f, 4.2f, col);
-                LibE(m, s, a - 0.38f, a + 0.38f, 0.0f, 0.7f, 0f, 0.3f, Pick(Trim));
+                Color32 trim = Pick(Trim);
+                if (miniRaidLook)
+                    StonePier(m.g, m.c + LibP(s, a, .35f, 0), 4.2f, even ? .35f : .38f, even ? .38f : .35f, col, trim, false);
+                else
+                {
+                    LibE(m, s, a - 0.3f, a + 0.3f, 0.05f, 0.65f, 0f, 4.2f, col);
+                    LibE(m, s, a - 0.38f, a + 0.38f, 0.0f, 0.7f, 0f, 0.3f, trim);
+                }
                 LibES(m, s, a - 0.38f, a + 0.38f, 0f, 0.7f, 0f, 4.2f);
             }
 
@@ -731,6 +737,19 @@ namespace DakaDaka.CryptDemo.EditorTools
 
         private static void LibStatue(MiniModule m, float x, float z)
         {
+            if (miniRaidLook)
+            {
+                // Keep the five palette draws of the original base and corbel in order.
+                var baseStone = Pick(Trim);
+                var block = Pick(Ashlar);
+                Pick(Trim);
+                var hide = Pick(Grim);
+                Pick(Trim);
+                StonePier(m.g, m.W(x, 0, z), 1.4f, .62f, .62f, block, baseStone, false, true);
+                ArchiveGuardian(m.g, m.W(x, 1.4f, z), Quaternion.LookRotation(V3(-x, 0, -z)), hide);
+                m.Solid("Plinth", V3(x - .62f, 0, z - .62f), V3(x + .62f, 1.4f, z + .62f));
+                return;
+            }
             LibE0(m, x - 0.62f, 0f, z - 0.62f, x + 0.62f, 0.25f, z + 0.62f, Pick(Trim));
             LibE0(m, x - 0.48f, 0.25f, z - 0.48f, x + 0.48f, 1.25f, z + 0.48f, Pick(Ashlar));
             LibE0(m, x - 0.6f, 1.25f, z - 0.6f, x + 0.6f, 1.4f, z + 0.6f, Pick(Trim));
