@@ -14,8 +14,7 @@ namespace DakaDaka.CryptDemo.EditorTools
         // colliders, posts and chests, dressed the way the raid's rooms are:
         //  - stone in the raid's triplanar World_Stone_Wall / _Floor / _Ceiling (by the palette a stone was picked from),
         //    flat faces (no chamfers, no masonry blocks: the textures carry the coursing);
-        //  - props in their own vertex colours under URP light (Emberdelve/Dungeon Vertex Colour, like the raid's PH_*
-        //    placeholder props), candle flames glowing;
+        //  - props in painted atlases or a tiled grain over the vertex dyes, candle flames glowing;
         //  - every lamp a URP point light in the raid's fire palette (DungeonLightPalette) with TorchFlicker; a few
         //    braziers per module cast the raid's small wall-occluded shadows;
         //  - brazier and torch fires are the raid's particle flames (DungeonFireVfx) instead of faceted tongues;
@@ -104,6 +103,8 @@ namespace DakaDaka.CryptDemo.EditorTools
             if (atlas != null) m.SetTexture("_Standard", atlas);
             if (!flame)
             {
+                m.SetTexture("_CraftGrain", AssetDatabase.LoadAssetAtPath<Texture>(Root + "/CryptGrain.png"));
+                m.SetFloat("_CraftStrength", 1f);
                 m.SetTexture("_Furnishings", AssetDatabase.LoadAssetAtPath<Texture>(Root + "/CryptFurnishings.png"));
                 m.SetTexture("_CutStone", AssetDatabase.LoadAssetAtPath<Texture>(Root + "/CryptCutStone.png"));
                 m.SetTexture("_Relics", AssetDatabase.LoadAssetAtPath<Texture>(Root + "/CryptRelics.png"));

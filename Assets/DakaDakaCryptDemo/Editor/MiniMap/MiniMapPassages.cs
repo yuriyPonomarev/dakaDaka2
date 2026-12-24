@@ -55,14 +55,18 @@ namespace DakaDaka.CryptDemo.EditorTools
             float cap = Mathf.Min(.074f,size.y*.42f);
             // Keep the walk plane and the original stair nose exactly on the collider.
             Vector3 centre = (hi+lo)*.5f;
+            // The riser is masonry even when a shaded trim colour no longer matches the last pick.
+            MNotePick(Ashlar, raw);
             Box(g, lo, hi - Vector3.up*cap, raw, 0);
+            int caps = g.tm[RaidPropSlot].Count;
             int count = Mathf.Max(1, Mathf.RoundToInt(w / .87f));
             float joint = w/count;
             for (int k=0;k<count;k++)
             {
                 Vector3 c = centre + Vector3.up*((size.y-cap)*.5f) + turn * V3((k+.5f)*joint-w*.5f,0,0);
-                FacedBlock(g,c,V3(joint,cap,run),turn,CutTint(raw,k%2==0?1.06f:.98f),Sill,.009f,WornTread);
+                FacedBlock(g,c,V3(joint,cap,run),turn,CutTint(raw,k%2==0?.79f:.73f),Sill,.009f,WornTread);
             }
+            PaveBeds(g, caps, Vector3.up);
         }
 
         // Use the same joint spacing on inclined copings and gallery parapets.
@@ -73,9 +77,11 @@ namespace DakaDaka.CryptDemo.EditorTools
             if (length < .001f) return;
             Quaternion turn = Quaternion.LookRotation(delta)*Quaternion.Euler(0,90,0);
             int count = Mathf.Max(1, Mathf.RoundToInt(length/.95f));
+            int caps = g.tm[RaidPropSlot].Count;
             for (int j=0; j<count; j++)
                 FacedBlock(g,a+delta*((j+.5f)/count),V3(length/count,height,width),turn,
-                    CutTint(raw),Lozenge,Mathf.Min(.015f,height*.15f),WornTread);
+                    CutTint(raw,.75f),Lozenge,Mathf.Min(.015f,height*.15f),WornTread);
+            PaveBeds(g, caps, turn * Vector3.up);
         }
 
         private static void Parapet(Geo g, Vector3 lo, Vector3 hi, Color32 raw)

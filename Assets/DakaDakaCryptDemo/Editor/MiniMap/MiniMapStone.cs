@@ -124,6 +124,26 @@ namespace DakaDaka.CryptDemo.EditorTools
             }
         }
 
+        // Transfer only the new bed faces to the existing relief material. Leave the narrow
+        // carved front and its bevel in the atlas. All three corners have one flat normal.
+        private static void PaveBeds(Geo g, int first, Vector3 up, bool sides = false)
+        {
+            var trim = g.tm[RaidPropSlot];
+            var paving = g.tm[RaidFloor];
+            int keep = first;
+            for (int i = first; i < trim.Count; i += 3)
+            {
+                float alignment = Mathf.Abs(Vector3.Dot(g.n[trim[i]], up));
+                bool paved = alignment > .95f || (sides && alignment < .05f);
+                for (int k = 0; k < 3; k++)
+                {
+                    if (paved) paving.Add(trim[i + k]);
+                    else trim[keep++] = trim[i + k];
+                }
+            }
+            trim.RemoveRange(keep, trim.Count - keep);
+        }
+
         // Front of a niche or shelf, in its wall's local frame. The recessed back stays
         // inside the masonry. The leading edge is chamfered on the actual slab.
         private static void CarvedSlab(MiniModule m, Vector3 o, Vector3 axis, Vector3 front,
@@ -140,13 +160,17 @@ namespace DakaDaka.CryptDemo.EditorTools
             var border = RectAt(depth - b, 0);
             var edge = RectAt(depth, b);
             var normals = new[] { -Vector3.up, axis, Vector3.up, -axis };
+            int beds = g.tm[RaidPropSlot].Count;
+            Color32 borderTone = CutTint(raw, .79f);
             for (int i = 0; i < 4; i++)
             {
                 int j = (i + 1) % 4;
                 StoneQuad(g, inner[i], inner[j], border[j], border[i], normals[i], Limestone, CutTint(raw, .82f));
-                StoneQuad(g, border[i], border[j], edge[j], edge[i], normals[i] + front, Limestone, CutTint(raw, 1.09f));
+                StoneQuad(g, border[i], border[j], edge[j], edge[i], normals[i] + front, Limestone, borderTone);
             }
-            StoneQuad(g, edge[0], edge[1], edge[2], edge[3], front, pattern, CutTint(raw));
+            if (miniRaidLook) PaveBeds(g, beds, Vector3.up, true);
+            StoneQuad(g, edge[0], edge[1], edge[2], edge[3], front, pattern,
+                CutTint(raw, pattern == Tablet || pattern == VotiveRose ? .65f : .72f));
             if (back > .1f)
                 StoneQuad(g, inner[0], inner[1], inner[2], inner[3], -front, Limestone, CutTint(raw, .61f));
         }

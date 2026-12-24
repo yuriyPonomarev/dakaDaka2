@@ -9,6 +9,8 @@ Shader "Emberdelve/Dungeon Vertex Colour"
 {
     Properties
     {
+        [NoScaleOffset] _CraftGrain("Stone, oak, iron and glass (linear RGBA)", 2D) = "gray" {}
+        _CraftStrength("Surface grain", Range(0,1)) = 0
         [NoScaleOffset] _CutStone("Sculpture and dressed stone (kind 10)", 2D) = "white" {}
         [NoScaleOffset] _Relics("Bindings, ceramics, labels and cloth (kind 3)", 2D) = "white" {}
         [NoScaleOffset] _Candlework("Wax and fittings (kind 6)", 2D) = "white" {}
@@ -35,6 +37,7 @@ Shader "Emberdelve/Dungeon Vertex Colour"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
         CBUFFER_START(UnityPerMaterial)
+            float _CraftStrength;
             float _Smoothness;
             float _MetalSmoothness;
             float _Flame;
@@ -44,6 +47,7 @@ Shader "Emberdelve/Dungeon Vertex Colour"
         CBUFFER_END
         #include "Assets/Emberdelve/Art/Shaders/FacetSpeckle.hlsl"
         #include "Assets/Emberdelve/Art/Shaders/CryptFacetLighting.hlsl"
+        TEXTURE2D(_CraftGrain); SAMPLER(sampler_CraftGrain);
         TEXTURE2D(_CutStone);
         TEXTURE2D(_Relics); SAMPLER(sampler_Relics);
         TEXTURE2D(_Candlework); SAMPLER(sampler_Candlework);
@@ -99,6 +103,23 @@ Shader "Emberdelve/Dungeon Vertex Colour"
             output.normalWS = TransformObjectToWorldNormal(input.normalOS);
             output.color = input.color;
             output.uv = input.uv;
+            // Flat-built faces share one object-space projection per triangle. Moving leaves
+            // and loose fittings keep their grain. Do not disturb authored atlas UVs.
+            float kind = Kind(input.color);
+            if (_CraftStrength > 0)
+            {
+                // Older harvested fittings used kind 3 with no atlas coordinates.
+                if (kind == 3 && all(input.uv == 0)) { output.color.a = 0; kind = 0; }
+                if (kind <= 2 || kind == 7)
+                {
+                    float3 n = abs(input.normalOS);
+                    bool top = n.y >= max(n.x, n.z);
+                    float2 plane = top ? p.xz : (n.x > n.z ? p.zy : p.xy);
+                    if (kind == 1 && !top) plane = plane.yx;
+                    float tile = kind == 0 ? 1.17 : kind == 1 ? .63 : kind == 2 ? 1.58 : 2.15;
+                    output.uv = plane * tile;
+                }
+            }
             output.shadowCoord = GetShadowCoord(pos);
             output.fogAndVertexLight = half4(ComputeFogFactor(pos.positionCS.z), VertexLighting(pos.positionWS, output.normalWS));
             OUTPUT_LIGHTMAP_UV(input.lightmapUV, unity_LightmapST, output.lightmapUV);
@@ -110,6 +131,14 @@ Shader "Emberdelve/Dungeon Vertex Colour"
         half3 AlbedoSRGB(VcVaryings input, float kind)
         {
             half3 albedo = input.color.rgb;
+            [branch] if (_CraftStrength > 0 && (kind <= 2 || kind == 7))
+            {
+                half4 grain = SAMPLE_TEXTURE2D(_CraftGrain, sampler_CraftGrain, input.uv) - .5h;
+                half value = kind == 0 ? grain.r : kind == 1 ? grain.g : kind == 2 ? grain.b : grain.a;
+                // Keep the vertex dye and mean luminance. Hammer marks pick up cool highlights.
+                half3 response = kind == 2 ? half3(.88h,1.04h,1.19h) : half3(.96h,.94h,.89h);
+                return saturate(albedo * (1 + value * response * _CraftStrength));
+            }
             [branch] if (kind == 3 || kind == 5 || kind == 6 || kind == 8 || kind == 9 || kind == 10)
             {
                 half3 atlas;
