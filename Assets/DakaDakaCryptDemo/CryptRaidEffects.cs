@@ -9,20 +9,31 @@ using UnityEngine.Rendering.Universal;
 namespace DakaDaka.CryptDemo
 {
     // One instance under the live modular floor. No scene scans or allocations per rendered room.
+    [DefaultExecutionOrder(9000)]
     public sealed class CryptRaidEffects : MonoBehaviour
     {
-        public Material stone, wax;
+        [System.Serializable]
+        public struct Finish
+        {
+            public Material source;
+            public Texture2D albedo;
+            public Color tint;
+        }
+
+        public Finish[] finishes;
+        public Material stone;
         public Renderer mist;
-        public Transform wetPatch;
+        public MeshRenderer candleCluster;
         public Shader tone;
 
         readonly List<Material> instances = new();
-        readonly List<Renderer> masonry = new(), candles = new(), pools = new();
+        readonly List<(Renderer mesh, Vector4 room)> masonry = new();
+        readonly List<Renderer> candles = new();
         readonly Dictionary<MiniMapModuleData,Vector4> glows = new();
         MiniMapModuleData[] rooms;
         MiniMapModuleData current;
         Material haze;
-        CisternReflection reflection;
+        Camera source;
         System.Action restoreLight;
         VolumeProfile profile;
 
@@ -41,8 +52,9 @@ namespace DakaDaka.CryptDemo
             }
 
             rooms = transform.parent.GetComponentsInChildren<MiniMapModuleData>();
-            foreach (var room in rooms) Dress(room);
-            if (pools.Count == 0) yield break; // Cemetery is the guaranteed start module.
+            foreach (var room in rooms) Dress(room,director.Layout);
+            if (rooms.Length == 0) yield break;
+            TextureProps();
 
             // The first royale floor can be retired without unloading the raid scene.
             // Its temporary grading volume follows this object, while the shared sun needs restoring.
@@ -89,19 +101,14 @@ namespace DakaDaka.CryptDemo
             haze = Copy(mist.sharedMaterial);
             mist.sharedMaterial = haze;
             mist.enabled = true;
-            var water = pools[0].gameObject;
-            water.SetActive(false);
-            reflection = water.AddComponent<CisternReflection>();
-            reflection.pools = pools.ToArray();
-            reflection.mist = mist.transform;
             UseCamera(Camera.main);
-            water.SetActive(true);
 
             var controls = gameObject.AddComponent<CisternEffects>();
             controls.director = director;
             controls.rooms = masonry.ToArray();
+            controls.raidDetail = stone.GetTexture("_Relief");
             controls.candles = candles.ToArray();
-            controls.water = reflection;
+            controls.mist = mist;
             controls.grading = grading;
             controls.moon = moon;
             controls.toneShader = tone;
@@ -114,21 +121,40 @@ namespace DakaDaka.CryptDemo
             return mat;
         }
 
-        void Dress(MiniMapModuleData room)
+        // The extra set dressing uses single-material primitives. Only replace known
+        // untextured finishes under this floor, sharing one instance per source.
+        void TextureProps()
+        {
+            if (finishes == null || finishes.Length == 0) return;
+            var replacements = new Dictionary<Material,Material>();
+            foreach (var finish in finishes)
+            {
+                if (!finish.source || !finish.albedo || finish.source.GetTexture("_BaseMap")) continue;
+                var mat = Copy(finish.source);
+                mat.SetTexture("_BaseMap",finish.albedo);
+                mat.SetColor("_BaseColor",finish.tint);
+                replacements[finish.source] = mat;
+            }
+            foreach (var mesh in transform.parent.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                var source = mesh.sharedMaterial;
+                if (source && replacements.TryGetValue(source,out var replacement))
+                    mesh.sharedMaterial = replacement;
+            }
+        }
+
+        void Dress(MiniMapModuleData room,DungeonLayoutData layout)
         {
             var root = room.transform;
             var mesh = root.Find("Architecture")?.GetComponent<MeshRenderer>();
             if (!mesh) return;
-            var materials = mesh.sharedMaterials;
-            // Same five slots as the raid baker. Preserve the props atlas and emissive flames.
-            if (materials.Length != 5) return;
-            var material = Copy(stone);
+            // The baker assigns distinct stone maps to walls, paving and vaults.
+            // Send effects through the property block without replacing any of the five slots.
             var p = root.position;
-            material.SetVector("_Room",new Vector4(p.x,p.z,room.wallHeight,0));
-            Vector4 spill = new Vector4(0,0,-1,-1);
+            masonry.Add((mesh,new Vector4(p.x,p.z,p.y + room.wallHeight,0)));
             if (room.moduleId == "Library")
             {
-                spill = PlaceWater(room,new Vector3(1.8f,0,0));
+                PlaceCandles(room,layout,new Vector3(2.1f,0,0),1.82f);
                 for (int i=-1;i<=1;i+=2)
                 {
                     var lamp = new GameObject("Reading table light").AddComponent<Light>();
@@ -142,49 +168,62 @@ namespace DakaDaka.CryptDemo
                 }
             }
             else if (room.moduleId == "Cemetery")
-                spill = PlaceWater(room,new Vector3(-11,0,-4.65f));
-            material.SetVector("_Spill",spill);
-            materials[0] = materials[1] = materials[2] = material;
-            mesh.sharedMaterials = materials;
-            masonry.Add(mesh);
+                PlaceCandles(room,layout,new Vector3(-11.5f,0,-4.43f),1.26f);
         }
 
-        Vector4 PlaceWater(MiniMapModuleData room,Vector3 position)
+        // Position the five wax feet on level paving, clear of rubble and sunken tiles.
+        void PlaceCandles(MiniMapModuleData room,DungeonLayoutData layout,Vector3 centre,float halfWidth)
         {
-            var patch = Instantiate(wetPatch,room.transform,false);
-            patch.localPosition = position;
-            var p = patch.position;
-            bool swapped = Mathf.Abs(patch.forward.x) > .5f;
-            Vector4 footprint(float x,float z) => new Vector4(p.x,p.z,swapped ? z : x,swapped ? x : z);
-            var spill = footprint(1.44f,3.8f);
-            glows.Add(room,footprint(1.52f,2.15f));
-            foreach (var part in patch.GetComponentsInChildren<Renderer>(true))
+            const float halfDepth = 2.15f;
+            var root = room.transform;
+            var p = root.TransformPoint(centre);
+            bool swapped = Mathf.Abs(root.forward.x) > .5f;
+            glows.Add(room,new Vector4(p.x,p.z,swapped ? halfDepth : halfWidth,swapped ? halfWidth : halfDepth));
+            for (int x = -1; x <= 1; x += 2)
+            for (int z = -1; z <= 1; z += 2)
             {
-                if (part.sharedMaterial == wax) candles.Add(part);
-                if (part.gameObject.layer != LayerMask.NameToLayer("Water")) continue;
-                var surface = Copy(part.sharedMaterial);
-                surface.SetVector("_Spill",spill);
-                part.sharedMaterial = surface;
-                pools.Add(part);
+                var local = centre + new Vector3(x*halfWidth,0,z*halfDepth);
+                if (OverlapsChest(layout,root.TransformPoint(local))) continue;
+                var group = Instantiate(candleCluster,root,false);
+                group.transform.localPosition = local;
+                group.transform.localRotation = z < 0 ? Quaternion.identity : Quaternion.Euler(0,180,0);
+                candles.Add(group);
+                group.gameObject.SetActive(true);
             }
-            patch.gameObject.SetActive(true);
-            return spill;
+        }
+
+        static bool OverlapsChest(DungeonLayoutData layout,Vector3 point)
+        {
+            if (!layout || layout.chestSpawns == null) return false;
+            foreach (var spec in layout.chestSpawns)
+            {
+                if (spec == null || !spec.lootTable) continue;
+                var d = point - spec.Ground(layout);
+                if (Mathf.Abs(d.y) > 1.5f) continue;
+                // ChestSpawner keeps the body axis aligned. Allow for the outer wax feet and clearance.
+                var half = ChestSpawner.SizeFor(spec.variant) * (.5f * ChestVisualSet.SizeScaleFor(spec.variant));
+                if (Mathf.Abs(d.x) < half.x + .30f && Mathf.Abs(d.z) < half.z + .30f) return true;
+            }
+            return false;
         }
 
         void UseCamera(Camera cam)
         {
-            reflection.source = cam;
+            source = cam;
             var data = cam.GetUniversalAdditionalCameraData();
             data.renderShadows = data.requiresDepthTexture = data.renderPostProcessing = true;
         }
 
         void LateUpdate()
         {
-            if (!reflection) return;
+            if (!haze) return;
             var camera = Camera.main;
             mist.enabled = camera;
             if (!camera) return;
-            if (camera != reflection.source) UseCamera(camera);
+            if (camera != source) UseCamera(camera);
+            // Keep the fullscreen fog quad in view without parenting it to the player camera.
+            var t = camera.transform;
+            mist.transform.SetPositionAndRotation(t.position + t.forward,t.rotation);
             // Change the fog anchors only on crossing a room boundary.
             Vector3 eye = camera.transform.position;
             MiniMapModuleData nearest = null;

@@ -1,3 +1,5 @@
+using Emberdelve.Feedback;
+using Emberdelve.Level;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -23,37 +25,66 @@ namespace DakaDaka.CryptDemo.EditorTools
             try
             {
                 var fx = go.AddComponent<CryptRaidEffects>();
+                CryptRaidEffects.Finish Finish(string material, string texture, Color tint) => new()
+                {
+                    source = AssetDatabase.LoadAssetAtPath<Material>("Assets/Emberdelve/Art/"+material+".mat"),
+                    albedo = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/"+texture),
+                    tint = tint
+                };
+                fx.finishes = new[]
+                {
+                    Finish("Materials/Iron_Dark",
+                        "Emberdelve/Art/Materials/FirstPerson/PlateGauntlet_Iron.png",new Color(0.127f,0.128f,0.136f)),
+                    Finish("Materials/Loot_Coin",
+                        "Emberdelve/Art/Materials/FirstPerson/VelvetGlove_Gold.png",new Color(0.655f,0.518f,0.274f)),
+                    Finish("Generated/PrimitiveProps/Materials/PH_Bone",
+                        "DakaDakaCryptDemo/CryptBone.png",new Color(0.72f,0.73f,0.695f)),
+                    Finish("Generated/PrimitiveProps/Materials/PH_Cloth",
+                        "Emberdelve/Art/Models/Original/BellKeeper/FuneraryLinen.png",new Color(0.285f,0.095f,0.08f)),
+                    Finish("Generated/PrimitiveProps/Materials/PH_ClothDark",
+                        "Emberdelve/Art/Models/Original/BellKeeper/FuneraryLinen.png",new Color(0.119f,0.107f,0.095f)),
+                    Finish("Generated/PrimitiveProps/Materials/PH_Rust",
+                        "Emberdelve/Art/Materials/Undead/Undead_Rust.png",new Color(1f,0.96f,0.93f)),
+                };
                 fx.stone = Surface("Stone");
                 fx.stone.SetTexture("_Relief",map);
                 fx.tone = Shader.Find("Hidden/DakaDaka/Cistern/Tone");
-                fx.wax = Surface("Wax");
-                var fire = Surface("Embers","Universal Render Pipeline/Unlit");
-                fire.SetColor("_BaseColor",new Color(12,3.2f,.32f));
+                var wax = RaidVertexMaterial("Wax", null);
+                var fire = RaidVertexMaterial("Embers", null, true);
+                fire.SetFloat("_FlameScale",.115f);
+                fire.SetFloat("_FlameGlow",3.4f);
+                AssetDatabase.AddObjectToAsset(wax,map);
+                AssetDatabase.AddObjectToAsset(fire,map);
 
-                Renderer Quad(string name,Transform parent,Vector3 scale)
-                {
-                    var q = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                    Object.DestroyImmediate(q.GetComponent<Collider>());
-                    q.name = name;
-                    q.layer = LayerMask.NameToLayer("Water");
-                    q.transform.SetParent(parent,false);
-                    q.transform.localScale = scale;
-                    var renderer = q.GetComponent<Renderer>();
-                    renderer.sharedMaterial = Surface(name);
-                    renderer.shadowCastingMode = ShadowCastingMode.Off;
-                    return renderer;
-                }
-
-                fx.mist = Quad("Mist",go.transform,V3(5,3,1));
+                var fog = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                Object.DestroyImmediate(fog.GetComponent<Collider>());
+                fog.name = "Mist";
+                fog.transform.SetParent(go.transform,false);
+                fog.transform.localScale = V3(5,3,1);
+                fx.mist = fog.GetComponent<Renderer>();
+                fx.mist.shadowCastingMode = ShadowCastingMode.Off;
+                fx.mist.sharedMaterial = Surface("Mist");
                 fx.mist.sharedMaterial.SetFloat("_Raid",1);
                 fx.mist.enabled = false;
-                fx.wetPatch = new GameObject("Votives").transform;
-                fx.wetPatch.SetParent(go.transform,false);
-                var surface = Quad("Water",fx.wetPatch,V3(1.44f*2.4f,3.8f*2.4f,1));
-                surface.transform.localPosition = V3(0,.036f,0);
-                surface.transform.localRotation = Quaternion.Euler(90,0,0);
-                BuildVotives(fx.wetPatch,fx.wax,fire);
-                fx.wetPatch.gameObject.SetActive(false);
+
+                var mesh = RaidCandleCluster();
+                AssetDatabase.AddObjectToAsset(mesh,map);
+                var group = new GameObject("Pillar candles");
+                group.SetActive(false);
+                group.transform.SetParent(go.transform,false);
+                group.AddComponent<MeshFilter>().sharedMesh = mesh;
+                fx.candleCluster = group.AddComponent<MeshRenderer>();
+                fx.candleCluster.sharedMaterials = new[] { wax, fire };
+
+                var lamp = new GameObject("Votive light").AddComponent<Light>();
+                lamp.transform.SetParent(group.transform,false);
+                lamp.transform.localPosition = Vector3.up * .78f;
+                lamp.type = LightType.Point;
+                lamp.color = new Color(1,.61f,.26f);
+                lamp.intensity = 2.85f;
+                lamp.range = 4.6f;
+                lamp.gameObject.AddComponent<CryptGuideLight>();
+                lamp.gameObject.AddComponent<TorchFlicker>();
 
                 foreach (var asset in AssetDatabase.LoadAllAssetsAtPath(path+".asset"))
                     EditorUtility.SetDirty(asset);
@@ -63,6 +94,43 @@ namespace DakaDaka.CryptDemo.EditorTools
                 Debug.Log("Raid effects built");
             }
             finally { Object.DestroyImmediate(go); }
+        }
+
+        // Original votive dimensions with the library wax atlas and separately animated flame tips.
+        // Bake one shared mesh with just the two occupied slots, independent of the layout RNG.
+        static Mesh RaidCandleCluster()
+        {
+            var saved = (raidStyle, miniRaidLook, masonryStyle, currentMat, lastPickSlot, lastPickPal, lastPickColor);
+            try
+            {
+                raidStyle = miniRaidLook = true;
+                masonryStyle = false;
+                var g = new Geo();
+                MiniOwnRandom(2512, () =>
+                {
+                    void Candle(float x, float z, float height)
+                    {
+                        // KitWax flares the foot by 7%. Keep the original 154 mm diameter at the floor.
+                        var foot = V3(x,-.004f,z);
+                        KitWax(g,foot,height+.004f,.077f/1.07f,12,Pick(KitWaxPal),true);
+                        KitFlame(g,V3(x,height+.004f,z),.115f,.023f,false,1,false);
+                    }
+                    Candle(-.172f, .09f, .402f);
+                    Candle(     0, .09f, .594f);
+                    Candle( .172f, .09f, .498f);
+                    Candle(-.086f,-.09f, .306f);
+                    Candle( .086f,-.09f, .210f);
+                });
+                var mesh = g.ToMesh("Pillar candles");
+                mesh.subMeshCount = 2;
+                mesh.SetTriangles(g.tm[RaidPropSlot],0);
+                mesh.SetTriangles(g.tm[RaidFlameSlot],1);
+                return mesh;
+            }
+            finally
+            {
+                (raidStyle, miniRaidLook, masonryStyle, currentMat, lastPickSlot, lastPickPal, lastPickColor) = saved;
+            }
         }
     }
 }

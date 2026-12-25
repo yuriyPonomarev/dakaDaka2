@@ -65,6 +65,11 @@ namespace Emberdelve.Level
         public float yaw = -1f;
         [Tooltip("World X/Z metres from the cell centre (a chest moved off a wall so its lid can swing open). Zero in authored layouts.")]
         public Vector2 offset;
+        [Tooltip("Vertical displacement from the layout plane for an authored gallery or undercroft.")]
+        public float elevation;
+
+        public Vector3 Ground(DungeonLayoutData layout) =>
+            layout.CellCenterWorld(cell) + new Vector3(offset.x, elevation, offset.y);
     }
 
     /// <summary>

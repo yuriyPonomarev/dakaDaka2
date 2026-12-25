@@ -1,5 +1,17 @@
 # DakaDaka - current work
 
+[FPS после настройки камня](../Tasks/RAID_STONE_FPS_20261225.md) · 25 декабря. Владелец принял 50 % для стен и пола. Windows Player, 1080p High, ИИ включён. В среднем 64,7 FPS, кладбище 56,1. [Замеры](../Logs/acceptance/stone-fps-2512/metrics.csv).
+
+[Рельеф пола и стен](../Tasks/RAID_TEXTURES_20261225.md) · 25 декабря. [Три варианта](../Logs/acceptance/raid-stone-mid-2512/Compare.jpg) · [Видео](../Logs/acceptance/raid-stone-mid-2512/CryptStone.mp4). В рейде установлен промежуточный вариант 50 %. Потолки и декор без изменений. 4/4 CryptFloorTests, два плана Solo. Выбран этот вариант.
+
+[Материалы крипты](../Tasks/RAID_TEXTURES_20261225.md) · 25 декабря. [Сравнение в десяти модулях](../Logs/acceptance/raid-textures-2512/Stone.mp4) · [Ползунок](../Logs/acceptance/raid-textures-2512/index.html). Вернулись три набора карт камня и рельеф. Шесть материалов декора получили фактуру. 4/4 CryptFloorTests, две планировки Solo, четыре регулятора камня. Без коммита, ожидается оценка владельца.
+
+[Проходка по крипте](../Tasks/CRYPT_WALK_20261225.md) · 25 декабря. [Видео 2 мин 31 с](../Logs/acceptance/raid-tour-2512/CryptWalk.mp4) · [Выбор главы](../Logs/acceptance/raid-tour-2512/index.html). Все 10 модулей, камера воина, 10 эффектов, карты 11 и 2512. Оценить освещение по комнатам. Без изменения игры.
+
+[Большие свечи на камне](../Tasks/RAID_PILLARS_20261225.md) · 25 декабря. [Крупный план](../Logs/acceptance/raid-pillars-2512/Candles.jpg) · [Лучник](../Logs/acceptance/raid-pillars-2512/Archer/Candles.mp4) · [Воин](../Logs/acceptance/raid-pillars-2512/Warrior/Candles.mp4). В рейде убраны поддоны и вода, восстановлены размеры, мерцает огонь. 10 регуляторов на J. Два плана, 4/4 RetiredFloorAvatarTests, движение огня измерено. Открыта оценка владельца. Без коммита.
+
+[Свечи рейда](../Tasks/RAID_CANDLES_20261225.md) · 25 декабря. [Крупный план](../Logs/acceptance/raid-candles-2512/Warrior/detail-1.jpg) · [Воин](../Logs/acceptance/raid-candles-2512/Warrior/Candles.mp4) · [Лучник](../Logs/acceptance/raid-candles-2512/Archer/Candles.mp4). У воды на кладбище и в библиотеке стоят штатные свечи CryptCandlework. Проверены опора поддонов, текстуры и управление по J в двух планах рейда. Открыта визуальная оценка владельца. Тестовые сцены сохранены. Без коммита.
+
 [FPS крипты](../Tasks/RAID_FPS_20261225.md) · 25 декабря. [Кадры и замеры](../Logs/acceptance/raid-fps-2512/index.html) · [Рейд](../Tasks/RAID_EFFECTS_20261225.md) · [Библиотека](../Tasks/LIBRARY_FX_20261225.md) · [Цистерна](../Tasks/CISTERN_20261225.md). В основной крипте 12 эффектов, панель по J. Windows Player 1080p High, RTX 5070. После оптимизации отражений 75,1 → 84,7 FPS, контроль финальной сборки 86,2 FPS. Следующая проверка — быстрый проход у воды и сетевой клиент.
 
 [ТЗ на Fighter](Art/Fighter_Spec.md) · 24 декабря. Бюджет полного комплекта 19 700 треугольников, шесть слотов, общий риг для двух камер, контрольные окна трёх атак. Только документация. Первый этап производства — лист пропорций и проверка шага, блока и удара на серой сборке.

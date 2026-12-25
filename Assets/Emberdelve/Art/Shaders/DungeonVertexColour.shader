@@ -21,6 +21,8 @@ Shader "Emberdelve/Dungeon Vertex Colour"
         [Toggle] _Flame("Flame (unlit, no shadow)", Float) = 0
         _FlameGlow("Flame Glow", Float) = 2.2
         _FlameScale("Flame Sway", Float) = 1
+        _ScatterAmount("Wax scatter", Range(0,1)) = 1
+        _RimAmount("Wax rim", Range(0,1)) = 0
         _FacetStyle("Painted facets", Range(0, 1)) = 1
         _Speckle("Facet speckle (normal tilt, FacetSpeckle.hlsl)", Range(0, 2)) = 0.45
         _SpeckleCell("Speckle cell, in pixels", Range(0.5, 4)) = 2
@@ -43,6 +45,7 @@ Shader "Emberdelve/Dungeon Vertex Colour"
             float _Flame;
             float _FlameGlow;
             float _FlameScale;
+            float _ScatterAmount, _RimAmount;
             float _Speckle, _SpeckleCell, _FacetStyle;
         CBUFFER_END
         #include "Assets/Emberdelve/Art/Shaders/FacetSpeckle.hlsl"
@@ -84,6 +87,8 @@ Shader "Emberdelve/Dungeon Vertex Colour"
         {
             if (abs(kind - 4) > .1 || uv.x <= 0) return pos;
             float h = uv.x, seed = uv.y, s = _FlameScale;
+            // Shared pillar clusters need different phases, with the flame fixed at its wick.
+            if (_Flame > .5) seed += dot(TransformObjectToWorld(float3(0,0,0)).xz, float2(2.73, 4.39));
             pos.x += s*h*h*(.18*sin(t*6.1+seed) + .085*sin(t*10.4+seed*1.6+h*2));
             pos.y += s*h*(.11*sin(t*8.4+seed) + .067*sin(t*4.3+seed*1.9+h));
             pos.z += s*h*h*.095*sin(t*5.7+seed+h);
@@ -219,8 +224,14 @@ Shader "Emberdelve/Dungeon Vertex Colour"
                 surface.albedo = ToLinear(albedo);
                 // The lower half is metal. Only lit wax reaches the translucent edge near v=1.
                 bool metal = kind == 2 || kind == 8 || (kind == 6 && input.uv.y < .5);
-                if (kind == 6)
-                    surface.emission = ToLinear(half3(.98h, .51h, .14h)) * smoothstep(.815h, .99h, input.uv.y);
+                half3 viewDir = GetWorldSpaceNormalizeViewDir(input.positionWS);
+                if (kind == 6 && !metal)
+                {
+                    half heat = smoothstep(.815h, .99h, input.uv.y);
+                    half rim = pow(1 - saturate(dot(faceWS, viewDir)), 4);
+                    surface.emission = ToLinear(half3(.98h, .51h, .14h)) * heat * _ScatterAmount
+                        + surface.albedo * half3(.28h, .17h, .06h) * rim * _RimAmount;
+                }
                 surface.metallic = metal ? .6 : 0;
                 surface.smoothness = metal ? _MetalSmoothness : (kind == 7 ? .8 : _Smoothness);
                 surface.occlusion = 1;
@@ -230,7 +241,7 @@ Shader "Emberdelve/Dungeon Vertex Colour"
                 data.positionWS = input.positionWS;
                 data.positionCS = input.positionCS;
                 data.normalWS = normalWS;
-                data.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
+                data.viewDirectionWS = viewDir;
                 #if defined(_MAIN_LIGHT_SHADOWS_SCREEN)
                     data.shadowCoord = input.shadowCoord;
                 #else

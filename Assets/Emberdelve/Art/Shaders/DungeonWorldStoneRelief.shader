@@ -25,6 +25,13 @@ Shader "Emberdelve/Dungeon World Stone Relief"
         _CavityDarken("Joint Darkening (direct light)", Range(0,1)) = 0.5
         [NoScaleOffset] _SculptureMossMap("Sculpture Moss and Coverage", 2D) = "black" {}
         [NoScaleOffset] _SculptureFissureMap("Sculpture Fissures (R) and Edges (G)", 2D) = "black" {}
+        [HideInInspector] _Room("Raid center XZ and roof height", Vector) = (0,0,0,0)
+        [HideInInspector] _RaidDetail("Raid stone noise", 2D) = "gray" {}
+        [HideInInspector] _StoneDetail("Raid masonry detail", Range(0,1)) = 1
+        [HideInInspector] _NoiseAmount("Noise", Float) = 1
+        [HideInInspector] _NormalAmount("Normals", Float) = 1
+        [HideInInspector] _RoughnessAmount("Roughness", Float) = 1
+        [HideInInspector] _AOAmount("Occlusion", Float) = 1
         _FacetStyle("Painted facets", Range(0, 1)) = 1
         _Speckle("Facet speckle (normal tilt, FacetSpeckle.hlsl)", Range(0, 2)) = 0.45
         _SpeckleCell("Speckle cell, in pixels", Range(0.5, 4)) = 2
@@ -52,7 +59,11 @@ Shader "Emberdelve/Dungeon World Stone Relief"
             float _ParallaxDepth;
             float _CavityDarken;
             float _Speckle, _SpeckleCell, _FacetStyle;
+            float4 _Room;
+            float _StoneDetail;
+            float _NoiseAmount, _NormalAmount, _RoughnessAmount, _AOAmount;
         CBUFFER_END
+        TEXTURE2D(_RaidDetail); SAMPLER(sampler_RaidDetail);
         #include "Assets/Emberdelve/Art/Shaders/FacetSpeckle.hlsl"
         #include "Assets/Emberdelve/Art/Shaders/CryptFacetLighting.hlsl"
         TEXTURE2D(_MetallicGlossMap); SAMPLER(sampler_MetallicGlossMap);
@@ -110,7 +121,7 @@ Shader "Emberdelve/Dungeon World Stone Relief"
         float2 StoneParallaxPlane(float2 uv, float3 viewWS, float3 U, float3 V, float3 N)
         {
             float vn = max(dot(viewWS, N), 0.2);
-            float2 shift = float2(dot(viewWS, U), dot(viewWS, V)) / vn * _ParallaxDepth * _WorldTiling;
+            float2 shift = float2(dot(viewWS, U), dot(viewWS, V)) / vn * _ParallaxDepth * _WorldTiling * _StoneDetail;
             float2 gx = ddx(uv), gy = ddy(uv);
             const int steps = 10;
             float layer = 1.0 / steps;
@@ -129,7 +140,7 @@ Shader "Emberdelve/Dungeon World Stone Relief"
         }
         void StoneParallax(inout StoneProjection p, float3 positionWS)
         {
-            if (_ParallaxDepth <= 0) return;
+            if (_ParallaxDepth * _StoneDetail <= 0) return;
             float3 view = GetWorldSpaceNormalizeViewDir(positionWS);
             float3 s = p.axisSign;
             if (p.weight.x > 0.02) p.uvX = StoneParallaxPlane(p.uvX, view, float3(0, 0, -s.x), float3(0, 1, 0), float3(s.x, 0, 0));
@@ -149,7 +160,7 @@ Shader "Emberdelve/Dungeon World Stone Relief"
             float3 slopeZ = float3(p.axisSign.z * nz.x, nz.y, 0) / max(nz.z, 0.2);
             float3 slope = slopeX * p.weight.x + slopeY * p.weight.y + slopeZ * p.weight.z;
             slope -= geometricNormal * dot(geometricNormal, slope);
-            return normalize(geometricNormal + slope);
+            return normalize(geometricNormal + slope * (_NormalAmount * _StoneDetail));
         }
         void StoneSurface(float3 positionWS, float3 geometricNormal, half3 sculpture, float2 dampOffset, out SurfaceData surface, out half3 normalWS)
         {
@@ -168,9 +179,25 @@ Shader "Emberdelve/Dungeon World Stone Relief"
             float broad = sin(dot(world, float3(0.17, 0.11, 0.13)))
                         * sin(dot(world, float3(-0.07, 0.19, 0.09)) + 1.37);
             surface = (SurfaceData)0;
-            surface.albedo = albedo * _BaseColor.rgb * (1.0 + broad * saturate(_MacroVariation));
+            surface.albedo = albedo * _BaseColor.rgb * (1.0 + broad * saturate(_MacroVariation) * _NoiseAmount);
+            if (_Room.z > 0)
+            {
+                // Raid architecture stores its original slab tint in vertex RGB.
+                // Blend before lighting so both finishes share the same shadows and grain.
+                surface.albedo = lerp(SRGBToLinear(sculpture), surface.albedo, _StoneDetail);
+                occlusion = lerp(1.0h, occlusion, _StoneDetail);
+                float3 detail = world * 0.72;
+                half grain = SAMPLE_TEXTURE2D(_RaidDetail, sampler_RaidDetail, detail.zy).b * p.weight.x
+                           + SAMPLE_TEXTURE2D(_RaidDetail, sampler_RaidDetail, detail.xz).b * p.weight.y
+                           + SAMPLE_TEXTURE2D(_RaidDetail, sampler_RaidDetail, detail.xy).b * p.weight.z;
+                surface.albedo *= lerp(1.0h, 0.66h + 0.58h * grain, _NoiseAmount);
+                float2 local = abs(world.xz - _Room.xy);
+                float edge = min(15.5 - max(local.x, local.y), abs(world.y));
+                occlusion *= lerp(0.57h, 1.0h, smoothstep(0, 0.52, edge));
+            }
+            occlusion = lerp(1.0h, occlusion, _AOAmount);
             surface.metallic = saturate(metal.r);
-            surface.smoothness = saturate(metal.a * _Smoothness);
+            surface.smoothness = lerp(0.33h, saturate(metal.a * _Smoothness), _RoughnessAmount * _StoneDetail);
             surface.occlusion = lerp(1.0h, occlusion, saturate(_OcclusionStrength));
             // joints darkened for direct light too (URP's occlusion only dims indirect light)
             surface.albedo *= lerp(1.0h - saturate(_CavityDarken), 1.0h, occlusion);
@@ -214,7 +241,7 @@ Shader "Emberdelve/Dungeon World Stone Relief"
             output.positionWS = pos.positionWS;
             output.normalWS = TransformObjectToWorldNormal(input.normalOS);
             output.sculpture = input.sculpture.rgb;
-            output.dampOffset = abs(input.sculpture.a * 255.0 - 1.0) < 0.25 ? input.pavingUV - 16.0 : float2(2, 2);
+            output.dampOffset = _Room.z <= 0 && abs(input.sculpture.a * 255.0 - 1.0) < 0.25 ? input.pavingUV - 16.0 : float2(2, 2);
             output.shadowCoord = GetShadowCoord(pos);
             output.fogAndVertexLight = half4(ComputeFogFactor(pos.positionCS.z), VertexLighting(pos.positionWS, output.normalWS));
             OUTPUT_LIGHTMAP_UV(input.lightmapUV, unity_LightmapST, output.lightmapUV);
@@ -267,7 +294,7 @@ Shader "Emberdelve/Dungeon World Stone Relief"
                 // Retain the masonry relief and soften its finest light changes.
                 normalWS = normalize(lerp(normalWS, faceWS, 0.22h * _FacetStyle));
                 normalWS = EmberFacetSpeckle(normalWS, input.positionWS,
-                    _Speckle * lerp(1.0h, 0.22h, _FacetStyle), _SpeckleCell);
+                    _Speckle * _NormalAmount * lerp(1.0h, 0.22h, _FacetStyle), _SpeckleCell);
                 InputData data = (InputData)0;
                 data.positionWS = input.positionWS;
                 data.positionCS = input.positionCS;
@@ -302,12 +329,28 @@ Shader "Emberdelve/Dungeon World Stone Relief"
             ZTest LEqual
             HLSLPROGRAM
             #pragma target 3.5
-            #pragma vertex ShadowPassVertex
-            #pragma fragment ShadowPassFragment
+            #pragma vertex StoneShadowVertex
+            #pragma fragment StoneShadowFragment
             #pragma multi_compile_instancing
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
-            // Opaque, with no vertex displacement: stock URP bias/clamping is exactly applicable.
             #include "Packages/com.unity.render-pipelines.universal/Shaders/ShadowCasterPass.hlsl"
+            struct StoneShadowVaryings { float4 positionCS : SV_POSITION; float height : TEXCOORD0; };
+            StoneShadowVaryings StoneShadowVertex(Attributes input)
+            {
+                UNITY_SETUP_INSTANCE_ID(input);
+                StoneShadowVaryings output;
+                output.positionCS = GetShadowPositionHClip(input);
+                output.height = TransformObjectToWorld(input.positionOS.xyz).y;
+                return output;
+            }
+            half4 StoneShadowFragment(StoneShadowVaryings input) : SV_Target
+            {
+                // Admit the raid key through the roof only. Balconies and stairs still cast.
+                #if !defined(_CASTING_PUNCTUAL_LIGHT_SHADOW)
+                    if (_Room.z > 0) clip(_Room.z - 0.1 - input.height);
+                #endif
+                return 0;
+            }
             ENDHLSL
         }
         Pass

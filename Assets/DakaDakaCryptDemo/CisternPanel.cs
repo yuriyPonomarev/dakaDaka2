@@ -28,7 +28,7 @@ namespace DakaDaka.CryptDemo
         readonly Action apply;
         public Canvas Canvas { get; }
 
-        public CisternPanel(Transform parent, Action onChange, UnityAction close)
+        public CisternPanel(Transform parent, Action onChange, UnityAction close, bool hasWater)
         {
             apply = onChange;
             Canvas = UiFactory.EnsureCanvas("CisternControls", 950);
@@ -44,7 +44,8 @@ namespace DakaDaka.CryptDemo
             Text(hint,"Key","J",Brass,17,14,0,19,35,true);
             Text(hint,"Hint","Эффекты",Paper,16,42,0,103,35);
 
-            window = Surface(Canvas.transform,"EffectsPanel",Ink,0,0,Width,Height);
+            float gap = hasWater ? 0 : 72;
+            window = Surface(Canvas.transform,"EffectsPanel",Ink,0,0,Width,Height-gap);
             Dock(window);
             Surface(window,"Edge",Brass,0,0,Width,3);
             Text(window,"Title","Эффекты сцены",Paper,23,20,10,285,38,true);
@@ -54,18 +55,21 @@ namespace DakaDaka.CryptDemo
             Row(Effect.Normals,"Карта нормалей",114);
             Row(Effect.Roughness,"Шероховатость",150);
             Row(Effect.AO,"Затенение (AO)",186);
-            Group("СВЕТ И ВОДА",230);
+            Group(hasWater ? "СВЕТ И ВОДА" : "СВЕТ",230);
             Row(Effect.Shadows,"Мягкие тени",254);
             Row(Effect.Scatter,"Рассеивание (SSS)",290);
-            Row(Effect.Reflection,"Отражение воды",326);
-            Row(Effect.Caustics,"Каустика",362);
-            Row(Effect.Fresnel,"Эффект Френеля",398);
-            Group("АТМОСФЕРА И ЦВЕТ",442);
-            Row(Effect.Fog,"Объёмный туман",466);
-            Row(Effect.Bloom,"Свечение (Bloom)",502);
-            Row(Effect.ACES,"Тональная кривая ACES",538);
-            allLabel = ActionButton("SwitchAll","",()=>SetAll(false),18,578,192,33);
-            ActionButton("Reset","Сбросить",()=>SetAll(true),220,578,192,33);
+            if (hasWater)
+            {
+                Row(Effect.Reflection,"Отражение воды",326);
+                Row(Effect.Caustics,"Каустика",362);
+            }
+            Row(Effect.Fresnel,"Эффект Френеля",398-gap);
+            Group("АТМОСФЕРА И ЦВЕТ",442-gap);
+            Row(Effect.Fog,"Объёмный туман",466-gap);
+            Row(Effect.Bloom,"Свечение (Bloom)",502-gap);
+            Row(Effect.ACES,"Тональная кривая ACES",538-gap);
+            allLabel = ActionButton("SwitchAll","",()=>SetAll(false),18,578-gap,192,33);
+            ActionButton("Reset","Сбросить",()=>SetAll(true),220,578-gap,192,33);
             Refresh();
             Show(false);
         }
@@ -73,7 +77,7 @@ namespace DakaDaka.CryptDemo
         public float Level(Effect effect)
         {
             int i = (int)effect;
-            return toggles[i].isOn ? sliders[i].normalizedValue : 0;
+            return toggles[i] && toggles[i].isOn ? sliders[i].normalizedValue : 0;
         }
 
         public void Show(bool visible)
@@ -84,9 +88,10 @@ namespace DakaDaka.CryptDemo
 
         void SetAll(bool reset)
         {
-            bool enable = reset || !Array.Exists(toggles,t=>t.isOn);
+            bool enable = reset || !Array.Exists(toggles,t=>t && t.isOn);
             for (int i=0;i<toggles.Length;i++)
             {
+                if (!toggles[i]) continue;
                 toggles[i].SetIsOnWithoutNotify(enable);
                 if (reset) sliders[i].SetValueWithoutNotify(100);
             }
@@ -97,6 +102,7 @@ namespace DakaDaka.CryptDemo
         {
             for (int i=0;i<toggles.Length;i++)
             {
+                if (!toggles[i]) continue;
                 bool on = toggles[i].isOn;
                 sliders[i].interactable = on;
                 titles[i].color = on ? Paper : Dim;
@@ -104,7 +110,7 @@ namespace DakaDaka.CryptDemo
                 values[i].color = on ? Aqua : Dim;
                 sliders[i].fillRect.GetComponent<UI.Image>().color = on ? Aqua : Track;
             }
-            allLabel.text = Array.Exists(toggles,t=>t.isOn) ? "Выключить все" : "Включить все";
+            allLabel.text = Array.Exists(toggles,t=>t && t.isOn) ? "Выключить все" : "Включить все";
         }
 
         void Changed()

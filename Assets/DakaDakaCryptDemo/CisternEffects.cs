@@ -24,7 +24,9 @@ namespace DakaDaka.CryptDemo
 
         MaterialPropertyBlock block;
         internal RunDirector director;
-        internal Renderer[] rooms;
+        internal (Renderer mesh, Vector4 room)[] rooms;
+        internal Texture raidDetail;
+        internal Renderer mist;
         CisternPanel panel;
         Bloom bloom;
         Tonemapping tonemap;
@@ -41,7 +43,8 @@ namespace DakaDaka.CryptDemo
             fullBloom = bloom.intensity.value;
             fullShadow = moon.shadowStrength;
             tone = new TonePass(toneShader);
-            panel = new CisternPanel(transform, Apply, Close);
+            if (water) mist = water.mist.GetComponent<Renderer>();
+            panel = new CisternPanel(transform, Apply, Close, water != null);
             Apply();
         }
 
@@ -61,7 +64,7 @@ namespace DakaDaka.CryptDemo
 
         void BeforeCamera(ScriptableRenderContext context, Camera camera)
         {
-            if (tone != null && camera == water.source && tone.amount > 0 && tone.amount < 1)
+            if (tone != null && tone.amount > 0 && tone.amount < 1 && camera == (water ? water.source : Camera.main))
                 camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(tone);
         }
 
@@ -108,7 +111,21 @@ namespace DakaDaka.CryptDemo
             block.SetFloat("_AOAmount",Level(Effect.AO));
             block.SetFloat("_CausticAmount",Level(Effect.Caustics));
             if (rooms == null) masonry.SetPropertyBlock(block);
-            else foreach (var room in rooms) room.SetPropertyBlock(block);
+            else
+            {
+                block.SetTexture("_RaidDetail",raidDetail);
+                foreach (var (mesh, room) in rooms)
+                {
+                    block.SetVector("_Room",room);
+                    // The ceiling keeps full relief. Indexed blocks replace the entire
+                    // renderer block, so include the current panel values on every edit.
+                    block.SetFloat("_StoneDetail",1f);
+                    mesh.SetPropertyBlock(block);
+                    block.SetFloat("_StoneDetail",.5f);
+                    mesh.SetPropertyBlock(block,0); // wall
+                    mesh.SetPropertyBlock(block,1); // floor
+                }
+            }
             block.Clear();
             block.SetFloat("_ScatterAmount",Level(Effect.Scatter));
             block.SetFloat("_RimAmount",Level(Effect.Fresnel));
@@ -117,7 +134,7 @@ namespace DakaDaka.CryptDemo
             block.Clear();
             block.SetFloat("_AOAmount",Level(Effect.AO));
             block.SetFloat("_FogAmount",Level(Effect.Fog));
-            if (water) water.mist.GetComponent<Renderer>().SetPropertyBlock(block);
+            if (mist) mist.SetPropertyBlock(block);
             moon.shadowStrength = fullShadow * Level(Effect.Shadows);
             moon.shadows = moon.shadowStrength > 0 ? LightShadows.Soft : LightShadows.None;
             bloom.intensity.value = fullBloom * Level(Effect.Bloom);
