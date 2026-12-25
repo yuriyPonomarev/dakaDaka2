@@ -1,0 +1,200 @@
+using System;
+using Emberdelve.UI;
+using UnityEngine;
+using UnityEngine.Events;
+using UI = UnityEngine.UI;
+using Effect = DakaDaka.CryptDemo.CisternEffects.Effect;
+
+namespace DakaDaka.CryptDemo
+{
+    internal sealed class CisternPanel
+    {
+        const float Width = 430, Height = 622;
+        static readonly Color Ink = new Color32(15,21,26,247);
+        static readonly Color Brass = new Color32(218,175,106,255);
+        static readonly Color Paper = new Color32(241,234,216,255);
+        static readonly Color Aqua = new Color32(116,212,204,255);
+        static readonly Color Dim = new Color32(145,153,158,255);
+        static readonly Color Track = new Color32(65,75,82,255);
+        static readonly Color Button = new Color32(42,52,59,255);
+        static readonly Vector2 TopLeft = new(0,1);
+
+        readonly UI.Toggle[] toggles = new UI.Toggle[12];
+        readonly UI.Slider[] sliders = new UI.Slider[12];
+        readonly UI.Text[] values = new UI.Text[12];
+        readonly UI.Text[] titles = new UI.Text[12];
+        readonly UI.Text allLabel;
+        readonly RectTransform window, hint;
+        readonly Action apply;
+        public Canvas Canvas { get; }
+
+        public CisternPanel(Transform parent, Action onChange, UnityAction close)
+        {
+            apply = onChange;
+            Canvas = UiFactory.EnsureCanvas("CisternControls", 950);
+            Canvas.transform.SetParent(parent,false);
+            var scaler = Canvas.gameObject.AddComponent<UI.CanvasScaler>();
+            scaler.uiScaleMode = UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(740, 760);
+            scaler.screenMatchMode = UI.CanvasScaler.ScreenMatchMode.Expand;
+
+            hint = Surface(Canvas.transform,"Shortcut",Ink,0,0,151,35);
+            Dock(hint);
+            Surface(hint,"Edge",Brass,0,0,3,35);
+            Text(hint,"Key","J",Brass,17,14,0,19,35,true);
+            Text(hint,"Hint","Эффекты",Paper,16,42,0,103,35);
+
+            window = Surface(Canvas.transform,"EffectsPanel",Ink,0,0,Width,Height);
+            Dock(window);
+            Surface(window,"Edge",Brass,0,0,Width,3);
+            Text(window,"Title","Эффекты сцены",Paper,23,20,10,285,38,true);
+            ActionButton("Close","Скрыть   J",close,310,14,101,32);
+            Group("КАМЕНЬ",54);
+            Row(Effect.Noise,"Процедурный шум",78);
+            Row(Effect.Normals,"Карта нормалей",114);
+            Row(Effect.Roughness,"Шероховатость",150);
+            Row(Effect.AO,"Затенение (AO)",186);
+            Group("СВЕТ И ВОДА",230);
+            Row(Effect.Shadows,"Мягкие тени",254);
+            Row(Effect.Scatter,"Рассеивание (SSS)",290);
+            Row(Effect.Reflection,"Отражение воды",326);
+            Row(Effect.Caustics,"Каустика",362);
+            Row(Effect.Fresnel,"Эффект Френеля",398);
+            Group("АТМОСФЕРА И ЦВЕТ",442);
+            Row(Effect.Fog,"Объёмный туман",466);
+            Row(Effect.Bloom,"Свечение (Bloom)",502);
+            Row(Effect.ACES,"Тональная кривая ACES",538);
+            allLabel = ActionButton("SwitchAll","",()=>SetAll(false),18,578,192,33);
+            ActionButton("Reset","Сбросить",()=>SetAll(true),220,578,192,33);
+            Refresh();
+            Show(false);
+        }
+
+        public float Level(Effect effect)
+        {
+            int i = (int)effect;
+            return toggles[i].isOn ? sliders[i].normalizedValue : 0;
+        }
+
+        public void Show(bool visible)
+        {
+            hint.gameObject.SetActive(!visible);
+            window.gameObject.SetActive(visible);
+        }
+
+        void SetAll(bool reset)
+        {
+            bool enable = reset || !Array.Exists(toggles,t=>t.isOn);
+            for (int i=0;i<toggles.Length;i++)
+            {
+                toggles[i].SetIsOnWithoutNotify(enable);
+                if (reset) sliders[i].SetValueWithoutNotify(100);
+            }
+            Changed();
+        }
+
+        void Refresh()
+        {
+            for (int i=0;i<toggles.Length;i++)
+            {
+                bool on = toggles[i].isOn;
+                sliders[i].interactable = on;
+                titles[i].color = on ? Paper : Dim;
+                values[i].text = on ? sliders[i].value.ToString("0")+"%" : "выкл";
+                values[i].color = on ? Aqua : Dim;
+                sliders[i].fillRect.GetComponent<UI.Image>().color = on ? Aqua : Track;
+            }
+            allLabel.text = Array.Exists(toggles,t=>t.isOn) ? "Выключить все" : "Включить все";
+        }
+
+        void Changed()
+        {
+            Refresh();
+            apply();
+        }
+
+        void Group(string label,float y)
+        {
+            Text(window,"Section",label,Brass,13,19,y,184,22,true);
+            Surface(window,"Divider",Track,199,y+11,212,1);
+        }
+
+        void Row(Effect effect,string label,float y)
+        {
+            int index=(int)effect;
+            var row=Surface(window,effect.ToString(),Color.clear,15,y,400,34);
+            var hit=Surface(row,"Toggle",Color.clear,0,0,210,34);
+            Surface(hit,"Border",Dim,4,8,18,18);
+            Surface(hit,"Inset",Ink,5,9,16,16);
+            var mark=Surface(hit,"On",Brass,8,12,10,10);
+            var toggle=toggles[index]=hit.gameObject.AddComponent<UI.Toggle>();
+            toggle.targetGraphic=hit.GetComponent<UI.Image>();
+            toggle.graphic=mark.GetComponent<UI.Image>();
+            toggle.toggleTransition=UI.Toggle.ToggleTransition.None;
+            toggle.isOn=true;
+            toggle.onValueChanged.AddListener(_=>Changed());
+            titles[index]=Text(hit,"Name",label,Paper,15,31,0,179,34);
+
+            var host=Surface(row,"Intensity",Color.clear,214,1,128,32);
+            Surface(host,"Track",Track,0,14,128,4);
+            var fill=Surface(host,"Fill",Aqua,0,14,128,4);
+            var handle=Surface(host,"Handle",Paper,0,7,10,18);
+            // Slider drives anchors. Keep offsets symmetric around the thumb centre.
+            fill.pivot=handle.pivot=Vector2.one*.5f;
+            fill.sizeDelta=new Vector2(0,-28);
+            handle.sizeDelta=new Vector2(10,-14);
+            fill.anchoredPosition=handle.anchoredPosition=Vector2.zero;
+            var slider=sliders[index]=host.gameObject.AddComponent<UI.Slider>();
+            slider.targetGraphic=handle.GetComponent<UI.Image>();
+            slider.fillRect=fill;
+            slider.handleRect=handle;
+            slider.wholeNumbers=true;
+            slider.maxValue=100;
+            slider.value=100;
+            slider.onValueChanged.AddListener(_=>Changed());
+            values[index]=Text(row,"Value","",Aqua,14,345,0,51,34,true);
+            values[index].alignment=TextAnchor.MiddleRight;
+        }
+
+        UI.Text ActionButton(string name,string label,UnityAction action,float x,float y,float w,float h)
+        {
+            var face=Surface(window,name,Button,x,y,w,h);
+            var button=face.gameObject.AddComponent<UI.Button>();
+            button.targetGraphic=face.GetComponent<UI.Image>();
+            button.onClick.AddListener(action);
+            var text=Text(face,"Label",label,Paper,15,0,0,w,h,true);
+            text.alignment=TextAnchor.MiddleCenter;
+            return text;
+        }
+
+        static void Dock(RectTransform rect)
+        {
+            rect.anchorMin=rect.anchorMax=rect.pivot=Vector2.one;
+            rect.anchoredPosition=new Vector2(-14,-14);
+        }
+
+        static void Place(RectTransform rect,float x,float y,float w,float h)
+        {
+            rect.anchorMin=rect.anchorMax=rect.pivot=TopLeft;
+            rect.sizeDelta=new Vector2(w,h);
+            rect.anchoredPosition=new Vector2(x,-y);
+        }
+
+        static RectTransform Surface(Transform parent,string name,Color color,float x,float y,float w,float h)
+        {
+            var rect=UiFactory.CreatePanel(parent,name,color);
+            Place(rect,x,y,w,h);
+            return rect;
+        }
+
+        static UI.Text Text(Transform parent,string name,string content,Color color,int size,
+            float x,float y,float w,float h,bool bold=false)
+        {
+            var label=UiFactory.CreateText(parent,name,content,size,color,TextAnchor.MiddleLeft,
+                bold ? FontStyle.Bold : FontStyle.Normal);
+            label.raycastTarget=false;
+            Place(label.rectTransform,x,y,w,h);
+            return label;
+        }
+    }
+}

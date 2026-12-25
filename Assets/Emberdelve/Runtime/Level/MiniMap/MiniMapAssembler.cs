@@ -290,7 +290,13 @@ namespace DakaDaka.CryptDemo
             {
                 raid.exit = exit; raid.exitYaw = exitYaw;
                 if (raid.authority) report.Append(RaiseMonsters(plan, placed, rot, reach, raid));
-                CryptRoomSight.Install(_root, plan, placed, plugs);
+                // Same boundary as room visibility: live graphical clients only, once per floor.
+                if (CryptRoomSight.Install(_root, plan, placed, plugs) != null)
+                {
+                    var effects = Resources.Load<GameObject>("Emberdelve/CryptRaidEffects");
+                    if (effects) Instantiate(effects, _root, false);
+                    else Debug.LogWarning("Crypt raid effects prefab missing", this);
+                }
                 raid.ok = true;
                 lastReport = report.ToString();
                 return lastReport;

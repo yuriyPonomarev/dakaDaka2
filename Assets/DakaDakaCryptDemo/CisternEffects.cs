@@ -1,0 +1,161 @@
+using Emberdelve.Core;
+using Emberdelve.Flow;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.RenderGraphModule;
+using UnityEngine.Rendering.RenderGraphModule.Util;
+using UnityEngine.Rendering.Universal;
+
+namespace DakaDaka.CryptDemo
+{
+    // One instance per effects scene. Run before the HUD so Escape and Inventory go to one owner.
+    [DefaultExecutionOrder(-200)]
+    public sealed class CisternEffects : MonoBehaviour
+    {
+        public Renderer masonry;
+        public Renderer[] candles;
+        public CisternReflection water;
+        public Volume grading;
+        public Light moon;
+        public Shader toneShader;
+
+        public enum Effect { Noise, Normals, Roughness, AO, Shadows, Scatter, Reflection, Caustics, Fresnel, Fog, Bloom, ACES }
+
+        MaterialPropertyBlock block;
+        internal RunDirector director;
+        internal Renderer[] rooms;
+        CisternPanel panel;
+        Bloom bloom;
+        Tonemapping tonemap;
+        TonePass tone;
+        float fullBloom, fullShadow;
+        bool open;
+
+        void Start()
+        {
+            block = new MaterialPropertyBlock();
+            if (!director) director = GetComponent<RunDirector>();
+            grading.profile.TryGet(out bloom);
+            grading.profile.TryGet(out tonemap);
+            fullBloom = bloom.intensity.value;
+            fullShadow = moon.shadowStrength;
+            tone = new TonePass(toneShader);
+            panel = new CisternPanel(transform, Apply, Close);
+            Apply();
+        }
+
+        void OnEnable() => RenderPipelineManager.beginCameraRendering += BeforeCamera;
+
+        void OnDisable()
+        {
+            RenderPipelineManager.beginCameraRendering -= BeforeCamera;
+            Close();
+            if (panel != null) panel.Canvas.enabled = false;
+        }
+
+        void OnDestroy()
+        {
+            if (tone != null) CoreUtils.Destroy(tone.material);
+        }
+
+        void BeforeCamera(ScriptableRenderContext context, Camera camera)
+        {
+            if (tone != null && camera == water.source && tone.amount > 0 && tone.amount < 1)
+                camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(tone);
+        }
+
+        void Update()
+        {
+            if (panel == null || !director) return;
+            var keys = Keyboard.current;
+            bool toggle = keys != null && keys.jKey.wasPressedThisFrame;
+            bool running = director.Player && director.Player.Input && director.State == RunState.Running && director.LocalPlayerState == RunState.Running;
+            if (open)
+            {
+                if (!running || !director.InventoryOpen || toggle || director.Player.Input.PausePressed || director.Player.Input.InventoryPressed)
+                    Close();
+                return;
+            }
+            bool available = running && !director.InventoryOpen && !InventoryInputFocus.OwnsEscape
+                && director.Player != null && director.Player.Input.GameplayInputEnabled;
+            panel.Canvas.enabled = available;
+            if (!available || !toggle) return;
+            open = true;
+            InventoryInputFocus.Open(this);
+            director.SetInventoryOpen(true);
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            panel.Show(true);
+        }
+
+        void Close()
+        {
+            if (!open) return;
+            open = false;
+            InventoryInputFocus.Close(this);
+            if (director && director.InventoryOpen) director.SetInventoryOpen(false);
+            if (panel.Canvas) panel.Show(false);
+        }
+
+        void Apply()
+        {
+            float Level(Effect effect) => panel.Level(effect);
+            block.Clear();
+            block.SetFloat("_NoiseAmount",Level(Effect.Noise));
+            block.SetFloat("_NormalAmount",Level(Effect.Normals));
+            block.SetFloat("_RoughnessAmount",Level(Effect.Roughness));
+            block.SetFloat("_AOAmount",Level(Effect.AO));
+            block.SetFloat("_CausticAmount",Level(Effect.Caustics));
+            if (rooms == null) masonry.SetPropertyBlock(block);
+            else foreach (var room in rooms) room.SetPropertyBlock(block);
+            block.Clear();
+            block.SetFloat("_ScatterAmount",Level(Effect.Scatter));
+            block.SetFloat("_RimAmount",Level(Effect.Fresnel));
+            foreach (var wax in candles) wax.SetPropertyBlock(block);
+            if (water) water.SetWater(Level(Effect.Reflection),Level(Effect.Fresnel));
+            block.Clear();
+            block.SetFloat("_AOAmount",Level(Effect.AO));
+            block.SetFloat("_FogAmount",Level(Effect.Fog));
+            if (water) water.mist.GetComponent<Renderer>().SetPropertyBlock(block);
+            moon.shadowStrength = fullShadow * Level(Effect.Shadows);
+            moon.shadows = moon.shadowStrength > 0 ? LightShadows.Soft : LightShadows.None;
+            bloom.intensity.value = fullBloom * Level(Effect.Bloom);
+            tone.amount = Level(Effect.ACES);
+            bool hdr = UniversalRenderPipeline.asset.colorGradingMode == ColorGradingMode.HighDynamicRange;
+            tonemap.mode.value = tone.amount == 1 || hdr && tone.amount > 0
+                ? TonemappingMode.ACES : TonemappingMode.None;
+        }
+
+        // TonemappingMode is discrete. Blend the actual URP LUT for intermediate weights,
+        // keeping bloom upstream of tone mapping and leaving the renderer asset untouched.
+        sealed class TonePass : ScriptableRenderPass
+        {
+            public readonly Material material;
+            public float amount;
+            public TonePass(Shader shader)
+            {
+                material = CoreUtils.CreateEngineMaterial(shader);
+                renderPassEvent = RenderPassEvent.BeforeRenderingPostProcessing;
+            }
+
+            public override void RecordRenderGraph(RenderGraph graph, ContextContainer data)
+            {
+                var resources = data.Get<UniversalResourceData>();
+                var post = data.Get<UniversalPostProcessingData>();
+                bool hdr = post.gradingMode == ColorGradingMode.HighDynamicRange;
+                var src = hdr ? resources.internalColorLut : resources.cameraColor;
+                if (!src.IsValid()) return;
+                var desc = graph.GetTextureDesc(src);
+                desc.name = "Cistern ACES mix";
+                desc.clearBuffer = false;
+                var dst = graph.CreateTexture(desc);
+                material.SetFloat("_Amount",amount);
+                material.SetFloat("_LutSize",hdr ? post.lutSize : 0);
+                graph.AddBlitPass(new RenderGraphUtils.BlitMaterialParameters(src,dst,material,0),passName:desc.name);
+                if (hdr) resources.internalColorLut = dst;
+                else resources.cameraColor = dst;
+            }
+        }
+    }
+}
