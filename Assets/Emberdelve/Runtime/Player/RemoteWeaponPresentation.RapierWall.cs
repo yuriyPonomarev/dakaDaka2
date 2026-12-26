@@ -25,16 +25,23 @@ namespace Emberdelve.Player
             private readonly Bounds _bounds;
             public readonly int Count;
 
-            public RapierGrid(Emberdelve.Data.SwingPatternData pattern, float length, int count)
+            public readonly float Pitch, Radius;
+
+            public RapierGrid(BladeWarning warning, float pitch)
             {
-                Count = count;
+                int count = Count = warning.SampleCount;
+                Pitch = pitch;
+                Radius = warning.SweepRadius;
                 _bases = new Vector3[count + 1];
                 _tips = new Vector3[count + 1];
                 _groups = new Bounds[count / GroupSize + 1];
-                SwingFrame local = new SwingFrame(Vector3.zero, Quaternion.identity);
+                SwingFrame local = new SwingFrame(Vector3.zero, 0f, pitch);
+                Quaternion inverse = Quaternion.Inverse(local.Rotation);
                 for (int i = 0; i <= count; i++)
                 {
-                    SwingGeometry.PathSegment(local, pattern, length, i / (float)count, out _bases[i], out _tips[i]);
+                    warning.SegmentAt(local, i, out var a, out var b);
+                    _bases[i] = inverse * a;
+                    _tips[i] = inverse * b;
                     ref Bounds box = ref _groups[i / GroupSize];
                     if (i % GroupSize == 0) box = new Bounds(_bases[i], Vector3.zero);
                     else box.Encapsulate(_bases[i]);
@@ -83,7 +90,7 @@ namespace Emberdelve.Player
                         int other = i < Count ? i + 1 : i - 1;
                         Vector3 near = _bases[other] + (_tips[other] - _bases[other]).normalized * hit.distance;
                         Vector3 travel = frame.Eye + frame.Rotation * near - hit.point;
-                        if (Vector3.Dot(travel, hit.normal) * (other - i) >= -.001f) continue;
+                        if (!SwingGeometry.EntersWall(Vector3.Dot(travel, hit.normal) * (other - i), Count)) continue;
                         if (Mathf.Abs(hit.normal.y) > .25f) return false;
                         contact = hit;
                         fraction = i / (float)Count;
@@ -115,8 +122,9 @@ namespace Emberdelve.Player
         // A forecast can prepare the pose, never stop gameplay or trigger feedback.
         private bool PredictRapierContact(in MeleeSwingStatus swing)
         {
-            if (_rapierGrid == null || _rapierGrid.Count != swing.SampleCount)
-                _rapierGrid = new RapierGrid(_pattern, _pattern.BladeLength(_main), swing.SampleCount);
+            float pitch = -BodyAimOffset.PitchOf(swing.PresentationFrame.Rotation);
+            if (_rapierGrid == null || _rapierGrid.Count != swing.SampleCount || Mathf.Abs(pitch - _rapierGrid.Pitch) > .5f)
+                _rapierGrid = new RapierGrid(BladeWarning.Describe(_pattern, _main, Vector3.zero, 0f, pitch, null, swing.SampleCount), pitch);
             if (!_rapierGrid.Find(swing.PresentationFrame, out var hit, out float u)) return false;
             _rapierPoint = hit.point;
             _rapierNormal = hit.normal;
@@ -150,7 +158,7 @@ namespace Emberdelve.Player
                 if (!collider.TryGetComponent(out PlayerRig other) || other == _rig || other.IsDead ||
                     !CombatTeams.AreHostile(_rig, other) || !other.TryGetGuardShield(out var shield) ||
                     !other.TryGetComponent(out RemoteWeaponPresentation view) || view._offRenderers == null || !view._offObject || !view.HoldsShield ||
-                    !_rapierGrid.EarlierShield(swing.PresentationFrame, shield, _pattern.sweepRadius, ref end, out var sample))
+                    !_rapierGrid.EarlierShield(swing.PresentationFrame, shield, _rapierGrid.Radius, ref end, out var sample))
                     continue;
                 defender = view;
                 point = sample;

@@ -199,16 +199,40 @@ namespace Emberdelve.EditorTools
                 c.Pattern.YawRange(out float minYaw, out float maxYaw);
                 Near(minYaw, w.MinBladeYaw, 1e-5f, c.Name + ": warning min yaw is the pattern's (the enemy wedge uses the same numbers)");
                 Near(maxYaw, w.MaxBladeYaw, 1e-5f, c.Name + ": warning max yaw is the pattern's");
-                Near(c.Pattern.EffectiveReach(c.Weapon), w.Reach, 1e-5f, c.Name + ": warning reach is the pattern's effective reach");
-                Near(c.Pattern.BladeLength(c.Weapon), w.BladeLength, 1e-5f, c.Name + ": warning blade length is the pattern's");
+                var path = WeaponContactPath.Find(c.Weapon, c.Pattern);
+                float reach = c.Pattern.EffectiveReach(c.Weapon);
+                if (path != null)
+                {
+                    reach = 0f;
+                    for (int i = 0; i < path.tips.Length; i++)
+                        reach = Mathf.Max(reach, Mathf.Max(path.bases[i].magnitude, path.tips[i].magnitude) + path.radius);
+                }
+                Near(reach, w.Reach, 1e-5f, c.Name + ": warning bounds contain all contact keys");
+                Near(path == null ? c.Pattern.BladeLength(c.Weapon) : Vector3.Distance(path.bases[0], path.tips[0]),
+                    w.BladeLength, 1e-5f, c.Name + ": warning carries the weapon length");
 
                 // the segments the sweep builds (the long form the authority used before U3C) against the warning's, sample by sample
                 SwingFrame frame = new SwingFrame(TestEye, TestYaw, TestPitch);
                 float length = c.Pattern.BladeLength(c.Weapon);
+                // Interpolate the saved keys independently at the test angle.
+                Vector3 Key(Vector3[] keys, float u)
+                {
+                    int n = keys.Length / WeaponContactPath.PitchCount;
+                    int i = Mathf.Min(Mathf.FloorToInt(u * (n - 1)), n - 2);
+                    Vector3 Slice(int row) => Vector3.Lerp(keys[row*n+i], keys[row*n+i+1], u*(n-1)-i);
+                    float row = WeaponContactPath.Level + TestPitch / WeaponContactPath.PitchStep;
+                    int lower = Mathf.FloorToInt(row);
+                    return TestEye + frame.Rotation * Vector3.Lerp(Slice(lower), Slice(lower+1), row - lower);
+                }
                 float worst = 0f;
                 for (int s = 0; s <= k; s++)
                 {
                     SwingGeometry.BladeSegment(frame, c.Pattern.ActivePose(s / (float)k), length, out Vector3 sweepBase, out Vector3 sweepTip);
+                    if (path != null)
+                    {
+                        sweepBase = Key(path.bases, s / (float)k);
+                        sweepTip = Key(path.tips, s / (float)k);
+                    }
                     w.SegmentAt(s, out Vector3 warnBase, out Vector3 warnTip);
                     worst = Mathf.Max(worst, Vector3.Distance(sweepBase, warnBase), Vector3.Distance(sweepTip, warnTip));
                 }
@@ -220,10 +244,10 @@ namespace Emberdelve.EditorTools
                 SwingKey last = c.Pattern.keys[c.Pattern.keys.Length - 1];
                 w.SegmentAt(0, out Vector3 b0, out Vector3 t0);
                 w.SegmentAt(k, out Vector3 bk, out Vector3 tk);
-                Near(0f, Vector3.Distance(b0, TestEye + frame.Rotation * first.basePos), 1e-4f, c.Name + ": first warned hand position is key 0");
-                Near(0f, Vector3.Distance(bk, TestEye + frame.Rotation * last.basePos), 1e-4f, c.Name + ": last warned hand position is the last key");
+                Near(0f, Vector3.Distance(b0, path == null ? TestEye + frame.Rotation * first.basePos : Key(path.bases, 0)), 1e-4f, c.Name + ": first warned hand position is key 0");
+                Near(0f, Vector3.Distance(bk, path == null ? TestEye + frame.Rotation * last.basePos : Key(path.bases, 1)), 1e-4f, c.Name + ": last warned hand position is the last key");
                 Vector3 dir0 = frame.Rotation * (Quaternion.Euler(first.bladePitch, first.bladeYaw, 0f) * Vector3.forward);
-                Near(0f, Vector3.Distance(t0, b0 + dir0 * length), 1e-4f, c.Name + ": first warned blade direction is key 0's yaw and pitch");
+                Near(0f, Vector3.Distance(t0, path == null ? b0 + dir0 * length : Key(path.tips, 0)), 1e-4f, c.Name + ": first warned blade tip matches key 0");
 
                 // the committed path belongs to the body: a moved attacker moves the whole warning with it (aim kept)
                 Vector3 moved = TestEye + new Vector3(1.5f, 0f, 2.5f);
@@ -241,7 +265,7 @@ namespace Emberdelve.EditorTools
                 {
                     Near(0f, yawSpan, 1e-4f, c.Name + ": a thrust keeps its yaw");
                     Near(0f, pitchSpan, 1e-4f, c.Name + ": a thrust keeps its pitch");
-                    Near((last.basePos - first.basePos).magnitude, Vector3.Distance(b0, bk), 1e-4f, c.Name + ": the thrust's hand travels the keyed distance");
+                    Near(path == null ? (last.basePos - first.basePos).magnitude : Vector3.Distance(Key(path.bases, 0), Key(path.bases, 1)), Vector3.Distance(b0, bk), 1e-4f, c.Name + ": the thrust's hand travels the keyed distance");
                 }
 
                 // a body ON the committed path is inside the warning and inside the sweep's own contact test
@@ -249,8 +273,8 @@ namespace Emberdelve.EditorTools
                 w.SegmentAt(mid, out Vector3 sb, out Vector3 st);
                 Vector3 onBlade = Vector3.Lerp(sb, st, 0.85f);
                 Check(w.Touches(TestEye, onBlade, onBlade, BodyRadius), c.Name + ": a body on the committed path is inside the warning");
-                Check(SwingGeometry.SweepDepth(sb, st, onBlade, onBlade, BodyRadius, c.Pattern.sweepRadius, out _) >= 0f, c.Name + ": ... and the sweep's contact test agrees");
-                Check(SwingGeometry.SegmentDistance(sb, st, onBlade, onBlade, out _) <= BodyRadius + c.Pattern.sweepRadius + 1e-4f, c.Name + ": ... by the plain segment distance too");
+                Check(SwingGeometry.SweepDepth(sb, st, onBlade, onBlade, BodyRadius, w.SweepRadius, out _) >= 0f, c.Name + ": ... and the sweep's contact test agrees");
+                Check(SwingGeometry.SegmentDistance(sb, st, onBlade, onBlade, out _) <= BodyRadius + w.SweepRadius + 1e-4f, c.Name + ": ... by the plain segment distance too");
             }
         }
 

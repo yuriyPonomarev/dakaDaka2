@@ -903,7 +903,14 @@ namespace Emberdelve.Player
             transform.localScale = Vector3.one;
         }
 
-        public void Add(Vector3 basePoint, Vector3 tipPoint)
+        public void RestartStroke()
+        {
+            _count = 0;
+            _open = true;
+            _endedAt = -1f;
+        }
+
+        public void Add(Vector3 basePoint, Vector3 tipPoint, bool flush = true)
         {
             if (!_open || _count >= MaxPoints) return;
             if (_space != null)
@@ -915,7 +922,7 @@ namespace Emberdelve.Player
             _vertices[_count * 2] = basePoint;
             _vertices[_count * 2 + 1] = tipPoint;
             _count++;
-            if (_count < 2) return;
+            if (!flush || _count < 2) return;
 
             int quads = _count - 1;
             int t = 0;

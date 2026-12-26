@@ -147,7 +147,7 @@ namespace Emberdelve.EditorTools
         private sealed class Duel : IDisposable
         {
             public Fighter A;   // the attacker, at the origin facing +Z
-            public Fighter B;   // the defender, 2 m ahead facing -Z
+            public Fighter B;   // the defender, within both measured short-sword riposte arcs, facing -Z
             public void Dispose()
             {
                 if (A != null) CombatRegistry.Unregister(A.CombatId, A);
@@ -193,7 +193,7 @@ namespace Emberdelve.EditorTools
             {
                 CombatId = CombatRegistry.AllocateId(),
                 Weapon = weaponB,
-                Eye = Origin + new Vector3(0f, 1.8f, 2f),
+                Eye = Origin + new Vector3(0f, 1.8f, .85f),
                 Yaw = 180f,
                 Kind = EntityKind.LocalPlayer,
                 TeamId = CombatTeams.PlayerTeam,

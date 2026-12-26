@@ -37,6 +37,7 @@ namespace Emberdelve.Player
         private float _poseDt=float.PositiveInfinity;
         private AttackTelegraphVisual _attackTell;
         private SwingPatternData _tellPattern;
+        private float _tellPitch;
         private readonly List<BonePose> _modified = new List<BonePose>(7);
         private struct BonePose { public Transform Bone; public Vector3 Position; public Quaternion Rotation; }
         private void Remember(Transform bone)
@@ -754,6 +755,16 @@ namespace Emberdelve.Player
                 _pattern.YawRange(out float minYaw, out float maxYaw);
                 _attackTell = AttackTelegraphVisual.Create(transform, minYaw, maxYaw, new Color(1f, .32f, .18f));
                 _tellPattern = _pattern;
+                _tellPitch = float.PositiveInfinity;
+            }
+            if (warning && _attackTell != null)
+            {
+                float pitch = -BodyAimOffset.PitchOf(_frame.Rotation);
+                if (Mathf.Abs(_tellPitch - pitch) > .5f)
+                {
+                    _tellPitch = pitch;
+                    _attackTell.ProjectSweep(BladeWarning.Describe(_pattern, _main, _frame.Eye, 0f, pitch, null, 64));
+                }
             }
             if (_attackTell != null)
                 _attackTell.SetState(warning, warning ? _elapsed / _timing.Windup : 0f, _frame.Rotation * Vector3.forward,

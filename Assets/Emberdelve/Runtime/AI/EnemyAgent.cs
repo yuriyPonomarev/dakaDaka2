@@ -61,7 +61,11 @@ namespace Emberdelve.AI
         private Quaternion _lookRotation;
         private AttackTelegraphVisual _telegraph;
         private Emberdelve.Player.SwingTrail _attackLine;
-        private bool _attackLineShown;
+        private bool _attackLineShown, _ribbonEnabled;
+        private Vector3 _lineEye;
+        private Emberdelve.Player.SwingTrail _leftLine;
+        private float _lineTravel, _lineRoom, _lineYaw;
+        private SwingPatternData _linePattern;
         private StatusComponent _status;
         private float _whiffTimer;
         private float _enemyDoorCooldown;
@@ -95,6 +99,8 @@ namespace Emberdelve.AI
         public EntityKind Kind => EntityKind.Enemy;
         public int CombatId => _combatId;
         public int TeamId => CombatTeams.MonsterTeam;
+        // Only actors with these clips substitute the axe for the old claw or maul.
+        internal bool HasAxeClips { get; set; }
         public bool UsesCinderClub => data != null && data.IsCinderWarden;
         public Vector3 CombatCenter => _restHitPose && _restShapes.Count > 1
             ? (_restShapes[1].A + _restShapes[1].B) * .5f
@@ -341,6 +347,16 @@ namespace Emberdelve.AI
             return true;
         }
 
+        private Vector2 AttackStartBand()
+        {
+            var pattern = AttackPattern;
+            if (pattern == null) return Vector2.zero;
+            if (pattern.enemyStartDistance.y > 0) return pattern.enemyStartDistance;
+            // Do not stop a short weapon at the old mannequin's engagement range.
+            var path = WeaponContactPath.Find(data.attackWeapon, pattern, HasAxeClips);
+            return path == null ? pattern.enemyStartDistance : new Vector2(0, Mathf.Min(data.attackRange, path.Forward + .1f));
+        }
+
         private static bool BeyondBand(SwingPatternData pattern, float distance) =>
             pattern.enemyStartDistance.y > pattern.enemyStartDistance.x && distance > pattern.enemyStartDistance.y;
 
@@ -523,7 +539,7 @@ namespace Emberdelve.AI
             _brain = new EnemyBrain(data, _nav, transform.position, config != null ? config.levelMask : Physics.DefaultRaycastLayers,
                 // Archers and the fire mage patrol their area instead of lying dormant (owner, 1 Dec 2026).
                 startsDormant: !UsesCinderClub && !data.IsArcher);
-            _brain.AttackStartBand = () => AttackPattern != null ? AttackPattern.enemyStartDistance : Vector2.zero;
+            _brain.AttackStartBand = AttackStartBand;
             _lookRotation = transform.rotation;
 
             // D1c4: the telegraph is the ground projection of the swing pattern (its yaw range at its effective reach). A weapon
@@ -607,6 +623,7 @@ namespace Emberdelve.AI
         private void OnDestroy()
         {
             if (_attackLine != null) Destroy(_attackLine.gameObject);
+            if (_leftLine != null) Destroy(_leftLine.gameObject);
             CombatRegistry.Unregister(_combatId, this);
             if (_health != null)
             {
@@ -663,6 +680,7 @@ namespace Emberdelve.AI
             _path.Clear();
             _telegraph?.SetState(false, 0f, Vector3.zero, 1f, false);
             _attackLine?.EndStroke();
+            _leftLine?.EndStroke();
             _attackLineShown = false;
 
             if (bodyTransform != null)
@@ -873,7 +891,7 @@ namespace Emberdelve.AI
             // unless its attack carries it (a leap): then the code moves it along the pattern's travel and the sweep follows.
             if (_swingId == 0) Move(order, dt);
             ApplyAttackTravel(target);
-            PlayTelegraph();
+            PlayTelegraph(target);
         }
 
         // Chained attacks: the swing seen last frame, so its end can arm the attack that follows it.
@@ -1077,7 +1095,9 @@ namespace Emberdelve.AI
 
         private void RotateTowards(Vector3 faceTowards, float dt)
         {
-            if ((UsesCinderClub || data.IsOathbrokenKnight) && (_swingLatched || IsWindingUp))
+            // The brain commits melee at the first windup frame. Tracking a sidestep
+            // after that would turn the animated weapon away from the authoritative sweep.
+            if (!IsArcher && !IsAlarmRinger && (_swingLatched || IsWindingUp))
             {
                 TryGetAimPose(out _, out float yaw, out _);
                 Quaternion committed = Quaternion.Euler(0f, yaw, 0f);
@@ -1243,7 +1263,7 @@ namespace Emberdelve.AI
             return delta.magnitude;
         }
 
-        private void PlayTelegraph()
+        private void PlayTelegraph(ICombatEntity target)
         {
             if (_brain == null) return;
 
@@ -1251,7 +1271,7 @@ namespace Emberdelve.AI
             float height = Mathf.Max(0.05f, data.attackTelegraphHeight);
             if (bodyTransform != null) bodyTransform.localPosition = _bodyHomePosition + Vector3.up * (progress * height);
 
-            UpdateAttackLine(_brain.IsWindingUp || (_swingId != 0 && _swingPhase != SwingPhase.Recovery));
+            UpdateAttackLine(!IsArcher && (_brain.IsWindingUp || (_swingId != 0 && _swingPhase != SwingPhase.Recovery)), target);
 
             if (_telegraph == null) return;
 
@@ -1275,7 +1295,7 @@ namespace Emberdelve.AI
             }
             _telegraph.SetState(winding || striking || whiffed,
                 winding ? progress : 1f,
-                _swingLatched ? _latchedDirection : TelegraphDirection(),
+                Quaternion.Euler(0f, _lineYaw, 0f) * Vector3.forward,
                 TelegraphReach,
                 whiffed && !winding && !striking);
         }
@@ -1288,42 +1308,80 @@ namespace Emberdelve.AI
         /// <summary>Test seam: false hides the red attack telegraph ribbon of every monster (presentation only).</summary>
         public static bool DrawAttackLine = true;
 
-        private void UpdateAttackLine(bool show)
+        private void UpdateAttackLine(bool show, ICombatEntity target)
         {
-            show &= DrawAttackLine;
             if (!show)
             {
-                if (_attackLineShown) { _attackLine?.EndStroke(); _attackLineShown = false; }
+                if (_attackLineShown) { _attackLine?.EndStroke(); _leftLine?.EndStroke(); _attackLineShown = false; }
                 return;
             }
 
-            if (_attackLineShown) return;
             WeaponData weapon = data != null ? data.attackWeapon : null;
             SwingPatternData pattern = AttackPattern;
             if (weapon == null || pattern == null || !TryGetAimPose(out Vector3 eye, out float yaw, out float pitch)) return;
 
-            BladeWarning warning = BladeWarning.Describe(pattern, weapon, eye, yaw, pitch, null, 16);
+            float done = pattern.HasEnemyTravel ? _travelDone : 0f;
+            float room = float.PositiveInfinity;
+            if (pattern.HasEnemyTravel)
+            {
+                if (!pattern.enemyPassThrough && target != null && !target.IsDead)
+                    room = Mathf.Max(0, Vector3.Dot(target.CombatCenter - transform.position, _travelDirection) - pattern.enemyTravelStop);
+                // Match ApplyAttackTravel's body clearance when forecasting a lunge.
+                int mask = config != null && config.levelMask.value != 0 ? config.levelMask.value : Physics.DefaultRaycastLayers;
+                float ahead = Mathf.Min(room, Mathf.Max(0, pattern.enemyTravel.Evaluate(1f) - done));
+                if (ahead > 0 && Physics.SphereCast(transform.position + Vector3.up * .9f, .3f, _travelDirection,
+                    out var hit, ahead + .1f, mask, QueryTriggerInteraction.Ignore))
+                    room = Mathf.Max(0, hit.distance - .1f);
+            }
+            bool same = _attackLineShown && _linePattern == pattern && _ribbonEnabled == DrawAttackLine;
+            if (same && Mathf.Abs(Mathf.DeltaAngle(yaw, _lineYaw)) < .1f && Mathf.Abs(_lineTravel - done) < .01f
+                && (room == _lineRoom || Mathf.Abs(_lineRoom - room) < .01f))
+            {
+                if (_attackLine != null) _attackLine.transform.position = eye - _lineEye;
+                if (_leftLine != null) _leftLine.transform.position = eye - _lineEye;
+                return;
+            }
+            BladeWarning warning = BladeWarning.Describe(pattern, weapon, eye, yaw, pitch, null, 64, HasAxeClips);
             if (!warning.IsValid) return;
-            if (_attackLine == null)
-            {
-                _attackLine = Emberdelve.Player.SwingTrail.Create();
-                _attackLine.Tint = new Color(1f, 0.12f, 0.08f);
-                _attackLine.PeakAlpha = 0.6f;
-            }
-
-            _attackLine.Begin(pattern.trailMaterial);
-            for (int s = 0; s <= warning.SampleCount; s++)
-            {
-                warning.SegmentAt(s, out Vector3 b, out Vector3 t);
-                _attackLine.Add(Vector3.Lerp(b, t, 0.7f), t);
-            }
-
+            _linePattern = pattern;
+            _lineEye = eye;
+            _lineYaw = yaw;
+            _lineTravel = done;
+            _lineRoom = room;
             _attackLineShown = true;
+            _telegraph?.ProjectSweep(warning, done, room, AttackVariantIndex);
+            _ribbonEnabled = DrawAttackLine;
+            if (!_ribbonEnabled) { _attackLine?.EndStroke(); _leftLine?.EndStroke(); return; }
+            Draw(ref _attackLine, false);
+            if (warning.Paired) Draw(ref _leftLine, true);
+            else _leftLine?.EndStroke();
+
+            void Draw(ref Emberdelve.Player.SwingTrail line, bool left)
+            {
+                if (line == null)
+                {
+                    line = Emberdelve.Player.SwingTrail.Create();
+                    line.Tint = new Color(1f, .12f, .08f);
+                    line.PeakAlpha = .6f;
+                }
+                line.transform.position = Vector3.zero;
+                if (same) line.RestartStroke();
+                else line.Begin(pattern.trailMaterial);
+                for (int s = 0; s <= warning.SampleCount; s++)
+                {
+                    float travel = warning.RemainingTravel(s, done, room, AttackVariantIndex);
+                    var frame = new SwingFrame(eye + _travelDirection * travel, yaw, pitch);
+                    warning.SegmentAt(frame, s, out var b, out var t, left);
+                    line.Add(Vector3.Lerp(b, t, .7f), t, s == warning.SampleCount);
+                }
+            }
         }
 
         private void OnDisable()
         {
             if (_attackLine != null) _attackLine.EndStroke();
+            _leftLine?.EndStroke();
+            _attackLineShown = false;
         }
 
         /// <summary>Ground-plane direction the brain committed at the start of the windup.</summary>

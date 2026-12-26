@@ -9,10 +9,8 @@ namespace Emberdelve.Combat
     /// runtime material, so it needs no art assets, and it carries no collider and sits on
     /// Ignore Raycast, so it can never influence a combat query.
     ///
-    /// The wedge is oriented along the direction the brain committed when the windup started, which is
-    /// the same direction EnemyAgent's swept swing is aimed along. D1c4: its angular extent is the yaw range of the
-    /// swing pattern the enemy really swings and its radius is that pattern's effective reach, so the ground
-    /// projection of the sweep and the warning are one thing. What the player sees is what can land.
+    /// The legacy wedge supplies the aim strip for ranged attacks. Melee replaces it with
+    /// the projected contact capsules in metres, including the remaining lunge distance.
     /// </summary>
     public sealed class AttackTelegraphVisual : MonoBehaviour
     {
@@ -107,6 +105,66 @@ namespace Emberdelve.Combat
             _filter.sharedMesh = _mesh;
         }
 
+        // Plan view of the same swept capsules that deal damage. In particular a
+        // thrust doesn't fill the floor between the attacker's feet and the hilt.
+        private bool _projected;
+        private readonly List<Vector3> _points = new List<Vector3>();
+        private readonly List<int> _faces = new List<int>();
+
+        public void ProjectSweep(BladeWarning warning, float travelDone = 0f, float travelRoom = float.PositiveInfinity, int variant = 0)
+        {
+            if (!warning.IsValid) return;
+            _projected = true;
+            _directionRenderer.enabled = false;
+            _points.Clear();
+            _faces.Clear();
+            var frame = new SwingFrame(Vector3.zero, 0f, warning.AimPitch);
+            for (int hand = 0; hand < (warning.Paired ? 2 : 1); hand++)
+            {
+                Vector3 lastA = default, lastB = default;
+                for (int i = 0; i <= warning.SampleCount; i++)
+                {
+                    warning.SegmentAt(frame, i, out var a, out var b, hand == 1);
+                    a.y = b.y = 0;
+                    float remaining = warning.RemainingTravel(i, travelDone, travelRoom, variant);
+                    a.z += remaining;
+                    b.z += remaining;
+                    if (i > 0) Quad(lastA, lastB, b, a);
+                    lastA = a;
+                    lastB = b;
+                    Vector3 side = Vector3.Cross(Vector3.up, b - a).normalized * warning.SweepRadius;
+                    Quad(a - side, a + side, b + side, b - side);
+                    Cap(a, warning.SweepRadius);
+                    Cap(b, warning.SweepRadius);
+                }
+            }
+            _mesh.Clear();
+            _mesh.SetVertices(_points);
+            _mesh.SetTriangles(_faces, 0);
+            _mesh.RecalculateBounds();
+        }
+
+        private void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+        {
+            int n = _points.Count;
+            _points.Add(a); _points.Add(b); _points.Add(c); _points.Add(d);
+            _faces.Add(n); _faces.Add(n+1); _faces.Add(n+2);
+            _faces.Add(n); _faces.Add(n+2); _faces.Add(n+3);
+        }
+
+        private void Cap(Vector3 centre, float radius)
+        {
+            int n = _points.Count;
+            const int sides = 10;
+            for (int i = 0; i < sides; i++)
+            {
+                float angle = 2f * Mathf.PI * i / sides;
+                _points.Add(centre + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * radius);
+                if (i < 2) continue;
+                _faces.Add(n); _faces.Add(n+i-1); _faces.Add(n+i);
+            }
+        }
+
         /// <summary>Drives the wedge from the enemy's windup state every frame.</summary>
         public void SetState(bool active, float progress, Vector3 flatDirection, float length, bool whiffed)
         {
@@ -140,7 +198,7 @@ namespace Emberdelve.Combat
             float t = Mathf.Clamp01(progress);
             float grow = whiffed ? 1f : Mathf.Lerp(0.3f, 1f, t);
             float scale = Mathf.Max(0.1f, Mathf.Max(0.2f, length) * grow);
-            transform.localScale = new Vector3(scale, scale, scale);
+            transform.localScale = _projected ? Vector3.one : new Vector3(scale, scale, scale);
 
             if (_material != null)
             {

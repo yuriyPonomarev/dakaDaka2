@@ -554,25 +554,27 @@ namespace Emberdelve.EditorTools
             }
 
             // the rapier thrust is a narrow line, not an arc
-            foreach (float d in new[] { 1.0f, 1.8f, 2.4f })
+            foreach (float d in new[] { 1.0f, 1.5f, 1.8f })
             {
                 Check(Hits(_rapier, 0, new Vector3(0f, 1.6f, d)), $"rapier thrust hits a target on the line at {d:F1} m");
             }
 
             // The second step thrusts from the left into the middle: the same line, mirrored.
-            foreach (float d in new[] { 1.0f, 1.8f, 2.4f })
+            foreach (float d in new[] { 1.0f, 1.5f, 1.8f })
             {
                 Check(Hits(_rapier, 1, new Vector3(0f, 1.6f, d)), $"rapier thrust from the left hits a target on the line at {d:F1} m");
             }
             Check(!Hits(_rapier, 1, new Vector3(2.4f * Mathf.Sin(20f * Mathf.Deg2Rad), 1.6f, 2.4f * Mathf.Cos(20f * Mathf.Deg2Rad))),
                 "rapier thrust from the left misses a target 20 degrees off the line at range");
 
-            Check(Hits(_rapier, 0, new Vector3(0.20f, 1.6f, 2.4f)), "rapier hits a target 0.2 m off the line at 2.4 m");
+            Check(Hits(_rapier, 0, new Vector3(0.20f, 1.6f, 1.8f)), "rapier hits a target 0.2 m off the line at 1.8 m");
+            foreach (int thrust in new[] { 0, 1 })
+                Check(!Hits(_rapier, thrust, new Vector3(0f, 1.6f, 2.4f)), "the old invisible rapier extension no longer hits at 2.4 m");
             Check(!Hits(_rapier, 0, new Vector3(2.4f * Mathf.Sin(20f * Mathf.Deg2Rad), 1.6f, 2.4f * Mathf.Cos(20f * Mathf.Deg2Rad))),
                 "rapier misses a target 20 degrees off the line at range (a thrust is not an arc)");
             Check(!Hits(_rapier, 0, new Vector3(-2.4f * Mathf.Sin(20f * Mathf.Deg2Rad), 1.6f, 2.4f * Mathf.Cos(20f * Mathf.Deg2Rad))),
                 "rapier misses a target 20 degrees off the line on the other side");
-            Check(!Hits(_rapier, 0, new Vector3(0f, 1.6f, 3.6f)), "rapier misses a target beyond the 2.3 m thrust reach");
+            Check(!Hits(_rapier, 0, new Vector3(0f, 1.6f, 3.6f)), "rapier misses a target beyond the rendered thrust reach");
             Check(!Hits(_rapier, 0, new Vector3(0f, 1.6f, -1.2f)), "rapier misses a target behind");
             Check(!Hits(_rapier, 0, new Vector3(2.0f * Mathf.Sin(25f * Mathf.Deg2Rad), 1.6f, 2.0f * Mathf.Cos(25f * Mathf.Deg2Rad))),
                 "rapier misses a target 25 degrees off the line at 2.0 m (0.85 m to the side)");
@@ -1122,7 +1124,44 @@ namespace Emberdelve.EditorTools
                     Check((p.Evaluate(p.windupTime).Base - p.keys[0].basePos).magnitude < 1e-4f, $"{p.patternId}: the active phase begins on the first key");
                     Check((p.Evaluate(p.windupTime + p.activeTime).Base - p.keys[p.keys.Length - 1].basePos).magnitude < 1e-4f, $"{p.patternId}: the active phase ends on the last key");
 
-                    // the AUTHORITY sweeps that same segment: a thin probe on the blade at several u values is hit at about that sample.
+                    // For measured paths, independently reconstruct the level blade from the stored keys.
+                    // A returning edge can revisit a probe, so compare against the first geometric overlap.
+                    var path = WeaponContactPath.Find(w, p);
+                    if (path != null)
+                    {
+                        Vector3 Point(Vector3[] keys, float u)
+                        {
+                            int n = keys.Length / WeaponContactPath.PitchCount;
+                            float k = u * (n - 1);
+                            int offset = WeaponContactPath.Level * n;
+                            return Vector3.up * 1.8f + Vector3.Lerp(keys[offset + Mathf.FloorToInt(k)],
+                                keys[offset + Mathf.CeilToInt(k)], k - Mathf.Floor(k));
+                        }
+                        foreach (float u in new[] { .1f, .3f, .5f, .7f, .9f })
+                        {
+                            Vector3 probe = Vector3.Lerp(Point(path.bases, u), Point(path.tips, u), .6f);
+                            Scenario s = NewScenario(w);
+                            Dummy d = AddBody(s, probe, .03f);
+                            MeleeSwingStatus st = RunSwing(s, pi);
+                            Check(WasHit(st, d), $"{p.patternId}: measured edge strikes probe at {u:F2}");
+                            int first = 0;
+                            for (; first <= st.SampleCount; first++)
+                            {
+                                float t = first / (float)st.SampleCount;
+                                Vector3 a = Point(path.bases, t), ab = Point(path.tips, t) - a;
+                                float along = Mathf.Clamp01(Vector3.Dot(probe - a, ab) / ab.sqrMagnitude);
+                                if (Vector3.Distance(probe, a + ab * along) <= path.radius + .03f) break;
+                            }
+                            if (WasHit(st, d))
+                                Check(Mathf.Abs(HitOn(st, d).FirstSample - first) <= 1,
+                                    $"{p.patternId}: first measured contact at {first}, got {HitOn(st, d).FirstSample}");
+                            Cooldown(2f);
+                            s.Dispose();
+                        }
+                        continue;
+                    }
+
+                    // For unmeasured patterns the authority sweeps the authored segment: a thin probe on the blade at several u values is hit at about that sample.
                     // The swept capsule reaches a probe before the blade's centre line does: by (sweep radius + probe radius) of the
                     // distance that point of the blade travels. A long flat arc keeps that lead under 0.13 of the sweep; a short
                     // steep cut travels less, so its lead is a larger share, measured here from the pattern itself.

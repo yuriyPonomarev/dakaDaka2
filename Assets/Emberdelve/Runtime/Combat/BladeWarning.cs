@@ -63,8 +63,8 @@ namespace Emberdelve.Combat
     /// <summary>
     /// U3C: the trajectory a swing COMMITTED to when it began, in the form a victim (or a presentation layer) can read: class, height band,
     /// the aim frame it was committed in and the sampled path. It is built once, by the authority, from the same pattern asset, weapon and
-    /// sample grid the hit sweep uses, and <see cref="SegmentAt"/> calls <see cref="SwingGeometry.PathSegment"/> - the very function the
-    /// sweep samples - so the warning and the sweep cannot disagree. <see cref="Touches"/> is the sweep's own contact test
+    /// sample grid the hit sweep uses, and the warning and authority both use <see cref="SegmentAt"/>
+    /// with the measured weapon path or its authored fallback. <see cref="Touches"/> is the sweep's own contact test
     /// (<see cref="SwingGeometry.SweepDepth"/>) over the same samples, without walls.
     /// With <c>CombatFlowTuning.commitSwingAim</c> on, the sweep also keeps this aim for the whole swing; with it off the warning is the
     /// prediction for the aim at begin and the live aim may still move the sweep (D1c2 turn ceiling).
@@ -72,6 +72,7 @@ namespace Emberdelve.Combat
     public readonly struct BladeWarning
     {
         public readonly bool IsValid;
+        private readonly WeaponContactPath _path;
         public readonly SwingPatternData Pattern;
         public readonly BladeTrajectory Trajectory;
         public readonly BladeHeight Height;
@@ -83,7 +84,7 @@ namespace Emberdelve.Combat
         /// <summary>Eye-to-farthest-touch distance of the pattern with the weapon.</summary>
         public readonly float Reach;
         public readonly float SweepRadius;
-        /// <summary>Blade yaw extent in the aim frame (degrees, positive to the right): the same numbers the enemy ground wedge is drawn from.</summary>
+        /// <summary>Authored yaw extent for classifying swings. The projected warning uses actual segments.</summary>
         public readonly float MinBladeYaw;
         public readonly float MaxBladeYaw;
         /// <summary>Blade pitch extent in the aim frame (degrees, positive down).</summary>
@@ -94,8 +95,9 @@ namespace Emberdelve.Combat
 
         private BladeWarning(SwingPatternData pattern, BladeTrajectory trajectory, BladeHeight height, Vector3 eye, float aimYaw,
             float aimPitch, float bladeLength, float reach, float sweepRadius, float minYaw, float maxYaw, float minPitch, float maxPitch,
-            int sampleCount)
+            int sampleCount, WeaponContactPath path)
         {
+            _path = path;
             IsValid = true;
             Pattern = pattern;
             Trajectory = trajectory;
@@ -115,15 +117,17 @@ namespace Emberdelve.Combat
 
         /// <summary>The warning of a swing of <paramref name="pattern"/> with <paramref name="weapon"/> begun from an aim frame. Invalid (default) when either asset is missing.</summary>
         public static BladeWarning Describe(SwingPatternData pattern, WeaponData weapon, Vector3 eye, float aimYawDegrees,
-            float aimPitchDegrees, CombatFlowTuning tuning, int sampleCount)
+            float aimPitchDegrees, CombatFlowTuning tuning, int sampleCount, bool axeBody = false)
         {
             if (pattern == null || weapon == null) return default;
 
+            var path = WeaponContactPath.Find(weapon, pattern, axeBody);
             pattern.YawRange(out float minYaw, out float maxYaw);
             BladeTrajectories.MeasurePitch(pattern, out float minPitch, out float maxPitch);
             return new BladeWarning(pattern, BladeTrajectories.Of(pattern.kind), BladeTrajectories.HeightOf(pattern.kind, tuning), eye,
-                aimYawDegrees, aimPitchDegrees, pattern.BladeLength(weapon), pattern.EffectiveReach(weapon), pattern.sweepRadius,
-                minYaw, maxYaw, minPitch, maxPitch, Mathf.Max(1, sampleCount));
+                aimYawDegrees, aimPitchDegrees, path != null ? Vector3.Distance(path.bases[0], path.tips[0]) : pattern.BladeLength(weapon),
+                path?.Reach ?? pattern.EffectiveReach(weapon), path?.radius ?? pattern.sweepRadius,
+                minYaw, maxYaw, minPitch, maxPitch, Mathf.Max(1, sampleCount), path);
         }
 
         /// <summary>Weapon segment at sweep sample <paramref name="sample"/> (0..SampleCount) with the committed eye.</summary>
@@ -133,7 +137,24 @@ namespace Emberdelve.Combat
         public void SegmentAt(Vector3 eye, int sample, out Vector3 baseWorld, out Vector3 tipWorld)
         {
             SwingFrame frame = new SwingFrame(eye, AimYaw, AimPitch);
-            SwingGeometry.PathSegment(frame, Pattern, BladeLength, sample / (float)SampleCount, out baseWorld, out tipWorld);
+            SegmentAt(frame, sample, out baseWorld, out tipWorld);
+        }
+
+        public float RemainingTravel(int sample, float done, float room, int variant)
+        {
+            if (!Pattern.HasEnemyTravel) return 0f;
+            var phase = new Emberdelve.AI.EnemyAttackPhase(2, (float)sample / SampleCount, 1f);
+            float travel = Pattern.enemyTravel.Evaluate(phase.NormalizedTime(Pattern, variant));
+            return Mathf.Clamp(travel - done, 0f, room);
+        }
+
+        public bool Paired => _path != null && _path.Paired;
+
+        public void SegmentAt(in SwingFrame frame, int sample, out Vector3 baseWorld, out Vector3 tipWorld, bool left = false)
+        {
+            float u = sample / (float)SampleCount;
+            if (_path != null) _path.Segment(frame, u, out baseWorld, out tipWorld, left);
+            else SwingGeometry.PathSegment(frame, Pattern, BladeLength, u, out baseWorld, out tipWorld);
         }
 
         /// <summary>
@@ -146,6 +167,11 @@ namespace Emberdelve.Combat
             for (int s = 0; s <= SampleCount; s++)
             {
                 SegmentAt(eye, s, out Vector3 b, out Vector3 t);
+                if (Paired)
+                {
+                    SegmentAt(new SwingFrame(eye, AimYaw, AimPitch), s, out var a, out var end, true);
+                    if (SwingGeometry.SweepDepth(a, end, capsuleA, capsuleB, capsuleRadius, SweepRadius, out _) >= 0f) return true;
+                }
                 if (SwingGeometry.SweepDepth(b, t, capsuleA, capsuleB, capsuleRadius, SweepRadius, out _) >= 0f) return true;
             }
 

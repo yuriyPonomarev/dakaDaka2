@@ -341,8 +341,9 @@ namespace Emberdelve.EditorTools
             float[] plan = FlickPlan(pre);
             Func<int, float, Vector2> flick = (tick, el) => new Vector2(0f, tick > pre ? 80f : 0f);
 
-            // pitch 80 down in the last 20 ms: the segment would hang straight below the eye. The target sits on that line.
-            Vector3 below = new Vector3(0.2f, 0.2f, 0.25f);
+            // The posed arm keeps the lowered rapier in front and to the right of the feet.
+            // At 80 degrees the tip reaches (0.85, -0.04, 1.09), at 14.4 degrees it stays above 1.3 m.
+            Vector3 below = new Vector3(.70f, .16f, 1.13f);
 
             SetCeiling(720f);
             Scenario s = NewScenario(_rapier);
@@ -455,19 +456,18 @@ namespace Emberdelve.EditorTools
         /// <summary>Largest distance any point of the blade (base or tip) moves between two consecutive samples, plus the rotation allowance.</summary>
         private static float WorstSampleGap(SwingPatternData p, WeaponData w, int k, float ceilingDegPerSec)
         {
-            float length = p.BladeLength(w);
-            SwingFrame frame = new SwingFrame(Vector3.zero, Quaternion.identity);
+            var warning = BladeWarning.Describe(p, w, Vector3.zero, 0f, 0f, null, k);
             float worst = 0f;
-            SwingGeometry.BladeSegment(frame, p.ActivePose(0f), length, out Vector3 pb, out Vector3 pt);
+            warning.SegmentAt(0, out Vector3 pb, out Vector3 pt);
             for (int i = 1; i <= k; i++)
             {
-                SwingGeometry.BladeSegment(frame, p.ActivePose(i / (float)k), length, out Vector3 b, out Vector3 t);
+                warning.SegmentAt(i, out Vector3 b, out Vector3 t);
                 worst = Mathf.Max(worst, Mathf.Max(Vector3.Distance(pb, b), Vector3.Distance(pt, t)));
                 pb = b;
                 pt = t;
             }
 
-            float rotation = ceilingDegPerSec * Mathf.Deg2Rad * (p.activeTime / k) * p.EffectiveReach(w);
+            float rotation = ceilingDegPerSec * Mathf.Deg2Rad * (p.activeTime / k) * warning.Reach;
             return worst + rotation;
         }
 
@@ -478,7 +478,7 @@ namespace Emberdelve.EditorTools
                 foreach (SwingPatternData p in w.swingPatterns)
                 {
                     int k = SwingGeometry.SampleCount(p, w, 720f);
-                    float spacing = Mathf.Clamp(p.sweepRadius * 0.5f, 0.02f, 0.06f);
+                    float spacing = Mathf.Clamp((WeaponContactPath.Find(w, p)?.radius ?? p.sweepRadius) * 0.5f, 0.02f, 0.06f);
                     Check(k < SwingGeometry.MaxSamples && k >= SwingGeometry.MinSamples, $"{p.patternId}: K at 720 deg/s is inside the clamp and below the maximum ({k})");
                     Check(k == SwingGeometry.SampleCount(p, w), $"{p.patternId}: the two-argument overload is the 720 deg/s grid");
                     float gap = WorstSampleGap(p, w, k, 720f);

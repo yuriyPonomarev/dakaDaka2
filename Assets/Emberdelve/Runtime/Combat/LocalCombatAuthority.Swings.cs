@@ -89,7 +89,6 @@ namespace Emberdelve.Combat
             public float HitStopAt;
             public int SampleCount;
             public int NextSample;
-            public float BladeLength;
             public float LastTs;
             public Vector3 LastEye;
             public float LastYaw;
@@ -374,6 +373,7 @@ namespace Emberdelve.Combat
                 _chains.Remove(intent.InstigatorCombatId);
             }
 
+            bool axeBody = instigator is Emberdelve.AI.EnemyAgent enemy && enemy.HasAxeClips;
             SwingRecord record = new SwingRecord
             {
                 Id = _nextSwingId++,
@@ -393,9 +393,8 @@ namespace Emberdelve.Combat
                 Sequence = intent.Sequence,
                 RiposteStrike = riposte ? _riposteOverride.Strike : 0,
                 StartTime = now,
-                SampleCount = SwingGeometry.SampleCount(pattern, weapon, FlowTuning.GridSwingTurnCeiling, timing.Active),
+                SampleCount = SwingGeometry.SampleCount(pattern, weapon, FlowTuning.GridSwingTurnCeiling, timing.Active, axeBody),
                 TurnCeiling = FlowTuning.ResolvedSwingTurnCeiling,
-                BladeLength = pattern.BladeLength(weapon),
                 LastTs = 0f,
                 LastEye = eye,
                 LastYaw = yaw,
@@ -405,7 +404,7 @@ namespace Emberdelve.Combat
                 CommitPitch = pitch,
                 Phase = timing.Windup > 0f ? SwingPhase.Windup : SwingPhase.Active
             };
-            record.Warning = BladeWarning.Describe(pattern, weapon, eye, yaw, pitch, FlowTuning, record.SampleCount);
+            record.Warning = BladeWarning.Describe(pattern, weapon, eye, yaw, pitch, FlowTuning, record.SampleCount, axeBody);
 
             _swingsById[record.Id] = record;
             _swingByInstigator[record.InstigatorId] = record;
@@ -787,7 +786,10 @@ namespace Emberdelve.Combat
                         rec.StrikeHitBase = rec.Hits.Count;
                     }
 
-                    ProcessSample(rec, rec.NextSample, sampleTime, frame);
+                    ProcessSample(rec, rec.NextSample, sampleTime, frame, false);
+                    // Both daggers share the strike's hit set, guard stop and cleave budget.
+                    if (!rec.Stopped && rec.Warning.Paired)
+                        ProcessSample(rec, rec.NextSample, sampleTime, frame, true);
                     rec.NextSample++;
                 }
 
@@ -815,10 +817,10 @@ namespace Emberdelve.Combat
             rec.Phase = ts < windup ? SwingPhase.Windup : SwingPhase.Active;
         }
 
-        private void ProcessSample(SwingRecord rec, int sample, float sampleTime, in SwingFrame frame)
+        private void ProcessSample(SwingRecord rec, int sample, float sampleTime, in SwingFrame frame, bool left)
         {
             SwingPatternData pattern = rec.Pattern;
-            SwingGeometry.PathSegment(frame, pattern, rec.BladeLength, sample / (float)rec.SampleCount, out Vector3 bladeBase, out Vector3 bladeTip);
+            rec.Warning.SegmentAt(frame, sample, out Vector3 bladeBase, out Vector3 bladeTip, left);
 
             Vector3 axis = bladeTip - bladeBase;
             float length = axis.magnitude;
@@ -845,8 +847,9 @@ namespace Emberdelve.Combat
                     wall = true;
                     wallPoint = handHit.point;
                     wallNormal = handHit.normal;
+                    breakableContact = handHit.collider;
                 }
-                else if (Physics.CheckSphere(bladeBase, pattern.sweepRadius * 0.5f, mask, QueryTriggerInteraction.Ignore))
+                else if (Physics.CheckSphere(bladeBase, rec.Warning.SweepRadius * 0.5f, mask, QueryTriggerInteraction.Ignore))
                 {
                     clip = 0f;
                     wall = true;
@@ -855,7 +858,7 @@ namespace Emberdelve.Combat
                 else if (Physics.Linecast(bladeBase, bladeTip, out RaycastHit wallHit, mask, QueryTriggerInteraction.Ignore))
                 {
                     clip = Mathf.Min(length, wallHit.distance);
-                    wall = MovesIntoSurface(rec, sample, frame, clip, wallHit.normal);
+                    wall = MovesIntoSurface(rec, sample, frame, clip, wallHit.normal, left);
                     wallPoint = wallHit.point;
                     wallNormal = wallHit.normal;
                     breakableContact = wallHit.collider;
@@ -863,9 +866,9 @@ namespace Emberdelve.Combat
             }
 
             Vector3 clippedTip = bladeBase + dir * clip;
-            float reach = pattern.EffectiveReach(rec.Weapon) + swingBroadPhaseMargin;
+            float reach = rec.Warning.Reach + swingBroadPhaseMargin;
             float reachSqr = reach * reach;
-            float sweepRadius = pattern.sweepRadius;
+            float sweepRadius = rec.Warning.SweepRadius;
             float sampleDt = rec.Timing.Active / rec.SampleCount;
             int windowSamples = Mathf.Clamp(Mathf.CeilToInt(rec.ContactWindow / sampleDt), 0, rec.SampleCount);
 
@@ -1054,18 +1057,18 @@ namespace Emberdelve.Combat
         /// moving against the surface normal (into the surface). The velocity is the pattern's own motion between
         /// this sample and its neighbour in the same aim frame, so it does not depend on how the authority is stepped.
         /// </summary>
-        private static bool MovesIntoSurface(SwingRecord rec, int sample, in SwingFrame frame, float distance, Vector3 surfaceNormal)
+        private static bool MovesIntoSurface(SwingRecord rec, int sample, in SwingFrame frame, float distance, Vector3 surfaceNormal, bool left)
         {
             if (surfaceNormal.sqrMagnitude < 1e-6f) return true;
 
             int other = sample < rec.SampleCount ? sample + 1 : sample - 1;
-            SwingGeometry.BladeSegment(frame, rec.Pattern.ActivePose(sample / (float)rec.SampleCount), rec.BladeLength, out Vector3 b0, out Vector3 t0);
-            SwingGeometry.BladeSegment(frame, rec.Pattern.ActivePose(other / (float)rec.SampleCount), rec.BladeLength, out Vector3 b1, out Vector3 t1);
+            rec.Warning.SegmentAt(frame, sample, out Vector3 b0, out Vector3 t0, left);
+            rec.Warning.SegmentAt(frame, other, out Vector3 b1, out Vector3 t1, left);
 
             Vector3 p0 = b0 + (t0 - b0).normalized * distance;
             Vector3 p1 = b1 + (t1 - b1).normalized * distance;
             Vector3 velocity = other > sample ? p1 - p0 : p0 - p1;
-            return Vector3.Dot(velocity, surfaceNormal) < -1e-3f;
+            return SwingGeometry.EntersWall(Vector3.Dot(velocity, surfaceNormal), rec.SampleCount);
         }
 
         private static bool IsBetterContact(float depth, HitLocation location, float bestDepth, HitLocation bestLocation)
@@ -1109,7 +1112,7 @@ namespace Emberdelve.Combat
             if (direction.sqrMagnitude < 0.0001f) direction = instigator.CombatCenter - target.CombatCenter;
 
             AttackIntent resolved = new AttackIntent(instigator.CombatId, instigator.Kind, rec.Weapon, 1f,
-                instigator.CombatCenter, direction, rec.Pattern.EffectiveReach(rec.Weapon), rec.Sequence, Now);
+                instigator.CombatCenter, direction, rec.Warning.Reach, rec.Sequence, Now);
             HitCandidate resolvedHit = new HitCandidate(target.CombatId, contact.Point, contact.Location == HitLocation.Head);
 
             // D1b impact zone: the weapon's bands applied to the contact parameter the sweep measured.

@@ -2,6 +2,7 @@ using System.Reflection;
 using Emberdelve.Combat;
 using Emberdelve.Core;
 using Emberdelve.Data;
+using Emberdelve.EditorTools;
 using Emberdelve.Player;
 using NUnit.Framework;
 using UnityEditor;
@@ -93,8 +94,10 @@ namespace Emberdelve.Tests.Visual
         }
 
 
-        [Test]
-        public void DiagonalForecastFindsTheFirstWallSampleAndLeavesTheArmAndGripIntact()
+        [TestCase(.88f)]
+        [TestCase(.79f)]
+        [TestCase(.776f)]
+        public void DiagonalForecastFindsTheFirstWallSampleAndLeavesTheArmAndGripIntact(float distanceToCentre)
         {
             var archer = AssetDatabase.LoadAssetAtPath<CharacterClassData>("Assets/Emberdelve/Data/Class_Archer.asset");
             var weapon = AssetDatabase.LoadAssetAtPath<WeaponData>("Assets/Emberdelve/Data/Weapon_EmberRapier.asset");
@@ -107,7 +110,7 @@ namespace Emberdelve.Tests.Visual
                 Vector3 origin = Vector3.up * 100f;
                 root.transform.SetPositionAndRotation(origin, Quaternion.Euler(0, 252f, 0));
                 wall.layer = LayerMask.NameToLayer(GameConfig.LevelLayerName);
-                wall.transform.position = origin + new Vector3(0f, 1.5f, -.88f);
+                wall.transform.position = origin + new Vector3(0f, 1.5f, -distanceToCentre);
                 wall.AddComponent<BoxCollider>().size = new Vector3(8f, 3f, .2f);
                 Physics.SyncTransforms();
                 var model = Object.Instantiate(archer.characterVisual, root.transform, false);
@@ -116,11 +119,24 @@ namespace Emberdelve.Tests.Visual
                 view.PresentStance(true);
                 var frame = new SwingFrame(origin + Vector3.up * archer.standEyeHeight, root.transform.rotation);
                 var timing = new SwingTiming(.58125f, .07142857f, .21429f, .625f);
-                const int count = 92;
-                float sample = timing.Windup + 76f / count * timing.Active;
-                view.Present(weapon.weaponId, "", pattern.patternId, false, true, sample, timing, frame);
-                // The EditMode body preview has no PlayerRig or combat authority.
-                Assert.DoesNotThrow(() => view.PoseNow());
+                int count = SwingGeometry.SampleCount(pattern, weapon, 720f, timing.Active);
+                var warning = BladeWarning.Describe(pattern, weapon, frame.Eye, 252f, 0f, null, count);
+                int wallAt = 0;
+                for (; wallAt <= count; wallAt++)
+                {
+                    warning.SegmentAt(frame, wallAt, out var start, out var end);
+                    if (Physics.Linecast(start, end, 1 << wall.layer, QueryTriggerInteraction.Ignore)) break;
+                }
+                Assert.That(wallAt, Is.InRange(1, count));
+                float sample = timing.Windup + wallAt / (float)count * timing.Active;
+                // The contact path is relative to the posed shoulder. Enter the cut
+                // from the live idle and arm layers rather than the prefab bind pose.
+                var body = model.GetComponentInChildren<Animator>(true);
+                var Step = WeaponContactBake.BeginPreview(body, view, weapon, pattern, timing, frame);
+                for (int i = 1; i < 32 * wallAt / (float)count; i++)
+                    Step(timing.Windup + i * timing.Active/32f, timing.Active/32f);
+                float previous = Mathf.Ceil(32f * wallAt / count) - 1f;
+                Step(sample, sample - timing.Windup - previous * timing.Active/32f);
                 var predict = typeof(RemoteWeaponPresentation).GetMethod("PredictRapierContact", Private);
                 bool Forecast(SwingFrame aim)
                 {
@@ -134,15 +150,15 @@ namespace Emberdelve.Tests.Visual
                 var touch = (float)typeof(RemoteWeaponPresentation).GetField("_rapierTouch", Private).GetValue(view);
                 Assert.That(touch, Is.EqualTo(sample).Within(.00001f));
                 var grid = typeof(RemoteWeaponPresentation).GetField("_rapierGrid", Private).GetValue(view);
-                var shield = GuardShieldPose.Resolve(origin + new Vector3(-2.75f, 1.645f, -.15f),
+                var shield = GuardShieldPose.Resolve(origin + new Vector3(-1.74f, 2.45f, -.60f),
                     Quaternion.Euler(0, 54f, 0));
                 var earlier = grid.GetType().GetMethod("EarlierShield");
-                var query = new object[] { frame, shield, pattern.sweepRadius, 76, null };
+                var query = new object[] { frame, shield, warning.SweepRadius, wallAt, null };
                 Assert.That((bool)earlier.Invoke(grid, query), Is.True);
                 int guardAt = (int)query[3];
-                Assert.That(guardAt, Is.InRange(0, 75));
-                SwingGeometry.PathSegment(frame, pattern, pattern.BladeLength(weapon), guardAt / (float)count, out var a, out var b);
-                Assert.That(shield.TrySweep(a, b, pattern.sweepRadius, out float distance));
+                Assert.That(guardAt, Is.InRange(0, wallAt - 1));
+                warning.SegmentAt(frame, guardAt, out var a, out var b);
+                Assert.That(shield.TrySweep(a, b, warning.SweepRadius, out float distance));
                 var sphere = a + (b - a).normalized * distance;
                 Assert.That(Vector3.Distance((Vector3)query[4], sphere), Is.LessThan(.001f));
                 Assert.That((bool)earlier.Invoke(grid, query), Is.False, "Exclude contacts at or beyond the prior stop");
@@ -163,7 +179,7 @@ namespace Emberdelve.Tests.Visual
                 Assert.That(nearest, Is.LessThan(.0001f));
                 Assert.That(Vector3.Distance(contact, sphere), Is.LessThan(.25f));
 
-                SwingGeometry.PathSegment(frame, pattern, pattern.BladeLength(weapon), 76f / count, out var from, out var to);
+                warning.SegmentAt(frame, wallAt, out var from, out var to);
                 Assert.That(Physics.Linecast(from, to, out var actual, 1 << wall.layer, QueryTriggerInteraction.Ignore));
                 Assert.That(Vector3.Distance(point, actual.point), Is.LessThan(.0001f));
 

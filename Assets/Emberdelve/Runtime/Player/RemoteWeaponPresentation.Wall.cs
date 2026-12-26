@@ -58,15 +58,19 @@ namespace Emberdelve.Player
             }
 
             if (_elapsed < _timing.Windup - .18f || _elapsed > _timing.ActiveEnd) return;
-            // The straight thrust translates its tip linearly over the active interval.
+            // Test the whole thrust, including its non-linear extension and withdrawal.
             SwingFrame frame = swing.PresentationFrame;
-            float length = _pattern.BladeLength(_main);
-            SwingGeometry.PathSegment(frame, _pattern, length, 0f, out _, out Vector3 start);
-            SwingGeometry.PathSegment(frame, _pattern, length, 1f, out _, out Vector3 end);
-            if (!Physics.Linecast(start, end, out var wall, LayerMask.GetMask(GameConfig.LevelLayerName),
-                QueryTriggerInteraction.Ignore) || Vector3.Dot(wall.normal, _body.forward) > -.75f) return;
-
-            float fraction = wall.distance / Vector3.Distance(start, end);
+            var warning = BladeWarning.Describe(_pattern, _main, frame.Eye, 0f, 0f, null, 32);
+            int level = LayerMask.GetMask(GameConfig.LevelLayerName);
+            RaycastHit wall = default;
+            int sample = 0;
+            for (; sample <= warning.SampleCount; sample++)
+            {
+                warning.SegmentAt(frame, sample, out var start, out var end);
+                if (Physics.Linecast(start, end, out wall, level, QueryTriggerInteraction.Ignore)) break;
+            }
+            if (sample > warning.SampleCount || Vector3.Dot(wall.normal, _body.forward) > -.75f) return;
+            float fraction = sample / (float)warning.SampleCount;
             float contact = _timing.Windup + fraction * _timing.Active;
             float weight = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(contact - .16f, contact + .03f, _elapsed));
             if (weight <= 0f) return;

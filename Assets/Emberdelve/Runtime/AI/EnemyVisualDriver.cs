@@ -94,6 +94,7 @@ namespace Emberdelve.AI
                 CacheAttackClipLength();
                 _hasOverhead = animator.runtimeAnimatorController != null && animator.HasState(0, Animator.StringToHash(EnemyAttackPhase.OverheadState));
                 _axemanBody = animator.runtimeAnimatorController != null && animator.HasState(0, Animator.StringToHash(SkeletonAxemanTimeline.States[0]));
+                if (_agent != null) _agent.HasAxeClips = _axemanBody;
             }
             _bowRig = GetComponent<EnemyBowRig>();
             _strides = GetComponent<LocomotionStrides>();

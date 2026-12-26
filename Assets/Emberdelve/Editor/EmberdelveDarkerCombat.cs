@@ -379,6 +379,8 @@ namespace Emberdelve.EditorTools
                         p.sweepRadius = shape.sweepRadius;
                         p.contactWindow = shape.contactWindow;
                     }
+                    // Synthetic arcs do not have a rendered model or a baked contact path.
+                    p.patternId = "flat_" + p.patternId;
                     p.keys = shape.keys;
                     p.kind = shape.kind;
                     p.impactPowerScale = shape.impactPowerScale;

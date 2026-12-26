@@ -284,7 +284,7 @@ namespace Emberdelve.AI
             }
 
             Vector3 destination = visible ? targetCenter : _lastKnownPosition;
-            float stopDistance = Mathf.Max(_data.attackRange * 0.75f, StartBand.x);
+            float stopDistance = Mathf.Max(Mathf.Min(AttackReach, _data.attackRange) * 0.75f, StartBand.x);
 
             if (distance <= stopDistance && WithinMeleeHeight(self, targetCenter))
             {

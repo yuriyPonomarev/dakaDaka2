@@ -31,7 +31,13 @@ namespace Emberdelve.Combat
     public static class SwingGeometry
     {
         public const int MinSamples = 8;
-        public const int MaxSamples = 400;
+
+        // A fixed per-sample epsilon ignores real impacts on dense grids.
+        // Preserve the grazing threshold of the original 92-step rapier grid.
+        public static bool EntersWall(float normalStep, int count) =>
+            normalStep < -.001f * Mathf.Min(1f, 92f / count);
+        // The fastest measured dual sweep needs 801 samples at the default turn ceiling.
+        public const int MaxSamples = 1024;
 
         /// <summary>World segment (base, tip) of the weapon for a pose in an aim frame.</summary>
         public static void BladeSegment(in SwingFrame frame, in SwingPose pose, float bladeLength,
@@ -43,9 +49,8 @@ namespace Emberdelve.Combat
         }
 
         /// <summary>
-        /// U3C: the weapon segment of a pattern at normalised active time <paramref name="u"/> (0..1) in an aim frame. This is THE path
-        /// function: the authority's sweep samples it, and the committed-trajectory warning (<see cref="BladeWarning"/>) samples it, so
-        /// what is warned and what is swept are one computation.
+        /// U3C: the weapon segment of a pattern at normalised active time <paramref name="u"/> (0..1) in an aim frame. Fallback for
+        /// patterns without a measured weapon path. Gameplay calls BladeWarning.SegmentAt.
         /// </summary>
         public static void PathSegment(in SwingFrame frame, SwingPatternData pattern, float bladeLength, float u,
             out Vector3 baseWorld, out Vector3 tipWorld)
@@ -89,17 +94,18 @@ namespace Emberdelve.Combat
             SampleCount(pattern, weapon, turnCeilingDegPerSec, pattern.activeTime);
 
         /// <summary>D4b1: turn travel uses the accepted active duration; legacy callers keep authored duration.</summary>
-        public static int SampleCount(SwingPatternData pattern, WeaponData weapon, float turnCeilingDegPerSec, float activeDuration)
+        public static int SampleCount(SwingPatternData pattern, WeaponData weapon, float turnCeilingDegPerSec, float activeDuration, bool axeBody = false)
         {
+            var path = WeaponContactPath.Find(weapon, pattern, axeBody);
             float length = pattern.BladeLength(weapon);
             SwingFrame frame = new SwingFrame(Vector3.zero, Quaternion.identity);
 
             const int probes = 128;
             Vector3 previousBase = default, previousTip = default;
             float maxStep = 0f;
-            for (int i = 0; i <= probes; i++)
+            for (int i = 0; path == null && i <= probes; i++)
             {
-                BladeSegment(frame, pattern.ActivePose(i / (float)probes), length, out Vector3 b, out Vector3 t);
+                PathSegment(frame, pattern, length, i / (float)probes, out Vector3 b, out Vector3 t);
                 if (i > 0)
                 {
                     maxStep = Mathf.Max(maxStep, Mathf.Max(Vector3.Distance(previousBase, b), Vector3.Distance(previousTip, t)));
@@ -108,11 +114,11 @@ namespace Emberdelve.Combat
                 previousTip = t;
             }
 
-            float spacing = Mathf.Clamp(pattern.sweepRadius * 0.5f, 0.02f, 0.06f);
+            float spacing = Mathf.Clamp((path?.radius ?? pattern.sweepRadius) * 0.5f, 0.02f, 0.06f);
             float ceiling = turnCeilingDegPerSec > 0f && !float.IsInfinity(turnCeilingDegPerSec)
                 ? turnCeilingDegPerSec : CombatFlowTuning.DefaultSwingTurnCeilingDegPerSec;
-            float translation = maxStep * probes / spacing;
-            double rotation = (double)ceiling * Mathf.Deg2Rad * activeDuration * pattern.EffectiveReach(weapon) / spacing;
+            float translation = (path?.MaxTravel ?? maxStep * probes) / spacing;
+            double rotation = (double)ceiling * Mathf.Deg2Rad * activeDuration * (path?.Reach ?? pattern.EffectiveReach(weapon)) / spacing;
             double samples = translation + rotation;
             // Bound before converting to int: a very slow finite action rate must never overflow the sample grid.
             if (samples >= MaxSamples) return MaxSamples;
