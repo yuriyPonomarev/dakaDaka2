@@ -505,6 +505,25 @@ namespace Emberdelve.Net
         }
 
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
+        // The animation proof needs a live target after the first real hit. Estimate the
+        // strongest opening head hit without mitigation, using the equipped kit and normal resolver.
+        private float CombatProofOpeningDamage(PlayerRig attacker)
+        {
+            WeaponData weapon = attacker.ActiveWeapon;
+            if (weapon == null || !weapon.HasComboChain ||
+                !weapon.TryResolveComboStep(0, weapon.comboSteps[0].patternIndex, out var step, out var pattern, out _))
+                return float.PositiveInfinity;
+
+            float zone = 1f;
+            if (weapon.impactZones != null)
+                foreach (var band in weapon.impactZones) zone = Mathf.Max(zone, band.multiplier);
+            var locations = _director.Config != null && _director.Config.hitLocations != null
+                ? _director.Config.hitLocations : HitLocationTable.Default;
+            return DamageResolver.ResolveSwing(weapon, pattern, default, default, HitLocation.Head,
+                locations.Multiplier(HitLocation.Head), null, attacker.GetOutgoingDamageMultiplier(weapon),
+                attacker.GetFlatWeaponDamageBonus(weapon), step.damageMultiplier, zone).Amount;
+        }
+
         private void PrepareCombatEnemyProofFixture()
         {
             NetIdentity owner = null;
@@ -516,6 +535,7 @@ namespace Emberdelve.Net
             bool gallery = Array.IndexOf(args, "-ember-archer-gallery-proof") >= 0;
             bool open = Array.IndexOf(args, "-ember-archer-open-proof") >= 0;
             if (gallery || open) _combatEnemyProofNextTrace = 0f;
+            float openingDamage = !gallery && !open && owner?.Rig != null ? CombatProofOpeningDamage(owner.Rig) : 0f;
             EnemyAgent[] enemies = UnityEngine.Object.FindObjectsByType<EnemyAgent>(FindObjectsSortMode.None);
             float nearest = float.PositiveInfinity;
             if (owner?.Rig != null)
@@ -528,9 +548,10 @@ namespace Emberdelve.Net
                     {
                         if (EnemyData.VisualVariantFor(candidate.Data, 0) != EnemyData.ArcherVisual) continue;
                     }
-                    else if (!candidate.IsArcher && candidate.AttackPatternAt(0) == null)
+                    else if (candidate.CurrentHealth <= openingDamage ||
+                             (!candidate.IsArcher && candidate.AttackPatternAt(0) == null))
                     {
-                        continue; // This target must be able to start a real attack after the client hit.
+                        continue; // This target must survive the hit and be able to answer it.
                     }
                     float distance = (candidate.transform.position - owner.Rig.transform.position).sqrMagnitude;
                     if (distance >= nearest) continue;
@@ -541,7 +562,8 @@ namespace Emberdelve.Net
 
             if (owner?.Rig?.Movement == null || target == null)
             {
-                _logError("combat-enemy-proof fixture unavailable: scripted player or live combat-capable enemy missing");
+                _logError("combat-enemy-proof fixture unavailable: need scripted player and combat-capable target above " +
+                    openingDamage.ToString("F3", CultureInfo.InvariantCulture) + " HP");
                 return;
             }
 
@@ -611,7 +633,9 @@ namespace Emberdelve.Net
                 float distance = Vector3.Distance(owner.Rig.transform.position, target.transform.position);
                 _log("combat-enemy-proof fixture player=" + owner.PlayerId + " enemy=" + target.CombatId +
                      " distance=" + distance.ToString("F3", CultureInfo.InvariantCulture) +
-                     " lineOfSight=True enemyStunned=True placement=server-dev");
+                     " lineOfSight=True enemyStunned=True placement=server-dev" +
+                     " health=" + _combatEnemyProofHealthAtStage.ToString("F3", CultureInfo.InvariantCulture) +
+                     " openerBound=" + openingDamage.ToString("F3", CultureInfo.InvariantCulture));
                 return;
             }
 
@@ -656,7 +680,13 @@ namespace Emberdelve.Net
             if (_combatEnemyProofReleased && _combatEnemyProofSwingAt <= 0f && target.SwingsBegun > _combatEnemyProofSwingsAtStage)
             {
                 _combatEnemyProofSwingAt = Time.realtimeSinceStartup;
-                _log("combat-enemy-proof action=real-swing-start enemy=" + target.CombatId + " swings=" + target.SwingsBegun);
+                // Read the authoritative pattern, independently of the client's mirrored timeline.
+                string expected = target.IsCaster ? target.CastStateName :
+                    target.IsArcher || target.UsesCinderClub ? EnemyAttackPhase.DiagonalState :
+                    !string.IsNullOrEmpty(target.AttackPattern?.enemyStateName) ? target.AttackPattern.enemyStateName :
+                    EnemyAttackPhase.StateName(target.AttackVariantIndex);
+                _log("combat-enemy-proof action=real-swing-start enemy=" + target.CombatId + " swings=" + target.SwingsBegun +
+                     " attackState=" + expected);
                 if (!float.IsPositiveInfinity(_combatEnemyProofNextTrace) &&
                     CombatRegistry.TryGet(target.CurrentTargetCombatId, out ICombatEntity playerAtShot))
                 {

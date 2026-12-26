@@ -938,12 +938,15 @@ namespace Emberdelve.EditorTools
                 Check(fixture != null && serverHit != null && GI(serverHit, "enemy") == targetEnemyId,
                     "the real client attack damaged the combat-capable enemy staged in the clear lane");
             }
+            Check(serverHit != null && serverHit.Value.Contains(" killed=False "),
+                "the enemy survived the first real hit so it can play Hit and counterattack");
             Match actionA = targetEnemyId > 0 ? WaitForRegex(logA, @"\[client\] enemy-animation id=" + targetEnemyId + @" action=Hit kind=", 12, a) : null;
             Match actionB = targetEnemyId > 0 ? WaitForRegex(logB, @"\[client\] enemy-animation id=" + targetEnemyId + @" action=Hit kind=", 12, b) : null;
             Check(actionA != null, "client A triggered the enemy Hit animator parameter for the exact enemy damaged by its real attack");
             Check(actionB != null, "late-joining client B triggered the same enemy Hit animator parameter");
 
-            Match serverAttack = WaitForRegex(s.ServerLog, @"combat-enemy-proof action=real-swing-start enemy=" + targetEnemyId + @" swings=\d+", 20, s.Server);
+            Match serverAttack = WaitForRegex(s.ServerLog, @"combat-enemy-proof action=real-swing-start enemy=" + targetEnemyId +
+                @" swings=\d+ attackState=(?<state>[A-Za-z0-9_]+)", 20, s.Server);
             Check(serverAttack != null, "the released live EnemyAgent began a real AI swing through combat authority");
             if (_archerStage != null)
             {
@@ -980,11 +983,15 @@ namespace Emberdelve.EditorTools
             Match stateHitB = WaitForRegex(logB, @"\[client\] enemy-animation-state id=" + targetEnemyId + @" state=Hit kind=", 8, b);
             Check(stateHitA != null, "client A AnimatorStateInfo entered the actual Hit state");
             Check(stateHitB != null, "late-joining client B AnimatorStateInfo entered the actual Hit state");
-            // The Servitor has two attacks (diagonal "Attack", vertical "Overhead"); the server chose one, the proxy must be in that state.
-            Match stateAttackA = WaitForRegex(logA, @"\[client\] enemy-animation-state id=" + targetEnemyId + @" state=(Attack|Overhead) kind=", 8, a);
-            Match stateAttackB = WaitForRegex(logB, @"\[client\] enemy-animation-state id=" + targetEnemyId + @" state=(Attack|Overhead) kind=", 8, b);
-            Check(stateAttackA != null, "client A AnimatorStateInfo entered the actual Attack (or Overhead) state");
-            Check(stateAttackB != null, "late-joining client B AnimatorStateInfo entered the actual Attack (or Overhead) state");
+            // The nearest enemy varies by layout. Require its specific server-selected
+            // attack on each real proxy, including the axeman's three dedicated states.
+            string expectedState = serverAttack != null ? serverAttack.Groups["state"].Value : "MissingServerAttack";
+            string attackState = @"\[client\] enemy-animation-state id=" + targetEnemyId +
+                " state=" + Regex.Escape(expectedState) + " kind=";
+            Match stateAttackA = WaitForRegex(logA, attackState, 8, a);
+            Match stateAttackB = WaitForRegex(logB, attackState, 8, b);
+            Check(stateAttackA != null, "client A AnimatorStateInfo entered the actual attack state " + expectedState);
+            Check(stateAttackB != null, "late-joining client B AnimatorStateInfo entered the actual attack state " + expectedState);
             // Dormant actors may hold a frame from Death before they receive a real death trigger.
             string deathAfterTrigger = @"\[client\] enemy-animation id=" + targetEnemyId + @" action=Death kind=[^\r\n]+[\s\S]*?"
                 + @"\[client\] enemy-animation-state id=" + targetEnemyId + @" state=Death kind=";

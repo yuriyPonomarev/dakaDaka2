@@ -659,7 +659,12 @@ namespace Emberdelve.Net
             if (hash == _lastAnimatorStateHash) return;
             _lastAnimatorStateHash = hash;
 
-            string name = hash == AttackStateHash ? "Attack" : hash == OverheadStateHash ? "Overhead" : hash == HitStateHash ? "Hit" : hash == DeathStateHash ? "Death" : null;
+            string name = IsKeeperVisual && hash == Animator.StringToHash(KeeperUnderhandState) ? KeeperUnderhandState :
+                hash == AttackStateHash ? "Attack" : hash == OverheadStateHash ? "Overhead" : hash == HitStateHash ? "Hit" : hash == DeathStateHash ? "Death" : null;
+            if (name == null && IsWidowVisual && hash == Animator.StringToHash(WidowSpinState)) name = WidowSpinState;
+            if (name == null && IsAxemanVisual)
+                foreach (string clip in SkeletonAxemanTimeline.States)
+                    if (hash == Animator.StringToHash(clip)) { name = clip; break; }
             if (name == null) return;
             Debug.Log(NetTuning.LogPrefix + "[client] enemy-animation-state id=" + _enemyId + " state=" + name + " kind=" + VisualKindName() +
                       " normalized=" + state.normalizedTime.ToString("F2", CultureInfo.InvariantCulture));

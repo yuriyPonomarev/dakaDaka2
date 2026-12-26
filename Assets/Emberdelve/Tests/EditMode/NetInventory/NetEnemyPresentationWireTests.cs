@@ -220,6 +220,47 @@ namespace Emberdelve.Tests.NetInventory
             Assert.That(state.IsValid, Is.False);
         }
 
+        [TestCase(EnemyPresentationWire.EmberKeeperKind, 0, "Attack")]
+        [TestCase(EnemyPresentationWire.EmberKeeperKind, 1, "AttackUnderhand")]
+        [TestCase(EnemyPresentationWire.SkeletonAxemanKind, 0, "Cleave")]
+        [TestCase(EnemyPresentationWire.SkeletonAxemanKind, 1, "Sweep")]
+        [TestCase(EnemyPresentationWire.SkeletonAxemanKind, 2, "RisingSweep")]
+        [TestCase(EnemyPresentationWire.TempleWidowKind, 2, "Spin")]
+        public void WindupUsesTheServerAttackOnFreshAndLateProxies(byte kind, int variant, string expected)
+        {
+            foreach (bool late in new[] { false, true })
+            {
+                var root = new GameObject("Attack proxy");
+                try
+                {
+                    var proxy = root.AddComponent<NetEnemyProxy>();
+                    var state = new EnemyPresentationWire
+                    {
+                        Version = EnemyPresentationWire.CurrentVersion, Enemy = 13,
+                        VisualKind = kind,
+                        Flags = EnemyPresentationWire.WindingUpFlag, AttackVariant = (byte)variant,
+                        AttackPhase = 1, PhaseDuration = 1.8f, WindupSeconds = 1.8f,
+                        PhaseElapsed = late ? .9f : .1f
+                    };
+                    Assert.IsTrue(state.IsValid);
+                    proxy.SetIdentity(state.Enemy, state.VisualKind);
+                    // Bind the prefab animator directly. SetVisual removes the local driver
+                    // with deferred Destroy, which is not supported in Edit Mode.
+                    var model = Object.Instantiate(NetEnemyViews.LoadVisual(state.VisualKind), root.transform);
+                    var animator = model.GetComponentInChildren<Animator>();
+                    proxy.SetVisualAnimator(animator);
+                    animator.Rebind();
+                    animator.Update(0f);
+                    proxy.ApplyPresentation(state, late);
+                    animator.Update(0f);
+                    var current = animator.GetCurrentAnimatorStateInfo(0);
+                    Assert.AreEqual(Animator.StringToHash(expected), current.shortNameHash, "late=" + late);
+                    Assert.That(current.normalizedTime, Is.GreaterThan(0f));
+                }
+                finally { Object.DestroyImmediate(root); }
+            }
+        }
+
         [Test]
         public void PhaseClockSurvivesNetworkSerialization()
         {
