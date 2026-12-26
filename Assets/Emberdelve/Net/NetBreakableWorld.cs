@@ -15,7 +15,9 @@ namespace Emberdelve.Net
         private const string Message = "ember.world.breakables.v1";
         private const int MaxBroken = 2048;
         private NetworkManager _network;
-        private bool _registered;
+        private bool _registered, _received, _pending;
+        // A late join should see the cleared floor, not replay every past impact.
+        private readonly HashSet<ulong> _initial = new HashSet<ulong>();
         private float _nextSend;
         private readonly HashSet<ulong> _broken = new HashSet<ulong>();
         public void Configure(NetworkManager network)
@@ -23,7 +25,13 @@ namespace Emberdelve.Net
             _network=network;
             DungeonModulePlanSession.Changed+=OnPlanChanged;
         }
-        private void OnPlanChanged(DungeonModulePlan plan) { _broken.Clear(); _nextSend=0f; }
+        private void OnPlanChanged(DungeonModulePlan plan)
+        {
+            _broken.Clear();
+            _initial.Clear();
+            _received = _pending = false;
+            _nextSend = 0f;
+        }
 
         private void Update()
         {
@@ -37,9 +45,15 @@ namespace Emberdelve.Net
                     _network.CustomMessagingManager.RegisterNamedMessageHandler(Message, Receive);
                     _registered=true;
                 }
-                // A snapshot can arrive before local module prefabs finish instantiating.
-                foreach(var barrel in BreakableBarrel.Active)
-                    if (barrel!=null && !barrel.IsBroken && _broken.Contains(barrel.StableId)) barrel.ApplyReplicatedBroken();
+                // Each full snapshot retries props which were still loading.
+                if (!_pending) return;
+                _pending = false;
+                foreach (var barrel in BreakableBarrel.Active)
+                {
+                    if (barrel == null || barrel.IsBroken) continue;
+                    ulong id = barrel.StableId;
+                    if (_broken.Contains(id)) barrel.ApplyReplicatedBroken(!_initial.Contains(id));
+                }
                 return;
             }
             if (Time.unscaledTime<_nextSend) return;
@@ -72,6 +86,9 @@ namespace Emberdelve.Net
             if(count<0 || count>MaxBroken || reader.Length-reader.Position!=count*8 || !reader.TryBeginRead(count*8)) return;
             _broken.Clear();
             for(int i=0;i<count;i++) { reader.ReadValueSafe(out ulong id); _broken.Add(id); }
+            if (!_received) _initial.UnionWith(_broken);
+            _received = true;
+            _pending = count != 0;
         }
 
         private void OnDestroy()

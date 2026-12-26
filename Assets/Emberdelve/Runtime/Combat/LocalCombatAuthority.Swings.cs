@@ -1033,7 +1033,7 @@ namespace Emberdelve.Combat
                 if (breakableContact != null)
                 {
                     var barrel = breakableContact.GetComponentInParent<Emberdelve.Interaction.BreakableBarrel>();
-                    if (barrel != null) barrel.ApplyWeaponDamage(rec.Weapon.baseDamage * rec.StepMultiplier);
+                    if (barrel != null) barrel.ApplyWeaponDamage(rec.Weapon.baseDamage * rec.StepMultiplier, wallPoint - frame.Eye);
                 }
                 rec.Stopped = true;
                 rec.StopTs = sampleTime;

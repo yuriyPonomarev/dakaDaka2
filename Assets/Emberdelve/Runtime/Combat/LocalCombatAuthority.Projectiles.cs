@@ -560,7 +560,7 @@ namespace Emberdelve.Combat
                 {
                     flight.ImpactPoint = point;
                     var barrel = worldCollider != null ? worldCollider.GetComponentInParent<Emberdelve.Interaction.BreakableBarrel>() : null;
-                    if (barrel != null) barrel.ApplyWeaponDamage(flight.Weapon.BoostedBaseDamage(flight.FlatDamageBonus) * flight.DamageMultiplier);
+                    if (barrel != null) barrel.ApplyWeaponDamage(flight.Weapon.BoostedBaseDamage(flight.FlatDamageBonus) * flight.DamageMultiplier, flight.Direction);
                     EndProjectile(flight, ProjectileEndReason.Wall, -1);
                     return true;
                 }

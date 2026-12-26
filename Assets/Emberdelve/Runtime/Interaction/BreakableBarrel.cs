@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Text;
 using Emberdelve.Core;
+using Emberdelve.Feedback;
 using Emberdelve.Level;
 using UnityEngine;
 
@@ -12,6 +13,9 @@ namespace Emberdelve.Interaction
         [SerializeField] private GameObject intactVisual;
         [SerializeField] private GameObject brokenVisual;
         [SerializeField, Min(1f)] private float health = 24f;
+        [SerializeField] private CryptPropBatch batch;
+        [SerializeField] private int firstVertex, vertexCount, sides, rows;
+        public bool IsPottery => sides > 0;
         private float _remaining;
         private bool _initialized;
         private Transform _identityModule;
@@ -27,6 +31,16 @@ namespace Emberdelve.Interaction
             intactVisual = intact; brokenVisual = broken;
             health = Mathf.Max(1f, hitPoints);
             if (brokenVisual != null) brokenVisual.SetActive(false);
+        }
+
+        public void Configure(CryptPropBatch owner, int first, int count, int facets, int bands)
+        {
+            batch = owner;
+            firstVertex = first;
+            vertexCount = count;
+            sides = facets;
+            rows = bands;
+            health = IsPottery ? 8f : 24f;
         }
 
         public bool BindStagedFloor(int floor)
@@ -67,27 +81,35 @@ namespace Emberdelve.Interaction
         private void OnEnable() { if (!Active.Contains(this)) Active.Add(this); }
         private void OnDisable() { Active.Remove(this); }
 
-        public bool ApplyWeaponDamage(float damage)
+        public bool ApplyWeaponDamage(float damage, Vector3 direction = default)
         {
             if (!NetRole.RunsSimulation || IsBroken || float.IsNaN(damage) || float.IsInfinity(damage) || damage<=0f) return false;
             if (!_initialized) { _remaining=health; _initialized=true; }
             _remaining=Mathf.Max(0f, _remaining-damage);
-            if (_remaining<=0f) Break();
+            if (_remaining<=0f) Break(direction, true);
             return true;
         }
 
         /// <summary>Called only by the server-authenticated world-state receiver, never a damage intent.</summary>
-        public void ApplyReplicatedBroken()
+        public void ApplyReplicatedBroken(bool animate = true)
         {
-            if (NetRole.IsClientOnly && !IsBroken) Break();
+            if (NetRole.IsClientOnly && !IsBroken) Break(default, animate);
         }
 
-        private void Break()
+        private void Break(Vector3 direction, bool animate)
         {
             IsBroken=true; _remaining=0; _initialized=true;
             foreach(var collider in GetComponentsInChildren<Collider>(true)) collider.enabled=false;
             if (intactVisual != null) intactVisual.SetActive(false);
-            if (brokenVisual != null) brokenVisual.SetActive(true);
+            bool scatter = animate && Application.isPlaying && NetRole.PresentsLocalPlayer;
+            if (scatter) WorldAudio.Play(IsPottery ? WorldSound.PotBreak : WorldSound.BarrelBreak, transform.position);
+            if (batch != null && NetRole.PresentsLocalPlayer)
+                batch.Break(firstVertex, vertexCount, sides, rows, direction, scatter);
+            if (brokenVisual != null)
+            {
+                brokenVisual.SetActive(true);
+                if (scatter) PropDebris.ThrowBoards(brokenVisual, direction);
+            }
             Debug.Log("[BreakableBarrel] broken id="+StableId+" at="+transform.position);
         }
     }

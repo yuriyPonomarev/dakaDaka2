@@ -22,7 +22,8 @@ namespace Emberdelve.Feedback
         // Opening a chest, one cue per kind (owner, 30 Nov 2026). Appended so every earlier identifier keeps its value.
         ChestOpenSupply, ChestOpenEmber, ChestOpenSealed, ChestOpenJeweler,
         // The Ember Keeper's fireball (owner, 1 Dec 2026): fire drawn into the hand and thrown, the ball's flight, its burst.
-        FireballCharge, FireballFlight, FireballBurst
+        FireballCharge, FireballFlight, FireballBurst,
+        BarrelBreak, PotBreak
     }
 
     /// <summary>Audible reach and room send for one kind of world sound. Gains are amplitude, not decibels.</summary>
@@ -69,9 +70,9 @@ namespace Emberdelve.Feedback
                 case WorldSound.DoorCreak: case WorldSound.Lever:
                     return new AcousticProfile(1f, 20f, .2f);
                 case WorldSound.Hurt: case WorldSound.EnemyHurt: case WorldSound.Land:
-                case WorldSound.Bow: case WorldSound.Stab: case WorldSound.ArrowImpact:
+                case WorldSound.Bow: case WorldSound.Stab: case WorldSound.ArrowImpact: case WorldSound.PotBreak:
                     return new AcousticProfile(1f, 24f, .2f);
-                case WorldSound.Metal: case WorldSound.Parry: case WorldSound.ShieldBreak:
+                case WorldSound.Metal: case WorldSound.Parry: case WorldSound.ShieldBreak: case WorldSound.BarrelBreak:
                 case WorldSound.BluntImpact: case WorldSound.LandHeavy:
                     return new AcousticProfile(1.3f, 32f, .25f);
                 case WorldSound.SecretStone: case WorldSound.Portal:

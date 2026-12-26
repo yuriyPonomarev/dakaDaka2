@@ -1,0 +1,576 @@
+{
+  "generator": "OpenAI Sound, original nonverbal effects, 2026-12-23",
+  "recordings": {
+    "BarrelBreak.wav": {
+      "sha256": "102c50397d912934002c6405e7836d88cfe87bd1a989f573cf82a5b8a8bef001",
+      "input": {
+        "seconds": 6.6,
+        "caption": {
+          "description": "Isolated close-miked photorealistic video game Foley sound effects library. Three separate one-shots, same object, slightly different takes. One complete break at 0.1s, one at 2.3s, one at 4.5s, with quiet between. A heavy empty wooden oak barrel struck once and smashed to pieces. A loud woody hollow whump and vivid dry splitting CRACK, short splintering crunch, several wide wooden staves clacking heavily against a stone floor and a faint short metal hoop rattle. Emphasize natural wood. No liquid. Dry mono perspective from one meter, high fidelity and punchy dynamic attack, clean noise floor, no speech, no music, no ambience, minimal room."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 2.2,
+            "description": "Take 1. A heavy empty wooden oak barrel struck once and smashed to pieces. A loud woody hollow whump and vivid dry splitting CRACK, short splintering crunch, several wide wooden staves clacking heavily against a stone floor and a faint short metal hoop rattle. Emphasize natural wood. No liquid. One instantaneous hit at the start, debris dies away by 1.5 seconds, then silence."
+          },
+          {
+            "start": 2.2,
+            "end": 4.4,
+            "description": "Take 2. A heavy empty wooden oak barrel struck once and smashed to pieces. A loud woody hollow whump and vivid dry splitting CRACK, short splintering crunch, several wide wooden staves clacking heavily against a stone floor and a faint short metal hoop rattle. Emphasize natural wood. No liquid. One instantaneous hit at the start, debris dies away by 1.5 seconds, then silence."
+          },
+          {
+            "start": 4.4,
+            "end": 6.6,
+            "description": "Take 3. A heavy empty wooden oak barrel struck once and smashed to pieces. A loud woody hollow whump and vivid dry splitting CRACK, short splintering crunch, several wide wooden staves clacking heavily against a stone floor and a faint short metal hoop rattle. Emphasize natural wood. No liquid. One instantaneous hit at the start, debris dies away by 1.5 seconds, then silence."
+          }
+        ]
+      }
+    },
+    "PotBreak.wav": {
+      "sha256": "83560307c23a96070c4599f56d965bc26e01928c95204d4d692ba5be71d6b77b",
+      "input": {
+        "seconds": 6.6,
+        "caption": {
+          "description": "Isolated close-miked photorealistic video game Foley sound effects library. Three separate one-shots, same object, slightly different takes. One complete break at 0.1s, one at 2.3s, one at 4.5s, with quiet between. Thick fired red clay jug struck and shattered on stone. A sharp hollow ceramic POP with a pitched pottery crack, instant crunch and rapid staccato tumbling clatter of a dozen hard terracotta shards bouncing to a stop on flagstones. Bright dry earthy porcelain chinks, no thin tinkling glass. No liquid. Dry mono perspective from one meter, high fidelity and punchy dynamic attack, clean noise floor, no speech, no music, no ambience, minimal room."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 2.2,
+            "description": "Take 1. Thick fired red clay jug struck and shattered on stone. A sharp hollow ceramic POP with a pitched pottery crack, instant crunch and rapid staccato tumbling clatter of a dozen hard terracotta shards bouncing to a stop on flagstones. Bright dry earthy porcelain chinks, no thin tinkling glass. No liquid. One instantaneous hit at the start, debris dies away by 1.5 seconds, then silence."
+          },
+          {
+            "start": 2.2,
+            "end": 4.4,
+            "description": "Take 2. Thick fired red clay jug struck and shattered on stone. A sharp hollow ceramic POP with a pitched pottery crack, instant crunch and rapid staccato tumbling clatter of a dozen hard terracotta shards bouncing to a stop on flagstones. Bright dry earthy porcelain chinks, no thin tinkling glass. No liquid. One instantaneous hit at the start, debris dies away by 1.5 seconds, then silence."
+          },
+          {
+            "start": 4.4,
+            "end": 6.6,
+            "description": "Take 3. Thick fired red clay jug struck and shattered on stone. A sharp hollow ceramic POP with a pitched pottery crack, instant crunch and rapid staccato tumbling clatter of a dozen hard terracotta shards bouncing to a stop on flagstones. Bright dry earthy porcelain chinks, no thin tinkling glass. No liquid. One instantaneous hit at the start, debris dies away by 1.5 seconds, then silence."
+          }
+        ]
+      }
+    }
+  },
+  "usage": "Generated effects for DakaDaka. No separate stock license or exclusivity claimed. No reference game audio. Added Foley uses the recorded CC0 source packs listed below.",
+  "foley": {
+    "vehicle-accessory": "Vehicle, Fantasy Accessory SFX Library, CC0-1.0, https://opengameart.org/content/fantasy-accessory-sfx-library",
+    "wareya-foley": "Wareya RPG Foley, CC0-1.0, https://warsong.pages.dev/tags/sounds/"
+  },
+  "attribution": "No credit required for CC0. License evidence in SourceArt/Audio/RecordedFoley.",
+  "processing": "Seconds. Mono, DC removal, optional leading silence trim at 3.5 percent of peak minus 5 ms, short fades, pitch by resampling to 48 kHz, peak gain per layer, tanh at 1.35, 80/3000 sample fades. Max peak 0.82. Barrel 1.34 s RMS 0.068, pottery 1.17 s RMS 0.057. PCM16.",
+  "outputs": {
+    "BarrelBreak_01.wav": {
+      "layers": [
+        {
+          "file": "SourceArt/Audio/PropBreaks/BarrelBreak.wav",
+          "sha256": "102c50397d912934002c6405e7836d88cfe87bd1a989f573cf82a5b8a8bef001",
+          "start": 0.173,
+          "end": 1.08,
+          "at": 0,
+          "speed": 0.84,
+          "gain": 1,
+          "trim": false
+        },
+        {
+          "file": "SourceArt/Audio/RecordedFoley/wareya-foley/foley - crunchy impacts.wav",
+          "sha256": "f25f40115805fd0362a91cc1e4e357db92bb1d2c2427956af4c8a0f279487db8",
+          "start": 0.0,
+          "end": 0.59,
+          "at": 0.011,
+          "speed": 0.78,
+          "gain": 0.59,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/RecordedFoley/vehicle-accessory/sfx/wood-bowl-put-wood-07.wav",
+          "sha256": "a28770b1c47196bd7f8aa04b68e5ca0d86ace854ea1283caa19238952c7c105a",
+          "start": 0,
+          "end": 0.44,
+          "at": 0.022,
+          "speed": 0.7,
+          "gain": 0.52,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/PropBreaks/BarrelBreak.wav",
+          "sha256": "102c50397d912934002c6405e7836d88cfe87bd1a989f573cf82a5b8a8bef001",
+          "start": 2.205,
+          "end": 2.64,
+          "at": 0.077,
+          "speed": 0.92,
+          "gain": 0.36,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/RecordedFoley/wareya-foley/foley - chain b.wav",
+          "sha256": "37a6fcfd09378312b19dda4a377d76d6433f2d48b407c131eb5d1d43feb9ff6d",
+          "start": 0.0,
+          "end": 0.61,
+          "at": 0.137,
+          "speed": 0.7,
+          "gain": 0.14,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/RecordedFoley/vehicle-accessory/sfx/wood-bowl-put-wood-05.wav",
+          "sha256": "30ec1f729acb3f3378b49b8e8b15f7c586627da532bfd5429dfcb4eec9e2a671",
+          "start": 0,
+          "end": 0.41,
+          "at": 0.24,
+          "speed": 0.89,
+          "gain": 0.34,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/RecordedFoley/vehicle-accessory/sfx/wood-bowl-put-wood-06.wav",
+          "sha256": "cb3a74b68a0a69d42af6a4331ee03b0245546df1574a4adf27b5684343645f3b",
+          "start": 0,
+          "end": 0.41,
+          "at": 0.317,
+          "speed": 0.76,
+          "gain": 0.31,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/RecordedFoley/vehicle-accessory/sfx/wood-bowl-put-wood-07.wav",
+          "sha256": "a28770b1c47196bd7f8aa04b68e5ca0d86ace854ea1283caa19238952c7c105a",
+          "start": 0,
+          "end": 0.41,
+          "at": 0.394,
+          "speed": 0.98,
+          "gain": 0.25,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/RecordedFoley/vehicle-accessory/sfx/wood-bowl-put-wood-08.wav",
+          "sha256": "ed8e720a60e1e3d377e766a9a42b250568f36d9e20170e844420f5a1e8545225",
+          "start": 0,
+          "end": 0.41,
+          "at": 0.57,
+          "speed": 0.85,
+          "gain": 0.19,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/RecordedFoley/vehicle-accessory/sfx/wood-bowl-put-wood-03.wav",
+          "sha256": "d9cb75836688928526d5667b81a38c5ac38f822ce92626c973301f01555b7544",
+          "start": 0,
+          "end": 0.41,
+          "at": 0.72,
+          "speed": 1.05,
+          "gain": 0.09,
+          "trim": true
+        }
+      ],
+      "sha256": "49eab53dada0fedca5e91d80836868fff07bb12cd7c1d147bd0b29d38da5bb10"
+    },
+    "BarrelBreak_02.wav": {
+      "layers": [
+        {
+          "file": "SourceArt/Audio/PropBreaks/BarrelBreak.wav",
+          "sha256": "102c50397d912934002c6405e7836d88cfe87bd1a989f573cf82a5b8a8bef001",
+          "start": 2.204,
+          "end": 3.22,
+          "at": 0,
+          "speed": 0.85,
+          "gain": 1,
+          "trim": false
+        },
+        {
+          "file": "SourceArt/Audio/RecordedFoley/wareya-foley/foley - crunchy impacts.wav",
+          "sha256": "f25f40115805fd0362a91cc1e4e357db92bb1d2c2427956af4c8a0f279487db8",
+          "start": 2.5714285714285716,
+          "end": 3.1614285714285715,
+          "at": 0.011,
+          "speed": 0.74,
+          "gain": 0.59,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/RecordedFoley/vehicle-accessory/sfx/wood-bowl-put-wood-03.wav",
+          "sha256": "d9cb75836688928526d5667b81a38c5ac38f822ce92626c973301f01555b7544",
+          "start": 0,
+          "end": 0.44,
+          "at": 0.022,
+          "speed": 0.69,
+          "gain": 0.52,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/PropBreaks/BarrelBreak.wav",
+          "sha256": "102c50397d912934002c6405e7836d88cfe87bd1a989f573cf82a5b8a8bef001",
+          "start": 4.465,
+          "end": 4.87,
+          "at": 0.057,
+          "speed": 0.92,
+          "gain": 0.36,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/RecordedFoley/wareya-foley/foley - chain b.wav",
+          "sha256": "37a6fcfd09378312b19dda4a377d76d6433f2d48b407c131eb5d1d43feb9ff6d",
+          "start": 0.8571428571428571,
+          "end": 1.467142857142857,
+          "at": 0.161,
+          "speed": 0.7,
+          "gain": 0.14,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/RecordedFoley/vehicle-accessory/sfx/wood-bowl-put-wood-07.wav",
+          "sha256": "a28770b1c47196bd7f8aa04b68e5ca0d86ace854ea1283caa19238952c7c105a",
+          "start": 0,
+          "end": 0.41,
+          "at": 0.193,
+          "speed": 0.89,
+          "gain": 0.34,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/RecordedFoley/vehicle-accessory/sfx/wood-bowl-put-wood-08.wav",
+          "sha256": "ed8e720a60e1e3d377e766a9a42b250568f36d9e20170e844420f5a1e8545225",
+          "start": 0,
+          "end": 0.41,
+          "at": 0.29,
+          "speed": 0.76,
+          "gain": 0.31,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/RecordedFoley/vehicle-accessory/sfx/wood-bowl-put-wood-03.wav",
+          "sha256": "d9cb75836688928526d5667b81a38c5ac38f822ce92626c973301f01555b7544",
+          "start": 0,
+          "end": 0.41,
+          "at": 0.45,
+          "speed": 0.98,
+          "gain": 0.25,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/RecordedFoley/vehicle-accessory/sfx/wood-bowl-put-wood-04.wav",
+          "sha256": "1026da527faae5d7a117793555890d7fd2ece2da563db9d28261244ae00de7f4",
+          "start": 0,
+          "end": 0.41,
+          "at": 0.515,
+          "speed": 0.85,
+          "gain": 0.19,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/RecordedFoley/vehicle-accessory/sfx/wood-bowl-put-wood-05.wav",
+          "sha256": "30ec1f729acb3f3378b49b8e8b15f7c586627da532bfd5429dfcb4eec9e2a671",
+          "start": 0,
+          "end": 0.41,
+          "at": 0.74,
+          "speed": 1.05,
+          "gain": 0.09,
+          "trim": true
+        }
+      ],
+      "sha256": "e26e52a82ddff17739ade6811a9d766dd2867a5ce07eb0e6b9cce791a6d439dc"
+    },
+    "BarrelBreak_03.wav": {
+      "layers": [
+        {
+          "file": "SourceArt/Audio/PropBreaks/BarrelBreak.wav",
+          "sha256": "102c50397d912934002c6405e7836d88cfe87bd1a989f573cf82a5b8a8bef001",
+          "start": 4.461,
+          "end": 5.55,
+          "at": 0,
+          "speed": 0.78,
+          "gain": 1,
+          "trim": false
+        },
+        {
+          "file": "SourceArt/Audio/RecordedFoley/wareya-foley/foley - crunchy impacts.wav",
+          "sha256": "f25f40115805fd0362a91cc1e4e357db92bb1d2c2427956af4c8a0f279487db8",
+          "start": 1.7142857142857142,
+          "end": 2.3042857142857143,
+          "at": 0.011,
+          "speed": 0.85,
+          "gain": 0.59,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/RecordedFoley/vehicle-accessory/sfx/wood-bowl-put-wood-06.wav",
+          "sha256": "cb3a74b68a0a69d42af6a4331ee03b0245546df1574a4adf27b5684343645f3b",
+          "start": 0,
+          "end": 0.44,
+          "at": 0.022,
+          "speed": 0.66,
+          "gain": 0.52,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/PropBreaks/BarrelBreak.wav",
+          "sha256": "102c50397d912934002c6405e7836d88cfe87bd1a989f573cf82a5b8a8bef001",
+          "start": 0.175,
+          "end": 0.6,
+          "at": 0.086,
+          "speed": 0.92,
+          "gain": 0.36,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/RecordedFoley/wareya-foley/foley - chain b.wav",
+          "sha256": "37a6fcfd09378312b19dda4a377d76d6433f2d48b407c131eb5d1d43feb9ff6d",
+          "start": 1.7142857142857142,
+          "end": 2.3242857142857143,
+          "at": 0.185,
+          "speed": 0.7,
+          "gain": 0.14,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/RecordedFoley/vehicle-accessory/sfx/wood-bowl-put-wood-03.wav",
+          "sha256": "d9cb75836688928526d5667b81a38c5ac38f822ce92626c973301f01555b7544",
+          "start": 0,
+          "end": 0.41,
+          "at": 0.255,
+          "speed": 0.89,
+          "gain": 0.34,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/RecordedFoley/vehicle-accessory/sfx/wood-bowl-put-wood-04.wav",
+          "sha256": "1026da527faae5d7a117793555890d7fd2ece2da563db9d28261244ae00de7f4",
+          "start": 0,
+          "end": 0.41,
+          "at": 0.359,
+          "speed": 0.76,
+          "gain": 0.31,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/RecordedFoley/vehicle-accessory/sfx/wood-bowl-put-wood-05.wav",
+          "sha256": "30ec1f729acb3f3378b49b8e8b15f7c586627da532bfd5429dfcb4eec9e2a671",
+          "start": 0,
+          "end": 0.41,
+          "at": 0.41,
+          "speed": 0.98,
+          "gain": 0.25,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/RecordedFoley/vehicle-accessory/sfx/wood-bowl-put-wood-06.wav",
+          "sha256": "cb3a74b68a0a69d42af6a4331ee03b0245546df1574a4adf27b5684343645f3b",
+          "start": 0,
+          "end": 0.41,
+          "at": 0.62,
+          "speed": 0.85,
+          "gain": 0.19,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/RecordedFoley/vehicle-accessory/sfx/wood-bowl-put-wood-07.wav",
+          "sha256": "a28770b1c47196bd7f8aa04b68e5ca0d86ace854ea1283caa19238952c7c105a",
+          "start": 0,
+          "end": 0.41,
+          "at": 0.81,
+          "speed": 1.05,
+          "gain": 0.09,
+          "trim": true
+        }
+      ],
+      "sha256": "990cdab3220b390c3354ba4ac2eb45579d87bfb2775f0892624764095e671dfe"
+    },
+    "PotBreak_01.wav": {
+      "layers": [
+        {
+          "file": "SourceArt/Audio/PropBreaks/PotBreak.wav",
+          "sha256": "83560307c23a96070c4599f56d965bc26e01928c95204d4d692ba5be71d6b77b",
+          "start": 0.5,
+          "end": 1.27,
+          "at": 0,
+          "speed": 0.91,
+          "gain": 1,
+          "trim": false
+        },
+        {
+          "file": "SourceArt/Audio/PropBreaks/PotBreak.wav",
+          "sha256": "83560307c23a96070c4599f56d965bc26e01928c95204d4d692ba5be71d6b77b",
+          "start": 0.197,
+          "end": 0.452,
+          "at": 0.002,
+          "speed": 0.78,
+          "gain": 0.5,
+          "trim": false
+        },
+        {
+          "file": "SourceArt/Audio/PropBreaks/PotBreak.wav",
+          "sha256": "83560307c23a96070c4599f56d965bc26e01928c95204d4d692ba5be71d6b77b",
+          "start": 4.49,
+          "end": 5.41,
+          "at": 0.046,
+          "speed": 0.82,
+          "gain": 0.48,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/PropBreaks/PotBreak.wav",
+          "sha256": "83560307c23a96070c4599f56d965bc26e01928c95204d4d692ba5be71d6b77b",
+          "start": 2.352,
+          "end": 3.1,
+          "at": 0.251,
+          "speed": 0.94,
+          "gain": 0.27,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/PropBreaks/PotBreak.wav",
+          "sha256": "83560307c23a96070c4599f56d965bc26e01928c95204d4d692ba5be71d6b77b",
+          "start": 4.71,
+          "end": 5.31,
+          "at": 0.38,
+          "speed": 1.04,
+          "gain": 0.17,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/PropBreaks/PotBreak.wav",
+          "sha256": "83560307c23a96070c4599f56d965bc26e01928c95204d4d692ba5be71d6b77b",
+          "start": 0.204,
+          "end": 0.33,
+          "at": 0.68,
+          "speed": 1.21,
+          "gain": 0.059,
+          "trim": true
+        }
+      ],
+      "sha256": "9624ac829ac7a009b3e79dc38542b900b0f4ebaf81e05ff9e9b010d888186b71"
+    },
+    "PotBreak_02.wav": {
+      "layers": [
+        {
+          "file": "SourceArt/Audio/PropBreaks/PotBreak.wav",
+          "sha256": "83560307c23a96070c4599f56d965bc26e01928c95204d4d692ba5be71d6b77b",
+          "start": 2.291,
+          "end": 3.5,
+          "at": 0,
+          "speed": 0.86,
+          "gain": 1,
+          "trim": false
+        },
+        {
+          "file": "SourceArt/Audio/PropBreaks/PotBreak.wav",
+          "sha256": "83560307c23a96070c4599f56d965bc26e01928c95204d4d692ba5be71d6b77b",
+          "start": 0.197,
+          "end": 0.452,
+          "at": 0.002,
+          "speed": 0.87,
+          "gain": 0.5,
+          "trim": false
+        },
+        {
+          "file": "SourceArt/Audio/PropBreaks/PotBreak.wav",
+          "sha256": "83560307c23a96070c4599f56d965bc26e01928c95204d4d692ba5be71d6b77b",
+          "start": 0.5,
+          "end": 1.25,
+          "at": 0.062,
+          "speed": 0.88,
+          "gain": 0.48,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/PropBreaks/PotBreak.wav",
+          "sha256": "83560307c23a96070c4599f56d965bc26e01928c95204d4d692ba5be71d6b77b",
+          "start": 4.58,
+          "end": 5.24,
+          "at": 0.215,
+          "speed": 0.94,
+          "gain": 0.27,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/PropBreaks/PotBreak.wav",
+          "sha256": "83560307c23a96070c4599f56d965bc26e01928c95204d4d692ba5be71d6b77b",
+          "start": 2.54,
+          "end": 3.21,
+          "at": 0.40900000000000003,
+          "speed": 1.04,
+          "gain": 0.17,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/PropBreaks/PotBreak.wav",
+          "sha256": "83560307c23a96070c4599f56d965bc26e01928c95204d4d692ba5be71d6b77b",
+          "start": 0.204,
+          "end": 0.33,
+          "at": 0.645,
+          "speed": 1.21,
+          "gain": 0.059,
+          "trim": true
+        }
+      ],
+      "sha256": "dd4647392c35b79e74fbf7f8abc2d3e4f3f7d65b403ba6c6b86cf20e4507388b"
+    },
+    "PotBreak_03.wav": {
+      "layers": [
+        {
+          "file": "SourceArt/Audio/PropBreaks/PotBreak.wav",
+          "sha256": "83560307c23a96070c4599f56d965bc26e01928c95204d4d692ba5be71d6b77b",
+          "start": 4.49,
+          "end": 5.41,
+          "at": 0,
+          "speed": 0.93,
+          "gain": 1,
+          "trim": false
+        },
+        {
+          "file": "SourceArt/Audio/PropBreaks/PotBreak.wav",
+          "sha256": "83560307c23a96070c4599f56d965bc26e01928c95204d4d692ba5be71d6b77b",
+          "start": 0.197,
+          "end": 0.452,
+          "at": 0.002,
+          "speed": 0.94,
+          "gain": 0.5,
+          "trim": false
+        },
+        {
+          "file": "SourceArt/Audio/PropBreaks/PotBreak.wav",
+          "sha256": "83560307c23a96070c4599f56d965bc26e01928c95204d4d692ba5be71d6b77b",
+          "start": 2.29,
+          "end": 3.44,
+          "at": 0.078,
+          "speed": 0.92,
+          "gain": 0.48,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/PropBreaks/PotBreak.wav",
+          "sha256": "83560307c23a96070c4599f56d965bc26e01928c95204d4d692ba5be71d6b77b",
+          "start": 0.58,
+          "end": 0.98,
+          "at": 0.24,
+          "speed": 0.94,
+          "gain": 0.27,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/PropBreaks/PotBreak.wav",
+          "sha256": "83560307c23a96070c4599f56d965bc26e01928c95204d4d692ba5be71d6b77b",
+          "start": 2.55,
+          "end": 3.0,
+          "at": 0.438,
+          "speed": 1.04,
+          "gain": 0.17,
+          "trim": true
+        },
+        {
+          "file": "SourceArt/Audio/PropBreaks/PotBreak.wav",
+          "sha256": "83560307c23a96070c4599f56d965bc26e01928c95204d4d692ba5be71d6b77b",
+          "start": 0.204,
+          "end": 0.33,
+          "at": 0.6100000000000001,
+          "speed": 1.21,
+          "gain": 0.059,
+          "trim": true
+        }
+      ],
+      "sha256": "91ab0229e8ac5dded4e76ebf610723ab83832f31d7b9f4463fc6700fa4b5853d"
+    }
+  }
+}
