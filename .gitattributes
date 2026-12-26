@@ -8,3 +8,11 @@ Tools/Audio/BuildRecordedFoley.py text eol=lf
 Assets/DakaDakaCryptDemo/CryptMiniMap_Generated.asset filter=lfs diff=lfs merge=lfs -text
 Assets/DakaDakaCryptDemo/CryptMiniMap_NoDetail_Generated.asset filter=lfs diff=lfs merge=lfs -text
 Assets/DakaDakaCryptDemo/CryptMiniMap_RaidLook_Generated.asset filter=lfs diff=lfs merge=lfs -text
+
+# Preserve the original bytes covered by the source kits' SHA256.txt and Fighter manifest.
+SourceArt/Original/BoneBreak/** -text
+SourceArt/Original/IronExecutioner/** -text
+SourceArt/Original/MarrowGuard/** -text
+SourceArt/Original/Fighter/** -text
+Tools/Art/Fighter/* -text
+Assets/Emberdelve/Art/Models/Fighter/* text=auto eol=lf
