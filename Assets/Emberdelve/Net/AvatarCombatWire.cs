@@ -23,7 +23,7 @@ namespace Emberdelve.Net
         /// <summary>How the body's last draw ended: 0 unknown, 1 cancelled, 2 an accepted shot (the bow's release plays only then).</summary>
         public byte BowShot;
         public int SwingId;
-        public float Elapsed, Windup, Active, Recovery;
+        public float Elapsed, Windup, Active, Recovery, HitStopAt;
         public Vector3 EyeOffset;
         public Quaternion Aim;
         public double SampleTime;
@@ -44,6 +44,7 @@ namespace Emberdelve.Net
             && (!Recoil || (!Swing && RecoilDuration > 0f && Pattern.Length > 0 && Elapsed >= Windup + Active * StopFraction))
             && Finite(DrinkDuration) && DrinkDuration >= 0f
             && (!Drinking || (DrinkDuration > 0f && Utility.Length > 0))
+            && Finite(HitStopAt) && HitStopAt >= 0f && HitStopAt <= Elapsed
             && Finite(Elapsed) && Finite(Windup) && Finite(Active) && Finite(Recovery)
             && Elapsed>=0 && Windup>=0 && Active>=0 && Recovery>=0 && Windup+Active+Recovery<=30
             && !double.IsNaN(SampleTime) && !double.IsInfinity(SampleTime)
@@ -59,8 +60,13 @@ namespace Emberdelve.Net
         /// <summary>Copies a reaction wire's fields onto this pose.</summary>
         public void SetReaction(in CombatReactionWire r) { Reaction = r.Kind; ReactionDuration = r.Duration; ReactionEnd = r.EndServerTime; }
         private static bool Finite(float n) => !float.IsNaN(n) && !float.IsInfinity(n);
-        public float PresentationElapsed(double now) => Mathf.Min(Recoil ? Windup+Active*StopFraction+RecoilDuration : Windup+Active+Recovery,
-            Elapsed+Mathf.Clamp((float)(now-SampleTime),0,.1f));
+        public float PresentationElapsed(double now)
+        {
+            float total = Windup + Active + Recovery;
+            float elapsed = Mathf.Min(Recoil ? Windup + Active * StopFraction + RecoilDuration : total,
+                Elapsed + Mathf.Clamp((float)(now - SampleTime), 0f, .1f));
+            return Emberdelve.Player.WeaponVisualRig.BodySwingTime(elapsed, HitStopAt, total, Recoil);
+        }
         public float RecoilElapsed(double now) => Mathf.Clamp(PresentationElapsed(now)-Windup-Active*StopFraction,0,RecoilDuration);
         public float RecoilProgress(double now) => RecoilDuration > 0f ? RecoilElapsed(now)/RecoilDuration : 1f;
         public void NetworkSerialize<T>(BufferSerializer<T> s) where T:IReaderWriter
@@ -73,7 +79,7 @@ namespace Emberdelve.Net
             s.SerializeValue(ref InFloorTransit);
             s.SerializeValue(ref Swing); s.SerializeValue(ref Guard); s.SerializeValue(ref SwingId);
             s.SerializeValue(ref Recoil); s.SerializeValue(ref StopFraction); s.SerializeValue(ref RecoilDuration);
-            s.SerializeValue(ref Elapsed); s.SerializeValue(ref Windup); s.SerializeValue(ref Active); s.SerializeValue(ref Recovery);
+            s.SerializeValue(ref Elapsed); s.SerializeValue(ref HitStopAt); s.SerializeValue(ref Windup); s.SerializeValue(ref Active); s.SerializeValue(ref Recovery);
             s.SerializeValue(ref EyeOffset); s.SerializeValue(ref Aim); s.SerializeValue(ref SampleTime);
             s.SerializeValue(ref Reaction); s.SerializeValue(ref ReactionDuration); s.SerializeValue(ref ReactionEnd);
         }
@@ -82,7 +88,7 @@ namespace Emberdelve.Net
             && Reloading==o.Reloading&&ReloadProgress==o.ReloadProgress&&ReloadDuration==o.ReloadDuration
             && CrossbowLoaded==o.CrossbowLoaded && Drawing==o.Drawing&&DrawProgress==o.DrawProgress&&BowShot==o.BowShot
             && Recoil==o.Recoil&&StopFraction==o.StopFraction&&RecoilDuration==o.RecoilDuration
-            && InFloorTransit==o.InFloorTransit && Crouched==o.Crouched && Bot==o.Bot && Swing==o.Swing&&Guard==o.Guard&&SwingId==o.SwingId&&Elapsed==o.Elapsed&&Windup==o.Windup&&Active==o.Active&&Recovery==o.Recovery
+            && InFloorTransit==o.InFloorTransit && Crouched==o.Crouched && Bot==o.Bot && Swing==o.Swing&&Guard==o.Guard&&SwingId==o.SwingId&&Elapsed==o.Elapsed&&HitStopAt==o.HitStopAt&&Windup==o.Windup&&Active==o.Active&&Recovery==o.Recovery
             && EyeOffset.Equals(o.EyeOffset)&&Aim.Equals(o.Aim)&&SampleTime==o.SampleTime
             && Reaction==o.Reaction&&ReactionDuration==o.ReactionDuration&&ReactionEnd==o.ReactionEnd;
     }

@@ -8,6 +8,36 @@ namespace Emberdelve.Tests
     public class AvatarCombatWireTests
     {
         private static AvatarCombatWire Sample() => new AvatarCombatWire { Main="ashen_short_sword",Off="emberbulwark_shield",Pattern="diagonal",Utility="pitch_torch",Swing=true,Guard=false,SwingId=42,Elapsed=.2f,Windup=.4f,Active=.2f,Recovery=.5f,EyeOffset=Vector3.up*1.68f,Aim=Quaternion.Euler(20,130,0),SampleTime=12.5 };
+        [Test]
+        public void SharedSwingAppliesHitStopAfterExtrapolationAndPreservesItAcrossSamples()
+        {
+            var state = Sample();
+            state.Elapsed = .5f;
+            var noHit = state;
+            state.HitStopAt = .45f;
+            Assert.IsFalse(state.Equals(noHit));
+            Assert.AreEqual(.55f, noHit.PresentationElapsed(12.55), 1e-5f);
+            using (var writer = new FastBufferWriter(512, Allocator.Temp))
+            {
+                writer.WriteValueSafe(state);
+                using (var reader = new FastBufferReader(writer, Allocator.Temp))
+                {
+                    reader.ReadValueSafe(out AvatarCombatWire decoded);
+                    Assert.IsTrue(decoded.IsValid && decoded.Equals(state));
+                    Assert.AreEqual(.458f, decoded.PresentationElapsed(12.55), 1e-5f);
+                    decoded.Elapsed = .62f;
+                    decoded.SampleTime = 12.62;
+                    Assert.AreEqual(.4676f, decoded.PresentationElapsed(12.67), 1e-5f);
+                    decoded.Elapsed = 1.09f;
+                    Assert.AreEqual(1.1f, decoded.PresentationElapsed(13), 1e-5f);
+                }
+            }
+            state.HitStopAt = .6f;
+            Assert.IsFalse(state.IsValid);
+            state.HitStopAt = float.NaN;
+            Assert.IsFalse(state.IsValid);
+        }
+
         [TestCase(false)] [TestCase(true)]
         public void FloorTransitSurvivesWireAndChangeDetection(bool inTransit)
         {

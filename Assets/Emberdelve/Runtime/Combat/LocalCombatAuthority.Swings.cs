@@ -86,6 +86,7 @@ namespace Emberdelve.Combat
             public int Sequence;
             public int RiposteStrike;
             public float StartTime;
+            public float HitStopAt;
             public int SampleCount;
             public int NextSample;
             public float BladeLength;
@@ -435,7 +436,7 @@ namespace Emberdelve.Combat
             status = new MeleeSwingStatus(r.Id, r.InstigatorId, r.Phase, r.EndReason, elapsed,
                 Mathf.Min(r.NextSample, r.SampleCount + 1), r.SampleCount, r.WallSample, r.HitsView,
                 r.ComboStep, r.StepMultiplier, r.Timing, r.TurnClamped, r.WallPoint, r.WallNormal, r.HasWallPoint, r.RepeatInterval, r.ActionSpeedFactor,
-                r.Warning, r.CommitAim, r.RiposteStrike, new SwingFrame(r.LastEye, r.LastYaw, r.LastPitch));
+                r.Warning, r.CommitAim, r.RiposteStrike, new SwingFrame(r.LastEye, r.LastYaw, r.LastPitch), r.HitStopAt);
             return true;
         }
 
@@ -1126,6 +1127,9 @@ namespace Emberdelve.Combat
             // Continue the ordinary flesh sweep when the defense refused the interception.
             if ((contact.GuardBladeContact || contact.GuardShieldContact || contact.GuardWeaponContact) && !damage.Blocked) return false;
 
+            // Latch only the first damaging contact. The sweep, cooldown and combo keep their original clock.
+            if (rec.HitStopAt == 0f && !damage.Blocked && damage.Amount > 0f)
+                rec.HitStopAt = Now - rec.StartTime;
             rec.Hit.Add(target.CombatId);
             target.ApplyDamage(damage);
             bool parried = NoteMeleeResult(rec.InstigatorId, target, damage);

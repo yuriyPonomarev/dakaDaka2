@@ -67,6 +67,10 @@ namespace Emberdelve.Player
             return total - from <= 1e-5f ? t : Mathf.Lerp(shownFrom, total, (t - from) / (total - from));
         }
 
+        /// <summary>Map the shared body's raw swing clock after local sampling or network extrapolation. Recoil has its own clock.</summary>
+        public static float BodySwingTime(float elapsed, float hitStopAt, float total, bool recoil) =>
+            !recoil && hitStopAt > 0f ? HitStopTime(elapsed, hitStopAt, total) : elapsed;
+
         /// <summary>A hit landed in flesh during this swing: the shown weapon takes its hit-stop (once per swing).</summary>
         public void NoteHitStop()
         {
@@ -352,6 +356,7 @@ namespace Emberdelve.Player
             ApplyPresentation(position, rotation, active);
         }
 
+        /// <summary>The replicated presentation time already includes hit-stop. Do not apply it twice.</summary>
         public void SyncNetworkSwingTime(float elapsed)
         {
             _swingStart = Time.time - Mathf.Max(0f, elapsed);

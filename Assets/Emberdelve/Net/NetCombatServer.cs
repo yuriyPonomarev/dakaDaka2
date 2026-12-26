@@ -636,6 +636,7 @@ namespace Emberdelve.Net
                 pose.StopFraction=Mathf.Clamp01((float)status.WallContactSample/Mathf.Max(1,status.SampleCount));
                 pose.RecoilDuration=status.Timing.WallRecoil;
                 pose.SwingId=status.SwingId; pose.Pattern=melee.ActivePattern.patternId;
+                pose.HitStopAt=status.HitStopAt;
                 pose.Elapsed=status.Elapsed; pose.Windup=status.Timing.Windup; pose.Active=status.Timing.Active; pose.Recovery=status.Timing.Recovery;
                 pose.EyeOffset=status.PresentationFrame.Eye-rig.transform.position; pose.Aim=status.PresentationFrame.Rotation;
                 pose.SampleTime=conn.NetRig.NetworkManager.ServerTime.Time;

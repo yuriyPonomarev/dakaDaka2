@@ -308,9 +308,10 @@ namespace Emberdelve.Player
         /// <summary>The reaction offset of this frame in the aim frame (observability for gates and review tools).</summary>
         public CombatReactionPose.Offset ReactionOffset => CombatReactionPose.Scale(CombatReactionPose.Sample(_reaction, HoldsShield), 1f);
         public void Present(string main,string off,string pattern,bool guard,bool swing,float elapsed,SwingTiming timing,SwingFrame frame,
-            bool recoil=false,float stopFraction=0f,float recoilProgress=0f,bool bot=false)
+            bool recoil=false,float stopFraction=0f,float recoilProgress=0f,bool bot=false,float hitStopAt=0f)
         {
             if (_rapierSwing != 0 && (pattern != _patternId || main != _mainId || (!swing && !recoil))) ResetRapierContact();
+            _table.HitStopAt = swing && !recoil ? hitStopAt : 0f;
             _bot=bot;
             _recoil=recoil; _stopFraction=stopFraction; _recoilProgress=recoilProgress;
             if (main != _mainId)

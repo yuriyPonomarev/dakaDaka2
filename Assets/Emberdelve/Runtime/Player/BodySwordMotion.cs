@@ -681,6 +681,7 @@ namespace Emberdelve.Player
             internal SwingPatternData TailPattern;
             internal SwingTiming TailTiming;
             internal float TailAt, LastElapsed;
+            internal float HitStopAt;
             internal Move GuardCut;
             internal SwingPatternData GuardCutPattern;
             internal float GuardCutAt, GuardCutWeight;
@@ -799,9 +800,27 @@ namespace Emberdelve.Player
             return pose;
         }
 
+        // With only 0.10 s to finish the first arming cut, sampling its recovery at triple speed
+        // folds the hand across the chest in two frames. Spread that arc between the same two poses.
+        // Keep the original keys for a normal recovery, and the original clock for contact and combos.
+        private static Pose EaseHitRecovery(in Pose original, Move move, SwingPatternData pattern,
+            in SwingTiming timing, float shown, float hitAt)
+        {
+            float held = hitAt + WeaponVisualRig.HitStopSeconds * WeaponVisualRig.HitStopRate;
+            if (shown <= held || shown >= timing.Total) return original;
+            float remaining = timing.Total - hitAt - WeaponVisualRig.HitStopSeconds;
+            float compression = Mathf.Clamp01(1f - 2f * remaining / (timing.Total - held));
+            if (compression <= 0f) return original;
+            Pose contact = SampleShownStrike(move, timing, held, pattern);
+            Pose end = SampleShownStrike(move, timing, timing.Total, pattern);
+            Quaternion arc = Quaternion.identity;
+            Pose spread = BlendCut(ref arc, contact, end, Mathf.InverseLerp(held, timing.Total, shown));
+            return Pose.Lerp(original, spread, Mathf.SmoothStep(0f, 1f, 3f * compression));
+        }
+
         // The chest turns through about a right angle between these poses. Blend the arm targets
         // in that moving frame so the hands go around the torso with the shoulders.
-        private static Pose BlendCutIntoGuard(Tracker s, in Pose cut, in Pose guard, float t)
+        private static Pose BlendCut(ref Quaternion previousArc, in Pose cut, in Pose guard, float t)
         {
             Pose p = Pose.Lerp(cut, guard, t);
             Quaternion from = Quaternion.Inverse(cut.Body.ChestTurn), to = Quaternion.Inverse(guard.Body.ChestTurn);
@@ -820,13 +839,13 @@ namespace Emberdelve.Player
             // The moving keys can pass 180 degrees apart during the fade. Keep the same arc
             // as on the preceding frame so the wrist does not reverse around the grip.
             Quaternion arc = guardHand * Quaternion.Inverse(cutHand);
-            if (Quaternion.Dot(arc, s.GuardHandArc) < 0f)
+            if (Quaternion.Dot(arc, previousArc) < 0f)
                 arc = new Quaternion(-arc.x, -arc.y, -arc.z, -arc.w);
             Vector3 axis = new Vector3(arc.x, arc.y, arc.z);
             float angle = 2f * Mathf.Atan2(axis.magnitude, arc.w) * Mathf.Rad2Deg;
             if (axis.sqrMagnitude < 1e-12f)
-                axis = new Vector3(s.GuardHandArc.x, s.GuardHandArc.y, s.GuardHandArc.z);
-            s.GuardHandArc = arc;
+                axis = new Vector3(previousArc.x, previousArc.y, previousArc.z);
+            previousArc = arc;
             Quaternion hand = chest * Quaternion.AngleAxis(t * angle, axis) * cutHand;
             p.RightFingers = hand * Vector3.forward;
             p.RightPalm = hand * Vector3.up;
@@ -921,6 +940,8 @@ namespace Emberdelve.Player
                     ? RapierDiagonalVisualTime(timing, elapsed)
                     : elapsed;
                 target = SampleShownStrike(move, timing, s.StrikeClock.At(visualSeconds), pattern);
+                if (s.HitStopAt > 0f && move.PatternId == "arming_cut_1")
+                    target = EaseHitRecovery(target, move, pattern, timing, elapsed, s.HitStopAt);
                 blend = great ? (move.PatternId == "great_thrust" ? .30f : .18f) : SwingBlendIn; state = move.PatternId;
                 s.TailMove = move; s.TailPattern = pattern; s.TailTiming = timing; s.TailAt = elapsed; s.LastElapsed = elapsed; s.LowerFor = float.PositiveInfinity;
                 swinging = true;
@@ -968,7 +989,7 @@ namespace Emberdelve.Player
                     {
                         // The cut as it was shown, with its pattern: sampled without it, the pose could jump at the guard.
                         Pose cut = SampleShownStrike(s.GuardCut, s.TailTiming, s.StrikeClock.At(s.GuardCutAt), s.GuardCutPattern);
-                        target = BlendCutIntoGuard(s, cut, target, u);
+                        target = BlendCut(ref s.GuardHandArc, cut, target, u);
                     }
                 }
                 s.TailMove = null;

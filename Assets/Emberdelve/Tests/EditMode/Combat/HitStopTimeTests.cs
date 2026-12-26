@@ -28,6 +28,14 @@ namespace Emberdelve.Combat.Tests
         }
 
         [Test]
+        public void SharedBodySlowsOnlyTheSwingAndLeavesRecoilAndMissesAlone()
+        {
+            Assert.AreEqual(.508f, WeaponVisualRig.BodySwingTime(.6f, .5f, .837f, false), 1e-6f);
+            Assert.AreEqual(.6f, WeaponVisualRig.BodySwingTime(.6f, 0f, .837f, false));
+            Assert.AreEqual(.6f, WeaponVisualRig.BodySwingTime(.6f, .5f, .837f, true));
+        }
+
+        [Test]
         public void NoStopOrALateStopLeavesTheClockAlone()
         {
             Assert.AreEqual(0.7f, WeaponVisualRig.HitStopTime(0.7f, -1f, 1.4f), 1e-6f, "no hit-stop yet");

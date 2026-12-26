@@ -50,10 +50,10 @@ namespace Emberdelve.Player
         }
         public void PresentUtility(string itemId) { if (_weapons != null) _weapons.PresentUtility(itemId); }
         public void PresentCombat(string main,string off,string pattern,bool guard,bool swing,float elapsed,SwingTiming timing,SwingFrame frame,
-            bool recoil=false,float stopFraction=0f,float recoilProgress=0f,bool bot=false)
+            bool recoil=false,float stopFraction=0f,float recoilProgress=0f,bool bot=false,float hitStopAt=0f)
         {
             _remoteGuard=guard; _remoteSwing=swing || recoil;
-            if(_weapons!=null) _weapons.Present(main,off,pattern,guard,swing,elapsed,timing,frame,recoil,stopFraction,recoilProgress,bot);
+            if(_weapons!=null) _weapons.Present(main,off,pattern,guard,swing,elapsed,timing,frame,recoil,stopFraction,recoilProgress,bot,hitStopAt);
         }
         /// <summary>The combat reaction to show on this body (block reaction, parried, guard broken); presentation only.</summary>
         public void PresentReaction(in CombatReactionState state) { if(_weapons!=null) _weapons.PresentReaction(state); }
@@ -286,8 +286,9 @@ namespace Emberdelve.Player
                 // by one frame of travel (8-10 cm) and by two on a combo's first frame (14 Dec 2026). Network
                 // clients already place the frame on the body (NetPlayerRig).
                 var shown = new SwingFrame(_rig.AimOrigin, swing.PresentationFrame.Rotation);
-                PresentCombat(main, off, _melee.ActivePattern.patternId, false, !swing.Recoiled, swing.Elapsed,
-                    swing.Timing, shown, swing.Recoiled, stop, recoil, true);
+                PresentCombat(main, off, _melee.ActivePattern.patternId, false, !swing.Recoiled,
+                    WeaponVisualRig.BodySwingTime(swing.Elapsed, swing.HitStopAt, swing.Timing.Total, swing.Recoiled),
+                    swing.Timing, shown, swing.Recoiled, stop, recoil, true, swing.HitStopAt);
                 PresentReaction(_rig.CombatReaction);
                 return;
             }

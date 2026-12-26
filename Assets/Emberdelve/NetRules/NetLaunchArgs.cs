@@ -29,7 +29,7 @@ namespace Emberdelve.Net.Rules
     public static class NetTuning
     {
         /// <summary>Wire protocol version checked in connection approval.</summary>
-        public const int ProtocolVersion = 56; // 56: v9 enemy presentation: the Oathbroken Knight kind (the crypt boss, its own model, cloth and three attacks). 55: v8 enemy presentation: the Ember Keeper and Temple Widow kinds, attack variants up to 2. 54: v7 enemy presentation: the Bell Keeper kind and alarm flag. 53: the movement Ack carries air time and the landing slowdown. 52: the movement Ack carries a dash in progress. 51: body pose carries the combat reaction. 50: owner combat reaction variable. 49: v6 enemy presentation: skeleton archer kind. Merged 18x18-cell rooms, compact doors and spectator/combat wire (v5: enemy attack variant) require matching clients.
+        public const int ProtocolVersion = 57; // 57: shared body swing hit-stop time. 56: v9 enemy presentation: the Oathbroken Knight kind (the crypt boss, its own model, cloth and three attacks). 55: v8 enemy presentation: the Ember Keeper and Temple Widow kinds, attack variants up to 2. 54: v7 enemy presentation: the Bell Keeper kind and alarm flag. 53: the movement Ack carries air time and the landing slowdown. 52: the movement Ack carries a dash in progress. 51: body pose carries the combat reaction. 50: owner combat reaction variable. 49: v6 enemy presentation: skeleton archer kind. Merged 18x18-cell rooms, compact doors and spectator/combat wire (v5: enemy attack variant) require matching clients.
 
         public const int DefaultPort = 7777;
         public const string DefaultAddress = "127.0.0.1";

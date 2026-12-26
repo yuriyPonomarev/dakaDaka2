@@ -212,7 +212,7 @@ namespace Emberdelve.Net
                 view.PresentCombat(pose.Main.ToString(),pose.Off.ToString(),pose.Pattern.ToString(),pose.Guard,pose.Swing,
                     pose.PresentationElapsed(NetworkManager.ServerTime.Time),new Emberdelve.Data.SwingTiming(pose.Windup,pose.Active,pose.Recovery,0),
                     new Emberdelve.Combat.SwingFrame(Rig.transform.position+pose.EyeOffset,pose.Aim),
-                    pose.Recoil,pose.StopFraction,pose.RecoilProgress(NetworkManager.ServerTime.Time),pose.Bot);
+                    pose.Recoil,pose.StopFraction,pose.RecoilProgress(NetworkManager.ServerTime.Time),pose.Bot,pose.HitStopAt);
             if (view != null && pose.IsValid && (NetRole.IsClientOnly || !pose.Bot))
                 view.PresentReaction(pose.ReactionAt(NetworkManager.ServerTime.Time));
             // Draw is server presentation state, never a client charge or ammunition claim.

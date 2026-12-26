@@ -205,6 +205,8 @@ namespace Emberdelve.Combat
         public readonly SwingPhase Phase;
         public readonly SwingEndReason EndReason;
         public readonly float Elapsed;
+        /// <summary>Seconds into this swing when unblocked damage was first confirmed. Zero until then. Presentation only.</summary>
+        public readonly float HitStopAt;
         public readonly int SamplesProcessed;
         public readonly int SampleCount;
         public readonly int WallContactSample;
@@ -249,8 +251,9 @@ namespace Emberdelve.Combat
             float elapsed, int samplesProcessed, int sampleCount, int wallContactSample, IReadOnlyList<MeleeSwingHit> hits,
             int comboStep = 0, float stepMultiplier = 1f, Emberdelve.Data.SwingTiming timing = default,
             float turnClampedDegrees = 0f, Vector3 wallPoint = default, Vector3 wallNormal = default, bool hasWallPoint = false,
-            float repeatInterval = 0f, float actionSpeedFactor = 1f, BladeWarning warning = default, bool aimCommitted = false, int riposteStrike = 0, SwingFrame presentationFrame = default)
+            float repeatInterval = 0f, float actionSpeedFactor = 1f, BladeWarning warning = default, bool aimCommitted = false, int riposteStrike = 0, SwingFrame presentationFrame = default, float hitStopAt = 0f)
         {
+            HitStopAt = hitStopAt;
             PresentationFrame = presentationFrame;
             RiposteStrike = riposteStrike;
             Warning = warning;
