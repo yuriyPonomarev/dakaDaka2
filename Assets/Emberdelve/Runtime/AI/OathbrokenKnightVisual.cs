@@ -45,6 +45,7 @@ namespace Emberdelve.AI
         {
             _animator = GetComponent<Animator>();
             _animator.applyRootMotion = false;
+            SkeletonBreak.Warm(_animator);
             _agent = GetComponentInParent<EnemyAgent>();
             if (_agent == null || _animator.runtimeAnimatorController == null) { enabled = false; return; }
             _lastPosition = _agent.transform.position;

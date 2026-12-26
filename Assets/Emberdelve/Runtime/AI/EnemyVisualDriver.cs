@@ -89,6 +89,7 @@ namespace Emberdelve.AI
             {
                 // The agent moves the root; a clip must never move it (or the model away from its colliders).
                 animator.applyRootMotion = false;
+                SkeletonBreak.Warm(animator);
                 _hasParameters = animator.runtimeAnimatorController != null;
                 CacheAttackClipLength();
                 _hasOverhead = animator.runtimeAnimatorController != null && animator.HasState(0, Animator.StringToHash(EnemyAttackPhase.OverheadState));

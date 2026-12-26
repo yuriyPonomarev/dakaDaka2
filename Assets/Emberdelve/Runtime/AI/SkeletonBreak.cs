@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -52,6 +53,7 @@ namespace Emberdelve.AI
             }
             rig.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             effect.Dress(false);
+            effect.fragments = PrepareFragments(effect.rigid, false);
             effect.started = Time.time;
             Destroy(effect.gameObject, Lifetime);
         }
@@ -69,9 +71,10 @@ namespace Emberdelve.AI
         // A quiver, bell or cloak can reach behind the spine capsule. Resolve any
         // overhang against nearby wall planes before displaying or baking the pose.
         readonly List<Plane> walls = new();
-        SkinnedMeshRenderer[] skins;
+        float sampledAt = float.NegativeInfinity;
+        Vector3 wallShift;
         Mesh wallSample;
-        List<Vector3> vertices;
+        readonly List<List<Vector3>> wallVertices = new();
         PhysicsMaterial slip;
 
         void FindWalls()
@@ -89,19 +92,26 @@ namespace Emberdelve.AI
                         known = true;
                 if (!known) walls.Add(new Plane(normal, hit.point));
             }
-            if (walls.Count == 0) return;
-            skins = source.GetComponentsInChildren<SkinnedMeshRenderer>();
-            wallSample = new Mesh();
-            vertices = new List<Vector3>();
+            if (walls.Count > 0) wallSample = new Mesh();
         }
 
         void ConstrainGear()
         {
             if (walls.Count == 0) return;
-            var shift = Vector3.zero;
-            foreach (var skin in skins)
+            // The puppet has no interpolation. Two render frames between the
+            // same physics steps use exactly the same posed mesh.
+            if (sampledAt == Time.fixedTime)
             {
-                if (!skin || !skin.enabled || skin.forceRenderingOff || !skin.sharedMesh) continue;
+                links[0].bone.position += wallShift;
+                return;
+            }
+            sampledAt = Time.fixedTime;
+            var shift = Vector3.zero;
+            for (int k = 0; k < rigid.Count; k++)
+            {
+                var skin = rigid[k];
+                if (k == wallVertices.Count) wallVertices.Add(new List<Vector3>(skin.sharedMesh.vertexCount));
+                var vertices = wallVertices[k];
                 skin.BakeMesh(wallSample);
                 wallSample.GetVertices(vertices);
                 var matrix = skin.localToWorldMatrix;
@@ -110,11 +120,16 @@ namespace Emberdelve.AI
                     Vector3 localNormal = matrix.transpose.MultiplyVector(wall.normal);
                     float minimum = float.PositiveInfinity;
                     for (int i = 0; i < vertices.Count; i++)
-                        minimum = Mathf.Min(minimum, Vector3.Dot(vertices[i], localNormal));
+                    {
+                        var v = vertices[i];
+                        float distance = v.x * localNormal.x + v.y * localNormal.y + v.z * localNormal.z;
+                        if (distance < minimum) minimum = distance;
+                    }
                     float gap = wall.GetDistanceToPoint(matrix.MultiplyPoint3x4(Vector3.zero) + shift) + minimum;
                     if (gap < .012f) shift += wall.normal * (.012f - gap);
                 }
             }
+            wallShift = shift;
             links[0].bone.position += shift;
         }
 
@@ -223,9 +238,12 @@ namespace Emberdelve.AI
                 link.bone.rotation = link.body.rotation * link.bind;
             }
             ConstrainGear();
-            support?.Refresh();
-            foreach (var panel in fabric) panel.Advance(Time.deltaTime, support);
-            if (!grounded && Time.time - started < FallLimit) return;
+            // Upload a few ready meshes per frame during the fall. Never wait on
+            // the worker in Play, even for the first death of a new model.
+            bool ready = fragments.Upload(6);
+            StagePieces(6);
+            bool impact = ready && (grounded || Time.time - started >= FallLimit);
+            if (!PumpFabric(Time.deltaTime, impact) || !impact) return;
 
             momentum = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(links[1].body.linearVelocity, Vector3.up), 2f);
             puppet.SetActive(false);
@@ -234,12 +252,11 @@ namespace Emberdelve.AI
             Destroy(slip);
             slip = null;
             wallSample = null;
-            skins = null;
-            vertices = null;
             links.Clear();
             pose.Clear();
             foreach (var panel in fabric) panel.Unpin();
             Scatter();
+            wallVertices.Clear();
             if (fabric.Count != 0) StartCoroutine(Drape());
             // Keep the visible meshes, but remove every physics participant even on moving terrain.
             Invoke(nameof(Freeze), DriftLimit);
@@ -247,9 +264,9 @@ namespace Emberdelve.AI
 
         void Freeze()
         {
-            if (fabric.Count != 0) StepFabric(1f / 60f, true);
-            fabric.Clear();
-            support = null;
+            // A pending job owns its input until completion. Drape will
+            // publish its last frame without touching the removed bodies.
+            fabricTime = DriftLimit;
             foreach (var body in GetComponentsInChildren<Rigidbody>())
             {
                 body.detectCollisions = false;
@@ -265,6 +282,7 @@ namespace Emberdelve.AI
         {
             var effect = Create(rig, scene);
             effect.Dress(true);
+            effect.fragments = PrepareFragments(effect.rigid, true);
             effect.Scatter();
             return effect;
         }
@@ -285,7 +303,7 @@ namespace Emberdelve.AI
             if (surface) Destroy(surface);
         }
 
-        // Snapshot skinned triangles at impact. BakeMesh also works with non-readable
+        // Snapshot skinned triangles once per model. BakeMesh also works with non-readable
         // imported FBXs in players. Keep the original atlas, normals and submaterials.
         sealed class Skin
         {
@@ -293,7 +311,8 @@ namespace Emberdelve.AI
             public Vector4[] tangent;
             public Vector2[] uv;
             public Color32[] color;
-            public Material[] materials;
+            public int slot;
+            public Matrix4x4 matrix;
             public int[][] indices;
         }
 
@@ -305,18 +324,10 @@ namespace Emberdelve.AI
             public float Size => bounds.size.sqrMagnitude;
         }
 
-        static void Split(SkinnedMeshRenderer renderer, Mesh mesh, List<Island> islands)
+        static void Split(Skin skin, List<Island> islands)
         {
-            renderer.BakeMesh(mesh);
-            int n = mesh.vertexCount;
-            if (n == 0) return;
-            var skin = new Skin
-            {
-                position = mesh.vertices, normal = mesh.normals, tangent = mesh.tangents,
-                uv = mesh.uv, color = mesh.colors32, materials = renderer.sharedMaterials,
-                indices = new int[mesh.subMeshCount][]
-            };
-            var matrix = renderer.localToWorldMatrix;
+            int n = skin.position.Length;
+            var matrix = skin.matrix;
             var normals = matrix.inverse.transpose;
             var parent = new int[n];
             int Root(int i)
@@ -341,9 +352,8 @@ namespace Emberdelve.AI
                 parent[i] = seams.TryGetValue(key, out int other) ? other : i;
                 seams[key] = parent[i];
             }
-            for (int sub = 0; sub < mesh.subMeshCount; sub++)
+            foreach (var idx in skin.indices)
             {
-                var idx = skin.indices[sub] = mesh.GetTriangles(sub);
                 for (int f = 0; f < idx.Length; f += 3)
                 {
                     int root = Root(idx[f]);
@@ -375,31 +385,43 @@ namespace Emberdelve.AI
         readonly List<FallenCloth> fabric = new();
         float fabricTime;
 
-        void Dress(bool preview)
+        static Dictionary<Renderer, Transform> GarmentMounts(Animator rig, bool release)
         {
             // Grids reside on the prefab root, above the imported Animator.
-            List<Bounds> steps = null;
             var mounts = new Dictionary<Renderer, Transform>();
-            foreach (var cloth in source.GetComponentsInParent<MobClothSimulation>(true))
+            foreach (var cloth in rig.GetComponentsInParent<MobClothSimulation>(true))
             {
                 foreach (var renderer in cloth.Renderers) if (renderer) mounts[renderer] = cloth.Anchor;
-                if (!preview) cloth.enabled = false;
+                if (release) cloth.enabled = false;
             }
+            return mounts;
+        }
+
+        // Hoods, trousers and apron have body weights but no hanging grid.
+        static string GarmentBone(string id) => id switch
+        {
+            "TW_Hood" or "Hood | supplied pointed hood with scarf" => "Head",
+            "TW_Pants" or "Apron | flame-marked front panel" => "Hips",
+            "Mantle | ragged left sleeve" => "UpperArm_L",
+            _ => null
+        };
+
+        void Dress(bool preview)
+        {
+            List<Bounds> steps = null;
+            var mounts = GarmentMounts(source, !preview);
             foreach (var skin in source.GetComponentsInChildren<SkinnedMeshRenderer>())
             {
                 if (!skin.enabled || skin.forceRenderingOff || !skin.sharedMesh) continue;
                 if (!mounts.TryGetValue(skin, out var mount))
                 {
-                    // Hoods, trousers and apron have body weights but no hanging grid.
-                    var id = skin.name;
-                    string bone = id switch
+                    string bone = GarmentBone(skin.name);
+                    if (bone == null)
                     {
-                        "TW_Hood" or "Hood | supplied pointed hood with scarf" => "Head",
-                        "TW_Pants" or "Apron | flame-marked front panel" => "Hips",
-                        "Mantle | ragged left sleeve" => "UpperArm_L",
-                        _ => null
-                    };
-                    if (bone == null) continue;
+                        rigid.Add(skin);
+                        hidden.Add(skin);
+                        continue;
+                    }
                     foreach (var link in links)
                         if (link.bone.name == bone) { mount = link.bone; break; }
                 }
@@ -420,8 +442,6 @@ namespace Emberdelve.AI
             var matrix = skin.localToWorldMatrix;
             for (int i = 0; i < vertices.Length; i++) vertices[i] = matrix.MultiplyPoint3x4(vertices[i]);
             mesh.vertices = vertices;
-            mesh.RecalculateNormals();
-            mesh.RecalculateTangents();
             mesh.RecalculateBounds();
             var piece = new GameObject(mesh.name) { layer = LayerMask.NameToLayer("Ignore Raycast") };
             piece.transform.SetParent(transform, false);
@@ -440,48 +460,187 @@ namespace Emberdelve.AI
             while (fabric.Count > 0)
             {
                 yield return null;
-                StepFabric(Time.deltaTime);
+                fabricTime += Time.deltaTime;
+                if (PumpFabric(Time.deltaTime, fabricTime >= DriftLimit) && fabricTime >= DriftLimit)
+                {
+                    fabric.Clear();
+                    support = null;
+                }
             }
         }
 
-        public void StepFabric(float delta, bool final = false)
+        Task clothJob;
+        float pendingTime;
+
+        bool PumpFabric(float delta, bool stopping)
         {
-            if (fabric.Count == 0) return;
+            if (fabric.Count == 0) return true;
+            pendingTime = Mathf.Min(.05f, pendingTime + delta);
+            if (clothJob != null)
+            {
+                if (!clothJob.IsCompleted) return false;
+                if (clothJob.IsFaulted)
+                {
+                    Debug.LogException(clothJob.Exception);
+                    fabric.Clear();
+                    support = null;
+                    clothJob = null;
+                    return true;
+                }
+                clothJob = null;
+                foreach (var panel in fabric) panel.Apply();
+            }
+            if (stopping || pendingTime < 1f / 60f - 1e-6f) return true;
+            float dt = pendingTime;
+            pendingTime = 0;
+            support.Capture();
+            foreach (var panel in fabric) panel.Capture(support.AtRest);
+            clothJob = Task.Run(() => SimulateFabric(dt));
+            return true;
+        }
+
+        void SimulateFabric(float delta)
+        {
+            support.Rasterize();
+            foreach (var panel in fabric) panel.Advance(delta, support);
+        }
+
+#if UNITY_EDITOR
+        // The clip scrubber advances its own physics scene synchronously.
+        public void StepFabric(float delta)
+        {
+            if (fabric.Count == 0 || fabricTime >= DriftLimit) return;
             fabricTime += delta;
-            support.Refresh();
-            for (int i = fabric.Count - 1; i >= 0; i--)
-                fabric[i].Advance(delta, support);
-            if (final || fabricTime >= DriftLimit)
+            support.Capture();
+            foreach (var panel in fabric) panel.Capture(support.AtRest);
+            SimulateFabric(delta);
+            foreach (var panel in fabric) panel.Apply();
+        }
+#endif
+
+        // Cache rigid geometry only. No scene objects or material instances from
+        // a particular enemy are retained. The renderer order is part of the key.
+        sealed class FragmentSet
+        {
+            public Mesh[] sources;
+            public Task<Fragment[]> pending;
+            public Fragment[] parts;
+            int uploaded;
+
+            public bool Upload(int budget)
             {
-                fabric.Clear();
-                support = null;
+                if (pending != null)
+                {
+                    if (!pending.IsCompleted) return false;
+                    if (pending.IsFaulted)
+                    {
+                        Debug.LogException(pending.Exception);
+                        parts = System.Array.Empty<Fragment>();
+                    }
+                    else parts = pending.Result;
+                    pending = null;
+                }
+                while (uploaded < parts.Length && budget-- > 0) parts[uploaded++].Upload();
+                return uploaded == parts.Length;
             }
         }
 
-        void Scatter()
+        static readonly List<FragmentSet> cache = new();
+        FragmentSet fragments;
+        readonly List<SkinnedMeshRenderer> rigid = new();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetCache()
         {
-            enabled = false;
-            var islands = new List<Island>();
-            var sample = new Mesh();
-            foreach (var skin in source.GetComponentsInChildren<SkinnedMeshRenderer>())
+            foreach (var set in cache)
+                if (set.parts != null)
+                    foreach (var part in set.parts)
+                        if (part.mesh) Destroy(part.mesh);
+            cache.Clear();
+            warmed.Clear();
+        }
+
+        // A raid instantiates many copies of the same visual. Snapshot the
+        // first one at spawn so even the first kill can reuse its partition.
+        // Arm still matches the actual mesh list (including equipment changes).
+        static readonly HashSet<RuntimeAnimatorController> warmed = new();
+
+        internal static void Warm(Animator rig)
+        {
+            if (!Application.isPlaying || !rig || !rig.runtimeAnimatorController ||
+                warmed.Contains(rig.runtimeAnimatorController) || Impact(rig) <= 0) return;
+
+            var mounts = GarmentMounts(rig, false);
+            var bodies = new List<SkinnedMeshRenderer>();
+            foreach (var skin in rig.GetComponentsInChildren<SkinnedMeshRenderer>())
+                if (skin.enabled && !skin.forceRenderingOff && skin.sharedMesh &&
+                    !mounts.ContainsKey(skin) && GarmentBone(skin.name) == null)
+                    bodies.Add(skin);
+            if (bodies.Count == 0) return;
+            PrepareFragments(bodies, false);
+            warmed.Add(rig.runtimeAnimatorController);
+        }
+
+        static FragmentSet PrepareFragments(List<SkinnedMeshRenderer> rigid, bool preview)
+        {
+            FragmentSet fragments = null;
+            foreach (var set in cache)
             {
-                if (!skin.enabled || skin.forceRenderingOff || !skin.sharedMesh) continue;
-                Split(skin, sample, islands);
-                hidden.Add(skin);
+                if (set.sources.Length != rigid.Count) continue;
+                int i = 0;
+                while (i < rigid.Count && set.sources[i] == rigid[i].sharedMesh) i++;
+                if (i != rigid.Count) continue;
+                fragments = set;
+                break;
             }
-            Destroy(sample);
-            if (islands.Count == 0) return;
+            // Scrubbing can request a complete snapshot before a single frame
+            // has elapsed. Build synchronously only in that editor-only path.
+            if (fragments == null)
+            {
+                fragments = new FragmentSet { sources = new Mesh[rigid.Count] };
+                var sample = new Mesh();
+                var input = new Skin[rigid.Count];
+                for (int i = 0; i < rigid.Count; i++)
+                {
+                    var renderer = rigid[i];
+                    fragments.sources[i] = renderer.sharedMesh;
+                    renderer.BakeMesh(sample);
+                    var skin = input[i] = new Skin
+                    {
+                        slot = i, matrix = renderer.localToWorldMatrix,
+                        position = sample.vertices, normal = sample.normals, tangent = sample.tangents,
+                        uv = sample.uv, color = sample.colors32, indices = new int[sample.subMeshCount][]
+                    };
+                    for (int sub = 0; sub < skin.indices.Length; sub++)
+                        skin.indices[sub] = sample.GetTriangles(sub);
+                }
+                Destroy(sample);
+                if (preview) fragments.parts = Partition(input);
+                else fragments.pending = Task.Run(() => Partition(input));
+                cache.Add(fragments);
+            }
+            if (preview)
+            {
+                fragments.pending?.Wait();
+                fragments.Upload(MaxBodies);
+            }
+            return fragments;
+        }
+
+        // All of Partition runs on plain arrays and value types. Unity objects
+        // are read on the main thread above and created on it in Upload.
+        static Fragment[] Partition(Skin[] input)
+        {
+            var islands = new List<Island>();
+            foreach (var skin in input) Split(skin, islands);
             islands.Sort((a, b) => b.Size.CompareTo(a.Size));
             // Small fittings and teeth travel with the nearest large piece.
             int count = Mathf.Min(MaxBodies, islands.Count);
             var groups = new List<Island>[count];
-            var center = Vector3.zero;
             for (int i = 0; i < count; i++)
             {
                 groups[i] = new List<Island> { islands[i] };
-                center += islands[i].bounds.center;
             }
-            center /= count;
             for (int i = count; i < islands.Count; i++)
             {
                 float best = float.MaxValue;
@@ -493,31 +652,66 @@ namespace Emberdelve.AI
                 }
                 groups[closest].Add(islands[i]);
             }
-            surface = new PhysicsMaterial("Bone and iron")
-            {
-                bounciness = .34f, bounceCombine = PhysicsMaterialCombine.Maximum,
-                staticFriction = .52f, dynamicFriction = .38f
-            };
-            for (int i = 0; i < count; i++) Drop(groups[i], i, center);
-            foreach (var renderer in hidden) renderer.forceRenderingOff = true;
+            var parts = new Fragment[count];
+            for (int i = 0; i < count; i++) parts[i] = MakeFragment(groups[i]);
+            return parts;
         }
 
-        void Drop(List<Island> parts, int number, Vector3 center)
+        sealed class Fragment
+        {
+            public int skin, a, b, c;
+            public Vector3 offset, size;
+            public Vector3[] samples;
+            public Mesh mesh;
+            public (int slot, int sub)[] slots;
+            public List<Vector3> points, normals;
+            public List<Vector4> tangents;
+            public List<Vector2> uv;
+            public List<Color32> colors;
+            public List<List<int>> triangles;
+
+            public void Upload()
+            {
+                mesh = new Mesh { name = "Detached bone", subMeshCount = slots.Length };
+                mesh.SetVertices(points);
+                mesh.SetNormals(normals);
+                mesh.SetTangents(tangents);
+                mesh.SetUVs(0, uv);
+                mesh.SetColors(colors);
+                for (int i = 0; i < triangles.Count; i++) mesh.SetTriangles(triangles[i], i, false);
+                mesh.RecalculateBounds();
+                mesh.UploadMeshData(true);
+                points = normals = null;
+                tangents = null;
+                uv = null;
+                colors = null;
+                triangles = null;
+            }
+        }
+
+        static Quaternion Frame(Vector3 x, Vector3 y)
+        {
+            var z = Vector3.Cross(x, y);
+            return z.sqrMagnitude > 1e-14f ? Quaternion.LookRotation(z, Vector3.Cross(z, x)) : Quaternion.identity;
+        }
+
+        static Fragment MakeFragment(List<Island> parts)
         {
             var points = new List<Vector3>();
             var normals = new List<Vector3>();
             var tangents = new List<Vector4>();
             var uv = new List<Vector2>();
             var colors = new List<Color32>();
-            var materials = new List<Material>();
+            var materials = new List<(int, int)>();
             var triangles = new List<List<int>>();
+            var primary = new List<int>();
             var remap = new Dictionary<(Skin, int), int>();
             foreach (var part in parts)
             {
                 Skin s = part.skin;
                 foreach (var (sub, faceStart) in part.faces)
                 {
-                    var mat = s.materials[Mathf.Min(sub, s.materials.Length - 1)];
+                    var mat = (s.slot, sub);
                     int slot = materials.IndexOf(mat);
                     if (slot < 0)
                     {
@@ -533,6 +727,7 @@ namespace Emberdelve.AI
                             index = points.Count;
                             remap.Add((s, id), index);
                             points.Add(s.position[id]);
+                            if (part == parts[0]) primary.Add(id);
                             normals.Add(s.normal.Length > id ? s.normal[id] : Vector3.up);
                             tangents.Add(s.tangent.Length > id ? s.tangent[id] : new Vector4(1, 0, 0, 1));
                             uv.Add(s.uv.Length > id ? s.uv[id] : Vector2.zero);
@@ -543,16 +738,26 @@ namespace Emberdelve.AI
                 }
             }
 
-            // Orient the box along the bone so a diagonal femur gets a narrow contact footprint.
-            Vector3 Farthest(Vector3 origin)
+            // Three widely spaced vertices on the main island define its frame.
+            // Sample those same indices again in the impact pose, so cached
+            // pieces follow a different swing, facing and fall on every kill.
+            int Farthest(int origin)
             {
-                var far = origin;
-                foreach (var point in points)
-                    if ((point - origin).sqrMagnitude > (far - origin).sqrMagnitude) far = point;
+                int far = origin;
+                for (int i = 0; i < primary.Count; i++)
+                    if ((points[i] - points[origin]).sqrMagnitude > (points[far] - points[origin]).sqrMagnitude) far = i;
                 return far;
             }
-            Vector3 start = Farthest(points[0]), axis = Farthest(start) - start;
-            var rotation = axis.sqrMagnitude > 1e-8f ? Quaternion.FromToRotation(Vector3.right, axis) : Quaternion.identity;
+            int a = Farthest(0), b = Farthest(a), c = a;
+            var start = points[a];
+            var axis = points[b] - start;
+            float best = 0;
+            for (int i = 0; i < primary.Count; i++)
+            {
+                float area = Vector3.Cross(axis, points[i] - start).sqrMagnitude;
+                if (area > best) { c = i; best = area; }
+            }
+            var rotation = Frame(axis, points[c] - start);
             var inverse = Quaternion.Inverse(rotation);
             var bounds = new Bounds(Vector3.zero, Vector3.zero);
             for (int k = 0; k < points.Count; k++)
@@ -564,17 +769,106 @@ namespace Emberdelve.AI
                 tangents[k] = new Vector4(t.x, t.y, t.z, tangents[k].w);
             }
             for (int k = 0; k < points.Count; k++) points[k] -= bounds.center;
-            var mesh = new Mesh { name = "Detached bone", subMeshCount = materials.Count };
-            owned.Add(mesh);
-            mesh.SetVertices(points);
-            mesh.SetNormals(normals);
-            mesh.SetTangents(tangents);
-            mesh.SetUVs(0, uv);
-            mesh.SetColors(colors);
-            for (int i = 0; i < triangles.Count; i++) mesh.SetTriangles(triangles[i], i);
-            var piece = new GameObject("Fragment " + number) { layer = LayerMask.NameToLayer("Ignore Raycast") };
-            Vector3 pos = start + rotation * bounds.center;
-            Vector3 size = Vector3.Max(bounds.size * .81f, Vector3.one * .035f);
+            return new Fragment
+            {
+                skin = parts[0].skin.slot, a = primary[a], b = primary[b], c = primary[c],
+                offset = bounds.center, size = bounds.size, slots = materials.ToArray(),
+                points = points, normals = normals, tangents = tangents, uv = uv, colors = colors,
+                triangles = triangles, samples = ClothSupport.Samples(points, triangles)
+            };
+        }
+
+        // Create the inactive components during the fall. They enter the
+        // physics scene only at contact, at their final spawn transforms.
+        readonly List<Rigidbody> staged = new(MaxBodies);
+
+        void StagePieces(int budget)
+        {
+            int target = fragments.parts?.Length ?? MaxBodies;
+            if (!surface)
+                surface = new PhysicsMaterial("Bone and iron")
+                {
+                    bounciness = .34f, bounceCombine = PhysicsMaterialCombine.Maximum,
+                    staticFriction = .52f, dynamicFriction = .38f
+                };
+            while (staged.Count < target && budget-- > 0)
+            {
+                var piece = new GameObject("Fragment " + staged.Count) { layer = LayerMask.NameToLayer("Ignore Raycast") };
+                piece.SetActive(false);
+                piece.transform.SetParent(transform, false);
+                piece.AddComponent<MeshFilter>();
+                piece.AddComponent<MeshRenderer>();
+                piece.AddComponent<BoxCollider>().sharedMaterial = surface;
+                var body = piece.AddComponent<Rigidbody>();
+                body.excludeLayers = ~Terrain;
+                body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+                body.linearDamping = .28f;
+                body.angularDamping = .84f;
+                body.maxDepenetrationVelocity = 1.8f;
+                staged.Add(body);
+            }
+        }
+
+        void Scatter()
+        {
+            enabled = false;
+            var parts = fragments.parts;
+            for (int i = parts.Length; i < staged.Count; i++) Destroy(staged[i].gameObject);
+            if (parts.Length == 0) return;
+            var sample = wallVertices.Count == 0 ? new Mesh() : null;
+            var positions = new List<Vector3>();
+            var materials = new Material[rigid.Count][];
+            var poses = new (Vector3 pos, Quaternion rotation)[parts.Length];
+            Vector3 center = Vector3.zero;
+            for (int i = 0; i < rigid.Count; i++)
+            {
+                var renderer = rigid[i];
+                if (wallVertices.Count != 0) positions = wallVertices[i];
+                else
+                {
+                    renderer.BakeMesh(sample);
+                    sample.GetVertices(positions);
+                }
+                var matrix = renderer.localToWorldMatrix;
+                materials[i] = renderer.sharedMaterials;
+                for (int j = 0; j < parts.Length; j++)
+                {
+                    var part = parts[j];
+                    if (part.skin != i) continue;
+                    var a = positions[part.a];
+                    var rotation = Frame(matrix.MultiplyVector(positions[part.b] - a),
+                        matrix.MultiplyVector(positions[part.c] - a));
+                    // The wall samples precede the correction applied to the pelvis.
+                    var pos = matrix.MultiplyPoint3x4(a) + wallShift + rotation * part.offset;
+                    poses[j] = (pos, rotation);
+                    center += pos;
+                }
+            }
+            if (sample) Destroy(sample);
+            center /= parts.Length;
+            StagePieces(MaxBodies);
+            for (int i = 0; i < parts.Length; i++)
+            {
+                var part = parts[i];
+                var slots = new Material[part.slots.Length];
+                for (int j = 0; j < slots.Length; j++)
+                {
+                    var (skin, sub) = part.slots[j];
+                    var available = materials[skin];
+                    if (available.Length > 0) slots[j] = available[Mathf.Min(sub, available.Length - 1)];
+                }
+                Drop(part, i, center, poses[i].pos, poses[i].rotation, slots);
+            }
+            staged.Clear();
+            foreach (var renderer in hidden) renderer.forceRenderingOff = true;
+        }
+
+        void Drop(Fragment fragment, int number, Vector3 center, Vector3 pos, Quaternion rotation, Material[] materials)
+        {
+            var body = staged[number];
+            var piece = body.gameObject;
+            Vector3 size = Vector3.Max(fragment.size * .81f, Vector3.one * .035f);
+            var inverse = Quaternion.Inverse(rotation);
             // Death poses may put a hand or bell below the supporting step.
             // Probe each piece in its own physics scene, never clamp a whole
             // staircase to one global Y or let PhysX eject a buried body down.
@@ -600,25 +894,17 @@ namespace Emberdelve.AI
                 float extent = .5f * (Mathf.Abs(up.x) * size.x + Mathf.Abs(up.y) * size.y + Mathf.Abs(up.z) * size.z);
                 pos.y = Mathf.Max(pos.y, hit.point.y + Mathf.Min(.105f, extent) + .002f);
             }
-            piece.transform.SetParent(transform, false);
             piece.transform.SetPositionAndRotation(pos, rotation);
-            piece.AddComponent<MeshFilter>().sharedMesh = mesh;
-            piece.AddComponent<MeshRenderer>().sharedMaterials = materials.ToArray();
-            var box = piece.AddComponent<BoxCollider>();
-            box.size = size;
-            box.sharedMaterial = surface;
-            var body = piece.AddComponent<Rigidbody>();
-            support?.Add(piece.transform, points, triangles);
-            body.excludeLayers = ~Terrain;
-            body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
-            body.mass = Mathf.Clamp(bounds.size.magnitude * 2f, .12f, 3f);
-            body.linearDamping = .28f;
-            body.angularDamping = .84f;
-            body.maxDepenetrationVelocity = 1.8f;
+            piece.GetComponent<MeshFilter>().sharedMesh = fragment.mesh;
+            piece.GetComponent<MeshRenderer>().sharedMaterials = materials;
+            piece.GetComponent<BoxCollider>().size = size;
+            body.mass = Mathf.Clamp(fragment.size.magnitude * 2f, .12f, 3f);
+            piece.SetActive(true);
+            support?.Add(body, fragment.samples);
             float angle = number * 2.399963f;
             var offset = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle));
             var radial = Vector3.ProjectOnPlane(pos - center, Vector3.up).normalized;
-            float light = Mathf.InverseLerp(1.05f, .14f, bounds.size.x);
+            float light = Mathf.InverseLerp(1.05f, .14f, fragment.size.x);
             body.linearVelocity = momentum * .42f + (radial + .95f * offset).normalized * (.58f + 1.48f * light)
                 + Vector3.up * (.65f + light * (1.35f + .56f * offset.z));
             // A covered piece loses part of its kick to the cloth. Limbs

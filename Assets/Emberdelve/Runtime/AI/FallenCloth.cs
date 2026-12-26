@@ -26,7 +26,9 @@ namespace Emberdelve.AI
                     limbs.Add((cap.transform, Mathf.Max(0, cap.height * .5f - cap.radius), cap.radius));
         }
 
-        public void Add(Transform body, List<Vector3> vertices, List<List<int>> faces)
+        public void Add(Rigidbody body, Vector3[] samples) => pieces.Add((body.transform, body, samples));
+
+        public static Vector3[] Samples(List<Vector3> vertices, List<List<int>> faces)
         {
             // Retain surface samples, including the interiors of large metal plates.
             // Weld shading seams and thin out dense anatomical meshes only once.
@@ -55,13 +57,16 @@ namespace Emberdelve.AI
                 for (int v = 0; v <= n - u; v++)
                     Sample(a + (b * u + c * v) / n);
             }
-            pieces.Add((body, body.GetComponent<Rigidbody>(), samples.ToArray()));
+            return samples.ToArray();
         }
 
         public bool AtRest { get; private set; }
 
-        public void Refresh()
+        readonly List<(Matrix4x4 matrix, Vector3[] samples)> snapshots = new();
+
+        public void Capture()
         {
+            snapshots.Clear();
             capsules.Clear();
             if (pieces.Count == 0)
             {
@@ -82,12 +87,21 @@ namespace Emberdelve.AI
             Separated = true;
             AtRest = true;
             limbs.Clear();
-            System.Array.Fill(height, float.NegativeInfinity);
             foreach (var piece in pieces)
             {
                 if (!piece.body) continue;
                 if (piece.motion && !piece.motion.IsSleeping()) AtRest = false;
-                var transform = piece.body.localToWorldMatrix;
+                snapshots.Add((piece.body.localToWorldMatrix, piece.samples));
+            }
+        }
+
+        public void Rasterize()
+        {
+            if (snapshots.Count == 0) return;
+            System.Array.Fill(height, float.NegativeInfinity);
+            foreach (var piece in snapshots)
+            {
+                var transform = piece.matrix;
                 foreach (var sample in piece.samples)
                 {
                     var p = transform.MultiplyPoint3x4(sample) - origin;
@@ -156,13 +170,19 @@ namespace Emberdelve.AI
         readonly Mesh mesh;
         readonly PhysicsScene world;
         readonly int terrain;
-        readonly Vector3[] points, previous, before, vertices, local;
-        readonly float[] attachment, support;
+        Vector3[] points, previous, before, local;
+        readonly Vector3[] vertices;
+        int[] triangles;
+        float[] attachment, support, ground;
+        readonly Bounds bounds;
+        readonly Vector3 gravity;
+        bool pinned, dirty;
+        Matrix4x4 current;
         readonly List<Plane> walls;
         readonly List<Bounds> steps;
         Transform anchor;
         Matrix4x4 lastAnchor;
-        readonly Binding[] bindings;
+        Binding[] bindings;
         readonly List<(int a, int b, float length, float stiffness)> links = new();
         readonly List<(int a, int mid, int b, float weight, float limit)> bends = new();
         float pending, elapsed, bearingTime;
@@ -214,62 +234,6 @@ namespace Emberdelve.AI
             }
         }
 
-        // Keep the original silhouette, UV seams and material slots. A wide
-        // triangle can cross a shin even if all three corners pass above it.
-        static void Refine(Mesh target)
-        {
-            const float edge = .038f;
-            var positions = new List<Vector3>(target.vertexCount);
-            var uv = new List<Vector2>(target.vertexCount);
-            var colors = new List<Color32>();
-            var rest = new List<Vector4>();
-            target.GetVertices(positions);
-            target.GetUVs(0, uv);
-            target.GetUVs(3, rest);
-            target.GetColors(colors);
-            var midpoints = new Dictionary<(int, int), int>();
-            var parts = new List<int>[target.subMeshCount];
-            for (int sub = 0; sub < target.subMeshCount; sub++)
-            {
-                var triangles = target.GetTriangles(sub);
-                var output = parts[sub] = new List<int>(triangles.Length);
-                for (int i = 0; i < triangles.Length; i += 3)
-                    Divide(triangles[i], triangles[i+1], triangles[i+2], output);
-            }
-            if (positions.Count == target.vertexCount) return;
-            target.SetVertices(positions);
-            if (uv.Count > 0) target.SetUVs(0, uv);
-            if (rest.Count > 0) target.SetUVs(3, rest);
-            if (colors.Count > 0) target.SetColors(colors);
-            for (int sub = 0; sub < parts.Length; sub++) target.SetTriangles(parts[sub], sub, false);
-
-            void Divide(int a, int b, int c, List<int> output)
-            {
-                float ab = (positions[a] - positions[b]).sqrMagnitude;
-                float bc = (positions[b] - positions[c]).sqrMagnitude;
-                float ca = (positions[c] - positions[a]).sqrMagnitude;
-                if (Mathf.Max(ab, Mathf.Max(bc, ca)) <= edge * edge || positions.Count >= 65000)
-                {
-                    output.Add(a); output.Add(b); output.Add(c);
-                    return;
-                }
-                if (bc > ab && bc >= ca) (a,b,c) = (b,c,a);
-                else if (ca > ab) (a,b,c) = (c,a,b);
-                var key = (Mathf.Min(a, b), Mathf.Max(a, b));
-                if (!midpoints.TryGetValue(key, out int m))
-                {
-                    m = positions.Count;
-                    midpoints.Add(key, m);
-                    positions.Add((positions[a] + positions[b]) * .5f);
-                    if (uv.Count > 0) uv.Add((uv[a] + uv[b]) * .5f);
-                    if (rest.Count > 0) rest.Add((rest[a] + rest[b]) * .5f);
-                    if (colors.Count > 0) colors.Add(Color32.Lerp(colors[a], colors[b], .5f));
-                }
-                Divide(a,m,c,output);
-                Divide(m,b,c,output);
-            }
-        }
-
         public bool Covers(Vector3 p)
         {
             var b = mesh.bounds;
@@ -287,17 +251,27 @@ namespace Emberdelve.AI
             walls = barriers;
             steps = terrainSteps;
             anchor = mount;
-            if (anchor) lastAnchor = anchor.localToWorldMatrix;
-            Refine(mesh);
+            pinned = anchor != null;
+            if (pinned) current = lastAnchor = anchor.localToWorldMatrix;
+            gravity = Physics.gravity;
             mesh.MarkDynamic();
             vertices = mesh.vertices;
+            triangles = mesh.triangles;
+            bounds = mesh.bounds;
+        }
+
+        // Only value data beyond this point. Bind the original vertices to
+        // a sparse cloth grid without subdividing the mesh during a kill.
+        void Prepare()
+        {
+            var inverse = pinned ? lastAnchor.inverse : Matrix4x4.identity;
             // Keep the solver independent of triangle density and split UV seams.
-            float cell = Mathf.Clamp(mesh.bounds.size.magnitude / 18f, .043f, .095f);
+            float cell = Mathf.Clamp(bounds.size.magnitude / 11f, .075f, .145f);
             var cells = new Dictionary<Vector3Int, int>();
             var sum = new List<Vector3>();
             var count = new List<int>();
             var index = new int[vertices.Length];
-            Vector3 origin = mesh.bounds.min;
+            Vector3 origin = bounds.min;
             for (int i = 0; i < vertices.Length; i++)
             {
                 var key = Vector3Int.FloorToInt((vertices[i] - origin) / cell);
@@ -319,6 +293,8 @@ namespace Emberdelve.AI
             previous = new Vector3[points.Length];
             before = new Vector3[points.Length];
             support = new float[points.Length];
+            ground = new float[points.Length];
+            System.Array.Fill(ground, float.NegativeInfinity);
             local = new Vector3[points.Length];
             attachment = new float[points.Length];
             var pairs = new HashSet<(int, int)>();
@@ -329,7 +305,8 @@ namespace Emberdelve.AI
             }
             // Build bends only along the fabric, before adding proximity links.
             // Opposite faces of a folded hood can be close in space.
-            var tri = mesh.triangles;
+            var tri = triangles;
+            triangles = null;
             for (int i = 0; i < tri.Length; i += 3)
             {
                 int a = index[tri[i]], b = index[tri[i + 1]], c = index[tri[i + 2]];
@@ -350,10 +327,10 @@ namespace Emberdelve.AI
                     if (i < j) Join(i, j, d < .6f * cell * cell ? .6f : .065f);
                 }
                 previous[i] = points[i];
-                if (anchor)
+                if (pinned)
                 {
-                    local[i] = anchor.InverseTransformPoint(points[i]);
-                    float height = Mathf.InverseLerp(mesh.bounds.min.y, mesh.bounds.max.y, points[i].y);
+                    local[i] = inverse.MultiplyPoint3x4(points[i]);
+                    float height = Mathf.InverseLerp(bounds.min.y, bounds.max.y, points[i].y);
                     attachment[i] = .012f + .98f * Mathf.Pow(height, 6);
                 }
             }
@@ -419,11 +396,40 @@ namespace Emberdelve.AI
         // Release the top row without discarding the velocity of the falling folds.
         public void Unpin()
         {
+            pinned = false;
             anchor = null;
+            if (points == null) return;
             elapsed = 0;
             still = 0;
             for (int i = 0; i < points.Length; i++)
                 previous[i] = points[i] - Vector3.ClampMagnitude(points[i] - previous[i], 4.5f * Step);
+        }
+
+        // Unity scene queries and mesh uploads stay on the main thread.
+        // Query below the last pose. Box treads are resolved exactly at
+        // the new position during each substep, even across a stair edge.
+        public void Capture(bool atRest)
+        {
+            if (atRest && still >= 12) return;
+            if (anchor) current = anchor.localToWorldMatrix;
+            if (points == null) return;
+            for (int i = 0; i < points.Length; i++)
+            {
+                var p = points[i];
+                ground[i] = float.NegativeInfinity;
+                if (world.Raycast(p + Vector3.up * .1f, Vector3.down, out var hit, .38f,
+                    terrain, QueryTriggerInteraction.Ignore) && hit.normal.y > .45f)
+                    ground[i] = hit.point.y;
+            }
+        }
+
+        public void Apply()
+        {
+            if (!dirty) return;
+            dirty = false;
+            mesh.vertices = vertices;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
         }
 
         public void Advance(float dt, ClothSupport surface)
@@ -431,7 +437,7 @@ namespace Emberdelve.AI
             if (surface.AtRest && still >= 12) return;
             pending += Mathf.Min(.1f, dt);
             if (pending < Step - 1e-6f) return;
-            var current = anchor ? anchor.localToWorldMatrix : lastAnchor;
+            if (points == null) Prepare();
             int steps = Mathf.FloorToInt((pending + 1e-6f) / Step);
             for (int s = 1; s <= steps; s++)
             {
@@ -445,7 +451,7 @@ namespace Emberdelve.AI
                 var bind = bindings[k];
                 var detail = bind.detail;
                 // Soften the residual thickness as the fibres relax onto the floor.
-                if (!anchor) detail.y *= Mathf.Lerp(1f, .64f, elapsed * 2f);
+                if (!pinned) detail.y *= Mathf.Lerp(1f, .64f, elapsed * 2f);
                 var p = bind.Center(points) + detail;
                 p.y = Mathf.Max(p.y, support[bind.a]);
                 foreach (var wall in walls)
@@ -461,10 +467,7 @@ namespace Emberdelve.AI
                 }
                 vertices[k] = p;
             }
-            mesh.vertices = vertices;
-            mesh.RecalculateNormals();
-            mesh.RecalculateTangents();
-            mesh.RecalculateBounds();
+            dirty = true;
         }
 
         // Tangential friction must act on the position correction too. Damping
@@ -487,16 +490,16 @@ namespace Emberdelve.AI
             {
                 Vector3 p = points[i];
                 before[i] = p;
-                points[i] += (p - previous[i]) * (.94f - .31f * grip) + Physics.gravity * (Step * Step);
+                points[i] += (p - previous[i]) * (.94f - .31f * grip) + gravity * (Step * Step);
                 previous[i] = p;
-                if (anchor)
+                if (pinned)
                 {
                     var attached = Vector3.Lerp(lastAnchor.MultiplyPoint3x4(local[i]),
                         current.MultiplyPoint3x4(local[i]), fraction);
                     points[i] = Vector3.Lerp(points[i], attached, attachment[i]);
                 }
             }
-            for (int pass = 0; pass < 4; pass++)
+            for (int pass = 0; pass < 3; pass++)
             {
                 foreach (var link in links)
                 {
@@ -524,7 +527,11 @@ namespace Emberdelve.AI
             {
                 Vector3 p = points[i], old = before[i];
                 if (!surface.Separated) surface.Wrap(ref p);
-                if (grip > 0)
+                // A corner in the air must remain free to fold down even
+                // when the opposite hem already has traction on a tread.
+                float under = support[i];
+                if (surface.Separated) under = Mathf.Max(under, surface.Top(old, true));
+                if (grip > 0 && old.y <= under + .06f)
                 {
                     // Elastic corrections are displacements too. Repeating them
                     // at full strength on a stationary rib keeps a cape rotating.
@@ -534,16 +541,19 @@ namespace Emberdelve.AI
                 }
                 Vector3 travel = Vector3.ClampMagnitude(p - old, .105f);
                 p = old + travel;
-                float distance = travel.magnitude;
-                if (distance > .00001f && world.Raycast(old, travel / distance, out var hit,
-                    distance + .006f, terrain, QueryTriggerInteraction.Ignore))
+                // Prefer the actual footprint of each cached tread. The ray
+                // also covers inclined and mesh surfaces absent from that list.
+                float floor = ground[i];
+                foreach (var box in steps)
                 {
-                    float gap = Vector3.Dot(p - hit.point, hit.normal);
-                    if (gap < .006f) p += hit.normal * (.006f - gap);
+                    var hi = box.max;
+                    if (hi.y > old.y + .09f || hi.y < p.y - Clearance) continue;
+                    var lo = box.min;
+                    if (p.x < lo.x || p.x > hi.x || p.z < lo.z || p.z > hi.z) continue;
+                    floor = hi.y;
+                    break;
                 }
-                // Independent supports let a single garment span several stair treads.
-                float lift = .09f;
-                if (!anchor)
+                if (!pinned)
                 {
                     float top = support[i] + Clearance - .004f;
                     if (surface.Separated) top = Mathf.Max(top, surface.Top(old, true) + .006f);
@@ -554,11 +564,10 @@ namespace Emberdelve.AI
                     }
                 }
                 support[i] = float.NegativeInfinity;
-                if (world.Raycast(p + Vector3.up * lift, Vector3.down, out var floor, lift + Clearance,
-                    terrain, QueryTriggerInteraction.Ignore) && floor.normal.y > .45f)
+                if (p.y < floor + Clearance)
                 {
-                    support[i] = floor.point.y + .004f;
-                    p.y = floor.point.y + Clearance;
+                    support[i] = floor + .004f;
+                    p.y = floor + Clearance;
                     previous[i] = Vector3.Lerp(old, p, .68f);
                     previous[i].y = p.y;
                 }
