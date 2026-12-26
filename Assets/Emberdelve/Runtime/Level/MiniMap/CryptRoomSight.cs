@@ -3,6 +3,7 @@ using Emberdelve.AI;
 using Emberdelve.Combat;
 using Emberdelve.Core;
 using Emberdelve.Interaction;
+using Emberdelve.Level;
 using Emberdelve.Player;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -92,6 +93,7 @@ namespace DakaDaka.CryptDemo
         private Vector2 _moon;          // how far a shadow moves per metre it falls
         private Matrix4x4 _lastView;
         private bool _all = true, _stale = true;
+        private CryptLightBudget _lamps;
 
         /// <summary>Watches over an assembled map. <paramref name="rooms"/>: the placed modules in cell order; <paramref name="doorways"/>: the doors and plugs.</summary>
         public static CryptRoomSight Install(Transform root, MiniMapPlan plan, MiniMapModuleData[] rooms, Transform doorways)
@@ -121,16 +123,17 @@ namespace DakaDaka.CryptDemo
             }
             _roots[rooms.Length] = doorways;
             _doorways = Doorways(plan).ToArray();
+            _lamps = FindFirstObjectByType<CryptLightBudget>();
         }
 
-        /// <summary>Doorways of a plan that can be seen through: open archways and doors.</summary>
+        /// <summary>Doorways of a plan that can be seen through: open archways, doors and the hidden passage.</summary>
         private static List<Doorway> Doorways(MiniMapPlan plan)
         {
             var found = new List<Doorway>();
             for (int i = 0; i < plan.sockets.Count; i++)
             {
                 PlannedSocket s = plan.sockets[i];
-                if (s.cellB < 0 || (s.fill != SocketFill.Door && s.fill != SocketFill.Open)) continue;
+                if (s.cellB < 0 || (i != plan.passage && s.fill != SocketFill.Door && s.fill != SocketFill.Open)) continue;
                 found.Add(new Doorway { A = s.cellA, B = s.cellB, Centre = s.position, IntoA = s.intoA, Along = Vector3.Cross(Vector3.up, s.intoA) });
             }
             return found;
@@ -182,11 +185,17 @@ namespace DakaDaka.CryptDemo
             if (!Enabled || camera.cameraType != CameraType.Game || camera.orthographic) { ShowAll(); return; }
             Vector3 eye = camera.cameraToWorldMatrix.GetColumn(3);
             int start = RoomsAround(eye);
-            if (start == 0) { ShowAll(); return; }
+            if (start == 0)
+            {
+                ShowAll();
+                if (_lamps != null && camera.CompareTag("MainCamera")) _lamps.Leave(eye);
+                return;
+            }
 
             if (_frame != Time.frameCount) { _frame = Time.frameCount; Refresh(); }
             Matrix4x4 view = camera.projectionMatrix * camera.worldToCameraMatrix;
-            if (_all || _stale || view != _lastView)
+            bool moved = _all || _stale || view != _lastView;
+            if (moved)
             {
                 _lastView = view;
                 Follow(camera, eye, start);
@@ -196,6 +205,34 @@ namespace DakaDaka.CryptDemo
             else
                 foreach (Piece piece in _pieces) if (piece.Moves) Draw(piece, Wanted(piece));
             foreach (Body body in _bodies) Draw(body);
+            if (_lamps != null && CryptLightBudget.ByRooms && camera.CompareTag("MainCamera") && (moved || _lamps.IsDue)) _lamps.Choose(this);
+        }
+
+        /// <summary>
+        /// False when no light from there can touch what the camera last looked at. A lamp of the camera's own rooms always can.
+        /// So can one that stands in a room seen through a doorway, or shines into that room or the camera's through the stone
+        /// (most lamps throw no shadow).
+        /// </summary>
+        internal bool Reaches(Vector3 lamp, float reach)
+        {
+            if ((Rooms(lamp, lamp) & _entered) != 0) return true;
+            for (int c = 0; c < _centres.Length; c++)
+                if ((_entered & 1 << c) != 0 && Near(c, lamp, reach) && Within(_planes, 0, 4, lamp, reach)) return true;
+            foreach (View view in _views)
+                if (Near(view.Room, lamp, reach) && Within(_planes, view.First, view.Count, lamp, reach)) return true;
+            return false;
+        }
+
+        private bool Near(int room, Vector3 at, float reach)
+        {
+            float x = Mathf.Max(0f, Mathf.Abs(at.x - _centres[room].x) - Half), z = Mathf.Max(0f, Mathf.Abs(at.z - _centres[room].z) - Half);
+            return x * x + z * z < reach * reach;
+        }
+
+        private static bool Within(List<Plane> planes, int first, int count, Vector3 centre, float radius)
+        {
+            for (int p = first; p < first + count; p++) if (planes[p].GetDistanceToPoint(centre) < -radius) return false;
+            return true;
         }
 
         // ------------------------------------------------------------------ which rooms the camera sees, and how much of them
@@ -376,6 +413,13 @@ namespace DakaDaka.CryptDemo
                 if (RoomsAround(chest.transform.position) == 0) continue;
                 chest.GetComponentsInChildren(false, Found);
                 foreach (Renderer renderer in Found) Add(renderer, chest);
+            }
+            // the model stands beside the chest's own cubes, not under them
+            foreach (ChestVisualDriver model in FindObjectsByType<ChestVisualDriver>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (model.Chest == null || RoomsAround(model.transform.position) == 0) continue;
+                model.GetComponentsInChildren(false, Found);
+                foreach (Renderer renderer in Found) Add(renderer, model.Chest);
             }
         }
 

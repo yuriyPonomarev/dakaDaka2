@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using Emberdelve.Interaction;
 
@@ -19,7 +20,9 @@ namespace Emberdelve.Level
         private float _angle;
         private float _seconds;
         private bool _preview;
+        private readonly List<Renderer> _lining = new List<Renderer>();
 
+        public ChestInteractable Chest => chest;
         public Transform Hinge => hinge;
         public float CurrentAngle => _angle;
         public bool HasLid => hinge != null;
@@ -48,6 +51,9 @@ namespace Emberdelve.Level
             pivot.transform.SetPositionAndRotation(point, Quaternion.LookRotation(front, Vector3.up));
             lid.SetParent(pivot.transform, true);
             hinge = pivot.transform;
+            // six boards line the box; under a closed lid nobody can see them
+            foreach (Renderer renderer in GetComponentsInChildren<Renderer>(true))
+                if (renderer.enabled && renderer.name.StartsWith("Inside_")) { renderer.enabled = false; _lining.Add(renderer); }
         }
 
         private void Update()
@@ -56,6 +62,8 @@ namespace Emberdelve.Level
 
             bool open = _preview || (chest != null && chest.Opened);
             if (!open || _seconds >= ChestLidMotion.Seconds) return;
+            foreach (Renderer renderer in _lining) if (renderer != null) renderer.enabled = true;
+            _lining.Clear();
 
             // Eased like the blockout lid (ChestLidMotion); a chest that was already open when this replica saw it is shown open.
             _seconds = chest != null && chest.OpenedWithoutAnimation && !_preview ? ChestLidMotion.Seconds : _seconds + Time.deltaTime;

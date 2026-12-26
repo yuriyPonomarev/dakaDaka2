@@ -33,7 +33,8 @@ namespace Emberdelve.Interaction
         {
             foreach (var light in moduleRoot.GetComponentsInChildren<Light>(true))
             {
-                if (light.type == LightType.Directional || light.GetComponentInChildren<WorldLightInteractable>(true) != null) continue;
+                if (light.type == LightType.Directional || light.GetComponent<CryptGuideLight>() != null ||
+                    light.GetComponentInChildren<WorldLightInteractable>(true) != null) continue;
                 var proxy = new GameObject("WorldLightSwitch");
                 proxy.transform.SetParent(light.transform, false);
                 proxy.layer = LayerMask.NameToLayer(GameConfig.InteractLayerName);
