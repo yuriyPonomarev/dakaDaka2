@@ -1,4 +1,5 @@
 using System.Reflection;
+using Emberdelve.Combat;
 using Emberdelve.Data;
 using Emberdelve.Movement;
 using Emberdelve.Player;
@@ -157,7 +158,12 @@ namespace Emberdelve.Tests.Visual
         public void ArcherUsesReachableTreadsWhenMotorFollowsTheDescent()
             => CheckStairs("Archer", .174833f, false, true, true);
 
-        private static void CheckStairs(string hero, float speedPerTick, bool up, bool cemetery, bool follow = false)
+        [TestCase(true)]
+        [TestCase(false)]
+        public void RapierWalkKeepsHeadAndChestOnTheGradeAcrossInstantMotorSteps(bool up)
+            => CheckStairs("Warrior", .065f, up, false, fullPose: true);
+
+        private static void CheckStairs(string hero, float speedPerTick, bool up, bool cemetery, bool follow = false, bool fullPose = false)
         {
             var actor = new GameObject(hero + " stair stride");
             var course = new GameObject("Stair test");
@@ -196,6 +202,61 @@ namespace Emberdelve.Tests.Visual
                 anim.Rebind();
                 anim.Update(0f);
                 var head = anim.GetBoneTransform(HumanBodyBones.Head);
+                if (fullPose)
+                {
+                    // Pose the full body in the same order as LateUpdate. A smooth
+                    // weapon relative to the eyes alone misses a whole-body jump.
+                    const float dt = 1f / 60f;
+                    var avatar = actor.GetComponent<PlayerAvatar>();
+                    var move = typeof(PlayerAvatar).GetMethod("PoseGroundMovement", Private);
+                    var clear = typeof(RemoteWeaponPresentation).GetMethod("Update", Private);
+                    var chest = anim.GetBoneTransform(HumanBodyBones.Chest);
+                    var foot = anim.GetBoneTransform(HumanBodyBones.RightFoot);
+                    var weapon = AssetDatabase.LoadAssetAtPath<WeaponData>("Assets/Emberdelve/Data/Weapon_EmberRapier.asset");
+                    body.PresentObserverStance(false);
+                    Physics.SyncTransforms();
+                    bool solvedBothLegs = false;
+                    Vector3 lastFoot = default;
+                    float lastHead = 0f, lastChest = 0f;
+                    for (int tick = -30; tick < 87; tick++)
+                    {
+                        float travel = Mathf.Max(0, tick + 1) * speedPerTick;
+                        float z = up ? travel : 5.8f - travel;
+                        int tread = Mathf.Clamp(Mathf.FloorToInt((z - first) / run) + 1, 0, count);
+                        Vector3 root = origin + new Vector3(0f, .03f + rise * tread, z);
+                        actor.transform.position = root;
+                        clear.Invoke(body, null);
+                        anim.Update(dt);
+                        var aim = new SwingFrame(root + Vector3.up * data.standEyeHeight, actor.transform.rotation);
+                        avatar.PresentCombat(weapon.weaponId, "", "", false, false, 0f, default, aim);
+                        Vector3 delta = tick < 0 ? Vector3.zero : actor.transform.forward * speedPerTick;
+                        move.Invoke(avatar, new object[] { delta, dt });
+                        body.PoseNow(dt);
+                        Assert.That(actor.transform.position, Is.EqualTo(root));
+                        if (!solvedBothLegs)
+                        {
+                            var solvers = body.GetComponentsInChildren<OpenIK.TwoBoneIKSolver>(true);
+                            solvedBothLegs = solvers.Length == 2 &&
+                                System.Array.TrueForAll(solvers, solver => !solver.enabled &&
+                                    solver.UpdateMode == OpenIK.UpdateMode.Manual &&
+                                    solver.ApplyMode == OpenIK.ApplyMode.Manual &&
+                                    solver.LastSolution != null && solver.LastSolution.WorldPositions.Count == 3);
+                        }
+                        Vector3 shoe = foot.position - root;
+                        if (tick == 0 || tick == 1)
+                            Assert.That(Vector3.Distance(shoe, lastFoot), Is.LessThan(.04f), "Abrupt stance release");
+                        if (tick > 0)
+                        {
+                            Assert.That(Mathf.Abs(head.position.y - lastHead), Is.LessThan(.032f), $"Head at {tick}");
+                            Assert.That(Mathf.Abs(chest.position.y - lastChest), Is.LessThan(.032f), $"Chest at {tick}");
+                        }
+                        lastFoot = shoe;
+                        lastHead = head.position.y;
+                        lastChest = chest.position.y;
+                    }
+                    Assert.That(solvedBothLegs, Is.True, "Both stair legs must solve without an automatic pose pass");
+                    return;
+                }
                 // Track the same vertex through toe-off and touchdown on each
                 // boot. An unmoving internal anchor alone cannot detect a slide
                 // on the first frame after the other foot has taken over.

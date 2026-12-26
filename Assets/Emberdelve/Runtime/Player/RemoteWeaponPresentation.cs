@@ -2766,7 +2766,7 @@ namespace Emberdelve.Player
 
         // One leg to an ankle with the knee towards a point (two-bone reach, the knee bent at most KneeMostBent); a thigh turned
         // past the hip's roll range swings its knee back about the hip-ankle line; the foot turned as given, inside the ankle's range.
-        private void StanceLeg(int side,Transform upper,Transform lower,Transform foot,Vector3 ankle,Vector3 kneeToward,Quaternion footTurn)
+        private void StanceLeg(int side,Transform upper,Transform lower,Transform foot,Vector3 ankle,Vector3 kneeToward,Quaternion footTurn,float? stairSoftness=null)
         {
             if(upper==null || lower==null || foot==null) return;
             Remember(upper); Remember(lower); Remember(foot);
@@ -2777,10 +2777,24 @@ namespace Emberdelve.Player
             if(distance<1e-4f) return;
             toward/=distance;
             float reach=Mathf.Clamp(distance,ShortestReach(thigh,shin,KneeMostBent),thigh+shin-.001f);
-            float along=(thigh*thigh+reach*reach-shin*shin)/(2f*reach), height=Mathf.Sqrt(Mathf.Max(0f,thigh*thigh-along*along));
             Vector3 bend=Vector3.ProjectOnPlane(kneeToward-hip,toward);
             if(bend.sqrMagnitude<1e-6f) bend=Vector3.ProjectOnPlane(_body.forward,toward);
             bend.Normalize();
+            float along, height;
+            if (stairSoftness.HasValue && TryTreadSolution(side, upper, lower, foot, hip+toward*reach,
+                hip+bend, stairSoftness.Value, out var kneePoint, out var anklePoint))
+            {
+                // Keep the solved triangle, letting the existing hip-roll guard
+                // rotate its bend plane without a second solve or a second writer.
+                reach = Vector3.Dot(anklePoint - hip, toward);
+                along = Vector3.Dot(kneePoint - hip, toward);
+                height = Vector3.Dot(kneePoint - hip, bend);
+            }
+            else
+            {
+                along=(thigh*thigh+reach*reach-shin*shin)/(2f*reach);
+                height=Mathf.Sqrt(Mathf.Max(0f,thigh*thigh-along*along));
+            }
             HumanJointRanges.Range roll=HumanJointRanges.For(HumanJointRanges.Motion.HipRoll);
             for(int pass=0;pass<3;pass++)
             {
@@ -3550,6 +3564,6 @@ namespace Emberdelve.Player
             // never pulled off the forearm to meet it.
             if(shoulder==null || elbow==null) wrist.position=target;
         }
-        private void OnDestroy() { ReleaseUtilityFace(); if(_quiver!=null) Discard(_quiver); if(_mainObject!=null) Destroy(_mainObject); if(_offObject!=null) Destroy(_offObject); if(_utilityObject!=null) Destroy(_utilityObject); }
+        private void OnDestroy() { ReleaseTreadIK(); ReleaseUtilityFace(); if(_quiver!=null) Discard(_quiver); if(_mainObject!=null) Destroy(_mainObject); if(_offObject!=null) Destroy(_offObject); if(_utilityObject!=null) Destroy(_utilityObject); }
     }
 }

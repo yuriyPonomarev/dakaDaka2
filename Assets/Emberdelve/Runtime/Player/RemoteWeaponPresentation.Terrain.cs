@@ -239,14 +239,41 @@ namespace Emberdelve.Player
                 // the fractional transfer time or catch up on the next tick.
                 float smooth = Mathf.InverseLerp(.01f, 1f, path);
                 float high = Mathf.Sin(Mathf.PI * u);
+                // On stairs a straight-line swing hits the riser before the toe has
+                // lifted, or leaves the heel over the edge just before touchdown.
+                // Give the vertical and horizontal parts of the swing separate timing.
+                float heightPhase = smooth;
+                float change = landing.Toe.y - _terrainStart.y;
+                float riser = Mathf.Abs(landing.Toe.y - support.Toe.y);
+                // The second foot still has to clear the last edge when the
+                // supporting foot and the target are already on the landing.
+                if (riser < .04f) riser = Mathf.Abs(change);
+                // A steep, short flight has its own recovery arc and very little
+                // room for the foot to accelerate horizontally.
+                float stairBlend = center.normal.y >= .9998f && !landing.NarrowDescent
+                    ? Mathf.InverseLerp(.04f, .11f, riser) * Mathf.InverseLerp(.175f, .14f, riser) : 0f;
+                if (stairBlend > 0f)
+                {
+                    // Reserve a short interval at toe-off or heel strike.
+                    // On descent advance the heel past the lip before lowering
+                    // the sole. The extra travel vanishes at both contacts.
+                    bool up = change > 0f;
+                    float p = up ? 1f - smooth : smooth;
+                    float p2 = p * p;
+                    float delay = .14f * p * (1f - p2 * p2 * p2) * stairBlend;
+                    float heelLead = up ? 0f : 2f * p2 * p2 * (1f - p) * (1f - p) * stairBlend;
+                    smooth += up ? -delay : delay + heelLead;
+                    heightPhase += (up ? .57f : -.62f) * stairBlend * heightPhase * (1f - heightPhase);
+                }
                 Vector3 toe = Vector3.Lerp(_terrainStart, landing.Toe, smooth);
+                toe.y = Mathf.Lerp(_terrainStart.y, landing.Toe.y, heightPhase);
                 float rise = Mathf.Abs(landing.Toe.y - _terrainStart.y);
                 float lift = leg * .083f + Mathf.Min(.048f, rise * .22f);
                 if (landing.Toe.y < _terrainStart.y)
                     lift = Mathf.Lerp(lift, leg * .062f, Mathf.InverseLerp(.08f, .22f, rise));
                 else
                     lift = Mathf.Min(lift, leg * .092f);
-                toe.y += high * lift;
+                toe.y += high * (lift - .018f * stairBlend);
                 Quaternion shoe = Quaternion.Slerp(_terrainStartFrame, landing.Level, smooth);
                 // Give the toe room above the next nosing before the transfer.
                 float clearance = landing.Toe.y > _terrainStart.y + .05f ? high * .04f : 0f;
@@ -255,7 +282,7 @@ namespace Emberdelve.Player
                 // both ends of the arc, even during double support.
                 float offset = span * Mathf.Min(path, 1f - path);
                 clearance = Mathf.Max(clearance, Mathf.Min(.024f, .75f * offset));
-                Place(swing, toe - shoe * ToeLocal(swing), shoe, .032f + high * .028f, clearance);
+                Place(swing, toe - shoe * ToeLocal(swing), shoe, .032f + high * .028f, clearance, high);
             }
             else
             {
@@ -314,8 +341,11 @@ namespace Emberdelve.Player
                     Vector3 axis = target.Level * Vector3.forward;
                     Vector3 heel = target.Toe - axis * (BootFront + BootBack + .012f);
                     Vector3 tip = target.Toe + axis * .04f;
+                    // Reserve extra toe room only for a confirmed uphill edge.
+                    // A long ray past a short downhill tread may miss altogether.
                     if (TerrainFloor(heel, out var back) && back.point.y <= heel.y + .008f &&
-                        TerrainFloor(tip, out var front) && front.point.y <= tip.y + .008f) break;
+                        TerrainFloor(tip, out var front) && front.point.y <= tip.y + .008f &&
+                        (!TerrainFloor(target.Toe + axis * .115f, out var edge) || edge.point.y <= tip.y + .008f)) break;
                     target = PlantAt(goal + direction * ((k + 1) / 2 * (k % 2 == 1 ? -.05f : .05f)));
                 }
                 // On descent, skipping a tread can leave the ankle below
@@ -413,7 +443,7 @@ namespace Emberdelve.Player
                 return Mathf.Abs(landing.Toe.y - y) < .01f;
             }
 
-            void Place(int side, Vector3 ankle, Quaternion frame, float flex = .002f, float clearance = 0f)
+            void Place(int side, Vector3 ankle, Quaternion frame, float flex = .002f, float clearance = 0f, float swingLift = 0f)
             {
                 Transform upper = _anatomy.UpperLeg[side], lower = _anatomy.LowerLeg[side], foot = _anatomy.Foot[side];
                 if (BootFloor(ankle, frame, _anatomy.RestAnkleHeight[side] + BootPad, out float plate))
@@ -424,13 +454,69 @@ namespace Emberdelve.Player
                 ankle.y = Mathf.Max(ankle.y, hip.y - Mathf.Sqrt(Mathf.Max(0f, reach * reach - span)));
                 Quaternion turn = frame * _anatomy.FootRest[side];
                 Vector3 pole = hip + forward * .35f + .5f * Across(side);
-                StanceLeg(side, upper, lower, foot, ankle, Vector3.Lerp(lower.position, pole, weight), turn);
+                // Keep planted boots exact. Ease the final part of the free leg's
+                // reach only between contacts on distinct, horizontal treads.
+                bool stairs = terrain && !falling && !resting && walking && center.normal.y >= .9998f &&
+                    Mathf.Abs(_terrainPlants[0].Toe.y - _terrainPlants[1].Toe.y) > .04f;
+                StanceLeg(side, upper, lower, foot, ankle, Vector3.Lerp(lower.position, pole, weight), turn,
+                    stairs ? .10f * weight * Mathf.Clamp01(swingLift) : (float?)null);
                 foot.rotation = turn;
                 _terrainAnkles[side] = foot.position;
                 _terrainFrames[side] = frame;
             }
         }
 
+        // A disabled manual solver is a calculator, never an additional pose writer.
+        // Its target and pole live outside the animated hierarchy and follow the actor.
+        private OpenIK.TwoBoneIKSolver[] _treadIK;
+
+        private void ReleaseTreadIK()
+        {
+            if (_treadIK == null) return;
+            foreach (var solver in _treadIK)
+                if (solver) Discard(solver.gameObject);
+            _treadIK = null;
+        }
+
+        private bool TryTreadSolution(int side, Transform upper, Transform lower, Transform foot,
+            Vector3 target, Vector3 pole, float softness, out Vector3 knee, out Vector3 ankle)
+        {
+            knee = ankle = default;
+            _treadIK ??= new OpenIK.TwoBoneIKSolver[2];
+            var solver = _treadIK[side];
+            if (!solver || solver.ChainJoints.Count != 3 || solver.ChainJoints[0] != upper || solver.ChainJoints[1] != lower ||
+                solver.ChainJoints[2] != foot)
+            {
+                if (solver) Discard(solver.gameObject);
+                var goal = new GameObject(side == 0 ? "Right stair IK" : "Left stair IK")
+                    { hideFlags = HideFlags.HideAndDontSave };
+                goal.transform.SetParent(transform, false);
+                var hint = new GameObject("Knee pole") { hideFlags = HideFlags.HideAndDontSave };
+                hint.transform.SetParent(goal.transform, false);
+                solver = _treadIK[side] = goal.AddComponent<OpenIK.TwoBoneIKSolver>();
+                solver.enabled = false;
+                solver.UpdateMode = OpenIK.UpdateMode.Manual;
+                solver.ApplyMode = OpenIK.ApplyMode.Manual;
+                solver.SolveFromReferencePose = false;
+                solver.ResetBeforeAnimation = false;
+                solver.StaticSolverConfiguration = true;
+                solver.Target = goal.transform;
+                solver.SetChain(new[] { upper, lower, foot });
+                solver.AddPole(lower, hint.transform);
+            }
+
+            solver.Target.position = target;
+            solver.Poles[0].Target.position = pole;
+            solver.Softness = softness;
+            if (!solver.Solve()) return false;
+            var joints = solver.LastSolution.WorldPositions;
+            knee = joints[1];
+            ankle = joints[2];
+            // Reject invalid chains and large errors. A stance foot must hit its target.
+            return (knee - upper.position).sqrMagnitude > 1e-8f &&
+                   (ankle - knee).sqrMagnitude > 1e-8f &&
+                   (ankle - target).sqrMagnitude < (softness > 0f ? .0025f : .000001f);
+        }
 
         // Sweep the entire bottom of the boot. An end vertex above a lower tread
         // cannot detect a raised toe cap clipping the next riser by a few millimetres.

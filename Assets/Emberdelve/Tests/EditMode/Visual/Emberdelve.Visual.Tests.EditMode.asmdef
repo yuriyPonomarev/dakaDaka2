@@ -1,6 +1,7 @@
 {
   "name": "Emberdelve.Visual.Tests.EditMode",
   "references": [
+    "OpenIK.Runtime",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner",
     "Emberdelve.Runtime",
