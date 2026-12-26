@@ -691,7 +691,7 @@ namespace Emberdelve.AI
             IEnemyDropHost host = lootHost as IEnemyDropHost;
             if (host == null) return;
 
-            host.DropEnemyLoot(data, DropKey, transform.position);
+            host.DropEnemyLoot(data, DropKey, transform.position, transform);
         }
 
         /// <summary>

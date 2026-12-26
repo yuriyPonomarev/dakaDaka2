@@ -160,7 +160,7 @@ namespace Emberdelve.Net
                 }
                 finally { if (!committed) _containers.Remove(id); }
                 _committedDeaths.Add(playerId);
-                Show(id, model);
+                Show(id, model, actor.Rig.transform);
                 reason = null;
                 return true;
             }
@@ -173,10 +173,10 @@ namespace Emberdelve.Net
             if (ReferenceEquals(_instance, this)) _instance = null;
         }
 
-        public bool TryPublishLoot(CorpseContainerModel model, out ulong id, out string reason)
+        public bool TryPublishLoot(CorpseContainerModel model, out ulong id, out string reason, Transform body = null)
         {
             if (!TryReserve(model, out id, out reason)) return false;
-            Show(id, model);
+            Show(id, model, body);
             return true;
         }
 
@@ -199,12 +199,12 @@ namespace Emberdelve.Net
             return true;
         }
 
-        private void Show(ulong id, CorpseContainerModel model)
+        private void Show(ulong id, CorpseContainerModel model, Transform body)
         {
             // A chest is its own world object; a dead enemy or bot is searched on its own body.
             if (model.Kind != "chest")
             {
-                _presenter.OnBodyPresence(id, model.WorldPosition, model.Revision, false);
+                _presenter.OnBodyPresence(id, model.WorldPosition, model.Revision, false, body);
             }
         }
 

@@ -54,7 +54,7 @@ namespace Emberdelve.Interaction
     /// identity it already carries.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class ChestInteractable : MonoBehaviour, IInteractable, IActorHoldDuration, IInteractableHoldLifecycle
+    public sealed class ChestInteractable : MonoBehaviour, IInteractable, IActorHoldDuration, IInteractableHoldLifecycle, ILootOutlineTarget
     {
         [Header("Content")]
         [SerializeField] private ChestVariant variant = ChestVariant.Supply;
@@ -70,6 +70,9 @@ namespace Emberdelve.Interaction
         [Header("Presentation")]
         [SerializeField] private Vector3 bodySize = new Vector3(1.1f, 0.75f, 0.75f);
         [SerializeField] private Transform lid;
+        [SerializeField, HideInInspector] private Transform model;
+        public Transform LootVisual => model != null ? model : transform;
+        internal void BindModel(Transform visual) => model = visual;
 
         private readonly List<LootDrop> _remaining = new List<LootDrop>();
         private ILootHost _host;

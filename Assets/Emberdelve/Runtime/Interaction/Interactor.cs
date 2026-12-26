@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Rendering;
 using Emberdelve.Combat;
 using Emberdelve.Core;
 using Emberdelve.InputLayer;
@@ -32,6 +33,8 @@ namespace Emberdelve.Interaction
         private string _lastPrompt = string.Empty;
         private HealthComponent _health;
         private bool _runEnded;
+        private bool _canInteract;
+        private LootOutlinePass _outline;
 
         public IInteractable CurrentTarget => _current;
         public float HoldProgress => _holdProgress;
@@ -57,28 +60,26 @@ namespace Emberdelve.Interaction
 
             IInteractable target = ResolveTarget();
 
-            if (!ReferenceEquals(target, _current))
+            bool changed = !ReferenceEquals(target, _current);
+            if (changed)
             {
                 CancelHoldLifecycle();
                 _current = target;
                 _currentHost = target as MonoBehaviour;
                 ResetHold();
-                _lastPrompt = target == null ? string.Empty : BuildPrompt(rig, target, out _);
-                GameEvents.RaiseInteractionPrompt(rig.PlayerId, _lastPrompt);
             }
 
-            if (_current == null) return;
-
-            // The prompt text can change while the same target stays aimed at (a chest that just emptied, a
-            // rule that now blocks the gate): re-read it every frame and only raise it when it differs, so a
-            // line that was true when the target was first seen cannot outlive the truth.
-            string prompt = BuildPrompt(rig, _current, out _);
-            if (prompt != _lastPrompt)
+            // The same target can become blocked without the player moving. Share this
+            // frame's permission check between the prompt and the visible silhouette.
+            _canInteract = false;
+            string prompt = _current == null ? string.Empty : BuildPrompt(rig, _current, out _canInteract);
+            if (changed || prompt != _lastPrompt)
             {
                 _lastPrompt = prompt;
                 GameEvents.RaiseInteractionPrompt(rig.PlayerId, prompt);
             }
 
+            if (_current == null) return;
             if (_current.RequiresHold)
             {
                 // Every extraction is an uninterrupted channel offline too (R0: moving or a hit cancels it and the progress
@@ -167,11 +168,12 @@ namespace Emberdelve.Interaction
         /// <summary>The line the HUD shows for a target (public so a gate can assert on the exact text).</summary>
         public static string PromptFor(IInteractionActor actor, IInteractable target) { return BuildPrompt(actor, target, out _); }
 
-        private static string BuildPrompt(IInteractionActor actor, IInteractable target, out string reason)
+        private static string BuildPrompt(IInteractionActor actor, IInteractable target, out bool available)
         {
             string label = target.PromptText;
 
-            if (!target.CanInteract(actor, out reason))
+            available = target.CanInteract(actor, out string reason);
+            if (!available)
             {
                 string blocked = string.IsNullOrEmpty(reason) ? "Cannot interact" : reason;
                 return label + "  -  " + blocked;
@@ -261,8 +263,20 @@ namespace Emberdelve.Interaction
             }
         }
 
+        private void BeforeCamera(ScriptableRenderContext context, Camera camera)
+        {
+            if (!_canInteract || _currentHost == null || !_currentHost.isActiveAndEnabled ||
+                _current is not ILootOutlineTarget loot || rig == null || !rig.IsLocallyControlled ||
+                rig.Look == null || rig.Look.AimTransform != camera.transform ||
+                rig.Input == null || !rig.Input.GameplayInputEnabled || rig.Input.QuickWheelCaptured) return;
+
+            _outline ??= new LootOutlinePass();
+            _outline.Enqueue(camera, loot.LootVisual);
+        }
+
         private void OnEnable()
         {
+            RenderPipelineManager.beginCameraRendering += BeforeCamera;
             _health = GetComponent<HealthComponent>();
             if (_health != null) _health.Damaged += OnDamaged;
             GameEvents.PlayerRunStateChanged += OnRunState;
@@ -285,6 +299,9 @@ namespace Emberdelve.Interaction
 
         private void OnDisable()
         {
+            RenderPipelineManager.beginCameraRendering -= BeforeCamera;
+            _outline?.Dispose();
+            _outline = null;
             CancelHoldLifecycle();
             if (_health != null) _health.Damaged -= OnDamaged;
             GameEvents.PlayerRunStateChanged -= OnRunState;

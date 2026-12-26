@@ -90,7 +90,7 @@ namespace Emberdelve.Items
     /// </summary>
     public interface IEnemyDropHost : ILootHost
     {
-        void DropEnemyLoot(EnemyData enemy, string dropKey, Vector3 position);
+        void DropEnemyLoot(EnemyData enemy, string dropKey, Vector3 position, Transform body = null);
     }
 
     /// <summary>
@@ -193,7 +193,7 @@ namespace Emberdelve.Items
     /// is re-rolled or re-created on the way.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class LootPickup : MonoBehaviour, IInteractable
+    public sealed class LootPickup : MonoBehaviour, IInteractable, Interaction.ILootOutlineTarget
     {
         [Header("Content")]
         [SerializeField] private ItemData item;
@@ -224,6 +224,7 @@ namespace Emberdelve.Items
         [SerializeField, HideInInspector] private bool _proxyWasEnabled;
 
 
+        public Transform LootVisual => _authoredVisual != null ? _authoredVisual.transform : transform;
         public ItemData Item => _instance != null ? _instance.Definition : item;
         public int Amount => _instance != null ? 1 : Mathf.Max(1, amount);
 

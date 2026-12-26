@@ -290,7 +290,7 @@ namespace Emberdelve.Net
             return true;
         }
 
-        public bool TryPublishLoot(CorpseContainerModel model, out ulong id, out string reason) => RegisterCorpse(model, out id, out reason);
+        public bool TryPublishLoot(CorpseContainerModel model, out ulong id, out string reason, Transform body = null) => RegisterCorpse(model, out id, out reason);
 
         public void OpenLoot(IInteractionActor actor, ulong id)
         {

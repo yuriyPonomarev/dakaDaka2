@@ -1682,7 +1682,7 @@ namespace Emberdelve.Flow
         /// (UID, rarity, rolled affixes), so taking one gives the bag exactly that item. A table that cannot be produced
         /// drops nothing and logs why.
         /// </summary>
-        public void DropEnemyLoot(EnemyData enemy, string dropKey, Vector3 position)
+        public void DropEnemyLoot(EnemyData enemy, string dropKey, Vector3 position, Transform body = null)
         {
             if (enemy == null || enemy.dropTable == null || Session == null) return;
 
@@ -1699,7 +1699,7 @@ namespace Emberdelve.Flow
             if (GameServices.TryGet<IWorldLootContainerHost>(out var containers))
             {
                 if (CorpseContainerModel.TryCreateLoot("enemy", enemy.displayName, position + Vector3.up * 0.35f,
-                        drops, catalog, out var container, out reason) && containers.TryPublishLoot(container, out _, out reason)) return;
+                        drops, catalog, out var container, out reason) && containers.TryPublishLoot(container, out _, out reason, body)) return;
                 if (drops.Count > 0) Debug.LogWarning("[Emberdelve][EnemyDrop] Container unavailable; preserving loot as pickups: " + reason);
             }
 

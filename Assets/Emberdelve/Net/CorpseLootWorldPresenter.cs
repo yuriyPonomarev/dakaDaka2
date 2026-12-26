@@ -213,10 +213,12 @@ namespace Emberdelve.Net
         }
 
         /// <summary>Presence for loot that sits on a visible body: the interaction volume is invisible, never a placeholder shape.</summary>
-        public void OnBodyPresence(ulong corpseId, Vector3 position, ulong revision, bool removed)
+        public void OnBodyPresence(ulong corpseId, Vector3 position, ulong revision, bool removed, Transform body = null)
         {
             _bodyLoot.Add(corpseId);
             OnPresence(corpseId, position, revision, removed);
+            if (body != null && _views.TryGetValue(corpseId, out var view) && view != null)
+                view.Body = body;
         }
 
         public void CloseContainerUi(bool relockCursor = true) => _containerUi?.Close(relockCursor);

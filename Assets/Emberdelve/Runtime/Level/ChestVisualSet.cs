@@ -130,6 +130,7 @@ namespace Emberdelve.Level
             Transform lidTransform = FindLid(visual.transform, entry.lidNameContains);
             ChestVisualDriver driver = visual.AddComponent<ChestVisualDriver>();
             driver.Configure(chest, lidTransform, entry.frontSign, entry.openAngle, entry.lidPivotIsHinge);
+            chest.BindModel(visual.transform);
             return visual;
         }
 

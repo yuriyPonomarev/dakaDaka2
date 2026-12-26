@@ -7,11 +7,13 @@ namespace Emberdelve.Net
 {
     /// <summary>Local interaction marker. It sends only a request; the server still validates and answers.</summary>
     [DisallowMultipleComponent]
-    public sealed class CorpseWorldInteractable : MonoBehaviour, IInteractable
+    public sealed class CorpseWorldInteractable : MonoBehaviour, IInteractable, ILootOutlineTarget
     {
         private CorpseLootWorldPresenter _presenter;
         private Material _ownedMaterial;
 
+        internal Transform Body { get; set; }
+        public Transform LootVisual => Body != null ? Body : transform;
         public ulong CorpseId { get; private set; }
         public ulong Revision { get; private set; }
         public string PromptText => "Search corpse";

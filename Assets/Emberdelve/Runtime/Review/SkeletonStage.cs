@@ -93,7 +93,7 @@ namespace Emberdelve.Review
 
         // Real health and death drivers on a stationary floor spawn. Keep drops
         // out of the player's inventory and out of subsequent demonstrations.
-        public void DropEnemyLoot(EnemyData enemy, string key, Vector3 position) { }
+        public void DropEnemyLoot(EnemyData enemy, string key, Vector3 position, Transform body = null) { }
         public bool CollectLoot(IInteractionActor who, ItemData item, int amount) => false;
         public void SpawnLoot(ItemData item, int amount, Vector3 position) { }
 
