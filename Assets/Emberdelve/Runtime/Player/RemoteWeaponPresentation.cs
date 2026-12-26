@@ -111,7 +111,7 @@ namespace Emberdelve.Player
         /// <summary>Poses the weapons and arms immediately from the last <see cref="Present"/> (review renders; the game does it in LateUpdate).</summary>
         public void PoseNow() => PoseNow(float.PositiveInfinity);
         /// <summary>As <see cref="PoseNow()"/>, <paramref name="deltaTime"/> seconds after the previous pose (blends and the sword table's clocks run; 0 repeats the same frame).</summary>
-        public void PoseNow(float deltaTime) { _poseDt=deltaTime; _gazeLeaned=false; NextStanceEye(); TwistSpine(); if (_rig != null && _utilityObject != null) PoseUtility(); PoseHeld(); SettleLateralShoes(); PoseStationaryTurn(_poseDt); BraceRapier(); PoseBodyMovement(_poseDt); FinishQuiverPose(); LimitFingers(); SettleStringCarry(); RestoreFrame(); }
+        public void PoseNow(float deltaTime) { _poseDt=deltaTime; _gazeLeaned=false; NextStanceEye(); TwistSpine(); if (_rig != null && _utilityObject != null) PoseUtility(); PoseHeld(); SettleLateralShoes(); PoseStationaryTurn(_poseDt); BraceRapier(); NoteShownStep(); PoseBodyMovement(_poseDt); FinishQuiverPose(); LimitFingers(); SettleStringCarry(); RestoreFrame(); }
         // Last on every pose: the fingers back inside their anatomical ranges (owner, 7 Dec 2026: no finger bent inside out).
         private FingerJointLimits _fingerLimits;
         private void LimitFingers() => _fingerLimits?.Apply(Remember);
@@ -124,8 +124,11 @@ namespace Emberdelve.Player
             ResetRapierContact();
             _rapierGrid = null;
             if (_mainId == "two_handed_sword") ReleaseGreatsword();
-            _stringFit = _walkWeight = _walkCarryWeight = _bowCarryWeight = _stepReach = _hipSway = 0f;
+            _stringFit = _walkWeight = _walkCarryWeight = _bowCarryWeight = _stepReach = _swayTurnStep = _swayRollStep = _carrySway = _swayGate = 0f;
+            _shownReachKnown = _eyeSideKnown = false;
+            _carrySwayPosed = false;
             _strideKnown = false;
+            _rapierShieldWeight = 0f;
             _models=WeaponViewModelSet.Load();
             _right=_left=_rightElbow=_leftElbow=_rightShoulder=_leftShoulder=_spine=null;
             _hips=_lowerSpine=_leftUpperLeg=_leftLowerLeg=_leftFoot=_rightUpperLeg=_rightLowerLeg=_rightFoot=null;
@@ -180,7 +183,37 @@ namespace Emberdelve.Player
         private static void ClearCache() => Weapons.Clear();
         // _walkWeight: the legs walk (stride shaping, stairs). _walkCarryWeight: the walk also sways the
         // chest and the carried bow, which an attack or a raised guard holds still.
-        private float _walkWeight, _walkCarryWeight, _bowCarryWeight, _stepReach, _hipSway;
+        private float _walkWeight, _walkCarryWeight, _bowCarryWeight, _stepReach;
+        // The step's phase for the chest: the shown feet's reach (right ahead of left) over its own running span, so every body
+        // and step length sways alike (the reference has one run for every body). The turn follows it at once, the roll 28 degrees
+        // of the step behind (the reference's run, see WalkShoulderTurn). The gate fades the sway in and out over SwayFade.
+        private float _swayTurnStep, _swayRollStep, _swayGate, _shownReach, _reachSquare = WalkFullReach * WalkFullReach * .5f;
+        private bool _shownReachKnown;
+        // The eyes' running side place in the body while the chest sways (see SwayWithStep).
+        private float _eyeSideMean;
+        private bool _eyeSideKnown;
+
+        /// <summary>
+        /// The chest's turn and roll at the full step (degrees each way). The shoulders turn against the stepping legs, as in the
+        /// reference's run with each weapon (owner's choice C, 17 Dec 2026: the upper body as in that run, for every weapon).
+        /// <c>AS_ArmingSword_Stand_RunF</c>, <c>AS_HeaterShield_RunF</c>, <c>AS_Zweihander_Stand_RunF</c>, <c>AS_Rapier_Stand_RunF</c>:
+        /// the line between the upper arms turns 17.8 degrees peak to peak against the leg ahead, in phase with the feet, and
+        /// rolls 4.6 the step's 28 degrees behind; <c>AS_Longbow_Stand_RunF</c> turns 21.9 and rolls 5.1. Measured in
+        /// <c>Logs/acceptance/upper-body-walk-20261217</c> (tools/refmetrics.py and the harmonics against the feet's reach). Our
+        /// values give those peaks on our body: 8.2 and 2.1 gave the warrior's shoulders 14.9 and 3.3 (17 Dec, second pass); with
+        /// the bow, whose arms hold the shoulders against the chest's roll, 10.2 and 4.5 gave 24.5 and 4.8 at the archer's own step
+        /// (fourth pass, scaled to the full reach below). On the shown feet's own span (seventh pass) 9.8 and 2.9 gave 18.9 and
+        /// 4.9, the bow's 9.1 and 4.8 gave 21.5 and 5.6.
+        /// </summary>
+        public const float WalkShoulderTurn = 9.2f, WalkShoulderRoll = 2.7f, WalkBowShoulderTurn = 9.1f, WalkBowShoulderRoll = 4.4f;
+        /// <summary>The warrior's full reach of the right foot ahead of the left at the W pace (m, either way): the span the
+        /// step's phase starts from before the shown feet's own running span is known, and half of it the least span (a short
+        /// shuffle sways less).</summary>
+        public const float WalkFullReach = .8f;
+        /// <summary>The shown feet's span follows over this time (s, about two steps); the sway fades in and out over
+        /// <see cref="SwayFade"/> (s): letting go of W in one 60 Hz frame turned the shoulders 7 degrees in 17 ms and moved the
+        /// sword hand 4.4 cm (director, v01, 17 Dec).</summary>
+        public const float ReachSpanTime = .8f, SwayFade = .25f;
 
         internal void SampleWalkingPose(bool walking, float dt) => SampleWalkingPose(walking, true, dt);
 
@@ -193,15 +226,44 @@ namespace Emberdelve.Player
         {
             _walkWeight = Mathf.MoveTowards(_walkWeight, walking ? 1f : 0f, dt * StanceRate);
             bool swaying = walking && carry;
-            _walkCarryWeight = Mathf.MoveTowards(_walkCarryWeight, swaying ? 1f : 0f, dt * StanceRate);
+            bool rapier = _mainId == "ember_rapier";
+            bool settlingRapier = rapier && !walking && carry;
+            _walkCarryWeight = Mathf.MoveTowards(_walkCarryWeight, swaying ? 1f : 0f,
+                settlingRapier ? dt / SwayFade : dt * StanceRate);
             if (_body == null || _leftFoot == null || _rightFoot == null || _hips == null) return;
             // The legs still take a full stride. Feed only the slower, smaller part of
             // that motion into the shared chest and bow carry, never into aim or timing.
             float follow = 1f - Mathf.Exp(-dt / .065f);
             float reach = Vector3.Dot(_rightFoot.position - _leftFoot.position, _body.forward);
-            float sway = Vector3.Dot(_hips.position - _body.position, _body.right);
             _stepReach = Mathf.Lerp(_stepReach, swaying ? .32f * Mathf.Clamp(reach, -.8f, .8f) : 0f, follow);
-            _hipSway = Mathf.Lerp(_hipSway, swaying ? .32f * Mathf.Clamp(sway, -.045f, .045f) : 0f, follow);
+            // The chest's step phase from the feet as last shown, over the shown reach's running span, unclamped within a long
+            // stride (a clamp at the reach's peak would put a corner in the turn). The roll's 47 ms lag is the reference's 28 degrees
+            // at our 0.55 s cycle. Only the forward step sways the chest (the reference's runs go ahead): across, the crossing feet
+            // hold one ahead of the other the whole cycle.
+            // The greatsword's own steps (WalkGreatFeet) go twice as often as its pelvis. On them its chest shook 3.35 times a second
+            // (176 degrees/s at the peak, the sword 128) and turned with its pelvis, not against it (director, v02); the chest
+            // counters the pelvis with its animation's feet until those steps keep the animation's pace: while the greatsword is
+            // held, not only while its own steps run, since those end 0.07 s before the walk does and the switch of source
+            // turned the shoulders 6 degrees in one 120 Hz tick (v03 trial).
+            float shown = _mainId == "two_handed_sword" || !_shownReachKnown ? reach : _shownReach;
+            if (swaying && dt > 0f) _reachSquare = Mathf.Lerp(_reachSquare, shown * shown, 1f - Mathf.Exp(-dt / ReachSpanTime));
+            float span = Mathf.Max(Mathf.Sqrt(2f * _reachSquare), .5f * WalkFullReach);
+            _swayGate = Mathf.MoveTowards(_swayGate, swaying ? 1f : 0f, dt / SwayFade);
+            if (_swayGate <= 0f) _eyeSideKnown = false;   // the eyes' running place starts afresh with the next walk
+            // The rapier stands with the left foot well ahead. Feeding that new
+            // stance back as a step pulls the guard across the view on release.
+            // Keep the last moving phase and let the carry fade do the settling.
+            if (settlingRapier && _walkCarryWeight > 0f) return;
+            float phase = Mathf.Clamp(shown / span, -1.5f, 1.5f) * Mathf.SmoothStep(0f, 1f, _swayGate) * (1f - _lateralWeight);
+            // The shown feet are a frame old; the turn's own smoothing is kept short (3 ms): at 12 ms the shoulders came 19 degrees
+            // of the step after the reference's (170 against 189, seventh pass). At a stop the feet close in 0.1 s and the
+            // shoulders unwound 9 degrees with them, 1.5 degrees a 120 Hz tick (eighth pass, the director's limit 1); out of the
+            // walk the turn eases back over 60 ms.
+            float turn = Mathf.Lerp(_swayTurnStep, phase, 1f - Mathf.Exp(-dt / (swaying ? .003f : .06f)));
+            // A quick restart can find the boots opposite the phase we held on
+            // release. Rejoin at most as fast as a normal two-cycle/s stride.
+            _swayTurnStep = rapier && swaying ? Mathf.MoveTowards(_swayTurnStep, turn, 4f * Mathf.PI * dt) : turn;
+            _swayRollStep = Mathf.Lerp(_swayRollStep, phase, 1f - Mathf.Exp(-dt / .047f));
         }
 
         // Fit the ankle track to the distance the root travels during the shared walk cycle.
@@ -417,6 +479,7 @@ namespace Emberdelve.Player
                 _drawing=false; _drawProgress=0f;
                 var hiddenBow=_mainObject!=null ? _mainObject.GetComponentInChildren<BowPresentation>() : null;
                 if(hiddenBow!=null) hiddenBow.SetDraw(0f);
+                _shownReachKnown=false;
                 RestoreFrame();
                 return;
             }
@@ -425,11 +488,20 @@ namespace Emberdelve.Player
             SettleLateralShoes();
             PoseStationaryTurn(_poseDt);
             BraceRapier();
+            NoteShownStep();
             PoseBodyMovement(_poseDt);
             FinishQuiverPose();
             LimitFingers();
             SettleStringCarry();
             RestoreFrame();
+        }
+
+        // Sample the walking stride before terrain IK replants a foot on a new tread.
+        // That ankle correction is not a change of phase for the shoulders.
+        private void NoteShownStep()
+        {
+            _shownReachKnown = _body != null && _leftFoot != null && _rightFoot != null;
+            if (_shownReachKnown) _shownReach = Vector3.Dot(_rightFoot.position - _leftFoot.position, _body.forward);
         }
 
         // ---- The arm as a skeleton, not two free bones ------------------------------------------------------------------------
@@ -578,8 +650,16 @@ namespace Emberdelve.Player
         // Keep the outside edge clear of the returning sword even at the widest torso turn.
         private const float KiteCarryTurn = 38f * Mathf.Deg2Rad;
 
+        // With the rapier the animated left wrist hangs beside the ribs. Bring
+        // the board forward and in, keeping the strap as the hand's IK target.
+        private static readonly Vector3 RapierShieldReach = new Vector3(.114f, -.09f, .21f);
+        private float _rapierShieldWeight;
+
         private void PoseShield(Transform shield)
         {
+            bool rapier = _mainId == "ember_rapier";
+            bool ready = rapier && !_swing && !_recoil && !_reaction.IsActive && _table.State == "ready";
+            _rapierShieldWeight = rapier ? Mathf.MoveTowards(_rapierShieldWeight, ready ? 1f : 0f, _poseDt * StanceRate) : 0f;
             if(_guard)
             {
                 var raised=GuardShieldPose.Resolve(_frame.Eye,_frame.Rotation);
@@ -592,7 +672,13 @@ namespace Emberdelve.Player
                 // Pivot about the carried shield centre as the torso turns through a cut. Moving
                 // the board forward instead would place it across the returning sword blade.
                 Quaternion rotation=_body.rotation*Quaternion.Euler(0,-30,0);
-                Vector3 carry=_left!=null ? _left.position : _body.position+Vector3.up;
+                // The hand it hangs on rode the chest's step sway whole; the board moves as the weapon frame does (SwayedLikeWeapon).
+                Vector3 carry=_left!=null ? SwayedLikeWeapon(_left.position) : _body.position+Vector3.up;
+                if (_rapierShieldWeight > 0f)
+                {
+                    Quaternion lean = _frameCarried ? _leanOnlyTurn : Quaternion.identity;
+                    carry += lean * _body.rotation * RapierShieldReach * Mathf.SmoothStep(0f, 1f, _rapierShieldWeight);
+                }
                 // Let the shield arm open before the chest snaps through the first cut.
                 // Keep the board outside the shoulder on an arc, returning to the carried
                 // pose before the blade crosses the body. The strap still drives the grip.
@@ -1354,10 +1440,15 @@ namespace Emberdelve.Player
                 GreatReady(ref pose);
             _table.Hold=_holdWeight=Mathf.MoveTowards(_table.Hold,1f,_poseDt*HoldBlendIn);
             float w=Mathf.SmoothStep(0f,1f,_holdWeight);
-            if(pose.Body.Valid && _anatomy!=null) PoseStance(pose.Body,w, _mainId == "arming_sword" && _table.State == "ready" && !_guard && !_reaction.IsActive); else TurnBody(pose,w);
+            if(pose.Body.Valid && _anatomy!=null) PoseStance(pose.Body,w); else TurnBody(pose,w);
+            // Every melee weapon carried at the ready sways with the step; an attack, a guard or a reaction holds the chest still.
+            float carry = tables == BodySwordMotion.Rapier ? Mathf.SmoothStep(0f, 1f, _walkCarryWeight) : _walkCarryWeight;
+            CarrySway(_table.State == "ready" && !_guard && !_reaction.IsActive && _greatChange == GreatChange.None ? carry : 0f, false, pose.Grip);
             LeanWithGaze();
             // The keys' grips in the view frame, which the lean has carried with the chest.
             Quaternion aim=_frame.Rotation; Vector3 eye=_frame.Eye;
+            // Behind a raised shield the right hand is still carrying, not guarding.
+            if (_guard && shield) eye.y += _stairCarry;
             Vector3 grip=eye+aim*pose.Grip, blade=(aim*pose.Blade).normalized;
             // The collar bones as the key's shoulders rise and turn (a key without its shoulder joint swings them towards the hands).
             bool keyedShoulders=pose.RightShoulderJoint.sqrMagnitude>1e-8f;
@@ -1598,16 +1689,33 @@ namespace Emberdelve.Player
             SteadyWalkingPosture(_poseDt);
             float pitch=BodyAimOffset.PitchOf(_frame.Rotation);
             _gazePitch=_gazeKnown && !float.IsInfinity(_poseDt) ? Mathf.Lerp(_gazePitch,pitch,1f-Mathf.Exp(-Mathf.Max(0f,_poseDt)/GazeFollow)) : pitch;
+            // The camera turns immediately. During a fast reversal the smoothed chest used to
+            // leave the raised shield behind the eyes. Limit the lag of the entire arm chain,
+            // keeping the wrist, strap and board together in both views.
+            if (_guard && HoldsShield)
+                _gazePitch = Mathf.Clamp(_gazePitch, pitch - 6f, pitch + 6f);
             _gazeKnown=true;
-            if(Mathf.Abs(_gazePitch)<.1f || _body==null) return;
+            // A pose that did not set the step's sway this frame (no weapon at the ready) lets it go.
+            if(!_carrySwayPosed) _carrySway=Mathf.MoveTowards(_carrySway,0f,(float.IsInfinity(_poseDt) ? 1f : Mathf.Max(0f,_poseDt))*StanceRate);
+            _carrySwayPosed=false;
+            _swayed=false;
+            bool leaning=Mathf.Abs(_gazePitch)>=.1f;
+            bool swaying=_carrySway>1e-4f && (Mathf.Abs(_swayTurnStep)>1e-4f || Mathf.Abs(_swayRollStep)>1e-4f);
+            // A raised guard is also a gameplay hit shape. Its frame stays put.
+            Vector3 stair = _guard ? Vector3.zero : Vector3.up * _stairCarry;
+            if((!leaning && !swaying && stair.y==0f) || _body==null) return;
             Transform chest=_anatomy!=null && _anatomy.Chest!=null ? _anatomy.Chest : _spine;
             if(chest==null) return;
             Quaternion chestBefore=ChestNow;
             Vector3 right=_frame.Rotation*Vector3.right; right.y=0f;
             right=right.sqrMagnitude>.01f ? right.normalized : _body.right;
             // The remote body shows no crouch yet: the standing shares.
-            float pelvis=BodyAimOffset.Turn(BodyAimOffset.Pelvis,_gazePitch,false), lower=BodyAimOffset.Turn(BodyAimOffset.LowerSpine,_gazePitch,false);
-            float mid=BodyAimOffset.Turn(BodyAimOffset.MidSpine,_gazePitch,false), upper=BodyAimOffset.Turn(BodyAimOffset.UpperSpine,_gazePitch,false);
+            float pelvis=0f, lower=0f, mid=0f, upper=0f;
+            if(leaning)
+            {
+                pelvis=BodyAimOffset.Turn(BodyAimOffset.Pelvis,_gazePitch,false); lower=BodyAimOffset.Turn(BodyAimOffset.LowerSpine,_gazePitch,false);
+                mid=BodyAimOffset.Turn(BodyAimOffset.MidSpine,_gazePitch,false); upper=BodyAimOffset.Turn(BodyAimOffset.UpperSpine,_gazePitch,false);
+            }
             Transform low=_lowerSpine!=null && _lowerSpine!=chest && _lowerSpine!=_hips ? _lowerSpine : null;
             // The reference's spine_03 carries the collar bones; ours is the bone they hang from when it lies above the chest.
             Transform high=_rightClavicle!=null ? _rightClavicle.parent : _neck!=null ? _neck.parent : null;
@@ -1621,6 +1729,13 @@ namespace Emberdelve.Player
             // The weapon frame rides on the bone the arms hang from, as the reference's arms do: its turn and shift by the lean.
             Transform carrier=high!=null ? high : chest;
             Vector3 carrierAt=carrier.position; Quaternion carrierTurn=carrier.rotation;
+            Vector3 heading=_frame.Rotation*Vector3.forward; heading.y=0f;
+            Quaternion level=heading.sqrMagnitude>1e-4f ? Quaternion.LookRotation(heading.normalized,Vector3.up) : _body.rotation;
+            // The step's sway turns the chest first and moves the weapon frame its own way (option C, 17 Dec 2026); the lean then
+            // carries that frame on its carrier bone.
+            Vector3 swayFrom=carrierAt, swayTo=carrierAt; Quaternion swayTurn=Quaternion.identity;
+            if(swaying) SwayWithStep(chest,low,carrier,_frame.Eye+stair+level*_carrySwayHeld,out swayFrom,out swayTo,out swayTurn);
+            Vector3 leanAt=carrier.position; Quaternion leanFrom=carrier.rotation;
             if(Mathf.Abs(pelvis)>1e-3f)
             {
                 Vector3 ankleL=_leftFoot.position, ankleR=_rightFoot.position, kneeL=_leftLowerLeg.position, kneeR=_rightLowerLeg.position;
@@ -1677,12 +1792,129 @@ namespace Emberdelve.Player
             Lean(_neck!=null && _neck!=chest && _neck!=high ? _neck : null,neckBack,right);
             // The keys were measured at a level view: the level frame (same eye, the view's heading) carried by the lean. The
             // hands then keep their level pose on the chest, and the blade points about where the body looks.
+            // Without a sway the frame is the lean's alone: a point at the carrier bone goes where that bone went. The sway's own
+            // move of the frame comes first, then the lean's (one rigid move, swayFrom -> swayTo, turned by swayTurn and the lean).
+            Quaternion moved=carrier.rotation*Quaternion.Inverse(leanFrom);
+            _givenFrame=_frame; _frameCarried=true; _leanTurn=moved*swayTurn; _leanFrom=swayFrom-stair; _leanTo=carrier.position+moved*(swayTo-leanAt);
+            _leanOnlyAt=leanAt; _leanOnlyTo=carrier.position; _leanOnlyTurn=moved;
+            // The arms' chest frame turns with the whole carrier bone, the step's sway included (the collar bones ride the chest).
+            _leanFix=Quaternion.Inverse(ChestNow)*(carrier.rotation*Quaternion.Inverse(carrierTurn))*chestBefore;
+            _frame=new SwingFrame(Carried(_frame.Eye),_leanTurn*level);
+        }
+
+        // ---- The step's sway of the chest ------------------------------------------------------------------------------------------
+        // Owner's choice C (17 Dec 2026): the upper body as in the reference's run with each weapon, for every weapon. Until then
+        // only the arming sword's chest turned, 1.25 degrees each way (14 Dec), under hands held still in the view frame. Now the
+        // chest turns against the stepping leg (WalkShoulderTurn) and rolls with it, and the weapon frame rides on the bone the
+        // arms hang from, as the gaze lean carries it: the weapon follows the chest, in both views (the first person's camera
+        // stands at this body's eyes).
+        private float _carrySway;              // how far the chest sways with the step now (0..1), set by the weapon's pose
+        private bool _carrySwayPosed, _carrySwayBow;
+        private Vector3 _carrySwayHeld;        // the weapon's held point in the level view frame (the key's grip, the bow's riser)
+
+        /// <summary>
+        /// How the weapon follows the chest's sway, from the reference's runs: the chest (spine_03) turns 17.9 degrees peak to
+        /// peak, the hands only 4-6 (hand_r 4.8 with the arming sword, hand_l 4.0 with the longbow), and the held grip moves on
+        /// its own way: with a sword ahead and back about as the chest carries it (9.3 cm against 9.0) but only a quarter of
+        /// that sideways (1.9 against 10.3); the longbow's riser a fifth ahead (1.3 against 6.9) and two fifths sideways
+        /// (5.2 against 13.1). The frame turns that share of the chest's turn about the held point. On our body the sword's grip
+        /// went 6.4 cm ahead at the chest's carry (17 Dec, second pass), so it takes a quarter more to reach the reference's 9.5.
+        /// Behind a shield (<c>AS_HeaterShield_RunF</c>) the sword hand goes only 5.4 cm ahead and the shield hand 9.4; at the
+        /// sword's share ours went 9.4 and 19.2 (fourth pass: the board hangs wide of the spine), hence their own shares.
+        /// </summary>
+        public const float SwayFrameTurn = .27f, SwayHeldAhead = 1.25f, SwayHeldSide = .25f,
+            BowSwayFrameTurn = .22f, BowSwayHeldAhead = .2f, BowSwayHeldSide = .4f,
+            ShieldSwordHeldAhead = .72f, ShieldHeldAhead = .61f;
+        /// <summary>The bow's free string hand's own swing ahead and back at the full step (m, either way), see PoseRangedFromTable.</summary>
+        public const float BowFreeHandSwing = .06f;
+
+        /// <summary>The weapon's pose sets how far its chest sways with the step this frame, before <see cref="LeanWithGaze"/>:
+        /// <paramref name="weight"/> as given for the bow (its carry already fades with the draw), approached at
+        /// <see cref="StanceRate"/> otherwise, so an attack or a guard stills the chest without a jump.</summary>
+        private void CarrySway(float weight,bool bow,Vector3 held)
+        {
+            float dt=float.IsInfinity(_poseDt) ? 1f : Mathf.Max(0f,_poseDt);
+            weight=Mathf.Clamp01(weight);
+            _carrySway=bow ? weight : Mathf.MoveTowards(_carrySway,weight,dt*StanceRate);
+            _carrySwayBow=bow; _carrySwayPosed=true; _carrySwayHeld=held;
+        }
+
+        // Turn the lower spine and the chest (half each, so the chest turns the whole sway) about the body's up and forward axes.
+        // The head keeps its turn: the neck takes half of the sway back, the head the rest, so the face looks where it did (the
+        // reference's head turns 0.9 degrees). The eyes stay where they were: the chest's turn and roll carry the neck's base, and
+        // the neck leans back over it. Sideways the neck also takes 60% of the eyes' own sway about their running place (EyeSideKeep):
+        // the reference's eye moves 1.1 cm sideways in its run, ours 2.6 before this sway, and the first person's weapon went 5.3 cm
+        // sideways against the eyes (director, v01). The legs and pelvis are left alone:
+        // shifting the pelvis and re-planting the feet put a boot 4-6.5 cm into the floor as a side step stopped
+        // (LateralFootworkTests, 17 Dec). The weapon frame's move is returned as a rigid move of the held point (from -> to,
+        // turned by turn); see SwayFrameTurn.
+        private void SwayWithStep(Transform chest,Transform low,Transform carrier,Vector3 held,out Vector3 from,out Vector3 to,out Quaternion frameTurn)
+        {
+            Vector3 carrierAt=carrier.position; Quaternion carrierTurn=carrier.rotation;
+            bool seeing=_eyeKnown && _head!=null;
+            Vector3 eyeBefore=seeing ? _head.position+_head.rotation*_eyeInHead : Vector3.zero;
+            float turn=(_carrySwayBow ? WalkBowShoulderTurn : WalkShoulderTurn)*_swayTurnStep*_carrySway;
+            float roll=(_carrySwayBow ? WalkBowShoulderRoll : WalkShoulderRoll)*_swayRollStep*_carrySway;
+            Quaternion body=_body.rotation;
+            Quaternion sway=body*Quaternion.Euler(0f,turn,roll)*Quaternion.Inverse(body);
+            Transform head=_anatomy!=null && _anatomy.Head!=null ? _anatomy.Head : _head;
+            Quaternion headTurn=head!=null ? head.rotation : Quaternion.identity;
+            Quaternion half=Quaternion.Slerp(Quaternion.identity,sway,.5f);
+            if(low!=null && low!=chest && chest.IsChildOf(low)) { Remember(low); low.rotation=half*low.rotation; Remember(chest); chest.rotation=half*chest.rotation; }
+            else { Remember(chest); chest.rotation=sway*chest.rotation; }
+            Transform neck=null;
+            if(head!=null && head.IsChildOf(chest))
+            {
+                neck=_neck!=null && _neck!=chest && _neck!=head && _neck.IsChildOf(chest) && head.IsChildOf(_neck) ? _neck : null;
+                if(neck!=null) { Remember(neck); neck.rotation=Quaternion.Inverse(half)*neck.rotation; }
+                Remember(head); head.rotation=headTurn;
+            }
+            // The held point as the chest would carry it, then its own share ahead and sideways (the vertical as carried).
             Quaternion moved=carrier.rotation*Quaternion.Inverse(carrierTurn);
-            Vector3 heading=_frame.Rotation*Vector3.forward; heading.y=0f;
-            Quaternion level=heading.sqrMagnitude>1e-4f ? Quaternion.LookRotation(heading.normalized,Vector3.up) : _body.rotation;
-            _givenFrame=_frame; _frameCarried=true; _leanTurn=moved; _leanFrom=carrierAt; _leanTo=carrier.position;
-            _leanFix=Quaternion.Inverse(ChestNow)*moved*chestBefore;
-            _frame=new SwingFrame(carrier.position+moved*(_frame.Eye-carrierAt),moved*level);
+            Vector3 rigid=carrier.position+moved*(held-carrierAt)-held;
+            Vector3 right=_body.right, ahead=_body.forward, up=_body.up;
+            float side=_carrySwayBow ? BowSwayHeldSide : SwayHeldSide;
+            float forward=_carrySwayBow ? BowSwayHeldAhead : HoldsShield ? ShieldSwordHeldAhead : SwayHeldAhead;
+            from=held;
+            to=held+right*(side*Vector3.Dot(rigid,right))+ahead*(forward*Vector3.Dot(rigid,ahead))+up*Vector3.Dot(rigid,up);
+            frameTurn=Quaternion.Slerp(Quaternion.identity,moved,_carrySwayBow ? BowSwayFrameTurn : SwayFrameTurn);
+            _swayed=true; _swayRigidAt=carrierAt; _swayRigidTurn=moved; _swayRigidTo=_swayTurnedTo=carrier.position;
+            if(!seeing || neck==null || !_head.IsChildOf(neck) || !head.IsChildOf(neck)) return;
+            float eyeSide=Vector3.Dot(eyeBefore-_body.position,right);
+            if(!_eyeSideKnown) { _eyeSideMean=eyeSide; _eyeSideKnown=true; }
+            else if(_poseDt>0f && !float.IsInfinity(_poseDt)) _eyeSideMean=Mathf.Lerp(_eyeSideMean,eyeSide,1f-Mathf.Exp(-_poseDt/ReachSpanTime));
+            float steady=Mathf.Clamp((1f-EyeSideKeep)*(eyeSide-_eyeSideMean),-.03f,.03f)*_carrySway*Mathf.SmoothStep(0f,1f,_swayGate);
+            Vector3 eyeWant=eyeBefore-right*steady;
+            // The head keeps its turn, so the head bone itself moves by the eyes' miss.
+            Vector3 pivot=neck.position, headNow=head.position;
+            Vector3 headWant=headNow+(eyeWant-(_head.position+_head.rotation*_eyeInHead));
+            Vector3 was=headNow-pivot, want=headWant-pivot;
+            if((headWant-headNow).sqrMagnitude<1e-10f || was.sqrMagnitude<1e-6f || want.sqrMagnitude<1e-6f) return;
+            neck.rotation=Quaternion.FromToRotation(was,want)*neck.rotation;
+            head.rotation=headTurn;
+        }
+
+        /// <summary>The share of the eyes' own side sway about their running place kept while the chest sways (see SwayWithStep).
+        /// The reference's eyes go 1.1 cm across a step; keeping .4 left ours 1.4-1.8 and the rapier hand 4.2 cm across the first
+        /// person's view (director, v02: at most 4); .25 gives about 1.0 and 3.9.</summary>
+        public const float EyeSideKeep = .25f;
+
+        // This frame's sway, for a point that rode the chest through it (the animated left hand the carried shield hangs on): the
+        // chest carried it whole; it keeps the share the reference's hands show of its
+        // own carry by the chest's turn, ahead and sideways (ShieldHeldAhead, SwayHeldSide), as the held grip does. Each hand on its
+        // own: the reference's shield hand goes ahead as its shoulder does, 9.4 cm, against the sword hand.
+        private bool _swayed;
+        private Vector3 _swayRigidAt,_swayRigidTo,_swayTurnedTo,_leanOnlyAt,_leanOnlyTo;
+        private Quaternion _swayRigidTurn=Quaternion.identity,_leanOnlyTurn=Quaternion.identity;
+        private Vector3 SwayedLikeWeapon(Vector3 point)
+        {
+            if(!_swayed || !_frameCarried) return point;
+            Vector3 beforeLean=_leanOnlyAt+Quaternion.Inverse(_leanOnlyTurn)*(point-_leanOnlyTo);
+            Vector3 beforeSway=_swayRigidAt+Quaternion.Inverse(_swayRigidTurn)*(beforeLean-_swayRigidTo);
+            Vector3 rigid=_swayTurnedTo+_swayRigidTurn*(beforeSway-_swayRigidAt)-beforeSway;
+            Vector3 right=_body.right, ahead=_body.forward, up=_body.up;
+            Vector3 swayed=beforeSway+right*(SwayHeldSide*Vector3.Dot(rigid,right))+ahead*(ShieldHeldAhead*Vector3.Dot(rigid,ahead))+up*Vector3.Dot(rigid,up);
+            return _leanOnlyTo+_leanOnlyTurn*(swayed-_leanOnlyAt);
         }
 
         // The frame as presented, put back once the body is posed (the lean carries a copy with the chest for this frame only).
@@ -1695,7 +1927,7 @@ namespace Emberdelve.Player
         private void RestoreFrame()
         {
             if(!_frameCarried) return;
-            _frame=_givenFrame; _frameCarried=false; _leanTurn=Quaternion.identity; _leanFix=Quaternion.identity;
+            _frame=_givenFrame; _frameCarried=false; _leanTurn=Quaternion.identity; _leanFix=Quaternion.identity; _swayed=false;
         }
 
         // The body's axes as the arms see them: turned by the lean while the frame is carried, so the elbow hints and the elbow
@@ -1767,22 +1999,20 @@ namespace Emberdelve.Player
             _rangedTable.Hold=Mathf.MoveTowards(_rangedTable.Hold,1f,(float.IsInfinity(_poseDt) ? 1f : _poseDt)*HoldBlendIn);
             float w=Mathf.SmoothStep(0f,1f,_rangedTable.Hold);
             if(pose.Body.Valid) PoseStance(pose.Body,w); else TurnChest(0f);
-            LeanWithGaze();
-            Quaternion aim=_frame.Rotation; Vector3 eye=_frame.Eye;   // the view frame, carried with the chest by the lean
-            // The carry moves the whole keyed bow frame. Hands, arrows and riser still share
-            // the same transform. The nock, full draw and release keep the combat frame.
+            // The bow at the ready sways with the step's chest, the whole keyed bow frame with it (hands, arrows and riser share
+            // it); it stills as the draw takes the arrow, so the nock, full draw and release keep the combat frame. The crossbow
+            // keeps its frame: the reference runs with it only aimed (AS_Crossbow_Aim_RunF, shoulders 4.3 degrees; ours 4.5).
             bool carrying = !crossbow && !_guard && !_reaction.IsActive && _rangedTable.State == "ready";
+            float poseDt = float.IsInfinity(_poseDt) ? 1f : _poseDt;
             if (carrying)
-                _bowCarryWeight = Mathf.MoveTowards(_bowCarryWeight, _walkCarryWeight, _poseDt * 8f);
+                _bowCarryWeight = Mathf.MoveTowards(_bowCarryWeight, _walkCarryWeight, poseDt * 8f);
             else if (!crossbow && _rangedTable.State == "draw")
                 _bowCarryWeight = Mathf.Min(_bowCarryWeight, _walkCarryWeight * (1f - Mathf.SmoothStep(0f, 1f, _drawProgress / BowPresentation.ArrowTakenAt)));
             else
                 _bowCarryWeight = 0f;
-            if (_bowCarryWeight > 0f)
-            {
-                eye += _body.right * (_hipSway * .65f * _bowCarryWeight);
-                aim = Quaternion.AngleAxis(_stepReach * 5f * _bowCarryWeight, _body.up) * aim;
-            }
+            CarrySway(_bowCarryWeight, true, pose.Weapon);
+            LeanWithGaze();
+            Quaternion aim=_frame.Rotation; Vector3 eye=_frame.Eye;   // the view frame, carried with the chest by the lean and the sway
             // The string hand once it has let go: in the view's own frame, not moved onto the sight or canted with the bow.
             Vector3 eyeFree=eye; Quaternion aimFree=aim;
             Quaternion turn=aim*Quaternion.LookRotation(pose.Ahead,pose.Up);
@@ -1865,6 +2095,16 @@ namespace Emberdelve.Player
                 stringElbow=Vector3.Lerp(stringElbow,eyeFree+aimFree*pose.RightElbow,letGo);
                 rightFrame=Quaternion.Slerp(rightFrame,Quaternion.LookRotation(aimFree*pose.RightFingers,aimFree*pose.RightPalm),letGo);
             }
+            // The free string hand at the ready swings ahead and back against the feet, as the reference's does in its run
+            // (AS_Longbow_Stand_RunF: hand_r 14.1 cm peak to peak, 156 degrees from the right foot's reach; 7.9 of it is its
+            // shoulder carried by the chest, the rest the arm's own swing). The bow frame carries it only a fifth of that
+            // (BowSwayHeldAhead), so it stood at the belt under the turning chest (director, v01: 2-3 cm). After the let-go blend, which places the free hand.
+            if(!crossbow && _rangedTable.State=="ready" && _carrySwayBow)
+            {
+                Vector3 swing=_body.forward*(-BowFreeHandSwing*_swayTurnStep*_carrySway);
+                rightWrist+=swing; stringElbow+=.5f*swing;
+            }
+
             bool fitting=heldBow!=null && _mainId=="hollow_bow" && _rangedTable.StringFingersShown;
             bool onString=fitting && _rangedTable.State=="draw";
             if(onString)
@@ -2412,14 +2652,18 @@ namespace Emberdelve.Player
         /// <summary>How far the legs and the pelvis follow the measured stance now (0 walking, 1 standing).</summary>
         public float StanceWeight => _stanceWeight;
 
-        private void PoseStance(in BodySwordMotion.Stance s,float w, bool walkingSword = false)
+        private void PoseStance(in BodySwordMotion.Stance s,float w)
         {
-            _stanceWeight=Application.isPlaying ? Mathf.MoveTowards(_stanceWeight,_standing ? 1f : 0f,_poseDt*StanceRate) : (_standing ? 1f : 0f);
+            // The first gait sample still belongs to the old clip. Blend timed
+            // poses in either mode. PoseNow() passes infinity for a single key.
+            _stanceWeight = Mathf.MoveTowards(_stanceWeight, _standing ? 1f : 0f, _poseDt * StanceRate);
             Quaternion body=_body.rotation; Vector3 root=_body.position;
             float scale=_anatomy.RestHipsHeight>.1f ? _anatomy.RestHipsHeight/BodySwordMotion.ReferencePelvisHeight : 1f;
             // An armed walking body keeps the feet supplied by its gait even when this
             // presentation has not received a separate standing request.
-            float legs = w * Mathf.Min(_stanceWeight, 1f - _walkWeight) * (1f - _lateralWeight);
+            float stance = Mathf.Min(_stanceWeight, 1f - _walkWeight);
+            if (_mainId == "ember_rapier") stance = Mathf.SmoothStep(0f, 1f, stance);
+            float legs = w * stance * (1f - _lateralWeight);
             // Where the feet stood before the pelvis moves: a walking body keeps its gait's feet.
             Vector3 ankleL=_leftFoot!=null ? _leftFoot.position : Vector3.zero, ankleR=_rightFoot!=null ? _rightFoot.position : Vector3.zero;
             Vector3 kneeL=_leftLowerLeg!=null ? _leftLowerLeg.position : Vector3.zero, kneeR=_rightLowerLeg!=null ? _rightLowerLeg.position : Vector3.zero;
@@ -2439,11 +2683,6 @@ namespace Emberdelve.Player
             {
                 Quaternion pelvis=_anatomy.PelvisFrame;
                 Quaternion chestTurn = s.ChestTurn;
-                if (walkingSword && _walkCarryWeight > 0f)
-                {
-                    Quaternion counterTurn = Quaternion.Euler(0f, _stepReach * 6.5f, _hipSway * 65f);
-                    chestTurn = Quaternion.Slerp(Quaternion.identity, counterTurn, _walkCarryWeight) * chestTurn;
-                }
                 Quaternion keyed=InsideRanges(pelvis,body*chestTurn,HumanJointRanges.Motion.SpineTwist,HumanJointRanges.Motion.SpineBend,HumanJointRanges.Motion.SpineSide,KeyTrunkBack);
                 // A measured key's chest on our rest chest (BodySwordMotion.ReferenceChestRest). The fix is the chest bone's alone:
                 // shared with the lower spine it tipped that back 3-4.5 degrees (the reference's stands upright) and carried the

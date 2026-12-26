@@ -26,7 +26,8 @@ namespace Emberdelve.Player
             _greatSideSupport = -1;
             _greatWalking = _greatSettling = false;
             _greatPlanted = false;
-            _terrainWeight = 0f;
+            _terrainWeight = _terrainCarryTime = 0f;
+            _stairGrade = _stairOffset = _stairVelocity = 0f;
             _crouchPlantsKnown = false;
             _crouchWalking = false;
             _jumpPose = false;
@@ -39,12 +40,69 @@ namespace Emberdelve.Player
         private Vector3 _strideEye, _strideVelocity, _strideRoot;
         private float _strideSettle, _strideFlex, _strideLateral, _stairOffset, _stanceEyeFollow;
         private bool _strideKnown;
+        private float _stairCarry, _stairVelocity, _stairGrade;
         internal float RunSample { private get; set; }
         internal float LongStep { private get; set; }
         private float _strideReach;
 
+        // Integrate the grade across a stride, not the instantaneous height of
+        // the capsule. Subtract the entire motor step to keep the pelvis in world
+        // space. The terrain IK below still plants each boot on its own tread.
+        private void FollowGroundGrade(Vector3 step, float dt)
+        {
+            if (_jumpPose || _terrainCarryTime > 0f || Mathf.Abs(step.y) > .25f)
+            {
+                _stairGrade = _stairOffset = _stairVelocity = 0f;
+                return;
+            }
+
+            float rise = 0f, target = 0f;
+            if (_terrainWeight > 0f)
+            {
+                _stairOffset -= step.y;
+                step.y = 0f;
+                float distance = step.magnitude;
+                if (distance > .0005f)
+                {
+                    // The probes span one metre. Lead the short spatial filter
+                    // so the knees start flexing before the capsule crosses a lip.
+                    const float lead = .15f;
+                    Vector3 direction = step * (1f / distance);
+                    Vector3 center = _body.position + direction * (lead - .5f * distance);
+                    Vector3 half = direction * .5f;
+                    float grade = 0f;
+                    if (TerrainFloor(center - half, out var rear) && TerrainFloor(center + half, out var front))
+                    {
+                        float delta = front.point.y - rear.point.y;
+                        if (Mathf.Abs(delta) <= .65f) grade = delta;
+                    }
+                    _stairGrade = Mathf.Lerp(_stairGrade, grade, 1f - Mathf.Exp(-distance / lead));
+                    rise = _stairGrade * distance;
+                    // Keep flexion in reserve for the leg on the lower tread.
+                    target = -.18f * Mathf.Abs(_stairGrade);
+                    dt = Mathf.Min(dt, distance / 3f);
+                }
+            }
+            else
+            {
+                _stairGrade = 0f;
+                if (Mathf.Abs(_stairOffset) < .00001f && Mathf.Abs(_stairVelocity) < .0001f)
+                {
+                    _stairOffset = _stairVelocity = 0f;
+                    return;
+                }
+            }
+
+            // Correct slow drift and settle onto a landing without feeding
+            // individual contacts straight back into the upper body.
+            _stairOffset = Mathf.SmoothDamp(_stairOffset + rise, target, ref _stairVelocity,
+                _standing ? .10f : .19f, Mathf.Infinity, dt);
+            _stairOffset = Mathf.Clamp(_stairOffset, -.22f, .22f);
+        }
+
         private void SteadyWalkingPosture(float dt)
         {
+            _stairCarry = 0f;
             if (!_eyeKnown || !_head || !_hips || !_body || _anatomy == null ||
                 !_anatomy.HasLeg(0) || !_anatomy.HasLeg(1) || !(dt > 0f && dt <= .12f))
             {
@@ -60,7 +118,7 @@ namespace Emberdelve.Player
                 _strideKnown = true;
                 _strideEye = local;
                 _strideVelocity = Vector3.zero;
-                _strideSettle = _strideFlex = _strideLateral = _strideReach = _stairOffset = 0f;
+                _strideSettle = _strideFlex = _strideLateral = _strideReach = _stairGrade = _stairOffset = _stairVelocity = 0f;
                 return;
             }
 
@@ -72,7 +130,7 @@ namespace Emberdelve.Player
             {
                 _strideEye = local;
                 _strideVelocity = Vector3.zero;
-                _stairOffset = 0f;
+                _stairGrade = _stairOffset = _stairVelocity = 0f;
                 return;
             }
 
@@ -114,22 +172,13 @@ namespace Emberdelve.Player
             float longStep = Mathf.Clamp01(LongStep * 1.65f) * (1f - _lateralWeight) * (1f - _terrainWeight) * (1f - jog);
             _strideReach = Mathf.MoveTowards(_strideReach, longStep, dt * 7f);
             shift.y -= .029f * _strideReach;
-            if (_terrainWeight > 0f && !_jumpPose)
-            {
-                // Absorb a riser in the knees, then recover continuously. Limit the
-                // displacement carried across steps and leave jump timing alone.
-                // On the landing let the remaining flexion unwind at the same
-                // pace as the torso. A constant preload would be released twice,
-                // first when the clip stops then again as the stride fades out.
-                float settleTime = Mathf.Abs(step.y) <= .001f ? .12f : .03f;
-                _stairOffset = Mathf.Clamp((_stairOffset - step.y) * Mathf.Exp(-dt / settleTime), -.055f, .055f);
-                shift.y += _stairOffset * _terrainWeight;
-            }
-            else _stairOffset = 0f;
-            // The crossover can traverse more than 75 mm as the forward
-            // clip takes over. Allow the filter to finish that transition.
+            // Limit the clip correction separately. A full riser can exceed that
+            // budget by itself and must never leak through to the eyes or the hands.
             shift = Vector3.ClampMagnitude(shift, .11f) * weight;
-
+            FollowGroundGrade(step, dt);
+            float stair = _stairOffset * weight;
+            shift.y += stair;
+            if (!_swing && !_recoil && !_reaction.IsActive) _stairCarry = stair;
             shift.y += lift;
             Vector3 right = _rightFoot.position, left = _leftFoot.position;
             float runway = _body.position.y;
