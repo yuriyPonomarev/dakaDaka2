@@ -47,6 +47,14 @@ namespace Emberdelve.EditorTools
             public string format;
             public string character;
             public Part[] parts;
+            public FitBone[] fitting;
+        }
+
+        [Serializable]
+        class FitBone
+        {
+            public string name;
+            public float[] point, turn;
         }
 
         [Serializable]
@@ -124,15 +132,106 @@ namespace Emberdelve.EditorTools
             return file;
         }
 
-        static void Build(string className, Material material)
+        // A standalone fitting model. Both class controllers use the same avatar and strides.
+        // Keep it outside Resources until a class explicitly selects this visual.
+        [MenuItem("Emberdelve/Visual/Build Ragged Player")]
+        public static void BuildRagged() => BuildFittingModel("Ragged");
+
+        [MenuItem("Emberdelve/Visual/Build Ragged Warrior")]
+        public static void BuildRaggedWarrior() => BuildFittingModel("RaggedWarrior");
+
+        static void BuildFittingModel(string model)
         {
+            Saved.Clear();
+            Build(model, PlayerMaterial(), "Warrior", Art + "/" + model + ".prefab");
+            AssetDatabase.SaveAssets();
+            VerifySavedMeshes();
+        }
+
+        // The bare man worn gear goes over (Tools/Art/LowPolyPlayers/doll.py): hair, shirt and trousers are separate parts
+        // named for the slots that hide them. Outside Resources until a class selects it.
+        [MenuItem("Emberdelve/Visual/Build Player Doll")]
+        public static void BuildPlayerDoll()
+        {
+            Saved.Clear();
+            Build("PlayerDoll", PlayerMaterial(), "Warrior", Art + "/PlayerDoll.prefab");
+            AssetDatabase.SaveAssets();
+            VerifySavedMeshes();
+        }
+
+        // Rest matrices are expressed in model metres, before the Humanoid T-pose correction.
+        // Apply absolute deltas to the imported rotations, then keep the original muscle axes
+        // in the avatar definition. The fitting pose must not become the animation T-pose.
+        static void FitWarrior(Animator animator, Dictionary<string, Transform> bones, FitBone[] fit)
+        {
+            if (fit == null || fit.Length == 0) throw new InvalidDataException("Rebuild RaggedWarrior with ragged.py warrior.");
+            var description = animator.avatar.humanDescription;
+            var rotations = bones.ToDictionary(b => b.Key, b => b.Value.rotation);
+            var moved = new HashSet<string>();
+            foreach (var b in fit)
+            {
+                if (!bones.ContainsKey(b.name) || !moved.Add(b.name) ||
+                    b.point?.Length != 3 || b.turn?.Length != 4)
+                    throw new InvalidDataException("Invalid RaggedWarrior bone " + b.name);
+            }
+            void ApplyRest()
+            {
+                foreach (var b in fit)
+                {
+                    var rotation = new Quaternion(b.turn[0], b.turn[1], b.turn[2], b.turn[3]);
+                    bones[b.name].SetPositionAndRotation(new Vector3(b.point[0], b.point[1], b.point[2]), rotation * rotations[b.name]);
+                }
+            }
+            ApplyRest();
+
+            var skeleton = description.skeleton;
+            for (int i = 0; i < skeleton.Length; ++i)
+                if (moved.Contains(skeleton[i].name))
+                    skeleton[i].position = bones[skeleton[i].name].localPosition;
+            description.skeleton = skeleton;
+            var modelName = animator.name;
+            Avatar fitted;
+            try
+            {
+                animator.name = skeleton[0].name;
+                fitted = AvatarBuilder.BuildHumanAvatar(animator.gameObject, description);
+            }
+            finally { animator.name = modelName; }
+            if (!fitted || !fitted.isHuman || !fitted.isValid)
+                throw new InvalidOperationException("Failed to build RaggedWarrior humanoid.");
+            fitted.name = "RaggedWarriorAvatar";
+            var path = Art + "/RaggedWarriorAvatar.asset";
+            var saved = AssetDatabase.LoadAssetAtPath<Avatar>(path);
+            if (saved == null)
+            {
+                AssetDatabase.CreateAsset(fitted, path);
+                saved = fitted;
+            }
+            else
+            {
+                EditorUtility.CopySerialized(fitted, saved);
+                EditorUtility.SetDirty(saved);
+                Object.DestroyImmediate(fitted);
+            }
+            animator.avatar = saved;
+            // Avatar construction can restore the imported pose. Bind the mesh to the
+            // fitted rest pose, including its A-pose rotations, after installing the avatar.
+            ApplyRest();
+            foreach (var b in fit)
+                if (Vector3.Distance(bones[b.name].position, new Vector3(b.point[0], b.point[1], b.point[2])) > .0001f)
+                    throw new InvalidOperationException("RaggedWarrior rest position mismatch: " + b.name);
+        }
+
+        static void Build(string className, Material material, string motionClass = null, string prefabPath = null)
+        {
+            motionClass ??= className;
             PartsFile file = Load(className);
             string source = EmberdelveUnifiedHuman.ModelPath;
             var sourceModel = AssetDatabase.LoadAssetAtPath<GameObject>(source);
             if (sourceModel == null) throw new InvalidOperationException("Low-poly players: missing " + source);
-            var controller = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(ControllerFolder + "/" + className + ".controller");
+            var controller = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(ControllerFolder + "/" + motionClass + ".controller");
             if (controller == null)
-                throw new InvalidOperationException("Low-poly players: missing " + ControllerFolder + "/" + className + ".controller");
+                throw new InvalidOperationException("Low-poly players: missing " + ControllerFolder + "/" + motionClass + ".controller");
 
             var root = new GameObject(className + "Avatar");
             try
@@ -153,6 +252,8 @@ namespace Emberdelve.EditorTools
                     if (!byName.ContainsKey(bone.name)) byName.Add(bone.name, bone);
                 if (!byName.TryGetValue("root", out Transform hips))
                     throw new InvalidOperationException("Low-poly players: the rig has no bone named 'root' (Hips).");
+
+                if (className == "RaggedWarrior") FitWarrior(animator, byName, file.fitting);
 
                 // the rig's own body stays in the prefab, switched off
                 foreach (var original in model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
@@ -194,14 +295,14 @@ namespace Emberdelve.EditorTools
                 // Same rig and the same Walk/Run clips as the class's grim body, so the same measured strides
                 // (PlayerAvatar matches the gait rate to them; without the component it falls back to the skeleton default).
                 var strides = root.AddComponent<Emberdelve.AI.LocomotionStrides>();
-                var grim = AssetDatabase.LoadAssetAtPath<GameObject>(Folder + "/" + className + ".prefab");
+                var grim = AssetDatabase.LoadAssetAtPath<GameObject>(Folder + "/" + motionClass + ".prefab");
                 var grimStrides = grim != null ? grim.GetComponent<Emberdelve.AI.LocomotionStrides>() : null;
                 if (grimStrides == null)
-                    throw new InvalidOperationException("Low-poly players: " + Folder + "/" + className + ".prefab has no LocomotionStrides to copy.");
+                    throw new InvalidOperationException("Low-poly players: " + Folder + "/" + motionClass + ".prefab has no LocomotionStrides to copy.");
                 strides.walk = grimStrides.walk;
                 strides.run = grimStrides.run;
 
-                string prefabPath = Folder + "/" + className + "LowPoly.prefab";
+                prefabPath ??= Folder + "/" + className + "LowPoly.prefab";
                 PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
                 Debug.Log("Low-poly players: " + prefabPath + ", " + file.parts.Length + " parts, " + triangles + " triangles, shader '" + material.shader.name + "'.");
             }

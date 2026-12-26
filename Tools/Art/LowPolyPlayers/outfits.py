@@ -318,9 +318,11 @@ def fit_warrior_shoulder(parts):
     return original_loops
 
 
-def export(parts, name, path, original_loops=None):
+def export(parts, name, path, original_loops=None, *, fitting=None):
     original_loops = original_loops or {}
     out = {"format": FORMAT, "character": name, "parts": []}
+    if fitting:
+        out["fitting"] = fitting
     for m in parts:
         bones = sorted({k for w in m.wts for k in w})
         bi = {b: i for i, b in enumerate(bones)}
