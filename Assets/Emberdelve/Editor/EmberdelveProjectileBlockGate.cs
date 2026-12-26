@@ -1104,6 +1104,26 @@ namespace Emberdelve.EditorTools
                     "ordinary real-player crossbow launch refuses an eye-to-muzzle wall");
                 Check(_authority.ActiveProjectileCount == flights && ranged.Magazine == magazine && ranged.Reserve == reserve,
                     "middle-wall refusal creates no flight and spends no loaded or reserve ammunition");
+
+                // Exercise the weapon as well as the authority. A refused release used to
+                // forfeit a round and play the local shot even though no bolt existed.
+                int shots = 0, attacks = 0;
+                void OnShot() => shots++;
+                void OnAttack(AttackIntent _) => attacks++;
+                ranged.ShotFired += OnShot;
+                ranged.AttackStarted += OnAttack;
+                try { ranged.Fire(1f); }
+                finally
+                {
+                    ranged.ShotFired -= OnShot;
+                    ranged.AttackStarted -= OnAttack;
+                }
+                Check(!ranged.LastDrawShot && shots == 0 && attacks == 0
+                    && _authority.LastAttackRejectReason == "projectile muzzle is obstructed by level geometry",
+                    "blocked weapon release reports the obstruction without playing a shot");
+                Check(_authority.ActiveProjectileCount == flights && ranged.Magazine == magazine && ranged.Reserve == reserve,
+                    "blocked weapon release preserves magazine, reserve and flights");
+
                 wall.GetComponent<Collider>().enabled = false;
                 Physics.SyncTransforms();
                 var clear = new AttackIntent(_defender.CombatId, _defender.Kind, weapon, 1f,

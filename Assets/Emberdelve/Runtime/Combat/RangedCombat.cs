@@ -529,24 +529,16 @@ namespace Emberdelve.Combat
             CombatDiagnostics.Log("ranged-shot",
                 $"[RangedCombat] projectile #{sequence} ({_weapon.weaponId}) charge {charge:F2}, accepted={accepted}", this);
 
-            // A rejected launch still consumes the fired round locally, matching the old miss/rejection path.
-            // Accepted launches spend it once on the authority.
-            if (!accepted)
-            {
-                if (_viewBound && GameServices.TryGet<ICombatAuthority>(out ICombatAuthority forfeiting)
-                    && forfeiting.TryForfeitRound(rig.CombatSender, rig.CombatId))
-                {
-                    // the record lost the round and pushed it back into this view
-                }
-                else _magazine = Mathf.Max(0, _magazine - 1);
-            }
+            // Only the authority spends ammo, and only when it creates a projectile.
+            if (!accepted) return false;
+
             GameEvents.RaiseAmmo(OwnerId, _magazine, _reserve);
 
             AttackStarted?.Invoke(intent);
             ShotFired?.Invoke();
 
             if (_magazine == 0) GameEvents.RaiseToast(OwnerId, $"Out of {(_weapon != null && !string.IsNullOrEmpty(_weapon.ammoDisplayName) ? _weapon.ammoDisplayName : "ammo")} - press R to reload");
-            return accepted;
+            return true;
         }
 
         private void OnDisable()

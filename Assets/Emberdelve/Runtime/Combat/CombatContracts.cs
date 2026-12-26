@@ -389,7 +389,7 @@ namespace Emberdelve.Combat
         /// <summary>Starts a reload of the weapon in hand; the authority runs the timer and moves the rounds.</summary>
         bool TryStartReload(CombatSenderId sender, int combatId, out string reason);
 
-        /// <summary>A shot the authority refused still costs the round it fired (the old client-side penalty), applied to the record.</summary>
+        /// <summary>Explicitly discard one loaded round. Rejected projectile launches leave ammunition untouched.</summary>
         bool TryForfeitRound(CombatSenderId sender, int combatId);
 
         // ---- R1c3: movement abilities are validated, not executed ------------------------------------------------

@@ -127,7 +127,7 @@ namespace Emberdelve.Combat
             return true;
         }
 
-        /// <summary>The rig reports a shot the authority refused: the fired round is still lost (the pre-R1c2 client behavior), now on the record.</summary>
+        /// <summary>Explicitly discard one loaded round. Rejected projectile launches leave ammunition untouched.</summary>
         public bool TryForfeitRound(CombatSenderId sender, int combatId)
         {
             if (!AuthorizeSender(sender, combatId, "forfeit round", false, out _)) return false;
