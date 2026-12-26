@@ -111,7 +111,7 @@ namespace Emberdelve.Player
         /// <summary>Poses the weapons and arms immediately from the last <see cref="Present"/> (review renders; the game does it in LateUpdate).</summary>
         public void PoseNow() => PoseNow(float.PositiveInfinity);
         /// <summary>As <see cref="PoseNow()"/>, <paramref name="deltaTime"/> seconds after the previous pose (blends and the sword table's clocks run; 0 repeats the same frame).</summary>
-        public void PoseNow(float deltaTime) { _poseDt=deltaTime; _gazeLeaned=false; NextStanceEye(); TwistSpine(); if (_rig != null && _utilityObject != null) PoseUtility(); PoseHeld(); SettleLateralShoes(); PoseStationaryTurn(_poseDt); BraceRapier(); NoteShownStep(); PoseBodyMovement(_poseDt); FinishQuiverPose(); LimitFingers(); SettleStringCarry(); RestoreFrame(); }
+        public void PoseNow(float deltaTime) { _poseDt=deltaTime; _gazeLeaned=false; NextStanceEye(); TwistSpine(); if (_rig != null && _utilityObject != null) PoseUtility(); PoseHeld(); SettleLateralShoes(); PoseStationaryTurn(_poseDt); BraceRapier(); NoteShownStep(); PoseBodyMovement(_poseDt); FinishQuiverPose(); PoseWallHands(); LimitFingers(); SettleStringCarry(); RestoreFrame(); }
         // Last on every pose: the fingers back inside their anatomical ranges (owner, 7 Dec 2026: no finger bent inside out).
         private FingerJointLimits _fingerLimits;
         private void LimitFingers() => _fingerLimits?.Apply(Remember);
@@ -119,6 +119,7 @@ namespace Emberdelve.Player
         private void BindBones(GameObject model)
         {
             FinishGreatChange();
+            ResetWallHands();
             _canChangeGreat = false;
             _greatRun = 0f;
             ResetRapierContact();
@@ -475,6 +476,7 @@ namespace Emberdelve.Player
             if(!visible)
             {
                 ResetPosture();
+                ResetWallHands();
                 _returnTime=0f; if (_helmLift>0f) SetHelmLift(0f);
                 _drawing=false; _drawProgress=0f;
                 var hiddenBow=_mainObject!=null ? _mainObject.GetComponentInChildren<BowPresentation>() : null;
@@ -491,6 +493,7 @@ namespace Emberdelve.Player
             NoteShownStep();
             PoseBodyMovement(_poseDt);
             FinishQuiverPose();
+            PoseWallHands();
             LimitFingers();
             SettleStringCarry();
             RestoreFrame();
@@ -709,6 +712,7 @@ namespace Emberdelve.Player
                 }
                 GuardShieldPose.SetWorldScale(shield,GuardShieldPose.Scale);
                 shield.SetPositionAndRotation(carry,rotation);
+                ClearCarryShield(shield);
             }
 
             if(_leftShoulder==null || _leftElbow==null || _left==null) return;
