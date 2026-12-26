@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using UnityEngine;
 using Emberdelve.Core;
 
@@ -32,6 +34,45 @@ namespace Emberdelve.AI
         private static int _mark;
         private static readonly List<VectorInt> _chain = new List<VectorInt>(64);
         private int _reached;       // cells of _queue the last search went through, in its order
+
+        // All agents on the same floor share the eight legal moves from each cell.
+        // Keep a snapshot because doors and tests can edit links in place between searches.
+        private sealed class Moves
+        {
+            public int Width;
+            public string Mask;
+            public byte[] Links, Allowed;
+        }
+
+        private static readonly ConditionalWeakTable<NavGridData, Moves> FloorMoves =
+            new ConditionalWeakTable<NavGridData, Moves>();
+
+        private byte[] LegalMoves()
+        {
+            if (!_grid.HasSurfaceLinks) return null;
+            var moves = FloorMoves.GetOrCreateValue(_grid);
+            var links = _grid.surfaceLinks;
+            if (moves.Width == _grid.width && moves.Mask == _grid.mask && links.AsSpan().SequenceEqual(moves.Links))
+                return moves.Allowed;
+
+            var allowed = new byte[links.Length];
+            for (int index = 0; index < links.Length; index++)
+            {
+                if (links[index] == 0) continue;
+                var cell = Cell(index);
+                for (int i = 0; i < Steps.Length; i++)
+                {
+                    if ((links[index] & (1 << i)) == 0) continue;
+                    var next = new VectorInt(cell.x + Steps[i].x, cell.y + Steps[i].y);
+                    if (CanStep(cell, next)) allowed[index] |= (byte)(1 << i);
+                }
+            }
+            moves.Width = _grid.width;
+            moves.Mask = _grid.mask;
+            moves.Links = (byte[])links.Clone();
+            moves.Allowed = allowed;
+            return allowed;
+        }
 
         public NavGridPathfinder(NavGridData grid)
         {
@@ -131,6 +172,7 @@ namespace Emberdelve.AI
             _queue[tail++] = first;
 
             bool found = false;
+            byte[] moves = LegalMoves();
 
             while (head < tail)
             {
@@ -147,20 +189,12 @@ namespace Emberdelve.AI
 
                 for (int i = 0; i < Steps.Length; i++)
                 {
-                    VectorInt next = new VectorInt(current.x + Steps[i].x, current.y + Steps[i].y);
-                    // Most neighbours are already in: ask that first, before the rules of the step.
-                    if (!_grid.IsInside(next.x, next.y)) continue;
+                    if (moves != null && (moves[index] & (1 << i)) == 0) continue;
+                    var next = new VectorInt(current.x + Steps[i].x, current.y + Steps[i].y);
+                    if (moves == null && !_grid.IsInside(next.x, next.y)) continue;
                     int nextIndex = Index(next.x, next.y);
                     if (_marks[nextIndex] == _mark) continue;
-                    if (!_grid.CanTraverse(current.x, current.y, next.x, next.y)) continue;
-
-                    if (Steps[i].x != 0 && Steps[i].y != 0)
-                    {
-                        if (!_grid.CanTraverse(current.x, current.y, current.x + Steps[i].x, current.y)) continue;
-                        if (!_grid.CanTraverse(current.x, current.y, current.x, current.y + Steps[i].y)) continue;
-                        if (!_grid.CanTraverse(current.x + Steps[i].x, current.y, next.x, next.y)) continue;
-                        if (!_grid.CanTraverse(current.x, current.y + Steps[i].y, next.x, next.y)) continue;
-                    }
+                    if (moves == null && !CanStep(current, next)) continue;
 
                     _marks[nextIndex] = _mark;
                     _parents[nextIndex] = index;

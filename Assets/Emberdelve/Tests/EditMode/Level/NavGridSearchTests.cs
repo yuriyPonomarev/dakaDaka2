@@ -14,6 +14,35 @@ namespace Emberdelve.Level.Tests
     {
         private static readonly int[] StepX = { 1, -1, 0, 0, 1, 1, -1, -1 }, StepY = { 0, 0, 1, -1, 1, -1, 1, -1 };
 
+        [Test]
+        public void SharedMovesRespectChangedLinksAndBlockedCorners()
+        {
+            var grid = ScriptableObject.CreateInstance<NavGridData>();
+            try
+            {
+                grid.width = grid.height = 2;
+                grid.mask = "....";
+                grid.surfaceLinks = new byte[] { 21, 4, 1, 0 };
+                var a = new NavGridPathfinder(grid);
+                var b = new NavGridPathfinder(grid);
+                var path = new List<Vector3>();
+                var start = grid.CellCenter(0, 0);
+                var end = grid.CellCenter(1, 1);
+                Assert.True(a.TryFindPath(start, end, path));
+                Assert.AreEqual(2, path.Count);
+                grid.surfaceLinks[1] = 0;
+                Assert.True(b.TryFindPath(start, end, path));
+                Assert.AreEqual(3, path.Count);
+                grid.mask = "..#.";
+                Assert.False(a.TryFindPath(start, end, path));
+                grid.mask = "....";
+                grid.surfaceLinks = new byte[] { 21, 4, 1, 0 };
+                Assert.True(b.TryFindPath(start, end, path));
+                Assert.AreEqual(2, path.Count);
+            }
+            finally { Object.DestroyImmediate(grid); }
+        }
+
         [Test] public void RoutesAreThoseOfAPlainSearchOnMapsSearchedInTurn()
         {
             var random = new System.Random(20261222);
