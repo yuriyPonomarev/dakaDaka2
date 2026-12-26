@@ -617,8 +617,9 @@ namespace Emberdelve.Combat
             flight.EndedOnBody = reason == ProjectileEndReason.Body || reason == ProjectileEndReason.Blade
                 || reason == ProjectileEndReason.Shield || reason == ProjectileEndReason.WeaponGuard;
             if (flight.Weapon != null && flight.Weapon.projectileSplashRadius > 0f && flight.Weapon.projectileSplashDamage > 0f)
-                ApplyProjectileSplash(flight, reason == ProjectileEndReason.RangeExhausted || reason == ProjectileEndReason.TimeExpired
-                    ? flight.Position : flight.ImpactPoint, targetId);
+                // The sphere stops one radius before a wall. Local and replicated bursts
+                // use that centre, while ImpactPoint is the point on the surface.
+                ApplyProjectileSplash(flight, flight.Position, targetId);
             ProjectileEnded?.Invoke(new ProjectileEndReport(flight.Serial, flight.InstigatorId, reason, targetId,
                 flight.Origin, flight.Position, flight.ImpactPoint, flight.Steps,
                 flight.Steps * ProjectileBallistics.StepSeconds, flight.Traveled));

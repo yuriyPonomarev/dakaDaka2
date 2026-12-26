@@ -111,6 +111,7 @@ namespace Emberdelve.Net
             }
             NetArrowReplica replica = body.AddComponent<NetArrowReplica>();
             replica.Model = spell ? model : null;
+            if (spell) replica.LevelProbe = Mathf.Max(.01f, weapon.projectileRadius * .5f) + .005f;
             replica.Begin(in shot);
             Replicas[shot.Serial] = replica;
         }
@@ -144,7 +145,7 @@ namespace Emberdelve.Net
                 Vector3 stop = new Vector3(end.X, end.Y, end.Z);
                 // The wire reports the exact stop but no reason. Only audible contact with local level geometry
                 // supplies a client wall cue; a range/time endpoint in open air stays silent.
-                bool onLevel = Physics.CheckSphere(stop, .08f, LayerMask.GetMask(GameConfig.LevelLayerName), QueryTriggerInteraction.Ignore);
+                bool onLevel = Physics.CheckSphere(stop, replica.LevelProbe, LayerMask.GetMask(GameConfig.LevelLayerName), QueryTriggerInteraction.Ignore);
                 if (replica.Model != null)
                 {
                     // A spell bursts instead of sticking: it leaves the replica and owns its lifetime and its burst sound.
@@ -302,6 +303,7 @@ namespace Emberdelve.Net
 
         /// <summary>A spell model (a fireball) flying in this replica; it leaves at the flight's end to burst on its own.</summary>
         public GameObject Model { get; set; }
+        public float LevelProbe { get; set; } = .08f;
 
         /// <summary>Seconds the replica has flown (fixed steps taken).</summary>
         public float Elapsed { get; private set; }
