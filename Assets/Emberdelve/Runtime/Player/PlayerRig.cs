@@ -1089,6 +1089,8 @@ namespace Emberdelve.Player
             if (loadout != null) loadout.SetGuardHeldVisual(guarding);
         }
 
+        internal RemoteWeaponPresentation GuardBody { get; set; }
+
         public bool TryGetProjectileGuardBlade(out GuardBladeBox blade) => TryGetGuardBlade(out blade);
 
         public bool TryGetGuardShield(out GuardShieldShape shield)
@@ -1096,7 +1098,9 @@ namespace Emberdelve.Player
             shield = default;
             DefenseProfile defense = Defense;
             if (!defense.HasShield || !IsGuardingWithDefense(defense) || AimDirection.sqrMagnitude < .0001f) return false;
-            shield = GuardShieldPose.Resolve(AimOrigin, Quaternion.LookRotation(AimDirection.normalized, Vector3.up));
+            shield = GuardBody != null && GuardBody.TryGuardModel(OffhandWeapon, true, out var held, out _)
+                ? new GuardShieldShape(held.position, held.rotation, Mathf.Abs(held.lossyScale.x))
+                : GuardShieldPose.Resolve(AimOrigin, Quaternion.LookRotation(AimDirection.normalized, Vector3.up));
             return true;
         }
 
@@ -1137,7 +1141,9 @@ namespace Emberdelve.Player
             shape = default;
             if (ActiveWeapon == null || !ActiveWeapon.CanBowGuard || Defense.HasShield
                 || !IsGuardingWithDefense(Defense) || AimDirection.sqrMagnitude < .0001f) return false;
-            shape = BowGuardPose.Resolve(AimOrigin, Quaternion.LookRotation(AimDirection.normalized, Vector3.up));
+            shape = GuardBody != null && GuardBody.TryGuardModel(ActiveWeapon, false, out var held, out _)
+                ? new BowGuardShape(held.position, held.rotation)
+                : BowGuardPose.Resolve(AimOrigin, Quaternion.LookRotation(AimDirection.normalized, Vector3.up));
             return true;
         }
 
@@ -1146,7 +1152,9 @@ namespace Emberdelve.Player
             shape = default;
             if (ActiveWeapon == null || !ActiveWeapon.CanCrossbowGuard || Defense.HasShield
                 || !IsGuardingWithDefense(Defense) || AimDirection.sqrMagnitude < .0001f) return false;
-            shape = CrossbowGuardPose.Resolve(AimOrigin, Quaternion.LookRotation(AimDirection.normalized, Vector3.up));
+            shape = GuardBody != null && GuardBody.TryGuardModel(ActiveWeapon, false, out var held, out _)
+                ? new CrossbowGuardShape(held.position, held.rotation)
+                : CrossbowGuardPose.Resolve(AimOrigin, Quaternion.LookRotation(AimDirection.normalized, Vector3.up));
             return true;
         }
 
@@ -1154,8 +1162,15 @@ namespace Emberdelve.Player
         {
             grip = default;
             if (!TryGetGuardBlade(out _)) return false;
-            grip = GuardBladePose.ResolveGripHitShape(AimOrigin, Quaternion.LookRotation(AimDirection.normalized, Vector3.up),
-                ActiveWeapon != null && ActiveWeapon.twoHanded);
+            if (GuardBody != null && GuardBody.TryGuardModel(ActiveWeapon, false, out var held, out _))
+            {
+                float radius = GuardBladePose.GripSize.x * .5f;
+                Vector3 axis = held.up * (GuardBladePose.GripSize.z * .5f - radius);
+                grip = new HitShape(HitLocation.Arms, held.position - axis, held.position + axis, radius);
+            }
+            else
+                grip = GuardBladePose.ResolveGripHitShape(AimOrigin, Quaternion.LookRotation(AimDirection.normalized, Vector3.up),
+                    ActiveWeapon.twoHanded);
             return true;
         }
 
@@ -1170,7 +1185,9 @@ namespace Emberdelve.Player
                 && authority is ICombatFlowState flow && flow.IsSwingInProgress(_combatId)) return false;
             Vector3 aim = AimDirection;
             if (aim.sqrMagnitude < 0.0001f) return false;
-            blade = GuardBladePose.Resolve(AimOrigin, Quaternion.LookRotation(aim.normalized, Vector3.up), true, weapon.twoHanded);
+            blade = GuardBody != null && GuardBody.TryGuardModel(weapon, false, out var held, out float length)
+                ? GuardBladePose.FromHeldModel(held, length, weapon.twoHanded)
+                : GuardBladePose.Resolve(AimOrigin, Quaternion.LookRotation(aim.normalized, Vector3.up), true, weapon.twoHanded);
             return true;
         }
 

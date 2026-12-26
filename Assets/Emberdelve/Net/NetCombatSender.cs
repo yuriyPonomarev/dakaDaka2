@@ -595,7 +595,7 @@ namespace Emberdelve.Net
         {
             // Blocks are physical: put the left-hand shield into the incoming slash by turning towards the side it comes from
             // (right-to-left: turn left, left-to-right: turn right; the CombatFlow gate measures both windows).
-            _turnIntoStrike = TurnIntoStrike(other, _rig != null ? _rig.ActiveWeapon : null, _turnIntoStrike, ShieldTurnIntoStrike, ShieldTurnIntoStrike, ShieldTurnIntoHighCut, ShieldTurnIntoHighCutFromLeft, 0f, ref _pitchIntoStrike);
+            _turnIntoStrike = TurnIntoStrike(other, _rig != null ? _rig.ActiveWeapon : null, _turnIntoStrike, ShieldTurnIntoStrike, ShieldTurnIntoStrike, ShieldTurnIntoHighCut, ShieldTurnIntoHighCutFromLeft, 0f, 0f, ref _pitchIntoStrike);
             Drive(0f, YawTo(_owner.transform.position, other.transform.position) + (_phase == 2 ? _turnIntoStrike : 0f), _phase == 2 ? _pitchIntoStrike : 0f);
             bool dead = _rig != null && _rig.IsDead;
             int myId = _owner.ServerPlayerId.Value;
@@ -653,9 +653,6 @@ namespace Emberdelve.Net
         // 40 degrees up and 0-20 degrees to the right (re-measured 25 Nov after the cut poses changed: blade at pitch -40 catches
         // at yaw -5..20 at 1.1 m and -30..20 at 1.5 m), the shield looking 40 degrees up straight at the attacker (yaw -40..80).
         private const float HighGuardPitch = -40f, BladeTurnIntoHighCut = 5f, ShieldTurnIntoHighCut = 0f;
-        // The mirrored steep cut opens with the blade on the attacker's right (the arming sword's opener, arming_cut_1, blade yaw +65),
-        // so it comes down at the defender's LEFT side. Measured by the same CombatFlow sweep on 8 Dec 2026 (Logs/runs/20261208-041959-321)
-        // at pitch -40: the blade catches it at yaw -80..-45 (1.1 m) and -80..-15 (1.5 m), the shield at -80..-5 (1.1 m) and -80..5 (1.5 m).
         private const float BladeTurnIntoHighCutFromLeft = -60f, ShieldTurnIntoHighCutFromLeft = -40f;
         // A cut "comes down from above" when its hit window opens with the blade raised this far (degrees, negative = up),
         // whatever kind its whole path is classified as.
@@ -677,7 +674,7 @@ namespace Emberdelve.Net
         /// The guard pose for the attacker's current swing (or, before it swings, the opener of its chain): the turn for a
         /// right-to-left or left-to-right slash, and a raised view for a steep cut. <paramref name="pitch"/> is the view pitch to hold.
         /// </summary>
-        private static float TurnIntoStrike(NetPlayerRig attacker, Emberdelve.Data.WeaponData sameKitWeapon, float current, float leftTurn, float rightTurn, float highCutTurn, float highCutFromLeftTurn, float flatPitch, ref float pitch)
+        private static float TurnIntoStrike(NetPlayerRig attacker, Emberdelve.Data.WeaponData sameKitWeapon, float current, float leftTurn, float rightTurn, float highCutTurn, float highCutFromLeftTurn, float armingOpenerTurn, float flatPitch, ref float pitch)
         {
             // A client does not always hold the remote attacker's real weapon data (a remote rig can report its default kit); the duel
             // scripts give both players the same class kit, so the defender's own weapon names the same patterns and the same chain.
@@ -707,6 +704,9 @@ namespace Emberdelve.Net
             if (float.IsNaN(pitch)) pitch = flatPitch;
             if (incoming != null)
             {
+                // Scripted duel only. The arming opener crosses a level guard on the posed Warrior
+                // at 1.10-1.60 m (blade turned right) and 1.41 m (shield facing the attacker).
+                if (incoming.patternId == "arming_cut_1") { pitch = 0f; return armingOpenerTurn; }
                 if (ComesDownFromAbove(incoming)) { pitch = HighGuardPitch; return OpensOnAttackersRight(incoming) ? highCutFromLeftTurn : highCutTurn; }
                 if (incoming.kind == Emberdelve.Data.SwingKind.HorizontalRightToLeft) { pitch = flatPitch; return -leftTurn; }
                 if (incoming.kind == Emberdelve.Data.SwingKind.HorizontalLeftToRight) { pitch = flatPitch; return rightTurn; }
@@ -730,9 +730,8 @@ namespace Emberdelve.Net
                     inventory.Submit(_rig, command);
                 return;
             }
-            // Blocks are physical: the defender catches the chain's right-to-left opener on its blade by turning into the strike
-            // (the CombatFlow gate measures the catching window, about 35-80 degrees to the left); squarely facing takes it in the side.
-            _turnIntoStrike = TurnIntoStrike(other, _rig != null ? _rig.ActiveWeapon : null, _turnIntoStrike, BladeTurnLeft, BladeTurnRight, BladeTurnIntoHighCut, BladeTurnIntoHighCutFromLeft, 21.6f, ref _pitchIntoStrike);
+            // Use the blade's interception angle now that the shield is unequipped.
+            _turnIntoStrike = TurnIntoStrike(other, _rig != null ? _rig.ActiveWeapon : null, _turnIntoStrike, BladeTurnLeft, BladeTurnRight, BladeTurnIntoHighCut, BladeTurnIntoHighCutFromLeft, 15f, 21.6f, ref _pitchIntoStrike);
             Drive(0f, YawTo(_owner.transform.position, other.transform.position) + (_phase <= 2 ? _turnIntoStrike : 0f), _phase <= 2 ? _pitchIntoStrike : 0f);
             int myId = _owner.ServerPlayerId.Value;
             switch (_phase)

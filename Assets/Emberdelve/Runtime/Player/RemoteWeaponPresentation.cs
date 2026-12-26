@@ -68,6 +68,7 @@ namespace Emberdelve.Player
             _utilityObject=HandheldUtilityVisual.Create(item != null ? item : HandheldUtilityVisual.Find(itemId),transform);
         }
         private Renderer[] _mainRenderers,_offRenderers;
+        private BowPresentation _guardBow;
         private WeaponData _main,_off;
         private string _mainId,_offId,_patternId;
         private SwingPatternData _pattern;
@@ -103,6 +104,7 @@ namespace Emberdelve.Player
         public void Bind(PlayerRig rig,GameObject model)
         {
             _rig=rig; _body=rig.transform; _drink=PotionDrinkPresentation.Ensure(rig); BindBones(model);
+            rig.GuardBody = this;
         }
         /// <summary>A body without a rig (edit-mode review renders): the same weapon and arm posing, driven by <see cref="PoseNow"/>.</summary>
         public void BindBody(Transform body,GameObject model) { _rig=null; _body=body; _drink=null; BindBones(model); }
@@ -337,6 +339,28 @@ namespace Emberdelve.Player
             }
             _guard=guard; _swing=swing && _pattern!=null; _elapsed=elapsed; _timing=timing; _frame=StandingPoseFrame(frame);
         }
+        // Read the body's final pose, including its lean, squat and impact reaction. Only the
+        // locally simulated rig supplies contacts to the authority. No client transform is sent.
+        internal bool TryGuardModel(WeaponData weapon, bool shield, out Transform model, out float length)
+        {
+            model = null;
+            length = _modelLength;
+            if (!_guard || _swing || _recoil || _greatChange == GreatChange.Stowing || weapon == null ||
+                !isActiveAndEnabled || (_rig != null && !IsShown)) return false;
+            if (shield)
+            {
+                if (!HoldsShield || _offId != weapon.weaponId || !_offObject) return false;
+                model = _offObject.transform;
+            }
+            else
+            {
+                if (HoldsShield || _mainId != weapon.weaponId || !_mainObject) return false;
+                model = _mainObject.transform;
+                if (weapon.CanBowGuard && _guardBow != null) model = _guardBow.transform;
+            }
+            return model.gameObject.activeInHierarchy;
+        }
+
         private void Replace(ref GameObject target,ref Renderer[] renderers,WeaponData weapon,bool main)
         {
             if(target!=null) { target.SetActive(false); Discard(target); } target=null; renderers=null;
@@ -357,7 +381,11 @@ namespace Emberdelve.Player
             target.name=main ? "RemoteMainHand" : "RemoteOffHand";
             foreach(var collider in target.GetComponentsInChildren<Collider>()) Discard(collider);
             renderers=target.GetComponentsInChildren<Renderer>(true);
-            if(main) _outline=OutlineOf(target,out _outlineReach);
+            if(main)
+            {
+                _outline=OutlineOf(target,out _outlineReach);
+                _guardBow = weapon.CanBowGuard ? target.GetComponentInChildren<BowPresentation>(true) : null;
+            }
         }
         private static void Visibility(Renderer[] renderers,bool visible)
         {

@@ -150,6 +150,18 @@ namespace Emberdelve.Player
             return new Emberdelve.Combat.HitShape(Emberdelve.Core.HitLocation.Arms, center - axis, center + axis, radius);
         }
 
+        // WeaponViewModelSet measures from the fist to the tip along model +Y.
+        // Leave the grip and crossguard out of the metal that can intercept a strike.
+        public static GuardBladeBox FromHeldModel(Transform held, float length, bool twoHanded)
+        {
+            float end = length * Mathf.Abs(held.lossyScale.y);
+            float start = Mathf.Min(twoHanded ? .124f : .08f, end);
+            Vector3 size = BladeSizeFor(twoHanded);
+            size.z = end - start;
+            return new GuardBladeBox(held.position + held.up * ((end + start) * .5f),
+                held.rotation * Quaternion.Euler(-90f, 0f, 0f), size);
+        }
+
         public static GuardBladeBox Resolve(Vector3 aimOrigin, Quaternion aimRotation, bool guarding, bool twoHanded = false)
         {
             ResolveRoot(aimOrigin, aimRotation, guarding, out Vector3 rootPosition, out Quaternion rootRotation, twoHanded);

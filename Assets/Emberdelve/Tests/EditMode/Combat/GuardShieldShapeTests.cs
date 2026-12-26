@@ -1,4 +1,6 @@
 using Emberdelve.Player;
+using Emberdelve.Data;
+using UnityEditor;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -6,6 +8,74 @@ namespace Emberdelve.Combat.Tests
 {
     public sealed class GuardShieldShapeTests
     {
+        [TestCase("ArmingSword")]
+        [TestCase("AshenShortSword")]
+        [TestCase("EmberRapier")]
+        [TestCase("TwoHandedSword")]
+        [TestCase("HollowBow")]
+        [TestCase("EmberCrossbow")]
+        public void GuardFollowsHeldModelThroughPitchAndRelease(string id)
+        {
+            var root = new GameObject("Guard probe");
+            try
+            {
+                var weapon = AssetDatabase.LoadAssetAtPath<WeaponData>("Assets/Emberdelve/Data/Weapon_" + id + ".asset");
+                var shield = AssetDatabase.LoadAssetAtPath<WeaponData>("Assets/Emberdelve/Data/Weapon_EmberbulwarkShield.asset");
+                var model = Object.Instantiate(Resources.Load<GameObject>("Emberdelve/PlayerVisuals/Warrior"), root.transform);
+                var animator = model.GetComponentInChildren<Animator>();
+                animator.Rebind();
+                var view = root.AddComponent<RemoteWeaponPresentation>();
+                view.BindBody(root.transform, model);
+                var restore = typeof(RemoteWeaponPresentation).GetMethod("Update",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                void Step(float pitch, bool raised, string off = "")
+                {
+                    restore.Invoke(view, null);
+                    animator.Update(1f / 60);
+                    view.Present(weapon.weaponId, off, "", raised, false, 0, default,
+                        new SwingFrame(Vector3.up * 1.66f, 0f, pitch), bot: true);
+                    view.PoseNow(1f / 60);
+                }
+                for (int n = 0; n < 90; n++)
+                {
+                    Step(Mathf.Sin(n * .08f) * 70f, true);
+                    if (n < 12) continue;
+                    Assert.IsTrue(view.TryGuardModel(weapon, false, out var held, out float length));
+                    var main = root.transform.Find("RemoteMainHand");
+                    if (weapon.CanBowGuard)
+                        Assert.AreSame(main.GetComponentInChildren<BowPresentation>().transform, held);
+                    else Assert.AreSame(main, held);
+                    if (weapon.IsRanged) continue;
+                    var box = GuardBladePose.FromHeldModel(held, length, weapon.twoHanded);
+                    Vector3 tip = main.TransformPoint(Vector3.up * WeaponViewModelSet.Load().Find(weapon.weaponId).length);
+                    Assert.Less(Vector3.Distance(tip, box.Center + box.Rotation * Vector3.forward * box.HalfExtents.z), .001f);
+                    Vector3 mid = Vector3.Lerp(main.position, tip, .6f);
+                    Vector3 ray = main.forward * .25f;
+                    Assert.IsTrue(box.TrySweep(mid - ray, mid + ray, .005f, out _));
+                    Assert.IsFalse(box.TrySweep(mid - ray + main.right * .10f, mid + ray + main.right * .10f, .005f, out _));
+                    Assert.IsFalse(box.TrySweep(main.position - ray, main.position + ray, .005f, out _));
+                }
+                Step(0, false);
+                Assert.IsFalse(view.TryGuardModel(weapon, false, out _, out _));
+                if (weapon.twoHanded) return;
+                Step(0, true, shield.weaponId);
+                Assert.IsFalse(view.TryGuardModel(weapon, false, out _, out _));
+                Assert.IsTrue(view.TryGuardModel(shield, true, out var board, out _));
+                Assert.AreSame(root.transform.Find("RemoteOffHand"), board);
+                Assert.IsTrue(BodyFirstPersonView.EyeInHead(animator, model.transform, 1.68f, out var eyeOffset, out _));
+                var head = animator.GetBoneTransform(HumanBodyBones.Head);
+                foreach (float pitch in new[] { -84f, 84f, -84f, 45f, 0f })
+                {
+                    Step(pitch, true, shield.weaponId);
+                    var eye = head.position + head.rotation * eyeOffset;
+                    var top = Quaternion.Euler(-pitch, 0, 0) * (board.TransformPoint(Vector3.up * .4f) - eye);
+                    Assert.Greater(top.z, .05f, $"Shield clipped at {pitch}");
+                    Assert.Less(Mathf.Abs(top.y), .7f * top.z, $"Shield rim left view at {pitch}");
+                }
+            }
+            finally { Object.DestroyImmediate(root); }
+        }
+
         [Test]
         public void ModelUnderScaledArms_HasTheSameWorldPoseAndSizeAsAuthority()
         {
