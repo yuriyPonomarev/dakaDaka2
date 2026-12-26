@@ -24,7 +24,8 @@ namespace DakaDaka.CryptDemo
         readonly UI.Slider[] sliders = new UI.Slider[EffectCount];
         readonly UI.Text[] values = new UI.Text[EffectCount];
         readonly UI.Text[] titles = new UI.Text[EffectCount];
-        readonly UI.Text allLabel;
+        readonly UI.Text allLabel, currentFloor, classicFloor;
+        public bool ClassicFloor { get; private set; }
         readonly RectTransform window, hint;
         readonly Action apply;
         readonly string preferencePrefix = PreferencePrefix();
@@ -46,7 +47,7 @@ namespace DakaDaka.CryptDemo
 
         public Canvas Canvas { get; }
 
-        public CisternPanel(Transform parent, Action onChange, UnityAction close, bool hasWater)
+        public CisternPanel(Transform parent, Action onChange, UnityAction close, bool hasWater, bool raidStone)
         {
             apply = onChange;
             Canvas = UiFactory.EnsureCanvas("CisternControls", 950);
@@ -62,7 +63,8 @@ namespace DakaDaka.CryptDemo
             Text(hint,"Key","J",Brass,17,14,0,19,35,true);
             Text(hint,"Hint","Эффекты",Paper,16,42,0,103,35);
 
-            float gap = hasWater ? 0 : 72;
+            float stoneRow = raidStone ? 72 : 0;
+            float gap = (hasWater ? 0 : 72) - stoneRow;
             window = Surface(Canvas.transform,"EffectsPanel",Ink,0,0,Width,Height-gap);
             Dock(window);
             Surface(window,"Edge",Brass,0,0,Width,3);
@@ -73,13 +75,21 @@ namespace DakaDaka.CryptDemo
             Row(Effect.Normals,"Карта нормалей",114);
             Row(Effect.Roughness,"Шероховатость",150);
             Row(Effect.AO,"Затенение (AO)",186);
-            Group(hasWater ? "СВЕТ И ВОДА" : "СВЕТ",230);
-            Row(Effect.Shadows,"Мягкие тени",254);
-            Row(Effect.Scatter,"Рассеивание (SSS)",290);
+            if (raidStone)
+            {
+                Row(Effect.WorldStone,"Камень 2-го этажа",222);
+                ClassicFloor = preferencePrefix != null && PlayerPrefs.GetInt(preferencePrefix+"ClassicFloor",0) == 1;
+                Text(window,"FloorStyle","Пол",Paper,15,19,258,94,34,true);
+                currentFloor = ActionButton("CurrentFloor","Текущий",()=>SelectFloor(false),116,260,134,30);
+                classicFloor = ActionButton("ClassicFloor","Классический",()=>SelectFloor(true),254,260,158,30);
+            }
+            Group(hasWater ? "СВЕТ И ВОДА" : "СВЕТ",230+stoneRow);
+            Row(Effect.Shadows,"Мягкие тени",254+stoneRow);
+            Row(Effect.Scatter,"Рассеивание (SSS)",290+stoneRow);
             if (hasWater)
             {
-                Row(Effect.Reflection,"Отражение воды",326);
-                Row(Effect.Caustics,"Каустика",362);
+                Row(Effect.Reflection,"Отражение воды",326+stoneRow);
+                Row(Effect.Caustics,"Каустика",362+stoneRow);
             }
             Row(Effect.Fresnel,"Эффект Френеля",398-gap);
             Group("АТМОСФЕРА И ЦВЕТ",442-gap);
@@ -115,8 +125,16 @@ namespace DakaDaka.CryptDemo
             if (!visible) Save();
         }
 
+        void SelectFloor(bool classic)
+        {
+            if (ClassicFloor == classic) return;
+            ClassicFloor = classic;
+            Changed();
+        }
+
         void SetAll(bool reset)
         {
+            if (reset) ClassicFloor = false;
             bool enable = reset || !Array.Exists(toggles,t=>t && t.isOn);
             for (int i=0;i<toggles.Length;i++)
             {
@@ -127,8 +145,19 @@ namespace DakaDaka.CryptDemo
             Changed();
         }
 
+        static void Highlight(UI.Text label, bool selected)
+        {
+            label.color = selected ? Ink : Paper;
+            label.transform.parent.GetComponent<UI.Image>().color = selected ? Brass : Button;
+        }
+
         void Refresh()
         {
+            if (currentFloor)
+            {
+                Highlight(currentFloor,!ClassicFloor);
+                Highlight(classicFloor,ClassicFloor);
+            }
             for (int i=0;i<toggles.Length;i++)
             {
                 if (!toggles[i]) continue;
@@ -161,6 +190,7 @@ namespace DakaDaka.CryptDemo
                 PlayerPrefs.SetInt(key + ".on", toggles[i].isOn ? 1 : 0);
                 PlayerPrefs.SetInt(key + ".value", Mathf.RoundToInt(sliders[i].value));
             }
+            if (currentFloor) PlayerPrefs.SetInt(preferencePrefix+"ClassicFloor",ClassicFloor ? 1 : 0);
             PlayerPrefs.Save();
             dirty = false;
         }

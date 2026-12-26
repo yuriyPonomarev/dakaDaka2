@@ -27,7 +27,7 @@ namespace DakaDaka.CryptDemo
         public Shader tone;
 
         readonly List<Material> instances = new();
-        readonly List<(Renderer mesh, Vector4 room)> masonry = new();
+        readonly List<(Renderer mesh, Vector4 room, Material floor)> masonry = new();
         readonly List<Renderer> candles = new();
         readonly Dictionary<MiniMapModuleData,Vector4> glows = new();
         MiniMapModuleData[] rooms;
@@ -106,7 +106,7 @@ namespace DakaDaka.CryptDemo
             var controls = gameObject.AddComponent<CisternEffects>();
             controls.director = director;
             controls.rooms = masonry.ToArray();
-            controls.raidDetail = stone.GetTexture("_Relief");
+            controls.classicFloor = stone;
             controls.candles = candles.ToArray();
             controls.mist = mist;
             controls.grading = grading;
@@ -148,10 +148,9 @@ namespace DakaDaka.CryptDemo
             var root = room.transform;
             var mesh = root.Find("Architecture")?.GetComponent<MeshRenderer>();
             if (!mesh) return;
-            // The baker assigns distinct stone maps to walls, paving and vaults.
-            // Send effects through the property block without replacing any of the five slots.
+            // Keep each room's own paving so a style change is fully reversible.
             var p = root.position;
-            masonry.Add((mesh,new Vector4(p.x,p.z,p.y + room.wallHeight,0)));
+            masonry.Add((mesh,new Vector4(p.x,p.z,p.y + room.wallHeight,0),mesh.sharedMaterials[1]));
             if (room.moduleId == "Library")
             {
                 PlaceCandles(room,layout,new Vector3(2.1f,0,0),1.82f);

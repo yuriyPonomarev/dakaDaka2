@@ -20,12 +20,14 @@ namespace DakaDaka.CryptDemo
         public Light moon;
         public Shader toneShader;
 
-        public enum Effect { Noise, Normals, Roughness, AO, Shadows, Scatter, Reflection, Caustics, Fresnel, Fog, Bloom, ACES, Contrast, Brightness }
+        public enum Effect { Noise, Normals, Roughness, AO, Shadows, Scatter, Reflection, Caustics, Fresnel, Fog, Bloom, ACES, Contrast, Brightness, WorldStone }
 
         MaterialPropertyBlock block;
         internal RunDirector director;
-        internal (Renderer mesh, Vector4 room)[] rooms;
-        internal Texture raidDetail;
+        internal (Renderer mesh, Vector4 room, Material floor)[] rooms;
+        internal Material classicFloor;
+        Texture raidDetail;
+        bool usingClassicFloor;
         internal Renderer mist;
         CisternPanel panel;
         Bloom bloom;
@@ -46,7 +48,8 @@ namespace DakaDaka.CryptDemo
             fullShadow = moon.shadowStrength;
             tone = new TonePass(toneShader);
             if (water) mist = water.mist.GetComponent<Renderer>();
-            panel = new CisternPanel(transform, Apply, Close, water != null);
+            if (classicFloor) raidDetail = classicFloor.GetTexture("_Relief");
+            panel = new CisternPanel(transform, Apply, Close, water != null, rooms != null);
             Apply();
         }
 
@@ -126,18 +129,33 @@ namespace DakaDaka.CryptDemo
             if (rooms == null) masonry.SetPropertyBlock(block);
             else
             {
+                float worldStone = Level(Effect.WorldStone);
+                block.SetFloat("_WorldStone",worldStone);
                 block.SetTexture("_RaidDetail",raidDetail);
-                foreach (var (mesh, room) in rooms)
+                bool classic = panel.ClassicFloor;
+                // Negative radii disable both the demo puddle and its caustics.
+                if (classic) block.SetVector("_Spill",new Vector4(0,0,-1,-1));
+                foreach (var (mesh, room, floor) in rooms)
                 {
+                    if (classic != usingClassicFloor)
+                    {
+                        var slots = mesh.sharedMaterials;
+                        slots[1] = classic ? classicFloor : floor;
+                        mesh.sharedMaterials = slots;
+                    }
                     block.SetVector("_Room",room);
-                    // The ceiling keeps full relief. Indexed blocks replace the entire
-                    // renderer block, so include the current panel values on every edit.
+                    // The raid baker uses the same three maps as World_Stone, but boosts
+                    // their normal strength. Restore the source scales (1.3 wall, 1 otherwise).
+                    // Indexed blocks replace the entire renderer block, including J settings.
+                    block.SetFloat("_WorldBumpScale",1f);
                     block.SetFloat("_StoneDetail",1f);
-                    mesh.SetPropertyBlock(block);
-                    block.SetFloat("_StoneDetail",.5f);
-                    mesh.SetPropertyBlock(block,0); // wall
+                    mesh.SetPropertyBlock(block); // ceiling
+                    block.SetFloat("_StoneDetail",Mathf.Lerp(.5f,1f,worldStone));
                     mesh.SetPropertyBlock(block,1); // floor
+                    block.SetFloat("_WorldBumpScale",1.3f);
+                    mesh.SetPropertyBlock(block,0); // wall
                 }
+                usingClassicFloor = classic;
             }
             block.Clear();
             block.SetFloat("_ScatterAmount",Level(Effect.Scatter));

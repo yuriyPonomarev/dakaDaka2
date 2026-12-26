@@ -27,6 +27,8 @@ Shader "Emberdelve/Dungeon World Stone Relief"
         [NoScaleOffset] _SculptureFissureMap("Sculpture Fissures (R) and Edges (G)", 2D) = "black" {}
         [HideInInspector] _Room("Raid center XZ and roof height", Vector) = (0,0,0,0)
         [HideInInspector] _RaidDetail("Raid stone noise", 2D) = "gray" {}
+        [HideInInspector] _WorldStone("Floor 2 stone", Range(0,1)) = 0
+        [HideInInspector] _WorldBumpScale("World stone normal scale", Float) = 1
         [HideInInspector] _StoneDetail("Raid masonry detail", Range(0,1)) = 1
         [HideInInspector] _NoiseAmount("Noise", Float) = 1
         [HideInInspector] _NormalAmount("Normals", Float) = 1
@@ -60,7 +62,7 @@ Shader "Emberdelve/Dungeon World Stone Relief"
             float _CavityDarken;
             float _Speckle, _SpeckleCell, _FacetStyle;
             float4 _Room;
-            float _StoneDetail;
+            float _StoneDetail, _WorldStone, _WorldBumpScale;
             float _NoiseAmount, _NormalAmount, _RoughnessAmount, _AOAmount;
         CBUFFER_END
         TEXTURE2D(_RaidDetail); SAMPLER(sampler_RaidDetail);
@@ -97,31 +99,13 @@ Shader "Emberdelve/Dungeon World Stone Relief"
             UNITY_VERTEX_INPUT_INSTANCE_ID
             UNITY_VERTEX_OUTPUT_STEREO
         };
-        struct StoneProjection
-        {
-            float2 uvX, uvY, uvZ;
-            float3 weight, axisSign;
-        };
-        StoneProjection StoneProject(float3 positionWS, float3 normalWS)
-        {
-            StoneProjection p;
-            float3 world = GetAbsolutePositionWS(positionWS) * max(_WorldTiling, 0.0001);
-            p.axisSign = step(0.0, normalWS) * 2.0 - 1.0;
-            // Right-handed bases, including negative faces. U cross V is the signed projection axis.
-            p.uvX = float2(-p.axisSign.x * world.z, world.y);
-            p.uvY = float2(world.x, -p.axisSign.y * world.z);
-            p.uvZ = float2(p.axisSign.z * world.x, world.y);
-            p.weight = normalWS * normalWS;
-            p.weight *= p.weight;
-            p.weight /= max(dot(p.weight, float3(1,1,1)), 0.0001);
-            return p;
-        }
+        #include "Assets/Emberdelve/Art/Shaders/DungeonWorldStone.hlsl"
         // Steep parallax on one projection plane: the occlusion map (G) is the height, dark = deep. U and V are the
         // plane's texture axes in world space, N its outward axis; uv is in texture units (metres x tiling).
         float2 StoneParallaxPlane(float2 uv, float3 viewWS, float3 U, float3 V, float3 N)
         {
             float vn = max(dot(viewWS, N), 0.2);
-            float2 shift = float2(dot(viewWS, U), dot(viewWS, V)) / vn * _ParallaxDepth * _WorldTiling * _StoneDetail;
+            float2 shift = float2(dot(viewWS, U), dot(viewWS, V)) / vn * _ParallaxDepth * _WorldTiling * _StoneDetail * (1.0 - _WorldStone);
             float2 gx = ddx(uv), gy = ddy(uv);
             const int steps = 10;
             float layer = 1.0 / steps;
@@ -140,47 +124,27 @@ Shader "Emberdelve/Dungeon World Stone Relief"
         }
         void StoneParallax(inout StoneProjection p, float3 positionWS)
         {
-            if (_ParallaxDepth * _StoneDetail <= 0) return;
+            if (_WorldStone >= 1.0 || _ParallaxDepth * _StoneDetail <= 0) return;
             float3 view = GetWorldSpaceNormalizeViewDir(positionWS);
             float3 s = p.axisSign;
             if (p.weight.x > 0.02) p.uvX = StoneParallaxPlane(p.uvX, view, float3(0, 0, -s.x), float3(0, 1, 0), float3(s.x, 0, 0));
             if (p.weight.y > 0.02) p.uvY = StoneParallaxPlane(p.uvY, view, float3(1, 0, 0), float3(0, 0, -s.y), float3(0, s.y, 0));
             if (p.weight.z > 0.02) p.uvZ = StoneParallaxPlane(p.uvZ, view, float3(s.z, 0, 0), float3(0, 1, 0), float3(0, 0, s.z));
         }
-        half3 StoneNormal(StoneProjection p, float3 geometricNormal)
+        half3 ReliefNormal(StoneProjection p, float3 geometricNormal)
         {
-            float3 nx = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, p.uvX), _BumpScale);
-            float3 ny = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, p.uvY), _BumpScale);
-            float3 nz = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, p.uvZ), _BumpScale);
-            // Blend surface slopes rather than projection-axis normals. A flat normal texture returns
-            // the exact geometric normal even on bevels; projecting slopes onto its tangent plane
-            // also prevents a blended perturbation from flipping into the back-facing hemisphere.
-            float3 slopeX = float3(0, nx.y, -p.axisSign.x * nx.x) / max(nx.z, 0.2);
-            float3 slopeY = float3(ny.x, 0, -p.axisSign.y * ny.y) / max(ny.z, 0.2);
-            float3 slopeZ = float3(p.axisSign.z * nz.x, nz.y, 0) / max(nz.z, 0.2);
-            float3 slope = slopeX * p.weight.x + slopeY * p.weight.y + slopeZ * p.weight.z;
-            slope -= geometricNormal * dot(geometricNormal, slope);
-            return normalize(geometricNormal + slope * (_NormalAmount * _StoneDetail));
+            float scale = lerp(_BumpScale, _WorldBumpScale, _WorldStone);
+            return StoneNormal(p, geometricNormal, scale, _NormalAmount * _StoneDetail);
         }
         void StoneSurface(float3 positionWS, float3 geometricNormal, half3 sculpture, float2 dampOffset, out SurfaceData surface, out half3 normalWS)
         {
             StoneProjection p = StoneProject(positionWS, geometricNormal);
             StoneParallax(p, positionWS);
-            half3 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, p.uvX).rgb * p.weight.x
-                         + SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, p.uvY).rgb * p.weight.y
-                         + SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, p.uvZ).rgb * p.weight.z;
-            half4 metal = SAMPLE_TEXTURE2D(_MetallicGlossMap, sampler_MetallicGlossMap, p.uvX) * p.weight.x
-                        + SAMPLE_TEXTURE2D(_MetallicGlossMap, sampler_MetallicGlossMap, p.uvY) * p.weight.y
-                        + SAMPLE_TEXTURE2D(_MetallicGlossMap, sampler_MetallicGlossMap, p.uvZ) * p.weight.z;
-            half occlusion = SAMPLE_TEXTURE2D(_OcclusionMap, sampler_OcclusionMap, p.uvX).g * p.weight.x
-                           + SAMPLE_TEXTURE2D(_OcclusionMap, sampler_OcclusionMap, p.uvY).g * p.weight.y
-                           + SAMPLE_TEXTURE2D(_OcclusionMap, sampler_OcclusionMap, p.uvZ).g * p.weight.z;
             float3 world = GetAbsolutePositionWS(positionWS);
-            float broad = sin(dot(world, float3(0.17, 0.11, 0.13)))
-                        * sin(dot(world, float3(-0.07, 0.19, 0.09)) + 1.37);
-            surface = (SurfaceData)0;
-            surface.albedo = albedo * _BaseColor.rgb * (1.0 + broad * saturate(_MacroVariation) * _NoiseAmount);
-            if (_Room.z > 0)
+            half3 albedo;
+            half occlusion;
+            SampleWorldStone(p, world, _NoiseAmount, surface, albedo, occlusion);
+            if (_Room.z > 0 && _WorldStone < 1.0)
             {
                 // Raid architecture stores its original slab tint in vertex RGB.
                 // Blend before lighting so both finishes share the same shadows and grain.
@@ -190,17 +154,16 @@ Shader "Emberdelve/Dungeon World Stone Relief"
                 half grain = SAMPLE_TEXTURE2D(_RaidDetail, sampler_RaidDetail, detail.zy).b * p.weight.x
                            + SAMPLE_TEXTURE2D(_RaidDetail, sampler_RaidDetail, detail.xz).b * p.weight.y
                            + SAMPLE_TEXTURE2D(_RaidDetail, sampler_RaidDetail, detail.xy).b * p.weight.z;
-                surface.albedo *= lerp(1.0h, 0.66h + 0.58h * grain, _NoiseAmount);
+                surface.albedo *= lerp(1.0h, 0.66h + 0.58h * grain, _NoiseAmount * (1.0 - _WorldStone));
                 float2 local = abs(world.xz - _Room.xy);
                 float edge = min(15.5 - max(local.x, local.y), abs(world.y));
-                occlusion *= lerp(0.57h, 1.0h, smoothstep(0, 0.52, edge));
+                occlusion *= lerp(0.57h, 1.0h, lerp(smoothstep(0, 0.52, edge), 1.0, _WorldStone));
             }
             occlusion = lerp(1.0h, occlusion, _AOAmount);
-            surface.metallic = saturate(metal.r);
-            surface.smoothness = lerp(0.33h, saturate(metal.a * _Smoothness), _RoughnessAmount * _StoneDetail);
+            surface.smoothness = lerp(0.33h, surface.smoothness, _RoughnessAmount * _StoneDetail);
             surface.occlusion = lerp(1.0h, occlusion, saturate(_OcclusionStrength));
             // joints darkened for direct light too (URP's occlusion only dims indirect light)
-            surface.albedo *= lerp(1.0h - saturate(_CavityDarken), 1.0h, occlusion);
+            surface.albedo *= lerp(1.0h - saturate(_CavityDarken) * (1.0 - _WorldStone), 1.0h, occlusion);
             if (_SculptureDetail > 0.5)
             {
                 // Red: baked cavity visibility. Green: localized moss seeds. Blue: exposed fractures.
@@ -228,7 +191,7 @@ Shader "Emberdelve/Dungeon World Stone Relief"
             surface.smoothness = lerp(surface.smoothness, max(surface.smoothness, 0.62h), damp);
             surface.alpha = 1;
             surface.normalTS = half3(0,0,1);
-            normalWS = StoneNormal(p, geometricNormal);
+            normalWS = ReliefNormal(p, geometricNormal);
         }
         StoneVaryings StoneVertex(StoneAttributes input)
         {
@@ -291,10 +254,11 @@ Shader "Emberdelve/Dungeon World Stone Relief"
                 half3 normalWS;
                 float3 faceWS = normalize(input.normalWS);
                 StoneSurface(input.positionWS, faceWS, input.sculpture, input.dampOffset, surface, normalWS);
-                // Retain the masonry relief and soften its finest light changes.
-                normalWS = normalize(lerp(normalWS, faceWS, 0.22h * _FacetStyle));
+                // Floor 2 uses the unpainted PBR light and full surface-fixed grain.
+                half paint = _FacetStyle * (1.0h - _WorldStone);
+                normalWS = normalize(lerp(normalWS, faceWS, 0.22h * paint));
                 normalWS = EmberFacetSpeckle(normalWS, input.positionWS,
-                    _Speckle * _NormalAmount * lerp(1.0h, 0.22h, _FacetStyle), _SpeckleCell);
+                    _Speckle * _NormalAmount * lerp(1.0h, 0.22h, paint), _SpeckleCell);
                 InputData data = (InputData)0;
                 data.positionWS = input.positionWS;
                 data.positionCS = input.positionCS;
@@ -315,7 +279,7 @@ Shader "Emberdelve/Dungeon World Stone Relief"
                 #endif
                 data.shadowMask = SAMPLE_SHADOWMASK(input.lightmapUV);
                 half4 color = UniversalFragmentPBR(data, surface);
-                color.rgb = CryptPaintedLight(color.rgb, faceWS, data.viewDirectionWS, _FacetStyle);
+                color.rgb = CryptPaintedLight(color.rgb, faceWS, data.viewDirectionWS, paint);
                 color.rgb = MixFog(color.rgb, data.fogCoord);
                 return half4(color.rgb, 1);
             }
@@ -381,7 +345,7 @@ Shader "Emberdelve/Dungeon World Stone Relief"
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 float3 geometricNormal = normalize(input.normalWS);
-                half3 normalWS = StoneNormal(StoneProject(input.positionWS, geometricNormal), geometricNormal);
+                half3 normalWS = ReliefNormal(StoneProject(input.positionWS, geometricNormal), geometricNormal);
                 #if defined(_GBUFFER_NORMALS_OCT)
                     float2 oct = PackNormalOctQuadEncode(normalWS);
                     return half4(PackFloat2To888(saturate(oct * 0.5 + 0.5)), 0);
