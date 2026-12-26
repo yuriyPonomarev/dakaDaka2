@@ -65,7 +65,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                 if (masonryStyle && masonryUrpLook) { MFlatTri(this, MSlotOf(col), a, b, d, facing, Vector2.zero); return; }
                 Vector3 nn = Vector3.Cross(b - a, d - a);
                 if (nn.sqrMagnitude < 1e-14f) return;
-                nn.Normalize();
+                nn /= nn.magnitude;   // Normalize() makes the normal of a face under 3 mm zero, and a zero normal shades to NaN
                 if (Vector3.Dot(nn, facing) < 0f) { var s = b; b = d; d = s; nn = -nn; }
                 int i = v.Count;
                 v.Add(a); v.Add(b); v.Add(d);
@@ -605,6 +605,47 @@ namespace DakaDaka.CryptDemo.EditorTools
 
         // ------------------------------------------------------------------ study props
 
+        // Harvested candles have zero UVs and duplicated vertices at every hard edge.
+        // Flood each connected flame, keeping the base ring fixed to the wax.
+        private static void MarkCandleFlames(Geo g)
+        {
+            var indices = g.tm[RaidFlameSlot];
+            var adjacent = new Dictionary<Vector3, List<int>>();
+            foreach (int i in indices)
+            {
+                if (g.uv[i] != Vector2.zero) continue;
+                if (!adjacent.TryGetValue(g.v[i], out var group)) adjacent[g.v[i]] = group = new List<int>();
+                group.Add(i);
+            }
+            var stack = new Stack<int>();
+            var verts = new List<int>();
+            foreach (int start in indices)
+            {
+                if (!adjacent.ContainsKey(g.v[start])) continue;
+                var bounds = new Bounds(g.v[start], Vector3.zero);
+                verts.Clear();
+                stack.Push(start);
+                while (stack.Count > 0)
+                {
+                    Vector3 point = g.v[stack.Pop()];
+                    if (!adjacent.TryGetValue(point, out var group)) continue;
+                    adjacent.Remove(point);
+                    bounds.Encapsulate(point);
+                    foreach (int i in group)
+                    {
+                        verts.Add(i);
+                        int tri = i - i % 3;
+                        for (int j = tri; j < tri + 3; ++j) stack.Push(j);
+                    }
+                }
+                if (bounds.size.y < .03f) continue;
+                // Reserve phases below -50 for tall harvested tongues.
+                float seed = -64f - Mathf.Repeat(bounds.center.x * 31f + bounds.center.z * 17f, 6.283185f);
+                foreach (int i in verts)
+                    g.uv[i] = new Vector2(Mathf.InverseLerp(bounds.min.y + .006f, bounds.max.y, g.v[i].y), seed);
+            }
+        }
+
         /// <summary>Cuts one prop out of a merged study mesh, moves <paramref name="pivot"/> to the origin and turns it.</summary>
         private static Mesh Harvest(string name, Mesh src, Vector3 centre, Vector3 size, Vector3 pivot, float yaw)
         {
@@ -629,6 +670,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                     g.uv.Add(uv[i]);
                 }
             }
+            if (miniRaidLook) MarkCandleFlames(g);
             MRestoneHarvest(g);
             Mesh mesh = g.ToMesh(name);
             generated.Add(mesh);

@@ -141,7 +141,7 @@ namespace DakaDaka.CryptDemo.EditorTools
 
         // ------------------------------------------------------------------ vessels and the dead
 
-        /// <summary>Clay vessel without collider. kind 0 tall vase (1.12 m), 1 squat jar (0.52 m), 2 amphora (0.85 m).</summary>
+        /// <summary>Clay vessel. Intact vessels in the raid receive a hitbox when baked. kind 0 tall vase (1.12 m), 1 squat jar (0.52 m), 2 amphora (0.85 m).</summary>
         private static void UrnVessel(MiniModule m, Vector3 pos, float yaw, float scale, int kind, bool broken, int n)
         {
             float[] ys, rs;
@@ -176,7 +176,9 @@ namespace DakaDaka.CryptDemo.EditorTools
                     ring[k][i] = m.W(pos + (q * new Vector3(Mathf.Cos(ang) * rs[k], y, Mathf.Sin(ang) * rs[k])) * scale);
                 }
             }
+            int first = m.g.v.Count;
             KitGlaze(m.g, ring, ys, m.W(pos), clay, broken);
+            if (!broken) m.vessels.Take(m.g, first, -1, n, ys.Length - 1);
             if (broken)
                 for (int i = 0; i < 3; i++)
                     Block(m.g, m.W(pos) + new Vector3(R(-0.3f, 0.3f), 0.025f, R(-0.3f, 0.3f)) * scale, new Vector3(R(0.06f, 0.12f), 0.02f, R(0.06f, 0.1f)) * scale,
@@ -262,7 +264,21 @@ namespace DakaDaka.CryptDemo.EditorTools
             }
             else UrnWB(m,O,a,n,s0,s1,.04f,.5f,2.9f,3.05f,crown,.012f);
             Vector3 ca = O + a * s0, cb = O + a * s1 + n * 0.55f + up * 3.05f;
-            m.Solid("Niches", Vector3.Min(ca, cb), Vector3.Max(ca, cb));
+            if (!miniRaidLook) m.Solid("Niches", Vector3.Min(ca, cb), Vector3.Max(ca, cb));
+            else
+            {
+                // A solid across the entire front would stop the sword before the pottery.
+                void Rack(float left, float right, float bottom, float top, float depth = .55f)
+                {
+                    Vector3 lo = O + a * left + up * bottom;
+                    Vector3 hi = O + a * right + up * top + n * depth;
+                    m.Solid("Niches", Vector3.Min(lo, hi), Vector3.Max(lo, hi));
+                }
+                Rack(s0, s1, .5f, 2.9f, .07f);
+                Rack(s0, s1, 0, .5f);
+                for (int j = 1; j <= 3; j++) Rack(s0, s1, .35f + .85f * j, .5f + .85f * j);
+                for (int j = 0; j <= nb; j++) Rack(s0 + j * pitch, s0 + j * pitch + .4f, .5f, 2.9f);
+            }
             for (int j = 0; j < nb; j++)
             {
                 float c0 = s0 + j * pitch + 0.4f, c1 = c0 + cell, cm = (c0 + c1) * 0.5f;
@@ -403,6 +419,12 @@ namespace DakaDaka.CryptDemo.EditorTools
                             Mathf.Lerp(s0, s1, (j + 1) / (float)count), -.028f, .5f, y - .1f, y, shelf, Beads);
                 }
                 else UrnWB(m, O, a, n, s0, s1, .04f, .5f, y - .1f, y, shelf);
+                if (miniRaidLook)
+                {
+                    Vector3 lo = O + a * s0 + Vector3.up * (y - .1f);
+                    Vector3 hi = O + a * s1 + n * .5f + Vector3.up * y;
+                    m.Solid("UrnShelf", Vector3.Min(lo, hi), Vector3.Max(lo, hi));
+                }
                 int cb = Mathf.Max(2, Mathf.RoundToInt((s1 - s0) / 2.2f) + 1);
                 for (int k = 0; k < cb; k++)
                 {

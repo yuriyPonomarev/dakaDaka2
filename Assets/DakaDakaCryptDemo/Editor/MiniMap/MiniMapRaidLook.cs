@@ -107,6 +107,8 @@ namespace DakaDaka.CryptDemo.EditorTools
                 m.SetFloat("_CraftStrength", 1f);
                 m.SetTexture("_Furnishings", AssetDatabase.LoadAssetAtPath<Texture>(Root + "/CryptFurnishings.png"));
                 m.SetTexture("_CutStone", AssetDatabase.LoadAssetAtPath<Texture>(Root + "/CryptCutStone.png"));
+                m.SetTexture("_Inscriptions", AssetDatabase.LoadAssetAtPath<Texture>(Root + "/CryptInscriptions.png"));
+                m.SetTexture("_Bone", AssetDatabase.LoadAssetAtPath<Texture>(Root + "/CryptBone.png"));
                 m.SetTexture("_Relics", AssetDatabase.LoadAssetAtPath<Texture>(Root + "/CryptRelics.png"));
                 m.SetTexture("_Candlework", AssetDatabase.LoadAssetAtPath<Texture>(Root + "/CryptCandlework.png"));
             }
@@ -225,7 +227,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                 DungeonLightPalette.Configure(light, kind);
                 // the mini-map's halls are larger and taller (walls 9-14 m) than the raid's rooms (8 m): the same
                 // fittings burn brighter and reach further so the rooms come near the raid's levels
-                light.intensity *= RaidLightGain;
+                light.intensity *= RaidLightGain * (m.lampGain.TryGetValue(i, out float own) ? own : 1f);
                 light.range = Mathf.Min(14f, light.range * RaidReachGain);
                 so = new SerializedObject(flicker);
                 so.FindProperty("baseIntensity").floatValue = light.intensity;
@@ -233,7 +235,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                 // only the module's strongest braziers keep the raid's small shadows
                 if (!shadowed.Contains(i)) light.shadows = LightShadows.None;
             }
-            MergeRaidLights(lights);
+            MergeRaidLights(lights, m.ownLamps);
 
             RaidShafts(root, m);
 
@@ -262,20 +264,20 @@ namespace DakaDaka.CryptDemo.EditorTools
         }
 
         /// <summary>
-        /// URP draws at most 256 additional lights in view and drops the rest, near ones included, so a whole map of
-        /// mini-map lamps (about 40 a module) went dark. Like the raid's rooms (12-25 lights each), a module keeps at
-        /// most this many: the closest pair of the same family (warm or cold) merges into one stronger lamp until it fits.
+        /// CryptRoomSight now budgets the visible rooms. Only co-located sources can share a lamp.
+        /// Averaging across a wall left bright pools several metres from either torch.
         /// </summary>
-        private const int RaidLightsPerModule = 24;
+        private const float SharedLampDistance = .05f;
         private const float RaidLightGain = 2.0f, RaidReachGain = 1.4f;
 
-        private static void MergeRaidLights(Transform lights)
+        private static void MergeRaidLights(Transform lights, HashSet<int> own)
         {
             var list = new List<Light>(lights.GetComponentsInChildren<Light>(true));
-            while (list.Count > RaidLightsPerModule)
+            list.RemoveAll(l => own.Contains(int.Parse(l.name.Substring("Light_".Length))));
+            while (list.Count > 1)
             {
                 int bi = -1, bj = -1;
-                float best = float.MaxValue;
+                float best = SharedLampDistance * SharedLampDistance;
                 for (int i = 0; i < list.Count; i++)
                     for (int j = i + 1; j < list.Count; j++)
                     {

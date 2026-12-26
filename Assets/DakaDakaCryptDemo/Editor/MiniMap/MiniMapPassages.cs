@@ -289,7 +289,13 @@ namespace DakaDaka.CryptDemo.EditorTools
             float cy = chapel ? 1.682f : .805f, radius = chapel ? .282f : .129f;
             FacedBlock(g,P(0,cy,.179f),V3(radius*2,radius*2,.087f),turn*Quaternion.Euler(0,0,45),
                 C(191,160,119,10),GateRose,.01f);
-            if (!chapel) return;
+            if (!chapel)
+            {
+                // barred like the chapel's door, so it does not pass for one that opens (owner, 24 Dec 2026)
+                foreach (float side in new[]{-1f,1f})
+                    Limb(g,P(side*.77f,.3f,.238f),P(-side*.77f,1.4f,.238f),.032f,.032f,Iron,0);
+                return;
+            }
             foreach (float side in new[]{-1f,1f})
                 Limb(g,P(side*1.35f,1.08f,.208f),P(-side*1.35f,2.27f,.208f),.045f,.045f,Iron,0);
             KitTubeW(g,P(0,cy,.218f),P(0,cy,.272f),.157f,.128f,10,Rivet,false,true,Vector3.up);

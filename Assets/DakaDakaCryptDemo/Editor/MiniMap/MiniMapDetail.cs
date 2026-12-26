@@ -12,7 +12,7 @@ namespace DakaDaka.CryptDemo.EditorTools
     // lowest edge: the floor for a full wall, otherwise the sill); n = the INWARD normal of the wall (unit, horizontal,
     // pointing into the room, e.g. (0,0,-1) for a wall on the +Z side); w = width along the wall (centred on p), h = height
     // above p.y. Layers sit off the wall (the dressed ashlar tiles rise up to 0.04): salt 0.047, moss 0.05, holes 0.045-0.075,
-    // cracks 0.055, runes plaque 0.05-0.118. FLOOR CONVENTION: p.y = nominal floor level; slabs rise to ~0.07, so flat
+    // cracks 0.055, inset plaques seated in the wall, face 0.114. FLOOR CONVENTION: p.y = nominal floor level; slabs rise to ~0.07, so flat
     // floor layers are lifted: moss 0.08 (spec said 0.05: it would be buried), puddle 0.09, debris 0.06-0.09.
     //
     // SURFACE WEAR (visual only; triangle cost is approximate):
@@ -31,7 +31,7 @@ namespace DakaDaka.CryptDemo.EditorTools
     //   DetWallBaseDebris(m, p, n, length)            dust heaps + stones along a wall foot (p.y = floor, centred), ~60 tris/m
     //   DetWebStrands(m, cornerPoint, nA, nB, size)   corner cobweb of 13 thin strands (156 tris); nA, nB = the INWARD normals of
     //                                                 the two meeting surfaces (wall+wall, or wall+ceiling with nB = down)
-    //   DetCarvedRunes(m, p, n, w, h)                 relief plaque + incised dark glyphs, ~120-330 tris
+    //   DetCarvedRunes(m, p, n, w, h)                 mitred bronze frame and inscribed panel, 176 tris
     //   DetFrieze(m, p, n, length, y, rope=false)     cornice with dentils (~60 tris/m) or rope moulding (rope=true, ~85/m), centred
     //                                                 on p, at ABSOLUTE local height y (p.y ignored), +132 tris fixed
     //   DetIronGrate(m, p, w, d)                      floor drain grate, p = centre at floor level, axis aligned, bars along Z,
@@ -413,10 +413,24 @@ namespace DakaDaka.CryptDemo.EditorTools
                 }
         }
 
-        private static void DetCarvedRunes(MiniModule m, Vector3 p, Vector3 n, float w, float h)
+        private static void DetCarvedRunes(MiniModule m, Vector3 p, Vector3 n, float w, float h, float fitWidth = 0)
         {
-            KitXf f = DetFrame(m, p, n);
             Color32 stone = Pick(Trim);
+            if (miniRaidLook)
+            {
+                // Consume exactly the former glyph choices, even in a socket probe.
+                int columns = Mathf.Clamp(Mathf.FloorToInt((w - .2f) / .2f), 1, 8);
+                int lines = Mathf.Clamp(Mathf.FloorToInt((h - .2f) / .3f), 1, 3);
+                for (int i = 0; i < columns * lines; i++)
+                    if (R(0f, 1f) >= .1f) rng.Next(0, 5);
+
+                var centre = p + Vector3.up * (h * .5f);
+                InscribedPanel(DetFrame(m,centre,n), fitWidth > 0 ? fitWidth : w, h, WallLegend(m.id,centre,w,h), stone);
+                return;
+            }
+
+            // Vertex-only masonry preview has no inscription atlas.
+            KitXf f = DetFrame(m, p, n);
             KitBox(f, new Vector3(-w * 0.5f, 0f, 0.05f), new Vector3(w * 0.5f, h, 0.11f), Shade(stone, 0.95f), 0.012f);
             // relief frame
             float b = 0.045f;
@@ -745,7 +759,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             KitTube(x, tb - dn * 0.15f, tb - dn * 0.12f, 0.036f, 0.036f, 6, Shade(Iron, 1.1f), false, false);
             KitFlame(m.g, x.P(tb + dn * 0.03f), 0.36f, 0.055f, false, 3, true);
             float seed = KitSeed();
-            m.Lamp(x.L(tx + 0.1f, 2.0f, 0.35f), KitFireTint * 0.85f, 0.6f, seed, lo, hi);
+            m.Lamp(x.L(tb + dn * .03f + Vector3.up * .16f), KitFireTint * 0.85f, 0.6f, seed, lo, hi);
             m.Pool(x.L(tx + 0.08f, 1.85f, 0.1f), new Vector3(0.6f, 0.7f, 0.6f), 0.15f, seed);
         }
 
@@ -862,6 +876,8 @@ namespace DakaDaka.CryptDemo.EditorTools
             {
                 // the lit candle cluster (Blender (0.18, -0.18, 0.535) -> Unity (-0.18, 0.535, 0.18))
                 m.Lamp(x.L(-0.18f, 0.66f, 0.26f), new Vector3(1.45f, 0.88f, 0.38f), 0.66f, R(1.5f, 8f), boxMin, boxMax);
+                // Centimetres from the wax, a full floor-cluster lamp clips every highlight.
+                if (miniRaidLook && !mDry) m.lampGain[m.lamps.Count - 1] = .045f;
                 KitSolid(x, "Shrine", new Vector3(-0.62f, 0f, 0f), new Vector3(0.62f, 0.55f, 0.6f));
                 return;
             }

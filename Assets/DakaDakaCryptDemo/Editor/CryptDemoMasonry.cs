@@ -269,7 +269,7 @@ namespace DakaDaka.CryptDemo.EditorTools
         {
             Vector3 nn = Vector3.Cross(b - a, d - a);
             if (nn.sqrMagnitude < 1e-14f) return;
-            nn.Normalize();
+            nn /= nn.magnitude;   // see Geo.Tri
             if (Vector3.Dot(nn, facing) < 0f) nn = -nn;
             MTri(g, slot, a, b, d, nn, nn, nn, MAuto(a, nn, off), MAuto(b, nn, off), MAuto(d, nn, off), nn);
         }

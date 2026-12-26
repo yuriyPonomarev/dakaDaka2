@@ -461,7 +461,13 @@ namespace DakaDaka.CryptDemo.EditorTools
                                 plate, j % 3 == 2 ? VotiveRose : Tablet);
                         else CemBox(m, O, a, n, c0 + .02f, c1 - .02f, .40f, .48f, y0 + .03f, y0 + .47f, plate);
                         // Family seals vary by burial bay. Keep the broken and open bays empty.
-                        if (j%3!=2)
+                        if (miniRaidLook && j % 3 != 2)
+                        {
+                            var centre = lid + a * cm + n * .48f + up * (y0 + .25f);
+                            int inscription = 14 + (j + 3 * t + Mathf.Abs(Mathf.RoundToInt(s0))) % 8;
+                            InscribedPanel(DetFrame(m,centre,n), j % 3 == 0 ? .27f : .354f, .17f, inscription, plate);
+                        }
+                        else if (j % 3 != 2)
                         {
                             float wide=j%3==0 ? .12f : .19f;
                             CemBox(m,lid,a,n,cm-wide,cm+wide,.477f,.503f,y0+.17f,y0+.33f,C(89,64,43));

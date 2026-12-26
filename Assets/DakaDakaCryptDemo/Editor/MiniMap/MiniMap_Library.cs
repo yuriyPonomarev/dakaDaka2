@@ -27,10 +27,11 @@ namespace DakaDaka.CryptDemo.EditorTools
             m.ruin = 0.3f;
 
             // ---- ground floor and ceiling
-            // ground floor, split around the stair opening to the archive (x 10..11.6, z -10.125..-7.375)
+            // ground floor, split around the stair opening to the archive (x 10..11.6, z ArchiveLip..-7.375)
             MiniBeddedFloor(m, -15.5f, -15.5f, 10f, 15.5f, 0f, Floor, 0.2f);
             MiniBeddedFloor(m, 11.6f, -15.5f, 15.5f, 15.5f, 0f, Floor, 0.2f);
-            MiniBeddedFloor(m, 10f, -15.5f, 11.6f, -10.125f, 0f, Floor, 0.2f);
+            MDryRun(() => MiniBeddedFloor(m, 10f, -15.5f, 11.6f, -10.125f, 0f, Floor, 0.2f));
+            MiniOwnRandom(241228, () => MiniBeddedFloor(m, 10f, -15.5f, 11.6f, ArchiveLip, 0f, Floor, 0.2f));
             MiniBeddedFloor(m, 10f, -7.375f, 11.6f, 15.5f, 0f, Floor, 0.2f);
             MiniCeiling(m, -15.5f, -15.5f, 15.5f, 15.5f, 10f, 2.0f);
             Color32 beamCol = Shade(Oak, 0.62f);
@@ -302,7 +303,11 @@ namespace DakaDaka.CryptDemo.EditorTools
         // ------------------------------------------------------------------ the lower level: forbidden archive at y=-4
         // Extents x 4..14.5, z -14.5..-6, floor y=-4, ceiling plate y=-0.45 (under the ground slab, collider -0.4..0).
         // Stair: x 10..11.6, 19 steps (risers 0.2, treads 0.25) running south from the opening; tread edges z=-7.375, -7.625 ... -12.125.
-        // Opening in the ground floor: x 10..11.6, z -10.125..-7.375, railed on the W, E and S sides, entered from the north.
+        // Opening in the ground floor: x 10..11.6, z ArchiveLip..-7.375, railed on the W, E and S sides, entered from the north.
+
+        /// <summary>South edge of the opening over the stair down. It was at -10.125, 1.75 m above the steps: only a crouched
+        /// body got under the slab (owner, 24 Dec 2026: passable standing). Here the slab is 2.55 m above them.</summary>
+        private const float ArchiveLip = -11.125f;
 
         private static void LibArchive(MiniModule m)
         {
@@ -313,10 +318,22 @@ namespace DakaDaka.CryptDemo.EditorTools
             Skin(m.g, m.W(14.5f, -4f, -14.5f), Vector3.forward, Vector3.up, Vector3.left, 8.5f, 3.6f, 1.1f, 0.55f, Ashlar);
             Skin(m.g, m.W(4f, -4f, -14.5f), Vector3.right, Vector3.up, Vector3.forward, 10.5f, 3.6f, 1.1f, 0.55f, Ashlar);
             Skin(m.g, m.W(4f, -4f, -6f), Vector3.right, Vector3.up, Vector3.back, 10.5f, 3.6f, 1.1f, 0.55f, Ashlar);
+            // the walls are solid to the ground slab: without them one walked through the sealed door, off the floor's edge
+            // and out of the map (owner, 24 Dec 2026)
+            m.Solid("ArchiveWall", V3(3.6f, -4.4f, -14.9f), V3(4f, -0.4f, -5.6f));
+            m.Solid("ArchiveWall", V3(14.5f, -4.4f, -14.9f), V3(14.9f, -0.4f, -5.6f));
+            m.Solid("ArchiveWall", V3(4f, -4.4f, -14.9f), V3(14.5f, -0.4f, -14.5f));
+            m.Solid("ArchiveWall", V3(4f, -4.4f, -6f), V3(14.5f, -0.4f, -5.6f));
             // ceiling plate, with the stair opening left out
             float[][] ceil = { new[] { 4f, -14.5f, 10f, -6f }, new[] { 11.6f, -14.5f, 14.5f, -6f }, new[] { 10f, -14.5f, 11.6f, -10.125f }, new[] { 10f, -7.375f, 11.6f, -6f } };
+            void Plate(float[] c, float north) =>
+                Skin(m.g, m.W(c[0], -0.45f, north), Vector3.right, Vector3.back, Vector3.down, c[2] - c[0], north - c[1], 1.8f, 1.4f, Web);
             foreach (float[] c in ceil)
-                Skin(m.g, m.W(c[0], -0.45f, c[3]), Vector3.right, Vector3.back, Vector3.down, c[2] - c[0], c[3] - c[1], 1.8f, 1.4f, Web);
+            {
+                if (c != ceil[2]) { Plate(c, c[3]); continue; }
+                MDryRun(() => Plate(c, c[3]));
+                MiniOwnRandom(241229, () => Plate(c, ArchiveLip));
+            }
             Color32 beam = Shade(Oak, 0.6f);
             foreach (float bx in new[] { 5.5f, 8.5f, 13f })
                 LibAA(m, bx - 0.15f, -0.85f, -14.4f, bx + 0.15f, -0.47f, -6.1f, beam);
@@ -331,24 +348,28 @@ namespace DakaDaka.CryptDemo.EditorTools
                 MasonStep(m.g, m.c + a, m.c + b, Pick(i % 3 == 0 ? Trim : Ashlar), 0.012f);
                 m.Solid("DownStair", a, b);
             }
+            // the edge of the floor above the first step, open to the dark before
+            MiniOwnRandom(241232, () => Skin(m.g, m.W(10f, -0.2f, -7.375f), Vector3.right, Vector3.up, Vector3.back, 1.6f, 0.2f, 1.6f, 0.2f, Trim));
+            StepJoint(m, V3(10f, -0.2f, -7.375f), V3(11.6f, -0.2f, -7.375f), Vector3.back);
             // curbs on the slab edges round the opening, and railings on its open sides
             Color32 stone = Pick(Trim), wood = Shade(Oak, 0.95f);
-            LibAA(m, 9.9f, -0.45f, -10.225f, 10f, 0.05f, -7.375f, stone);
-            LibAA(m, 11.6f, -0.45f, -10.225f, 11.7f, 0.05f, -7.375f, stone);
-            LibAA(m, 10f, -0.45f, -10.225f, 11.6f, 0.05f, -10.125f, stone);
-            foreach (float pz in new[] { -7.45f, -8.3f, -9.2f, -10.15f })
+            const float lip = ArchiveLip;
+            LibAA(m, 9.9f, -0.45f, lip - 0.1f, 10f, 0.05f, -7.375f, stone);
+            LibAA(m, 11.6f, -0.45f, lip - 0.1f, 11.7f, 0.05f, -7.375f, stone);
+            LibAA(m, 10f, -0.45f, lip - 0.1f, 11.6f, 0.05f, lip, stone);
+            foreach (float pz in new[] { -7.45f, -8.35f, -9.3f, -10.2f, lip - 0.025f })
             {
                 LibAA(m, 9.9f, 0.05f, pz - 0.04f, 9.98f, 1.0f, pz + 0.04f, wood);
                 LibAA(m, 11.62f, 0.05f, pz - 0.04f, 11.7f, 1.0f, pz + 0.04f, wood);
             }
-            LibAA(m, 9.92f, 0.93f, -10.2f, 9.97f, 1.02f, -7.4f, wood);
-            LibAA(m, 11.63f, 0.93f, -10.2f, 11.68f, 1.02f, -7.4f, wood);
-            LibAA(m, 10.05f, 0.05f, -10.21f, 10.13f, 1.0f, -10.14f, wood);
-            LibAA(m, 11.47f, 0.05f, -10.21f, 11.55f, 1.0f, -10.14f, wood);
-            LibAA(m, 10.13f, 0.93f, -10.2f, 11.47f, 1.02f, -10.15f, wood);
-            m.Solid("OpeningRail", V3(9.9f, 0f, -10.225f), V3(10f, 1.1f, -7.375f));
-            m.Solid("OpeningRail", V3(11.6f, 0f, -10.225f), V3(11.7f, 1.1f, -7.375f));
-            m.Solid("OpeningRail", V3(10f, 0f, -10.225f), V3(11.6f, 1.1f, -10.125f));
+            LibAA(m, 9.92f, 0.93f, lip - 0.075f, 9.97f, 1.02f, -7.4f, wood);
+            LibAA(m, 11.63f, 0.93f, lip - 0.075f, 11.68f, 1.02f, -7.4f, wood);
+            LibAA(m, 10.05f, 0.05f, lip - 0.085f, 10.13f, 1.0f, lip - 0.015f, wood);
+            LibAA(m, 11.47f, 0.05f, lip - 0.085f, 11.55f, 1.0f, lip - 0.015f, wood);
+            LibAA(m, 10.13f, 0.93f, lip - 0.075f, 11.47f, 1.02f, lip - 0.025f, wood);
+            m.Solid("OpeningRail", V3(9.9f, 0f, lip - 0.1f), V3(10f, 1.1f, -7.375f));
+            m.Solid("OpeningRail", V3(11.6f, 0f, lip - 0.1f), V3(11.7f, 1.1f, -7.375f));
+            m.Solid("OpeningRail", V3(10f, 0f, lip - 0.1f), V3(11.6f, 1.1f, lip));
 
             // sealed iron-bound door in the west wall, with a barred transom
             Color32 trim = Pick(Trim), plank = Shade(Oak, 0.55f);

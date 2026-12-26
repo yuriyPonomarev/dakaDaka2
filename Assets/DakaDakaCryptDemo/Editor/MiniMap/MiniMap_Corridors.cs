@@ -244,6 +244,9 @@ namespace DakaDaka.CryptDemo.EditorTools
             CorSk(m, V3(5.875f, CorFloor, 6f), X, Y, -Z, 4.125f, -CorFloor, 1.1f, 0.53f, Ashlar);
             CorSk(m, V3(5.875f, -0.2f, 6f), Z, Y, -X, 4f, 0.2f, 1.1f, 0.2f, Trim);
 
+            StepJoint(m, V3(-10f, -0.2f, -5.875f), V3(-7f, -0.2f, -5.875f), Z);
+            StepJoint(m, V3(7f, -0.2f, -5.875f), V3(10f, -0.2f, -5.875f), Z);
+            StepJoint(m, V3(5.875f, -0.2f, 6f), V3(5.875f, -0.2f, 10f), -X);
             CorStairs(m, V3(-8.5f, 0f, -5.875f), Z, 3f);
             CorStairs(m, V3(8.5f, 0f, -5.875f), Z, 3f);
             CorStairs(m, V3(5.875f, 0f, 8f), -X, 4f);
@@ -676,8 +679,6 @@ namespace DakaDaka.CryptDemo.EditorTools
             Vector3 X = Vector3.right, Y = Vector3.up, Z = Vector3.forward;
             const float fy = -4.5f, sp = -2.6f, z0 = -9.625f, z1 = -5.625f;
             MiniFloor(m, -8f, z0, 8f, z1, fy, Floor, 0.35f);
-            // Bed the two central vault bays below the undercroft stairs. The west bay contains the collapse.
-            MiniPavingBacking(m, -5f, z0, 5f, z1, fy, includeBed: true, includeFooting: false);
             CorSk(m, V3(-8f, fy, z0), X, Y, Z, 16f, sp - fy, 1.1f, 0.55f, Ashlar);
             CorSk(m, V3(-8f, fy, z1), X, Y, -Z, 7.1f, sp - fy, 1.1f, 0.55f, Ashlar);
             CorSk(m, V3(1.1f, fy, z1), X, Y, -Z, 6.9f, sp - fy, 1.1f, 0.55f, Ashlar);
@@ -697,6 +698,9 @@ namespace DakaDaka.CryptDemo.EditorTools
                 MasonStep(m.g, m.W(-0.9f, fy, za), m.W(1.1f, top, zb), Pick(i % 2 == 0 ? Trim : Ashlar), 0.012f);
                 m.Solid("DeepStep", V3(-0.9f, fy, za), V3(1.1f, top, zb));
             }
+            // the edge of the chamber floor above the first step, open to the dark before
+            MiniOwnRandom(241227, () => CorSk(m, V3(-0.9f, CorFloor - 0.18125f, -1.875f), X, Y, -Z, 2f, 0.18125f, 1.1f, 0.18125f, Trim));
+            StepJoint(m, V3(-0.9f, CorFloor - 0.18125f, -1.875f), V3(1.1f, CorFloor - 0.18125f, -1.875f), -Z);
             // kerbs round the opening
             Box(m.g, m.W(-1.15f, CorFloor, -5.85f), m.W(-0.9f, CorFloor + 0.8f, -1.875f), Pick(Trim), 0.02f);
             Box(m.g, m.W(1.1f, CorFloor, -5.85f), m.W(1.35f, CorFloor + 0.8f, -1.875f), Pick(Trim), 0.02f);

@@ -21,6 +21,10 @@ namespace DakaDaka.CryptDemo.EditorTools
         // ===================================================================================================================
         private const float ChaSpring = 9f, ChaRise = 4f, ChaCapY = 4f, ChaHalf = 4.05f;
 
+        /// <summary>South edge of the opening over the stair to the crypt. It was at 6.875, 1.9 m above the steps: only a crouched
+        /// body got under the slab (owner, 24 Dec 2026: passable standing). Here the slab is 2.5 m above them.</summary>
+        private const float CryptLip = 6.125f;
+
         private static void MM_Chapel(MiniModule m)
         {
             m.wallHeight = 10f;
@@ -31,7 +35,8 @@ namespace DakaDaka.CryptDemo.EditorTools
             // ---------------------------------------------------------------- floors (y = 0 everywhere but the altar platform)
             MiniBeddedFloor(m, -15.5f, -15.5f, 5.5f, 10.2f, 0f, Floor, 0.35f, 1.2f);
             MiniBeddedFloor(m, 6.9f, -15.5f, 15.5f, 10.2f, 0f, Floor, 0.35f, 1.2f);
-            MiniBeddedFloor(m, 5.5f, -15.5f, 6.9f, 6.875f, 0f, Floor, 0.35f, 1.2f);
+            MDryRun(() => MiniBeddedFloor(m, 5.5f, -15.5f, 6.9f, 6.875f, 0f, Floor, 0.35f, 1.2f));
+            MiniOwnRandom(241230, () => MiniBeddedFloor(m, 5.5f, -15.5f, 6.9f, CryptLip, 0f, Floor, 0.35f, 1.2f));
             MiniBeddedFloor(m, 5.5f, 9.875f, 6.9f, 10.2f, 0f, Floor, 0.35f, 1.2f);
             MiniBeddedFloor(m, -15.5f, 10.2f, -4.75f, 15.5f, 0f, Floor, 0.35f, 1.2f);
             MiniBeddedFloor(m, 4.75f, 10.2f, 15.5f, 15.5f, 0f, Floor, 0.35f, 1.2f);
@@ -204,7 +209,9 @@ namespace DakaDaka.CryptDemo.EditorTools
                 if (x < -5.2f && x > -11.8f && z > -11.7f && z < -9.1f) continue;
                 float w = R(0.5f, 1.3f), d = R(0.5f, 1.2f);
                 Vector3 c = m.W(x, 0.075f, z);
-                Tile(g, c + new Vector3(-w, 0, -d * R(0.7f, 1f)), c + new Vector3(w * R(0.7f, 1f), 0, -d), c + new Vector3(w, 0, d * R(0.7f, 1f)), c + new Vector3(-w * R(0.7f, 1f), 0, d), Y, Pick(Moss), 0.04f, 0.01f);
+                void Lay() => Tile(g, c + new Vector3(-w, 0, -d * R(0.7f, 1f)), c + new Vector3(w * R(0.7f, 1f), 0, -d), c + new Vector3(w, 0, d * R(0.7f, 1f)), c + new Vector3(-w * R(0.7f, 1f), 0, d), Y, Pick(Moss), 0.04f, 0.01f);
+                // none across the stair to the crypt: a sheet of moss hung in the air there, level with the eyes on the way down
+                if (x + w > 5.25f && x - w < 7.15f && z + d > CryptLip - 0.075f && z - d < 9.95f) MDryRun(Lay); else Lay();
             }
 
             // ---------------------------------------------------------------- study props
@@ -458,12 +465,22 @@ namespace DakaDaka.CryptDemo.EditorTools
             // landing and stairwell, faces towards the stair
             Skin(g, m.W(5.5f, fy, 3f), Z, Y, X, 0.6f, 3.5f, 1.1f, 0.55f, Ashlar);
             Skin(g, m.W(5.5f, -2f, 3.6f), Z, Y, X, 1.2f, 1.5f, 1.1f, 0.55f, Ashlar);
-            Skin(g, m.W(5.5f, fy, 4.8f), Z, Y, X, 2.075f, 3.5f, 1.1f, 0.55f, Ashlar);
-            Skin(g, m.W(5.5f, fy, 6.875f), Z, Y, X, 3f, 4f, 1.1f, 0.55f, Ashlar);
-            Skin(g, m.W(6.9f, fy, 3f), Z, Y, -X, 3.875f, 3.5f, 1.1f, 0.55f, Ashlar);
-            Skin(g, m.W(6.9f, fy, 6.875f), Z, Y, -X, 3f, 4f, 1.1f, 0.55f, Ashlar);
+            // the walls reach the aisle floor along the opening and stop at the slab under it
+            void Well(float lip)
+            {
+                Skin(g, m.W(5.5f, fy, 4.8f), Z, Y, X, lip - 4.8f, 3.5f, 1.1f, 0.55f, Ashlar);
+                Skin(g, m.W(5.5f, fy, lip), Z, Y, X, 9.875f - lip, 4f, 1.1f, 0.55f, Ashlar);
+                Skin(g, m.W(6.9f, fy, 3f), Z, Y, -X, lip - 3f, 3.5f, 1.1f, 0.55f, Ashlar);
+                Skin(g, m.W(6.9f, fy, lip), Z, Y, -X, 9.875f - lip, 4f, 1.1f, 0.55f, Ashlar);
+            }
+            MDryRun(() => Well(6.875f));
             Skin(g, m.W(5.5f, fy, 3f), X, Y, Z, 1.4f, 3.5f, 1.1f, 0.55f, Ashlar);
-            MiniCeiling(m, 5.5f, 3f, 6.9f, 6.875f, -0.5f, 1.4f);
+            MDryRun(() => MiniCeiling(m, 5.5f, 3f, 6.9f, 6.875f, -0.5f, 1.4f));
+            MiniOwnRandom(241231, () =>
+            {
+                Well(CryptLip);
+                MiniCeiling(m, 5.5f, 3f, 6.9f, CryptLip, -0.5f, 1.4f);
+            });
             // wall colliders (outside the visible hall, thin at the stair)
             m.Solid("CryptWall", new Vector3(-5.9f, fy - 0.4f, 1f), new Vector3(-5.5f, -0.5f, 14f));
             m.Solid("CryptWall", new Vector3(-5.9f, fy - 0.4f, 0.6f), new Vector3(7.1f, -0.5f, 1f));
@@ -482,12 +499,20 @@ namespace DakaDaka.CryptDemo.EditorTools
                 m.Solid("CryptStep", new Vector3(5.5f, fy, z0), new Vector3(6.9f, top, z1));
             }
             // kerbs round the opening in the aisle floor
-            ChaBox(g, m.W(5.3f, 0f, 6.875f), m.W(5.5f, 0.9f, 9.875f), Pick(Trim), 0.02f);
-            ChaBox(g, m.W(6.9f, 0f, 6.875f), m.W(7.1f, 0.9f, 9.875f), Pick(Trim), 0.02f);
-            ChaBox(g, m.W(5.25f, 0.9f, 6.8f), m.W(5.55f, 1.05f, 9.95f), Pick(Trim), 0.02f);
-            ChaBox(g, m.W(6.85f, 0.9f, 6.8f), m.W(7.15f, 1.05f, 9.95f), Pick(Trim), 0.02f);
-            m.Solid("Kerb", new Vector3(5.25f, 0f, 6.8f), new Vector3(5.5f, 1.05f, 9.95f));
-            m.Solid("Kerb", new Vector3(6.9f, 0f, 6.8f), new Vector3(7.15f, 1.05f, 9.95f));
+            const float kerb = CryptLip - 0.075f;
+            ChaBox(g, m.W(5.3f, 0f, CryptLip), m.W(5.5f, 0.9f, 9.875f), Pick(Trim), 0.02f);
+            ChaBox(g, m.W(6.9f, 0f, CryptLip), m.W(7.1f, 0.9f, 9.875f), Pick(Trim), 0.02f);
+            ChaBox(g, m.W(5.25f, 0.9f, kerb), m.W(5.55f, 1.05f, 9.95f), Pick(Trim), 0.02f);
+            ChaBox(g, m.W(6.85f, 0.9f, kerb), m.W(7.15f, 1.05f, 9.95f), Pick(Trim), 0.02f);
+            m.Solid("Kerb", new Vector3(5.25f, 0f, kerb), new Vector3(5.5f, 1.05f, 9.95f));
+            m.Solid("Kerb", new Vector3(6.9f, 0f, kerb), new Vector3(7.15f, 1.05f, 9.95f));
+            // the edges of the aisle floor over the foot of the stair and above its first step, open to the dark before
+            MiniOwnRandom(241225, () =>
+            {
+                Skin(g, m.W(5.5f, -0.5f, CryptLip), X, Y, Z, 1.4f, 0.5f, 1.1f, 0.5f, Ashlar);
+                Skin(g, m.W(5.5f, -0.2f, 9.875f), X, Y, -Z, 1.4f, 0.2f, 1.4f, 0.2f, Trim);
+            });
+            StepJoint(m, new Vector3(5.5f, -0.2f, 9.875f), new Vector3(6.9f, -0.2f, 9.875f), -Z);
 
             // vault: ribs over the pier rows; piers along x = +-2.4
             Vault(g, m.W(-5.5f, -1.6f, 1f), Z, 13f, X, 11f, 1.05f, 12, Web, Trim, new[] { 3f, 6.5f, 10f });
@@ -531,8 +556,13 @@ namespace DakaDaka.CryptDemo.EditorTools
             KitCandelabrum(m, new Vector3(-1.3f, fy, 3.0f), crMin, crMax);
             KitHangingLantern(m, new Vector3(0f, -1.55f, 7.5f), new Vector3(0f, -0.62f, 7.5f), crMin, crMax);
             KitHangingLantern(m, new Vector3(6.2f, -1.55f, 4.0f), new Vector3(6.2f, -0.5f, 4.0f), crMin, crMax);
+            m.lampGain[m.lamps.Count - 1] = 0.21f;   // the stair is 1.4 m wide: at full strength its walls burned out
             KitWallTorch(m, new Vector3(-5.5f, -2.4f, 5.2f), 270f, crMin, crMax);
             KitWallTorch(m, new Vector3(6.9f, -1.0f, 7.8f), 90f, crMin, crMax);
+            // merged with the lantern below, its light stood under the floor behind the slab's edge: the edge beside the torch
+            // stayed dark and sparkled in the cracks of its stone
+            m.ownLamps.Add(m.lamps.Count - 1);
+            m.lampGain[m.lamps.Count - 1] = 0.2f;
         }
 
         /// <summary>ChaColumn with its base at local y0.</summary>

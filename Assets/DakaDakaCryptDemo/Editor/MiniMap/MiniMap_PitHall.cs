@@ -846,7 +846,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             PitWear(m, 2, 0f, 6f, false, false);
             // focal wall behind the altar
             DetFrieze(m, new Vector3(0f, 0f, 15.5f), Vector3.back, 6.5f, 6.0f);
-            DetCarvedRunes(m, new Vector3(0f, 4.8f, 15.5f), Vector3.back, 2.4f, 1.4f);
+            DetCarvedRunes(m, new Vector3(0f, 4.45f, 15.5f), Vector3.back, 2.4f, 1.4f);
             DetEmptySconce(m, new Vector3(-15.5f, 2.4f, 2.0f), Vector3.right);
             DetEmptySconce(m, new Vector3(15.5f, 2.4f, -3.0f), Vector3.left);
             DetEmptySconce(m, new Vector3(-10.8f, 2.4f, -15.5f), Vector3.forward);

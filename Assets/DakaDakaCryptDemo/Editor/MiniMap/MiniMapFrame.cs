@@ -54,7 +54,11 @@ namespace DakaDaka.CryptDemo.EditorTools
             public string id;
             public Vector3 c;
             public Geo g = new Geo();
+            public readonly VesselBatch vessels = new();
+            public int solidStart;
             public readonly List<(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 facing)> pavingBacking = new();
+            /// <summary>Every paved rectangle of the module (local x and z, height); bedded: it already lies on a bed of its own.</summary>
+            public readonly List<(float x0, float z0, float x1, float z1, float y, bool bedded, bool footed)> paving = new();
             public Transform props;
             public readonly Socket[] sockets = new Socket[8];
             /// <summary>Perimeter wall height above the entry plane.</summary>
@@ -72,6 +76,10 @@ namespace DakaDaka.CryptDemo.EditorTools
             public readonly List<CryptDemoLamps.Lamp> lamps = new List<CryptDemoLamps.Lamp>();
             /// <summary>Per lamp: the fitting's light in the raid's palette (DungeonLightPalette.Kind), -1 by tint (raid look).</summary>
             public readonly List<int> lampKinds = new List<int>();
+            /// <summary>Lamps (by index) the raid look never merges with a neighbour: a wall or a floor stands between them.</summary>
+            public readonly HashSet<int> ownLamps = new HashSet<int>();
+            /// <summary>Brightness of single lamps (by index) in the raid look, 1 when absent: a fitting in a narrow passage.</summary>
+            public readonly Dictionary<int, float> lampGain = new Dictionary<int, float>();
             public readonly List<CryptDemoLamps.Pool> pools = new List<CryptDemoLamps.Pool>();
             public readonly List<CryptDemoLamps.Shaft> shafts = new List<CryptDemoLamps.Shaft>();
             public readonly List<CryptDemoLamps.Fog> fogs = new List<CryptDemoLamps.Fog>();
@@ -165,8 +173,9 @@ namespace DakaDaka.CryptDemo.EditorTools
         /// Paved floor over a local rectangle at height <paramref name="y"/> with its collider below. <paramref name="crack"/>
         /// 0..1: share of slabs that are sunk, tilted or broken into chips (ruin).
         /// </summary>
-        private static void MiniFloor(MiniModule m, float x0, float z0, float x1, float z1, float y, Color32[] pal, float crack = 0.15f, float tile = 1.0f, bool collider = true)
+        private static void MiniFloor(MiniModule m, float x0, float z0, float x1, float z1, float y, Color32[] pal, float crack = 0.15f, float tile = 1.0f, bool collider = true, bool bedded = false, bool footed = false)
         {
+            if (!mDry) m.paving.Add((x0, z0, x1, z1, y, bedded, footed));
             int nx = Mathf.Max(1, Mathf.RoundToInt((x1 - x0) / tile)), nz = Mathf.Max(1, Mathf.RoundToInt((z1 - z0) / tile));
             float sx = (x1 - x0) / nx, sz = (z1 - z0) / nz;
             for (int j = 0; j < nz; j++)
@@ -181,6 +190,9 @@ namespace DakaDaka.CryptDemo.EditorTools
                     bool broken = rng.NextDouble() < crack;
                     float sink = broken ? R(0.015f, 0.06f) : 0f;
                     float t0 = broken ? R(-0.03f, 0.03f) : 0f, t1 = broken ? R(-0.03f, 0.03f) : 0f;
+                    // Preserve the module's random sequence for chips, colours and subsequent props.
+                    // In the raid every slab meets its own walk plane, including lowered pits and galleries.
+                    if (miniRaidLook) sink = t0 = t1 = 0f;
                     Color32 col = Pick(pal);
                     if (broken) col = Shade(col, 0.82f);
                     Vector3 P(float x, float z, float dy) { return m.W(x, y + dy, z); }
@@ -212,10 +224,65 @@ namespace DakaDaka.CryptDemo.EditorTools
             if (z1 == WallInner) Edge(b, c, Vector3.back);
         }
 
+        /// <summary>
+        /// Closes the paving of the whole module once it is laid (owner, 24 Dec 2026: "holes in the floor"). A sunk or
+        /// tilted slab lies up to 9 cm below its neighbours; without a bed one sees past its edge out of the map. Paving
+        /// without a bed gets one, and an edge that does not meet other paving of the same level gets a skirt from the bed
+        /// up to the paving. The skirt leans 5 mm outwards, so it never shares a plane with a wall or a riser there.
+        /// </summary>
+        private static void BedPaving(MiniModule m)
+        {
+            const float bed = 0.1f, lean = 0.005f;
+            float foot = Mathf.Min(0f, m.wallBottom);
+            foreach (var p in m.paving)
+            {
+                if (!p.bedded)
+                    m.pavingBacking.Add((m.W(p.x0, p.y - bed, p.z0), m.W(p.x0, p.y - bed, p.z1), m.W(p.x1, p.y - bed, p.z1), m.W(p.x1, p.y - bed, p.z0), Vector3.up));
+                for (int side = 0; side < 4; side++)
+                {
+                    bool alongX = side == 0 || side == 2;
+                    float at = side == 0 ? p.z0 : side == 1 ? p.x1 : side == 2 ? p.z1 : p.x0;
+                    // the shell's wall goes on below the paving there, or the bed already has its footing
+                    if (Mathf.Abs(Mathf.Abs(at) - WallInner) < 0.01f && (p.y > foot + 0.01f || (p.footed && p.y == 0f))) continue;
+                    var open = new List<Vector2> { alongX ? new Vector2(p.x0, p.x1) : new Vector2(p.z0, p.z1) };
+                    foreach (var q in m.paving)
+                    {
+                        if (Mathf.Abs(q.y - p.y) > 0.02f) continue;
+                        float near = side == 0 ? q.z1 : side == 1 ? q.x0 : side == 2 ? q.z0 : q.x1;
+                        float lo = alongX ? q.x0 : q.z0, hi = alongX ? q.x1 : q.z1;
+                        if (Mathf.Abs(near - at) > 0.01f) continue;
+                        var left = new List<Vector2>();
+                        foreach (Vector2 s in open)
+                        {
+                            if (hi <= s.x || lo >= s.y) { left.Add(s); continue; }
+                            if (lo - s.x > 0.01f) left.Add(new Vector2(s.x, lo));
+                            if (s.y - hi > 0.01f) left.Add(new Vector2(hi, s.y));
+                        }
+                        open = left;
+                    }
+                    Vector3 n = SideOut(side);
+                    foreach (Vector2 s in open)
+                    {
+                        Vector3 a = alongX ? m.W(s.x, p.y - bed, at) : m.W(at, p.y - bed, s.x), b = alongX ? m.W(s.y, p.y - bed, at) : m.W(at, p.y - bed, s.y);
+                        Vector3 rise = Vector3.up * bed + n * lean;
+                        m.pavingBacking.Add((a, b, b + rise, a + rise, -n));
+                    }
+                }
+            }
+        }
+
+        /// <summary>Closes the bevel between a floor edge and the first tread under it: a strip 2 cm behind the riser, seen only through the joint. a..b runs along the edge at tread height.</summary>
+        private static void StepJoint(MiniModule m, Vector3 a, Vector3 b, Vector3 facing)
+        {
+            if (mDry) return;
+            Vector3 lo = -facing * 0.02f - Vector3.up * 0.1f, hi = -facing * 0.02f + Vector3.up * 0.05f;
+            m.pavingBacking.Add((m.W(a + lo), m.W(b + lo), m.W(b + hi), m.W(a + hi), facing));
+        }
+
         private static void MiniBeddedFloor(MiniModule m, float x0, float z0, float x1, float z1, float y,
             Color32[] pal, float crack, float tile = 1f, bool includeFooting = true)
         {
-            MiniFloor(m, x0, z0, x1, z1, y, pal, crack, tile);
+            MiniFloor(m, x0, z0, x1, z1, y, pal, crack, tile, bedded: true, footed: includeFooting);
             MiniPavingBacking(m, x0, z0, x1, z1, y, includeBed: true, includeFooting: includeFooting);
         }
 
@@ -236,7 +303,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                     m.W(r.x1, bed, r.z0), Vector3.up, C(62, 60, 55));
             foreach (var r in runs)
             {
-                MiniFloor(m, r.x0, r.z0, r.x1, r.z1, 0f, Floor, crack, tile, collider);
+                MiniFloor(m, r.x0, r.z0, r.x1, r.z1, 0f, Floor, crack, tile, collider, bedded: true, footed: true);
                 MiniPavingBacking(m, r.x0, r.z0, r.x1, r.z1, 0f, includeBed: false);
             }
         }
@@ -496,6 +563,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                     Rubble(g, m.c + n * (WallInner - R(0.5f, 1.1f)) + a * s, R(0.6f, 1.1f), R(0.25f, 0.55f), 12, Ashlar);
                 }
             }
+            BedPaving(m);
             foreach (var face in m.pavingBacking)
                 g.Quad(face.a, face.b, face.c, face.d, face.facing, C(62, 60, 55));
         }

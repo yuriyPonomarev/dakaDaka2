@@ -12,6 +12,8 @@ Shader "Emberdelve/Dungeon Vertex Colour"
         [NoScaleOffset] _CraftGrain("Stone, oak, iron and glass (linear RGBA)", 2D) = "gray" {}
         _CraftStrength("Surface grain", Range(0,1)) = 0
         [NoScaleOffset] _CutStone("Sculpture and dressed stone (kind 10)", 2D) = "white" {}
+        [NoScaleOffset] _Inscriptions("Inscribed bronze (kind 3, negative U)", 2D) = "white" {}
+        [NoScaleOffset] _Bone("Weathered bone (kind 3, second UV region)", 2D) = "white" {}
         [NoScaleOffset] _Relics("Bindings, ceramics, labels and cloth (kind 3)", 2D) = "white" {}
         [NoScaleOffset] _Candlework("Wax and fittings (kind 6)", 2D) = "white" {}
         [NoScaleOffset] _Furnishings("Oak, textiles and bindings (kind 9)", 2D) = "white" {}
@@ -52,6 +54,8 @@ Shader "Emberdelve/Dungeon Vertex Colour"
         #include "Assets/Emberdelve/Art/Shaders/CryptFacetLighting.hlsl"
         TEXTURE2D(_CraftGrain); SAMPLER(sampler_CraftGrain);
         TEXTURE2D(_CutStone);
+        TEXTURE2D(_Inscriptions);
+        TEXTURE2D(_Bone); SAMPLER(sampler_Bone);
         TEXTURE2D(_Relics); SAMPLER(sampler_Relics);
         TEXTURE2D(_Candlework); SAMPLER(sampler_Candlework);
         TEXTURE2D(_Furnishings); SAMPLER(sampler_Furnishings);
@@ -86,13 +90,29 @@ Shader "Emberdelve/Dungeon Vertex Colour"
         float3 BendFlame(float3 pos, float2 uv, float kind, float t)
         {
             if (abs(kind - 4) > .1 || uv.x <= 0) return pos;
-            float h = uv.x, seed = uv.y, s = _FlameScale;
+            // Imported shrines carry the fire in the prop mesh and use the default
+            // material scale of one metre. Their tongues are only 4-5.5 cm tall.
+            float h = saturate(uv.x), seed = uv.y, s = _Flame > .5 ? _FlameScale : min(_FlameScale, .05);
+            if (_Flame <= .5) seed *= 6.283185;
+            // Taller tapered tongues on the carved fittings have a pale vertex dye.
+            if (_Flame > .5 && _FlameScale <= .05 && uv.y < -50) s = .095;
             // Shared pillar clusters need different phases, with the flame fixed at its wick.
-            if (_Flame > .5) seed += dot(TransformObjectToWorld(float3(0,0,0)).xz, float2(2.73, 4.39));
+            seed += dot(TransformObjectToWorld(float3(0,0,0)).xz, float2(2.73, 4.39));
             pos.x += s*h*h*(.18*sin(t*6.1+seed) + .085*sin(t*10.4+seed*1.6+h*2));
             pos.y += s*h*(.11*sin(t*8.4+seed) + .067*sin(t*4.3+seed*1.9+h));
             pos.z += s*h*h*.095*sin(t*5.7+seed+h);
             return pos;
+        }
+
+        bool Crystal(float kind, float2 uv) { return kind == 7 && uv.x <= -2; }
+
+        float3 PropPosition(VcAttributes input)
+        {
+            float kind = Kind(input.color);
+            float3 p = BendFlame(input.positionOS.xyz, input.uv, kind, _Time.y);
+            if (Crystal(kind, input.uv) && input.uv.y >= 0)
+                p.y += .115 + .043 * sin(_Time.y * 1.85 + input.uv.y);
+            return p;
         }
 
         VcVaryings VcVertex(VcAttributes input)
@@ -101,7 +121,7 @@ Shader "Emberdelve/Dungeon Vertex Colour"
             UNITY_SETUP_INSTANCE_ID(input);
             UNITY_TRANSFER_INSTANCE_ID(input, output);
             UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
-            float3 p = BendFlame(input.positionOS.xyz, input.uv, Kind(input.color), _Time.y);
+            float3 p = PropPosition(input);
             VertexPositionInputs pos = GetVertexPositionInputs(p);
             output.positionCS = pos.positionCS;
             output.positionWS = pos.positionWS;
@@ -115,7 +135,7 @@ Shader "Emberdelve/Dungeon Vertex Colour"
             {
                 // Older harvested fittings used kind 3 with no atlas coordinates.
                 if (kind == 3 && all(input.uv == 0)) { output.color.a = 0; kind = 0; }
-                if (kind <= 2 || kind == 7)
+                if (kind <= 2 || (kind == 7 && !Crystal(kind, input.uv)))
                 {
                     float3 n = abs(input.normalOS);
                     bool top = n.y >= max(n.x, n.z);
@@ -136,7 +156,7 @@ Shader "Emberdelve/Dungeon Vertex Colour"
         half3 AlbedoSRGB(VcVaryings input, float kind)
         {
             half3 albedo = input.color.rgb;
-            [branch] if (_CraftStrength > 0 && (kind <= 2 || kind == 7))
+            [branch] if (_CraftStrength > 0 && (kind <= 2 || (kind == 7 && !Crystal(kind, input.uv))))
             {
                 half4 grain = SAMPLE_TEXTURE2D(_CraftGrain, sampler_CraftGrain, input.uv) - .5h;
                 half value = kind == 0 ? grain.r : kind == 1 ? grain.g : kind == 2 ? grain.b : grain.a;
@@ -151,6 +171,10 @@ Shader "Emberdelve/Dungeon Vertex Colour"
                     atlas = SAMPLE_TEXTURE2D(_CutStone, sampler_Relics, input.uv).rgb;
                 else [branch] if (kind == 6)
                     atlas = SAMPLE_TEXTURE2D(_Candlework, sampler_Candlework, input.uv).rgb;
+                else [branch] if (kind == 3 && input.uv.x < -.5)
+                    atlas = SAMPLE_TEXTURE2D(_Inscriptions, sampler_Relics, input.uv + float2(2, 0)).rgb;
+                else [branch] if (kind == 3 && input.uv.x > 2)
+                    atlas = SAMPLE_TEXTURE2D(_Bone, sampler_Bone, input.uv).rgb;
                 else [branch] if (kind == 3)
                     atlas = SAMPLE_TEXTURE2D(_Relics, sampler_Relics, input.uv).rgb;
                 else [branch] if (kind == 9)
@@ -202,6 +226,29 @@ Shader "Emberdelve/Dungeon Vertex Colour"
             #pragma multi_compile _ SHADOWS_SHADOWMASK
             #pragma multi_compile _ USE_LEGACY_LIGHTMAPS
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
+            // Sample the nearby blue point source irrespective of face orientation.
+            // When the player extinguishes it, the mineral keeps only its ambient tint.
+            half3 CrystalLight(InputData inputData, half3 dye, float2 uv)
+            {
+                half power = 0;
+                #if defined(_ADDITIONAL_LIGHTS) || USE_CLUSTER_LIGHT_LOOP
+                    uint count = GetAdditionalLightsCount();
+                    LIGHT_LOOP_BEGIN(count)
+                        Light lamp = GetAdditionalLight(lightIndex, inputData.positionWS);
+                        half blue = max(0, lamp.color.b - lamp.color.r);
+                        power = max(power, saturate(blue * lamp.distanceAttenuation * .8));
+                    LIGHT_LOOP_END
+                #endif
+                half edge = 1 - saturate(dot(inputData.normalWS, inputData.viewDirectionWS));
+                half height = saturate(-uv.x - 2);
+                half pulse = .9 + .1 * sin(_Time.y * 2.4 + uv.y);
+                half facet = .7 + .32 * dot(inputData.normalWS, half3(.57,.53,-.63));
+                half3 tint = ToLinear(dye) * half3(.48,.66,1.15);
+                half ridge = pow(edge, 3) + pow(height, 5);
+                return tint * (.055 + power * pulse * facet * (.48 + .94 * height))
+                     + half3(.18,.57,1.25) * power * (ridge + .15 * pow(1-height, 3));
+            }
+
             half4 VcFragment(VcVaryings input, bool front : SV_IsFrontFace) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(input);
@@ -209,12 +256,16 @@ Shader "Emberdelve/Dungeon Vertex Colour"
                 float kind = Kind(input.color);
                 half3 albedo = AlbedoSRGB(input, kind);
                 float fogFactor = InitializeInputDataFog(float4(input.positionWS, 1), input.fogAndVertexLight.x);
-                if (_Flame > .5)
+                if (_Flame > .5 || kind == 4)
                 {
                     // the low-poly flame colour ramp: a pale root cooling to the tongue's colour at the tip
-                    float heat = input.uv.x;
+                    float heat = saturate(input.uv.x);
+                    // The harvested cones have a pale vertex dye. Give their tips
+                    // the same amber falloff as the smaller procedural candles.
+                    albedo = lerp(albedo, half3(1,.42,.09), smoothstep(.3,.98,heat));
                     half3 rgb = lerp(half3(1, .90, .49), albedo * half3(1, .86, .68), smoothstep(.05, .85, heat));
-                    rgb = ToLinear(rgb) * _FlameGlow;
+                    float phase = input.uv.y + _Time.y * 8.4;
+                    rgb = ToLinear(rgb) * _FlameGlow * (1 + .10 * sin(phase) + .05 * sin(phase * 1.73));
                     return half4(MixFog(rgb, fogFactor), 1);
                 }
                 half3 faceWS = normalize(input.normalWS) * (front ? 1 : -1);
@@ -250,6 +301,8 @@ Shader "Emberdelve/Dungeon Vertex Colour"
                 data.fogCoord = fogFactor;
                 data.vertexLighting = input.fogAndVertexLight.yzw;
                 data.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
+                [branch] if (Crystal(kind, input.uv))
+                    return half4(MixFog(CrystalLight(data, albedo, input.uv), fogFactor), 1);
                 data.bakedGI = SAMPLE_GI(input.lightmapUV, input.vertexSH, normalWS);
                 data.shadowMask = SAMPLE_SHADOWMASK(input.lightmapUV);
                 half4 color = UniversalFragmentPBR(data, surface);
@@ -273,12 +326,12 @@ Shader "Emberdelve/Dungeon Vertex Colour"
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
             float3 _LightDirection;
             float3 _LightPosition;
-            struct VcShadowVaryings { float4 positionCS : SV_POSITION; };
+            struct VcShadowVaryings { float4 positionCS : SV_POSITION; half kind : TEXCOORD0; };
             VcShadowVaryings VcShadowVertex(VcAttributes input)
             {
                 VcShadowVaryings output;
                 UNITY_SETUP_INSTANCE_ID(input);
-                float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
+                float3 positionWS = TransformObjectToWorld(PropPosition(input));
                 float3 normalWS = TransformObjectToWorldNormal(input.normalOS);
                 #if _CASTING_PUNCTUAL_LIGHT_SHADOW
                     float3 lightDirectionWS = normalize(_LightPosition - positionWS);
@@ -286,12 +339,14 @@ Shader "Emberdelve/Dungeon Vertex Colour"
                     float3 lightDirectionWS = _LightDirection;
                 #endif
                 float4 positionCS = TransformWorldToHClip(ApplyShadowBias(positionWS, normalWS, lightDirectionWS));
+                output.kind = Kind(input.color);
                 output.positionCS = ApplyShadowClamping(positionCS);
                 return output;
             }
             half4 VcShadowFragment(VcShadowVaryings input) : SV_Target
             {
-                clip(.5 - _Flame);   // a flame never shadows the lamp inside it
+                clip(.5 - _Flame);
+                clip(abs(input.kind - 4) - .1);   // a flame never shadows the lamp inside it
                 return 0;
             }
             ENDHLSL

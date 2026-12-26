@@ -65,18 +65,48 @@ namespace DakaDaka.CryptDemo.EditorTools
 
         private static Color32 TorIron() { return Shade(Iron, 1.15f); }
 
+        // In the raid the wall is flat with world-projected masonry. Cut its edge
+        // along the very same eight chords as Reveal, including the untrimmed side.
+        private static void TorSkin(Geo g, Vector3 o, Vector3 u, Vector3 n, float w, float h,
+            float tw, float th, Arch[] arches)
+        {
+            void Courses() => Skin(g, o, u, Vector3.up, n, w, h, tw, th, Ashlar, arches);
+            if (!miniRaidLook || mDry || arches == null) { Courses(); return; }
+            MDryRun(Courses); // keep the furnishing and lighting random stream unchanged
+            Vector3 Top(float x) => o + u * x + Vector3.up * h;
+            void Panel(float left, float right)
+            {
+                if (right > left) g.Quad(o + u * left, o + u * right, Top(right), Top(left), n, Ashlar[0]);
+            }
+            float cursor = 0f;
+            foreach (Arch a in arches)
+            {
+                Panel(cursor, a.uc - a.hw);
+                for (int i = 0; i < 8; ++i)
+                {
+                    float t0 = Mathf.PI * i / 8, t1 = Mathf.PI * (i + 1) / 8;
+                    float x0 = a.uc + a.hw * Mathf.Cos(t0), x1 = a.uc + a.hw * Mathf.Cos(t1);
+                    Vector3 p0 = o + u * x0 + Vector3.up * (a.spring + a.hw * Mathf.Sin(t0));
+                    Vector3 p1 = o + u * x1 + Vector3.up * (a.spring + a.hw * Mathf.Sin(t1));
+                    g.Quad(p0, p1, Top(x1), Top(x0), n, Ashlar[0]);
+                }
+                cursor = a.uc + a.hw;
+            }
+            Panel(cursor, w);
+        }
+
         /// <summary>Dressed wall at constant x over z0..z1, y0..y1, facing x direction <paramref name="nx"/> (+1 / -1). Arch uc is relative to z0, spring to y0.</summary>
         private static void TorWallX(MiniModule m, float x, float z0, float z1, float y0, float y1, float nx, Arch[] arches = null, float tw = 1.1f, float th = 0.55f)
         {
             if (z1 - z0 < 0.05f || y1 - y0 < 0.05f) return;
-            Skin(m.g, m.W(x, y0, z0), Vector3.forward, Vector3.up, new Vector3(nx, 0f, 0f), z1 - z0, y1 - y0, tw, th, Ashlar, arches);
+            TorSkin(m.g, m.W(x, y0, z0), Vector3.forward, new Vector3(nx, 0f, 0f), z1 - z0, y1 - y0, tw, th, arches);
         }
 
         /// <summary>Dressed wall at constant z over x0..x1, y0..y1, facing z direction <paramref name="nz"/>. Arch uc is relative to x0.</summary>
         private static void TorWallZ(MiniModule m, float z, float x0, float x1, float y0, float y1, float nz, Arch[] arches = null, float tw = 1.1f, float th = 0.55f)
         {
             if (x1 - x0 < 0.05f || y1 - y0 < 0.05f) return;
-            Skin(m.g, m.W(x0, y0, z), Vector3.right, Vector3.up, new Vector3(0f, 0f, nz), x1 - x0, y1 - y0, tw, th, Ashlar, arches);
+            TorSkin(m.g, m.W(x0, y0, z), Vector3.right, new Vector3(0f, 0f, nz), x1 - x0, y1 - y0, tw, th, arches);
         }
 
         /// <summary>Collider of a wall with arched openings. The wall runs along t0..t1 (z when alongZ, else x) and has thickness c0..c1 across.</summary>
@@ -330,6 +360,16 @@ namespace DakaDaka.CryptDemo.EditorTools
                 for (int k = 0; k < 3; k++)
                     KitLimb(x, Pt(k, i), Pt(k + 1, i), 0.016f, 0.016f, iron);
             }
+            for(int i=0; i<6; i++)
+            {
+                if(open && i==0) continue;
+                var panel=x.Child(Vector3.zero,Quaternion.Euler(0,-60*i,0));
+                foreach(int k in new[]{0,1,2})
+                {
+                    KitBoxC(panel,V3(rs[k],ys[k],0),V3(.055f,.079f,.062f),iron,.006f);
+                    KitTube(panel,V3(rs[k]+.026f,ys[k],0),V3(rs[k]+.039f,ys[k],0),.016f,.011f,5,C(143,96,60,2));
+                }
+            }
             KitTube(x, new Vector3(0f, -0.97f, 0f), new Vector3(0f, -0.93f, 0f), 0.34f, 0.34f, 6, Shade(iron, 0.9f), true, true);
             KitTube(x, new Vector3(0f, 0.95f, 0f), new Vector3(0f, 1.08f, 0f), 0.05f, 0.03f, 5, iron, false, true);
         }
@@ -350,67 +390,35 @@ namespace DakaDaka.CryptDemo.EditorTools
 
         private static void TorCorpse(MiniModule m, Vector3 pos, float yaw)
         {
-            var x = new KitXf(m, pos, yaw);
-            Color32 bone = Pick(KitBonePal);
-            KitBox(x, V3(-0.4f, 0f, -0.2f), V3(0.5f, 0.03f, 0.2f), Pick(KitLeatherPal));
-            KitLimb(x, V3(-0.5f, 0.06f, 0f), V3(0.3f, 0.06f, 0f), 0.02f, 0.02f, bone);
-            for (int j = 0; j < 4; j++)
-            {
-                float xr = -0.4f + 0.1f * j;
-                KitLimb(x, V3(xr, 0.07f, 0f), V3(xr, 0.12f, 0.15f), 0.012f, 0.012f, bone);
-                KitLimb(x, V3(xr, 0.07f, 0f), V3(xr, 0.12f, -0.15f), 0.012f, 0.012f, bone);
-            }
-            KitBoxC(x, V3(0.36f, 0.06f, 0f), V3(0.1f, 0.05f, 0.26f), bone);
-            foreach (float sz in new[] { -1f, 1f })
-            {
-                KitLimb(x, V3(0.4f, 0.05f, sz * 0.1f), V3(1.0f, 0.04f, sz * 0.15f), 0.03f, 0.022f, bone);
-                KitLimb(x, V3(1.0f, 0.04f, sz * 0.15f), V3(1.45f, 0.04f, sz * 0.1f), 0.022f, 0.018f, bone);
-                KitLimb(x, V3(-0.4f, 0.05f, sz * 0.12f), V3(-0.15f, 0.04f, sz * 0.4f), 0.02f, 0.016f, bone);
-                KitLimb(x, V3(-0.15f, 0.04f, sz * 0.4f), V3(0.2f, 0.04f, sz * 0.46f), 0.016f, 0.014f, bone);
-            }
-            KitSkull(m, x.L(-0.62f, 0f, 0f), yaw + R(60f, 120f), 1f);
+            var bone = Pick(KitBonePal);
+            Pick(KitLeatherPal);
+            R(60,120);
+            Pick(KitBonePal);
+            var basePoint = RestOnPaving(m,pos-Vector3.up*.08f);
+            Remains(new KitXf(m,basePoint-Vector3.up*.003f,yaw),"Fallen",bone);
         }
 
         /// <summary>Stretching rack: frame on four legs with a roller and ratchet at each end, optionally with a skeleton strapped on.</summary>
         private static void TorRack(MiniModule m, Vector3 pos, float yaw, bool victim)
         {
             var x = new KitXf(m, pos, yaw);
-            Color32 wood = Pick(KitPlank), dark = Shade(wood, 0.78f), iron = TorIron(), bone = Pick(KitBonePal), strap = Pick(KitLeatherPal);
+            Color32 wood = Pick(KitPlank), dark = Shade(wood, 0.78f), iron = TorIron(), bone = Pick(KitBonePal);
+            Pick(KitLeatherPal);
             foreach (float sx in new[] { -0.95f, 0.95f })
                 foreach (float sz in new[] { -0.4f, 0.4f })
-                    KitBox(x, V3(sx - 0.05f, 0f, sz - 0.05f), V3(sx + 0.05f, 0.6f, sz + 0.05f), dark);
+                    KitBox(x, V3(sx - 0.05f, -.09f, sz - 0.05f), V3(sx + 0.05f, 0.6f, sz + 0.05f), dark,.008f);
             KitBox(x, V3(-1.15f, 0.6f, -0.5f), V3(1.15f, 0.72f, -0.38f), wood);
             KitBox(x, V3(-1.15f, 0.6f, 0.38f), V3(1.15f, 0.72f, 0.5f), wood);
             KitBox(x, V3(-1.15f, 0.6f, -0.38f), V3(-1.03f, 0.72f, 0.38f), wood);
             KitBox(x, V3(1.03f, 0.6f, -0.38f), V3(1.15f, 0.72f, 0.38f), wood);
-            KitBox(x, V3(-1.03f, 0.63f, -0.38f), V3(1.03f, 0.68f, 0.38f), Shade(wood, 0.9f));
-            foreach (float sx in new[] { -1f, 1f })
-            {
-                float rx = sx * 0.98f;
-                KitBox(x, V3(rx - 0.07f, 0.72f, -0.5f), V3(rx + 0.07f, 0.92f, -0.4f), dark);
-                KitBox(x, V3(rx - 0.07f, 0.72f, 0.4f), V3(rx + 0.07f, 0.92f, 0.5f), dark);
-                KitLimb(x, V3(rx, 0.82f, -0.5f), V3(rx, 0.82f, 0.5f), 0.07f, 0.07f, wood);
-                KitTube(x, V3(rx, 0.82f, 0.5f), V3(rx, 0.82f, 0.57f), 0.13f, 0.13f, 8, iron, true, true);
-                KitLimb(x, V3(rx, 0.82f, 0.57f), V3(rx, 1.12f, 0.66f), 0.018f, 0.018f, iron);
-            }
+            foreach (float end in new[]{-1f,1f})
+                foreach (float side in new[]{-1f,1f})
+                    KitBoxC(x,V3(.98f*end,.82f,.45f*side),V3(.152f,.2f,.1f),dark,.012f);
+            RackFittings(x,wood,iron,victim);
             if (victim)
             {
-                KitBox(x, V3(-0.95f, 0.68f, -0.36f), V3(0.9f, 0.7f, 0.36f), Shade(strap, 0.8f));
-                KitLimb(x, V3(-0.55f, 0.74f, 0f), V3(0.45f, 0.74f, 0f), 0.02f, 0.02f, bone);
-                for (int j = 0; j < 4; j++)
-                {
-                    float xr = -0.4f + 0.12f * j;
-                    KitLimb(x, V3(xr, 0.75f, 0f), V3(xr, 0.8f, 0.14f), 0.012f, 0.012f, bone);
-                    KitLimb(x, V3(xr, 0.75f, 0f), V3(xr, 0.8f, -0.14f), 0.012f, 0.012f, bone);
-                }
-                foreach (float sz in new[] { -1f, 1f })
-                {
-                    KitLimb(x, V3(0.45f, 0.73f, sz * 0.08f), V3(1.05f, 0.72f, sz * 0.1f), 0.028f, 0.02f, bone);
-                    KitLimb(x, V3(-0.5f, 0.73f, sz * 0.1f), V3(-0.98f, 0.72f, sz * 0.3f), 0.02f, 0.015f, bone);
-                }
-                KitBox(x, V3(0.82f, 0.7f, -0.2f), V3(0.9f, 0.72f, 0.2f), strap);
-                KitBox(x, V3(-0.92f, 0.7f, -0.2f), V3(-0.84f, 0.72f, 0.2f), strap);
-                KitSkull(m, x.L(-0.7f, 0.7f, 0f), yaw + 90f, 1f);
+                Pick(KitBonePal); // retain the original skull draw
+                Remains(x.Child(V3(0,.677f,0),Quaternion.identity),"Rack",bone);
             }
             KitSolid(x, "TorRack", V3(-1.2f, 0f, -0.55f), V3(1.2f, 0.95f, 0.55f));
         }
@@ -436,6 +444,18 @@ namespace DakaDaka.CryptDemo.EditorTools
                 KitLimb(x, V3(-Mathf.Cos(a) * r2, cy - Mathf.Sin(a) * r2, zf), V3(Mathf.Cos(a) * r2, cy + Mathf.Sin(a) * r2, zf), 0.03f, 0.03f, dark);
             }
             KitTube(x, V3(0f, cy, 0.1f), V3(0f, cy, 0.32f), 0.11f, 0.11f, 8, iron, true, true);
+            var bronze = C(154,108,58,2);
+            for (int i=0; i<n; i++)
+            {
+                var joint=x.Child(V3(0,cy,zf),Quaternion.Euler(0,0,i*30));
+                KitBoxC(joint,V3(0,rad-.015f,0),V3(.083f,.137f,.13f),iron,.009f);
+                KitTube(joint,V3(0,rad-.015f,.063f),V3(0,rad-.015f,.079f),.022f,.016f,6,bronze);
+                joint=joint.Child(Vector3.zero,Quaternion.Euler(0,0,15));
+                float r=rad*Mathf.Cos(Mathf.PI/12)+.047f;
+                KitTube(joint,V3(-.26f,r,0),V3(.26f,r,0),.017f,.017f,5,iron);
+            }
+            KitTube(x,V3(0,cy,.31f),V3(0,cy,.346f),.085f,.074f,8,bronze);
+            KitTube(x,V3(0,cy,.34f),V3(0,cy,.385f),.051f,.042f,6,iron);
             KitSolid(x, "TorWheel", V3(-1.0f, 0f, -0.35f), V3(1.0f, 2.4f, 0.45f));
         }
 
@@ -446,11 +466,24 @@ namespace DakaDaka.CryptDemo.EditorTools
             var x = new KitXf(m, pos, yaw);
             Color32 strap = Pick(KitLeatherPal), wood = Pick(KitPlank), iron = TorIron();
             foreach (float sx in new[] { -w * 0.5f + 0.3f, -w * 0.5f + 0.5f, w * 0.5f - 0.5f })
-                KitBox(x, V3(sx - 0.045f, 0.8f, -d * 0.5f - 0.025f), V3(sx + 0.045f, 0.825f, d * 0.5f + 0.025f), strap);
+                KitBox(x, V3(sx - 0.045f, 0.8f, -d * 0.5f - 0.025f), V3(sx + 0.045f, 0.841f, d * 0.5f + 0.025f), KitKind(strap,1),.005f);
             float wx = w * 0.5f + 0.14f;
             KitBox(x, V3(wx - 0.05f, 0f, -d * 0.5f - 0.1f), V3(wx + 0.05f, 1.0f, -d * 0.5f), Shade(wood, 0.8f));
             KitBox(x, V3(wx - 0.05f, 0f, d * 0.5f), V3(wx + 0.05f, 1.0f, d * 0.5f + 0.1f), Shade(wood, 0.8f));
-            KitLimb(x, V3(wx, 0.92f, -d * 0.5f - 0.1f), V3(wx, 0.92f, d * 0.5f + 0.1f), 0.06f, 0.06f, wood);
+            KitTube(x,V3(wx,.92f,-d*.5f-.1f),V3(wx,.92f,d*.5f+.1f),.06f,.06f,10,wood);
+            foreach (float side in new[]{-1f,1f})
+            {
+                float z=side*(d*.5f+.1f);
+                KitTube(x,V3(wx,.92f,z),V3(wx,.92f,z+side*.041f),.083f,.074f,10,iron);
+                KitBoxC(x,V3(wx-.12f,.737f,z-side*.07f),V3(.26f,.09f,.09f),iron,.006f);
+                foreach(float dx in new[]{.3f,.5f,w-.5f})
+                {
+                    float cx=dx-w*.5f;
+                    KitBoxC(x,V3(cx,.755f,z-side*.085f),V3(.089f,.134f,.022f),KitKind(strap,1),.005f);
+                    KitBoxC(x,V3(cx,.73f,z-side*.071f),V3(.102f,.037f,.012f),iron);
+                    KitTube(x,V3(cx,.73f,z-side*.067f),V3(cx,.73f,z-side*.056f),.01f,.009f,6,C(176,126,69,2));
+                }
+            }
             KitLimb(x, V3(wx, 0.92f, d * 0.5f + 0.1f), V3(wx, 1.2f, d * 0.5f + 0.2f), 0.016f, 0.016f, iron);
             KitLimb(x, V3(w * 0.5f - 0.5f, 0.82f, 0f), V3(wx, 0.92f, 0f), 0.012f, 0.012f, Pick(KitLeatherPal));
         }
@@ -465,7 +498,10 @@ namespace DakaDaka.CryptDemo.EditorTools
             {
                 KitBox(x, V3(sx * 0.4f - 0.03f, -0.09f, -0.07f), V3(sx * 0.4f + 0.03f, 0.0f, -0.03f), iron);
                 KitChain(m, x.L(sx * 0.4f, -0.09f, -0.05f), x.L(sx * 0.4f, -0.85f, -0.1f), 8);
-                KitTube(x, V3(sx * 0.4f, -0.97f, -0.1f), V3(sx * 0.4f, -0.85f, -0.1f), 0.06f, 0.06f, 6, iron, false, false);
+                var ring=x.Child(V3(sx*.4f,-.923f,-.1f),Quaternion.Euler(90,0,0));
+                IronEye(ring,.065f,.081f,.012f,iron);
+                KitBoxC(x,V3(sx*.467f,-.923f,-.1f),V3(.029f,.05f,.04f),iron,.005f);
+                KitTube(x,V3(sx*.467f,-.923f,-.119f),V3(sx*.467f,-.923f,-.13f),.012f,.008f,6,C(158,112,64,2));
             }
         }
 
@@ -776,7 +812,8 @@ namespace DakaDaka.CryptDemo.EditorTools
             TorWear(m, V3(-TorBack, 0f, 10.7f), Wn, 1.6f, 3f, 0, 1, true, true);
             DetMossWall(m, V3(-14f, 0f, 15.5f), N, 3f, 1.2f);
             DetWallShackles(m, V3(-15.5f, 1.9f, 3.0f), E);
-            DetCarvedRunes(m, V3(-10.9f, 0.9f, 15.5f), N, 1.4f, 1.8f);
+            // Between the two hanging cuffs at x = -12.2 and -10.7.
+            DetCarvedRunes(m, V3(-11.45f, 0.9f, 15.5f), N, 1.4f, 1.8f, fitWidth: 1.26f);
             DetFrieze(m, V3(-11.5f, 0f, 15.5f), N, 8f, 3.0f);
             DetEmptySconce(m, V3(-15.5f, 2.3f, 10.8f), E);
             DetWallBaseDebris(m, V3(-11.5f, 0f, 15.5f), N, 7f);

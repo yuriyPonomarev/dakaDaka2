@@ -422,10 +422,10 @@ namespace DakaDaka.CryptDemo.EditorTools
         private static Mesh ModuleArchitecture(MiniModule m)
         {
             string name = "CryptMiniMap_" + m.id;
-            if (!miniRaidLook || m.id != "Library") return m.g.ToMesh(name);
+            if (!miniRaidLook) return m.g.ToMesh(name);
 
-            // The book spines are mostly pairs of coplanar triangles. Share only identical
-            // corners, keeping separate normals, tints and UVs at the hard edges.
+            // Share only identical corners. Preserve triangle order, material slots,
+            // hard normals, tints and UV seams in every room and its shadow passes.
             Mesh mesh = MWeldedMesh(m.g, name);
             if (mesh.subMeshCount < RaidSlots) mesh.subMeshCount = RaidSlots;
             return mesh;
@@ -439,10 +439,12 @@ namespace DakaDaka.CryptDemo.EditorTools
             var props = new GameObject("Props");
             props.transform.SetParent(root.transform, false);
             MiniModule m = NewMiniModule(index, props.transform, usable);
+            m.solidStart = solidsBefore;
             raidFlames.Clear();   // the probe built this module too
             MiniCatalog[index].build(m);
             MiniFogs(m);
             Shell(m);
+            if (miniRaidLook) BakeGuideLamps(m);
             Mesh mesh = ModuleArchitecture(m);
             PersistGenerated(mesh);
             tris = mesh.triangles.Length / 3;
@@ -463,7 +465,11 @@ namespace DakaDaka.CryptDemo.EditorTools
             solids.RemoveRange(solidsBefore, solids.Count - solidsBefore);
             if (miniFogMat == null) miniFogMat = MiniFogMaterial(miniContainer);
             MiniFogBanks(root.transform, new[] { m }, miniFogMat);
-            if (miniRaidLook) RaidModule(root, m);
+            if (miniRaidLook)
+            {
+                RaidModule(root, m);
+                tris += m.vessels.Bake(root, stoneMat, null);
+            }
 
             var data = root.AddComponent<MiniMapModuleData>();
             data.moduleId = m.id;

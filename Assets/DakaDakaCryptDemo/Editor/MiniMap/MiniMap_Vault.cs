@@ -118,6 +118,34 @@ namespace DakaDaka.CryptDemo.EditorTools
             }
         }
 
+        /// <summary>
+        /// The holes a skipped part of <see cref="VltOctRing"/> leaves on a west or east face, one per row of tiles (x0, x1,
+        /// z0, z1), so the collider ends where the drawn floor ends (24 Dec 2026: one stood on air round the fallen bay).
+        /// </summary>
+        private static float[][] VltMissingTiles(float aIn, float aOut, float piece, int f, System.Func<Vector3, bool> skip)
+        {
+            Vector3 n = VltN(f), u = VltU(f);
+            int rows = Mathf.Max(1, Mathf.RoundToInt((aOut - aIn) / piece));
+            var holes = new List<float[]>();
+            for (int r = 0; r < rows; r++)
+            {
+                float a0 = Mathf.Lerp(aIn, aOut, (float)r / rows), a1 = Mathf.Lerp(aIn, aOut, (float)(r + 1) / rows), a = (a0 + a1) * 0.5f;
+                int k = Mathf.Max(1, Mathf.RoundToInt(VltT * (a0 + a1) / piece));
+                float z0 = float.MaxValue, z1 = float.MinValue;
+                for (int j = 0; j < k; j++)
+                {
+                    if (!skip(n * a + u * ((2f * j + 1f - k) / k * VltT * a))) continue;
+                    foreach (int e in new[] { j, j + 1 })
+                    {
+                        float z = u.z * ((2f * e / k - 1f) * VltT * a);
+                        z0 = Mathf.Min(z0, z); z1 = Mathf.Max(z1, z);
+                    }
+                }
+                if (z1 > z0) holes.Add(new[] { Mathf.Min(n.x * a0, n.x * a1) - (r == rows - 1 ? 0.1f : 0f), Mathf.Max(n.x * a0, n.x * a1) + (r == 0 ? 0.1f : 0f), z0, z1 });
+            }
+            return holes.ToArray();
+        }
+
         /// <summary>Vertical octagonal band (a riser) at apothem a, facing the middle.</summary>
         private static void VltRiser(MiniModule m, float a, float y0, float y1, Color32[] pal)
         {
@@ -156,19 +184,21 @@ namespace DakaDaka.CryptDemo.EditorTools
         /// The outer edge errs outward and the inner edge errs outward too (a sliver of the hole stays uncovered), so a lower
         /// level always underlaps a higher one and no invisible ledge stands in the way.
         /// </summary>
-        private static void VltOctSolid(MiniModule m, string name, float aIn, float aOut, float yTop, float[] hole = null)
+        private static void VltOctSolid(MiniModule m, string name, float aIn, float aOut, float yTop, params float[][] holes)
         {
             var list = new List<float[]>();
             float y0 = yTop - 0.4f, y1 = yTop;
-            void Add(float z0, float z1, float xa, float xb)
+            void Add(float z0, float z1, float xa, float xb, int h = 0)
             {
-                if (xb - xa < 1e-4f) return;
-                if (hole == null || z1 <= hole[2] || z0 >= hole[3] || xb <= hole[0] || xa >= hole[1]) { VltAddMerged(list, z0, z1, xa, xb, y0, y1); return; }
+                if (xb - xa < 1e-4f || z1 - z0 < 1e-4f) return;
+                if (h == holes.Length) { VltAddMerged(list, z0, z1, xa, xb, y0, y1); return; }
+                float[] hole = holes[h++];
+                if (z1 <= hole[2] || z0 >= hole[3] || xb <= hole[0] || xa >= hole[1]) { Add(z0, z1, xa, xb, h); return; }
                 float hz0 = Mathf.Max(z0, hole[2]), hz1 = Mathf.Min(z1, hole[3]);
-                if (hz0 > z0) VltAddMerged(list, z0, hz0, xa, xb, y0, y1);
-                if (hz1 < z1) VltAddMerged(list, hz1, z1, xa, xb, y0, y1);
-                if (xa < hole[0]) VltAddMerged(list, hz0, hz1, xa, Mathf.Min(xb, hole[0]), y0, y1);
-                if (xb > hole[1]) VltAddMerged(list, hz0, hz1, Mathf.Max(xa, hole[1]), xb, y0, y1);
+                if (hz0 > z0) Add(z0, hz0, xa, xb, h);
+                if (hz1 < z1) Add(hz1, z1, xa, xb, h);
+                if (xa < hole[0]) Add(hz0, hz1, xa, Mathf.Min(xb, hole[0]), h);
+                if (xb > hole[1]) Add(hz0, hz1, Mathf.Max(xa, hole[1]), xb, h);
             }
             int n = Mathf.CeilToInt(2f * aOut / 0.4f);
             float step = 2f * aOut / n;
@@ -661,7 +691,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             VltOctRing(m, VltOuterA, VltA, VltGal - 0.3f, false, Web, 1.3f, collapsed);
             VltOctRing(m, VltOuterA, VltA, VltGal, true, Floor, 1.3f, collapsed);
             VltOctRing(m, VltOuterA, VltA, VltCeil, false, Web, 1.3f);
-            VltOctSolid(m, "Gallery", VltOuterA, VltA, VltGal, new[] { -12.9f, -8.5f, -1.2f, 2.8f });
+            VltOctSolid(m, "Gallery", VltOuterA, VltA, VltGal, VltMissingTiles(VltOuterA, VltA, 1.3f, 4, collapsed));
 
             // balustrade along the colonnade, one run per bay (the west bay is the collapsed one)
             const float ap = 8.9f;
@@ -756,6 +786,10 @@ namespace DakaDaka.CryptDemo.EditorTools
             }
             Tile(g, m.W(10.625f, VltGal, 9.6f), m.W(8.5f, VltGal, 9.6f), m.W(6.9f, VltGal, 11.2f), m.W(10.625f, VltGal, 11.2f), Vector3.up, Pick(Trim), 0.02f, 0.01f);
             m.Solid("StairTop", new Vector3(6.9f, VltGal - 0.4f, 9.6f), new Vector3(10.875f, VltGal, 11.2f));
+            // the masonry under that landing: without it one walked through the diagonal face into the bare space below the
+            // stair, which has no floor, and fell out of the map (owner, 24 Dec 2026)
+            for (float z0 = 9.6f; z0 < 11.19f; z0 += 0.2f)
+                m.Solid("StairBase", new Vector3(18.1f - z0 - 0.1f, -0.4f, z0), new Vector3(10.625f, VltGal - 0.4f, z0 + 0.2f));
             KitWallTorch(m, new Vector3(12.8f, 3.0f, 6.4f), 180f, VltBoxMin, VltBoxMax);
             KitWallTorch(m, new Vector3(15.45f, 4.6f, 8.8f), 90f, VltBoxMin, VltBoxMax);
             KitWallTorch(m, new Vector3(12.0f, 5.0f, 11.2f), 0f, VltBoxMin, VltBoxMax);
@@ -819,6 +853,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                 MasonStep(g, m.W(2.4f, -4f, zbt), m.W(4.0f, top, zt), Pick(Trim), 0f);
                 m.Solid("CryptStair", new Vector3(2.4f, -4.4f, zbt), new Vector3(4.0f, top, zt));
             }
+            VltCryptWell(m);
 
             // ossuary niches (skulls on two shelves each)
             foreach (float z in new[] { -3.0f, 0.4f, 3.6f }) VltNiche(m, new Vector3(-4f, -4f, z), new Vector3(1f, 0f, 0f));
@@ -840,6 +875,32 @@ namespace DakaDaka.CryptDemo.EditorTools
             KitCandles(m, new Vector3(-3.3f, -4f, 4.4f), 0.2f, 3, VltCryMin, VltCryMax);
             KitCandles(m, new Vector3(2.1f, -4f, 4.5f), 0.2f, 3, VltCryMin, VltCryMax);
             KitCandles(m, new Vector3(-1.2f, -4f, 2.1f), 0.2f, 3, VltCryMin, VltCryMax);
+        }
+
+        /// <summary>
+        /// The faces of the stair well between the sunken floor and the vault below it. The vault stops at x 2.83 beside the
+        /// stair, and behind its edge one looked out of the map (24 Dec 2026): the riser of the first step, the south end
+        /// of the well and its west side, which leans from the floor's edge to the vault's.
+        /// </summary>
+        private static void VltCryptWell(MiniModule m)
+        {
+            Geo g = m.g;
+            Vector3 up = Vector3.up, X = Vector3.right, Z = Vector3.forward;
+            const float x0 = 2.4f, x1 = 4f, south = -0.875f, north = 3.125f, lip = -1.36f;
+            Vector3 V(int k) { float th = Mathf.PI * k / 8f; return new Vector3(-4f * Mathf.Cos(th), -2.3f + 1.2f * Mathf.Sin(th), south); }
+            MiniOwnRandom(241224, () =>
+            {
+                Skin(g, m.W(x0, VltLow - 0.2f, north), X, up, -Z, x1 - x0, 0.2f, 0.8f, 0.2f, Trim);
+                Skin(g, m.W(x0, lip, south), X, up, Z, x1 - x0, VltLow - lip, 0.8f, 0.38f, Ashlar);
+                Color32 foot = Pick(Ashlar);
+                Vector3 a = V(6), b = V(7), c = V(8);
+                Vector3 P(float x, float y) { return m.W(x, y, south); }
+                g.Tri(P(x0, lip), P(a.x, lip), P(a.x, a.y), Z, foot);
+                g.Quad(P(a.x, lip), P(b.x, lip), P(b.x, b.y), P(a.x, a.y), Z, foot);
+                g.Quad(P(b.x, lip), P(c.x, lip), P(c.x, c.y), P(b.x, b.y), Z, foot);
+                Vector3 down = new Vector3(a.x - x0, a.y - VltLow, 0f);
+                Skin(g, m.W(x0, VltLow, south), Z, down.normalized, new Vector3(-down.y, down.x, 0f).normalized, north - south, down.magnitude, 1f, 0.48f, Ashlar);
+            });
         }
 
         /// <summary>Half ellipse fan (lunette) with its base on the spring line.</summary>

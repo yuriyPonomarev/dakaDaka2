@@ -36,10 +36,10 @@ namespace DakaDaka.CryptDemo.EditorTools
     //   KitStool(m, pos, yaw)                                          three-legged stool 0.46 m                            ~60
     //   KitUrn(m, pos, yaw=0, scale=1, broken=false)                   clay pot 0.7 m (broken: jagged rim + shards)         ~80..120
     //   KitUrnCluster(m, pos, radius, count)                           scatter of urns, some broken                         ~100*count
-    //   KitSkull(m, pos, yaw, scale=1)                                 human skull 0.19 m on its base, face toward +Z       ~92
-    //   KitBonePile(m, pos, radius)                                    heap of long bones (+ a skull when radius>=0.45)     ~30*bones
+    //   KitSkull(m, pos, yaw, scale=1)                                 human skull 0.21 m on its base, face toward +Z       540
+    //   KitBonePile(m, pos, radius)                                    heap of long bones (+ a skull when radius>=0.45)     100*bones
     //   KitCoffin(m, pos, yaw, open)                                   wooden coffin 1.9 m (open: lid on floor, skeleton)   ~50 / ~190
-    //   KitChain(m, a, b, maxLinks=24)                                 hanging chain between two LOCAL points, 12 tris/link
+    //   KitChain(m, a, b, maxLinks=24)                                 hanging chain between two LOCAL points, 64 tris/link
     //   KitWeaponRack(m, pos, yaw)                                     freestanding rack 1.4 m wide with spears/sword/axe    ~220
     //   KitBookStack(m, pos, count)                                    stack of count books on a surface at pos.y            24*count
     //   KitScroll(m, pos, yaw)                                         rolled parchment lying on a surface                   ~84
@@ -612,13 +612,14 @@ namespace DakaDaka.CryptDemo.EditorTools
             float pitch = Mathf.Max(0.085f, len / maxLinks);
             int n = Mathf.Max(1, Mathf.FloorToInt(len / pitch));
             pitch = len / n;
-            float w = Mathf.Clamp(pitch * 0.42f, 0.03f, 0.08f);
+            float w = Mathf.Min(.035f,pitch*.26f);
             Vector3 up = Mathf.Abs(d.y) > 0.95f ? Vector3.forward : Vector3.up;
             Quaternion q0 = Quaternion.LookRotation(d, up);
             for (int i = 0; i < n; i++)
             {
                 Quaternion q = (i & 1) == 0 ? q0 : q0 * Quaternion.Euler(0f, 0f, 90f);
-                Block(m.g, A + d * (pitch * (i + 0.5f)), new Vector3(w, w * 0.38f, pitch * 1.12f), q, Shade(Iron, R(0.9f, 1.1f)), 0f);
+                var link = new KitXf(m, a+d*(pitch*(i+.5f)), q);
+                IronEye(link, w, pitch*.5f+w*.28f, w*.28f, Shade(Iron, R(.9f,1.1f)));
             }
         }
 
@@ -701,11 +702,36 @@ namespace DakaDaka.CryptDemo.EditorTools
             KitLight(m, x.L(0.1f, 0.12f, 0f), KitCandleTint * 0.85f, 0.8f, boxMin, boxMax, (int)Emberdelve.EditorTools.DungeonLightPalette.Kind.SocketLamp);
         }
 
-        private static void KitCrystalShard(KitXf x, float h, float r, Color32 col)
+        // Share both hexagons across the tips and the shaft. A tilted cone with its
+        // own cross-section left a slit through which the point light was visible.
+        private static void KitCrystalShard(KitXf x, float h, float r, Color32 col, float phase = -1f)
         {
-            KitTube(x, new Vector3(0, 0, 0), new Vector3(0, h * 0.2f, 0), 0f, r, 6, col, false, false);
-            KitTube(x, new Vector3(0, h * 0.2f, 0), new Vector3(0, h * 0.78f, 0), r, r, 6, col, false, false);
-            KitTube(x, new Vector3(0, h * 0.78f, 0), new Vector3(r * 0.2f, h, 0), r, 0f, 6, Shade(col, 1.1f), false, false);
+            if (mDry) return;
+            Geo g = x.m.g;
+            Vector3 foot = x.P(0, 0, 0), tip = x.P(r * .2f, h, 0);
+            Vector3 axis = x.q * Vector3.up;
+            Vector3 Side(int i)
+            {
+                float a = (i % 6 + .5f) * Mathf.PI / 3f;
+                return x.q * new Vector3(-Mathf.Sin(a), 0, -Mathf.Cos(a));
+            }
+            int first = g.v.Count;
+            for (int i = 0; i < 6; ++i)
+            {
+                Vector3 a = Side(i), b = Side(i + 1), face = a + b;
+                Vector3 lo = foot + axis * (.2f * h * x.s), hi = foot + axis * (.78f * h * x.s);
+                Vector3 a0 = lo + a * (r * x.s), a1 = hi + a * (r * x.s);
+                Vector3 b0 = lo + b * (r * x.s), b1 = hi + b * (r * x.s);
+                Color32 facet = i % 2 == 0 ? col : Shade(col, .9f);
+                g.Tri(foot, a0, b0, face, facet);
+                g.Quad(a0, b0, b1, a1, face, facet);
+                g.Tri(a1, b1, tip, face, Shade(facet, 1.1f));
+            }
+            // Negative U identifies crystals among the glass props. All three shards
+            // on a stand have one phase. The chained library pendant stays fixed.
+            if (miniRaidLook)
+                for (int i = first; i < g.v.Count; ++i)
+                    g.uv[i] = new Vector2(-2f - Mathf.Clamp01(Vector3.Dot(g.v[i] - foot, axis) / (h * x.s)), phase);
         }
 
         private static void KitGlowCrystal(MiniModule m, Vector3 pos, float size, Vector3 boxMin, Vector3 boxMax)
@@ -713,9 +739,10 @@ namespace DakaDaka.CryptDemo.EditorTools
             var x = new KitXf(m, pos, R(0f, 360f), size);
             KitTube(x, new Vector3(0, 0, 0), new Vector3(0, 0.3f, 0), 0.22f, 0.15f, 6, Pick(Grim), true, false);
             KitBox(x, new Vector3(-0.2f, 0.3f, -0.2f), new Vector3(0.2f, 0.34f, 0.2f), Pick(Trim));
-            KitCrystalShard(x.Child(new Vector3(0, 0.34f, 0), Quaternion.identity), 0.86f, 0.12f, Pick(KitCrystalPal));
-            KitCrystalShard(x.Child(new Vector3(0.1f, 0.34f, 0.04f), Quaternion.Euler(0, 40, 24)), 0.45f, 0.06f, Pick(KitCrystalPal));
-            KitCrystalShard(x.Child(new Vector3(-0.09f, 0.34f, -0.05f), Quaternion.Euler(0, 200, 20)), 0.38f, 0.05f, Pick(KitCrystalPal));
+            float phase = Mathf.Repeat(pos.x * 2.73f + pos.z * 4.39f, 6.283185f);
+            KitCrystalShard(x.Child(new Vector3(0, 0.34f, 0), Quaternion.identity), 0.86f, 0.12f, Pick(KitCrystalPal), phase);
+            KitCrystalShard(x.Child(new Vector3(0.1f, 0.34f, 0.04f), Quaternion.Euler(0, 40, 24)), 0.45f, 0.06f, Pick(KitCrystalPal), phase);
+            KitCrystalShard(x.Child(new Vector3(-0.09f, 0.34f, -0.05f), Quaternion.Euler(0, 200, 20)), 0.38f, 0.05f, Pick(KitCrystalPal), phase);
             if (size >= 0.8f) KitSolid(x, "Crystal", new Vector3(-0.22f, 0f, -0.22f), new Vector3(0.22f, 0.4f, 0.22f));
             m.Lamp(x.L(0, 0.8f, 0), KitCoolTint * 1.2f, 0.45f, 0f, boxMin, boxMax);
         }
@@ -768,6 +795,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                     m.g.uv[i] = RelicUV(384 + v.x * 1390, 766 + v.z * 920);
                 }
             KitSolid(x, "Barrel", new Vector3(-0.34f, -0.45f, -0.34f), new Vector3(0.34f, 0.45f, 0.34f));
+            if (!broken) m.vessels.Take(m.g, first, solids.Count - 1 - m.solidStart);
         }
 
         private static void KitCrate(MiniModule m, Vector3 pos, float yaw = 0f, float scale = 1f, bool broken = false)
@@ -964,6 +992,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                     ring[k][i] = x.P(Mathf.Cos(a) * rs[k], y, Mathf.Sin(a) * rs[k]);
                 }
             }
+            int first = m.g.v.Count;
             KitGlaze(m.g, ring, ys, x.P(0, .3f, 0), clay, broken);
             KitTube(x, new Vector3(0, 0, 0), new Vector3(0, 0.01f, 0), 0.1f, 0.1f, 8, Shade(clay, 0.8f), true, false);
             if (broken)
@@ -972,6 +1001,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                     Block(m.g, m.W(pos) + new Vector3(R(-0.3f, 0.3f), 0.025f, R(-0.3f, 0.3f)) * scale, new Vector3(R(0.06f, 0.12f), 0.02f, R(0.06f, 0.1f)) * scale, Quaternion.Euler(R(-12f, 12f), R(0f, 360f), R(-12f, 12f)), Shade(clay, R(0.8f, 1f)), 0f);
             }
             KitSolid(x, "Urn", new Vector3(-0.22f, 0f, -0.22f), new Vector3(0.22f, 0.62f, 0.22f));
+            if (!broken) m.vessels.Take(m.g, first, solids.Count - 1 - m.solidStart, n, ys.Length - 1);
         }
 
         private static void KitUrnCluster(MiniModule m, Vector3 pos, float radius, int count)
@@ -994,56 +1024,28 @@ namespace DakaDaka.CryptDemo.EditorTools
 
         private static void KitSkull(MiniModule m, Vector3 pos, float yaw, float scale = 1f)
         {
-            var x = new KitXf(m, pos, yaw, scale);
-            Color32 bone = Pick(KitBonePal);
-            if (mDry) return;
-            // Small carved cranium. Keep the texture seam at the back and the jaw on the table.
-            const int n = 10;
-            float[] heights = { 0, .029f, .059f, .098f, .132f, .151f };
-            float[] half = { .034f, .044f, .058f, .07f, .061f, .032f };
-            float[] depth = { .038f, .04f, .062f, .078f, .069f, .038f };
-            float[] forward = { .036f, .038f, .014f, -.004f, -.009f, -.012f };
-            Vector3 P(int j, int i)
-            {
-                float a = ((i % n) * 2f / n - 1f) * Mathf.PI;
-                return x.P(Mathf.Sin(a) * half[j], heights[j], forward[j] + Mathf.Cos(a) * depth[j]);
-            }
-            int top = heights.Length - 1;
-            for (int j = 0; j < top; j++)
-            {
-                float y = 1012 - 234 * heights[j + 1] / .151f;
-                float h = 234 * (heights[j + 1] - heights[j]) / .151f;
-                for (int i = 0; i < n; i++)
-                {
-                    Vector3 a = P(j, i), b = P(j, i + 1);
-                    Vector3 facing = (a + b) * .5f - x.P(0, heights[j], forward[j]);
-                    RelicQuad(m.g, a, b, P(j + 1, i + 1), P(j + 1, i), facing, bone,
-                        new Rect(904 + 112f * i / n, y, 112f / n, h), Shade(bone, 1.18f));
-                    if (j == top - 1)
-                        m.g.Tri(P(top, i), P(top, i + 1), x.P(0, .156f, -.012f), Vector3.up, KitKind(bone, 1));
-                    if (j == 0)
-                        m.g.Tri(a, b, x.P(0, 0, .036f), Vector3.down, KitKind(Shade(bone, .68f), 1));
-                }
-            }
+            var bone = Pick(KitBonePal);
+            Remains(new KitXf(m,RestOnPaving(m,pos),yaw,scale), "Skull", bone);
         }
 
         private static void KitBonePile(MiniModule m, Vector3 pos, float radius)
         {
             int bones = Mathf.Clamp(Mathf.RoundToInt(radius * 7f), 4, 8);
-            Vector3 w = m.W(pos);
             for (int i = 0; i < bones; i++)
             {
                 float a = R(0f, Mathf.PI * 2f), r = radius * Mathf.Sqrt(R(0f, 1f)) * 0.8f;
-                float y = R(0.02f, 0.02f + 0.12f * (1f - r / Mathf.Max(0.05f, radius)));
+                R(0,1); // former random altitude, keep the room seed
                 float yawB = R(0f, Mathf.PI), half = R(0.12f, 0.2f), tilt = R(-0.12f, 0.12f);
-                Vector3 c = w + new Vector3(Mathf.Cos(a) * r, y + 0.015f, Mathf.Sin(a) * r);
-                Vector3 d = new Vector3(Mathf.Cos(yawB), tilt, Mathf.Sin(yawB)).normalized * half;
+                var c = pos + V3(Mathf.Cos(a)*r,0,Mathf.Sin(a)*r);
+                Vector3 d = V3(Mathf.Cos(yawB),tilt,Mathf.Sin(yawB)).normalized;
                 Color32 bone = Pick(KitBonePal);
-                Limb(m.g, c - d, c + d, 0.012f, 0.012f, bone, 0f);
-                Block(m.g, c - d, new Vector3(0.035f, 0.03f, 0.03f), Quaternion.Euler(0f, R(0f, 180f), 0f), bone, 0f);
-                if (i % 2 == 0) Block(m.g, c + d, new Vector3(0.035f, 0.03f, 0.03f), Quaternion.Euler(0f, R(0f, 180f), 0f), bone, 0f);
+                float roll = R(0,180);
+                if (i % 2 == 0) roll += R(0,180);
+                c = RestOnPaving(m,c) + Vector3.up*(.021f+Mathf.Abs(d.y)*half);
+                var rotation = Quaternion.LookRotation(d)*Quaternion.Euler(0,0,roll);
+                Remains(new KitXf(m,c-d*half,rotation),"LongBone",bone,half/.18f);
             }
-            if (radius >= 0.45f) KitSkull(m, pos + new Vector3(R(-0.1f, 0.1f), 0.02f, R(-0.1f, 0.1f)), R(0f, 360f), 1f);
+            if (radius >= 0.45f) KitSkull(m, pos + new Vector3(R(-0.1f, 0.1f), 0, R(-0.1f, 0.1f)), R(0f, 360f), 1f);
         }
 
         private static void KitCoffin(MiniModule m, Vector3 pos, float yaw, bool open)
@@ -1073,11 +1075,9 @@ namespace DakaDaka.CryptDemo.EditorTools
                 }
                 KitXf lid = x.Child(new Vector3(0.95f, 0.0f, -0.1f), Quaternion.Euler(0f, 18f, 0f));
                 KitSlab(lid, KitScale(outline, 1.04f), 0.04f, 0.09f, Shade(wood, 1.05f), true, false);
-                KitSkull(m, x.L(0f, 0.1f, 0.68f), yaw + 180f, 0.9f);
-                Color32 bone = Pick(KitBonePal);
-                Limb(m.g, x.P(-0.1f, 0.1f, -0.55f), x.P(-0.12f, 0.1f, 0.3f), 0.014f, 0.012f, bone, 0f);
-                Limb(m.g, x.P(0.1f, 0.1f, -0.5f), x.P(0.13f, 0.1f, 0.35f), 0.014f, 0.012f, bone, 0f);
-                Limb(m.g, x.P(-0.12f, 0.1f, 0.15f), x.P(0.12f, 0.1f, 0.12f), 0.012f, 0.012f, bone, 0f);
+                var bone = Pick(KitBonePal);
+                Pick(KitBonePal);
+                Remains(new KitXf(m,x.L(0,.058f,0),yaw+90,.76f),"Fallen",bone);
             }
             KitSolid(x, "Coffin", new Vector3(-0.32f, 0f, -0.97f), new Vector3(0.32f, 0.5f, 0.97f));
         }

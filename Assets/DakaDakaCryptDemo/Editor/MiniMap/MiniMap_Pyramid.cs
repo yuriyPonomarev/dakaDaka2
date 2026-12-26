@@ -78,9 +78,18 @@ namespace DakaDaka.CryptDemo.EditorTools
         }
 
         /// <summary>Little skull relief; +Z of q is the way it looks, c is the middle of its back half.</summary>
-        private static void PyrSkullGlyph(Geo g, Vector3 c, Quaternion q, float s)
+        private static void PyrSkullGlyph(MiniModule m, Vector3 c, Quaternion q, float s, bool onShelf = false)
         {
+            var g = m.g;
             Color32 bone = Pick(Grim), dark = new Color32(20, 20, 18, 0);
+            if (miniRaidLook)
+            {
+                // The carved masks stand proud of the tier. Loose skulls sit on the niche bed.
+                var basePoint = c - m.c - Vector3.up * (onShelf ? .14f : s * .43f);
+                float scale = onShelf ? 1.18f : s * 4.12f;
+                Remains(new KitXf(m,basePoint,q,scale), "Skull", onShelf ? C(201,188,162) : C(173,154,122), onShelf ? 1 : .79f);
+                return;
+            }
             Vector3 P(float x, float y, float z) { return c + q * new Vector3(x * s, y * s, z * s); }
             Block(g, P(0f, 0.15f, 0f), new Vector3(s, s * 0.8f, s * 0.7f), q, bone, 0f);
             Block(g, P(-0.24f, 0.2f, 0.36f), new Vector3(s * 0.28f, s * 0.26f, s * 0.06f), q, dark, 0f);
@@ -91,18 +100,24 @@ namespace DakaDaka.CryptDemo.EditorTools
         }
 
         /// <summary>Loose bones on a floor patch (world centre).</summary>
-        private static void PyrBones(Geo g, Vector3 c, float radius, int count)
+        private static void PyrBones(MiniModule m, Vector3 c, float radius, int count)
         {
             for (int i = 0; i < count; i++)
             {
                 Vector3 p = c + new Vector3(R(-radius, radius), 0.04f, R(-radius, radius));
                 if (i % 4 == 0)
-                    Block(g, p + Vector3.up * 0.07f, new Vector3(0.2f, 0.16f, 0.18f), Tumble(40f), Shade(Pick(Grim), 0.95f), 0f);
+                {
+                    float yaw = Tumble(40f).eulerAngles.y;
+                    Pick(Grim);
+                    Remains(new KitXf(m,RestOnPaving(m,p-m.c-Vector3.up*.04f),yaw), "Skull", C(196,187,153));
+                }
                 else
                 {
                     float len = R(0.25f, 0.5f);
                     Vector3 d = Quaternion.Euler(R(-12f, 12f), R(0f, 360f), R(-12f, 12f)) * Vector3.forward;
-                    Limb(g, p - d * (len * 0.5f), p + d * (len * 0.5f), 0.022f, 0.03f, Pick(Grim), 0f);
+                    Pick(Grim);
+                    var centre = RestOnPaving(m,p-m.c-Vector3.up*.04f) + Vector3.up*(.021f+Mathf.Abs(d.y)*len*.5f);
+                    Remains(new KitXf(m,centre-d*(len*.5f),Quaternion.LookRotation(d)), "LongBone", C(188,178,154), len/.36f);
                 }
             }
         }
@@ -122,6 +137,9 @@ namespace DakaDaka.CryptDemo.EditorTools
             MiniBeddedFloor(m, 11.3f, 10.3f, 12.7f, 15.5f, 0f, Floor, cr);
             // floor in the collapsed south stair channel (the missing steps leave it bare)
             MiniBeddedFloor(m, -1.5f, -5.8f, 1.5f, -2.2f, 0f, Floor, cr);
+            // the tiers stand on a bevel and the stairs 2 cm clear of them: ground under the whole mass, so neither
+            // joint looks out of the map (a little under the channel floor's own bed, never in its plane)
+            if (!mDry) m.pavingBacking.Add((m.W(-5.85f, -0.12f, -5.85f), m.W(-5.85f, -0.12f, 5.85f), m.W(5.85f, -0.12f, 5.85f), m.W(5.85f, -0.12f, -5.85f), Vector3.up));
         }
 
         private static void PyrBeams(MiniModule m)
@@ -147,7 +165,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             // skull reliefs on the third tier faces (never damaged)
             for (int side = 0; side < 4; side++)
                 foreach (float p in new[] { -2.75f, 2.75f })
-                    PyrSkullGlyph(m.g, m.W(PyrP(side, 4f, p, 2.5f)), Quaternion.LookRotation(SideOut(side)), 0.7f);
+                    PyrSkullGlyph(m, m.W(PyrP(side, 4f, p, 2.5f)), Quaternion.LookRotation(SideOut(side)), 0.7f);
             // A broken bronze cornice returns around each intact apex corner.
             for(int side=0;side<4;side++)
                 foreach(float sign in new[]{-1f,1f})
@@ -233,8 +251,8 @@ namespace DakaDaka.CryptDemo.EditorTools
             Block(g, m.W(-0.5f, 4.435f, 0.1f), new Vector3(0.7f, 0.02f, 0.5f), Quaternion.Euler(0f, 20f, 3f), new Color32(58, 20, 16, 0), 0f);
             foreach (float x in new[] { -0.4f, 0.4f })
             {
-                PyrSkullGlyph(g, m.W(x, 3.85f, 0.65f), Quaternion.LookRotation(Vector3.forward), 0.5f);
-                PyrSkullGlyph(g, m.W(x, 3.85f, -0.65f), Quaternion.LookRotation(Vector3.back), 0.5f);
+                PyrSkullGlyph(m, m.W(x, 3.85f, 0.65f), Quaternion.LookRotation(Vector3.forward), 0.5f);
+                PyrSkullGlyph(m, m.W(x, 3.85f, -0.65f), Quaternion.LookRotation(Vector3.back), 0.5f);
             }
         }
 
@@ -268,6 +286,9 @@ namespace DakaDaka.CryptDemo.EditorTools
                 top = -(j + 1) * riser;
                 PyrBox(m, new Vector3(sx0 + 0.02f, fy - 0.4f, zLo), new Vector3(sx1 - 0.02f, top, zHi), Shade(Pick(Floor), 1.1f), 0.015f, "CryptStep");
             }
+            // the edge of the hall floor above the first step, open to the dark before
+            MiniOwnRandom(241226, () => Skin(g, m.W(sx0, -riser, zTop), Vector3.right, up, Vector3.back, sx1 - sx0, riser, sx1 - sx0, riser, Trim));
+            StepJoint(m, new Vector3(sx0, -riser, zTop), new Vector3(sx1, -riser, zTop), Vector3.back);
             // collision: chamber shell and trench walls (the main floor slab roofs the chamber)
             m.Solid("CryptW", new Vector3(x0 - 0.4f, fy - 0.4f, z0 - 0.4f), new Vector3(x0, cy, z1 + 0.4f));
             m.Solid("CryptE", new Vector3(x1, fy - 0.4f, z0 - 0.4f), new Vector3(x1 + 0.4f, cy, z1 + 0.4f));
@@ -305,10 +326,10 @@ namespace DakaDaka.CryptDemo.EditorTools
             Quaternion toRoom = Quaternion.LookRotation(Vector3.right);
             for (float z = -3.5f; z <= 3.5f; z += 0.7f)
             {
-                PyrSkullGlyph(g, m.W(x0 + 0.3f, -3.4f + 0.14f, z), toRoom, 0.28f);
-                PyrSkullGlyph(g, m.W(x0 + 0.3f, -2.4f + 0.14f, z + 0.2f), toRoom, 0.26f);
+                PyrSkullGlyph(m, m.W(x0 + 0.3f, -3.4f + 0.14f, z), toRoom, 0.28f, true);
+                PyrSkullGlyph(m, m.W(x0 + 0.3f, -2.4f + 0.14f, z + 0.2f), toRoom, 0.26f, true);
             }
-            PyrBones(g, m.W(14.1f, fy, -0.6f), 0.7f, 8);
+            PyrBones(m, m.W(14.1f, fy, -0.6f), 0.7f, 8);
             Chips(g, m.W(x0 + 0.8f, fy, z0 + 0.2f), m.W(x1 - 0.2f, fy, z1 - 0.2f), 10, Floor);
         }
 
@@ -653,7 +674,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             // carved runes on the third tier faces beside the skull reliefs
             for (int side = 0; side < 4; side++)
                 foreach (float p in new[] { -3.55f, 3.55f })
-                    DetCarvedRunes(m, PyrP(side, 4f, p, 2.1f), SideOut(side), 0.7f, 0.75f);
+                    DetCarvedRunes(m, PyrP(side, 4f, p, 2.07f), SideOut(side), .7f, .67f);
 
             // ---- floors and wall feet
             DetWallBaseDebris(m, new Vector3(0f, 0f, -15.5f), S, 14f);
