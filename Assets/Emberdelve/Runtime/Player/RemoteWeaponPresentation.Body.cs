@@ -21,6 +21,8 @@ namespace Emberdelve.Player
         private void ResetPosture()
         {
             _postureRig = null;
+            _strikeSupport = -1;
+            _steppingIntoStrike = false;
             _greatSideSupport = -1;
             _greatWalking = _greatSettling = false;
             _greatPlanted = false;
@@ -484,6 +486,47 @@ namespace Emberdelve.Player
             _greatSideSupport = side;
         }
 
+        private int _strikeSupport = -1;
+        private bool _steppingIntoStrike;
+        private Vector3 _strikePlant;
+        private Quaternion _strikePlantRotation;
+        private float _strikeRest;
+
+        // A cut can start on the walk. When the root stops, the walk still plays out
+        // beneath the weapon layer. Leave the low boot planted while the other lands,
+        // then lift it into the wider stance instead of dragging it across the floor.
+        private void FinishStrikeStep(bool moving, float dt)
+        {
+            if (moving)
+            {
+                _steppingIntoStrike = true;
+                _strikeSupport = -1;
+                return;
+            }
+            if (_steppingIntoStrike)
+            {
+                _steppingIntoStrike = false;
+                int side = _leftFoot.position.y < _rightFoot.position.y ? 1 : 0;
+                Transform support = side == 1 ? _leftFoot : _rightFoot;
+                if (support.position.y - transform.position.y > _anatomy.RestAnkleHeight[side] + .045f) return;
+                _strikeSupport = side;
+                _strikePlant = support.position;
+                _strikePlantRotation = support.rotation;
+                _strikeRest = 0f;
+            }
+            if (_strikeSupport < 0) return;
+            bool left = _strikeSupport == 1;
+            Transform foot = left ? _leftFoot : _rightFoot;
+            Transform knee = left ? _leftLowerLeg : _rightLowerLeg;
+            float settle = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.24f, .46f, _strikeRest));
+            float lift = Mathf.Min(.045f, .25f * Vector3.Distance(_strikePlant, foot.position));
+            Vector3 ankle = Vector3.Lerp(_strikePlant, foot.position, settle) + Vector3.up * (lift * Mathf.Sin(Mathf.PI * settle));
+            StanceLeg(_strikeSupport, left ? _leftUpperLeg : _rightUpperLeg, knee, foot, ankle, knee.position,
+                Quaternion.Slerp(_strikePlantRotation, foot.rotation, settle));
+            _strikeRest += dt;
+            if (_strikeRest >= .46f) _strikeSupport = -1;
+        }
+
         private void PoseBodyMovement(float dt)
         {
             if (_rig == null || !_rig.IsInPlay || _rig.IsDead || _rig.IsInFloorTransit)
@@ -552,6 +595,13 @@ namespace Emberdelve.Player
             if (_crouchAmount <= 0f && !_jumpPose && _landingTime <= 0f)
             {
                 PoseTerrainStep(travel);
+                if (_terrainWeight <= 0f && _swing && !great && _lateralWeight <= 0f && _turnWeight <= 0f && Mathf.Abs(travel.y) <= .02f)
+                    FinishStrikeStep(moving, dt);
+                else
+                {
+                    _steppingIntoStrike = false;
+                    _strikeSupport = -1;
+                }
                 if ((greatStance || greatStride || stopping) && _terrainWeight <= 0f)
                 {
                     PoseShoeToes(1f);
@@ -568,6 +618,8 @@ namespace Emberdelve.Player
                 return;
             }
 
+            _steppingIntoStrike = false;
+            _strikeSupport = -1;
             _terrainWeight = 0f;
             float crouch = Mathf.SmoothStep(0f, 1f, _crouchAmount);
             float leg = _anatomy.ThighLength[0] + _anatomy.ShinLength[0];

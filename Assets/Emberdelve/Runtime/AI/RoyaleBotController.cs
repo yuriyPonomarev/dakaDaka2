@@ -1,11 +1,13 @@
 using System.Collections.Generic;
 using Emberdelve.Combat;
 using Emberdelve.Core;
+using Emberdelve.Data;
 using Emberdelve.Flow;
 using Emberdelve.Interaction;
 using Emberdelve.Items;
 using Emberdelve.Net.Rules;
 using Emberdelve.Player;
+using Emberdelve.Stats;
 using UnityEngine;
 
 namespace Emberdelve.AI
@@ -65,7 +67,27 @@ namespace Emberdelve.AI
             return true;
         }
 
-        private void FixedUpdate() => Step(Time.fixedDeltaTime);
+        /// <summary>Fastest turn of the bot's view and body, degrees a second. A player turns with the mouse over
+        /// several frames; snapping to each path leg turned the body up to 150 degrees in one frame (17 Dec 2026).</summary>
+        public const float TurnRate = 540f;
+        public const float PitchRate = 360f;
+        /// <summary>The view eases onto a new heading over about this time, as a mouse turn does.</summary>
+        public const float TurnSmoothing = .12f;
+        /// <summary>How far ahead along its route a bot steers, metres. The route joins the centres of 2 m grid
+        /// cells; walking from centre to centre turned the whole body 25-45 degrees, left and right in turn, about
+        /// 1.3 times a second, and every corner cut the walk to three quarters of its speed (owner report, 17 Dec 2026).</summary>
+        public const float LookAhead = 1.6f;
+        /// <summary>Half the width a straight cut must leave clear: the body's radius (0.34 m) and a margin.</summary>
+        public const float WalkClearance = .42f;
+        private const int MaxSkipsPerFrame = 8;
+        private static readonly RaycastHit[] ClearHits = new RaycastHit[16], SightHits = new RaycastHit[32];
+        private float _yawVelocity, _cornerReach;
+        private int _cornerOf = -1;
+
+        // Every render frame, as the local player moves (PlayerMovement.Update). Stepped on the 50 Hz physics
+        // clock, the body stood still in most frames and then jumped; its measured speed swung across the run
+        // threshold and the walk restarted as Walk/Run every 0.1 s (owner report, 17 Dec 2026).
+        private void Update() => Step(Time.deltaTime);
         private void OnDisable() => StopIntent();
 
         public void Step(float dt)
@@ -194,7 +216,7 @@ namespace Emberdelve.AI
             }
             if (_repath <= 0f)
             {
-                _repath = .6f; _waypoint = 0;
+                _repath = .6f; _waypoint = 0; _cornerOf = -1;
                 bool found = SeekingSafeZone && !SeekingDescent && !SeekingExtraction
                     ? _navigation.TryFindPathInsideCircle(transform.position, zoneCenter, safeRadius, _route)
                     : _navigation.TryFindPath(transform.position, destination, _route);
@@ -215,11 +237,19 @@ namespace Emberdelve.AI
                 }
             }
             while (_waypoint < _route.Count && FlatDistance(transform.position, _route[_waypoint]) < .45f) _waypoint++;
-            Vector3 direction = _waypoint < _route.Count ? _route[_waypoint] - transform.position : Vector3.zero;
+            // As a player walks: straight on to the farthest route point in clear line, then round the corner.
+            for (int skip = 0; skip < MaxSkipsPerFrame && _waypoint + 1 < _route.Count
+                && ClearWalk(transform.position, _route[_waypoint + 1]); skip++) _waypoint++;
+            Vector3 direction = _waypoint < _route.Count ? SteerPoint(transform.position) - transform.position : Vector3.zero;
             direction.y = 0f; direction = direction.normalized;
             Vector3 aim = visible ? _target.AimOrigin - _rig.AimOrigin : direction;
-            float yaw = aim.sqrMagnitude > .001f ? Mathf.Atan2(aim.x, aim.z) * Mathf.Rad2Deg : transform.eulerAngles.y;
+            float yaw = transform.eulerAngles.y;
             float pitch = aim.sqrMagnitude > .001f ? -Mathf.Atan2(aim.y, new Vector2(aim.x, aim.z).magnitude) * Mathf.Rad2Deg : 0f;
+            if (aim.sqrMagnitude > .001f)
+                yaw = Mathf.SmoothDampAngle(yaw, Mathf.Atan2(aim.x, aim.z) * Mathf.Rad2Deg, ref _yawVelocity, TurnSmoothing, TurnRate, dt);
+            else _yawVelocity = 0f;
+            pitch = Mathf.MoveTowards(_rig.Look.Pitch, pitch, PitchRate * dt);
+            // The travel direction stays the route's: the frame below is expressed in this (turning) yaw.
             _rig.Look.ApplyAimPose(yaw, pitch);
             float range = _target != null ? Vector3.Distance(transform.position, _target.transform.position) : float.PositiveInfinity;
             var weapon = _rig.ActiveWeapon;
@@ -234,7 +264,35 @@ namespace Emberdelve.AI
             float desiredRange = weapon != null && weapon.IsRanged ? 9f : Mathf.Max(.7f, (weapon != null ? weapon.reach : 1f) * .75f);
             bool attacking = visible && range <= desiredRange
                 && (weapon == null || !weapon.IsRanged || (_ranged != null && (_ranged.Magazine > 0 || _ranged.Reserve > 0)));
-            if (attacking) direction = Vector3.zero;
+            if (visible && weapon != null && weapon.UsesSweptMelee)
+            {
+                int step = 0;
+                if (_melee != null && _melee.IsSwinging) step = _melee.ComboStep;
+                else if (GameServices.TryGet<ICombatAuthority>(out var authority))
+                    authority.TryGetExpectedComboStep(_rig.CombatId, out step);
+                var pattern = MeleePattern(weapon, step);
+                var path = WeaponContactPath.Find(weapon, pattern);
+                if (path != null) desiredRange = Mathf.Clamp(path.Forward * .8f, .65f, desiredRange);
+
+                // Aim at the opponent, not the last grid centre. Only cut the route if the
+                // actual approach up to sword distance clears the same floor and body checks.
+                Vector3 toward = _target.transform.position - transform.position;
+                toward.y = 0f;
+                float gap = range - desiredRange;
+                bool facing = Vector3.Dot(transform.forward, toward.normalized) >= .9f;
+                attacking = facing && gap <= 0f;
+                if (gap <= 0f) direction = Vector3.zero;
+                else if (gap <= LookAhead && toward.sqrMagnitude > .0001f &&
+                    ClearWalk(transform.position, _target.transform.position - toward.normalized * desiredRange))
+                {
+                    direction = toward.normalized;
+                    // Press while closing. The normal movement controller applies the swing
+                    // penalty and the authority still decides every contact and combo step.
+                    float closing = Vector3.Dot(_rig.Movement.DesiredMoveIntent, direction);
+                    attacking = facing && gap <= WindupTravel(weapon, step, pattern, closing, _rig.ActionSpeedFactor);
+                }
+            }
+            else if (attacking) direction = Vector3.zero;
             if (_melee != null) { _melee.SetRemoteGuard(false); _melee.SetRemoteAttack(attacking && weapon != null && !weapon.IsRanged); }
             if (_ranged != null)
             {
@@ -325,7 +383,50 @@ namespace Emberdelve.AI
                     new Vector2((float)zone.X, (float)zone.Z)) <= Mathf.Max(0f, (float)zone.Radius - 2f);
         }
 
-        private static readonly RaycastHit[] SightHits = new RaycastHit[32];
+        // The point the bot walks to: the route's next corner or, once it is within LookAhead of that corner, a point
+        // on the following leg, so the walk turns in an arc. The point never moves back toward the corner, and a
+        // point without a clear straight line falls back to the corner itself. Reaching the point on the leg rounds
+        // the corner: from there the bot follows the leg as before, even where a low prop keeps its end out of view.
+        private Vector3 SteerPoint(Vector3 position)
+        {
+            for (int corners = 0; corners < MaxSkipsPerFrame && _waypoint + 1 < _route.Count; corners++)
+            {
+                Vector3 corner = _route[_waypoint];
+                if (_cornerOf != _waypoint) { _cornerOf = _waypoint; _cornerReach = 0f; }
+                Vector3 leg = _route[_waypoint + 1] - corner;
+                leg.y = 0f;
+                float reach = Mathf.Min(leg.magnitude, Mathf.Max(_cornerReach, LookAhead - FlatDistance(position, corner)));
+                if (reach <= 0f) return corner;
+                Vector3 point = corner + leg.normalized * reach;
+                if (!ClearWalk(position, point)) return corner;
+                _cornerReach = reach;
+                if (FlatDistance(position, point) >= .45f) return point;
+                _waypoint++;
+            }
+            return _route[Mathf.Min(_waypoint, _route.Count - 1)];
+        }
+
+        // A straight walk from one point to another keeps the body's width on linked grid cells (no ledge or pit edge
+        // crossed) and clear of walls, closed doors, props and bodies, at a level within a step. Stairs and ramps keep
+        // the grid's route. Checking walkable cells alone let a bot cut over a 0.4 m drop into a cell with no way out.
+        private bool ClearWalk(Vector3 from, Vector3 to)
+        {
+            Vector3 flat = to - from;
+            float rise = flat.y;
+            flat.y = 0f;
+            float length = flat.magnitude;
+            if (length < .01f) return true;
+            if (Mathf.Abs(rise) > .35f) return false;
+            Vector3 along = flat / length, side = Vector3.Cross(Vector3.up, along) * WalkClearance;
+            if (!_navigation.CanWalkStraight(from, to) || !_navigation.CanWalkStraight(from + side, to + side)
+                || !_navigation.CanWalkStraight(from - side, to - side)) return false;
+            Vector3 bottom = from + Vector3.up * (WalkClearance + .4f), top = from + Vector3.up * 1.4f;
+            int hits = Physics.CapsuleCastNonAlloc(bottom, top, WalkClearance, along, ClearHits, length,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < hits; i++)
+                if (!ClearHits[i].transform.IsChildOf(transform)) return false;
+            return true;
+        }
 
         private bool CanSeePoint(Transform target, Vector3 point)
         {
@@ -362,6 +463,20 @@ namespace Emberdelve.AI
                     if (other != door && other.DoorId == door.DoorId) return;
                 authority.RequestAdventurerDoorOpen(door.DoorId);
             }
+        }
+
+        internal static SwingPatternData MeleePattern(WeaponData weapon, int step)
+        {
+            if (step < 0 || step >= weapon.ComboLength) return null;
+            int index = weapon.HasComboChain ? weapon.comboSteps[step].patternIndex : 0;
+            return weapon.TryResolveComboStep(step, index, out _, out var pattern, out _) ? pattern : null;
+        }
+
+        internal static float WindupTravel(WeaponData weapon, int step, SwingPatternData pattern, float closing, float speedFactor)
+        {
+            if (pattern == null || closing <= 0f) return 0f;
+            float seconds = weapon.ComboTiming(step, pattern).Windup / ActionSpeedRules.SanitizeFactor(speedFactor);
+            return Mathf.Min(LookAhead, closing * pattern.windupMoveMultiplier * seconds);
         }
 
         private void StopIntent()

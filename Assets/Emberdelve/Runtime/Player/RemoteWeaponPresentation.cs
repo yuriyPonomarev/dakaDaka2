@@ -563,6 +563,19 @@ namespace Emberdelve.Player
                 // the board forward instead would place it across the returning sword blade.
                 Quaternion rotation=_body.rotation*Quaternion.Euler(0,-30,0);
                 Vector3 carry=_left!=null ? _left.position : _body.position+Vector3.up;
+                // Let the shield arm open before the chest snaps through the first cut.
+                // Keep the board outside the shoulder on an arc, returning to the carried
+                // pose before the blade crosses the body. The strap still drives the grip.
+                if (_swing && _patternId == "arming_cut_1" && !_recoil && _timing.Windup > 0f)
+                {
+                    float phase = _elapsed / _timing.Windup;
+                    float weight = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.22f, .55f, phase))
+                        * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.94f, 1.24f, phase)));
+                    Vector3 local = _body.InverseTransformPoint(carry);
+                    float sweep = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.49f, 1.12f, phase));
+                    Vector3 arc = new Vector3(-.48f - .085f * Mathf.Sin(Mathf.PI * sweep), local.y, Mathf.Lerp(.38f, -.32f, sweep));
+                    carry = _body.TransformPoint(Vector3.Lerp(local, arc, weight));
+                }
                 if(_leftShoulder!=null && _leftElbow!=null && _left!=null)
                 {
                     Vector3 radial=Vector3.ProjectOnPlane(carry-_leftShoulder.position,_body.up);

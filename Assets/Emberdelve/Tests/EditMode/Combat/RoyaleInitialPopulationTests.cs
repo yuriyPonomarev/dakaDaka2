@@ -21,6 +21,22 @@ namespace Emberdelve.Combat.Tests
     public sealed class RoyaleInitialPopulationTests
     {
         private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
+
+        [Test]
+        public void BotWindupFollowsTheActualComboStepAndClosingSpeed()
+        {
+            var sword = AssetDatabase.LoadAssetAtPath<WeaponData>("Assets/Emberdelve/Data/Weapon_TwoHandedSword.asset");
+            var thrust = RoyaleBotController.MeleePattern(sword, 0);
+            Assert.That(thrust.patternId, Is.EqualTo("great_thrust"));
+            Assert.That(RoyaleBotController.MeleePattern(sword, 1).patternId, Is.EqualTo("great_slash_lr"));
+            Assert.That(RoyaleBotController.WindupTravel(sword, 0, thrust, -2f, 1f), Is.Zero);
+            Assert.That(RoyaleBotController.WindupTravel(sword, 0, thrust, 0f, 1f), Is.Zero);
+            Assert.That(RoyaleBotController.WindupTravel(sword, 0, thrust, 5f, 1f), Is.EqualTo(RoyaleBotController.LookAhead));
+            float step = RoyaleBotController.WindupTravel(sword, 0, thrust, 1f, 1f);
+            Assert.That(step, Is.EqualTo(.932f * .825f).Within(.001f));
+            Assert.That(RoyaleBotController.WindupTravel(sword, 0, thrust, 1f, 1.2f), Is.EqualTo(step / 1.2f).Within(.001f));
+        }
+
         [TestCase(RoyalePartyMode.Solo, 16, false)]
         [TestCase(RoyalePartyMode.Duo, 16, false)]
         [TestCase(RoyalePartyMode.Trio, 15, false)]

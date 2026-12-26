@@ -203,6 +203,40 @@ namespace Emberdelve.AI
             return _chain;
         }
 
+        /// <summary>
+        /// A straight walk from one point to the other crosses only walkable cells, and each crossing is one the search
+        /// itself would take: linked at its surface, with no corner cut. A line across an unlinked edge (a ledge or a
+        /// drop into a pit) is refused even when the cells on both sides are walkable.
+        /// </summary>
+        public bool CanWalkStraight(Vector3 from, Vector3 to)
+        {
+            if (_grid == null) return true;
+            VectorInt cell = _grid.CellFromWorld(from);
+            if (!_grid.IsWalkable(cell.x, cell.y)) return false;
+            Vector3 delta = to - from;
+            delta.y = 0f;
+            int samples = Mathf.CeilToInt(delta.magnitude / (_grid.cellSize * .25f));
+            for (int i = 1; i <= samples; i++)
+            {
+                VectorInt next = _grid.CellFromWorld(from + delta * (i / (float)samples));
+                if (next.Equals(cell)) continue;
+                if (!CanStep(cell, next)) return false;
+                cell = next;
+            }
+            return true;
+        }
+
+        private bool CanStep(VectorInt current, VectorInt next)
+        {
+            int dx = next.x - current.x, dy = next.y - current.y;
+            if (!_grid.CanTraverse(current.x, current.y, next.x, next.y)) return false;
+            if (dx == 0 || dy == 0) return true;
+            return _grid.CanTraverse(current.x, current.y, current.x + dx, current.y)
+                && _grid.CanTraverse(current.x, current.y, current.x, current.y + dy)
+                && _grid.CanTraverse(current.x + dx, current.y, next.x, next.y)
+                && _grid.CanTraverse(current.x, current.y + dy, next.x, next.y);
+        }
+
         /// <summary>Removes waypoints that lie on a straight line between their neighbours.</summary>
         private static void Simplify(List<VectorInt> cells)
         {
