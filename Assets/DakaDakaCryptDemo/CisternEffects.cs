@@ -20,7 +20,7 @@ namespace DakaDaka.CryptDemo
         public Light moon;
         public Shader toneShader;
 
-        public enum Effect { Noise, Normals, Roughness, AO, Shadows, Scatter, Reflection, Caustics, Fresnel, Fog, Bloom, ACES }
+        public enum Effect { Noise, Normals, Roughness, AO, Shadows, Scatter, Reflection, Caustics, Fresnel, Fog, Bloom, ACES, Contrast, Brightness }
 
         MaterialPropertyBlock block;
         internal RunDirector director;
@@ -30,6 +30,7 @@ namespace DakaDaka.CryptDemo
         CisternPanel panel;
         Bloom bloom;
         Tonemapping tonemap;
+        ColorAdjustments colors;
         TonePass tone;
         float fullBloom, fullShadow;
         bool open;
@@ -40,6 +41,7 @@ namespace DakaDaka.CryptDemo
             if (!director) director = GetComponent<RunDirector>();
             grading.profile.TryGet(out bloom);
             grading.profile.TryGet(out tonemap);
+            if (!grading.profile.TryGet(out colors)) colors = grading.profile.Add<ColorAdjustments>();
             fullBloom = bloom.intensity.value;
             fullShadow = moon.shadowStrength;
             tone = new TonePass(toneShader);
@@ -54,7 +56,13 @@ namespace DakaDaka.CryptDemo
         {
             RenderPipelineManager.beginCameraRendering -= BeforeCamera;
             Close();
-            if (panel != null) panel.Canvas.enabled = false;
+            panel?.Save();
+            if (panel != null && panel.Canvas) panel.Canvas.enabled = false;
+        }
+
+        void OnApplicationPause(bool paused)
+        {
+            if (paused) panel?.Save();
         }
 
         void OnDestroy()
@@ -103,7 +111,12 @@ namespace DakaDaka.CryptDemo
 
         void Apply()
         {
-            float Level(Effect effect) => panel.Level(effect);
+            float Level(Effect effect) => panel.Value(effect) / 100f;
+            // Keep the underlying scene grade untouched at neutral and when switched off.
+            colors.contrast.value = panel.Value(Effect.Contrast);
+            colors.contrast.overrideState = colors.contrast.value != 0f;
+            // URP exposure uses stops. 100% is the original light level, 50% is one stop down.
+            colors.postExposure.Override(Mathf.Log(Level(Effect.Brightness), 2f));
             block.Clear();
             block.SetFloat("_NoiseAmount",Level(Effect.Noise));
             block.SetFloat("_NormalAmount",Level(Effect.Normals));

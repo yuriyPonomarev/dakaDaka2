@@ -9,7 +9,8 @@ namespace DakaDaka.CryptDemo
 {
     internal sealed class CisternPanel
     {
-        const float Width = 430, Height = 622;
+        const float Width = 430, Height = 694;
+        static readonly int EffectCount = Enum.GetValues(typeof(Effect)).Length;
         static readonly Color Ink = new Color32(15,21,26,247);
         static readonly Color Brass = new Color32(218,175,106,255);
         static readonly Color Paper = new Color32(241,234,216,255);
@@ -19,13 +20,30 @@ namespace DakaDaka.CryptDemo
         static readonly Color Button = new Color32(42,52,59,255);
         static readonly Vector2 TopLeft = new(0,1);
 
-        readonly UI.Toggle[] toggles = new UI.Toggle[12];
-        readonly UI.Slider[] sliders = new UI.Slider[12];
-        readonly UI.Text[] values = new UI.Text[12];
-        readonly UI.Text[] titles = new UI.Text[12];
+        readonly UI.Toggle[] toggles = new UI.Toggle[EffectCount];
+        readonly UI.Slider[] sliders = new UI.Slider[EffectCount];
+        readonly UI.Text[] values = new UI.Text[EffectCount];
+        readonly UI.Text[] titles = new UI.Text[EffectCount];
         readonly UI.Text allLabel;
         readonly RectTransform window, hint;
         readonly Action apply;
+        readonly string preferencePrefix = PreferencePrefix();
+        bool dirty;
+
+        static string PreferencePrefix()
+        {
+            const string prefix = "Emberdelve.SceneEffects.v1.";
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            // Keep verification profiles separate from the user's graphics preferences.
+            var args = Environment.GetCommandLineArgs();
+            int profile = Array.IndexOf(args, "--ember-profile-dir");
+            if (profile >= 0 && profile + 1 < args.Length)
+                return prefix + Hash128.Compute(args[profile + 1]) + ".";
+            if (Application.isBatchMode) return null;
+#endif
+            return prefix;
+        }
+
         public Canvas Canvas { get; }
 
         public CisternPanel(Transform parent, Action onChange, UnityAction close, bool hasWater)
@@ -68,22 +86,33 @@ namespace DakaDaka.CryptDemo
             Row(Effect.Fog,"Объёмный туман",466-gap);
             Row(Effect.Bloom,"Свечение (Bloom)",502-gap);
             Row(Effect.ACES,"Тональная кривая ACES",538-gap);
-            allLabel = ActionButton("SwitchAll","",()=>SetAll(false),18,578-gap,192,33);
-            ActionButton("Reset","Сбросить",()=>SetAll(true),220,578-gap,192,33);
+            Row(Effect.Brightness,"Общая яркость",574-gap);
+            Row(Effect.Contrast,"Контраст света и тени",610-gap);
+            allLabel = ActionButton("SwitchAll","",()=>SetAll(false),18,650-gap,192,33);
+            ActionButton("Reset","Сбросить",()=>SetAll(true),220,650-gap,192,33);
             Refresh();
             Show(false);
         }
 
-        public float Level(Effect effect)
+        static int DefaultValue(Effect effect) => effect switch
+        {
+            Effect.Brightness => 90,
+            Effect.Contrast => 0,
+            _ => 100
+        };
+
+        public float Value(Effect effect)
         {
             int i = (int)effect;
-            return toggles[i] && toggles[i].isOn ? sliders[i].normalizedValue : 0;
+            if (toggles[i] && toggles[i].isOn) return sliders[i].value;
+            return effect == Effect.Brightness ? 100f : 0f;
         }
 
         public void Show(bool visible)
         {
             hint.gameObject.SetActive(!visible);
             window.gameObject.SetActive(visible);
+            if (!visible) Save();
         }
 
         void SetAll(bool reset)
@@ -93,7 +122,7 @@ namespace DakaDaka.CryptDemo
             {
                 if (!toggles[i]) continue;
                 toggles[i].SetIsOnWithoutNotify(enable);
-                if (reset) sliders[i].SetValueWithoutNotify(100);
+                if (reset) sliders[i].SetValueWithoutNotify(DefaultValue((Effect)i));
             }
             Changed();
         }
@@ -106,7 +135,8 @@ namespace DakaDaka.CryptDemo
                 bool on = toggles[i].isOn;
                 sliders[i].interactable = on;
                 titles[i].color = on ? Paper : Dim;
-                values[i].text = on ? sliders[i].value.ToString("0")+"%" : "выкл";
+                string format = (Effect)i == Effect.Contrast ? "+0;-0;0" : "0";
+                values[i].text = on ? sliders[i].value.ToString(format)+"%" : "выкл";
                 values[i].color = on ? Aqua : Dim;
                 sliders[i].fillRect.GetComponent<UI.Image>().color = on ? Aqua : Track;
             }
@@ -115,8 +145,24 @@ namespace DakaDaka.CryptDemo
 
         void Changed()
         {
+            dirty = true;
             Refresh();
             apply();
+        }
+
+        // Write once on close, pause or teardown, never on every drag event.
+        public void Save()
+        {
+            if (!dirty || preferencePrefix == null) return;
+            for (int i = 0; i < toggles.Length; i++)
+            {
+                if (!toggles[i]) continue; // Dry rooms must preserve the water controls.
+                string key = preferencePrefix + (Effect)i;
+                PlayerPrefs.SetInt(key + ".on", toggles[i].isOn ? 1 : 0);
+                PlayerPrefs.SetInt(key + ".value", Mathf.RoundToInt(sliders[i].value));
+            }
+            PlayerPrefs.Save();
+            dirty = false;
         }
 
         void Group(string label,float y)
@@ -137,7 +183,8 @@ namespace DakaDaka.CryptDemo
             toggle.targetGraphic=hit.GetComponent<UI.Image>();
             toggle.graphic=mark.GetComponent<UI.Image>();
             toggle.toggleTransition=UI.Toggle.ToggleTransition.None;
-            toggle.isOn=true;
+            string key = preferencePrefix + effect;
+            toggle.SetIsOnWithoutNotify(preferencePrefix == null || PlayerPrefs.GetInt(key + ".on", 1) != 0);
             toggle.onValueChanged.AddListener(_=>Changed());
             titles[index]=Text(hit,"Name",label,Paper,15,31,0,179,34);
 
@@ -155,8 +202,16 @@ namespace DakaDaka.CryptDemo
             slider.fillRect=fill;
             slider.handleRect=handle;
             slider.wholeNumbers=true;
-            slider.maxValue=100;
-            slider.value=100;
+            (float min, float max) = effect switch
+            {
+                Effect.Contrast => (-50f, 50f),
+                Effect.Brightness => (25f, 175f),
+                _ => (0f, 100f)
+            };
+            slider.minValue=min;
+            slider.maxValue=max;
+            int value=DefaultValue(effect);
+            slider.SetValueWithoutNotify(preferencePrefix == null ? value : PlayerPrefs.GetInt(key + ".value", value));
             slider.onValueChanged.AddListener(_=>Changed());
             values[index]=Text(row,"Value","",Aqua,14,345,0,51,34,true);
             values[index].alignment=TextAnchor.MiddleRight;
