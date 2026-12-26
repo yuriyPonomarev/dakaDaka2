@@ -661,7 +661,7 @@ namespace Emberdelve.Level
                 uint chestDigest = 2166136261u;
                 foreach (ChestSpawnSpec spec in _runtimeLayout.chestSpawns)
                     chestDigest = (chestDigest ^ (uint)(spec.cell.x * 73856093 ^ spec.cell.y * 19349663 ^ (int)spec.variant * 83492791 ^
-                                                        Mathf.RoundToInt(spec.offset.y * 100f))) * 16777619u;
+                                                        Mathf.RoundToInt(spec.offset.y * 100f) ^ Mathf.RoundToInt(spec.elevation * 100f) * 389)) * 16777619u;
                 built += " chestDigest=" + chestDigest.ToString("X8");
             }
             Debug.Log("[DungeonModuleSceneAssembler] applied mini-map plan seed=" + plan.Seed + " hash=" + plan.LayoutHash + " | " + built, this);
@@ -707,6 +707,10 @@ namespace Emberdelve.Level
             GameObject gate = GameObject.Find("Ember_Gate");
             Transform moved = gate != null ? gate.transform : exit != null ? exit.transform : null;
             if (moved != null) moved.SetPositionAndRotation(_miniExit, Quaternion.Euler(0f, _miniExitYaw, 0f));
+            // The scene anchor stays active for the map acknowledgement. Descent and floor 3
+            // borrow its material (including inactive children), never its physical trigger.
+            if (_royaleSpawnMode.HasValue && gate != null)
+                foreach (Transform child in gate.transform) child.gameObject.SetActive(false);
             _initialEnemies = _miniFloor.monsters.ToArray();
             _initialLoot = loot;
             Physics.SyncTransforms();
@@ -1197,7 +1201,9 @@ namespace Emberdelve.Level
             var contentCells = new List<Vector2Int>();
             if (layout.enemySpawns != null) foreach (var spec in layout.enemySpawns) if (spec != null) contentCells.Add(spec.cell);
             if (layout.lootSpawns != null) foreach (var spec in layout.lootSpawns) if (spec != null) contentCells.Add(spec.cell);
-            if (layout.chestSpawns != null) foreach (var spec in layout.chestSpawns) if (spec != null) contentCells.Add(spec.cell);
+            if (layout.chestSpawns != null)
+                foreach (var spec in layout.chestSpawns)
+                    if (spec != null) contentCells.Add(spec.stairAccess ?? spec.cell);
             foreach (var cell in contentCells)
                 if (!InsideAndWalkable(walkable, cell) || !reached[cell.x, cell.y])
                 { reason = "content cell " + cell + " is blocked or disconnected in baked navigation"; return false; }

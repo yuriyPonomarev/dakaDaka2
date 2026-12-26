@@ -158,7 +158,7 @@ namespace Emberdelve.Level
                 if (spec == null || spec.lootTable == null) continue;
 
                 visualCounts.TryGetValue(spec.variant, out int visualIndex);
-                _chests.Add(CreateChest(spec, root.transform, layout.CellCenterWorld(spec.cell) + new Vector3(spec.offset.x, 0f, spec.offset.y), ChestName(spec, i, _floorNumber),
+                _chests.Add(CreateChest(spec, root.transform, spec.Ground(layout), ChestName(spec, i, _floorNumber),
                     lootHost, presentationOnly, spec.yaw >= 0f ? spec.yaw : FacingYaw(layout, walkable, spec.cell), (visualIndex & 1) != 0));
                 visualCounts[spec.variant] = visualIndex + 1;
             }

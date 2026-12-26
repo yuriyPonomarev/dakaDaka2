@@ -82,8 +82,10 @@ namespace Emberdelve.AI
 
         private static bool Relevant(Collider collider, Transform geometry)
         {
-            return collider!=null && (geometry==null || collider.transform.IsChildOf(geometry)) &&
-                collider.GetComponentInParent<DungeonDoorInteractable>()==null;
+            if (collider == null || (geometry != null && !collider.transform.IsChildOf(geometry))) return false;
+            var door = collider.GetComponentInParent<DungeonDoorInteractable>();
+            // Keep bots on the ordinary routes even when a player discovers a shortcut.
+            return door == null || (geometry != null && door.HasThreshold && door.BlockerCollider == collider);
         }
 
         // A doorway lintel is an overhead obstacle, not the walking surface below it. Select the

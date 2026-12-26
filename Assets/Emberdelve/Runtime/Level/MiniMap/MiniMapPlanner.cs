@@ -21,6 +21,7 @@ namespace DakaDaka.CryptDemo
         public bool noDeadEnds = true;
         [Tooltip("The network raid (owner, 2 Dec 2026): the start in cell 0 and the exit in the opposite corner, as the raid's plan requires.")]
         public bool fixedCorners;
+        public bool reservePassage;
         [Tooltip("On a linked edge, each socket pair usable from both sides becomes a door with this chance ...")]
         [Range(0f, 1f)] public float doorChance = 0.6f;
         [Tooltip("... an open archway with this chance, and otherwise a rubble-stopped doorway. Every linked edge keeps at least one door or archway.")]
@@ -54,6 +55,7 @@ namespace DakaDaka.CryptDemo
     {
         public int seed, width, height, startCell, exitCell, startExitSteps;
         public int[] cellModule, cellTurns;
+        public int passage = -1;
         public readonly List<PlannedSocket> sockets = new List<PlannedSocket>();
         public readonly List<Vector2Int> links = new List<Vector2Int>();
 
@@ -237,6 +239,11 @@ namespace DakaDaka.CryptDemo
                 }
                 // stable order (dictionary order is not part of the contract)
                 plan.sockets.Sort((p, q) => p.position.x != q.position.x ? p.position.x.CompareTo(q.position.x) : p.position.z.CompareTo(q.position.z));
+                if (rules.reservePassage)
+                {
+                    plan.passage = CryptPassage.Select(plan, modules);
+                    if (plan.passage < 0) { plan = null; continue; }
+                }
                 return true;
             }
             reason = "no connected arrangement in " + rules.attempts + " attempts (too few usable doorways?)";

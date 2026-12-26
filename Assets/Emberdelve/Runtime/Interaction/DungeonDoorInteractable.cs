@@ -49,6 +49,13 @@ namespace Emberdelve.Interaction
         public bool BlockerEnabled => blocker != null && blocker.enabled;
         public Collider BlockerCollider => blocker;
         public bool IsSecret => secret;
+        private GameObject _threshold;
+        public bool HasThreshold => _threshold != null;
+        public void BindThreshold(GameObject threshold)
+        {
+            _threshold = threshold;
+            if (_threshold != null) _threshold.SetActive(_open);
+        }
         public bool AllowsEnemyOpening => !secret && !enemiesMayNotOpen;
 
         /// <summary>Keeps monsters from opening this door; players are unaffected.</summary>
@@ -156,7 +163,10 @@ namespace Emberdelve.Interaction
             if (secret && !ValidateSecret(out reason)) return false;
             if (secret && _open) { reason = "Already activated"; return false; }
             // The remote wall is never an interaction target: reach and LOS terminate at the lever.
-            return InteractionRules.Validate(actor, secret ? (Component)leverProbe : this, interactionReach, out reason);
+            // The passage lever sits at the jamb itself. Reach only from its side of
+            // the opening and keep the normal line-of-sight test for nearby actors.
+            float reach = HasThreshold ? Mathf.Min(interactionReach, 2.25f) : interactionReach;
+            return InteractionRules.Validate(actor, secret ? (Component)leverProbe : this, reach, out reason);
         }
 
         public void OnInteractInstant(IInteractionActor actor)
@@ -220,6 +230,7 @@ namespace Emberdelve.Interaction
         {
             bool startsOpening = open && !_open;
             _open = open;
+            if (_threshold != null) _threshold.SetActive(open);
             if (blocker != null && blocker.enabled == open) blocker.enabled = !open;
             if (secret)
             {

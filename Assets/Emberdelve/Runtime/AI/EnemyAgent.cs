@@ -523,6 +523,13 @@ namespace Emberdelve.AI
             }
         }
 
+        private Vector3[] _passage;
+        public void SetPassagePatrol(Vector3 approach, Vector3 beyond)
+        {
+            _passage = new[] { approach, beyond, approach, transform.position };
+            _brain?.SetPatrol(_passage);
+        }
+
         public bool IsRuntimeInitialized { get; private set; }
         public bool EnsureRuntimeInitialized()
         {
@@ -539,6 +546,7 @@ namespace Emberdelve.AI
             _brain = new EnemyBrain(data, _nav, transform.position, config != null ? config.levelMask : Physics.DefaultRaycastLayers,
                 // Archers and the fire mage patrol their area instead of lying dormant (owner, 1 Dec 2026).
                 startsDormant: !UsesCinderClub && !data.IsArcher);
+            if (_passage != null) _brain.SetPatrol(_passage);
             _brain.AttackStartBand = AttackStartBand;
             _lookRotation = transform.rotation;
 

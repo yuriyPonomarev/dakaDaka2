@@ -87,6 +87,33 @@ namespace Emberdelve.Tests.NetInventory
             Assert.IsFalse(Emberdelve.Net.NetPlayerRig.ShouldEnableOwnerInteractor(Emberdelve.Net.NetPlayerRole.Observer));
         }
 
+        [TestCase(5f)]
+        [TestCase(-6f)]
+        public void ClientChestPreservesTierAndOffsetWithoutChangingCellIdentity(float elevation)
+        {
+            _layout = ScriptableObject.CreateInstance<DungeonLayoutData>();
+            _layout.origin = new Vector3(-16, 2, -16);
+            _layout.cellSize = 1;
+            _lootTable = ScriptableObject.CreateInstance<LootTable>();
+            _layout.chestSpawns.Add(new ChestSpawnSpec
+            {
+                cell = new Vector2Int(4, 3), elevation = elevation,
+                offset = new Vector2(.125f, -.25f), lootTable = _lootTable
+            });
+            var previous = NetRole.Current;
+            try
+            {
+                NetRole.Set(NetRoleKind.Client);
+                var view = ChestSpawner.EnsureClientPresentation(_layout);
+                _presentationRoot = view.gameObject;
+                var chest = view.Chests[0];
+                Assert.AreEqual("Chest_Supply_4_3_0", chest.ChestId);
+                var bottom = chest.transform.position - Vector3.up * (.5f * chest.transform.localScale.y);
+                Assert.That(Vector3.Distance(bottom, new Vector3(-11.375f, 2 + elevation, -12.75f)), Is.LessThan(.001f));
+            }
+            finally { NetRole.Set(previous); }
+        }
+
         [Test]
         public void ClientPresentation_BuildsStableAuthoredIdsOnceAndAppliesLateStateWithoutLoot()
         {

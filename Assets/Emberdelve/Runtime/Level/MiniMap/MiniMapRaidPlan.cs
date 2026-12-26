@@ -17,7 +17,7 @@ namespace Emberdelve.Level
     public static class MiniMapRaidPlan
     {
         /// <summary>The raid's rules: as the offline map, with the start and the exit fixed to cells 0 and 8.</summary>
-        public static MiniMapRules Rules => new MiniMapRules { fixedCorners = true, noDeadEnds = true };
+        public static MiniMapRules Rules => new MiniMapRules { fixedCorners = true, noDeadEnds = true, reservePassage = true };
 
         public static bool IsMiniMapCatalog(IReadOnlyList<DungeonModuleDefinition> modules)
         {

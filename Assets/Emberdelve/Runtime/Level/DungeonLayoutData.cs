@@ -67,6 +67,9 @@ namespace Emberdelve.Level
         public Vector2 offset;
         [Tooltip("Vertical displacement from the layout plane for an authored gallery or undercroft.")]
         public float elevation;
+        // Player-only tiers share XZ coordinates with other floors. The monster grid ends
+        // at the foot of the stairs. Only the raid assembler supplies a verified approach.
+        [System.NonSerialized] internal Vector2Int? stairAccess;
 
         public Vector3 Ground(DungeonLayoutData layout) =>
             layout.CellCenterWorld(cell) + new Vector3(offset.x, elevation, offset.y);

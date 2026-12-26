@@ -127,6 +127,16 @@ namespace DakaDaka.CryptDemo.EditorTools
                 SceneManager.MoveGameObjectToScene(hostGo, scene);
                 var asm = hostGo.AddComponent<MiniMapAssembler>();
                 asm.raidHosted = true;
+                asm.details.bench = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Art/Generated/PrimitiveProps/PH_StoneBench.prefab");
+                asm.details.books = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Art/Generated/PrimitiveProps/PH_BookPile.prefab");
+                asm.details.prisoner = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Art/Generated/PrimitiveProps/PH_SkeletonSitting_Wall.prefab");
+                asm.details.statue = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Art/Generated/PrimitiveProps/PH_RobedStatue.prefab");
+                asm.details.cage = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Art/Generated/PrimitiveProps/PH_Cage_Hanging.prefab");
+                asm.details.chains = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Art/Generated/PrimitiveProps/PH_Chains_Wall.prefab");
+                asm.details.skulls = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Art/Generated/PrimitiveProps/PH_SkullHeap_Small.prefab");
+                asm.details.iron = AssetDatabase.LoadAssetAtPath<Material>("Assets/Emberdelve/Art/Materials/Iron_Dark.mat");
+                asm.details.gold = AssetDatabase.LoadAssetAtPath<Material>("Assets/Emberdelve/Art/Materials/Loot_Coin.mat");
+                asm.details.wood = AssetDatabase.LoadAssetAtPath<Material>("Assets/Emberdelve/Art/Materials/Wood_Planks.mat");
                 asm.modules = data.ToArray();
                 asm.plugWall = AssetDatabase.LoadAssetAtPath<GameObject>(folder + "/Plug_Wall.prefab");
                 asm.plugRubble = AssetDatabase.LoadAssetAtPath<GameObject>(folder + "/Plug_Rubble.prefab");

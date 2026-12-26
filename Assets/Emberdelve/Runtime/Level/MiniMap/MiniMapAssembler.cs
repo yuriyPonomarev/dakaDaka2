@@ -29,6 +29,7 @@ namespace DakaDaka.CryptDemo
         public MiniMapRules rules = new MiniMapRules();
         public MiniMapModuleData[] modules = new MiniMapModuleData[0];
         public GameObject plugWall, plugRubble, plugDoor;
+        public CryptRoomDetails details = new CryptRoomDetails();
 
         [Header("Run")]
         public RunDirector director;
@@ -158,6 +159,11 @@ namespace DakaDaka.CryptDemo
                 GameObject go = Instantiate(prefab.gameObject, plan.CellCentre(c), rot[c], _root);
                 go.name = prefab.moduleId + " (" + (c % plan.width) + "," + (c / plan.width) + " turn " + plan.cellTurns[c] + ")";
                 placed[c] = go.GetComponent<MiniMapModuleData>();
+                if (raid != null)
+                {
+                    CryptRaidLighting.PrepareRoom(placed[c]);
+                    details.Dress(placed[c]);
+                }
                 if (raid != null) raid.moduleRoots.Add(go.transform);
                 report.Append(prefab.moduleId).Append(c % plan.width == plan.width - 1 ? " | " : ", ");
             }
@@ -170,6 +176,13 @@ namespace DakaDaka.CryptDemo
             for (int i = 0; i < plan.sockets.Count; i++)
             {
                 PlannedSocket s = plan.sockets[i];
+                if (raid != null && plan.passage == i)
+                {
+                    var secret = CryptPassage.Install(plugs, s, plan, plugWall, details, director, placed[s.cellB].moduleId == "Library");
+                    raid.doors.Add(secret);
+                    report.Append("secret " + i + " at " + s.position + ". ");
+                    continue;
+                }
                 switch (s.fill)
                 {
                     case SocketFill.Door:
@@ -184,11 +197,13 @@ namespace DakaDaka.CryptDemo
                             interact.ForbidEnemyOpening();
                             if (raid != null) raid.doors.Add(interact);
                         }
-                        DoorwayLamps(s, placed, allLamps);
+                        if (raid != null) CryptRaidLighting.MarkOpening(plugs, s);
+                        else DoorwayLamps(s, placed, allLamps);
                         break;
                     case SocketFill.Open:
                         open++;
-                        DoorwayLamps(s, placed, allLamps);
+                        if (raid != null) CryptRaidLighting.MarkOpening(plugs, s);
+                        else DoorwayLamps(s, placed, allLamps);
                         break;
                     default:
                         if (s.fill == SocketFill.Rubble) rubble++; else wall++;
@@ -281,6 +296,7 @@ namespace DakaDaka.CryptDemo
                     foreach (var p in placed[c].posts) raid.posts.Add(plan.CellCentre(c) + rot[c] * p.position);
                 RaidLayout(plan, reach, startCell);
             }
+            _encounters = raid == null ? null : new CryptEncounters(plan, placed);
             string chests = PlaceChests(plan, placed, rot, reach, start, exit, mapSeed, levelMask);
             bool exitReachable = reach.Contains(Nav.CellFromWorld(exit));
             report.Append("nav " + reach.Count + " cells reachable, exit " + (exitReachable ? "reachable" : "NOT REACHABLE") +
@@ -360,7 +376,22 @@ namespace DakaDaka.CryptDemo
                     else
                     {
                         ordinary++;
-                        if (ordinary == 2 && c % 2 == 0 && archer != null && archerVisual != null) { kind = archer; visual = archerVisual; name = "Archer " + p.name; archers++; }
+                        if (_encounters != null)
+                        {
+                            switch (_encounters.Post(c, ordinary))
+                            {
+                                case CryptEncounters.Kind.Axeman: kind = skeletonAxeman; visual = skeletonAxemanVisual; axemen++; break;
+                                case CryptEncounters.Kind.Widow: kind = templeWidow; visual = templeWidowVisual; widows++; break;
+                                case CryptEncounters.Kind.Archer: kind = archer; visual = archerVisual; archers++; break;
+                                case CryptEncounters.Kind.Mage: kind = emberKeeper; visual = emberKeeperVisual; mages++; break;
+                                case CryptEncounters.Kind.Bell when keepers < maxBellKeepers:
+                                    kind = bellKeeper; visual = bellKeeperVisual; keepers++; break;
+                                default: empty++; continue;
+                            }
+                            if (kind == null || visual == null) { skipped++; continue; }
+                            name = kind.displayName + " " + p.name;
+                        }
+                        else if (ordinary == 2 && c % 2 == 0 && archer != null && archerVisual != null) { kind = archer; visual = archerVisual; name = "Archer " + p.name; archers++; }
                         else if (ordinary == 2 && c % 4 == 1 && emberKeeper != null && emberKeeperVisual != null)
                         { kind = emberKeeper; visual = emberKeeperVisual; name = "Ember Keeper " + p.name; mages++; }
                         else if (ordinary == 1 && c % 4 == 3 && templeWidow != null && templeWidowVisual != null)
@@ -374,6 +405,21 @@ namespace DakaDaka.CryptDemo
                     EnemyAgent agent = EnemyAgent.CreateForFloor(kind, Nav, config, director, parent, wp, visual, name);
                     if (agent == null) { skipped++; continue; }
                     agent.AlarmModuleCells = moduleCells;
+                    if (_encounters != null && !isBoss && (kind == archer || kind == emberKeeper))
+                    {
+                        foreach (var s in plan.sockets)
+                        {
+                            if (plan.passage >= 0 && s.position == plan.sockets[plan.passage].position) continue;
+                            if (s.fill != SocketFill.Open || (s.cellA != c && s.cellB != c)) continue;
+                            int other = s.cellA == c ? s.cellB : s.cellA;
+                            if (other == _encounters.Refuge || other == plan.startCell) continue;
+                            Vector3 inward = s.cellA == c ? s.intoA : -s.intoA;
+                            Vector3 near = s.position + inward * 2f, far = s.position - inward * 3f;
+                            if (!reach.Contains(Nav.CellFromWorld(near)) || !reach.Contains(Nav.CellFromWorld(far))) continue;
+                            agent.SetPassagePatrol(near, far);
+                            break;
+                        }
+                    }
                     agent.transform.rotation = Quaternion.Euler(0f, p.yaw + 90f * plan.cellTurns[c], 0f);
                     // the raid turns for the next waypoint 0.85 m early, which cuts corners on this 1 m grid
                     if (tolerance != null) tolerance.SetValue(agent, 0.25f);
@@ -506,7 +552,25 @@ namespace DakaDaka.CryptDemo
             for (int c = 0; c < cells; c++)
                 foreach (var p in placed[c].posts) avoid.Add(Nav.CellFromWorld(plan.CellCentre(c) + rot[c] * p.position));
 
-            Dictionary<VectorInt, List<Vector3>> clutter = CollectClutter();
+            if (_encounters != null)
+            {
+                foreach (var loot in Layout.lootSpawns)
+                    if (loot != null) avoid.Add(new VectorInt(loot.cell.x, loot.cell.y));
+                foreach (var s in plan.sockets)
+                    if (s.cellB >= 0) avoid.Add(Nav.CellFromWorld(s.position));
+            }
+            var tiers = new List<TierLanding>(3);
+            if (_encounters != null)
+                foreach (var room in placed)
+                {
+                    switch (room.moduleId)
+                    {
+                        case "Library": tiers.Add(new TierLanding(room, new Vector3(9.5f,5,3.5f), new Vector3(6.5f,0,-7.5f))); break;
+                        case "Chapel": tiers.Add(new TierLanding(room, new Vector3(-13.5f,4,-6.5f), new Vector3(-7.5f,0,-5.5f))); break;
+                        case "PitHall": tiers.Add(new TierLanding(room, new Vector3(2.5f,-6,3.75f), new Vector3(1.5f,0,7.5f))); break;
+                    }
+                }
+            Dictionary<VectorInt, List<Vector3>> clutter = CollectClutter(tiers);
             var shifts = new Dictionary<VectorInt, float>();
             int crowded = 0;
             var spots = new List<VectorInt>();
@@ -533,21 +597,68 @@ namespace DakaDaka.CryptDemo
             var blocked = new HashSet<VectorInt>(spots);
             int open = Connected(reach, blocked, startCell), added = 0;
             int wanted = Mathf.Max(extraChests, targetChests - spots.Count);
-            foreach (VectorInt cell in candidates)
+            int Room(VectorInt c) => c.x / 32 + c.y / 32 * plan.width;
+            int[] perRoom = new int[cells];
+            foreach (var spot in spots) perRoom[Room(spot)]++;
+            // Fill the scarce rooms before spending the rest of the budget. The seeded order
+            // breaks ties. If a room has no suitable wall, also try a freestanding cache.
+            var fallback = new List<VectorInt>();
+            if (_encounters != null)
             {
-                if (added >= wanted) break;
+                foreach (var cell in reach)
+                {
+                    if (Near(cell, avoid, 3) || Near(cell, spots, chestSpacing) || !GroundLevelPatch(cell, reach)) continue;
+                    if (Mathf.Abs(Nav.CellCenter(cell.x, cell.y).y) > .05f) continue;
+                    fallback.Add(cell);
+                }
+                fallback.Sort((a,b) => a.x != b.x ? a.x.CompareTo(b.x) : a.y.CompareTo(b.y));
+                for (int i = fallback.Count - 1; i > 0; i--)
+                { int j = random.Next(i + 1); (fallback[i], fallback[j]) = (fallback[j], fallback[i]); }
+            }
+            int wallCount = candidates.Count;
+            candidates.AddRange(fallback);
+            for (int pass = _encounters == null ? 5 : 1; pass <= 5 && added < wanted; pass++)
+            for (int ci = 0; ci < candidates.Count && added < wanted; ci++)
+            {
+                var cell = candidates[ci];
+                int room = Room(cell);
+                if (_encounters != null)
+                {
+                    int cap = _encounters.ChestLimit(room);
+                    if (perRoom[room] >= Mathf.Min(pass, cap + (pass == 5 ? 1 : 0))) continue;
+                    if (ci >= wallCount)
+                    {
+                        if (Near(cell, spots, chestSpacing) || !TryClearShift(cell, reach, clutter, levelMask, out float freeShift)) continue;
+                        if (!MapRaycast(Nav.CellCenter(cell.x, cell.y) + Vector3.up * .45f, Vector3.down, .6f, levelMask, out var support)
+                            || Mathf.Abs(support.point.y) > .06f) continue;
+                        shifts[cell] = freeShift;
+                    }
+                }
                 if (Near(cell, spots, chestSpacing) || Near(cell, avoid, chestSpacing / 2 + 1)) continue;
                 blocked.Add(cell);
                 int after = Connected(reach, blocked, startCell);
                 if (after != open - 1) { blocked.Remove(cell); continue; }   // it would cut some cells off
                 open = after;
                 spots.Add(cell);
+                perRoom[room]++;
                 added++;
             }
 
             Dictionary<VectorInt, int> depth = Distances(reach, startCell);
             int DepthOf(VectorInt v) => depth.TryGetValue(v, out int d) ? d : 0;
-            spots.Sort((a, b) => DepthOf(b).CompareTo(DepthOf(a)));                              // deepest first
+            int Score(VectorInt cell) => DepthOf(cell) + (_encounters?.TreasureBonus(Room(cell)) ?? 0);
+            spots.Sort((a,b) =>
+            {
+                int rank = Score(b).CompareTo(Score(a));
+                return rank != 0 ? rank : a.x != b.x ? a.x.CompareTo(b.x) : a.y.CompareTo(b.y);
+            });
+            if (_encounters != null)
+            {
+                // Spread the two sealed caches between the vault and another defended room.
+                int other = spots.FindIndex(c => Room(c) != plan.exitCell && _encounters.IsGuarded(Room(c)));
+                if (spots.Count > 1 && Room(spots[0]) == plan.exitCell && other > 1)
+                    (spots[1], spots[other]) = (spots[other], spots[1]);
+            }
             int n = spots.Count;
             var kinds = new ChestVariant[n];
             int k = 0;
@@ -563,6 +674,24 @@ namespace DakaDaka.CryptDemo
                 else if (w < jewelers + embers) kinds[window[w]] = ChestVariant.Ember;
             }
 
+            // The passage offers a shortcut to a valuable cache. Preserve the economy and
+            // seed count by exchanging variants rather than adding an extra loot roll.
+            if (_encounters != null && plan.passage >= 0 && jewelerTable != null)
+            {
+                var socket = plan.sockets[plan.passage];
+                int far = placed[socket.cellB].moduleId == "Library" ? socket.cellA : socket.cellB;
+                int jewel = System.Array.IndexOf(kinds, ChestVariant.Jeweler);
+                int nearest = -1;
+                float distance = float.PositiveInfinity;
+                for (int i = 0; i < n; i++)
+                {
+                    if (Room(spots[i]) != far) continue;
+                    float d = (Nav.CellCenter(spots[i].x,spots[i].y) - socket.position).sqrMagnitude;
+                    if (d < distance) { nearest = i; distance = d; }
+                }
+                if (nearest >= 0 && jewel >= 0 && kinds[nearest] != ChestVariant.Sealed)
+                    (kinds[nearest],kinds[jewel]) = (kinds[jewel],kinds[nearest]);
+            }
             int chestSeed = 401 + (mapSeed & 0xFFFF);
             var counts = new int[4];
             for (int i = 0; i < n; i++)
@@ -582,15 +711,76 @@ namespace DakaDaka.CryptDemo
                 });
                 counts[(int)kinds[i]]++;
             }
+            foreach (var tier in tiers) MoveTierReward(tier, reach, clutter, levelMask);
             return Layout.chestSpawns.Count + " chests (" + counts[(int)ChestVariant.Supply] + " supply, " + counts[(int)ChestVariant.Ember] + " ember, " +
-                   counts[(int)ChestVariant.Jeweler] + " jeweler, " + counts[(int)ChestVariant.Sealed] + " sealed; " + added + " against walls)" +
+                   counts[(int)ChestVariant.Jeweler] + " jeweler, " + counts[(int)ChestVariant.Sealed] + " sealed; " + added + " extra)" +
                    (lost > 0 ? ", " + lost + " authored spots unreachable" : "") +
                    (crowded > 0 ? ", " + crowded + " authored spots not clear" : "");
+        }
+
+        private readonly struct TierLanding
+        {
+            public readonly Transform Room;
+            public readonly Vector3 Target, Entry;
+
+            public TierLanding(MiniMapModuleData room, Vector3 target, Vector3 entry)
+            {
+                Room = room.transform;
+                Target = Room.TransformPoint(target);
+                Entry = Room.TransformPoint(entry);
+            }
+        }
+
+        // A 2D nav cell cannot tell the deck from the floor underneath it. Use surveyed
+        // landings with their own support, approach and lid tests, retaining the original
+        // reward, loot seed and position in the deterministic spawn list.
+        private void MoveTierReward(TierLanding tier, HashSet<VectorInt> reach,
+            Dictionary<VectorInt, List<Vector3>> clutter, int mask)
+        {
+            Vector3 entry = tier.Entry;
+            if (!reach.Contains(Nav.CellFromWorld(entry)) || !Supported(entry)) return;
+            Vector3 p = tier.Target;
+            Vector2Int cell=Layout.CellFromWorld(p);
+            ChestSpawnSpec move=null;
+            foreach (var spec in Layout.chestSpawns)
+            {
+                if (spec.cell==cell) return;
+                Vector3 v=tier.Room.InverseTransformPoint(spec.Ground(Layout));
+                if (Mathf.Abs(v.x)>=16 || Mathf.Abs(v.z)>=16 || spec.variant==ChestVariant.Sealed ||
+                    spec.variant==ChestVariant.Jeweler) continue;
+                if (move==null || spec.variant==ChestVariant.Ember) move=spec;
+            }
+            if (move==null) return;
+            bool Supported(Vector3 point) =>
+                MapRaycast(point+Vector3.up*.39f,Vector3.down,.5f,mask,out var hit)
+                && Mathf.Abs(hit.point.y-point.y)<.04f && hit.normal.y>.98f;
+            foreach (float x in new[]{-ClearHalfWidth,ClearHalfWidth})
+                foreach (float z in new[]{-ClearHalfDepth,ClearHalfDepth})
+                    if (!Supported(p+new Vector3(x,0,z))) return;
+            foreach(int front in new[]{1,-1})
+            {
+                var approach=p+Vector3.forward*(front*(ClearHalfDepth+.65f));
+                if (!Supported(approach)) continue;
+                var clearance=new Bounds();
+                clearance.SetMinMax(p+new Vector3(-ClearHalfWidth,FloorGap,-ClearHalfDepth-(front>0?LidReach:0)),
+                    p+new Vector3(ClearHalfWidth,LidHigh,ClearHalfDepth+(front<0?LidReach:0)));
+                if (!IsClear(clearance,Nav.CellFromWorld(p),clutter,mask) ||
+                    !IsClear(new Bounds(approach+Vector3.up, new Vector3(.8f,1.88f,.8f)),Nav.CellFromWorld(approach),clutter,mask)) continue;
+                move.stairAccess=Layout.CellFromWorld(entry);
+                move.cell=cell;
+                // The pit stash sits a quarter metre off centre, clear of the broken planks.
+                Vector3 shift = p - Layout.CellCenterWorld(cell);
+                move.offset = new Vector2(shift.x, shift.z);
+                move.elevation=p.y-Layout.origin.y;
+                move.yaw=front>0?0:180;
+                return;
+            }
         }
 
         // The largest chest (Sealed, 1.35 x 0.95 x 1.05 m) decides the room every spot must have, so any kind fits it.
         // Measured for the standard sealed chest (1.35 x 0.95 x 1.05 m) and multiplied by _chestScale: the largest chest of
         // this map's set relative to that one, once the set's per-kind sizeScale is applied (1 Dec: chests made bigger).
+        private CryptEncounters _encounters;
         private float _chestScale = 1f;
         private float ClearHalfWidth => 0.70f * _chestScale;
         private float ClearHalfDepth => 0.48f * _chestScale;
@@ -666,24 +856,46 @@ namespace DakaDaka.CryptDemo
         /// ceilings fall outside the height band; a mesh that cannot be read contributes the corners of its bounds when
         /// it is small (dressing), and nothing when it is large (its colliders speak for it).
         /// </summary>
-        private Dictionary<VectorInt, List<Vector3>> CollectClutter()
+        private Dictionary<VectorInt, List<Vector3>> CollectClutter(List<TierLanding> tiers)
         {
             var clutter = new Dictionary<VectorInt, List<Vector3>>();
+            // Keep the ground pass unchanged. Only retain upper/lower vertices in the three
+            // candidate footprints, including both approach directions and the swept lid.
+            float half = Mathf.Max(ClearHalfWidth, ClearHalfDepth + Mathf.Max(LidReach, 1.1f));
+            float height = Mathf.Max(LidHigh, 2f);
+            var zones = new Bounds[tiers.Count];
+            for (int i = 0; i < tiers.Count; i++)
+                zones[i] = new Bounds(tiers[i].Target + Vector3.up * (height * .5f),
+                    new Vector3(2 * half, height, 2 * half));
+            bool InLootBand(Vector3 w)
+            {
+                if (w.y > FloorGap && w.y < LidHigh) return true;
+                foreach (var zone in zones)
+                    if (zone.Contains(w)) return true;
+                return false;
+            }
             void Add(Vector3 w)
             {
-                if (w.y <= FloorGap || w.y >= LidHigh) return;
+                if (!InLootBand(w)) return;
                 VectorInt key = Nav.CellFromWorld(w);
                 if (!clutter.TryGetValue(key, out List<Vector3> list)) clutter[key] = list = new List<Vector3>();
                 list.Add(w);
             }
             if (_root == null) return clutter;
+            var vertices = new List<Vector3>();
             foreach (MeshFilter filter in _root.GetComponentsInChildren<MeshFilter>(true))
             {
                 Mesh mesh = filter.sharedMesh;
                 var renderer = filter.GetComponent<MeshRenderer>();
                 if (mesh == null || renderer == null) continue;
                 Bounds b = renderer.bounds;
-                if (b.max.y <= FloorGap || b.min.y >= LidHigh) continue;
+                if (b.max.y <= FloorGap || b.min.y >= LidHigh)
+                {
+                    bool nearTier = false;
+                    foreach (var zone in zones)
+                        if (zone.Intersects(b)) { nearTier = true; break; }
+                    if (!nearTier) continue;
+                }
                 if (!mesh.isReadable)
                 {
                     if (b.size.magnitude > 1.5f) continue;
@@ -693,8 +905,8 @@ namespace DakaDaka.CryptDemo
                     continue;
                 }
                 Matrix4x4 m = filter.transform.localToWorldMatrix;
-                Vector3[] vertices = mesh.vertices;
-                for (int i = 0; i < vertices.Length; i++) Add(m.MultiplyPoint3x4(vertices[i]));
+                mesh.GetVertices(vertices);
+                for (int i = 0; i < vertices.Count; i++) Add(m.MultiplyPoint3x4(vertices[i]));
             }
             return clutter;
         }
@@ -756,12 +968,12 @@ namespace DakaDaka.CryptDemo
         }
 
         /// <summary>Cells of <paramref name="reach"/> still connected to the start (4-neighbour) with the blocked cells removed.</summary>
-        private static int Connected(HashSet<VectorInt> reach, HashSet<VectorInt> blocked, VectorInt start)
+        private int Connected(HashSet<VectorInt> reach, HashSet<VectorInt> blocked, VectorInt start)
         {
             return Distances(reach, start, blocked).Count;
         }
 
-        private static Dictionary<VectorInt, int> Distances(HashSet<VectorInt> reach, VectorInt start, HashSet<VectorInt> blocked = null)
+        private Dictionary<VectorInt, int> Distances(HashSet<VectorInt> reach, VectorInt start, HashSet<VectorInt> blocked = null)
         {
             var dist = new Dictionary<VectorInt, int>();
             if (!reach.Contains(start) || (blocked != null && blocked.Contains(start))) return dist;
@@ -775,6 +987,7 @@ namespace DakaDaka.CryptDemo
                 {
                     var nb = new VectorInt(c.x + (i == 0 ? 1 : i == 1 ? -1 : 0), c.y + (i == 2 ? 1 : i == 3 ? -1 : 0));
                     if (dist.ContainsKey(nb) || !reach.Contains(nb) || (blocked != null && blocked.Contains(nb))) continue;
+                    if (_encounters != null && !Nav.CanTraverse(c.x, c.y, nb.x, nb.y)) continue;
                     dist[nb] = d;
                     q.Enqueue(nb);
                 }

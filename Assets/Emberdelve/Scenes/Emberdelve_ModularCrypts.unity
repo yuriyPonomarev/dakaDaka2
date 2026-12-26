@@ -56047,6 +56047,17 @@ MonoBehaviour:
   m_EditorClassIdentifier: Emberdelve.Runtime::DakaDaka.CryptDemo.MiniMapAssembler
   seed: 0
   raidHosted: 1
+  details:
+    bench: {fileID: 287270906597950180, guid: 961135033f107d0438ce877aebf89452, type: 3}
+    books: {fileID: 1488325049398326456, guid: e91c63b5bace7c24399f4349502d9f27, type: 3}
+    prisoner: {fileID: 7329049191869779484, guid: eb76c9ca70f10de4e9741cf71360af28, type: 3}
+    statue: {fileID: 9162002955615377705, guid: 1391e004db4c4d442badb7547aa12d6a, type: 3}
+    cage: {fileID: 6549229525144491802, guid: 4b2493172b2258e41a8a8ff417032043, type: 3}
+    chains: {fileID: 932951409186203162, guid: 3a0d9919843585242b53c83ea6fb07e3, type: 3}
+    skulls: {fileID: 3041194013626674946, guid: 2f7bf5563b4cf754ebda3e6769064da8, type: 3}
+    iron: {fileID: 2100000, guid: 01cc216b4fd1f9246b090e2d279b4370, type: 2}
+    gold: {fileID: 2100000, guid: bb4bb87301a6e7548a68c21267be309a, type: 2}
+    wood: {fileID: 2100000, guid: 707bd41659efc674da17a6e0d70d1d02, type: 2}
   rules:
     width: 3
     height: 3
@@ -56098,6 +56109,8 @@ MonoBehaviour:
   templeWidow: {fileID: 11400000, guid: 6f88ed838d3dc8843b05430b4de7885e, type: 2}
   emberKeeperVisual: {fileID: 4155746109568230647, guid: 50b01d861c011ff429f6e0edc367ea99, type: 3}
   templeWidowVisual: {fileID: 412059652297805704, guid: 87356eba7abc7604c8989d5407324419, type: 3}
+  skeletonAxeman: {fileID: 11400000, guid: 94c73fa16ebb066439186306f760b785, type: 2}
+  skeletonAxemanVisual: {fileID: 221784571241255160, guid: f4f04f8d52d86354da9d2e5303355ce5, type: 3}
   raiseServitors: 0
   playerRig: {fileID: 0}
   exitPortal: {fileID: 0}

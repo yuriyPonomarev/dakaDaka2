@@ -122,6 +122,14 @@ namespace Emberdelve.AI
         /// </summary>
         public Vector3 TelegraphDirection => _telegraphDirection;
 
+        internal void SetPatrol(Vector3[] route)
+        {
+            _patrolPoints.Clear();
+            _patrolPoints.AddRange(route);
+            _patrolIndex = 0;
+            _patrolTarget = route[0];
+        }
+
         private void BuildPatrolPoints()
         {
             _patrolPoints.Clear();
