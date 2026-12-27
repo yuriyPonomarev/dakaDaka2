@@ -85,6 +85,13 @@ class SelectionTests(unittest.TestCase):
             self.assertEqual(self.plan("Assets/Emberdelve/" + path)["gates"], ["NetEcsSlice"])
         self.assertIn("NetEcsSlice", SETS["all"])
 
+    def test_network_floor_plan_has_a_focused_gate(self):
+        for path in ("ECS/Components/FloorPlanCodec.cs", "ECS/Net/FloorPlanSystems.cs",
+                     "Runtime/Rules/FloorLayoutRules.cs", "ECS/Simulation/World/FloorSystems.cs",
+                     "Editor/EmberdelveNetEcsFloorGate.cs"):
+            self.assertEqual(self.plan("Assets/Emberdelve/" + path)["gates"], ["NetEcsFloor"])
+        self.assertIn("NetEcsFloor", SETS["all"])
+
     def test_ecs_measurements_use_explicit_mirror_checks(self):
         plan = self.plan("Assets/Emberdelve/Editor/EmberdelveEcsIterationGate.cs",
                          "Assets/Emberdelve/Editor/R8aSavedSerializationGate.cs",

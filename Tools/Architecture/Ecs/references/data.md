@@ -193,6 +193,14 @@
 | `CorpseTag` | Метка | — | `CorpseSpawnSystem` | контейнер появился после смерти |
 | `CorpseOwner` | Компонент | — | `CorpseSpawnSystem` | чьё это тело |
 | `ModuleCatalogRef` | Singleton | — | `WorldSetupSystem` | каталог комнат |
+| `FloorSeed` | Компонент | — | SliceLauncher | серверный выбор этажа, режима и seed |
+| `FloorCatalog` | Компонент | — | `FloorCatalogBaker` | ссылка на описания этажей |
+| `FloorDefinitions` | Blob | — | `FloorCatalogBaker` | порядок модулей, доступные стороны и размеры |
+| `RoomTemplate[]` | Буфер | — | `FloorCatalogBaker` | локальные префабы комнат в порядке каталога |
+| `FloorMap` | Компонент | — | `FloorPlanSystem`, `FloorPlanReceiveSystem` | собранный план текущего мира |
+| `FloorBuilt` | Компонент | — | `FloorBuildSystem` | метка готовности и контрольное значение плана |
+| `FloorPlanSent` | Компонент | — | `FloorPlanSendSystem` | соединению уже отправлен план |
+| `FloorPlanMessage` | RPC | да | `FloorPlanSendSystem` | разовый план, индексы, повороты, связи, заполнения проёмов |
 | `FloorPlan` | Blob | план этажа | `FloorPlanSystem`, `FloorPlanReceiveSystem` | какие комнаты где стоят; сервер считает, клиент получает |
 | `RoomPlacement` | Компонент | — | `FloorBuildSystem` | модуль, позиция, поворот |
 | `RoomLink[]` | Буфер | — | `FloorBuildSystem` | проходы в соседние комнаты |
@@ -224,8 +232,8 @@
 | `RosterEntry[]` | Буфер | да | `RosterSystem` | участники и их статус |
 | `RosterChange[]` | Входящий | — | `ExtractionSystem`, `PlayerJoinSystem`, `DisconnectSystem`, `DeathSystem` | вышел, погиб, подключился; разбирает `RosterSystem` |
 | `PartyMember` | Компонент | да | `PlayerSpawnSystem` | номер отряда |
-| `FloorReady[]` | Входящий | — | `RpcReceiveSystem` | кто из клиентов собрал этаж; разбирает `FloorFlowSystem` |
-| `FloorReadyRequest` | RPC | да | `FloorReadySystem` | клиент сообщает, что этаж собран |
+| `FloorReady[]` | Входящий | — | `RpcReceiveSystem` | подтверждения и комплект для входа в комнату, разбирает `ConnectApprovalSystem` |
+| `FloorReadyRequest` | RPC | да | `FloorReadySystem` | клиент подтверждает сборку, передаёт версию и выбранный комплект |
 | `DescentPortal` | Компонент | да | `DescentSystem` | волна и вместимость |
 | `GroupHold[]` | Буфер | да | `DescentSystem` | кто из отряда удерживает портал |
 | `FloorTransit` | Флаг | да | `FloorTransitSystem` | персонаж между этажами |
@@ -252,7 +260,6 @@
 | `LootConfig` | Singleton | — | `WorldSetupSystem` | ссылка на Blob добычи |
 | `RaidConfig` | Singleton | — | `WorldSetupSystem` | ссылка на Blob рейда |
 | `CueSoundMapRef` | Singleton | — | `WorldSetupSystem` | таблица «реакция и поверхность → клип» |
-| `LoadoutRequest` | RPC | да | `ConnectApprovalSystem` | вещи и умения, с которыми игрок входит |
 | `WeaponBlob` | Blob | — | `WeaponBaker` | удары, тайминги, зоны, пути клинка |
 | `ItemBlob` | Blob | — | `ItemCatalogBaker` | вид, размер, слот, базовые свойства |
 | `SkillBlob` | Blob | — | `SkillBaker` | условие, фазы, список эффектов |

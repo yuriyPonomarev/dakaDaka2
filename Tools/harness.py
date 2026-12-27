@@ -84,6 +84,15 @@ def select(paths, sets):
             harness_tests, why = True, "harness tooling tests"
         elif p.startswith("Assets/Emberdelve/ECS/Tests/") and p.endswith(".cs"):
             file_edit, why = True, "ECS EditMode tests"
+        elif p in ("Assets/Emberdelve/Runtime/Rules/FloorLayoutRules.cs",
+                   "Assets/Emberdelve/ECS/Components/FloorComponents.cs",
+                   "Assets/Emberdelve/ECS/Components/FloorPlanCodec.cs",
+                   "Assets/Emberdelve/ECS/Authoring/FloorCatalogBaker.cs",
+                   "Assets/Emberdelve/Editor/FloorCatalogImporter.cs",
+                   "Assets/Emberdelve/ECS/Simulation/World/FloorSystems.cs",
+                   "Assets/Emberdelve/ECS/Net/FloorPlanSystems.cs",
+                   "Assets/Emberdelve/Editor/EmberdelveNetEcsFloorGate.cs"):
+            gates, why = ["NetEcsFloor"], "three floor catalogs, layout parity and two-client assembly handshake"
         elif p in ("Assets/Emberdelve/Editor/EmberdelveNetEcsItemsGate.cs",
                    "Assets/Emberdelve/Editor/ItemRecipeImporter.cs",
                    "Assets/Emberdelve/Editor/EcsLootParity.cs",

@@ -1,0 +1,121 @@
+using Emberdelve.Components;
+using Emberdelve.Rules;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.NetCode;
+using Unity.Transforms;
+
+namespace Emberdelve.Simulation.World
+{
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
+    [UpdateInGroup(typeof(FloorAssemblyStage), OrderFirst = true)]
+    public partial struct FloorPlanSystem : ISystem
+    {
+        private BlobAssetReference<FloorPlan> allocation;
+
+        public void OnCreate(ref SystemState state)
+        {
+            state.RequireForUpdate<FloorCatalog>();
+            state.RequireForUpdate<FloorSeed>();
+        }
+
+        public void OnUpdate(ref SystemState state)
+        {
+            if (allocation.IsCreated) return;
+            var catalog = SystemAPI.GetSingleton<FloorCatalog>();
+            var seed = SystemAPI.GetSingleton<FloorSeed>();
+            if (!FloorPlanCodec.Create(ref catalog.Value.Value, seed, out allocation))
+            {
+                state.Enabled = false;
+                throw new System.InvalidOperationException("No valid layout for the selected floor");
+            }
+            state.EntityManager.AddComponentData(SystemAPI.GetSingletonEntity<FloorCatalog>(), new FloorMap { Plan = allocation });
+        }
+
+        public void OnDestroy(ref SystemState state)
+        {
+            if (allocation.IsCreated) allocation.Dispose();
+        }
+    }
+
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
+    [UpdateInGroup(typeof(FloorAssemblyStage))]
+    public partial struct FloorBuildSystem : ISystem
+    {
+        public void OnCreate(ref SystemState state) => state.RequireForUpdate<FloorMap>();
+
+        public void OnUpdate(ref SystemState state)
+        {
+            if (SystemAPI.HasSingleton<FloorBuilt>()) return;
+            var root = SystemAPI.GetSingletonEntity<FloorMap>();
+            var templates = SystemAPI.GetSingletonBuffer<RoomTemplate>(true);
+            var catalog = SystemAPI.GetSingleton<FloorCatalog>();
+            var map = SystemAPI.GetSingleton<FloorMap>();
+            ref var plan = ref map.Plan.Value;
+            int number = plan.Message.Floor;
+            ref var floor = ref catalog.Value.Value.Floors[number-1];
+            using var ecb = new EntityCommandBuffer(Allocator.Temp);
+            var rooms = new FixedList128Bytes<Entity>();
+            for (int c = 0; c < plan.Cells.Length; ++c)
+            {
+                var cell = plan.Cells[c];
+                var prefab = templates[floor.FirstTemplate + cell.Module].Prefab;
+                var placement = SystemAPI.GetComponent<RoomPlacement>(prefab);
+                if (placement.Module != floor.Modules[cell.Module].Id || placement.Floor != number)
+                    throw new System.InvalidOperationException("Room template mismatch");
+                var instance = ecb.Instantiate(prefab);
+                rooms.Add(instance);
+                placement.Cell = c;
+                placement.Choice = cell;
+                var position = new float3(floor.Offset + c%3 * floor.Size, 0, floor.Offset + c/3 * floor.Size);
+                var rotation = quaternion.RotateY(cell.Turns * math.PI * .5f);
+                ecb.SetComponent(instance,placement);
+                ecb.SetComponent(instance,LocalTransform.FromPositionRotation(position,rotation));
+                ecb.SetComponent(instance,new LocalToWorld { Value = float4x4.TRS(position,rotation,new float3(1)) });
+            }
+            for (int c = 0; c < rooms.Length; ++c)
+            {
+                var links = ecb.SetBuffer<RoomLink>(rooms[c]);
+                for (int d = 0; d < 4; ++d)
+                    if ((plan.Cells[c].Open & (1 << d)) != 0)
+                        links.Add(new RoomLink { Side = d, Other = rooms[FloorLayoutRules.Neighbor(c,d)] });
+            }
+            // Publish readiness last. Failed validation above leaves the world untouched.
+            ecb.AddComponent(root,new FloorBuilt { Fingerprint = FloorPlanCodec.Fingerprint(plan.Message) });
+            ecb.Playback(state.EntityManager);
+        }
+    }
+
+    [WorldSystemFilter(WorldSystemFilterFlags.ClientSimulation)]
+    [UpdateInGroup(typeof(FloorAssemblyStage), OrderLast = true)]
+    public partial struct FloorReadySystem : ISystem
+    {
+        public void OnCreate(ref SystemState state)
+        {
+            state.RequireForUpdate<FloorBuilt>();
+            state.RequireForUpdate<SliceControl>();
+        }
+
+        public void OnUpdate(ref SystemState state)
+        {
+            var choices = SystemAPI.GetSingletonBuffer<RoomLoadout>(true);
+            int preset = SystemAPI.GetSingleton<SliceControl>().Preset;
+            if ((uint)preset >= (uint)choices.Length) preset = 0;
+            uint id = SystemAPI.GetComponent<ClassRef>(choices[preset].Prefab).Id;
+            var plan = SystemAPI.GetSingleton<FloorMap>().Plan.Value.Message;
+            var built = SystemAPI.GetSingleton<FloorBuilt>();
+            using var ecb = new EntityCommandBuffer(Allocator.Temp);
+            foreach (var (_, connection) in SystemAPI.Query<RefRO<NetworkId>>()
+                         .WithNone<NetworkStreamInGame, NetworkStreamRequestDisconnect>().WithEntityAccess())
+            {
+                var rpc = ecb.CreateEntity();
+                ecb.AddComponent(rpc,new FloorReadyRequest { Version = SliceRoom.Protocol, Preset = preset, ClassId = id,
+                    Floor = plan.Floor, Seed = plan.Seed, Fingerprint = built.Fingerprint });
+                ecb.AddComponent(rpc,new SendRpcCommandRequest { TargetConnection = connection });
+                ecb.AddComponent<NetworkStreamInGame>(connection);
+            }
+            if (!ecb.IsEmpty) ecb.Playback(state.EntityManager);
+        }
+    }
+}

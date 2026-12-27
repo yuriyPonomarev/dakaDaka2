@@ -166,7 +166,8 @@
       "EcsTables",
       "EcsCues",
       "NetEcsSlice",
-      "NetEcsItems"
+      "NetEcsItems",
+      "NetEcsFloor"
     ],
     "net-inventory-drop": [
       "Emberdelve.EditorTools.EmberdelveNetInventoryGate.RunInventoryDropProofOnly"

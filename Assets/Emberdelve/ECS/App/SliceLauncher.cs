@@ -20,6 +20,11 @@ namespace Emberdelve.App
         public SubScene Content;
         public Camera Camera;
         public int LootSeed = 713;
+        [Range(1,3)] public int FloorNumber = 1;
+        public int FloorSeedValue = 713;
+#if UNITY_EDITOR
+        [HideInInspector] public bool SimulateFloorTransport;
+#endif
         public bool SpawnChest = true;
         public GameObject PlayerView, EnemyView, ArcherView, ChestView;
         [Tooltip("Network slice test presets. Each client chooses its own kit before connecting.")]
@@ -43,10 +48,15 @@ namespace Emberdelve.App
             try
             {
                 ClientServerBootstrap.AutoConnectPort = 0;
-                NetworkStreamReceiveSystem.DriverConstructor = new SliceDriver();
+                var driver = new SliceDriver();
+#if UNITY_EDITOR
+                driver.Simulate = SimulateFloorTransport;
+#endif
+                NetworkStreamReceiveSystem.DriverConstructor = driver;
                 Server = ClientServerBootstrap.CreateServerWorld("Slice server");
                 Load(Server);
                 var manager = Server.EntityManager;
+                manager.CreateSingleton(new FloorSeed { Floor = FloorNumber, Seed = FloorSeedValue });
                 manager.CreateSingleton(new LootRoom { Seed = unchecked((uint)LootSeed), Serial = SpawnChest ? 0u : 1u });
                 manager.SetComponentData(manager.CreateEntity(typeof(NetworkStreamRequestListen)),
                     new NetworkStreamRequestListen { Endpoint = endpoint });
@@ -105,11 +115,15 @@ namespace Emberdelve.App
         // these client drivers only and never change global Multiplayer Play Mode preferences.
         private sealed class SliceDriver : INetworkStreamDriverConstructor
         {
+#if UNITY_EDITOR
+            public bool Simulate;
+#endif
             public void CreateClientDriver(World world, ref NetworkDriverStore drivers, NetDebug debug)
             {
                 var settings = DefaultDriverBuilder.GetNetworkClientSettings();
 #if UNITY_EDITOR
-                settings.WithSimulatorStageParameters(256, randomSeed: (uint)world.SequenceNumber + 123);
+                settings.WithSimulatorStageParameters(256, packetDelayMs: Simulate ? 75 : 0,
+                    packetDropPercentage: Simulate ? 1 : 0, randomSeed: (uint)world.SequenceNumber + 123);
                 settings.WithNetworkSimulatorParameters(0, 0);
                 var instance = new NetworkDriverStore.NetworkDriverInstance
                     { driver = NetworkDriver.Create(new UDPNetworkInterface(), settings) };

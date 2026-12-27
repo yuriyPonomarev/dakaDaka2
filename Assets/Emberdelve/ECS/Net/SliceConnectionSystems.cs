@@ -8,31 +8,6 @@ using ConnectionState = Emberdelve.Components.ConnectionState;
 
 namespace Emberdelve.Net
 {
-    [WorldSystemFilter(WorldSystemFilterFlags.ClientSimulation)]
-    [UpdateInGroup(typeof(SimulationSystemGroup))]
-    public partial struct SliceReadySystem : ISystem
-    {
-        public void OnCreate(ref SystemState state) => state.RequireForUpdate<SliceRoom>();
-        public void OnUpdate(ref SystemState state)
-        {
-            var choices = SystemAPI.GetSingletonBuffer<RoomLoadout>(true);
-            int preset = SystemAPI.GetSingleton<SliceControl>().Preset;
-            if ((uint)preset >= (uint)choices.Length) preset = 0;
-            var prefab = choices[preset].Prefab;
-            uint id = SystemAPI.GetComponent<ClassRef>(prefab).Id;
-            using var ecb = new EntityCommandBuffer(Allocator.Temp);
-            foreach (var (_, connection) in SystemAPI.Query<RefRO<NetworkId>>()
-                         .WithNone<NetworkStreamInGame>().WithEntityAccess())
-            {
-                var rpc = ecb.CreateEntity();
-                ecb.AddComponent(rpc, new LoadoutRequest { Version = SliceRoom.Protocol, Preset = preset, ClassId = id });
-                ecb.AddComponent(rpc, new SendRpcCommandRequest { TargetConnection = connection });
-                ecb.AddComponent<NetworkStreamInGame>(connection);
-            }
-            ecb.Playback(state.EntityManager);
-        }
-    }
-
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
     [UpdateInGroup(typeof(AdmissionStage), OrderFirst = true)]
     public partial struct DisconnectSystem : ISystem
@@ -65,7 +40,7 @@ namespace Emberdelve.Net
         {
             var ready = SystemAPI.GetSingletonBuffer<FloorReady>();
             using var ecb = new EntityCommandBuffer(Allocator.Temp);
-            foreach (var (data, origin, rpc) in SystemAPI.Query<RefRO<LoadoutRequest>, RefRO<ReceiveRpcCommandRequest>>()
+            foreach (var (data, origin, rpc) in SystemAPI.Query<RefRO<FloorReadyRequest>, RefRO<ReceiveRpcCommandRequest>>()
                          .WithEntityAccess())
             {
                 ready.Add(new FloorReady { Connection = origin.ValueRO.SourceConnection, Request = data.ValueRO });
@@ -94,7 +69,11 @@ namespace Emberdelve.Net
                 var conn = entry.Connection;
                 if (!SystemAPI.HasComponent<NetworkId>(conn) || SystemAPI.HasComponent<ConnectionState>(conn) ||
                     !seen.Add(conn)) continue;
-                if (taken == 3 || entry.Request.Version != SliceRoom.Protocol || (uint)entry.Request.Preset >= (uint)choices.Length ||
+                if (taken == 3 || !SystemAPI.HasComponent<FloorPlanSent>(conn) ||
+                    SystemAPI.GetComponent<FloorPlanSent>(conn).Fingerprint != entry.Request.Fingerprint ||
+                    !SystemAPI.TryGetSingleton<FloorMap>(out var map) ||
+                    !FloorPlanCodec.Matches(map.Plan.Value.Message, entry.Request) ||
+                    (uint)entry.Request.Preset >= (uint)choices.Length ||
                     entry.Request.ClassId != SystemAPI.GetComponent<ClassRef>(choices[entry.Request.Preset].Prefab).Id)
                 {
                     ecb.AddComponent<NetworkStreamRequestDisconnect>(conn);

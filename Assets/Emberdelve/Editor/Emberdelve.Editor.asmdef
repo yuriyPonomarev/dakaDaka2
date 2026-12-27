@@ -35,7 +35,8 @@
     "Unity.Networking.Transport",
     "Emberdelve.Simulation.Player",
     "Emberdelve.Simulation.Combat",
-    "Emberdelve.Simulation.Items"
+    "Emberdelve.Simulation.Items",
+    "Emberdelve.Simulation.World"
   ],
   "includePlatforms": [
     "Editor"

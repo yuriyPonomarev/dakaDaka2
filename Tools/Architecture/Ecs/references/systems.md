@@ -38,7 +38,7 @@
 | Система | Сборка | Что делает |
 |---|---|---|
 | `ProbeJoinSystem` | Emberdelve.Net | только пробная сцена, обмен готовностью после загрузки маркера |
-| `SliceReadySystem` | Emberdelve.Net | клиент среза сообщает версию и класс после загрузки SubScene |
+| `FloorCatalogBaker` | Emberdelve.Authoring | запекает каталоги этажей и шаблоны локальных комнат |
 | `ConnectApprovalSystem` | Emberdelve.Net | проверяет версию и данные игрока |
 | `PlayerJoinSystem` | Emberdelve.Net | связывает соединение с персонажем |
 | `DisconnectSystem` | Emberdelve.Net | обрабатывает обрыв связи |
@@ -191,7 +191,7 @@
 | `FloorBuildSystem` | Emberdelve.Simulation.World | создаёт комнаты, двери и столкновения |
 | `NavGridBuildSystem` | Emberdelve.Simulation.World | склеивает сетку этажа из комнат |
 | `FloorPopulateSystem` | Emberdelve.Simulation.World | расставляет мобов, сундуки и предметы |
-| `FloorReadySystem` | Emberdelve.Simulation.World | сообщает, что этаж собран |
+| `FloorReadySystem` | Emberdelve.Simulation.World | после сборки закрывает рукопожатие, сообщая версию, класс и контрольное значение этажа |
 | `EnemySpawnSystem` | Emberdelve.Simulation.World | создаёт моба из префаба |
 | `PlayerSpawnSystem` | Emberdelve.Simulation.Player | создаёт игрока из префаба |
 | `ItemSpawnSystem` | Emberdelve.Simulation.Items | создаёт вещь на полу или сундук из префаба |
