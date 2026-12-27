@@ -460,14 +460,14 @@ namespace Emberdelve.Skills
             _readyCache[slot] = false;
 
             GameEvents.RaiseSkillState(OwnerId, Snapshot(slot));
-            PlayCastAudio(skill, rig.transform);
+            PublishCastCue(skill, rig.transform);
             return true;
         }
 
         /// <summary>Presentation shared by authority casts and accepted network cast messages; never called for state snapshots.</summary>
-        public static void PlayCastAudio(SkillData skill, Transform emitter)
+        public static void PublishCastCue(SkillData skill, Transform emitter)
         {
-            if (skill == null || !skill.IsActive) return;
+            if (skill == null || !skill.IsActive || !emitter || !NetRole.PresentsLocalPlayer) return;
             WorldSound sound;
             switch (skill.effect)
             {
@@ -480,7 +480,10 @@ namespace Emberdelve.Skills
                 case SkillEffectKind.PiercingShot: sound = WorldSound.SkillShot; break;
                 default: return;
             }
-            WorldAudio.PlayAttached(sound, emitter, Vector3.up * 1.2f);
+            var offset = Vector3.up * 1.2f;
+            int id = emitter.GetInstanceID();
+            Emberdelve.Components.LocalCues.Sound(sound, emitter.TransformPoint(offset), source: id,
+                flags: Emberdelve.Components.CueFlags.Attached, emitter: id, offset: offset);
         }
 
         public bool TryCast(string skillId)

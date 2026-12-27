@@ -32,7 +32,6 @@ namespace Emberdelve.Net
         private static readonly Dictionary<int, int> BlockedOnPlayer = new Dictionary<int, int>();
         private static readonly BloodHitWindow BloodEvents = new BloodHitWindow();
         private static readonly Emberdelve.Feedback.SoundEventWindow SoundEvents = new Emberdelve.Feedback.SoundEventWindow();
-        private const string BloodPrefabPath = "Emberdelve/NetBloodHit";
 
         public static int Swings { get; private set; }
         public static int Shots { get; private set; }
@@ -171,18 +170,12 @@ namespace Emberdelve.Net
         {
             if (BloodEvents.Accept(hit.EventId, hit.TargetIsEnemy, hit.Amount, hit.PointX, hit.PointY, hit.PointZ))
             {
-                GameObject prefab = Resources.Load<GameObject>(BloodPrefabPath);
-                if (prefab != null)
+                Emberdelve.Components.LocalCues.TryPost(new Emberdelve.Components.CueEvent
                 {
-                    GameObject effect = Object.Instantiate(prefab, new Vector3(hit.PointX, hit.PointY, hit.PointZ), Quaternion.identity);
-                    ParticleSystem particles = effect.GetComponentInChildren<ParticleSystem>();
-                    if (particles != null)
-                    {
-                        particles.Play(); particles.Emit(18);
-                        Debug.Log(NetTuning.LogPrefix + "[client] blood-event accepted id=" + hit.EventId + " target=" + hit.Target + " point=" + F(hit.PointX) + "," + F(hit.PointY) + "," + F(hit.PointZ));
-                    }
-                    Object.Destroy(effect, 2f);
-                }
+                    Type = Emberdelve.Components.CueKind.Blood, Source = hit.Target, Strength = 18,
+                    Point = new Vector3(hit.PointX, hit.PointY, hit.PointZ)
+                });
+                Debug.Log(NetTuning.LogPrefix + "[client] blood-event accepted id=" + hit.EventId + " target=" + hit.Target + " point=" + F(hit.PointX) + "," + F(hit.PointY) + "," + F(hit.PointZ));
             }
             Hits++;
             LegacyRaidTrace.Current?.Received(in hit);
@@ -192,7 +185,7 @@ namespace Emberdelve.Net
                 Vector3 point = new Vector3(hit.PointX, hit.PointY, hit.PointZ);
                 if (hit.Blocked && !hit.GuardBroken && hit.Amount == 0f)
                 {
-                    if (newSound) Emberdelve.Feedback.FeedbackDirector.PlayGuardContact(point, hit.Parried);
+                    if (newSound) Emberdelve.Feedback.FeedbackDirector.PlayGuardContact(point, hit.Parried, source: hit.Target);
                 }
                 else if (hit.Blocked || (float.IsFinite(hit.Amount) && hit.Amount > 0f))
                 {
@@ -200,13 +193,13 @@ namespace Emberdelve.Net
                     {
                         Emberdelve.Feedback.WorldAudio.Play(hit.GuardBroken ? Emberdelve.Feedback.WorldSound.ShieldBreak :
                             hit.Blocked ? Emberdelve.Feedback.WorldSound.Metal : hit.Source != (byte)CombatHitSource.Melee
-                            ? Emberdelve.Feedback.WorldSound.ArrowImpact : PlayerImpactSound(hit.Attacker), point);
+                            ? Emberdelve.Feedback.WorldSound.ArrowImpact : PlayerImpactSound(hit.Attacker), point, source: hit.Attacker);
                         if (hit.Amount > 0f && hit.TargetIsEnemy)
                         {
                             var voice = hit.Killed ? Emberdelve.Feedback.WorldSound.EnemyDeath : Emberdelve.Feedback.WorldSound.EnemyHurt;
                             if (NetEnemyViews.TryGetAudioEmitter(hit.Target, out Transform emitter))
                                 Emberdelve.Feedback.WorldAudio.PlayAttached(voice, emitter, Vector3.up, .6f);
-                            else Emberdelve.Feedback.WorldAudio.Play(voice, point, .6f);
+                            else Emberdelve.Feedback.WorldAudio.Play(voice, point, .6f, source: hit.Target);
                         }
                         else if (hit.Amount > 0f && !hit.Killed && NetRole.IsClientOnly)
                         {
@@ -221,7 +214,7 @@ namespace Emberdelve.Net
                     }
                     Color color = hit.Blocked ? new Color(.55f, .75f, 1f)
                         : hit.TargetIsEnemy ? new Color(1f, .85f, .45f) : new Color(1f, .4f, .35f);
-                    Emberdelve.Feedback.ImpactFlash.Spawn(point, color, hit.Blocked ? .22f : .16f);
+                    if (newSound) Emberdelve.Feedback.ImpactFlash.Spawn(point, color, hit.Blocked ? .22f : .16f, source: hit.Attacker);
                 }
             }
             // Client-only owner health is updated from replicated vitals and does not raise DamageInfo.Damaged.

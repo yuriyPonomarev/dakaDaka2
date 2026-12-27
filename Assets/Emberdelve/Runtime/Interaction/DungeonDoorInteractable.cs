@@ -236,8 +236,8 @@ namespace Emberdelve.Interaction
             {
                 if (startsOpening && !immediate && Application.isPlaying && isActiveAndEnabled)
                 {
-                    WorldAudio.Play(WorldSound.Lever, transform.position);
-                    WorldAudio.Play(WorldSound.SecretStone, hinge != null ? hinge.position : transform.position);
+                    Emberdelve.Components.LocalCues.Sound(WorldSound.Lever, transform.position, source: GetInstanceID());
+                    Emberdelve.Components.LocalCues.Sound(WorldSound.SecretStone, hinge != null ? hinge.position : transform.position, source: GetInstanceID());
                 }
                 // Cache panels retain their authoritative lift; only regular hinged doors swing.
                 if (hinge != null) hinge.localPosition = closedPanelPosition + (open ? openPanelOffset : Vector3.zero);
@@ -250,7 +250,7 @@ namespace Emberdelve.Interaction
                 PoseHinge();
             }
             else if (startsOpening && _swing < 1f && hinge != null)
-                WorldAudio.Play(WorldSound.DoorCreak, transform.position + Vector3.up * 1.05f, .77f);
+                Emberdelve.Components.LocalCues.Sound(WorldSound.DoorCreak, transform.position + Vector3.up * 1.05f, .77f, source: GetInstanceID());
         }
 
         private void Update()
@@ -261,7 +261,7 @@ namespace Emberdelve.Interaction
             _swing = Mathf.MoveTowards(_swing, target, Time.deltaTime / swingDuration);
             PoseHinge();
             if (_swing == 0f && hinge != null)
-                WorldAudio.Play(WorldSound.DoorThud, transform.position + Vector3.up * 1.05f, .88f);
+                Emberdelve.Components.LocalCues.Sound(WorldSound.DoorThud, transform.position + Vector3.up * 1.05f, .88f, source: GetInstanceID());
         }
 
         private void PoseHinge()

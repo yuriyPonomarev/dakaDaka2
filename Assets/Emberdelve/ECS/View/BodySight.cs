@@ -110,7 +110,7 @@ namespace Emberdelve.Player
         // hit it, so looking back from Solid behind a face finds nothing in a thick wall and the far side of a thin part.
         private static bool Hidden(Vector3 eye, Vector3 point)
         {
-            if (_mask == 0) _mask = LayerMask.GetMask(Core.GameConfig.LevelLayerName);
+            if (_mask == 0) _mask = LayerMask.GetMask(Emberdelve.Components.LegacyLayers.Level);
             Vector3 line = point - eye;
             float left = line.magnitude, solid = 0f;
             if (left < .01f) return false;

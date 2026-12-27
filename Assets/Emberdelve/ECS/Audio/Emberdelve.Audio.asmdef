@@ -2,7 +2,12 @@
   "name": "Emberdelve.Audio",
   "references": [
     "Emberdelve.Rules",
-    "Emberdelve.Components"
+    "Emberdelve.Components",
+    "Unity.Entities",
+    "Unity.Collections",
+    "Unity.Mathematics",
+    "UnityEngine.UI",
+    "Unity.NetCode"
   ],
-  "autoReferenced": false
+  "autoReferenced": true
 }

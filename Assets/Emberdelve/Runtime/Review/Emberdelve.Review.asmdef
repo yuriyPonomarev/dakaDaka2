@@ -1,9 +1,13 @@
 {
   "name": "Emberdelve.Review",
   "references": [
-    "Emberdelve.Runtime", "Emberdelve.Components",
+    "Emberdelve.Runtime",
+    "Emberdelve.Components",
     "Emberdelve.Rules",
-    "Unity.InputSystem"
+    "Unity.InputSystem",
+    "Emberdelve.View",
+    "Emberdelve.Audio",
+    "Emberdelve.UI"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

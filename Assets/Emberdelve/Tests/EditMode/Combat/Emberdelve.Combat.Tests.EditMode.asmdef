@@ -6,7 +6,10 @@
     "Emberdelve.Runtime",
     "Emberdelve.UI.Legacy",
     "Emberdelve.Rules",
-    "Emberdelve.Components"
+    "Emberdelve.Components",
+    "Emberdelve.View",
+    "Emberdelve.Audio",
+    "Emberdelve.UI"
   ],
   "includePlatforms": [
     "Editor"

@@ -259,7 +259,7 @@ namespace Emberdelve.Level
                 _squeakDone[k] = false;
             }
             _simActive = n > 0;
-            if (effects) WorldAudio.Play(WorldSound.RatSqueak, transform.position + Vector3.up * .1f, .9f);
+            if (effects) Emberdelve.Components.LocalCues.Sound(WorldSound.RatSqueak, transform.position + Vector3.up * .1f, .9f, source: GetInstanceID());
         }
 
         private static uint NextRng(ref uint s)
@@ -286,7 +286,12 @@ namespace Emberdelve.Level
                 if (_squeakDone[k] || _clock < _squeakAt[k]) continue;
                 _squeakDone[k] = true;
                 if (_effects && _squeakRat[k] < rats.Length && rats[_squeakRat[k]] != null)
-                    WorldAudio.PlayAttached(WorldSound.RatSqueak, rats[_squeakRat[k]], Vector3.zero, .75f, _squeakPitch[k]);
+                {
+                    var rat = rats[_squeakRat[k]];
+                    int id = rat.GetInstanceID();
+                    Emberdelve.Components.LocalCues.Sound(WorldSound.RatSqueak, rat.position, .75f, _squeakPitch[k],
+                        id, Emberdelve.Components.CueFlags.Attached, id);
+                }
             }
             bool anyLeft = false;
             int frame = (int)(_clock * 16f) & 1;

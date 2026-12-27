@@ -3,6 +3,11 @@ using Unity.Physics;
 
 namespace Emberdelve.Components
 {
+    public static class LegacyLayers
+    {
+        public const string Level = "Emv_Level";
+    }
+
     [Flags]
     public enum CollisionLayers : uint
     {

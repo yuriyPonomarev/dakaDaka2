@@ -1,9 +1,27 @@
 {
   "name": "Emberdelve.NetInventory.Tests.EditMode",
-  "references": ["UnityEngine.TestRunner", "UnityEditor.TestRunner", "Emberdelve.Runtime", "Emberdelve.Rules", "Emberdelve.Components", "Emberdelve.Net.Legacy", "Unity.Netcode.Runtime", "Unity.Collections"],
-  "includePlatforms": ["Editor"],
+  "references": [
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner",
+    "Emberdelve.Runtime",
+    "Emberdelve.Rules",
+    "Emberdelve.Components",
+    "Emberdelve.Net.Legacy",
+    "Unity.Netcode.Runtime",
+    "Unity.Collections",
+    "Emberdelve.View",
+    "Emberdelve.Audio",
+    "Emberdelve.UI"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
   "overrideReferences": true,
-  "precompiledReferences": ["nunit.framework.dll"],
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
   "autoReferenced": true,
-  "defineConstraints": ["UNITY_INCLUDE_TESTS"]
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ]
 }

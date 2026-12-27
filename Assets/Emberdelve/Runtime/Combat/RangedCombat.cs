@@ -262,7 +262,7 @@ namespace Emberdelve.Combat
 
             if (_drawing)
             {
-                rig.SetDrawVisual(Charge);
+                GameEvents.Draw(rig.transform, Charge);
                 rig.SetAimingPenalty(MoveMultiplier(_weapon, true, false));
 
                 if (releaseDraw)
@@ -278,7 +278,7 @@ namespace Emberdelve.Combat
             }
             else
             {
-                rig.SetDrawVisual(0f);
+                GameEvents.Draw(rig.transform, 0f);
                 rig.SetAimingPenalty(MoveMultiplier(_weapon, false, IsReloading));
             }
         }
@@ -294,12 +294,12 @@ namespace Emberdelve.Combat
 
             if (_drawing)
             {
-                rig.SetDrawVisual(Charge);
+                GameEvents.Draw(rig.transform, Charge);
                 rig.SetAimingPenalty(MoveMultiplier(_weapon, true, false));
             }
             else
             {
-                rig.SetDrawVisual(0f);
+                GameEvents.Draw(rig.transform, 0f);
                 rig.SetAimingPenalty(MoveMultiplier(_weapon, false, IsReloading));
             }
         }
@@ -492,7 +492,7 @@ namespace Emberdelve.Combat
             _drawStartedAt = _drawAuthoredTime = _drawDuration = 0f;
             if (rig != null)
             {
-                rig.SetDrawVisual(0f);
+                GameEvents.Draw(rig.transform, 0f);
                 rig.SetAimingPenalty(1f);
             }
         }

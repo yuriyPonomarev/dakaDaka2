@@ -7,12 +7,6 @@ using UnityEngine.Rendering.Universal;
 
 namespace Emberdelve.Interaction
 {
-    // A chest model may be a sibling of its collider. A corpse trigger can be a separate object entirely.
-    public interface ILootOutlineTarget
-    {
-        Transform LootVisual { get; }
-    }
-
     internal sealed class LootOutlinePass : ScriptableRenderPass
     {
         private readonly Material _material;

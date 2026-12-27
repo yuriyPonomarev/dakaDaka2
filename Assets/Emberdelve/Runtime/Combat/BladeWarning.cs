@@ -4,6 +4,35 @@ using Emberdelve.Data;
 
 namespace Emberdelve.Combat
 {
+    // One subject per enemy. Observers belong to the lifetime of the attacker's hierarchy.
+    internal sealed class AttackTrace
+    {
+        public static event System.Action<AttackTrace, Transform, float, float, Color> Started;
+        public event System.Action<float, float> WedgeChanged;
+        public event System.Action<bool, float, Vector3, float, bool> PhaseChanged;
+        public event System.Action<Vector3> OriginChanged;
+        public event System.Action<Sweep> SweepChanged;
+        public event System.Action SweepEnded;
+
+        public struct Sweep
+        {
+            public BladeWarning Warning;
+            public float Done, Room, Yaw, Pitch;
+            public Vector3 Eye, TravelDirection;
+            public int Variant;
+            public bool Ribbon, Continue;
+            public Material Material;
+        }
+
+        public AttackTrace(Transform root, float left, float right, Color tint) => Started?.Invoke(this, root, left, right, tint);
+        public void SetWedge(float left, float right) => WedgeChanged?.Invoke(left, right);
+        public void SetState(bool active, float fraction, Vector3 direction, float reach, bool missed) =>
+            PhaseChanged?.Invoke(active, fraction, direction, reach, missed);
+        public void Shift(Vector3 delta) => OriginChanged?.Invoke(delta);
+        public void Commit(Sweep sweep) => SweepChanged?.Invoke(sweep);
+        public void Clear() => SweepEnded?.Invoke();
+    }
+
     /// <summary>
     /// U3C: maps the authored swing pattern (SwingKind, keys) to the pure defense vocabulary (BladeTrajectory, BladeHeight). The kind is
     /// authored data; <see cref="ClassifyKeys"/> re-derives the class from the keys so a gate can prove the two agree.

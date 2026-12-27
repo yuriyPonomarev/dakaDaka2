@@ -1,31 +1,8 @@
 using UnityEngine;
-using Emberdelve.Core;
+using Emberdelve.Components;
 
 namespace Emberdelve.Feedback
 {
-    public enum WorldSound
-    {
-        // Preserve the original eight identifiers for existing serialized references.
-        Swing, Impact, Metal, Step, Bow, Parry, DoorCreak, DoorThud,
-        StepWood, StepDirt, Jump, Land, LandHeavy, Cloth, Equip, Draw, Reload, DryFire,
-        Hurt, Death, EnemyHurt, EnemyDeath, Pickup, Coins, ChestOpen, ChestClose,
-        Lever, SecretStone, Portal, Extract, Fail,
-        UiHover, UiClick, UiOpen, UiClose, UiError, ItemMove,
-        Potion, Bandage, SkillDash, SkillCry, SkillShot, SkillBuff, ZoneWarning,
-        ArrowImpact, ShieldBreak, BluntSwing, BluntImpact, Stab,
-        RatSqueak,
-        // The Bell Keeper's hand bell (one strike per clapper hit while it raises the alarm).
-        BellToll,
-        // An item found while searching a loot container, by rarity (poor and common share the plain cue).
-        LootFoundPlain, LootFoundUncommon, LootFoundRare, LootFoundEpic, LootFoundLegendary,
-        LootFoundUnique,
-        // Opening a chest, one cue per kind (owner, 30 Nov 2026). Appended so every earlier identifier keeps its value.
-        ChestOpenSupply, ChestOpenEmber, ChestOpenSealed, ChestOpenJeweler,
-        // The Ember Keeper's fireball (owner, 1 Dec 2026): fire drawn into the hand and thrown, the ball's flight, its burst.
-        FireballCharge, FireballFlight, FireballBurst,
-        BarrelBreak, PotBreak
-    }
-
     /// <summary>Audible reach and room send for one kind of world sound. Gains are amplitude, not decibels.</summary>
     public readonly struct AcousticProfile
     {
@@ -105,12 +82,14 @@ namespace Emberdelve.Feedback
         private readonly float[] _obstruction = new float[VoiceCount];
         private readonly bool[] _blocked = new bool[VoiceCount];
         private Transform _listener;
-        private Emberdelve.Combat.LocalCombatAuthority _authority;
         private int _nextVoice;
         private int _levelMask;
         private float _nextOcclusion;
         public float Volume { get; set; } = .7f;
         public int PlayedCount { get; private set; }
+#if UNITY_EDITOR
+        public event System.Action<WorldSound, AudioSource> VoiceStarted;
+#endif
 
         public static void BindListener(Transform listener)
         {
@@ -124,7 +103,7 @@ namespace Emberdelve.Feedback
         private void Awake()
         {
             _instance = this;
-            _levelMask = LayerMask.GetMask(GameConfig.LevelLayerName);
+            _levelMask = LayerMask.GetMask(LegacyLayers.Level);
             for (int i = 0; i < VoiceCount; i++)
             {
                 var voice = new GameObject("WorldVoice" + i);
@@ -147,11 +126,16 @@ namespace Emberdelve.Feedback
             }
         }
 
-        public static void Play(WorldSound sound, Vector3 position, float gain = 1f, float pitch = 1f)
+        public static void Play(WorldSound sound, Vector3 position, float gain = 1f, float pitch = 1f, int source = 0)
+        {
+            if (!LocalCues.Sound(sound, position, gain, pitch, source)) AtPoint(sound, position, gain, pitch);
+        }
+
+        internal static void AtPoint(WorldSound sound, Vector3 position, float gain, float pitch)
         {
             if (!float.IsFinite(gain) || !float.IsFinite(pitch) || !float.IsFinite(position.sqrMagnitude)) return;
             AcousticProfile profile = AcousticProfile.For(sound);
-            if (!profile.IsSpatial) { PlayLocal(sound, gain, pitch); return; }
+            if (!profile.IsSpatial) { LocalGameAudio.Play(sound, gain, pitch); return; }
             if (!CanHear(position, profile.FarDistance) || Time.timeScale <= 0f) return;
             _instance.Emit(sound, position, gain, pitch, profile, null, Vector3.zero);
         }
@@ -159,9 +143,17 @@ namespace Emberdelve.Feedback
         /// <summary>Follows a moving emitter for the whole clip. localOffset is in the emitter's local space.</summary>
         public static void PlayAttached(WorldSound sound, Transform emitter, Vector3 localOffset, float gain = 1f, float pitch = 1f)
         {
+            if (!emitter) return;
+            int id = emitter.GetInstanceID();
+            if (!LocalCues.Sound(sound, emitter.TransformPoint(localOffset), gain, pitch, id, CueFlags.Attached, id, localOffset))
+                OnEmitter(sound, emitter, localOffset, gain, pitch);
+        }
+
+        internal static void OnEmitter(WorldSound sound, Transform emitter, Vector3 localOffset, float gain, float pitch)
+        {
             if (emitter == null || !float.IsFinite(localOffset.sqrMagnitude) || !float.IsFinite(gain) || !float.IsFinite(pitch)) return;
             AcousticProfile profile = AcousticProfile.For(sound);
-            if (!profile.IsSpatial) { PlayLocal(sound, gain, pitch); return; }
+            if (!profile.IsSpatial) { LocalGameAudio.Play(sound, gain, pitch); return; }
             if (_instance == null || !_instance.isActiveAndEnabled || _instance._listener == null || Time.timeScale <= 0f) return;
             Vector3 position = emitter.TransformPoint(localOffset);
             if (!float.IsFinite(position.sqrMagnitude)) return;
@@ -169,10 +161,22 @@ namespace Emberdelve.Feedback
             _instance.Emit(sound, position, gain, pitch, profile, emitter, localOffset);
         }
 
-        public static void PlayLocal(WorldSound sound, float gain = 1f, float pitch = 1f) => LocalGameAudio.Play(sound, gain, pitch);
+        public static void PlayLocal(WorldSound sound, float gain = 1f, float pitch = 1f)
+        {
+            if (!LocalCues.Sound(sound, default, gain, pitch, flags: CueFlags.Local))
+                LocalGameAudio.Play(sound, gain, pitch);
+        }
 
         /// <summary>Silences every voice that follows <paramref name="emitter"/> (a flying fireball's roar when it bursts).</summary>
         public static void StopAttached(Transform emitter)
+        {
+            if (emitter == null) return;
+            int id = emitter.GetInstanceID();
+            if (!LocalCues.TryPost(new CueEvent { Type = CueKind.StopAttached, Source = id, LocalEmitter = id }))
+                StopEmitter(emitter);
+        }
+
+        internal static void StopEmitter(Transform emitter)
         {
             if (_instance == null || emitter == null) return;
             for (int i = 0; i < VoiceCount; i++)
@@ -222,21 +226,17 @@ namespace Emberdelve.Feedback
             ApplyAcoustics(index, 0f, true);
             source.Play();
             PlayedCount++;
+#if UNITY_EDITOR
+            VoiceStarted?.Invoke(sound, source);
+#endif
         }
 
-        private void Update()
+        internal static void FollowEmitters()
         {
-            if (_authority == null && GameServices.TryGet<Emberdelve.Combat.ICombatAuthority>(out var authority) &&
-                authority is Emberdelve.Combat.LocalCombatAuthority local)
-            {
-                _authority = local;
-                _authority.HitResolved += OnHit;
-                _authority.ProjectileEnded += OnProjectileEnded;
-                _authority.ProjectileLaunched += OnProjectileLaunched;
-            }
+            if (_instance != null && _instance.isActiveAndEnabled) _instance.UpdateVoices();
         }
 
-        private void LateUpdate()
+        private void UpdateVoices()
         {
             bool sampleObstruction = Time.unscaledTime >= _nextOcclusion;
             if (sampleObstruction) _nextOcclusion = Time.unscaledTime + .08f;
@@ -281,36 +281,12 @@ namespace Emberdelve.Feedback
             // Voices run out naturally even at zero gain; walking back into range can reveal the remaining tail.
         }
 
-        private void OnHit(Emberdelve.Combat.CombatHitReport hit)
-        {
-            if (hit.Blocked && !hit.GuardBroken && hit.Amount == 0f) return; // FeedbackDirector plays the confirmed guard contact.
-            if (hit.Amount <= 0f && !hit.Blocked) return;
-            Play(hit.GuardBroken ? WorldSound.ShieldBreak : hit.Blocked ? WorldSound.Metal :
-                hit.Source != Emberdelve.Combat.CombatHitSource.Melee ? WorldSound.ArrowImpact : ImpactFor(hit.WeaponId), hit.Point);
-        }
-
         public static WorldSound SwingFor(string weaponId) => ImpactFor(weaponId) == WorldSound.BluntImpact ? WorldSound.BluntSwing : WorldSound.Swing;
 
-        public static WorldSound ImpactFor(string weaponId)
-        {
-            string id = weaponId ?? "";
-            return id.IndexOf("club", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
-                id.IndexOf("mace", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
-                id.IndexOf("hammer", System.StringComparison.OrdinalIgnoreCase) >= 0 ? WorldSound.BluntImpact :
-                id.IndexOf("dagger", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
-                id.IndexOf("rapier", System.StringComparison.OrdinalIgnoreCase) >= 0 ? WorldSound.Stab : WorldSound.Impact;
-        }
-        private void OnProjectileLaunched(Emberdelve.Combat.CombatLaunchReport shot) => Play(WorldSound.Bow, shot.Origin, .8f);
-
-        private void OnProjectileEnded(Emberdelve.Combat.ProjectileEndReport end)
-        {
-            if (end.Reason == Emberdelve.Combat.ProjectileEndReason.Wall) Play(WorldSound.ArrowImpact, end.ImpactPoint, .55f);
-        }
+        public static WorldSound ImpactFor(string weaponId) => LocalCues.ImpactFor(weaponId);
 
         private void OnDisable()
         {
-            if (_authority != null) { _authority.HitResolved -= OnHit; _authority.ProjectileEnded -= OnProjectileEnded; _authority.ProjectileLaunched -= OnProjectileLaunched; }
-            _authority = null;
             for (int i = 0; i < VoiceCount; i++)
             {
                 if (_voices[i] != null) _voices[i].Stop();

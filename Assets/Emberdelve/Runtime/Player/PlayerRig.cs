@@ -507,6 +507,28 @@ namespace Emberdelve.Player
         public Vector3 AimDirection => look != null ? look.AimDirection : transform.forward;
         public Vector3 Facing => transform.forward;
 
+        private void OnEnable()
+        {
+            GameEvents.SwingStarted += OnSwingStarted;
+            GameEvents.SwingStopped += OnSwingStopped;
+            GameEvents.DrawChanged += OnDrawChanged;
+        }
+
+        private void OnDisable()
+        {
+            GameEvents.SwingStarted -= OnSwingStarted;
+            GameEvents.SwingStopped -= OnSwingStopped;
+            GameEvents.DrawChanged -= OnDrawChanged;
+        }
+
+        private void OnSwingStarted(Transform actor, WeaponData weapon, SwingPatternData pattern, SwingTiming timing)
+        {
+            if (actor == transform) PlaySwingVisual(weapon, pattern, timing);
+        }
+
+        private void OnSwingStopped(Transform actor) { if (actor == transform) PlaySwingRecoil(); }
+        private void OnDrawChanged(Transform actor, float fraction) { if (actor == transform) SetDrawVisual(fraction); }
+
         private void Awake()
         {
             WireRig();

@@ -55,6 +55,23 @@ namespace Emberdelve.Level
         /// </summary>
         public static ChestVisualSet Override { get; set; }
 
+#if UNITY_EDITOR
+        [UnityEditor.InitializeOnLoadMethod]
+#endif
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void Listen()
+        {
+            SceneState.ChestScale -= SizeScaleFor;
+            SceneState.ChestScale += SizeScaleFor;
+            SceneState.ChestCreated -= Dress;
+            SceneState.ChestCreated += Dress;
+        }
+
+        private static void Dress(GameObject body, GameObject lid, ChestVariant variant, Vector3 size, float yaw, bool alternate)
+        {
+            Attach(body.GetComponent<ChestInteractable>(), body, lid, variant, size, yaw, alternate);
+        }
+
         /// <summary>The size multiplier this set gives a chest kind (1 when the set has no model for it), kept within 0.5-2.5.</summary>
         public static float SizeScaleFor(ChestVisualSet set, ChestVariant variant)
         {

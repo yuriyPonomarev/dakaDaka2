@@ -59,11 +59,9 @@ namespace Emberdelve.AI
         private Vector3 _lastPathRequest = new Vector3(float.MaxValue, 0f, float.MaxValue);
         private Vector3 _bodyHomePosition;
         private Quaternion _lookRotation;
-        private AttackTelegraphVisual _telegraph;
-        private Emberdelve.Player.SwingTrail _attackLine;
+        private AttackTrace _telegraph;
         private bool _attackLineShown, _ribbonEnabled;
         private Vector3 _lineEye;
-        private Emberdelve.Player.SwingTrail _leftLine;
         private float _lineTravel, _lineRoom, _lineYaw;
         private SwingPatternData _linePattern;
         private StatusComponent _status;
@@ -579,7 +577,7 @@ namespace Emberdelve.AI
             }
             else GetTelegraphWedge(variant, out minYaw, out maxYaw);
 
-            if (_telegraph == null) _telegraph = AttackTelegraphVisual.Create(transform, minYaw, maxYaw, data.telegraphColor);
+            if (_telegraph == null) _telegraph = new AttackTrace(transform, minYaw, maxYaw, data.telegraphColor);
             else _telegraph.SetWedge(minYaw, maxYaw);
         }
 
@@ -630,8 +628,6 @@ namespace Emberdelve.AI
 
         private void OnDestroy()
         {
-            if (_attackLine != null) Destroy(_attackLine.gameObject);
-            if (_leftLine != null) Destroy(_leftLine.gameObject);
             CombatRegistry.Unregister(_combatId, this);
             if (_health != null)
             {
@@ -687,8 +683,7 @@ namespace Emberdelve.AI
             _status?.ClearStatuses();
             _path.Clear();
             _telegraph?.SetState(false, 0f, Vector3.zero, 1f, false);
-            _attackLine?.EndStroke();
-            _leftLine?.EndStroke();
+            _telegraph?.Clear();
             _attackLineShown = false;
 
             if (bodyTransform != null)
@@ -1320,7 +1315,7 @@ namespace Emberdelve.AI
         {
             if (!show)
             {
-                if (_attackLineShown) { _attackLine?.EndStroke(); _leftLine?.EndStroke(); _attackLineShown = false; }
+                if (_attackLineShown) { _telegraph?.Clear(); _attackLineShown = false; }
                 return;
             }
 
@@ -1345,8 +1340,7 @@ namespace Emberdelve.AI
             if (same && Mathf.Abs(Mathf.DeltaAngle(yaw, _lineYaw)) < .1f && Mathf.Abs(_lineTravel - done) < .01f
                 && (room == _lineRoom || Mathf.Abs(_lineRoom - room) < .01f))
             {
-                if (_attackLine != null) _attackLine.transform.position = eye - _lineEye;
-                if (_leftLine != null) _leftLine.transform.position = eye - _lineEye;
+                _telegraph?.Shift(eye - _lineEye);
                 return;
             }
             BladeWarning warning = BladeWarning.Describe(pattern, weapon, eye, yaw, pitch, null, 64, HasAxeClips);
@@ -1357,38 +1351,18 @@ namespace Emberdelve.AI
             _lineTravel = done;
             _lineRoom = room;
             _attackLineShown = true;
-            _telegraph?.ProjectSweep(warning, done, room, AttackVariantIndex);
             _ribbonEnabled = DrawAttackLine;
-            if (!_ribbonEnabled) { _attackLine?.EndStroke(); _leftLine?.EndStroke(); return; }
-            Draw(ref _attackLine, false);
-            if (warning.Paired) Draw(ref _leftLine, true);
-            else _leftLine?.EndStroke();
-
-            void Draw(ref Emberdelve.Player.SwingTrail line, bool left)
+            _telegraph?.Commit(new AttackTrace.Sweep
             {
-                if (line == null)
-                {
-                    line = Emberdelve.Player.SwingTrail.Create();
-                    line.Tint = new Color(1f, .12f, .08f);
-                    line.PeakAlpha = .6f;
-                }
-                line.transform.position = Vector3.zero;
-                if (same) line.RestartStroke();
-                else line.Begin(pattern.trailMaterial);
-                for (int s = 0; s <= warning.SampleCount; s++)
-                {
-                    float travel = warning.RemainingTravel(s, done, room, AttackVariantIndex);
-                    var frame = new SwingFrame(eye + _travelDirection * travel, yaw, pitch);
-                    warning.SegmentAt(frame, s, out var b, out var t, left);
-                    line.Add(Vector3.Lerp(b, t, .7f), t, s == warning.SampleCount);
-                }
-            }
+                Warning = warning, Eye = eye, Yaw = yaw, Pitch = pitch, Done = done, Room = room,
+                TravelDirection = _travelDirection, Variant = AttackVariantIndex, Ribbon = _ribbonEnabled,
+                Continue = same, Material = pattern.trailMaterial
+            });
         }
 
         private void OnDisable()
         {
-            if (_attackLine != null) _attackLine.EndStroke();
-            _leftLine?.EndStroke();
+            _telegraph?.Clear();
             _attackLineShown = false;
         }
 

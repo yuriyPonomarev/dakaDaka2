@@ -20,7 +20,12 @@
     "Unity.RenderPipelines.Core.Runtime",
     "Unity.RenderPipelines.Universal.Runtime",
     "UnityEngine.UI",
-    "Unity.Physics"
+    "Unity.Physics",
+    "Emberdelve.View",
+    "Emberdelve.Audio",
+    "Emberdelve.UI",
+    "Emberdelve.Net",
+    "Unity.NetCode"
   ],
   "includePlatforms": [
     "Editor"

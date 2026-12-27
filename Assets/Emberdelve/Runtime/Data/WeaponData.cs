@@ -71,6 +71,7 @@ namespace Emberdelve.Data
     {
         [Header("Identity")]
         public string weaponId = "weapon";
+        public const string TorchId = "pitch_torch";
         public string displayName = "Weapon";
         public WeaponKind kind = WeaponKind.Melee;
 

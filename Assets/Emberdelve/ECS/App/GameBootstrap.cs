@@ -34,7 +34,9 @@ namespace Emberdelve.App
         {
             if (CurrentMode() == LaunchMode.Local)
             {
-                Install(CreateLocalWorld(defaultWorldName), new LaunchRequest { Mode = LaunchMode.Local });
+                var local = CreateLocalWorld(defaultWorldName);
+                Install(local, new LaunchRequest { Mode = LaunchMode.Local });
+                LocalCues.Bind(local);
                 return true;
             }
 

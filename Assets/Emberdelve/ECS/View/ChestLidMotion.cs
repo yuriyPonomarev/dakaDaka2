@@ -36,15 +36,6 @@ namespace Emberdelve.Interaction
         }
 
         /// <summary>The opening sound of each chest kind.</summary>
-        public static WorldSound OpenSound(ChestVariant variant)
-        {
-            switch (variant)
-            {
-                case ChestVariant.Supply: return WorldSound.ChestOpenSupply;
-                case ChestVariant.Sealed: return WorldSound.ChestOpenSealed;
-                case ChestVariant.Jeweler: return WorldSound.ChestOpenJeweler;
-                default: return WorldSound.ChestOpenEmber;
-            }
-        }
+        public static WorldSound OpenSound(ChestVariant variant) => ChestKinds.ChestCue(variant);
     }
 }

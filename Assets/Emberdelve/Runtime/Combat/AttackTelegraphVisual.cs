@@ -313,8 +313,87 @@ namespace Emberdelve.Combat
             return flat.sqrMagnitude < 0.0001f ? Vector3.forward : flat;
         }
 
+        private Emberdelve.Player.SwingTrail _attackLine, _leftLine;
+        private AttackTrace _trace;
+
+#if UNITY_EDITOR
+        [UnityEditor.InitializeOnLoadMethod]
+#endif
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void Listen()
+        {
+            AttackTrace.Started -= Bind;
+            AttackTrace.Started += Bind;
+        }
+
+        private static void Bind(AttackTrace trace, Transform owner, float left, float right, Color tint)
+        {
+            var view = Create(owner, left, right, tint);
+            if (!view) return;
+            view._trace = trace;
+            trace.WedgeChanged += view.SetWedge;
+            trace.PhaseChanged += view.SetState;
+            trace.OriginChanged += view.Shift;
+            trace.SweepChanged += view.Project;
+            trace.SweepEnded += view.ClearLines;
+        }
+
+        private void Shift(Vector3 delta)
+        {
+            if (_attackLine != null) _attackLine.transform.position = delta;
+            if (_leftLine != null) _leftLine.transform.position = delta;
+        }
+
+        private void ClearLines()
+        {
+            _attackLine?.EndStroke();
+            _leftLine?.EndStroke();
+        }
+
+        private void Project(AttackTrace.Sweep sweep)
+        {
+            var warning = sweep.Warning;
+            var eye = sweep.Eye;
+            float done = sweep.Done, room = sweep.Room, yaw = sweep.Yaw, pitch = sweep.Pitch;
+            ProjectSweep(warning, done, room, sweep.Variant);
+            if (!sweep.Ribbon) { _attackLine?.EndStroke(); _leftLine?.EndStroke(); return; }
+            Draw(ref _attackLine, false);
+            if (warning.Paired) Draw(ref _leftLine, true);
+            else _leftLine?.EndStroke();
+
+            void Draw(ref Emberdelve.Player.SwingTrail line, bool left)
+            {
+                if (line == null)
+                {
+                    line = Emberdelve.Player.SwingTrail.Create();
+                    line.Tint = new Color(1f, .12f, .08f);
+                    line.PeakAlpha = .6f;
+                }
+                line.transform.position = Vector3.zero;
+                if (sweep.Continue) line.RestartStroke();
+                else line.Begin(sweep.Material);
+                for (int s = 0; s <= warning.SampleCount; s++)
+                {
+                    float travel = warning.RemainingTravel(s, done, room, sweep.Variant);
+                    var frame = new SwingFrame(eye + sweep.TravelDirection * travel, yaw, pitch);
+                    warning.SegmentAt(frame, s, out var b, out var t, left);
+                    line.Add(Vector3.Lerp(b, t, .7f), t, s == warning.SampleCount);
+                }
+            }
+        }
+
         private void OnDestroy()
         {
+            if (_trace != null)
+            {
+                _trace.WedgeChanged -= SetWedge;
+                _trace.PhaseChanged -= SetState;
+                _trace.OriginChanged -= Shift;
+                _trace.SweepChanged -= Project;
+                _trace.SweepEnded -= ClearLines;
+            }
+            if (_attackLine != null) Destroy(_attackLine.gameObject);
+            if (_leftLine != null) Destroy(_leftLine.gameObject);
             if (_mesh != null) Destroy(_mesh);
             if (_material != null) Destroy(_material);
             if (_directionMesh != null) Destroy(_directionMesh);

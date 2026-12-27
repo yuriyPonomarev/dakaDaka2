@@ -300,9 +300,8 @@ namespace Emberdelve.Items
                 // Front faces up; full-length cloaks no longer extend below the ground proxy.
                 model.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
             }
-            else _authoredVisual = shown.IsBandage
-                ? Emberdelve.Player.BandageVisual.Create(shown, transform)
-                : Emberdelve.Player.PotionBottleVisual.Create(shown, transform);
+            else _authoredVisual = GameEvents.SpawnUtility(shown, transform);
+            if (!_authoredVisual) return;
             _authoredVisualItem = shown;
             foreach (Transform part in _authoredVisual.GetComponentsInChildren<Transform>()) part.gameObject.layer = gameObject.layer;
             if (proxy != null) proxy.enabled = false;

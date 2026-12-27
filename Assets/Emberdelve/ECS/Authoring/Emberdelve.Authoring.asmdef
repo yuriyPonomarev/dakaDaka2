@@ -6,7 +6,9 @@
     "Unity.Entities",
     "Unity.Entities.Hybrid",
     "Unity.Collections",
-    "Unity.Burst"
+    "Unity.Burst",
+    "Unity.NetCode",
+    "Unity.Mathematics"
   ],
   "autoReferenced": false
 }

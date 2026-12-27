@@ -5,7 +5,10 @@
     "Emberdelve.Rules",
     "Emberdelve.Components",
     "Unity.InputSystem",
-    "UnityEngine.UI"
+    "UnityEngine.UI",
+    "Emberdelve.View",
+    "Emberdelve.Audio",
+    "Emberdelve.UI"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

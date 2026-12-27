@@ -43,7 +43,9 @@ namespace Emberdelve.Authoring
         {
             if (!source.Definition) throw new InvalidOperationException("Select a content definition on " + source.name);
             DependsOn(source.Definition);
-            AddComponent(GetEntity(TransformUsageFlags.Dynamic), new ContentId
+            var entity = GetEntity(TransformUsageFlags.Dynamic);
+            AddBuffer<CueEvent>(entity);
+            AddComponent(entity, new ContentId
             {
                 Value = AssetIdentity.Number(AssetIdentity.Key(source.Definition))
             });

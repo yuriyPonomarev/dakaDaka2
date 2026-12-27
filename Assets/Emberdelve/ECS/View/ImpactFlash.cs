@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using Emberdelve.Components;
 
 namespace Emberdelve.Feedback
 {
@@ -18,14 +19,27 @@ namespace Emberdelve.Feedback
         private Vector3 _velocity;
         private Renderer _renderer;
 
-        public static void Spawn(Vector3 point, Color color, float size, float duration = 0.18f)
+        public static void Spawn(Vector3 point, Color color, float size, float duration = 0.18f, int source = 0)
+        {
+            if (!LocalCues.TryPost(new CueEvent { Type = CueKind.ImpactFlash, Source = source, Point = point,
+                    Tint = (Vector4)color, Strength = size, Duration = duration }))
+                Show(point, color, size, duration);
+        }
+
+        internal static void Show(Vector3 point, Color color, float size, float duration)
             => SpawnFlash(point, color, size, duration, Vector3.zero, 1f);
 
-        public static void SpawnParry(Vector3 point, float size)
+        public static void SpawnParry(Vector3 point, float size, int source = 0)
+        {
+            if (!LocalCues.TryPost(new CueEvent { Type = CueKind.ParrySparks, Point = point, Strength = size, Source = source }))
+                ShowParry(point, size);
+        }
+
+        internal static void ShowParry(Vector3 point, float size)
         {
             var camera = Camera.main;
             if (camera == null) return;
-            Spawn(point, ParryColor, size * 1.15f, .22f);
+            Show(point, ParryColor, size * 1.15f, .22f);
             var plane = camera.transform;
             const int sparks = 5;
             for (int i = 0; i < sparks; i++)

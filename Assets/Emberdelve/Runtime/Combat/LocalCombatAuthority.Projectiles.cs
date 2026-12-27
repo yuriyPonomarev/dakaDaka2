@@ -132,7 +132,7 @@ namespace Emberdelve.Combat
             public int HitCount;
             public bool Piercing;
             public readonly HashSet<int> HitTargets = new HashSet<int>();
-            public ProjectileVisual Visual;
+            public readonly GameEvents.FlightTrack Track = new GameEvents.FlightTrack();
             public bool PaidAmmo;
             public bool RecoveryIssued;
         }
@@ -181,7 +181,7 @@ namespace Emberdelve.Combat
             flight.PaidAmmo = ammo.HasAmmoModel && EntityKinds.IsPlayer(instigator.Kind);
             _lastAttackTime[instigator.CombatId] = Now;
             _projectiles.Add(flight);
-            flight.Visual = ProjectileVisual.SpawnArrow(origin, origin + direction * range, weapon, true);
+            GameEvents.BeginFlight(flight.Track, origin, origin + direction * range, weapon);
             ReportLaunch(flight);
             AcceptedCount++;
             LastAttackRejectReason = string.Empty;
@@ -385,7 +385,7 @@ namespace Emberdelve.Combat
             group.LaunchedSlots.Add(projectileIndex);
             group.PendingFlights++;
             ReportLaunch(flight);
-            flight.Visual = ProjectileVisual.SpawnArrow(origin, origin + direction * range, weapon, true);
+            GameEvents.BeginFlight(flight.Track, origin, origin + direction * range, weapon);
             AcceptedCount++;
             return true;
         }
@@ -465,17 +465,17 @@ namespace Emberdelve.Combat
                 for (int s = 0; s < steps && !finished; s++) finished = StepProjectile(flight);
                 if (finished)
                 {
-                    if (flight.Visual != null) flight.Visual.FinishAuthoritative(flight.Position, flight.EndedOnBody);
+                    flight.Track.End(flight.Position, flight.EndedOnBody);
                     _projectiles.RemoveAt(i);
                     if (flight.SkillGroup != null)
                     {
                         flight.SkillGroup.PendingFlights = Mathf.Max(0, flight.SkillGroup.PendingFlights - 1);
                     }
                 }
-                else if (flight.Visual != null)
+                else
                 {
                     float alpha = Mathf.Clamp01(flight.Pending / ProjectileBallistics.StepSeconds);
-                    flight.Visual.MoveAuthoritative(Vector3.Lerp(flight.PreviousPosition, flight.Position, alpha), flight.Direction);
+                    flight.Track.Advance(Vector3.Lerp(flight.PreviousPosition, flight.Position, alpha), flight.Direction);
                 }
             }
             PruneProjectileSkillGroups();
@@ -620,6 +620,9 @@ namespace Emberdelve.Combat
                 // The sphere stops one radius before a wall. Local and replicated bursts
                 // use that centre, while ImpactPoint is the point on the surface.
                 ApplyProjectileSplash(flight, flight.Position, targetId);
+            if (reason == ProjectileEndReason.Wall && NetRole.PresentsLocalPlayer)
+                Emberdelve.Components.LocalCues.Sound(Emberdelve.Feedback.WorldSound.ArrowImpact,
+                    flight.ImpactPoint, .55f, source: flight.InstigatorId);
             ProjectileEnded?.Invoke(new ProjectileEndReport(flight.Serial, flight.InstigatorId, reason, targetId,
                 flight.Origin, flight.Position, flight.ImpactPoint, flight.Steps,
                 flight.Steps * ProjectileBallistics.StepSeconds, flight.Traveled));
@@ -1008,8 +1011,8 @@ namespace Emberdelve.Combat
         {
             for (int i = 0; i < _projectiles.Count; i++)
             {
-                ProjectileVisual visual = _projectiles[i].Visual;
-                if (visual != null) visual.FinishAuthoritative(visual.transform.position, false, false);
+                var flight = _projectiles[i];
+                flight.Track.End(flight.Position, false, false);
             }
             _projectiles.Clear();
             _projectileSkillGroups.Clear();

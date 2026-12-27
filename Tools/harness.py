@@ -84,6 +84,12 @@ def select(paths, sets):
             harness_tests, why = True, "harness tooling tests"
         elif p.startswith("Assets/Emberdelve/ECS/Tests/") and p.endswith(".cs"):
             file_edit, why = True, "ECS EditMode tests"
+        elif p in ("Assets/Emberdelve/Editor/EcsCueFight.csv", "Assets/Emberdelve/Editor/EmberdelveEcsCuesGate.cs"):
+            gates, why = ["EcsCues"], "recorded fight and cue window"
+        elif p in ("Assets/Emberdelve/ECS/Components/CueEvent.cs", "Assets/Emberdelve/ECS/Net/CueSystems.cs",
+                   "Assets/Emberdelve/ECS/Audio/CueAudioSystems.cs", "Assets/Emberdelve/ECS/View/CombatFxSystem.cs"):
+            gates, why, file_edit = ["EcsCues"], "local and snapshot reaction delivery", True
+            fixture = "AudioTests"
         elif p in ("Assets/Emberdelve/ECS/Components/CollisionLayers.cs",
                    "Assets/Emberdelve/Editor/EmberdelveEcsCollisionGate.cs"):
             gates, why = ["EcsCollision"], "legacy collider inventory and ECS layer pairs"
@@ -117,9 +123,10 @@ def select(paths, sets):
             gates, why, file_edit, harness_tests = ["NetProof", "NetAdmission"], "runner/cache: focused real-process smoke", True, True
         elif p in ("Assets/Emberdelve/Runtime/Interaction/WorldLightInteractable.cs", "Assets/Emberdelve/Net/NetWorldLights.cs"):
             gates, why, file_edit = ["NetDoor", "NetFinal", "Visual"], "world-light interaction, authority and late join; focused light tests also required", True
-        elif p in ("Assets/Emberdelve/Runtime/Feedback/WorldLightAppearance.cs", "Assets/Emberdelve/Resources/Emberdelve/LocalLightHaze.shader", "Assets/Emberdelve/Runtime/Level/MoonlitRuinsEnvironment.cs"):
+        elif p in ("Assets/Emberdelve/ECS/View/WorldLightAppearance.cs", "Assets/Emberdelve/ECS/View/MoonlitRuinsEnvironment.cs",
+                   "Assets/Emberdelve/Runtime/Feedback/WorldLightAppearance.cs", "Assets/Emberdelve/Resources/Emberdelve/LocalLightHaze.shader", "Assets/Emberdelve/Runtime/Level/MoonlitRuinsEnvironment.cs"):
             gates, why, file_edit = ["Visual", "NetFinal"], "lighting presentation and player/late-join camera setup", True
-        elif p in ("Assets/Emberdelve/Runtime/Feedback/WorldAudio.cs", "Assets/Emberdelve/Runtime/Feedback/WorldFootsteps.cs", "Assets/Emberdelve/Runtime/Feedback/FlameAudio.cs", "Assets/Emberdelve/Runtime/Feedback/DungeonAmbience.cs", "Assets/Emberdelve/Runtime/Feedback/ProceduralAudio.cs", "Assets/Emberdelve/Runtime/Feedback/FeedbackDirector.cs"):
+        elif p in ("Assets/Emberdelve/ECS/Audio/WorldAudio.cs", "Assets/Emberdelve/Runtime/Feedback/WorldAudio.cs", "Assets/Emberdelve/Runtime/Feedback/WorldFootsteps.cs", "Assets/Emberdelve/Runtime/Feedback/FlameAudio.cs", "Assets/Emberdelve/Runtime/Feedback/DungeonAmbience.cs", "Assets/Emberdelve/Runtime/Feedback/ProceduralAudio.cs", "Assets/Emberdelve/Runtime/Feedback/FeedbackDirector.cs"):
             gates, why, file_edit = ["NetCombat", "NetDoor", "NetFinal", "Visual"], "spatial audio, combat presentation and lit/covered room state; audio fixtures also required", True
         elif p == "Assets/Emberdelve/Runtime/Feedback/PlayerActionAudio.cs":
             gates, why, file_edit = ["NetCombat", "NetInventory", "NetRoyale"], "weapon actions, equipment and floor transitions", True
@@ -127,15 +134,16 @@ def select(paths, sets):
         elif p == "Assets/Emberdelve/Runtime/Feedback/SoundEventWindow.cs":
             gates, why, file_edit = ["NetCombat"], "deduplicating replicated hit sounds", True
             fixture = "AudioTests"
-        elif p in ("Assets/Emberdelve/Runtime/UI/UiSoundFeedback.cs", "Assets/Emberdelve/Runtime/Feedback/LocalGameAudio.cs"):
+        elif p in ("Assets/Emberdelve/ECS/Audio/UiSoundFeedback.cs", "Assets/Emberdelve/ECS/Audio/LocalGameAudio.cs",
+                   "Assets/Emberdelve/Runtime/UI/UiSoundFeedback.cs", "Assets/Emberdelve/Runtime/Feedback/LocalGameAudio.cs"):
             gates, why, file_edit = ["Visual", "NetInventory"], "local UI and inventory feedback", True
             fixture = "AudioTests"
-        elif (p == "Assets/Emberdelve/Runtime/Feedback/GameSoundBank.cs"
+        elif (p in ("Assets/Emberdelve/Runtime/Feedback/GameSoundBank.cs", "Assets/Emberdelve/ECS/Audio/GameSoundBank.cs")
               or p.startswith("Assets/Emberdelve/Resources/Emberdelve/Audio/Sfx/") and (p.endswith(".wav") or p.endswith("/manifest.json"))
               or p in ("Tools/Audio/SynthesizeGameSfx.cjs", "Tools/Audio/BuildRecordedFoley.py")):
             gates, why, file_edit = ["NetCombat", "NetSkill", "NetDoor", "NetInventory"], "shared cue bank, audio fixture and affected emitters", True
             fixture = "AudioTests"
-        elif p in ("Assets/Emberdelve/Resources/Emberdelve/ImpactFlash.shader", "Assets/Emberdelve/Runtime/Feedback/ImpactFlash.cs", "Assets/Emberdelve/Runtime/Feedback/WallStopFeedback.cs"):
+        elif p in ("Assets/Emberdelve/ECS/View/ImpactFlash.cs", "Assets/Emberdelve/Resources/Emberdelve/ImpactFlash.shader", "Assets/Emberdelve/Runtime/Feedback/ImpactFlash.cs", "Assets/Emberdelve/Runtime/Feedback/WallStopFeedback.cs"):
             gates, why, file_edit = ["Visual", "NetCombat", "CombatFlow"], "retained impact shader and contact presentation", True
         elif p == "Assets/Emberdelve/Runtime/Level/DungeonWayfinding.cs":
             gates, why, file_edit = ["CombatHud", "NetFinal"], "read-only occupied-room navigation; no geometry or placement mutation", True
@@ -184,6 +192,10 @@ def select(paths, sets):
             gates, why, file_edit = ["EnemySweep", "NetCombat", "NetDoor", "Visual", "RuntimeSmokeTest.RunCombatFlow"], "AI, telegraphs and doors", True
         else:
             gates, why, file_edit, broad = ["all"], "unmapped/shared input: do not silently omit coverage", True, True
+        if p in ("Assets/Emberdelve/ECS/Audio/WorldAudio.cs", "Assets/Emberdelve/ECS/Audio/GameSoundBank.cs",
+                 "Assets/Emberdelve/ECS/View/ImpactFlash.cs", "Assets/Emberdelve/Net/NetCombatFx.cs",
+                 "Assets/Emberdelve/Runtime/Feedback/FeedbackDirector.cs"):
+            gates = [*gates, "EcsCues"]
         if file_edit:
             required_filters.add(fixture)
         add(gates)

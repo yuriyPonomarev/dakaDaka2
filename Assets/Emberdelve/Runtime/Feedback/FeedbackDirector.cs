@@ -159,7 +159,7 @@ namespace Emberdelve.Feedback
             if (feedback.Blocked)
             {
 
-                ImpactFlash.Spawn(feedback.Point, BlockFlashColor, blockFlashSize);
+                ImpactFlash.Spawn(feedback.Point, BlockFlashColor, blockFlashSize, source: playerId);
             }
             else
             {
@@ -167,7 +167,7 @@ namespace Emberdelve.Feedback
                 Color color = feedback.TargetKind == EntityKind.Enemy
                     ? new Color(1f, 0.85f, 0.45f)
                     : new Color(1f, 0.4f, 0.35f);
-                ImpactFlash.Spawn(feedback.Point, color, hitFlashSize);
+                ImpactFlash.Spawn(feedback.Point, color, hitFlashSize, source: playerId);
             }
         }
 
@@ -178,7 +178,7 @@ namespace Emberdelve.Feedback
             PlayerRig actor = ResolveActor(playerId);
             if (!NetRole.IsClientOnly && actor != null && !actor.IsDead && actor.Health != null && actor.Health.CurrentHealth > 0f)
                 WorldAudio.PlayAttached(WorldSound.Hurt, actor.transform, Vector3.up * 1.4f, .65f);
-            ImpactFlash.Spawn(info.Point, new Color(1f, 0.3f, 0.25f), info.Blocked ? blockFlashSize : hitFlashSize);
+            ImpactFlash.Spawn(info.Point, new Color(1f, 0.3f, 0.25f), info.Blocked ? blockFlashSize : hitFlashSize, source: info.SourceCombatId);
         }
 
         /// <summary>
@@ -208,13 +208,13 @@ namespace Emberdelve.Feedback
             else if (state.Kind == CombatReactionKind.BlockHeavy && kick != null) kick.Impulse(-1.2f, new Vector3(0f, 0f, -0.03f));
         }
 
-        private void OnGuardContact(int playerId, Vector3 point, bool parried) => PlayGuardContact(point, parried, blockFlashSize);
+        private void OnGuardContact(int playerId, Vector3 point, bool parried) => PlayGuardContact(point, parried, blockFlashSize, playerId);
 
-        public static void PlayGuardContact(Vector3 point, bool parried, float size = .22f)
+        public static void PlayGuardContact(Vector3 point, bool parried, float size = .22f, int source = 0)
         {
-            WorldAudio.Play(parried ? WorldSound.Parry : WorldSound.Metal, point);
-            if (parried) ImpactFlash.SpawnParry(point, size);
-            else ImpactFlash.Spawn(point, BlockFlashColor, size);
+            WorldAudio.Play(parried ? WorldSound.Parry : WorldSound.Metal, point, source: source);
+            if (parried) ImpactFlash.SpawnParry(point, size, source);
+            else ImpactFlash.Spawn(point, BlockFlashColor, size, source: source);
         }
 
         private void OnItemCollected(int playerId, ItemData item, int totalCollected)

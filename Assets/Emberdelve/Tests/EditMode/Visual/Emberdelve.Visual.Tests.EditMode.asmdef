@@ -4,9 +4,13 @@
     "OpenIK.Runtime",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner",
-    "Emberdelve.Runtime", "Emberdelve.Components",
+    "Emberdelve.Runtime",
+    "Emberdelve.Components",
     "Emberdelve.Rules",
-    "Emberdelve.Editor"
+    "Emberdelve.Editor",
+    "Emberdelve.View",
+    "Emberdelve.Audio",
+    "Emberdelve.UI"
   ],
   "includePlatforms": [
     "Editor"

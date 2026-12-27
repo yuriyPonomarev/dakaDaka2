@@ -18,8 +18,6 @@ namespace Emberdelve.Interaction
         public static readonly List<WorldLightInteractable> Active = new List<WorldLightInteractable>();
         public const float Reach = 3f;
         private Light _source;
-        private Renderer[] _glow;
-        private ParticleSystem[] _particles;
         public ulong StableId { get; private set; }
         public bool IsLit { get; private set; } = true;
         public string PromptText => IsLit ? "Extinguish light" : "Light fire";
@@ -33,7 +31,7 @@ namespace Emberdelve.Interaction
         {
             foreach (var light in moduleRoot.GetComponentsInChildren<Light>(true))
             {
-                if (light.type == LightType.Directional || light.GetComponent<CryptGuideLight>() != null ||
+                if (light.type == LightType.Directional || light.GetComponent<IGuideLight>() != null ||
                     light.GetComponentInChildren<WorldLightInteractable>(true) != null) continue;
                 var proxy = new GameObject("WorldLightSwitch");
                 proxy.transform.SetParent(light.transform, false);
@@ -51,21 +49,7 @@ namespace Emberdelve.Interaction
             _source = source;
             StableId = Identity(source.transform);
             IsLit = source.enabled;
-            Emberdelve.Feedback.WorldLightAppearance.Configure(source);
-            var glow = new List<Renderer>();
-            foreach (var renderer in source.GetComponentsInChildren<Renderer>(true))
-            {
-                string name = renderer.name.ToLowerInvariant();
-                if (name.Contains("flame") || name.Contains("coal") || name.Contains("glow") || name.Contains("halo") || name.Contains("volume") || name.Contains("haze")) glow.Add(renderer);
-            }
-            // Existing braziers author their flame beside the light, rather than under it.
-            if (source.transform.parent != null)
-                foreach (var renderer in source.transform.parent.GetComponentsInChildren<Renderer>(true))
-                    if (renderer.name == "Brazier_Flame" && Vector3.SqrMagnitude(renderer.transform.position - source.transform.position) < .25f && !glow.Contains(renderer)) glow.Add(renderer);
-            _glow = glow.ToArray();
-            foreach (var renderer in _glow) renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            _particles = source.GetComponentsInChildren<ParticleSystem>(true);
-            ApplyVisuals();
+            SceneState.Bind(source, IsLit);
         }
 
         public static ulong Identity(Transform source)
@@ -116,17 +100,8 @@ namespace Emberdelve.Interaction
         {
             if (IsLit == lit) return;
             IsLit = lit;
-            ApplyVisuals();
+            SceneState.Switch(_source, lit);
             Debug.Log("[WorldLight] state id=" + StableId + " lit=" + lit + " at=" + transform.position);
-        }
-        private void ApplyVisuals()
-        {
-            if (_source != null) _source.enabled = IsLit;
-            if (_glow != null) foreach (var renderer in _glow) if (renderer != null) renderer.enabled = IsLit;
-            if (_particles != null) foreach (var particles in _particles) if (particles != null)
-            {
-                if (IsLit) particles.Play(true); else particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            }
         }
     }
 }

@@ -2,7 +2,8 @@
   "name": "Emberdelve.UI",
   "references": [
     "Emberdelve.Rules",
-    "Emberdelve.Components"
+    "Emberdelve.Components",
+    "UnityEngine.UI"
   ],
-  "autoReferenced": false
+  "autoReferenced": true
 }

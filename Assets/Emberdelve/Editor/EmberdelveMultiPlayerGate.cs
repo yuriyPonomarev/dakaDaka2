@@ -729,12 +729,14 @@ namespace Emberdelve.EditorTools
                 int sparks = Array.FindAll(FindObjectsByType<ImpactFlash>(FindObjectsSortMode.None), x => x.name == "ParrySpark").Length;
                 int before = audio.PlayedCount;
                 GameEvents.RaiseGuardContact(_p1.PlayerId, contact, false);
+                yield return null; // CueCollect and presentation run after simulation.
                 var voices = audio.GetComponentsInChildren<AudioSource>();
                 Check(audio.PlayedCount == before + 1 && Array.Exists(voices, v => v.clip != null && v.clip.name.StartsWith(WorldSound.Metal + "_")),
                     "a normal block plays one recorded metal block clip");
                 Check(Array.FindAll(FindObjectsByType<ImpactFlash>(FindObjectsSortMode.None), x => x.name == "ParrySpark").Length == sparks,
                     "a normal block does not emit the parry burst");
                 GameEvents.RaiseGuardContact(_p1.PlayerId, contact, true);
+                yield return null;
                 Check(audio.PlayedCount == before + 2 && Array.Exists(voices, v => v.clip != null && v.clip.name.StartsWith(WorldSound.Parry + "_")),
                     "a parry plays one recorded parry clip");
                 Check(Array.FindAll(FindObjectsByType<ImpactFlash>(FindObjectsSortMode.None), x => x.name == "ParrySpark").Length == sparks + 5

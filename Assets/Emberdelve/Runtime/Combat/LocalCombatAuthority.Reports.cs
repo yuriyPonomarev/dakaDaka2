@@ -1,5 +1,7 @@
 using System;
 using UnityEngine;
+using Emberdelve.Components;
+using Emberdelve.Feedback;
 using Emberdelve.Core;
 using Emberdelve.Data;
 
@@ -105,6 +107,12 @@ namespace Emberdelve.Combat
             float charge, float airTime, float airTimeScale,
             float outgoingMultiplier = -1f, float flatBonus = -1f, float armorRating = -1f, bool parried = false)
         {
+            if (NetRole.PresentsLocalPlayer && (damage.Blocked ? damage.GuardBroken || damage.Amount != 0f : damage.Amount > 0f))
+            {
+                var sound = damage.GuardBroken ? WorldSound.ShieldBreak : damage.Blocked ? WorldSound.Metal :
+                    source != CombatHitSource.Melee ? WorldSound.ArrowImpact : LocalCues.ImpactFor(weapon?.weaponId);
+                LocalCues.Sound(sound, damage.Point, source: instigator?.CombatId ?? 0);
+            }
             Action<CombatHitReport> listeners = HitResolved;
             if (listeners == null) return;
 
@@ -141,8 +149,11 @@ namespace Emberdelve.Combat
 
         private void ReportLaunch(ProjectileFlight flight)
         {
+            if (flight == null || flight.Weapon == null) return;
+            if (NetRole.PresentsLocalPlayer)
+                LocalCues.Sound(WorldSound.Bow, flight.Origin, .8f, source: flight.InstigatorId);
             Action<CombatLaunchReport> listeners = ProjectileLaunched;
-            if (listeners == null || flight == null || flight.Weapon == null) return;
+            if (listeners == null) return;
 
             listeners(new CombatLaunchReport
             {

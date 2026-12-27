@@ -170,7 +170,7 @@ namespace Emberdelve.Level
             MonoBehaviour lootHost, bool presentationOnly, float yaw, bool useAlternate)
         {
             int interactLayer = LayerMask.NameToLayer(GameConfig.InteractLayerName);
-            Vector3 size = SizeFor(spec.variant) * ChestVisualSet.SizeScaleFor(spec.variant);   // the active set may enlarge a kind
+            Vector3 size = SizeFor(spec.variant) * SceneState.Scale(spec.variant);   // the active set may enlarge a kind
 
             GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cube);
             body.name = name;
@@ -192,7 +192,7 @@ namespace Emberdelve.Level
             chest.Configure(spec.variant, spec.lootTable, spec.seed, presentationOnly ? null : lootHost);
             if (presentationOnly) chest.SetPresentationOnly();
             chest.ConfigureBody(size, lid.transform);
-            ChestVisualSet.Attach(chest, body, lid, spec.variant, size, yaw, useAlternate);
+            SceneState.Chest(body, lid, spec.variant, size, yaw, useAlternate);
             return chest;
         }
 

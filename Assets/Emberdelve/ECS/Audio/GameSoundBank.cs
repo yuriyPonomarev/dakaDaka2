@@ -17,13 +17,13 @@ namespace Emberdelve.Feedback
         /// <summary>The cue for finding an item of this stored rarity while searching a container.</summary>
         public static WorldSound LootFoundCue(int rarity)
         {
-            switch ((Emberdelve.Data.AffixRarity)rarity)
+            switch (rarity)
             {
-                case Emberdelve.Data.AffixRarity.Uncommon: return WorldSound.LootFoundUncommon;
-                case Emberdelve.Data.AffixRarity.Rare: return WorldSound.LootFoundRare;
-                case Emberdelve.Data.AffixRarity.Epic: return WorldSound.LootFoundEpic;
-                case Emberdelve.Data.AffixRarity.Legendary: return WorldSound.LootFoundLegendary;
-                case Emberdelve.Data.AffixRarity.Unique: return WorldSound.LootFoundUnique;
+                case Emberdelve.Items.ItemRarityRules.StoredUncommon: return WorldSound.LootFoundUncommon;
+                case Emberdelve.Items.ItemRarityRules.StoredRare: return WorldSound.LootFoundRare;
+                case Emberdelve.Items.ItemRarityRules.StoredEpic: return WorldSound.LootFoundEpic;
+                case Emberdelve.Items.ItemRarityRules.StoredLegendary: return WorldSound.LootFoundLegendary;
+                case Emberdelve.Items.ItemRarityRules.StoredUnique: return WorldSound.LootFoundUnique;
                 default: return WorldSound.LootFoundPlain;
             }
         }

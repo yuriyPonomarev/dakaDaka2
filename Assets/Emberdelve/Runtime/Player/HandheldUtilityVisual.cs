@@ -7,6 +7,16 @@ namespace Emberdelve.Player
     // Shared visible model for the exact utility selected from a live bag stack.
     public static class HandheldUtilityVisual
     {
+#if UNITY_EDITOR
+        [UnityEditor.InitializeOnLoadMethod]
+#endif
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void Listen()
+        {
+            Core.GameEvents.UtilitySpawned -= Create;
+            Core.GameEvents.UtilitySpawned += Create;
+        }
+
         private static Material _fallback;
         public static ItemData Find(string itemId)
         {

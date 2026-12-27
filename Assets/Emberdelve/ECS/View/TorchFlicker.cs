@@ -95,7 +95,7 @@ namespace Emberdelve.Feedback
         {
             Vector3[] directions = { Vector3.forward, Vector3.back, Vector3.left, Vector3.right };
             float best = MaxWallDistance;
-            int levelMask = LayerMask.GetMask(Emberdelve.Core.GameConfig.LevelLayerName);
+            int levelMask = LayerMask.GetMask(Emberdelve.Components.LegacyLayers.Level);
             Vector3 bestPoint = Vector3.zero;
             Vector3 bestDirection = Vector3.zero;
             bool found = false;

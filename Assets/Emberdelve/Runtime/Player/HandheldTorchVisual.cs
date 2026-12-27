@@ -8,7 +8,7 @@ namespace Emberdelve.Player
     [DefaultExecutionOrder(200)]
     public sealed class HandheldTorchVisual : MonoBehaviour
     {
-        public const string WeaponId = "pitch_torch";
+        public const string WeaponId = Emberdelve.Data.WeaponData.TorchId;
         public const float LightIntensity = 4.5f;
         public const float LightRange = 12f;
         public Light source;

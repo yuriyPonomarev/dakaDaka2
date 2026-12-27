@@ -47,7 +47,7 @@ namespace Emberdelve.AI
             }
 
             List<ItemData> melee = Collect(catalog, i => i.kind == ItemKind.Weapon && i.equipSlot == EquipmentSlot.Weapon
-                && i.grantedWeapon != null && !i.grantedWeapon.IsRanged && !FirstPersonArmsDriver.IsTorch(i.grantedWeapon));
+                && i.grantedWeapon != null && !i.grantedWeapon.IsRanged && i.grantedWeapon.weaponId != Emberdelve.Data.WeaponData.TorchId);
             if (melee.Count > 0)
             {
                 ItemData pick = melee[random.Next(melee.Count)];

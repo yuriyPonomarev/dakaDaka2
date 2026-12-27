@@ -5,7 +5,10 @@
     "UnityEditor.TestRunner",
     "Emberdelve.Rules",
     "Emberdelve.Components",
-    "Emberdelve.Runtime"
+    "Emberdelve.Runtime",
+    "Emberdelve.View",
+    "Emberdelve.Audio",
+    "Emberdelve.UI"
   ],
   "includePlatforms": [
     "Editor"

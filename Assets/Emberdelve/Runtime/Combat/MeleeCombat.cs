@@ -365,7 +365,7 @@ namespace Emberdelve.Combat
             if (_phase == Phase.Active) _phaseTimer = _timing.Active;
             _readyTime = Time.time + Mathf.Max(0f, accepted.RepeatInterval - accepted.Elapsed);
 
-            rig.PlaySwingVisual(_weapon, pattern, _timing);
+            GameEvents.Swing(rig.transform, _weapon, pattern, _timing);
             AttackStarted?.Invoke(intent);
 
             CombatDiagnostics.Log("melee-swing",
@@ -453,7 +453,7 @@ namespace Emberdelve.Combat
             _readyTime = Time.time + Mathf.Max(0f, accepted.RepeatInterval - accepted.Elapsed);
             _bufferedUntil = -1f;
 
-            rig.PlaySwingVisual(_weapon, pattern, _timing);
+            GameEvents.Swing(rig.transform, _weapon, pattern, _timing);
             AttackStarted?.Invoke(intent);
             RiposteStrikeStarted?.Invoke(strike);
             CombatDiagnostics.Log("melee-riposte", $"[MeleeCombat] riposte strike {strike} ({_weapon.weaponId}, {pattern.patternId}) accepted by the authority as swing {swingId}", this);
@@ -493,7 +493,7 @@ namespace Emberdelve.Combat
             // same swing clock), so the client's readout and the authority's state agree about when the swing is over.
             float stopTime = _timing.Windup + _timing.Active * status.WallContactSample / Mathf.Max(1, status.SampleCount);
             _phaseTimer = Mathf.Max(0f, stopTime + _timing.WallRecoil - status.Elapsed);
-            rig.PlaySwingRecoil();
+            GameEvents.Recoil(rig.transform);
             if (status.WallStopped) WallStopped?.Invoke(status);
             CombatDiagnostics.Log("melee-stop", $"[MeleeCombat] swing {_swingId} stopped ({status.EndReason}) at sample {status.WallContactSample}/{status.SampleCount} with {status.Hits.Count} hit(s)", this);
         }

@@ -1,7 +1,28 @@
 {
   "name": "Emberdelve.Level.Tests.EditMode",
-  "references": ["UnityEngine.TestRunner", "UnityEditor.TestRunner", "Emberdelve.Runtime", "Emberdelve.Components", "Emberdelve.Rules"],
-  "includePlatforms": ["Editor"], "excludePlatforms": [], "allowUnsafeCode": false,
-  "overrideReferences": true, "precompiledReferences": ["nunit.framework.dll"],
-  "autoReferenced": true, "defineConstraints": ["UNITY_INCLUDE_TESTS"], "versionDefines": [], "noEngineReferences": false
+  "references": [
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner",
+    "Emberdelve.Runtime",
+    "Emberdelve.Components",
+    "Emberdelve.Rules",
+    "Emberdelve.View",
+    "Emberdelve.Audio",
+    "Emberdelve.UI"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
 }

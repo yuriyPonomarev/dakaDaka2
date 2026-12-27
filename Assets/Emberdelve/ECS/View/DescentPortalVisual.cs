@@ -17,9 +17,13 @@ namespace Emberdelve.Interaction
             root.transform.localScale = new Vector3(1.1f, 2.1f, .18f);
             if (layer >= 0) root.layer = layer;
             root.AddComponent<BoxCollider>().isTrigger = true;
-            var visual = root.AddComponent<DescentPortalVisual>();
-            visual.Build(material);
+            Attach(root, material);
             return root;
+        }
+
+        internal static void Attach(GameObject root, Material material)
+        {
+            root.AddComponent<DescentPortalVisual>().Build(material);
         }
 
         private void Build(Material material)

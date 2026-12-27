@@ -121,9 +121,14 @@ namespace Emberdelve.Flow
                     portal.Configure(director, encounter.Portals, floor, group); encounter._groups.Add(portal);
                     for (int slot = 0; slot < size; slot++)
                     {
-                        var view = DescentPortalVisual.Create(go.transform, "DescentSlot_" + slot, material, layer);
-                        view.transform.position = positions[slot] + Vector3.up * 1.1f;
-                        view.AddComponent<DescentPortalSlot>().Configure(portal, slot);
+                        var trigger = new GameObject("DescentSlot_" + slot);
+                        trigger.transform.SetParent(go.transform, false);
+                        trigger.transform.localScale = new Vector3(1.1f, 2.1f, .18f);
+                        trigger.transform.position = positions[slot] + Vector3.up * 1.1f;
+                        if (layer >= 0) trigger.layer = layer;
+                        trigger.AddComponent<BoxCollider>().isTrigger = true;
+                        trigger.AddComponent<DescentPortalSlot>().Configure(portal, slot);
+                        SceneState.Portal(trigger, material);
                     }
                     go.SetActive(false);
                 }

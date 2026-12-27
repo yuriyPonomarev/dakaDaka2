@@ -18,7 +18,7 @@ namespace Emberdelve.Interaction
             root.transform.SetParent(parent, false);
             root.transform.localPosition = centre;
             var debris = root.AddComponent<PropDebris>();
-            debris.terrain = LayerMask.GetMask("Default", Emberdelve.Core.GameConfig.LevelLayerName);
+            debris.terrain = LayerMask.GetMask("Default", Emberdelve.Components.LegacyLayers.Level);
             debris.surface = new PhysicsMaterial("Broken props")
             {
                 bounciness = .34f, bounceCombine = PhysicsMaterialCombine.Maximum,

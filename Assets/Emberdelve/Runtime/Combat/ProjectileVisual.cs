@@ -1,4 +1,5 @@
 using UnityEngine;
+using Emberdelve.Core;
 using Emberdelve.Data;
 
 namespace Emberdelve.Combat
@@ -13,6 +14,24 @@ namespace Emberdelve.Combat
     /// </summary>
     public sealed class ProjectileVisual : MonoBehaviour
     {
+#if UNITY_EDITOR
+        [UnityEditor.InitializeOnLoadMethod]
+#endif
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void Listen()
+        {
+            GameEvents.FlightStarted -= OnFlight;
+            GameEvents.FlightStarted += OnFlight;
+        }
+
+        private static void OnFlight(GameEvents.FlightTrack track, Vector3 start, Vector3 end, WeaponData weapon)
+        {
+            var arrow = SpawnArrow(start, end, weapon, true);
+            if (!arrow) return;
+            track.Moved += (point, direction) => { if (arrow) arrow.MoveAuthoritative(point, direction); };
+            track.Ended += (point, body, burst) => { if (arrow) arrow.FinishAuthoritative(point, body, burst); };
+        }
+
         private Vector3 _target;
         private float _speed;
         private float _visualLength;

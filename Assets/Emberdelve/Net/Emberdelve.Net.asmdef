@@ -8,7 +8,13 @@
     "Unity.Netcode.Runtime",
     "Unity.Networking.Transport",
     "Unity.Collections",
-    "Unity.InputSystem"
+    "Unity.InputSystem",
+    "Emberdelve.View",
+    "Emberdelve.Audio",
+    "Emberdelve.UI",
+    "Unity.Entities",
+    "Unity.Mathematics",
+    "Unity.NetCode"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

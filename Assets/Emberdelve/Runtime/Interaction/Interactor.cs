@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.Rendering;
 using Emberdelve.Combat;
 using Emberdelve.Core;
 using Emberdelve.InputLayer;
@@ -15,7 +14,7 @@ namespace Emberdelve.Interaction
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(PlayerRig))]
-    public sealed class Interactor : MonoBehaviour
+    public sealed class Interactor : MonoBehaviour, ILootFocus
     {
         private const int MaxProbeResults = 12;
         private static readonly Collider[] _probeBuffer = new Collider[MaxProbeResults];
@@ -34,7 +33,6 @@ namespace Emberdelve.Interaction
         private HealthComponent _health;
         private bool _runEnded;
         private bool _canInteract;
-        private LootOutlinePass _outline;
 
         public IInteractable CurrentTarget => _current;
         public float HoldProgress => _holdProgress;
@@ -263,20 +261,18 @@ namespace Emberdelve.Interaction
             }
         }
 
-        private void BeforeCamera(ScriptableRenderContext context, Camera camera)
+        Transform ILootFocus.TargetFor(Transform camera)
         {
             if (!_canInteract || _currentHost == null || !_currentHost.isActiveAndEnabled ||
                 _current is not ILootOutlineTarget loot || rig == null || !rig.IsLocallyControlled ||
-                rig.Look == null || rig.Look.AimTransform != camera.transform ||
-                rig.Input == null || !rig.Input.GameplayInputEnabled || rig.Input.QuickWheelCaptured) return;
-
-            _outline ??= new LootOutlinePass();
-            _outline.Enqueue(camera, loot.LootVisual);
+                rig.Look == null || rig.Look.AimTransform != camera ||
+                rig.Input == null || !rig.Input.GameplayInputEnabled || rig.Input.QuickWheelCaptured) return null;
+            return loot.LootVisual;
         }
 
         private void OnEnable()
         {
-            RenderPipelineManager.beginCameraRendering += BeforeCamera;
+            SceneState.Focus(this, true);
             _health = GetComponent<HealthComponent>();
             if (_health != null) _health.Damaged += OnDamaged;
             GameEvents.PlayerRunStateChanged += OnRunState;
@@ -299,9 +295,7 @@ namespace Emberdelve.Interaction
 
         private void OnDisable()
         {
-            RenderPipelineManager.beginCameraRendering -= BeforeCamera;
-            _outline?.Dispose();
-            _outline = null;
+            SceneState.Focus(this, false);
             CancelHoldLifecycle();
             if (_health != null) _health.Damaged -= OnDamaged;
             GameEvents.PlayerRunStateChanged -= OnRunState;

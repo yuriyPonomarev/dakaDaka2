@@ -21,6 +21,30 @@ namespace Emberdelve.Core
         /// <summary>The owner id of an event that is not about any one player.</summary>
         public const int NoPlayer = 0;
 
+        // Continuous, local GameObject poses. Prediction and damage do not read these subscribers.
+        public static event Action<Transform, WeaponData, SwingPatternData, SwingTiming> SwingStarted;
+        public static event Action<Transform> SwingStopped;
+        public static event Action<Transform, float> DrawChanged;
+        public static void Swing(Transform actor, WeaponData weapon, SwingPatternData pattern, SwingTiming timing) =>
+            SwingStarted?.Invoke(actor, weapon, pattern, timing);
+        public static void Recoil(Transform actor) => SwingStopped?.Invoke(actor);
+        public static void Draw(Transform actor, float fraction) => DrawChanged?.Invoke(actor, fraction);
+
+        public static event Func<ItemData, Transform, GameObject> UtilitySpawned;
+        public static GameObject SpawnUtility(ItemData item, Transform parent) => UtilitySpawned?.Invoke(item, parent);
+
+        public sealed class FlightTrack
+        {
+            public event Action<Vector3, Vector3> Moved;
+            public event Action<Vector3, bool, bool> Ended;
+            public void Advance(Vector3 point, Vector3 direction) => Moved?.Invoke(point, direction);
+            public void End(Vector3 point, bool onBody, bool burst = true) => Ended?.Invoke(point, onBody, burst);
+        }
+
+        public static event Action<FlightTrack, Vector3, Vector3, WeaponData> FlightStarted;
+        public static void BeginFlight(FlightTrack track, Vector3 start, Vector3 end, WeaponData weapon) =>
+            FlightStarted?.Invoke(track, start, end, weapon);
+
         // ---- run-wide ----
         public static event Action<RunState> RunStateChanged;
         public static event Action<string> ObjectiveChanged;

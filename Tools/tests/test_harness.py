@@ -60,6 +60,16 @@ class SelectionTests(unittest.TestCase):
             self.assertEqual(moved["gates"], self.plan(root + "NetRules/" + name)["gates"])
             self.assertTrue(moved["editMode"])
 
+    def test_ecs_cue_replay_is_selected_for_the_buffer_and_its_consumers(self):
+        for file in ("Net/CueSystems", "Components/CueEvent", "Audio/CueAudioSystems", "View/CombatFxSystem"):
+            plan = self.plan("Assets/Emberdelve/ECS/" + file + ".cs")
+            self.assertEqual(plan["gates"], ["EcsCues"])
+            self.assertEqual(plan["editModeFilter"], "AudioTests")
+        self.assertIn("EcsCues", SETS["all"])
+        self.assertEqual(self.plan("Assets/Emberdelve/Editor/EcsCueFight.csv")["gates"], ["EcsCues"])
+        self.assertEqual(set(self.plan("Assets/Emberdelve/ECS/Audio/WorldAudio.cs")["gates"]),
+                         {"EcsCues", "NetCombat", "NetDoor", "NetFinal", "Visual"})
+
     def test_ecs_measurements_use_explicit_mirror_checks(self):
         plan = self.plan("Assets/Emberdelve/Editor/EmberdelveEcsIterationGate.cs",
                          "Assets/Emberdelve/Editor/R8aSavedSerializationGate.cs",
@@ -145,7 +155,10 @@ class SelectionTests(unittest.TestCase):
     def test_spatial_audio_keeps_combat_and_lighting_checks(self):
         for name in ["WorldAudio", "WorldFootsteps", "FlameAudio", "DungeonAmbience", "ProceduralAudio", "FeedbackDirector"]:
             p = self.plan("Assets/Emberdelve/Runtime/Feedback/" + name + ".cs")
-            self.assertEqual(set(p["gates"]), {"NetCombat", "NetDoor", "NetFinal", "Visual"})
+            expected = {"NetCombat", "NetDoor", "NetFinal", "Visual"}
+            if name == "FeedbackDirector":
+                expected.add("EcsCues")
+            self.assertEqual(set(p["gates"]), expected)
             self.assertTrue(p["editMode"])
 
     def test_impact_shader_keeps_contact_and_player_render_checks(self):

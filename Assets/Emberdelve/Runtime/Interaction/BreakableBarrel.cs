@@ -13,7 +13,7 @@ namespace Emberdelve.Interaction
         [SerializeField] private GameObject intactVisual;
         [SerializeField] private GameObject brokenVisual;
         [SerializeField, Min(1f)] private float health = 24f;
-        [SerializeField] private CryptPropBatch batch;
+        [SerializeField] private MonoBehaviour batch;
         [SerializeField] private int firstVertex, vertexCount, sides, rows;
         public bool IsPottery => sides > 0;
         private float _remaining;
@@ -33,7 +33,7 @@ namespace Emberdelve.Interaction
             if (brokenVisual != null) brokenVisual.SetActive(false);
         }
 
-        public void Configure(CryptPropBatch owner, int first, int count, int facets, int bands)
+        public void Configure(MonoBehaviour owner, int first, int count, int facets, int bands)
         {
             batch = owner;
             firstVertex = first;
@@ -100,16 +100,14 @@ namespace Emberdelve.Interaction
         {
             IsBroken=true; _remaining=0; _initialized=true;
             foreach(var collider in GetComponentsInChildren<Collider>(true)) collider.enabled=false;
-            if (intactVisual != null) intactVisual.SetActive(false);
             bool scatter = animate && Application.isPlaying && NetRole.PresentsLocalPlayer;
-            if (scatter) WorldAudio.Play(IsPottery ? WorldSound.PotBreak : WorldSound.BarrelBreak, transform.position);
-            if (batch != null && NetRole.PresentsLocalPlayer)
-                batch.Break(firstVertex, vertexCount, sides, rows, direction, scatter);
-            if (brokenVisual != null)
+            if (scatter) Emberdelve.Components.LocalCues.Sound(IsPottery ? WorldSound.PotBreak : WorldSound.BarrelBreak,
+                transform.position, source: GetInstanceID());
+            SceneState.Break(new BrokenProp
             {
-                brokenVisual.SetActive(true);
-                if (scatter) PropDebris.ThrowBoards(brokenVisual, direction);
-            }
+                Intact = intactVisual, Broken = brokenVisual, Batch = NetRole.PresentsLocalPlayer ? batch : null,
+                First = firstVertex, Count = vertexCount, Sides = sides, Rows = rows, Direction = direction, Scatter = scatter
+            });
             Debug.Log("[BreakableBarrel] broken id="+StableId+" at="+transform.position);
         }
     }
