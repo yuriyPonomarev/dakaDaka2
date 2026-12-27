@@ -82,6 +82,7 @@ namespace Emberdelve.EditorTools
 
             using var builder = new BlobBuilder(Allocator.Temp);
             ref var k = ref builder.ConstructRoot<CombatProfile>();
+            k.BaseAttributes = hero.BaseAttributes;
             k.Stats = new StatBlock
             {
                 MaxHealth = enemy ? skeleton.maxHealth : stats.MaxHealth, MaxMana = enemy ? 0 : stats.MaxMana,

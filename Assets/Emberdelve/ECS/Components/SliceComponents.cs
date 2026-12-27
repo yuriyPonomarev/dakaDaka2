@@ -11,7 +11,7 @@ namespace Emberdelve.Components
     public struct SliceRoom : IComponentData
     {
         public Entity Player, Enemy;
-        public const int Protocol = 8, Hz = 90, History = 32;
+        public const int Protocol = 9, Hz = 90, History = 32;
     }
 
     public struct PlayerCommand : IInputComponentData
@@ -26,7 +26,7 @@ namespace Emberdelve.Components
     public struct SliceControl : IComponentData
     {
         public PlayerCommand Next;
-        public bool Automated, Locked;
+        public bool Automated, Locked, BagOpen;
         public int Preset;
         public float2 Aim;
     }

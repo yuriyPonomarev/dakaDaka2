@@ -52,7 +52,7 @@ namespace Emberdelve.Simulation.Items
                     found.Clear();
                     if (!hold.ValueRO.Completed || hold.ValueRO.Target != target) continue;
                     var info = SystemAPI.GetComponent<ContainerInfo>(target);
-                    view = new ContainerAccess { Number = info.Number, Target = target, Width = info.Width, Height = info.Height };
+                    view = new ContainerAccess { Kind = info.Kind, Number = info.Number, Target = target, Width = info.Width, Height = info.Height };
                 }
                 view.Version = SystemAPI.GetComponent<InventoryVersion>(target).Value;
                 var items = SystemAPI.GetBuffer<InventoryItem>(target);
@@ -71,7 +71,7 @@ namespace Emberdelve.Simulation.Items
                         {
                             view.Searching = stack.Uid;
                             view.Next = now;
-                            if (stack.SearchTicks > 0) view.Next.Add((uint)stack.SearchTicks);
+                            if (SystemAPI.GetComponent<ContainerInfo>(target).Kind != ContainerKind.Ground && stack.SearchTicks > 0) view.Next.Add((uint)stack.SearchTicks);
                         }
                         if (view.Next.IsNewerThan(now)) { waiting = true; continue; }
                         found.Add(default);

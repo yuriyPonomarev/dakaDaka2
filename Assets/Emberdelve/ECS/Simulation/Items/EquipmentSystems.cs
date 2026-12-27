@@ -1,0 +1,108 @@
+using Emberdelve.Components;
+using Emberdelve.Stats;
+using Unity.Entities;
+using Unity.NetCode;
+
+namespace Emberdelve.Simulation.Items
+{
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
+    [UpdateInGroup(typeof(ItemStage), OrderLast = true), UpdateAfter(typeof(InventoryCommandSystem))]
+    public partial struct EquipSystem : ISystem
+    {
+        private const uint EquipmentSource = 0x45515549;
+        public void OnCreate(ref SystemState state) => state.RequireForUpdate<ItemRecipes>();
+
+        public void OnUpdate(ref SystemState state)
+        {
+            var recipes = SystemAPI.GetSingleton<ItemRecipes>();
+            foreach (var (version, rev, weapon, kit, gear, items, actor) in
+                     SystemAPI.Query<RefRO<InventoryVersion>, RefRW<EquipmentRevision>, RefRO<WeaponState>,
+                         RefRO<CombatKitRef>, DynamicBuffer<EquipmentSlotRef>, DynamicBuffer<InventoryItem>>().WithEntityAccess())
+            {
+                ref var last = ref rev.ValueRW;
+                var hands = weapon.ValueRO;
+                if (last.Version == version.ValueRO.Value && last.Weapon == hands.Weapon &&
+                    last.Unshielded == hands.Unshielded) continue;
+                last = new EquipmentRevision { Version = version.ValueRO.Value, Weapon = hands.Weapon, Unshielded = hands.Unshielded };
+                var profile = kit.ValueRO.Value;
+                bool ranged = hands.Weapon == profile.Value.Bow;
+                bool shield = !ranged && !hands.Unshielded && profile.Value.HasShield;
+                SystemAPI.SetComponent(actor, new WeaponRef { Kit = profile, Id = hands.Weapon });
+                SystemAPI.SetComponent(actor, new GuardShapeRef { Kit = profile, Shield = shield });
+                var affixes = SystemAPI.GetBuffer<ItemAffix>(actor);
+                var mods = SystemAPI.GetBuffer<StatModifier>(actor);
+                for (int i = mods.Length - 1; i >= 0; --i) if (mods[i].Source == EquipmentSource) mods.RemoveAt(i);
+                gear.Clear();
+                var bonus = AttributeBonuses.None;
+                foreach (var item in items)
+                {
+                    if (item.X != -1) continue;
+                    gear.Add(new EquipmentSlotRef { Slot = item.Y, Uid = item.Uid });
+                    if ((item.Y == 1 && ranged) || (item.Y == 2 && !shield) ||
+                        (item.Y >= 12 && !ranged)) continue;
+                    var spec = recipes.Book.Value.Lookup(item.Item);
+                    var mod = spec.Bonus;
+                    mod.Source = EquipmentSource;
+                    bonus = bonus.Plus(spec.Attributes);
+                    foreach (var property in affixes)
+                    {
+                        if (property.Uid != item.Uid) continue;
+                        float value = property.Value;
+                        switch (property.Stat)
+                        {
+                            case 6: mod.Armor += value; break;
+                            case 7: mod.Health += value; break;
+                            case 8: mod.Mana += value; break;
+                            case 9: mod.Speed += value; break;
+                            case 10: mod.Flat += value; break;
+                            case 11: mod.ArrowFlat += value; break;
+                            case 12: mod.Regen += value; break;
+                            default:
+                                int key = property.Stat, n = (int)value;
+                                bonus = bonus.Plus(new AttributeBonuses(key == 0 ? n : 0, key == 1 ? n : 0, key == 2 ? n : 0,
+                                    key == 3 ? n : 0, key == 4 ? n : 0, key == 5 ? n : 0));
+                                break;
+                        }
+                    }
+                    mods.Add(mod);
+                }
+                var basis = profile.Value.BaseAttributes;
+                var effective = basis.WithBonuses(bonus);
+                int Delta(SixAttribute key) => effective.Modifier(key) - basis.Modifier(key);
+                mods.Add(new StatModifier { Source = EquipmentSource,
+                    Health = Delta(SixAttribute.Constitution) * AttributeRules.HealthPerConstitutionModifier,
+                    Mana = Delta(SixAttribute.Intelligence) * AttributeRules.ManaPerIntelligenceModifier,
+                    Regen = Delta(SixAttribute.Wisdom) * AttributeRules.ManaRegenPerWisdomModifier,
+                    Melee = Delta(SixAttribute.Strength) * AttributeRules.DamagePerModifier,
+                    Ranged = Delta(SixAttribute.Dexterity) * AttributeRules.DamagePerModifier,
+                    Speed = Delta(SixAttribute.Dexterity) * AttributeRules.MoveSpeedPerModifier });
+                SystemAPI.GetBuffer<StatsDirty>(actor).Add(default);
+            }
+        }
+    }
+
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
+    [UpdateInGroup(typeof(ItemStage), OrderLast = true), UpdateAfter(typeof(EquipSystem))]
+    public partial struct BeltSystem : ISystem
+    {
+        public void OnUpdate(ref SystemState state)
+        {
+            foreach (var (weapon, active, belt, grid, items) in SystemAPI.Query<RefRO<WeaponRef>, RefRW<ActiveWeapon>,
+                         DynamicBuffer<BeltSlot>, RefRO<ContainerInfo>, DynamicBuffer<InventoryItem>>())
+            {
+                if (!weapon.ValueRO.Kit.IsCreated) continue;
+                int set = weapon.ValueRO.Id == weapon.ValueRO.Kit.Value.Bow ? 1 : 0;
+                var held = new ActiveWeapon { Set = set, Weapon = weapon.ValueRO.Id };
+                belt.Clear();
+                foreach (var item in items)
+                {
+                    if (item.X >= grid.ValueRO.Width)
+                        belt.Add(new BeltSlot { Slot = item.X - grid.ValueRO.Width, Uid = item.Uid });
+                    else if (item.X == -1 && item.Y == (set == 0 ? 1 : 12)) held.Item = item.Item;
+                }
+                active.ValueRW = held;
+            }
+        }
+    }
+
+}

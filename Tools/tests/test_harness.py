@@ -73,7 +73,8 @@ class SelectionTests(unittest.TestCase):
     def test_network_inventory_has_a_focused_gate(self):
         for path in ("ECS/Components/InventoryComponents.cs", "ECS/Simulation/Items/InventorySystems.cs",
                      "ECS/Simulation/Player/InteractionSystems.cs", "Runtime/Rules/InventoryGridRules.cs",
-                     "Editor/StartingInventoryImporter.cs", "Editor/EmberdelveNetEcsItemsGate.cs"):
+                     "Editor/StartingInventoryImporter.cs", "Editor/EmberdelveNetEcsItemsGate.cs",
+                     "Editor/EcsLootParity.cs", "ECS/UI/InventoryWindow.cs", "Runtime/Flow/EcsLoadoutSnapshot.cs"):
             self.assertEqual(self.plan("Assets/Emberdelve/" + path)["gates"], ["NetEcsItems"])
         self.assertIn("NetEcsItems", SETS["all"])
 

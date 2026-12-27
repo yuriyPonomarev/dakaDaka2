@@ -28,6 +28,7 @@ namespace Emberdelve.Components
     }
     public struct CombatProfile
     {
+        public Stats.AttributeScores BaseAttributes;
         public StatBlock Stats;
         public float Regen, ManaRegen, Eye, LowEye, Arc, GuardMove, GuardResist;
         public int RegenDelay, ManaDelay, GuardDelay, Deflect, Stagger, Immunity;
@@ -68,10 +69,11 @@ namespace Emberdelve.Components
         [GhostField] public float ArrowFlat;
         [GhostField] public float Armor;
         [GhostField] public float Movement;
+        [GhostField] public float BonusRegen;
     }
     public struct StatModifier : IBufferElementData
     {
-        public float Health, Mana, Melee, Ranged, Flat, ArrowFlat, Armor, Speed;
+        public float Health, Mana, Melee, Ranged, Flat, ArrowFlat, Armor, Speed, Regen;
         public uint Source;
     }
     public struct StatsDirty : IBufferElementData { }

@@ -19,7 +19,9 @@ namespace Emberdelve.App
     {
         public SubScene Content;
         public Camera Camera;
-        public GameObject PlayerView, EnemyView, ArcherView;
+        public int LootSeed = 713;
+        public bool SpawnChest = true;
+        public GameObject PlayerView, EnemyView, ArcherView, ChestView;
         [Tooltip("Network slice test presets. Each client chooses its own kit before connecting.")]
         public SliceLoadout LocalKit, PartnerKit;
         public bool FirstPerson;
@@ -45,6 +47,7 @@ namespace Emberdelve.App
                 Server = ClientServerBootstrap.CreateServerWorld("Slice server");
                 Load(Server);
                 var manager = Server.EntityManager;
+                manager.CreateSingleton(new LootRoom { Seed = unchecked((uint)LootSeed), Serial = SpawnChest ? 0u : 1u });
                 manager.SetComponentData(manager.CreateEntity(typeof(NetworkStreamRequestListen)),
                     new NetworkStreamRequestListen { Endpoint = endpoint });
                 Clients = new World[Mathf.Clamp(Players, 1, 2)];
@@ -56,8 +59,9 @@ namespace Emberdelve.App
                     manager.CreateSingleton(new SliceControl { Automated = Application.isBatchMode || i > 0, Preset = (int)(i == 0 ? LocalKit : PartnerKit) });
                     if (i == 0)
                     {
+                        world.GetExistingSystemManaged<Emberdelve.UI.HudBindSystem>().Camera = Camera;
                         world.GetExistingSystemManaged<ViewSpawnSystem>().Pool = new SlicePresentation
-                            { Player = PlayerView, Archer = ArcherView, Enemy = EnemyView, Camera = Camera, FirstPerson = FirstPerson };
+                            { Chest = ChestView, Player = PlayerView, Archer = ArcherView, Enemy = EnemyView, Camera = Camera, FirstPerson = FirstPerson };
                         WorldAudio.BindListener(Camera.transform);
                     }
                     else manager.CreateEntity(typeof(ObserverClient));

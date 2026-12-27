@@ -7,6 +7,11 @@ using UnityEngine;
 
 namespace Emberdelve.Authoring
 {
+    public interface IItemRecipes
+    {
+        BlobAssetReference<ItemBook> Build(System.Action<Object> track);
+    }
+
     public sealed class SliceRoomAuthoring : MonoBehaviour
     {
         [System.Serializable]
@@ -38,6 +43,22 @@ namespace Emberdelve.Authoring
                 AddBuffer<FloorReady>(room);
                 AddBuffer<RosterChange>(room);
                 AddComponent<ItemUid>(room);
+#if UNITY_EDITOR
+                var sources = UnityEditor.TypeCache.GetTypesDerivedFrom<IItemRecipes>();
+                if (sources.Count != 1) throw new System.InvalidOperationException("Room item importer required");
+                var loader = (IItemRecipes)System.Activator.CreateInstance(sources[0]);
+                var book = loader.Build(asset => DependsOn(asset));
+                var filter = CollisionMatrix.For(CollisionLayers.Interact);
+                var chest = Unity.Physics.BoxCollider.Create(new BoxGeometry
+                    { Size = new float3(1.05f,.85f,.72f), Orientation = quaternion.identity }, filter);
+                var parcel = Unity.Physics.BoxCollider.Create(new BoxGeometry
+                    { Size = new float3(.6f,.46f,.6f), Orientation = quaternion.identity }, filter);
+                AddBlobAsset(ref book, out _);
+                AddBlobAsset(ref chest, out _);
+                AddBlobAsset(ref parcel, out _);
+                AddComponent(room, new ItemRecipes { Book = book });
+                AddComponent(room, new ItemShapes { Chest = chest, Parcel = parcel });
+#endif
                 AddBuffer<BagDeparture>(room);
                 AddBuffer<InventoryIntent>(room);
                 AddBuffer<InventoryReply>(room);

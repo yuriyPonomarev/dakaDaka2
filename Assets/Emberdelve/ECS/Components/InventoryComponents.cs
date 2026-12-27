@@ -1,10 +1,20 @@
+using Unity.Collections;
 using Unity.Entities;
 using Unity.NetCode;
 
 namespace Emberdelve.Components
 {
+    public static class InventorySlots
+    {
+        public static int Index(DynamicBuffer<InventoryItem> items, ulong id)
+        {
+            for (int i = 0; i < items.Length; ++i) if (items[i].Uid == id) return i;
+            return -1;
+        }
+    }
+
     public enum ContainerKind : byte { Bag, Chest, Corpse, Ground }
-    public enum InventoryAction : byte { Move, Split, Merge, Swap, Take, Store }
+    public enum InventoryAction : byte { Move, Split, Merge, Swap, Take, Store, Equip, Belt, Use, Drop }
     public enum InventoryCode : byte
     {
         Applied, Duplicate, Throttled, Unauthorized, Stale, Missing, Unavailable, Occupied, Invalid, Exhausted
@@ -38,6 +48,7 @@ namespace Emberdelve.Components
         [GhostField] public int Height;
         [GhostField] public int Rarity;
         [GhostField] public int SearchTicks;
+        [GhostField(SendData = false)] public ulong ProfileHigh, ProfileLow;
     }
 
     [GhostComponent(OwnerSendType = SendToOwnerType.SendToOwner)]
@@ -45,6 +56,7 @@ namespace Emberdelve.Components
     {
         [GhostField] public ulong Uid;
         [GhostField] public uint Property;
+        [GhostField] public int Stat;
         [GhostField] public float Value;
     }
 
@@ -53,7 +65,9 @@ namespace Emberdelve.Components
     public struct LootGrant : IBufferElementData
     {
         public InventoryItem Stack;
-        public ItemAffix Affix;
+        public FixedList128Bytes<ItemAffix> Properties;
+        public bool Positioned;
+        public ItemAffix Affix { set => Properties.Add(value); }
     }
 
     public struct ItemUid : IComponentData { public ulong Last, Reserved; }
@@ -96,6 +110,7 @@ namespace Emberdelve.Components
     public struct ContainerAccess : IComponentData
     {
         [GhostField] public uint Number;
+        [GhostField] public ContainerKind Kind;
         [GhostField] public uint Version;
         [GhostField] public int Width;
         [GhostField] public int Height;

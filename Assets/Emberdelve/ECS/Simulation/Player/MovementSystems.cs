@@ -34,12 +34,14 @@ namespace Emberdelve.Simulation.Player
                         value.Flat += m.Flat;
                         value.ArrowFlat += m.ArrowFlat;
                         value.Movement += m.Speed;
+                        value.BonusRegen += m.Regen;
                     }
                     foreach (var effect in statuses)
                     {
                         if (effect.Kind == 1) value.Movement *= effect.Value;
                         if (effect.Kind == 2) { value.Melee *= effect.Value; value.Ranged *= effect.Value; }
                     }
+                    value.Movement = math.max(.1f, value.Movement);
                     value.MaxHealth = math.max(1, value.MaxHealth);
                     value.MaxMana = math.max(0, value.MaxMana);
                     output.ValueRW = value;

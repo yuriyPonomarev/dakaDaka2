@@ -107,6 +107,8 @@ namespace Emberdelve.EditorTools
 
         private static void ConfigureViews(SliceLauncher game, CharacterClassData warrior)
         {
+            game.ChestView = AssetDatabase.LoadAssetAtPath<GameObject>(
+                "Assets/Emberdelve/Art/Models/AI/Meshy/MapDressing/TreasureChest/TreasureChest.prefab");
             var archer = Archer;
             if (!game.ArcherView) game.ArcherView = View("Archer", archer.characterVisual);
             var choices = Enum.GetValues(typeof(SliceLoadout)).Cast<SliceLoadout>().Select(p =>

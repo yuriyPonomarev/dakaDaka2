@@ -1120,11 +1120,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: Emberdelve.App::Emberdelve.App.SliceLauncher
   Content: {fileID: 1260196727}
   Camera: {fileID: 1674731478}
+  LootSeed: 713
+  SpawnChest: 1
   PlayerView: {fileID: 562030822}
   EnemyView: {fileID: 1932876420}
   ArcherView: {fileID: 1302097951}
+  ChestView: {fileID: 4938561443651280130, guid: 39841c97b47e8874c88c157ea9c0e03f, type: 3}
   LocalKit: 0
   PartnerKit: 0
+  FirstPerson: 0
   Players: 2
 --- !u!4 &977334060
 Transform:

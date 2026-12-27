@@ -1211,6 +1211,7 @@
     "Assets/Emberdelve/Runtime/Level/RoyaleMapSnapshot.cs": "Simulation.World",
     "Assets/Emberdelve/Runtime/Movement/PlayerLook.cs": "Simulation.Player",
     "Assets/Emberdelve/Runtime/Movement/PlayerMovement.cs": "Simulation.Player",
+    "Assets/Emberdelve/Runtime/Flow/EcsLoadoutSnapshot.cs": "App",
     "Assets/Emberdelve/Runtime/Net/NetLobbyBridge.cs": "App",
     "Assets/Emberdelve/Runtime/Net/NetRole.cs": "Retire",
     "Assets/Emberdelve/Runtime/Net/NetSceneRoles.cs": "Retire",

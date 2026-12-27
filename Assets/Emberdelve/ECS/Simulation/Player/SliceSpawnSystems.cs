@@ -26,7 +26,21 @@ namespace Emberdelve.Simulation.Player
             foreach (var request in requests)
             {
                 if (!SystemAPI.HasComponent<NetworkStreamInGame>(request.Connection)) continue;
+                bool restore = SystemAPI.HasComponent<EntryLoadout>(request.Connection);
+                if (restore && SystemAPI.GetComponent<EntryLoadout>(request.Connection).Preset != request.Preset)
+                {
+                    ecb.AddComponent<NetworkStreamRequestDisconnect>(request.Connection);
+                    continue;
+                }
                 var actor = ecb.Instantiate(choices[request.Preset].Prefab);
+                if (restore)
+                {
+                    var grants = SystemAPI.GetBuffer<LootGrant>(request.Connection);
+                    ecb.SetBuffer<LootGrant>(actor).CopyFrom(grants);
+                    ecb.AddComponent(actor, SystemAPI.GetComponent<EntryLoadout>(request.Connection));
+                    ecb.RemoveComponent<LootGrant>(request.Connection);
+                    ecb.RemoveComponent<EntryLoadout>(request.Connection);
+                }
                 float side = request.Slot == 0 ? -1 : 1;
                 ecb.SetComponent(actor, LocalTransform.FromPositionRotation(new float3(0, .02f, 1.65f * side),
                     quaternion.RotateY(side > 0 ? math.PI : 0)));
@@ -50,12 +64,13 @@ namespace Emberdelve.Simulation.Player
     {
         public void OnUpdate(ref SystemState state)
         {
-            foreach (var (tuning, weapon, skills) in SystemAPI.Query<RefRO<CharacterTuning>, RefRW<WeaponState>,
-                         DynamicBuffer<SkillSlot>>())
+            foreach (var (tuning, weapon, skills, actor) in SystemAPI.Query<RefRO<CharacterTuning>, RefRW<WeaponState>,
+                         DynamicBuffer<SkillSlot>>().WithEntityAccess())
             {
                 if (weapon.ValueRO.Weapon != 0) continue;
                 ref var cls = ref tuning.ValueRO.Class.Value;
-                weapon.ValueRW.Weapon = cls.primaryWeapon;
+                weapon.ValueRW.Weapon = SystemAPI.HasComponent<EntryLoadout>(actor)
+                    ? SystemAPI.GetComponent<EntryLoadout>(actor).Weapon : cls.primaryWeapon;
                 for (int i = 0; i < cls.activeSkills.Length; ++i)
                     if (cls.activeSkills[i] != 0) skills.Add(new SkillSlot { Skill = cls.activeSkills[i] });
             }

@@ -160,6 +160,17 @@
 | `RarityWeightBlob` | Blob | — | `LootTableBaker` | RarityWeight |
 | `ItemCatalogRef` | Singleton | — | `WorldSetupSystem` | каталог предметов |
 | `InventoryItem[]` | Буфер | да | `InventoryCommandSystem` | стопки, размеры и позиции в контейнере, содержимое сумки получает владелец |
+| `ItemRecipes` | Компонент | — | Baker | таблицы и определения для комнаты |
+| `ItemShapes` | Компонент | — | Baker | коллайдеры взаимодействия |
+| `EntryLoadout` | Компонент | — | EcsLoadoutSnapshot | проверенный комплект соединения и выбранное оружие |
+| `LootRoom` | Компонент | — | `ItemSpawnSystem` | seed комнаты и номер контейнера |
+| `ItemPlacement` | Компонент | — | `DropSystem`, `CorpseSpawnSystem`, `ItemSpawnSystem` | позиция ожидающего размещения контейнера |
+| `CorpseCreated` | Метка | — | `CorpseSpawnSystem` | исключает повторное создание тела |
+| `NearbyLoot[]` | Буфер | да | `NearbyLootSystem` | ближайшие цели без содержимого |
+| `LootRoll` | Компонент | — | `ItemSpawnSystem`, `CorpseSpawnSystem` | однократное наполнение по таблице |
+| `EquipmentRevision` | Компонент | — | `EquipSystem` | применённая версия экипировки и рук |
+| `UseOrder[]` | Входящий | — | `InventoryCommandSystem` | применение проверенного предмета в ConsumableSystem |
+| `UseDebit[]` | Входящий | — | `ConsumableSystem` | списание после завершения в InventoryCommandSystem |
 | `InventoryVersion` | Компонент | да | `InventoryCommandSystem` | номер последнего изменения, у сумки передаётся только владельцу |
 | `InventoryIntent[]` | Входящий | — | `IntentGateSystem` | проверенная очередь с отправителем и статусом, разбирает InventoryCommandSystem |
 | `InventoryReply[]` | Буфер | — | `InventoryReplySystem` | последние адресные ответы на клиенте для экрана сумки |
@@ -167,7 +178,7 @@
 | `RetainedBag` | Компонент | — | `InventoryCommandSystem` | серверная копия сумки отключившегося участника |
 | `ItemAffix[]` | Буфер | да | `InventoryCommandSystem` | номер вещи, свойство, значение |
 | `ItemUid` | Singleton | — | `ItemIdentitySystem` | счётчик номеров вещей на сервере |
-| `ContainerInfo` | Компонент | да | Baker | вид и размер контейнера |
+| `ContainerInfo` | Компонент | да | Baker, `ItemSpawnSystem` | вид и размер задаёт шаблон, сервер назначает номер при размещении |
 | `ContainerAccess` | Компонент | да | `LootSearchSystem` | доступ игрока к текущей цели, её номер, размеры и версия |
 | `InventoryRequest` | RPC | да | `HudBindSystem`, `PickupSystem`, `IntentGateSystem` | номер, ожидаемые версии, действие, адрес контейнера, номера стопок и ячейка назначения |
 | `InventoryResult` | RPC | да | `InventoryCommandSystem` | номер запроса, результат, версии сумки и внешнего контейнера |
@@ -179,8 +190,8 @@
 | `LootSeed` | Компонент | — | `FloorPopulateSystem` | число, от которого зависит бросок |
 | `ChestState` | Компонент | да | `ChestOpenSystem` | закрыт, открыт |
 | `SearchProgress[]` | Буфер | да | `LootSearchSystem` | какие вещи уже раскрыты |
-| `CorpseTag` | Метка | да | `CorpseSpawnSystem` | контейнер появился после смерти |
-| `CorpseOwner` | Компонент | да | `CorpseSpawnSystem` | чьё это тело |
+| `CorpseTag` | Метка | — | `CorpseSpawnSystem` | контейнер появился после смерти |
+| `CorpseOwner` | Компонент | — | `CorpseSpawnSystem` | чьё это тело |
 | `ModuleCatalogRef` | Singleton | — | `WorldSetupSystem` | каталог комнат |
 | `FloorPlan` | Blob | план этажа | `FloorPlanSystem`, `FloorPlanReceiveSystem` | какие комнаты где стоят; сервер считает, клиент получает |
 | `RoomPlacement` | Компонент | — | `FloorBuildSystem` | модуль, позиция, поворот |

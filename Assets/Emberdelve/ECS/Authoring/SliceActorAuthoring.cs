@@ -160,6 +160,17 @@ namespace Emberdelve.Authoring
                 AddBuffer<InteractionDone>(entity);
                 AddComponent<ContainerAccess>(entity);
                 AddBuffer<SearchProgress>(entity);
+                AddBuffer<NearbyLoot>(entity);
+                AddBuffer<EquipmentSlotRef>(entity);
+                AddBuffer<BeltSlot>(entity);
+                AddComponent<EquipmentRevision>(entity);
+                AddComponent<ActiveWeapon>(entity);
+                AddComponent<WeaponRef>(entity);
+                AddComponent<GuardShapeRef>(entity);
+                AddComponent<ConsumableUse>(entity);
+                AddComponent<HealOverTime>(entity);
+                AddBuffer<UseOrder>(entity);
+                AddBuffer<UseDebit>(entity);
                 var sources = UnityEditor.TypeCache.GetTypesDerivedFrom<IStartingInventory>();
                 if (sources.Count != 1) throw new System.InvalidOperationException("Inventory importer required");
                 var items = (IStartingInventory)System.Activator.CreateInstance(sources[0]);

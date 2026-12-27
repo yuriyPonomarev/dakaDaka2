@@ -85,6 +85,7 @@ namespace Emberdelve.View
     {
         public GameObject Player, Archer, Enemy;
         public Camera Camera;
+        public GameObject Chest;
         public bool FirstPerson;
         public sealed class Instance
         {

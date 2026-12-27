@@ -34,7 +34,7 @@ namespace Emberdelve.EditorTools
         private static BlobAssetReference<Collider> shape;
         private static int phase, checks, frame, winner, units;
         private static double deadline;
-        private static ulong weapon, coins, split;
+        private static ulong weapon, coins, split, utility, potion;
         private static InventoryRequest retry;
 
         static EmberdelveNetEcsItemsGate()
@@ -47,6 +47,7 @@ namespace Emberdelve.EditorTools
             EcsProbeGates.RequireBatch();
             EditorSceneManager.OpenScene(EmberdelveEcsSliceBuilder.MainScene);
             var launcher = Object.FindFirstObjectByType<SliceLauncher>();
+            launcher.SpawnChest = false;
             launcher.LocalKit = SliceLoadout.Warrior;
             launcher.PartnerKit = SliceLoadout.Archer;
             SessionState.SetBool(Pending,true);
@@ -135,6 +136,7 @@ namespace Emberdelve.EditorTools
         private static void Setup(EntityManager server)
         {
             Isolated();
+            EcsLootParity.Check(server);
             chest = Grid(server,ContainerKind.Chest,5,4);
             shape = Box.Create(new BoxGeometry { Size = new float3(.8f,.8f,.8f), Orientation = quaternion.identity },
                 CollisionMatrix.For(CollisionLayers.Interact));
@@ -145,10 +147,10 @@ namespace Emberdelve.EditorTools
             server.AddComponentData(chest, new Interactable { Reach = 3,
                 HoldTicks = Mathf.CeilToInt(Emberdelve.Interaction.ChestInteractable.EmberHoldSeconds * SliceRoom.Hz) });
             server.AddComponentData(chest, new ChestState());
-            var sword = Grant("ArmingSwordItem",1);
-            sword.Affix = new ItemAffix { Property = 91, Value = 2.75f };
+            var boots = Grant("FootpadBoots",1);
+            boots.Affix = new ItemAffix { Property = 91, Stat = 6, Value = 2.75f };
             var grants = server.GetBuffer<LootGrant>(chest);
-            grants.Add(sword);
+            grants.Add(boots);
             grants.Add(Grant("EmberCoin",8));
             for (int i = 0; i < 2; ++i)
             {
@@ -345,6 +347,7 @@ namespace Emberdelve.EditorTools
                 return true;
             }
 
+            if (phase >= 15) return Departure(em);
             var owner = game.Clients[winner].EntityManager;
             var actor = Actors[winner];
             if (phase == 5)
@@ -399,13 +402,42 @@ namespace Emberdelve.EditorTools
                 if (!Arrived(7,InventoryCode.Applied) || !Has(winner,coins,8)) return false;
                 Check(!Has(winner,split,3), "Merged source still present");
                 Privacy();
-                Send(winner,Request(winner,8,InventoryAction.Store,coins,0,0));
+                Send(winner,Request(winner,8,InventoryAction.Equip,weapon,8,0));
                 return true;
             }
             if (phase == 11)
             {
+                if (!Arrived(8,InventoryCode.Applied) || owner.GetBuffer<EquipmentSlotRef>(actor).IsEmpty) return false;
+                var gear = owner.GetBuffer<EquipmentSlotRef>(actor)[0];
+                Check(gear.Slot == 8 && gear.Uid == weapon,"Equipment lost identity");
+                uint bandage = Grant("LinenBandage",1).Stack.Item;
+                foreach (var stack in owner.GetBuffer<InventoryItem>(actor)) if (stack.Item == bandage) utility = stack.Uid;
+                Check(utility != 0,"No starting bandage");
+                Send(winner,Request(winner,9,InventoryAction.Belt,utility,0,0));
+                return true;
+            }
+            if (phase == 12)
+            {
+                if (!Arrived(9,InventoryCode.Applied) || owner.GetBuffer<BeltSlot>(actor).IsEmpty) return false;
+                Check(owner.GetBuffer<BeltSlot>(actor)[0].Uid == utility,"Belt is not physical");
+                Send(winner,Request(winner,10,InventoryAction.Drop,utility,0,0));
+                return true;
+            }
+            if (phase == 13)
+            {
+                if (!Arrived(10,InventoryCode.Applied) || Has(winner,utility,1)) return false;
+                bool dropped = false;
+                foreach (var marker in owner.GetBuffer<NearbyLoot>(actor))
+                    if (marker.Kind == ContainerKind.Ground) dropped = true;
+                if (!dropped) return false;
+                Debug.Log("[Items] equipment, physical belt and ground transfer OK");
+                Send(winner,Request(winner,11,InventoryAction.Store,coins,0,0));
+                return true;
+            }
+            if (phase == 14)
+            {
                 if (em.GetBuffer<InventoryItem>(chest).Length != 1) return false;
-                Check(!Answer(winner,8,out _),"Reply already delivered before disconnect");
+                Check(!Answer(winner,11,out _),"Reply already delivered before disconnect");
                 using var connections = em.CreateEntityQuery(typeof(NetworkId));
                 using var list = connections.ToEntityArray(Allocator.Temp);
                 foreach (var entity in list)
@@ -417,6 +449,34 @@ namespace Emberdelve.EditorTools
                     }
                 throw new InvalidOperationException("No winning connection");
             }
+            throw new InvalidOperationException("Bad inventory phase");
+        }
+
+        private static bool Departure(EntityManager em)
+        {
+            int survivor = 1 - winner;
+            var client = game.Clients[survivor].EntityManager;
+            var other = Actors[survivor];
+            var remaining = Single<PartyMember>(em);
+            if (remaining == Entity.Null) return false;
+            if (phase == 16)
+            {
+                if (!Answer(survivor,3,out var result)) return false;
+                if (result != InventoryCode.Applied) throw new InvalidOperationException("Consume " + result);
+                if (Has(survivor,potion,1) || em.GetComponentData<Health>(remaining).Value <= 25) return false;
+                --units;
+                em.GetBuffer<DamageEvent>(remaining).Add(new DamageEvent { Amount = 9999 });
+                return true;
+            }
+            if (phase == 17)
+            {
+                var corpse = Single<CorpseOwner>(em);
+                if (corpse == Entity.Null) return false;
+                Check(em.GetBuffer<InventoryItem>(remaining).IsEmpty && !em.GetBuffer<InventoryItem>(corpse).IsEmpty &&
+                    em.GetComponentData<CorpseOwner>(corpse).Player == Players[survivor], "Corpse transfer failed");
+                Debug.Log($"[Items] healing, single debit and corpse transfer OK, remaining={Audit(em)} consumed=1");
+                return true;
+            }
             var bag = Single<RetainedBag>(em);
             if (bag == Entity.Null) return false;
             Check(em.GetComponentData<RetainedBag>(bag).Player == Players[winner] && !em.HasComponent<GhostInstance>(bag),
@@ -427,6 +487,13 @@ namespace Emberdelve.EditorTools
                 "Chest lost the deposit");
             Check(Audit(em) == units, "Inventory conservation after disconnect");
             Debug.Log($"[Items] units={units} after={Audit(em)} unique IDs, gear affix, retained bag and deposit OK");
+            uint drink = Grant("BloodDraught",1).Stack.Item;
+            foreach (var row in client.GetBuffer<InventoryItem>(other)) if (row.Item == drink) potion = row.Uid;
+            Check(potion != 0, "Missing potion");
+            var hp = em.GetComponentData<Health>(remaining);
+            hp.Value = 24;
+            em.SetComponentData(remaining,hp);
+            Send(survivor,Request(survivor,3,InventoryAction.Use,potion,0,0));
             return true;
         }
 
@@ -444,7 +511,7 @@ namespace Emberdelve.EditorTools
                 var server = game.Server.EntityManager;
                 if (!Step(server)) return;
                 if (phase >= 1) Check(Audit(server) == units, "Unit count at phase " + phase);
-                if (++phase == 13) { Finish(true); return; }
+                if (++phase == 18) { Finish(true); return; }
                 deadline = now + 15;
             }
             catch (Exception ex)

@@ -54,6 +54,48 @@ namespace Emberdelve.Simulation.Items
             using var ecb = new EntityCommandBuffer(Allocator.Temp);
             var queue = SystemAPI.GetSingletonBuffer<InventoryIntent>();
             var em = state.EntityManager;
+            // The debit and its healing event were accepted together before any inventory requests.
+            foreach (var (debits, stacks, revision) in SystemAPI.Query<DynamicBuffer<UseDebit>,
+                         DynamicBuffer<InventoryItem>, RefRW<InventoryVersion>>())
+            {
+                foreach (var debit in debits)
+                {
+                    int index = InventoryTransfer.Index(stacks, debit.Uid);
+                    if (--stacks.ElementAt(index).Count == 0) stacks.RemoveAt(index);
+                    revision.ValueRW.Value++;
+                }
+                debits.Clear();
+            }
+            foreach (var (owner, entity) in SystemAPI.Query<RefRO<CorpseOwner>>().WithAll<ItemPlacement>().WithEntityAccess())
+            {
+                var actor = owner.ValueRO.Actor;
+                if (!em.HasBuffer<InventoryItem>(actor)) continue;
+                var source = em.GetBuffer<InventoryItem>(actor);
+                var target = em.GetBuffer<InventoryItem>(entity);
+                var grid = em.GetComponentData<ContainerInfo>(actor);
+                // Growing another buffer of the same type invalidates array enumerators. Copy each
+                // complete buffer into the fresh corpse before releasing any of the actor's holdings.
+                var properties = em.GetBuffer<ItemAffix>(actor);
+                var pending = em.GetBuffer<LootGrant>(actor);
+                target.CopyFrom(source);
+                em.GetBuffer<ItemAffix>(entity).CopyFrom(properties);
+                em.GetBuffer<LootGrant>(entity).CopyFrom(pending);
+                for (int i = 0; i < target.Length; ++i)
+                {
+                    ref var item = ref target.ElementAt(i);
+                    // Preserve bag coordinates, then one row for the belt and five rows per equipment slot.
+                    if (item.X < 0) { item.X = 0; item.Y = grid.Height + 1 + (item.Y - 1) * 5; }
+                    else if (item.X >= grid.Width) { item.X -= grid.Width; item.Y = grid.Height; }
+                }
+                source.Clear();
+                properties.Clear();
+                pending.Clear();
+                var revision = em.GetComponentData<InventoryVersion>(actor);
+                revision.Value++;
+                em.SetComponentData(actor, revision);
+                em.SetComponentData(entity, revision);
+            }
+            var recipes = SystemAPI.TryGetSingleton<ItemRecipes>(out var data) ? data : default;
             foreach (var intent in queue)
             {
                 var conn = intent.Connection;
@@ -71,7 +113,7 @@ namespace Emberdelve.Simulation.Items
                     if (reply.Code == InventoryCode.Applied)
                     {
                         ulong split = intent.Request.Action == InventoryAction.Split ? Next(ref cursor,counter.Last) : 0;
-                        reply.Code = Apply(em,actor,intent.Request,split,ref reply);
+                        reply.Code = Apply(em,ecb,recipes,actor,intent.Request,split,ref reply);
                     }
                     reply.BagVersion = em.GetComponentData<InventoryVersion>(actor).Value;
                 }
@@ -100,7 +142,7 @@ namespace Emberdelve.Simulation.Items
             if (!ecb.IsEmpty) ecb.Playback(em);
         }
 
-        private static InventoryCode Apply(EntityManager em, Entity actor, in InventoryRequest cmd,
+        private static InventoryCode Apply(EntityManager em, EntityCommandBuffer ecb, ItemRecipes recipes, Entity actor, in InventoryRequest cmd,
             ulong split, ref InventoryResult reply)
         {
             var version = em.GetComponentData<InventoryVersion>(actor);
@@ -137,6 +179,38 @@ namespace Emberdelve.Simulation.Items
                 if (code != InventoryCode.Applied) return code;
                 reply.OtherVersion = ++external.Value;
                 em.SetComponentData(other,external);
+                if (grid.Kind == ContainerKind.Ground && contents.IsEmpty) ecb.DestroyEntity(other);
+            }
+            else if (cmd.Action == InventoryAction.Drop)
+                code = DropSystem.Drop(em,ecb,actor,cmd,items,affixes);
+            else if (cmd.Action == InventoryAction.Equip || cmd.Action == InventoryAction.Belt)
+            {
+                int at = InventoryTransfer.Index(items,cmd.Source);
+                if (at < 0) return InventoryCode.Missing;
+                var spec = recipes.Book.Value.Lookup(items[at].Item);
+                var kit = em.GetComponentData<CombatKitRef>(actor).Value;
+                var assign = cmd;
+                if (cmd.Action == InventoryAction.Equip && spec.Slot == 1)
+                {
+                    if (assign.X == 0) assign.X = spec.Weapon == kit.Value.Bow ? 12 : 1;
+                    if (spec.Weapon != (assign.X == 12 ? kit.Value.Bow : kit.Value.Sword)) return InventoryCode.Unavailable;
+                }
+                code = InventoryTransfer.Assign(assign,bag,items,ref recipes.Book.Value);
+            }
+            else if (cmd.Action == InventoryAction.Use)
+            {
+                if (cmd.Container != 0 || cmd.OtherVersion != 0 || cmd.Target != 0 || cmd.Amount != 0) return InventoryCode.Invalid;
+                int index = InventoryTransfer.Index(items,cmd.Source);
+                if (index < 0) return InventoryCode.Missing;
+                var stack = items[index];
+                if (stack.X < 0 || recipes.Book.Value.Lookup(stack.Item).Heal <= 0 ||
+                    stack.ProfileHigh != 0 || stack.ProfileLow != 0) return InventoryCode.Invalid;
+                var hp = em.GetComponentData<Health>(actor);
+                var orders = em.GetBuffer<UseOrder>(actor);
+                if (hp.Value >= hp.Max || !orders.IsEmpty || em.GetComponentData<ConsumableUse>(actor).Uid != 0 ||
+                    em.GetComponentData<HealOverTime>(actor).Ticks > 0) return InventoryCode.Unavailable;
+                orders.Add(new UseOrder { Uid = stack.Uid, Hurt = hp.Hurt, Version = version.Value + 1 });
+                code = InventoryCode.Applied;
             }
             else code = InventoryTransfer.Within(cmd,bag,items,affixes,split);
             if (code == InventoryCode.Applied)

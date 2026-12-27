@@ -27,7 +27,7 @@ namespace Emberdelve.Simulation.Player
                 ref readonly var hp = ref health.ValueRO;
                 if (hp.Value <= 0) continue;
                 if (!m.Spent.IsValid || now.TicksSince(m.Spent) >= k.ManaDelay)
-                    m.Value = math.min(m.Max, m.Value + k.ManaRegen / SliceRoom.Hz);
+                    m.Value = math.min(m.Max, m.Value + math.max(0, k.ManaRegen + stats.ValueRO.BonusRegen) / SliceRoom.Hz);
                 if (hp.Value < hp.Max && k.Regen > 0 && damage.IsEmpty &&
                     (!hp.Hurt.IsValid || now.TicksSince(hp.Hurt) >= k.RegenDelay))
                     damage.Add(new DamageEvent { Tick = now, Healing = true, Amount = k.Regen / SliceRoom.Hz });

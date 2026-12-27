@@ -7,11 +7,7 @@ namespace Emberdelve.Simulation.Items
     // One writer calls these operations on the server. Validate both sides before changing either one.
     internal static class InventoryTransfer
     {
-        internal static int Index(DynamicBuffer<InventoryItem> items, ulong id)
-        {
-            for (int i = 0; i < items.Length; ++i) if (items[i].Uid == id) return i;
-            return -1;
-        }
+        internal static int Index(DynamicBuffer<InventoryItem> items, ulong id) => InventorySlots.Index(items, id);
 
         private static bool HasAffixes(DynamicBuffer<ItemAffix> properties, ulong id)
         {
@@ -27,6 +23,7 @@ namespace Emberdelve.Simulation.Items
             {
                 if (i == ignore || i == partner) continue;
                 var occupied = items[i];
+                if (occupied.X < 0 || occupied.X >= grid.Width) continue;
                 if (InventoryGridRules.Overlap(x,y,stack.Width,stack.Height,
                     occupied.X,occupied.Y,occupied.Width,occupied.Height)) return false;
             }
@@ -38,18 +35,23 @@ namespace Emberdelve.Simulation.Items
         {
             var stack = grant.Stack;
             if (id == 0 || stack.Item == 0 || stack.Count < 1 || stack.Count > stack.Limit ||
-                (grant.Affix.Property != 0 && stack.Count != 1)) return false;
-            for (int y = 0; y < grid.Height; ++y)
-            for (int x = 0; x < grid.Width; ++x)
+                (!grant.Properties.IsEmpty && stack.Count != 1)) return false;
+            for (int y = grant.Positioned ? stack.Y : 0; y < (grant.Positioned ? stack.Y + 1 : grid.Height); ++y)
+            for (int x = grant.Positioned ? stack.X : 0; x < (grant.Positioned ? stack.X + 1 : grid.Width); ++x)
             {
-                if (!Free(grid, items, stack, x, y)) continue;
+                if (grant.Positioned && (x < 0 || x >= grid.Width))
+                {
+                    if (grid.Kind != ContainerKind.Bag) return false;
+                    foreach (var existing in items) if (existing.X == x && existing.Y == y) return false;
+                }
+                else if (!Free(grid, items, stack, x, y)) continue;
                 stack.X = x;
                 stack.Y = y;
                 stack.Uid = id;
                 items.Add(stack);
-                if (grant.Affix.Property != 0)
+                foreach (var property in grant.Properties)
                 {
-                    var affix = grant.Affix;
+                    var affix = property;
                     affix.Uid = id;
                     properties.Add(affix);
                 }
@@ -66,6 +68,7 @@ namespace Emberdelve.Simulation.Items
             int from = Index(items, cmd.Source);
             if (from < 0) return InventoryCode.Missing;
             var a = items[from];
+            if ((a.X < 0 || a.X >= grid.Width) && cmd.Action != InventoryAction.Move) return InventoryCode.Invalid;
             if (cmd.Action == InventoryAction.Move || cmd.Action == InventoryAction.Split)
             {
                 if (cmd.Target != 0) return InventoryCode.Invalid;
@@ -90,6 +93,7 @@ namespace Emberdelve.Simulation.Items
             int to = Index(items,cmd.Target);
             if (to < 0) return InventoryCode.Missing;
             var b = items[to];
+            if (b.X < 0 || b.X >= grid.Width) return InventoryCode.Invalid;
             if (cmd.X != b.X || cmd.Y != b.Y) return InventoryCode.Stale;
             if (cmd.Action == InventoryAction.Merge)
             {
@@ -121,21 +125,66 @@ namespace Emberdelve.Simulation.Items
             int at = Index(from,cmd.Source);
             if (at < 0) return InventoryCode.Missing;
             var stack = from[at];
+            if (stack.X < 0) return InventoryCode.Invalid;
             if (Index(to, stack.Uid) >= 0 || HasAffixes(destAffixes, stack.Uid)) return InventoryCode.Invalid;
-            if (!Free(destination,to,stack,cmd.X,cmd.Y)) return InventoryCode.Occupied;
-
-            stack.X = cmd.X;
-            stack.Y = cmd.Y;
+            int x = cmd.X, y = cmd.Y;
+            if (x == -1 && y == -1)
+            {
+                for (int slot = 0; slot < destination.Width * destination.Height; ++slot)
+                    if (Free(destination, to, stack, slot % destination.Width, slot / destination.Width))
+                    {
+                        x = slot % destination.Width;
+                        y = slot / destination.Width;
+                        break;
+                    }
+            }
+            if (!Free(destination,to,stack,x,y)) return InventoryCode.Occupied;
+            stack.X = x;
+            stack.Y = y;
             to.EnsureCapacity(to.Length + 1);
             destAffixes.EnsureCapacity(destAffixes.Length + sourceAffixes.Length);
             to.Add(stack);
-            for (int i = 0; i < sourceAffixes.Length;)
-            {
-                if (sourceAffixes[i].Uid != stack.Uid) { ++i; continue; }
-                destAffixes.Add(sourceAffixes[i]);
-                sourceAffixes.RemoveAt(i);
-            }
+            MoveAffixes(stack.Uid, sourceAffixes, destAffixes);
             from.RemoveAt(at);
+            return InventoryCode.Applied;
+        }
+
+        internal static void MoveAffixes(ulong uid, DynamicBuffer<ItemAffix> source, DynamicBuffer<ItemAffix> destination)
+        {
+            for (int i = 0; i < source.Length;)
+            {
+                if (source[i].Uid != uid) { ++i; continue; }
+                destination.Add(source[i]);
+                source.RemoveAt(i);
+            }
+        }
+
+        internal static InventoryCode Assign(in InventoryRequest cmd, in ContainerInfo bag,
+            DynamicBuffer<InventoryItem> items, ref ItemBook book)
+        {
+            int at = Index(items, cmd.Source);
+            if (at < 0) return InventoryCode.Missing;
+            if (cmd.Target != 0 || cmd.Container != 0 || cmd.OtherVersion != 0 || cmd.Amount != 0) return InventoryCode.Invalid;
+            var item = items[at];
+            var spec = book.Lookup(item.Item);
+            if (cmd.Action == InventoryAction.Belt)
+            {
+                if (cmd.X < 0 || cmd.X >= 6 || spec.BeltLimit < item.Count) return InventoryCode.Invalid;
+                item.X = bag.Width + cmd.X;
+                item.Y = 0;
+            }
+            else
+            {
+                int slot = cmd.X == 0 ? spec.Slot : cmd.X;
+                bool accepts = spec.Slot == slot || (spec.Slot == 10 && slot == 11) ||
+                    (spec.Slot == 1 && slot == 12) || (spec.Slot == 2 && slot == 13);
+                if (slot < 1 || slot > 13 || !accepts || item.Count != 1) return InventoryCode.Invalid;
+                item.X = -1;
+                item.Y = slot;
+            }
+            foreach (var other in items)
+                if (item.X == other.X && item.Y == other.Y) return InventoryCode.Occupied;
+            items[at] = item;
             return InventoryCode.Applied;
         }
     }

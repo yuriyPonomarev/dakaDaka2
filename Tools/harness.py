@@ -85,6 +85,15 @@ def select(paths, sets):
         elif p.startswith("Assets/Emberdelve/ECS/Tests/") and p.endswith(".cs"):
             file_edit, why = True, "ECS EditMode tests"
         elif p in ("Assets/Emberdelve/Editor/EmberdelveNetEcsItemsGate.cs",
+                   "Assets/Emberdelve/Editor/ItemRecipeImporter.cs",
+                   "Assets/Emberdelve/Editor/EcsLootParity.cs",
+                   "Assets/Emberdelve/ECS/Components/ItemRecipes.cs",
+                   "Assets/Emberdelve/ECS/Components/ItemActions.cs",
+                   "Assets/Emberdelve/ECS/Simulation/Player/ConsumableSystem.cs",
+                   "Assets/Emberdelve/ECS/UI/HudBindSystem.cs",
+                   "Assets/Emberdelve/ECS/UI/InventoryWindow.cs",
+                   "Assets/Emberdelve/ECS/View/ChestViewSystem.cs",
+                   "Assets/Emberdelve/Runtime/Flow/EcsLoadoutSnapshot.cs",
                    "Assets/Emberdelve/Editor/StartingInventoryImporter.cs",
                    "Assets/Emberdelve/Runtime/Rules/InventoryGridRules.cs",
                    "Assets/Emberdelve/ECS/Components/InventoryComponents.cs",

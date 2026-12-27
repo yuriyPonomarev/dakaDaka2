@@ -10,14 +10,29 @@ namespace Emberdelve.App
     [UpdateInGroup(typeof(GhostInputSystemGroup))]
     public partial struct UiFocusSystem : ISystem
     {
+        private uint lastContainer;
         public void OnCreate(ref SystemState state) => state.RequireForUpdate<SliceControl>();
         public void OnUpdate(ref SystemState state)
         {
             ref var controls = ref SystemAPI.GetSingletonRW<SliceControl>().ValueRW;
-            if (!controls.Automated && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
-                controls.Locked = !controls.Locked;
-            foreach (var (_, actor) in SystemAPI.Query<RefRO<PlayerCommand>>().WithAll<GhostOwnerIsLocal>().WithEntityAccess())
-                SystemAPI.SetComponentEnabled<InputLocked>(actor, controls.Locked);
+            if (!controls.Automated && Keyboard.current != null)
+            {
+                if (Keyboard.current.iKey.wasPressedThisFrame) controls.BagOpen = !controls.BagOpen;
+                if (Keyboard.current.escapeKey.wasPressedThisFrame)
+                {
+                    if (controls.BagOpen) controls.BagOpen = false;
+                    else controls.Locked = !controls.Locked;
+                }
+            }
+            foreach (var (access, hp, actor) in SystemAPI.Query<RefRO<ContainerAccess>,RefRO<Health>>()
+                         .WithAll<GhostOwnerIsLocal>().WithEntityAccess())
+            {
+                uint number = access.ValueRO.Number;
+                if (!controls.Automated && number != 0 && lastContainer != number) controls.BagOpen = true;
+                lastContainer = number;
+                if (hp.ValueRO.Value <= 0) controls.BagOpen = false;
+                SystemAPI.SetComponentEnabled<InputLocked>(actor, controls.Locked || controls.BagOpen);
+            }
         }
     }
 
@@ -33,6 +48,8 @@ namespace Emberdelve.App
                          .WithAll<GhostOwnerIsLocal>().WithEntityAccess())
             {
                 var input = new PlayerCommand { Aim = controls.Aim };
+                if (controls.Automated) input.Aim = controls.Next.Aim;
+                if (party.ValueRO.Slot == 1) input.Aim.x += 180;
                 if (!SystemAPI.IsComponentEnabled<InputLocked>(actor))
                 {
                     if (controls.Automated)

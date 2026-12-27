@@ -148,6 +148,8 @@
 
 | Система | Сборка | Что делает |
 |---|---|---|
+| `NearbyLootSystem` | Emberdelve.Simulation.Items | передаёт местоположение ближайших контейнеров без содержимого |
+| `ChestViewSystem` | Emberdelve.View | отображает сундук по публичному состоянию |
 | `LootRollSystem` | Emberdelve.Simulation.Items | бросает добычу по таблице и seed |
 | `ItemIdentitySystem` | Emberdelve.Simulation.Items | выдаёт номера экземпляров |
 | `PickupSystem` | Emberdelve.Simulation.Items | превращает подбор в запрос к контейнеру |

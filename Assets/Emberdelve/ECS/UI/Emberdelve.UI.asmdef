@@ -3,7 +3,13 @@
   "references": [
     "Emberdelve.Rules",
     "Emberdelve.Components",
-    "UnityEngine.UI"
+    "UnityEngine.UI",
+    "Unity.Entities",
+    "Unity.NetCode",
+    "Unity.Collections",
+    "Unity.Mathematics",
+    "Unity.InputSystem",
+    "Unity.Transforms"
   ],
   "autoReferenced": true
 }
