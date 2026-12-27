@@ -1,5 +1,5 @@
 {
-  "name": "Emberdelve.UI",
+  "name": "Emberdelve.UI.Legacy",
   "references": [
     "Emberdelve.Runtime",
     "Emberdelve.Rules",

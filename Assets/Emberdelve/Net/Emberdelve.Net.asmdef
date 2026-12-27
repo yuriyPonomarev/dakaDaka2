@@ -1,8 +1,8 @@
 {
-  "name": "Emberdelve.Net",
+  "name": "Emberdelve.Net.Legacy",
   "references": [
     "Emberdelve.Runtime",
-    "Emberdelve.UI",
+    "Emberdelve.UI.Legacy",
     "Emberdelve.Rules",
     "Emberdelve.NetRules",
     "Unity.Netcode.Runtime",

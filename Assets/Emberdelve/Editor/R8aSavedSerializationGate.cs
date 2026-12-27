@@ -13,7 +13,7 @@ namespace Emberdelve.EditorTools
 {
     /// <summary>
     /// Read-only saved-asset and scene serialization gate for the R8a assembly split.
-    /// Enumerates every ScriptableObject asset under Assets/Emberdelve/Data, opens the two saved
+    /// Enumerates every ScriptableObject asset under Assets/Emberdelve/Data, opens the saved gameplay
     /// scenes additively, and never saves or mutates anything. Prints exactly one summary line:
     /// [Emberdelve][R8aSavedSerialization] PASS|FAIL checks=N failures=M (failure details are
     /// separate "detail" lines). In batch mode exits 0 on pass, 1 on failure.
@@ -26,10 +26,11 @@ namespace Emberdelve.EditorTools
         private const string Tag = "[Emberdelve][R8aSavedSerialization]";
         private const string DataRoot = "Assets/Emberdelve/Data";
         private const string RuntimeAssemblyName = "Emberdelve.Runtime";
-        private const string UiAssemblyName = "Emberdelve.UI";
+        private const string UiAssemblyName = "Emberdelve.UI.Legacy";
         private const string RulesAssemblyName = "Emberdelve.Rules";
         private const string EditorAssemblyName = "Emberdelve.Editor";
         private const string LobbyScene = "Assets/Emberdelve/Scenes/Lobby.unity";
+        private const string NetPlayerPath = "Assets/Emberdelve/Prefabs/Net/Emberdelve_NetPlayer.prefab";
         private const string LevelScene = "Assets/Emberdelve/Scenes/Emberdelve_Level01.unity";
 
         private static int _checks;
@@ -89,7 +90,9 @@ namespace Emberdelve.EditorTools
 
                 originalSetup = EditorSceneManager.GetSceneManagerSetup();
                 var loaded = new Dictionary<string, Scene>();
-                foreach (string path in new[] { LobbyScene, LevelScene })
+                string[] levels = { LevelScene, "Assets/Emberdelve/Scenes/Emberdelve_Crypts.unity",
+                    "Assets/Emberdelve/Scenes/Emberdelve_ModularCrypts.unity" };
+                foreach (string path in levels.Prepend(LobbyScene))
                 {
                     Scene scene = SceneManager.GetSceneByPath(path);
                     if (!scene.IsValid() || !scene.isLoaded)
@@ -110,8 +113,24 @@ namespace Emberdelve.EditorTools
                 }
 
                 CheckComponent(loaded, LobbyScene, "Emberdelve.Flow.LobbyController", UiAssemblyName);
-                CheckComponent(loaded, LevelScene, "Emberdelve.UI.HudController", UiAssemblyName);
-                CheckComponent(loaded, LevelScene, "Emberdelve.UI.ResultScreenController", UiAssemblyName);
+                CheckComponent(loaded, LobbyScene, "Emberdelve.UI.LobbyOnlinePanel", UiAssemblyName);
+                foreach (string path in levels)
+                {
+                    CheckComponent(loaded, path, "Emberdelve.UI.HudController", UiAssemblyName);
+                    CheckComponent(loaded, path, "Emberdelve.UI.ResultScreenController", UiAssemblyName);
+                }
+
+                GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(NetPlayerPath);
+                Check(prefab != null, NetPlayerPath + " loads");
+                if (prefab != null)
+                {
+                    var rig = prefab.GetComponentInChildren<Emberdelve.Net.NetPlayerRig>(true);
+                    Check(rig != null && rig.GetType().Assembly.GetName().Name == "Emberdelve.Net.Legacy",
+                        NetPlayerPath + " contains the legacy network rig");
+                    Check(prefab.GetComponentsInChildren<Transform>(true).All(t =>
+                        GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(t.gameObject) == 0),
+                        NetPlayerPath + " has no missing MonoBehaviour scripts");
+                }
                 CheckComponent(loaded, LevelScene, "Emberdelve.Player.PlayerRig", RuntimeAssemblyName);
             }
             catch (Exception exception)

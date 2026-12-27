@@ -3,10 +3,10 @@
   "references": [
     "Emberdelve.Runtime",
     "Emberdelve.Rules",
-    "Emberdelve.UI",
+    "Emberdelve.UI.Legacy",
     "Emberdelve.Review",
     "Emberdelve.NetRules",
-    "Emberdelve.Net",
+    "Emberdelve.Net.Legacy",
     "Unity.Netcode.Runtime",
     "Unity.InputSystem",
     "Unity.RenderPipelines.Core.Runtime",

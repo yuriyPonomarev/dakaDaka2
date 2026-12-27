@@ -716,6 +716,7 @@ namespace Emberdelve.EditorTools
                 resolvedScripts++;
                 bool network = typeof(NetworkBehaviour).IsAssignableFrom(type) || type == typeof(NetworkManager) ||
                                (type.Namespace != null && type.Namespace.StartsWith("Unity.Netcode", StringComparison.Ordinal)) ||
+                               type.Assembly == typeof(Emberdelve.Net.NetPlayerRig).Assembly ||
                                type.Assembly.GetName().Name == "Emberdelve.Net";
                 if (network)
                 {
