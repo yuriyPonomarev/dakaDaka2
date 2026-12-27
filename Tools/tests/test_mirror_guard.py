@@ -82,6 +82,14 @@ try { & ./Tools/Run-All.ps1 -Release; throw 'Unexpected acceptance' }
 catch { if ($_.Exception.Message -ne '-Release requires -Build') { throw } }
 """)
 
+    def test_release_timing_rejects_cached_or_development_builds(self):
+        self.shell("""
+foreach ($flags in @(@{Release=$true}, @{NoBuildCache=$true})) {
+    try { & ./Tools/Run-All.ps1 -Build -MeasureReleaseBuild @flags; throw 'Unexpected acceptance' }
+    catch { if ($_.Exception.Message -ne '-MeasureReleaseBuild requires -Build -Release -NoBuildCache') { throw } }
+}
+""")
+
     def test_playable_copyback_uses_mirror_and_preserves_custom_name(self):
         # Exercise the real Windows copy-back branch without building the game or reserving the live mirror.
         with tempfile.TemporaryDirectory() as temp:
@@ -93,6 +101,7 @@ function Start-Process($FilePath, $ArgumentList, [switch]$PassThru, $WindowStyle
     $project = $ArgumentList[[array]::IndexOf($ArgumentList, '-projectPath') + 1].Trim('"')
     if ($project -ne (Resolve-Path ../DakaDaka_ci).Path) { throw 'Unexpected editor target' }
     if (($ArgumentList -contains '--ember-build-release') -ne $releaseExpected) { throw 'Wrong build profile' }
+    if (($ArgumentList -contains '--ember-measure-release-build') -ne $timingExpected) { throw 'Wrong timing option' }
     $output = $ArgumentList[[array]::IndexOf($ArgumentList, '--ember-build-output') + 1].Trim('"')
     $expected = Join-Path $project 'Builds/Playable'
     if (!$output.StartsWith($expected + [IO.Path]::DirectorySeparatorChar)) { throw 'Unexpected build destination' }
@@ -104,9 +113,11 @@ function Start-Process($FilePath, $ArgumentList, [switch]$PassThru, $WindowStyle
     $fake | Add-Member ScriptMethod Refresh { }
     return $fake
 }
-foreach ($releaseExpected in @($false, $true)) {
+foreach ($profile in @('development', 'release', 'timing')) {
+    $releaseExpected = $profile -ne 'development'
+    $timingExpected = $profile -eq 'timing'
     $dest = Join-Path (Get-Location) 'Builds/Custom Folder/Named Player.exe'
-    & ./Tools/Run-All.ps1 -NoSync -SkipGates -Build -Release:$releaseExpected -EnableAudio -UnityExe (Join-Path (Get-Location) 'fixture.exe') -PlayableOutput $dest
+    & ./Tools/Run-All.ps1 -NoSync -SkipGates -Build -Release:$releaseExpected -NoBuildCache:$timingExpected -MeasureReleaseBuild:$timingExpected -EnableAudio -UnityExe (Join-Path (Get-Location) 'fixture.exe') -PlayableOutput $dest
     if ($LASTEXITCODE -ne 0) { throw 'Build runner failed' }
 }
 """, cwd=source)

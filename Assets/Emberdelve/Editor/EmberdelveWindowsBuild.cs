@@ -197,7 +197,11 @@ namespace Emberdelve.EditorTools
                 }
 
                 bool release = Array.IndexOf(Environment.GetCommandLineArgs(), "--ember-build-release") >= 0;
+                bool measure = Array.IndexOf(Environment.GetCommandLineArgs(), "--ember-measure-release-build") >= 0;
+                if (measure && (!release || !Application.isBatchMode || Environment.GetEnvironmentVariable("EMBER_BUILD_CACHE") != "0"))
+                    throw new InvalidOperationException("Use Run-All -Build -Release -NoBuildCache -MeasureReleaseBuild.");
                 bool ok = BuildNetFinalPlayer(location, out string error, release);
+                if (measure && ok) ok = TimeReleasePairs(location, out error);
                 if (ok) Debug.Log(Tag + " net-playable PASS output=" + location);
                 else Debug.LogError(Tag + " net-playable FAIL " + error);
                 EmberdelveGateExit.Exit(ok ? 0 : 1);
@@ -209,12 +213,31 @@ namespace Emberdelve.EditorTools
             }
         }
 
+        // T6. The initial successful build warms the Editor and validates the output location.
+        // Reuse the same path for both sides of each pair. The harness payload cache is disabled.
+        private static bool TimeReleasePairs(string location, out string error)
+        {
+            error = null;
+            for (int pair = 1; pair <= 3; pair++)
+            {
+                foreach (bool clean in new[] { true, false })
+                {
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    if (!BuildNetFinalPlayer(location, out error, release: true, clean: clean)) return false;
+                    clock.Stop();
+                    Debug.Log(FormattableString.Invariant(
+                        $"[EcsBuildTiming] pair={pair} clean={clean} seconds={clock.Elapsed.TotalSeconds:F3}"));
+                }
+            }
+            return true;
+        }
+
         /// <summary>
         /// U3A5: builds the Windows x64 player with scenes [Lobby, ModularCrypts], plus everything the
         /// network layer needs at run time (the generated player prefab and its Resources catalog; the Net assembly is auto-referenced).
         /// Used by the final proof gate and by BuildNetPlayable. Does not touch the editor build settings and never exits the Editor.
         /// </summary>
-        internal static bool BuildNetFinalPlayer(string exePath, out string error, bool release = false)
+        internal static bool BuildNetFinalPlayer(string exePath, out string error, bool release = false, bool clean = false)
         {
             error = null;
             try
@@ -245,6 +268,7 @@ namespace Emberdelve.EditorTools
                     options = release ? BuildOptions.None : BuildOptions.Development
                 };
 
+                if (clean) options.options |= BuildOptions.CleanBuildCache;
                 Debug.Log(Tag + " net-final options=" + options.options + " scenes=[" + string.Join(", ", options.scenes) + "] output=" + exePath);
                 return EmberdelvePlayerBuildCache.Build(options, "net-final", out error);
             }

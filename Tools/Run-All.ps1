@@ -4,6 +4,7 @@ param(
     [switch]$EditMode,
     [switch]$Build,
     [switch]$Release,
+    [switch]$MeasureReleaseBuild,
     [switch]$NoSync,
     [switch]$SkipGates,
     [switch]$NoBuildCache,
@@ -26,6 +27,7 @@ param(
 # artifacts"); its list goes to <run>\clean.log. -NoClean skips that.
 $ErrorActionPreference='Stop'
 if($Release -and !$Build){throw '-Release requires -Build'}
+if($MeasureReleaseBuild -and (!$Release -or !$NoBuildCache)){throw '-MeasureReleaseBuild requires -Build -Release -NoBuildCache'}
 if($SkipGates -and !$EditMode -and !$Build){throw '-SkipGates requires -EditMode or -Build'}
 if($SkipGates){$Set='none'}
 $env:EMBER_BUILD_CACHE=if($NoBuildCache){'0'}else{'1'}
@@ -215,6 +217,7 @@ if($Build){
     Write-Output 'BUILD playable'
     $buildArgs=@('-batchmode','-nographics','-quit','-projectPath',('"' + $ci + '"'),'-logFile',('"' + $buildLog + '"'),'-executeMethod','Emberdelve.EditorTools.EmberdelveWindowsBuild.BuildNetPlayable','--ember-build-output',('"' + $ciExe + '"'))
     if ($Release) { $buildArgs += '--ember-build-release' }
+    if ($MeasureReleaseBuild) { $buildArgs += '--ember-measure-release-build' }
     $buildArgs += @(Get-VerificationAudioArguments)
     $b=Invoke-Unity $buildArgs $TimeoutSeconds
     if($b.ExitCode -eq 0 -and !$b.TimedOut -and (Test-Path -LiteralPath $ciExe)){
