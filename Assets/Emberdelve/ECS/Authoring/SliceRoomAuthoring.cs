@@ -37,6 +37,10 @@ namespace Emberdelve.Authoring
                 AddBuffer<SpawnRequest>(room);
                 AddBuffer<FloorReady>(room);
                 AddBuffer<RosterChange>(room);
+                AddComponent<ItemUid>(room);
+                AddBuffer<BagDeparture>(room);
+                AddBuffer<InventoryIntent>(room);
+                AddBuffer<InventoryReply>(room);
                 AddComponent<SliceMetrics>(room);
                 foreach (var box in a.Geometry)
                 {

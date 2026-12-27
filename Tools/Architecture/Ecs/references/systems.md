@@ -44,7 +44,8 @@
 | `DisconnectSystem` | Emberdelve.Net | обрабатывает обрыв связи |
 | `RpcReceiveSystem` | Emberdelve.Net | превращает запрос клиента в компонент |
 | `CommandSanitizeSystem` | Emberdelve.Net | обрезает команду до допустимых значений |
-| `IntentGateSystem` | Emberdelve.Net | отбрасывает повторы и слишком частые запросы |
+| `IntentGateSystem` | Emberdelve.Net | проверяет повторы и частоту, формирует очередь команд |
+| `InventoryReplySystem` | Emberdelve.Net | сохраняет адресные ответы в клиентском буфере |
 | `FloorPlanReceiveSystem` | Emberdelve.Net | собирает план этажа из сообщения |
 | `GhostUpdateSystem` | пакет Unity | применяет снимок на клиенте |
 

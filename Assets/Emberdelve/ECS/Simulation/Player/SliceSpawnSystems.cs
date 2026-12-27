@@ -50,14 +50,12 @@ namespace Emberdelve.Simulation.Player
     {
         public void OnUpdate(ref SystemState state)
         {
-            foreach (var (tuning, weapon, skills, loot) in SystemAPI.Query<RefRO<CharacterTuning>, RefRW<WeaponState>,
-                         DynamicBuffer<SkillSlot>, DynamicBuffer<LootGrant>>())
+            foreach (var (tuning, weapon, skills) in SystemAPI.Query<RefRO<CharacterTuning>, RefRW<WeaponState>,
+                         DynamicBuffer<SkillSlot>>())
             {
                 if (weapon.ValueRO.Weapon != 0) continue;
                 ref var cls = ref tuning.ValueRO.Class.Value;
-                loot.Add(new LootGrant { Item = cls.primaryWeapon });
-                weapon.ValueRW.Weapon = loot[0].Item;
-                loot.Clear();
+                weapon.ValueRW.Weapon = cls.primaryWeapon;
                 for (int i = 0; i < cls.activeSkills.Length; ++i)
                     if (cls.activeSkills[i] != 0) skills.Add(new SkillSlot { Skill = cls.activeSkills[i] });
             }

@@ -1276,6 +1276,7 @@
     "Assets/Emberdelve/Runtime/Rules/DescentPortalSchedule.cs": "Rules",
     "Assets/Emberdelve/Runtime/Rules/ImpactGuardWindow.cs": "Rules",
     "Assets/Emberdelve/Runtime/Rules/InteractionSpeedRules.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/InventoryGridRules.cs": "Rules",
     "Assets/Emberdelve/Runtime/Rules/ItemIdentityRules.cs": "Rules",
     "Assets/Emberdelve/Runtime/Rules/ItemRarityRules.cs": "Rules",
     "Assets/Emberdelve/Runtime/Rules/MovementModifierRules.cs": "Rules",

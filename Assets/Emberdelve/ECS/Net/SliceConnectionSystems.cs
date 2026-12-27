@@ -46,7 +46,9 @@ namespace Emberdelve.Net
             foreach (var (member, connection) in SystemAPI.Query<RefRO<ConnectionState>>()
                          .WithNone<NetworkStreamConnection>().WithEntityAccess())
             {
-                if (state.EntityManager.Exists(member.ValueRO.Character)) ecb.DestroyEntity(member.ValueRO.Character);
+                if (state.EntityManager.Exists(member.ValueRO.Character))
+                    SystemAPI.GetSingletonBuffer<BagDeparture>().Add(new BagDeparture
+                        { Actor = member.ValueRO.Character, Player = member.ValueRO.Player });
                 events.Add(new RosterChange { Player = member.ValueRO.Player });
                 ecb.RemoveComponent<ConnectionState>(connection);
             }
@@ -143,16 +145,43 @@ namespace Emberdelve.Net
                 var conn = source.ValueRO.SourceConnection;
                 if (!SystemAPI.HasComponent<ConnectionState>(conn)) continue;
                 var member = SystemAPI.GetComponent<ConnectionState>(conn);
-                if (request.ValueRO.Sequence <= member.LastIntent ||
-                    (member.LastRequest.IsValid && tick.TicksSince(member.LastRequest) < 6))
+                if (!SystemAPI.HasComponent<NetworkStreamInGame>(conn)) continue;
+                var code = InventoryCode.Applied;
+                if (request.ValueRO.Sequence <= member.LastIntent) code = InventoryCode.Duplicate;
+                else
                 {
-                    SystemAPI.GetSingletonRW<SliceMetrics>().ValueRW.Rejected++;
-                    continue;
+                    // A rejected number cannot become executable by retrying after the rate limit.
+                    member.LastIntent = request.ValueRO.Sequence;
+                    if (member.LastRequest.IsValid && tick.TicksSince(member.LastRequest) < 6)
+                        code = InventoryCode.Throttled;
+                    else member.LastRequest = tick;
+                    SystemAPI.SetComponent(conn, member);
                 }
-                member.LastRequest = tick;
-                member.LastIntent = request.ValueRO.Sequence;
-                SystemAPI.SetComponent(conn, member);
-                // No containers exist in this room. No client request grants an item.
+                if (code != InventoryCode.Applied) SystemAPI.GetSingletonRW<SliceMetrics>().ValueRW.Rejected++;
+                SystemAPI.GetSingletonBuffer<InventoryIntent>().Add(new InventoryIntent
+                {
+                    Connection = conn, Actor = member.Character, Request = request.ValueRO, Validation = code
+                });
+            }
+            ecb.Playback(state.EntityManager);
+        }
+    }
+
+    [WorldSystemFilter(WorldSystemFilterFlags.ClientSimulation)]
+    [UpdateInGroup(typeof(SimulationSystemGroup))]
+    public partial struct InventoryReplySystem : ISystem
+    {
+        public void OnCreate(ref SystemState state) => state.RequireForUpdate<SliceRoom>();
+        public void OnUpdate(ref SystemState state)
+        {
+            var replies = SystemAPI.GetSingletonBuffer<InventoryReply>();
+            using var ecb = new EntityCommandBuffer(Allocator.Temp);
+            foreach (var (result, rpc) in SystemAPI.Query<RefRO<InventoryResult>>()
+                         .WithAll<ReceiveRpcCommandRequest>().WithEntityAccess())
+            {
+                if (replies.Length >= 32) replies.RemoveAt(0);
+                replies.Add(new InventoryReply { Result = result.ValueRO });
+                ecb.DestroyEntity(rpc);
             }
             ecb.Playback(state.EntityManager);
         }

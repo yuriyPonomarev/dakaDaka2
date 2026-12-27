@@ -159,14 +159,19 @@
 | `LootEntryBlob` | Blob | — | `LootTableBaker` | LootEntry |
 | `RarityWeightBlob` | Blob | — | `LootTableBaker` | RarityWeight |
 | `ItemCatalogRef` | Singleton | — | `WorldSetupSystem` | каталог предметов |
-| `InventoryItem[]` | Буфер | да | `InventoryCommandSystem` | вещи в контейнере |
+| `InventoryItem[]` | Буфер | да | `InventoryCommandSystem` | стопки, размеры и позиции в контейнере, содержимое сумки получает владелец |
+| `InventoryVersion` | Компонент | да | `InventoryCommandSystem` | номер последнего изменения, у сумки передаётся только владельцу |
+| `InventoryIntent[]` | Входящий | — | `IntentGateSystem` | проверенная очередь с отправителем и статусом, разбирает InventoryCommandSystem |
+| `InventoryReply[]` | Буфер | — | `InventoryReplySystem` | последние адресные ответы на клиенте для экрана сумки |
+| `BagDeparture[]` | Входящий | — | `DisconnectSystem` | передача сумки при разрыве связи в InventoryCommandSystem |
+| `RetainedBag` | Компонент | — | `InventoryCommandSystem` | серверная копия сумки отключившегося участника |
 | `ItemAffix[]` | Буфер | да | `InventoryCommandSystem` | номер вещи, свойство, значение |
 | `ItemUid` | Singleton | — | `ItemIdentitySystem` | счётчик номеров вещей на сервере |
 | `ContainerInfo` | Компонент | да | Baker | вид и размер контейнера |
-| `ContainerAccess` | Компонент | да | `LootSearchSystem` | кто сейчас обыскивает |
-| `InventoryRequest` | RPC | да | `HudBindSystem`, `PickupSystem`, `IntentGateSystem` | запрос к контейнеру |
-| `InventoryResult` | RPC | да | `InventoryCommandSystem` | ответ и причина отказа |
-| `LootGrant[]` | Входящий | — | `LootRollSystem`, `CorpseSpawnSystem`, `ItemSpawnSystem`, `DevSpawnSystem`, `LoadoutApplySystem` | вещи, которые нужно положить в контейнер; разбирает `InventoryCommandSystem` |
+| `ContainerAccess` | Компонент | да | `LootSearchSystem` | доступ игрока к текущей цели, её номер, размеры и версия |
+| `InventoryRequest` | RPC | да | `HudBindSystem`, `PickupSystem`, `IntentGateSystem` | номер, ожидаемые версии, действие, адрес контейнера, номера стопок и ячейка назначения |
+| `InventoryResult` | RPC | да | `InventoryCommandSystem` | номер запроса, результат, версии сумки и внешнего контейнера |
+| `LootGrant[]` | Входящий | — | `ActorBaker`, `LootRollSystem`, `CorpseSpawnSystem`, `ItemSpawnSystem`, `DevSpawnSystem`, `LoadoutApplySystem` | вещи, которые нужно положить в контейнер; разбирает `InventoryCommandSystem` |
 | `EquipmentSlotRef[]` | Буфер | да | `EquipSystem` | номер вещи в каждом слоте |
 | `BeltSlot[]` | Буфер | да | `BeltSystem` | быстрые ячейки пояса |
 | `ActiveWeapon` | Компонент | да | `BeltSystem` | что сейчас в руках |
@@ -221,7 +226,7 @@
 | `NetworkId` | Компонент | да | Netcode | номер клиента |
 | `PlayerIdentity` | Компонент | да | `ConnectApprovalSystem` | постоянный идентификатор игрока |
 | `CommandTarget` | Компонент | — | `PlayerJoinSystem` | чей ввод принимать от этого клиента |
-| `ConnectionState` | Компонент | — | `ConnectApprovalSystem`, `DisconnectSystem` | проверяется, в игре, отключён |
+| `ConnectionState` | Компонент | — | `ConnectApprovalSystem`, `DisconnectSystem`, `IntentGateSystem` | участник, персонаж, последнее намерение и тик проверки частоты |
 | `PredictedGhost` | Компонент | — | Netcode | сущность предсказывается этим клиентом |
 | `CueInbox` | Компонент | — | `GameBootstrap` | владелец буфера старой игры в локальном мире |
 | `CueEvent[]` | Реакция | да | любая система симуляции | тип, тик, источник, точка, сила, высота звука, привязка, цвет и длительность. Идентификатор объекта только локальный. Записи удаляет `CueTrimSystem` |

@@ -70,6 +70,13 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(set(self.plan("Assets/Emberdelve/ECS/Audio/WorldAudio.cs")["gates"]),
                          {"EcsCues", "NetCombat", "NetDoor", "NetFinal", "Visual"})
 
+    def test_network_inventory_has_a_focused_gate(self):
+        for path in ("ECS/Components/InventoryComponents.cs", "ECS/Simulation/Items/InventorySystems.cs",
+                     "ECS/Simulation/Player/InteractionSystems.cs", "Runtime/Rules/InventoryGridRules.cs",
+                     "Editor/StartingInventoryImporter.cs", "Editor/EmberdelveNetEcsItemsGate.cs"):
+            self.assertEqual(self.plan("Assets/Emberdelve/" + path)["gates"], ["NetEcsItems"])
+        self.assertIn("NetEcsItems", SETS["all"])
+
     def test_network_slice_uses_the_two_client_gate(self):
         for path in ("ECS/Scenes/NetworkSlice.unity", "ECS/Simulation/Player/CharacterMoveSystem.cs",
                      "ECS/Scenes/SliceAxeman.prefab.meta", "Editor/SliceRoute.cs", "Editor/EcsCombatReplay.cs",

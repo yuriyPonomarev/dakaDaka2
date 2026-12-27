@@ -10,6 +10,10 @@ using Collider = Unity.Physics.Collider;
 namespace Emberdelve.Authoring
 {
 #if UNITY_EDITOR
+    public interface IStartingInventory
+    {
+        LootGrant[] Read(SliceLoadout preset, System.Action<Object> track);
+    }
     public interface ICombatImporter
     {
         BlobAssetReference<CombatProfile> Build(bool enemy, SliceLoadout preset, System.Action<Object> track);
@@ -147,7 +151,20 @@ namespace Emberdelve.Authoring
                 AddComponent(entity, new WeaponState { Unshielded = !profile.HasShield });
                 AddBuffer<HitCandidate>(entity);
                 AddBuffer<SkillSlot>(entity);
-                AddBuffer<LootGrant>(entity);
+                AddComponent(entity, new ContainerInfo { Kind = ContainerKind.Bag, Width = 10, Height = 5 });
+                AddComponent<InventoryVersion>(entity);
+                AddBuffer<InventoryItem>(entity);
+                AddBuffer<ItemAffix>(entity);
+                AddComponent<InteractionTarget>(entity);
+                AddComponent<HoldProgress>(entity);
+                AddBuffer<InteractionDone>(entity);
+                AddComponent<ContainerAccess>(entity);
+                AddBuffer<SearchProgress>(entity);
+                var sources = UnityEditor.TypeCache.GetTypesDerivedFrom<IStartingInventory>();
+                if (sources.Count != 1) throw new System.InvalidOperationException("Inventory importer required");
+                var items = (IStartingInventory)System.Activator.CreateInstance(sources[0]);
+                var grants = AddBuffer<LootGrant>(entity);
+                foreach (var grant in items.Read(a.Preset, asset => DependsOn(asset))) grants.Add(grant);
             }
         }
 #endif

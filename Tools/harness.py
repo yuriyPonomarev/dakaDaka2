@@ -84,6 +84,13 @@ def select(paths, sets):
             harness_tests, why = True, "harness tooling tests"
         elif p.startswith("Assets/Emberdelve/ECS/Tests/") and p.endswith(".cs"):
             file_edit, why = True, "ECS EditMode tests"
+        elif p in ("Assets/Emberdelve/Editor/EmberdelveNetEcsItemsGate.cs",
+                   "Assets/Emberdelve/Editor/StartingInventoryImporter.cs",
+                   "Assets/Emberdelve/Runtime/Rules/InventoryGridRules.cs",
+                   "Assets/Emberdelve/ECS/Components/InventoryComponents.cs",
+                   "Assets/Emberdelve/ECS/Simulation/Player/InteractionSystems.cs") or (
+                p.startswith("Assets/Emberdelve/ECS/Simulation/Items/") and p.endswith(".cs")):
+            gates, why = ["NetEcsItems"], "two clients, private bags, chest race, retries and disconnection"
         elif p in ("Assets/Emberdelve/Editor/EmberdelveNetEcsSliceGate.cs",
                    "Assets/Emberdelve/Editor/EmberdelveEcsSliceBuilder.cs", "Assets/Emberdelve/Editor/SliceRoute.cs",
                    "Assets/Emberdelve/Editor/EcsCombatReplay.cs", "Assets/Emberdelve/Editor/EcsBattlePlayback.cs",

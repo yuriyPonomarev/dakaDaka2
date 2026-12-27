@@ -40,7 +40,7 @@ namespace Emberdelve.App
                         input = controls.Next;
                         input.Aim.x += party.ValueRO.Slot == 1 ? 180 : 0;
                         controls.Next = new PlayerCommand { Aim = controls.Next.Aim, Move = controls.Next.Move,
-                            Sprint = controls.Next.Sprint, Guard = controls.Next.Guard };
+                            Sprint = controls.Next.Sprint, Guard = controls.Next.Guard, Interact = controls.Next.Interact };
                     }
                     else
                     {
@@ -51,6 +51,7 @@ namespace Emberdelve.App
                             input.Move = new float2(kb.dKey.ReadValue() - kb.aKey.ReadValue(),
                                 kb.wKey.ReadValue() - kb.sKey.ReadValue());
                             input.Sprint = kb.leftShiftKey.isPressed;
+                            input.Interact = kb.gKey.isPressed;
                             if (kb.rKey.wasPressedThisFrame) input.Reload.Set();
                             if (kb.tabKey.wasPressedThisFrame) input.Swap.Set();
                             if (kb.fKey.wasPressedThisFrame) input.Offhand.Set();

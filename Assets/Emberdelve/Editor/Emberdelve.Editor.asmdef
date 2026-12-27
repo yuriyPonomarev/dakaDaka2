@@ -34,7 +34,8 @@
     "Unity.Physics.Hybrid",
     "Unity.Networking.Transport",
     "Emberdelve.Simulation.Player",
-    "Emberdelve.Simulation.Combat"
+    "Emberdelve.Simulation.Combat",
+    "Emberdelve.Simulation.Items"
   ],
   "includePlatforms": [
     "Editor"

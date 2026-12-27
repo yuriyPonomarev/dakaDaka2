@@ -1,0 +1,87 @@
+using Emberdelve.Components;
+using Unity.Entities;
+using Unity.NetCode;
+
+namespace Emberdelve.Simulation.Items
+{
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
+    [UpdateInGroup(typeof(InteractionStage), OrderLast = true)]
+    public partial struct ChestOpenSystem : ISystem
+    {
+        public void OnUpdate(ref SystemState state)
+        {
+            foreach (var events in SystemAPI.Query<DynamicBuffer<InteractionDone>>())
+            {
+                for (int i = events.Length - 1; i >= 0; --i)
+                {
+                    var target = events[i].Target;
+                    if (!SystemAPI.HasComponent<ChestState>(target)) continue;
+                    SystemAPI.SetComponent(target, new ChestState { Open = true });
+                    events.RemoveAt(i);
+                }
+            }
+        }
+    }
+
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
+    [UpdateInGroup(typeof(ItemStage))]
+    public partial struct LootSearchSystem : ISystem
+    {
+        public void OnCreate(ref SystemState state) => state.RequireForUpdate<SliceRoom>();
+
+        public void OnUpdate(ref SystemState state)
+        {
+            var now = SystemAPI.GetSingleton<NetworkTime>().ServerTick;
+            foreach (var (focus, hold, access, found, hp) in SystemAPI.Query<RefRO<InteractionTarget>,
+                         RefRO<HoldProgress>, RefRW<ContainerAccess>, DynamicBuffer<SearchProgress>, RefRO<Health>>())
+            {
+                ref var view = ref access.ValueRW;
+                var target = focus.ValueRO.Value;
+                if (hp.ValueRO.Value <= 0 || !SystemAPI.HasComponent<ContainerInfo>(target) ||
+                    SystemAPI.GetComponent<ContainerInfo>(target).Kind == ContainerKind.Bag ||
+                    !SystemAPI.HasBuffer<InventoryItem>(target) ||
+                    (SystemAPI.HasComponent<ChestState>(target) && !SystemAPI.GetComponent<ChestState>(target).Open))
+                {
+                    view = default;
+                    found.Clear();
+                    continue;
+                }
+                if (view.Target != target)
+                {
+                    view = default;
+                    found.Clear();
+                    if (!hold.ValueRO.Completed || hold.ValueRO.Target != target) continue;
+                    var info = SystemAPI.GetComponent<ContainerInfo>(target);
+                    view = new ContainerAccess { Number = info.Number, Target = target, Width = info.Width, Height = info.Height };
+                }
+                view.Version = SystemAPI.GetComponent<InventoryVersion>(target).Value;
+                var items = SystemAPI.GetBuffer<InventoryItem>(target);
+                for (int i = found.Length - 1; i >= 0; --i)
+                    if (InventoryTransfer.Index(items, found[i].Uid) < 0) found.RemoveAt(i);
+
+                bool waiting = false;
+                foreach (var stack in items)
+                {
+                    int slot = 0;
+                    while (slot < found.Length && found[slot].Uid != stack.Uid) ++slot;
+                    if (slot == found.Length)
+                    {
+                        if (waiting) continue;
+                        if (view.Searching != stack.Uid)
+                        {
+                            view.Searching = stack.Uid;
+                            view.Next = now;
+                            if (stack.SearchTicks > 0) view.Next.Add((uint)stack.SearchTicks);
+                        }
+                        if (view.Next.IsNewerThan(now)) { waiting = true; continue; }
+                        found.Add(default);
+                        view.Searching = 0;
+                    }
+                    found.ElementAt(slot) = new SearchProgress { Uid = stack.Uid, Item = stack.Item, Count = stack.Count,
+                        Width = stack.Width, Height = stack.Height, X = stack.X, Y = stack.Y, Rarity = stack.Rarity };
+                }
+                if (!waiting) view.Searching = 0;
+            }
+        }
+    }
+}

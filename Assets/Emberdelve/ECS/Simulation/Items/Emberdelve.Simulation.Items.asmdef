@@ -2,7 +2,12 @@
   "name": "Emberdelve.Simulation.Items",
   "references": [
     "Emberdelve.Rules",
-    "Emberdelve.Components"
+    "Emberdelve.Components",
+    "Unity.Entities",
+    "Unity.NetCode",
+    "Unity.Collections",
+    "Unity.Mathematics",
+    "Unity.Transforms"
   ],
   "autoReferenced": false
 }

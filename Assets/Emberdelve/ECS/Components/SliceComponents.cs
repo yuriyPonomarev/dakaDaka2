@@ -11,13 +11,13 @@ namespace Emberdelve.Components
     public struct SliceRoom : IComponentData
     {
         public Entity Player, Enemy;
-        public const int Protocol = 7, Hz = 90, History = 32;
+        public const int Protocol = 8, Hz = 90, History = 32;
     }
 
     public struct PlayerCommand : IInputComponentData
     {
         public float2 Move, Aim;
-        public bool Sprint, Guard;
+        public bool Sprint, Guard, Interact;
         public InputEvent Jump, Crouch, Attack, Release, Swap, Offhand, Reload, FirstSkill, SecondSkill;
     }
 
@@ -77,7 +77,6 @@ namespace Emberdelve.Components
         [GhostField] public NetworkTick Hurt;
     }
     public struct SkillSlot : IBufferElementData { [GhostField] public uint Skill; }
-    public struct LootGrant : IBufferElementData { public uint Item; }
     public struct WeaponState : IComponentData
     {
         [GhostField] public NetworkTick Started;
@@ -110,7 +109,6 @@ namespace Emberdelve.Components
 
     public struct RoomLoadout : IBufferElementData { public Entity Prefab; }
     public struct LoadoutRequest : IRpcCommand { public int Version, Preset; public uint ClassId; }
-    public struct InventoryRequest : IRpcCommand { public uint Sequence; public int Container; }
     public struct FloorReady : IBufferElementData { public Entity Connection; public LoadoutRequest Request; }
     public struct SpawnRequest : IBufferElementData { public Entity Connection; public int Id, Slot, Preset; }
     public struct RosterChange : IBufferElementData { public int Player; public bool Joined; }
