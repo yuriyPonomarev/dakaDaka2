@@ -106,12 +106,12 @@
 
 | Система | Сборка | Что делает |
 |---|---|---|
-| `ProjectileSpawnSystem` | Emberdelve.Simulation.Combat | создаёт снаряд |
-| `MeleeSweepSystem` | Emberdelve.Simulation.Combat | проверяет траекторию клинка по телам и стенам |
+| `ProjectileSpawnSystem` | Emberdelve.Simulation.Combat | записывает залп в буфер стрелка для прогноза |
+| `MeleeSweepSystem` | Emberdelve.Simulation.Combat | проверяет запечённые положения клинка, ограничивает длину по стене и запрашивает отдачу |
 | `ProjectileMoveSystem` | Emberdelve.Simulation.Combat | двигает снаряд и ищет пересечения |
 | `HitResolveSystem` | Emberdelve.Simulation.Combat | выбирает цель и зону с учётом защиты |
 | `RiposteSystem` | Emberdelve.Simulation.Combat | открывает окно ответного удара |
-| `ProjectileEndSystem` | Emberdelve.Simulation.Combat | убирает снаряд или оставляет стрелу в мире |
+| `ProjectileEndSystem` | Emberdelve.Simulation.Combat | удаляет закончившие полёт стрелы вместе с историей целей |
 
 ## 7. Урон и смерть
 
@@ -229,7 +229,7 @@
 | `ViewTransformSystem` | Emberdelve.View | передаёт виду сглаженную позицию |
 | `ViewDespawnSystem` | Emberdelve.View | возвращает вид в пул |
 | `HudBindSystem` | Emberdelve.UI | передаёт в HUD изменившиеся значения, а из экранов — запросы |
-| `CameraFollowSystem` | Emberdelve.View | ставит камеру к глазам тела |
+| `CameraFollowSystem` | Emberdelve.View | привязывает камеру к высоте глаз. В сетевой комнате камера за плечом |
 | `PoseInputSystem` | Emberdelve.View | готовит вход для позы |
 | `WeaponViewSystem` | Emberdelve.View | меняет модель и хват |
 | `EnemyViewSystem` | Emberdelve.View | ведёт походку, замах и распад |

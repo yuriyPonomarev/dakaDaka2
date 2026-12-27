@@ -8,6 +8,7 @@ using Unity.Transforms;
 
 namespace Emberdelve.Simulation.World
 {
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
     [BurstCompile, UpdateInGroup(typeof(MovementStage), OrderLast = true)]
     public partial struct ColliderStateSystem : ISystem
     {

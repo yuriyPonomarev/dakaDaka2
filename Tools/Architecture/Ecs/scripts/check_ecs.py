@@ -355,6 +355,9 @@ class Checker:
 
     def check_writers(self, asm, src, systems):
         """Один хозяин у компонента. Если в файле несколько систем, они проверяются вместе."""
+        # A baker owns the initial enabled bit only when explicitly listed in the data registry.
+        if asm == 'Emberdelve.Authoring':
+            systems = [*systems, *re.findall(r'\bclass\s+(\w+)\s*:\s*Baker\s*<', src.code)]
         who = ', '.join(systems) or asm
         found = []
         for rx, inbox in ((r'\bRefRW\s*<\s*([\w.]+)\s*>', False), (r'\bEnabledRefRW\s*<\s*([\w.]+)\s*>', False),

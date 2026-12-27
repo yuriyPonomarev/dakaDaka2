@@ -72,7 +72,8 @@ class SelectionTests(unittest.TestCase):
 
     def test_network_slice_uses_the_two_client_gate(self):
         for path in ("ECS/Scenes/NetworkSlice.unity", "ECS/Simulation/Player/CharacterMoveSystem.cs",
-                     "ECS/Scenes/SliceAxeman.prefab.meta", "Editor/SliceRoute.cs"):
+                     "ECS/Scenes/SliceAxeman.prefab.meta", "Editor/SliceRoute.cs", "Editor/EcsCombatReplay.cs",
+                     "ECS/Simulation/Combat/RangedSystems.cs", "Runtime/Rules/CombatMath.cs"):
             self.assertEqual(self.plan("Assets/Emberdelve/" + path)["gates"], ["NetEcsSlice"])
         self.assertIn("NetEcsSlice", SETS["all"])
 

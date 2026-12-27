@@ -26,6 +26,11 @@ namespace Emberdelve.EditorTools
         private static readonly int[] Rtt = { 0, 50, 150 };
         private static int _checks, _phase, _bad, _lastFrame;
         private static bool _sent;
+        private static bool _archery;
+        private static int _action;
+        private static double _nextAction;
+        private static float _startHp;
+        private static int _startDamage;
         private static double _start, _deadline, _nextLog;
         private static readonly float[] Peak = new float[2];
         private static readonly float3[] Previous = new float3[2];
@@ -114,6 +119,11 @@ namespace Emberdelve.EditorTools
                             $"inGame={Count<NetworkStreamInGame>(w)} actors={Count<PlayerIdentity>(w)} views={Count<ViewId>(w)}");
                     return;
                 }
+                if (_archery)
+                {
+                    Archery(server,clients,now);
+                    return;
+                }
                 if (_start == 0)
                 {
                     Check(Read<ClientServerTickRate>(server).SimulationTickRate == SliceRoom.Hz, "Server tick rate");
@@ -128,6 +138,17 @@ namespace Emberdelve.EditorTools
                         Check(em.GetBuffer<SkillSlot>(actor).Length == 2, "Loadout slots");
                         using var enemies = em.CreateEntityQuery(typeof(EnemyTag));
                         Check(!em.HasComponent<PredictedGhost>(enemies.GetSingletonEntity()), "Enemy must interpolate");
+                    }
+                    EcsCombatReplay.Check(server,Check);
+                    // Extra test durability allows one target to survive the delay matrix without resetting its state.
+                    using (var enemy = server.EntityManager.CreateEntityQuery(typeof(EnemyTag)))
+                    {
+                        var actor = enemy.GetSingletonEntity();
+                        server.EntityManager.GetBuffer<StatModifier>(actor).Add(new StatModifier { Health = 1000 });
+                        server.EntityManager.GetBuffer<StatsDirty>(actor).Add(default);
+                        var hp = server.EntityManager.GetComponentData<Health>(actor);
+                        hp.Max = hp.Value = _startHp = hp.Max + 1000;
+                        server.EntityManager.SetComponentData(actor,hp);
                     }
                     Begin(now);
                 }
@@ -176,7 +197,7 @@ namespace Emberdelve.EditorTools
                 foreach (var w in clients)
                 {
                     var m = Read<SliceMetrics>(w);
-                    Check(m.Contacts == _phase + 1 && m.Swings == m.Contacts, "Predicted contacts on " + w.Name);
+                    Check(m.Contacts == _phase + 1 && m.Swings == m.Contacts, $"Predicted contacts on {w.Name} shots={m.Swings} contacts={m.Contacts} neutral={m.Neutral}");
                 }
                 if (++_phase < Rtt.Length) { Begin(now); return; }
                 Check(metrics.HistoricHits == 6 && metrics.LargestDelay > 1, "No usable rollback world");
@@ -185,14 +206,15 @@ namespace Emberdelve.EditorTools
                 using (var enemies = server.EntityManager.CreateEntityQuery(typeof(EnemyTag)))
                 {
                     var hp = server.EntityManager.GetComponentData<Health>(enemies.GetSingletonEntity());
-                    Check(hp.Value == hp.Max - 30, "Server health did not change exactly once per hit");
+                    Check(metrics.TotalDamage > 0 && math.abs(hp.Value - (_startHp - metrics.TotalDamage)) < .001f,
+                        "Server health did not change exactly once per hit");
                 }
                 Check(clients.All(w => Read<SliceMetrics>(w).Replayed > 0), "No observed swing re-prediction");
                 Check(SliceRoute.Compare(server) == 6, "Movement tolerance");
-                var second = clients[1].EntityManager;
-                using var connection = second.CreateEntityQuery(typeof(NetworkId));
-                second.AddComponent<NetworkStreamRequestDisconnect>(connection.GetSingletonEntity());
-                _deadline = now + 15;
+                _archery = true;
+                _nextAction = now;
+                _startDamage = metrics.Applied;
+                _phase--;
             }
             catch (Exception ex)
             {
@@ -200,6 +222,89 @@ namespace Emberdelve.EditorTools
                 _bad++;
                 Finish();
             }
+        }
+
+        private static void Archery(World server, World[] clients, double now)
+        {
+            if (now < _nextAction) return;
+            var client = clients[0];
+            var em = client.EntityManager;
+            var owner = Owner(client);
+            using var control = em.CreateEntityQuery(typeof(SliceControl));
+            var cmd = new PlayerCommand { Aim = new float2(0, 10) };
+            var metrics = Read<SliceMetrics>(server);
+            var ammo = em.GetComponentData<AmmoState>(owner);
+            ref var kit = ref em.GetComponentData<CombatKitRef>(owner).Value.Value;
+            Debug.Log($"[CombatReplay] action={_action} arrows={metrics.Arrows} damage={metrics.Applied} casts={metrics.Casts} " +
+                $"ammo={ammo.Loaded}/{ammo.Reserve} predicted={Read<SliceMetrics>(client).Arrows}");
+            _nextAction = now + .95;
+            switch (_action++)
+            {
+                case 0: cmd.SecondSkill.Set(); _nextAction = now + 4; break;
+                case 1:
+                    Check(metrics.Casts == 1 && metrics.Applied == _startDamage + 1, "Battle cry");
+                    cmd.Swap.Set();
+                    break;
+                case 2: cmd.Attack.Set(); _nextAction = now + 1.8; break;
+                case 3: cmd.Release.Set(); break;
+                case 4:
+                    Check(metrics.Arrows == 1 && ammo.Loaded == kit.Magazine - 1, "Draw and release");
+                    cmd.FirstSkill.Set();
+                    break;
+                case 5:
+                    Check(metrics.Arrows == 4 && ammo.Loaded == kit.Magazine - 4, "Spread shot");
+                    // Holding the cooldown must reject a second request.
+                    cmd.FirstSkill.Set();
+                    break;
+                case 6:
+                    Check(metrics.Arrows == 4 && metrics.Casts == 2, "Duplicate skill");
+                    cmd.SecondSkill.Set();
+                    break;
+                case 7:
+                    Check(metrics.Arrows == 5 && ammo.Loaded == kit.Magazine - 5 && metrics.Casts == 3, "Piercing shot");
+                    Check(metrics.Applied > _startDamage + 1, "No projectile hit the target");
+                    cmd.Reload.Set();
+                    _nextAction = now + 3.2;
+                    break;
+                case 8:
+                {
+                    using var secondInput = clients[1].EntityManager.CreateEntityQuery(typeof(SliceControl));
+                    var other = Owner(clients[1]);
+                    int slot = clients[1].EntityManager.GetComponentData<PartyMember>(other).Slot;
+                    var dash = new PlayerCommand { Aim = new float2(slot == 0 ? 90 : -90, 0) };
+                    dash.FirstSkill.Set();
+                    secondInput.SetSingleton(new SliceControl { Automated = true, Next = dash });
+                    break;
+                }
+                case 9:
+                {
+                    using var secondInput = clients[1].EntityManager.CreateEntityQuery(typeof(SliceControl));
+                    var other = Owner(clients[1]);
+                    float x = clients[1].EntityManager.GetComponentData<LocalTransform>(other).Position.x;
+                    Check(metrics.Casts == 4 && x > 4f && x < 4.85f, $"Dash did not reach or passed wall x={x}");
+                    var attack = secondInput.GetSingleton<SliceControl>();
+                    attack.Next.Attack.Set();
+                    secondInput.SetSingleton(attack);
+                    _nextAction = now + 1.4;
+                    break;
+                }
+                default:
+                {
+                    Check(metrics.WallHits == 1, $"Wall recoil count {metrics.WallHits}");
+                    Check(ammo.Loaded == kit.Magazine && ammo.Reserve == kit.Reserve - 5, "Reload conservation");
+                    Check(Read<SliceMetrics>(client).Arrows == 5 && em.GetBuffer<ProjectileState>(owner).Length == 0,
+                        "Projectile replay or stale flight");
+                    Check(clients.All(w => Read<SliceMetrics>(w).Neutral == Read<SliceMetrics>(w).Contacts), "Non-neutral contact");
+                    _archery = false;
+                    _phase = Rtt.Length;
+                    var second = clients[1].EntityManager;
+                    using var connection = second.CreateEntityQuery(typeof(NetworkId));
+                    second.AddComponent<NetworkStreamRequestDisconnect>(connection.GetSingletonEntity());
+                    _deadline = now + 15;
+                    return;
+                }
+            }
+            control.SetSingleton(new SliceControl { Automated = true, Next = cmd });
         }
 
         private static void Begin(double now)

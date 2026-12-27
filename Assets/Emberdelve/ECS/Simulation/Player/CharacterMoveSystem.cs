@@ -44,7 +44,7 @@ namespace Emberdelve.Simulation.Player
 
             public void Execute(Entity entity, RefRW<LocalTransform> pose, RefRW<KinematicCharacterProperties> props,
                 RefRW<KinematicCharacterBody> body, RefRW<PhysicsCollider> shape,
-                in CharacterTuning tuning, in MoveParams move, ref MoveState motion,
+                in CharacterTuning tuning, in MoveParams move, ref MoveState motion, DynamicBuffer<MoveImpulse> requests,
                 DynamicBuffer<KinematicCharacterHit> hits, DynamicBuffer<StatefulKinematicCharacterHit> states,
                 DynamicBuffer<KinematicCharacterDeferredImpulse> impulses, DynamicBuffer<KinematicVelocityProjectionHit> planes)
             {
@@ -53,7 +53,10 @@ namespace Emberdelve.Simulation.Player
                     Data = new KinematicCharacterDataAccess(entity, pose, props, body, shape, hits, states, impulses, planes)
                 };
                 var settings = tuning;
-                motor.Step(ref settings, ref Context, in move, ref motion);
+                float3 delta = default;
+                foreach (var request in requests) delta += request.Delta;
+                requests.Clear();
+                motor.Step(ref settings, ref Context, in move, ref motion, delta);
             }
         }
     }
@@ -63,7 +66,7 @@ namespace Emberdelve.Simulation.Player
         public KinematicCharacterDataAccess Data;
 
         public void Step(ref CharacterTuning tuning, ref KinematicCharacterUpdateContext context,
-            in MoveParams move, ref MoveState state)
+            in MoveParams move, ref MoveState state, float3 delta)
         {
             ref var body = ref Data.CharacterBody.ValueRW;
             ref var position = ref Data.LocalTransform.ValueRW.Position;
@@ -99,7 +102,7 @@ namespace Emberdelve.Simulation.Player
                 ? math.lerp(state.Speed, target, math.saturate(dt * tuning.Acceleration)) : target;
             state.Speed = math.min(state.Speed, target);
             float vertical = feetNearGround && body.RelativeVelocity.y < 0 ? -2f : body.RelativeVelocity.y;
-            float3 velocity = move.Direction * state.Speed;
+            float3 velocity = move.Direction * state.Speed + delta / dt;
             if (feetNearGround && move.Jump && state.JumpCooldown == 0)
             {
                 body.IsGrounded = false;

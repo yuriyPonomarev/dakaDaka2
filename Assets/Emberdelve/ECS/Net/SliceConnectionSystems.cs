@@ -154,6 +154,7 @@ namespace Emberdelve.Net
         }
     }
 
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
     [BurstCompile, UpdateInGroup(typeof(CommandStage))]
     public partial struct CommandSanitizeSystem : ISystem
     {

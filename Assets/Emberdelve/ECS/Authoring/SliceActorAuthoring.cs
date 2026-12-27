@@ -9,7 +9,12 @@ using Collider = Unity.Physics.Collider;
 
 namespace Emberdelve.Authoring
 {
-    // Only the scene builder reads legacy ScriptableObjects. Both worlds bake identical shapes.
+#if UNITY_EDITOR
+    public interface ICombatImporter
+    {
+        BlobAssetReference<CombatProfile> Build(bool enemy, System.Action<Object> track);
+    }
+#endif
     public sealed class SliceActorAuthoring : MonoBehaviour
     {
         public bool Enemy;
@@ -20,6 +25,7 @@ namespace Emberdelve.Authoring
         public int Hp;
         public float Radius = .34f, Step = .32f, Slope = 52f, Snap = .33f;
 
+#if UNITY_EDITOR
         private sealed class ActorBaker : Baker<SliceActorAuthoring>
         {
             private BlobAssetReference<Collider> Capsule(float radius, float height)
@@ -68,7 +74,44 @@ namespace Emberdelve.Authoring
                 AddComponent(entity, tuning);
                 AddSharedComponent(entity, new PhysicsWorldIndex());
                 AddComponent(entity, new PhysicsCollider { Value = tuning.Standing });
-                AddComponent(entity, new Health { Max = a.Hp, Value = a.Hp });
+                var types = UnityEditor.TypeCache.GetTypesDerivedFrom<ICombatImporter>();
+                if (types.Count != 1) throw new System.InvalidOperationException("Combat importer required");
+                var loader = (ICombatImporter)System.Activator.CreateInstance(types[0]);
+                var combat = loader.Build(a.Enemy, asset => DependsOn(asset));
+                AddBlobAsset(ref combat, out _);
+                ref var profile = ref combat.Value;
+                var stats = profile.Stats;
+                AddComponent(entity, new CombatKitRef { Value = combat });
+                AddComponent(entity, stats);
+                AddComponent(entity, new Health { Max = stats.MaxHealth, Value = stats.MaxHealth });
+                AddComponent(entity, new Mana { Max = stats.MaxMana, Value = stats.MaxMana });
+                AddComponent<Dead>(entity);
+                SetComponentEnabled<Dead>(entity, false);
+                AddComponent<GuardState>(entity);
+                AddComponent<HitReaction>(entity);
+                AddComponent<RiposteWindow>(entity);
+                AddBuffer<GuardHistory>(entity);
+                AddBuffer<StatModifier>(entity);
+                AddBuffer<StatsDirty>(entity);
+                AddBuffer<SpendMana>(entity);
+                AddBuffer<MoveImpulse>(entity);
+                AddBuffer<ParryEvent>(entity);
+                AddBuffer<ReactionRequest>(entity);
+                AddBuffer<ApplyStatus>(entity);
+                AddBuffer<StatusEffect>(entity);
+                AddBuffer<ActionIntent>(entity);
+                var volumes = AddBuffer<HitVolume>(entity);
+                // HitVolumeLayout.EnsureHumanoid, in actor space.
+                void CapsuleZone(Core.HitLocation zone, float x, float lo, float hi, float radius) =>
+                    volumes.Add(new HitVolume { Zone = zone, A = new float3(x, lo, 0), B = new float3(x, hi, 0), Radius = radius });
+                CapsuleZone(Core.HitLocation.Head, 0, 1.85f, 1.85f, .24f);
+                CapsuleZone(Core.HitLocation.Body, 0, 1, 1.45f, .33f);
+                for (int i = -1; i <= 1; i += 2)
+                {
+                    CapsuleZone(Core.HitLocation.Arms, .43f*i, 1.05f, 1.45f, .10f);
+                    CapsuleZone(Core.HitLocation.Legs, .16f*i, .50f, .80f, .13f);
+                    CapsuleZone(Core.HitLocation.Feet, .16f*i, .12f, .25f, .12f);
+                }
                 AddComponent(entity, new ViewPrefabId { Value = a.Enemy ? 2 : 1 });
                 AddComponent(entity, new ClassRef { Id = a.ClassId });
                 AddComponent<MovementStats>(entity);
@@ -89,16 +132,23 @@ namespace Emberdelve.Authoring
                 AddComponent<InputLocked>(entity);
                 AddComponent<PlayerIdentity>(entity);
                 AddComponent<PartyMember>(entity);
-                AddComponent(entity, new StrikeTuning
-                {
-                    ContactTick = (int)math.round(a.Windup * SliceRoom.Hz),
-                    ReadyTick = (int)math.ceil(a.Cycle * SliceRoom.Hz)
-                });
+                AddComponent<ComboState>(entity);
+                AddComponent<DrawState>(entity);
+                AddComponent<SkillCast>(entity);
+                AddComponent(entity, new AmmoState { Loaded = profile.Magazine, Reserve = profile.Reserve });
+                AddBuffer<FireRequest>(entity);
+                AddBuffer<ProjectileState>(entity);
+                AddBuffer<ProjectileHit>(entity);
+                AddBuffer<MeleeContact>(entity);
+                AddBuffer<StrikeStop>(entity);
+                var timers = AddBuffer<Cooldown>(entity);
+                for (int i = 0; i < profile.Abilities.Length; i++) timers.Add(default);
                 AddComponent<WeaponState>(entity);
                 AddBuffer<HitCandidate>(entity);
                 AddBuffer<SkillSlot>(entity);
                 AddBuffer<LootGrant>(entity);
             }
         }
+#endif
     }
 }

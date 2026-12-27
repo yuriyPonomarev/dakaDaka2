@@ -5,16 +5,47 @@ using Unity.Entities;
 using Unity.Mathematics;
 using Unity.NetCode;
 using Unity.Physics;
+using Unity.NetCode;
 using Unity.Transforms;
 
 namespace Emberdelve.Simulation.Player
 {
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
     [BurstCompile, UpdateInGroup(typeof(MovementStage), OrderFirst = true)]
     public partial struct StatRecalcSystem : ISystem
     {
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
+            if (state.WorldUnmanaged.IsServer())
+            {
+                foreach (var (kit, output, mods, dirty, statuses) in SystemAPI.Query<RefRO<CombatKitRef>, RefRW<StatBlock>,
+                             DynamicBuffer<StatModifier>, DynamicBuffer<StatsDirty>, DynamicBuffer<StatusEffect>>().WithAll<Simulate>())
+                {
+                    if (dirty.IsEmpty) continue;
+                    var value = kit.ValueRO.Value.Value.Stats;
+                    foreach (var m in mods)
+                    {
+                        value.MaxHealth += m.Health;
+                        value.MaxMana += m.Mana;
+                        value.Armor += m.Armor;
+                        value.Melee += m.Melee;
+                        value.Ranged += m.Ranged;
+                        value.Flat += m.Flat;
+                        value.ArrowFlat += m.ArrowFlat;
+                        value.Movement += m.Speed;
+                    }
+                    foreach (var effect in statuses)
+                    {
+                        if (effect.Kind == 1) value.Movement *= effect.Value;
+                        if (effect.Kind == 2) { value.Melee *= effect.Value; value.Ranged *= effect.Value; }
+                    }
+                    value.MaxHealth = math.max(1, value.MaxHealth);
+                    value.MaxMana = math.max(0, value.MaxMana);
+                    output.ValueRW = value;
+                    dirty.Clear();
+                }
+            }
             foreach (var (tuning, stats) in SystemAPI.Query<RefRO<CharacterTuning>, RefRW<MovementStats>>().WithAll<Simulate>())
             {
                 ref var cls = ref tuning.ValueRO.Class.Value;
@@ -23,6 +54,7 @@ namespace Emberdelve.Simulation.Player
         }
     }
 
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
     [BurstCompile, UpdateInGroup(typeof(MovementStage)), UpdateAfter(typeof(StatRecalcSystem))]
     public partial struct MoveParamsSystem : ISystem
     {
@@ -30,9 +62,9 @@ namespace Emberdelve.Simulation.Player
         public void OnUpdate(ref SystemState state)
         {
             var world = SystemAPI.GetSingleton<PhysicsWorldSingleton>();
-            foreach (var (cmd, stats, tuning, motion, pose, shape, output) in
+            foreach (var (cmd, stats, tuning, motion, pose, shape, output, entity) in
                 SystemAPI.Query<RefRO<PlayerCommand>, RefRO<MovementStats>, RefRO<CharacterTuning>, RefRO<MoveState>,
-                    RefRO<LocalTransform>, RefRW<PhysicsCollider>, RefRW<MoveParams>>().WithAll<Simulate>())
+                    RefRO<LocalTransform>, RefRW<PhysicsCollider>, RefRW<MoveParams>>().WithAll<Simulate>().WithEntityAccess())
             {
                 var input = cmd.ValueRO;
                 ref var cls = ref tuning.ValueRO.Class.Value;
@@ -46,22 +78,40 @@ namespace Emberdelve.Simulation.Player
                         low = !low;
                 }
                 shape.ValueRW.Value = low ? tuning.ValueRO.Crouching : tuning.ValueRO.Standing;
+                var weapon = SystemAPI.GetComponent<WeaponState>(entity);
+                float factor = SystemAPI.GetComponent<StatBlock>(entity).Movement;
+                if (weapon.Weapon != 0)
+                {
+                    ref var kit = ref SystemAPI.GetComponent<CombatKitRef>(entity).Value.Value;
+                    factor *= weapon.Weapon == kit.Bow ? kit.BowMove : kit.SwordMove;
+                    if (SystemAPI.GetComponent<GuardState>(entity).Raised.IsValid) factor *= kit.GuardMove;
+                    else if (SystemAPI.GetComponent<DrawState>(entity).Start.IsValid) factor *= kit.DrawMove;
+                    else if (SystemAPI.GetComponent<AmmoState>(entity).ReloadEnd.IsValid) factor *= kit.ReloadMove;
+                    if (weapon.Phase != AttackPhase.Idle)
+                    {
+                        var scale = kit.Steps[weapon.Step].Movement;
+                        factor *= weapon.Phase == AttackPhase.Windup ? scale.x : weapon.Phase == AttackPhase.Active ? scale.y : scale.z;
+                    }
+                }
+                if (SystemAPI.GetComponent<Health>(entity).Value <= 0 ||
+                    SystemAPI.GetComponent<HitReaction>(entity).Kind >= 3) { factor = 0; input.Jump = default; }
                 float2 axes = input.Move;
                 float speed = low ? stats.ValueRO.Crouch : input.Sprint ? stats.ValueRO.Sprint : stats.ValueRO.Walk;
                 float3 local = math.lengthsq(axes) > .01f ? math.normalizesafe(new float3(axes.x, 0, axes.y)) : default;
                 output.ValueRW = new MoveParams
                 {
-                    Speed = speed * MovementModifierRules.BackwardFactor(axes.x, axes.y),
+                    Speed = speed * factor * MovementModifierRules.BackwardFactor(axes.x, axes.y),
                     Direction = math.rotate(quaternion.RotateY(math.radians(input.Aim.x)), local),
                     Jump = input.Jump.IsSet && !low, Crouch = low
                 };
             }
-            foreach (var (steer, stats, output) in SystemAPI.Query<RefRO<Steering>, RefRO<MovementStats>, RefRW<MoveParams>>()
+            foreach (var (steer, stats, block, reaction, output) in SystemAPI.Query<RefRO<Steering>, RefRO<MovementStats>, RefRO<StatBlock>, RefRO<HitReaction>, RefRW<MoveParams>>()
                          .WithAll<Simulate>())
-                output.ValueRW = new MoveParams { Direction = steer.ValueRO.Direction, Speed = stats.ValueRO.Walk };
+                output.ValueRW = new MoveParams { Direction = steer.ValueRO.Direction, Speed = reaction.ValueRO.Kind == 3 ? 0 : stats.ValueRO.Walk * block.ValueRO.Movement };
         }
     }
 
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
     [BurstCompile, UpdateInGroup(typeof(AimStage))]
     public partial struct LookSystem : ISystem
     {

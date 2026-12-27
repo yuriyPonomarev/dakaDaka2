@@ -1,0 +1,104 @@
+using Emberdelve.Components;
+using Emberdelve.Core;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.NetCode;
+using Unity.Transforms;
+using Emberdelve.Rules;
+using Unity.Physics;
+
+namespace Emberdelve.Simulation.Combat
+{
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
+    [UpdateInGroup(typeof(ContactStage), OrderFirst = true)]
+    public partial struct MeleeSweepSystem : ISystem
+    {
+        public void OnCreate(ref SystemState state)
+        {
+            state.RequireForUpdate<SliceRoom>();
+            state.RequireForUpdate<PhysicsWorldSingleton>();
+        }
+
+        public void OnUpdate(ref SystemState state)
+        {
+            var time = SystemAPI.GetSingleton<NetworkTime>();
+            if (time.IsPartialTick) return;
+            bool server = state.WorldUnmanaged.IsServer();
+            if (!CombatClock.Fresh(time, server)) return;
+            var now = time.ServerTick;
+            var physics = SystemAPI.GetSingleton<PhysicsWorldSingleton>().PhysicsWorld;
+            bool saved = SystemAPI.TryGetSingleton<PhysicsWorldHistorySingleton>(out var history);
+            var bodies = new NativeList<int>(Allocator.Temp);
+            foreach (var (weapon, pose, kit, contacts, queue, actor) in SystemAPI.Query<RefRO<WeaponState>,
+                         RefRO<LocalTransform>, RefRO<CombatKitRef>, DynamicBuffer<MeleeContact>, DynamicBuffer<HitCandidate>>()
+                         .WithAll<Simulate>().WithEntityAccess())
+            {
+                ref readonly var w = ref weapon.ValueRO;
+                if (w.Phase != AttackPhase.Active) continue;
+                ref var k = ref kit.ValueRO.Value.Value;
+                ref var step = ref k.Steps[w.Step];
+                int age = now.TicksSince(w.Started);
+                int start = 0;
+                while (start < step.Path.Length && step.Path[start].Tick < age) start++;
+                float3 eye = pose.ValueRO.Position + math.up() * (SystemAPI.GetComponent<MoveState>(actor).Crouched ? k.LowEye : k.Eye);
+                quaternion aim = CombatClock.Rotation(SystemAPI.GetComponent<LookAngles>(actor).Degrees);
+                var stats = SystemAPI.GetComponent<StatBlock>(actor);
+                bool delayed = server && !SystemAPI.HasComponent<BotTag>(actor) && !SystemAPI.HasComponent<EnemyTag>(actor);
+                uint back = delayed ? SystemAPI.GetComponent<CommandDataInterpolationDelay>(actor).Delay + 1u : 0;
+                var world = CombatTrace.Snapshot(now, back, saved, history, ref physics, out var seen);
+                for (int j = start; j < step.Path.Length && step.Path[j].Tick == age; ++j)
+                {
+                    float3 a = eye + math.rotate(aim, step.Path[j].A);
+                    float3 tip = eye + math.rotate(aim, step.Path[j].B);
+                    float3 b = tip;
+                    bool wall = CombatTrace.ClipWall(world, a, ref b, step.Radius);
+                    CombatTrace.Bodies(world, a, b, step.Radius, ref bodies);
+                    for (int index = 0; index < bodies.Length; ++index)
+                    {
+                        var body = world.Bodies[bodies[index]];
+                        var target = body.Entity;
+                        if (target == actor || !SystemAPI.HasBuffer<HitVolume>(target) ||
+                            SystemAPI.GetComponent<Health>(target).Value <= 0) continue;
+                        int slot = 0;
+                        while (slot < contacts.Length && contacts[slot].Hit.Target != target) slot++;
+                        if (slot == contacts.Length && contacts.Length >= step.Targets) continue;
+                        if (slot < contacts.Length && contacts[slot].Sent) continue;
+                        if (!CombatTrace.Touch(body.WorldFromBody, SystemAPI.GetBuffer<HitVolume>(target),
+                            a, b, step.Radius, out var zone, out var point, out var depth)) continue;
+                        if (slot == contacts.Length)
+                            contacts.Add(new MeleeContact { Depth = -1, Close = math.min(step.Path.Length - 1, j + step.Window) });
+                        ref var pending = ref contacts.ElementAt(slot);
+                        if (!CombatTrace.Better(depth, zone, pending.Depth, pending.Hit.Zone)) continue;
+                        pending.Depth = depth;
+                        float zoneScale = CombatTrace.ZoneScale(ref k, a, tip, point);
+                        pending.Hit = new HitCandidate { Target = target, BodyTick = seen, Tick = now, Zone = zone,
+                            Start = a, End = b, Point = point, Radius = step.Radius,
+                            Defender = body.WorldFromBody.pos + math.up() * k.Eye,
+                            Payload = new DamagePayload { Power = step.Power, Slow = k.SwordSlow, SlowTicks = k.SwordSlowTicks,
+                                Damage = CombatMath.Swing(k.SwordDamage, step.PatternScale, step.ComboScale, zoneScale,
+                                    stats.Flat, stats.Melee, k.Location[(int)zone]) } };
+                    }
+                    for (int n = 0; n < contacts.Length; n++)
+                    {
+                        ref var pending = ref contacts.ElementAt(n);
+                        if (pending.Sent || (!wall && j < pending.Close)) continue;
+                        pending.Sent = true;
+                        pending.Hit.Tick = now;
+                        queue.Add(pending.Hit);
+                    }
+                    if (!wall) continue;
+                    SystemAPI.GetBuffer<StrikeStop>(actor).Add(new StrikeStop { Tick = now });
+                    if (CombatClock.Fresh(time, server))
+                    {
+                        SystemAPI.GetSingletonRW<SliceMetrics>().ValueRW.WallHits++;
+                        SystemAPI.GetBuffer<CueEvent>(actor).Add(CombatClock.Cue(CueKind.Metal, now,
+                            SystemAPI.GetComponent<PlayerIdentity>(actor).Value, b));
+                    }
+                    break;
+                }
+            }
+            bodies.Dispose();
+        }
+    }
+}

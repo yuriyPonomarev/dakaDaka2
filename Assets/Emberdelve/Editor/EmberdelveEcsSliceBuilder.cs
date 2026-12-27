@@ -62,7 +62,10 @@ namespace Emberdelve.EditorTools
                     var game = new GameObject("Two players · UDP").AddComponent<SliceLauncher>();
                     game.Content = sub;
                     game.PlayerView = View("Warrior", hero.characterVisual);
-                    game.PlayerView.GetComponent<PlayerAvatar>().SliceWeapon = hero.primaryWeapon;
+                    var avatar = game.PlayerView.GetComponent<PlayerAvatar>();
+                    avatar.SliceWeapon = hero.primaryWeapon;
+                    avatar.SliceShield = hero.offhandShield;
+                    avatar.SliceBow = AssetDatabase.LoadAssetAtPath<WeaponData>("Assets/Emberdelve/Data/Weapon_HollowBow.asset");
                     game.EnemyView = View("Axeman", AssetDatabase.LoadAssetAtPath<GameObject>(
                         "Assets/Emberdelve/Resources/Emberdelve/NetEnemyVisuals/EnemyVisual_SkeletonAxeman.prefab"));
                     var camera = new GameObject("Player camera") { tag = "MainCamera" };

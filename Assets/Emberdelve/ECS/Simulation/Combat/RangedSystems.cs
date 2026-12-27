@@ -1,0 +1,228 @@
+using Emberdelve.Components;
+using Emberdelve.Core;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.NetCode;
+using Unity.Transforms;
+using Emberdelve.Rules;
+using Unity.Physics;
+
+namespace Emberdelve.Simulation.Combat
+{
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
+    [UpdateInGroup(typeof(StrikeStage)), UpdateAfter(typeof(GuardSystem))]
+    public partial struct ReloadSystem : ISystem
+    {
+        public void OnUpdate(ref SystemState state)
+        {
+            var time = SystemAPI.GetSingleton<NetworkTime>();
+            if (time.IsPartialTick) return;
+            foreach (var (ammo, draw, kit, weapon, requests, cues, entity) in SystemAPI.Query<RefRW<AmmoState>, RefRO<DrawState>,
+                         RefRO<CombatKitRef>, RefRO<WeaponState>, DynamicBuffer<ActionIntent>, DynamicBuffer<CueEvent>>()
+                         .WithAll<Simulate>().WithEntityAccess())
+            {
+                ref var a = ref ammo.ValueRW;
+                ref var k = ref kit.ValueRO.Value.Value;
+                if (weapon.ValueRO.Weapon != k.Bow || requests.IsEmpty || requests[0].Block)
+                {
+                    a.ReloadEnd = default;
+                    continue;
+                }
+                if (a.ReloadEnd.IsValid)
+                {
+                    if (CombatClock.Waiting(time.ServerTick, a.ReloadEnd)) continue;
+                    int count = math.min(a.Reserve, k.Magazine - a.Loaded);
+                    a.Loaded += count;
+                    a.Reserve -= count;
+                    a.ReloadEnd = default;
+                }
+                if (!requests[0].Reload || draw.ValueRO.Start.IsValid || a.Loaded >= k.Magazine || a.Reserve <= 0) continue;
+                a.ReloadEnd = CombatClock.After(time.ServerTick, k.Reload);
+                if (CombatClock.Fresh(time, state.WorldUnmanaged.IsServer()))
+                    cues.Add(CombatClock.Cue(CueKind.Reload, time.ServerTick, SystemAPI.GetComponent<PlayerIdentity>(entity).Value,
+                        SystemAPI.GetComponent<LocalTransform>(entity).Position));
+            }
+        }
+    }
+
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
+    [UpdateInGroup(typeof(StrikeStage)), UpdateAfter(typeof(SkillEffectSystem))]
+    public partial struct RangedActionSystem : ISystem
+    {
+        public void OnUpdate(ref SystemState state)
+        {
+            var time = SystemAPI.GetSingleton<NetworkTime>();
+            if (time.IsPartialTick) return;
+            var tick = time.ServerTick;
+            foreach (var (ammo, draw, kit, weapon, requests, fire, actor) in SystemAPI.Query<RefRW<AmmoState>, RefRW<DrawState>,
+                         RefRO<CombatKitRef>, RefRO<WeaponState>, DynamicBuffer<ActionIntent>, DynamicBuffer<FireRequest>>()
+                         .WithAll<Simulate>().WithEntityAccess())
+            {
+                ref var d = ref draw.ValueRW;
+                ref var k = ref kit.ValueRO.Value.Value;
+                ref var a = ref ammo.ValueRW;
+                if (weapon.ValueRO.Weapon != k.Bow || requests.IsEmpty || requests[0].Block ||
+                    a.ReloadEnd.IsValid || CombatClock.Waiting(tick, d.Ready))
+                {
+                    d.Start = default;
+                    d.Charge = 0;
+                    fire.Clear();
+                    continue;
+                }
+                if (fire.IsEmpty)
+                {
+                    if (requests[0].Press && !d.Start.IsValid && a.Loaded > 0) d.Start = tick;
+                    if (!d.Start.IsValid) continue;
+                    d.Charge = math.saturate(tick.TicksSince(d.Start) / (float)math.max(k.Draw, 1));
+                    if (!requests[0].Release) continue;
+                    d.Start = default;
+                    if (d.Charge < k.MinCharge) { d.Charge = 0; continue; }
+                    fire.Add(new FireRequest { Charge = d.Charge, Shot = new AbilitySpec
+                        { Count = 1, Targets = 1, Speed = 1, Gravity = 1, Damage = 1 } });
+                }
+                int count = fire[0].Shot.Count;
+                if (a.Loaded < count) { fire.Clear(); continue; }
+                a.Loaded -= count;
+                d.Ready = CombatClock.After(tick, k.FireDelay);
+                d.Charge = 0;
+                if (CombatClock.Fresh(time, state.WorldUnmanaged.IsServer()))
+                    SystemAPI.GetBuffer<CueEvent>(actor).Add(CombatClock.Cue(CueKind.Bow, tick,
+                        SystemAPI.GetComponent<PlayerIdentity>(actor).Value, SystemAPI.GetComponent<LocalTransform>(actor).Position));
+            }
+        }
+    }
+
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
+    [UpdateInGroup(typeof(ContactStage))]
+    public partial struct ProjectileSpawnSystem : ISystem
+    {
+        public void OnUpdate(ref SystemState state)
+        {
+            var time = SystemAPI.GetSingleton<NetworkTime>();
+            if (time.IsPartialTick) return;
+            foreach (var (requests, missiles, origin, aim, kit, stats, actor) in SystemAPI.Query<DynamicBuffer<FireRequest>,
+                         DynamicBuffer<ProjectileState>, RefRO<LocalTransform>, RefRO<LookAngles>, RefRO<CombatKitRef>, RefRO<StatBlock>>()
+                         .WithAll<Simulate>().WithEntityAccess())
+            {
+                if (requests.IsEmpty) continue;
+                ref var k = ref kit.ValueRO.Value.Value;
+                float3 eye = origin.ValueRO.Position + math.up() * (SystemAPI.GetComponent<MoveState>(actor).Crouched ? k.LowEye : k.Eye);
+                var request = requests[0];
+                var spec = request.Shot;
+                requests.Clear();
+                // This is predicted ghost state, so restore the entries on resimulation. Only publish once.
+                for (int i = 0; i < spec.Count; ++i)
+                {
+                    float yaw = spec.Count == 1 ? 0 : (i / (float)(spec.Count - 1) - .5f) * spec.Spread;
+                    var direction = math.forward(CombatClock.Rotation(aim.ValueRO.Degrees + new float2(yaw, 0)));
+                    float power = (k.ArrowDamage + stats.ValueRO.ArrowFlat) * math.lerp(k.WeakShot, 1, request.Charge);
+                    missiles.Add(new ProjectileState { Born = time.ServerTick, Lane = i, Position = eye,
+                        Velocity = direction * (k.Speed * spec.Speed), Gravity = k.Gravity * spec.Gravity,
+                        Power = power * stats.ValueRO.Ranged * spec.Damage, Remaining = spec.Targets });
+                }
+                if (CombatClock.Fresh(time, state.WorldUnmanaged.IsServer()))
+                    SystemAPI.GetSingletonRW<SliceMetrics>().ValueRW.Arrows += spec.Count;
+            }
+        }
+    }
+
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
+    [UpdateInGroup(typeof(ContactStage)), UpdateAfter(typeof(ProjectileSpawnSystem))]
+    public partial struct ProjectileMoveSystem : ISystem
+    {
+        public void OnCreate(ref SystemState state)
+        {
+            state.RequireForUpdate<SliceRoom>();
+            state.RequireForUpdate<PhysicsWorldSingleton>();
+        }
+
+        public static float Scale(ref CombatProfile kit, float age)
+        {
+            if (kit.Falloff.Length == 0) return 1f;
+            float2 previous = kit.Falloff[0];
+            for (int i = 1; i < kit.Falloff.Length; ++i)
+            {
+                float2 next = kit.Falloff[i];
+                if (age <= next.x) return math.lerp(previous.y, next.y, math.saturate((age - previous.x)/(next.x - previous.x)));
+                previous = next;
+            }
+            return previous.y;
+        }
+
+        public void OnUpdate(ref SystemState state)
+        {
+            var time = SystemAPI.GetSingleton<NetworkTime>();
+            if (time.IsPartialTick) return;
+            bool server = state.WorldUnmanaged.IsServer();
+            var now = time.ServerTick;
+            var physics = SystemAPI.GetSingleton<PhysicsWorldSingleton>().PhysicsWorld;
+            bool saved = SystemAPI.TryGetSingleton<PhysicsWorldHistorySingleton>(out var history);
+            var bodies = new NativeList<int>(Allocator.Temp);
+            foreach (var (missiles, prior, kit, queue, actor) in SystemAPI.Query<DynamicBuffer<ProjectileState>, DynamicBuffer<ProjectileHit>,
+                         RefRO<CombatKitRef>, DynamicBuffer<HitCandidate>>().WithAll<Simulate>().WithEntityAccess())
+            {
+                if (missiles.IsEmpty) continue;
+                ref var k = ref kit.ValueRO.Value.Value;
+                bool delayed = server && !SystemAPI.HasComponent<BotTag>(actor) && !SystemAPI.HasComponent<EnemyTag>(actor);
+                var world = CombatTrace.Snapshot(now, delayed ? SystemAPI.GetComponent<CommandDataInterpolationDelay>(actor).Delay + 1u : 0,
+                    saved, history, ref physics, out var seen);
+                for (int i = 0; i < missiles.Length; ++i)
+                {
+                    var arrow = missiles[i];
+                    int age = now.TicksSince(arrow.Born);
+                    if (age < 0 || arrow.Remaining <= 0) continue;
+                    float3 a = arrow.Position, v = arrow.Velocity;
+                    var flight = new Ballistics.BallisticState(a.x, a.y, a.z, v.x, v.y, v.z);
+                    var next = Ballistics.ProjectileBallistics.Advance(in flight, arrow.Gravity, 1f / SliceRoom.Hz);
+                    float3 b = new float3(next.PX, next.PY, next.PZ);
+                    bool wall = CombatTrace.ClipWall(world, a, ref b, k.Radius);
+                    arrow.Position = b;
+                    arrow.Velocity = new float3(next.VX, next.VY, next.VZ);
+                    arrow.Range += math.distance(a,b);
+                    CombatTrace.Bodies(world, a, b, k.Radius, ref bodies);
+                    for (int j = 0; j < bodies.Length && arrow.Remaining > 0; ++j)
+                    {
+                        var body = world.Bodies[bodies[j]];
+                        var target = body.Entity;
+                        if (target == actor || !SystemAPI.HasBuffer<HitVolume>(target) ||
+                            SystemAPI.GetComponent<Health>(target).Value <= 0) continue;
+                        bool repeat = false;
+                        foreach (var h in prior) if (h.Target == target && h.Born == arrow.Born && h.Lane == arrow.Lane) repeat = true;
+                        if (repeat || !CombatTrace.Touch(body.WorldFromBody, SystemAPI.GetBuffer<HitVolume>(target),
+                            a, b, k.Radius, out var zone, out var point, out _)) continue;
+                        prior.Add(new ProjectileHit { Born = arrow.Born, Lane = arrow.Lane, Target = target });
+                        arrow.Remaining--;
+                        if (!CombatClock.Fresh(time, server)) continue;
+                        queue.Add(new HitCandidate { Target = target, Tick = now, BodyTick = seen, Zone = zone, Arrow = i,
+                            Start = a - math.normalizesafe(v) * math.min(1, arrow.Range - math.distance(a,b)),
+                            End = b, Point = point, Radius = k.Radius, Defender = body.WorldFromBody.pos + math.up() * k.Eye,
+                            Payload = new DamagePayload { Ranged = true, Slow = k.BowSlow, SlowTicks = k.BowSlowTicks,
+                                Damage = arrow.Power * k.Location[(int)zone] * Scale(ref k, (age + 1f) / SliceRoom.Hz) } });
+                    }
+                    if (wall || arrow.Range >= k.Range || age + 1 >= k.Lifetime) arrow.Remaining = 0;
+                    missiles.ElementAt(i) = arrow;
+                }
+            }
+            bodies.Dispose();
+        }
+    }
+
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
+    [UpdateInGroup(typeof(ContactStage)), UpdateAfter(typeof(HitResolveSystem))]
+    public partial struct ProjectileEndSystem : ISystem
+    {
+        public void OnUpdate(ref SystemState state)
+        {
+            foreach (var (arrows, hits) in SystemAPI.Query<DynamicBuffer<ProjectileState>, DynamicBuffer<ProjectileHit>>().WithAll<Simulate>())
+            for (int i = arrows.Length - 1; i >= 0; --i)
+            {
+                var shot = arrows[i];
+                if (shot.Remaining > 0) continue;
+                for (int j = hits.Length - 1; j >= 0; --j)
+                    if (hits[j].Born == shot.Born && hits[j].Lane == shot.Lane) hits.RemoveAtSwapBack(j);
+                arrows.RemoveAtSwapBack(i);
+            }
+        }
+    }
+}

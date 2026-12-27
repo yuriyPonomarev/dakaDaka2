@@ -1,0 +1,188 @@
+using Emberdelve.Core;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.NetCode;
+
+namespace Emberdelve.Components
+{
+    // Immutable local-space paths are sampled by the original geometry implementation at bake time.
+    public struct EdgeSample { public float3 A, B; public int Tick; }
+    public struct SwingStep
+    {
+        public int Pattern, Windup, ActiveEnd, End, ChainEnd, Recoil, Targets, Window;
+        public float Radius, PatternScale, ComboScale, Power;
+        public float3 Movement;
+        public BlobArray<EdgeSample> Path;
+    }
+    public struct AbilitySpec
+    {
+        public uint Id;
+        public int Kind, Cooldown, Count, Targets, Duration, Buff, Slow;
+        public float Cost, Distance, Radius, Spread, Damage, Flat, Speed, Gravity, BuffScale, SlowScale;
+    }
+    public struct CombatProfile
+    {
+        public StatBlock Stats;
+        public float Regen, ManaRegen, Eye, LowEye, Arc, GuardMove, GuardResist;
+        public int RegenDelay, ManaDelay, GuardDelay, Block, Deflect, Stagger, Immunity;
+        public float StaggerResist;
+        public uint Sword, Bow;
+        public int ComboLength, Riposte, RiposteTicks;
+        public float SwordDamage, SwordSlow, SwordMove, BowMove, DrawMove, ReloadMove, BowSlow;
+        public int SwordSlowTicks, BowSlowTicks;
+        public BlobArray<SwingStep> Steps;
+        public BlobArray<float2> Zones;
+        public BlobArray<float> Location;
+        public BlobArray<AbilitySpec> Abilities;
+        public int Magazine, Reserve, Draw, Reload, FireDelay, Lifetime;
+        public float ArrowDamage, Speed, Gravity, Range, Radius, MinCharge, WeakShot;
+        public BlobArray<float2> Falloff;
+        public float3 BladeCenter, BladeHalf, ShieldCenter, ShieldHalf;
+        public quaternion BladeRotation, ShieldRotation, BowRotation;
+        public float3 BowCenter;
+        public BlobArray<EdgeSample> BowParts;
+        public BlobArray<float2> Outline;
+    }
+    public struct CombatKitRef : IComponentData { public BlobAssetReference<CombatProfile> Value; }
+    public struct StatBlock : IComponentData
+    {
+        [GhostField] public float MaxHealth;
+        [GhostField] public float MaxMana;
+        [GhostField] public float Melee;
+        [GhostField] public float Ranged;
+        [GhostField] public float Flat;
+        [GhostField] public float ArrowFlat;
+        [GhostField] public float Armor;
+        [GhostField] public float Movement;
+    }
+    public struct StatModifier : IBufferElementData
+    {
+        public float Health, Mana, Melee, Ranged, Flat, ArrowFlat, Armor, Speed;
+        public uint Source;
+    }
+    public struct StatsDirty : IBufferElementData { }
+    public struct Mana : IComponentData
+    {
+        [GhostField] public float Value;
+        [GhostField] public float Max;
+        [GhostField] public NetworkTick Spent;
+    }
+    public struct SpendMana : IBufferElementData { public float Value; }
+    [GhostEnabledBit] public struct Dead : IComponentData, IEnableableComponent { }
+    [GhostComponent(PrefabType = GhostPrefabType.Server)] public struct BotTag : IComponentData { }
+    public struct ActionIntent : IBufferElementData
+    {
+        public bool Press, Release, Block, Reload, Swap, Offhand;
+        public int Skill;
+    }
+    public enum AttackPhase : byte { Idle, Windup, Active, Recovery, Recoil }
+    public struct ComboState : IComponentData
+    {
+        [GhostField] public int Next;
+        [GhostField] public NetworkTick Until;
+        [GhostField] public NetworkTick Queued;
+    }
+    public struct GuardState : IComponentData
+    {
+        [GhostField] public NetworkTick Raised;
+        [GhostField] public float2 Aim;
+        [GhostField] public bool Shield;
+        [GhostField] public bool Bow;
+    }
+    [InternalBufferCapacity(0)]
+    public struct GuardHistory : IBufferElementData { public NetworkTick Tick; public GuardState State; }
+    public struct RiposteWindow : IComponentData { [GhostField] public NetworkTick Until; }
+    public struct ParryEvent : IBufferElementData { public NetworkTick Tick; }
+    public struct HitVolume : IBufferElementData { public float3 A, B; public float Radius; public HitLocation Zone; }
+    public struct MeleeContact : IBufferElementData
+    {
+        public HitCandidate Hit;
+        public float Depth;
+        public int Close;
+        public bool Sent;
+    }
+    public struct StrikeStop : IBufferElementData { [GhostField] public NetworkTick Tick; }
+    public struct CombatLedger : IBufferElementData
+    {
+        public NetworkTick Tick;
+        public int Source, Target;
+        public HitLocation Zone;
+        public float Amount;
+        public bool Blocked;
+    }
+    public struct DamagePayload
+    {
+        public float Damage, Power, Slow;
+        public int SlowTicks;
+        public bool Ranged;
+    }
+    public struct HitReaction : IComponentData
+    {
+        [GhostField] public NetworkTick Until;
+        [GhostField] public NetworkTick ImmuneUntil;
+        [GhostField] public byte Kind;
+    }
+    public struct ReactionRequest : IBufferElementData { public int Duration, Immunity; public byte Kind; public float3 Push; }
+    public struct MoveImpulse : IBufferElementData { [GhostField] public float3 Delta; }
+    public struct DrawState : IComponentData
+    {
+        [GhostField] public NetworkTick Start;
+        [GhostField] public NetworkTick Ready;
+        [GhostField] public float Charge;
+    }
+    public struct AmmoState : IComponentData
+    {
+        [GhostField] public int Loaded;
+        [GhostField] public int Reserve;
+        [GhostField] public NetworkTick ReloadEnd;
+    }
+    public struct FireRequest : IBufferElementData { public AbilitySpec Shot; public float Charge; }
+    // A volley is owned by its shooter. Replicated entries are restored atomically at rollback.
+    [InternalBufferCapacity(0)]
+    public struct ProjectileState : IBufferElementData
+    {
+        [GhostField] public NetworkTick Born;
+        [GhostField] public int Lane;
+        [GhostField] public float3 Position;
+        [GhostField] public float3 Velocity;
+        [GhostField] public float Range;
+        [GhostField] public float Gravity;
+        [GhostField] public float Power;
+        [GhostField] public int Remaining;
+    }
+    [InternalBufferCapacity(0)]
+    public struct ProjectileHit : IBufferElementData
+    {
+        [GhostField] public NetworkTick Born;
+        [GhostField] public int Lane;
+        [GhostField] public Entity Target;
+    }
+    public struct Cooldown : IBufferElementData { [GhostField] public NetworkTick Ready; }
+    public struct SkillCast : IComponentData
+    {
+        [GhostField] public int Index;
+        [GhostField] public NetworkTick Start;
+        [GhostField] public float3 Direction;
+    }
+    public struct ApplyStatus : IBufferElementData
+    {
+        public int Source, Kind, Duration;
+        public float Value;
+    }
+    public struct StatusEffect : IBufferElementData
+    {
+        [GhostField] public int Kind;
+        [GhostField] public int Source;
+        [GhostField] public float Value;
+        [GhostField] public NetworkTick End;
+        [GhostField] public NetworkTick Next;
+    }
+
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
+    [UpdateInGroup(typeof(PredictedSimulationSystemGroup)), UpdateAfter(typeof(StrikeStage))]
+    public partial class ContactStage : ComponentSystemGroup { }
+
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
+    [UpdateInGroup(typeof(PredictedSimulationSystemGroup)), UpdateAfter(typeof(ContactStage))]
+    public partial class DamageStage : ComponentSystemGroup { }
+}

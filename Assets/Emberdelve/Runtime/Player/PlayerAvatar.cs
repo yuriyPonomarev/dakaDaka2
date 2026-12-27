@@ -58,9 +58,13 @@ namespace Emberdelve.Player
         /// <summary>The combat reaction to show on this body (block reaction, parried, guard broken); presentation only.</summary>
         public void PresentReaction(in CombatReactionState state) { if(_weapons!=null) _weapons.PresentReaction(state); }
         // Standalone ECS scene. The object has no PlayerRig and never reads legacy game state.
-        [HideInInspector] public WeaponData SliceWeapon;
-        void Emberdelve.View.ISlicePose.Present(float speed, bool crouched, bool grounded, bool dead, float swingElapsed)
+        [HideInInspector] public WeaponData SliceWeapon, SliceBow, SliceShield;
+        GameObject Emberdelve.View.ISlicePose.CreateArrow() =>
+            ProjectileVisual.CreateModel(SliceBow, SliceBow ? SliceBow.projectileLength : .85f);
+        void Emberdelve.View.ISlicePose.Present(in Emberdelve.View.SlicePoseFrame input)
         {
+            float speed = input.Speed;
+            bool crouched = input.Crouched, grounded = input.Grounded, dead = input.Dead;
             if (_rig != null || transform.childCount == 0) return;
             var model = transform.GetChild(0);
             if (_animator == null && _animation == null)
@@ -85,12 +89,20 @@ namespace Emberdelve.Player
                 _weapons = gameObject.AddComponent<RemoteWeaponPresentation>();
                 _weapons.BindBody(transform, model.gameObject);
             }
-            var strike = SliceWeapon.swingPatterns[0];
-            bool swinging = !dead && swingElapsed >= 0f && swingElapsed < strike.Timing.Total;
-            var frame = new SwingFrame(transform.position + Vector3.up * (crouched ? 1.05f : 1.66f), transform.rotation);
+            var strike = SliceWeapon.swingPatterns[input.Pattern];
+            var held = input.Bow && SliceBow ? SliceBow : SliceWeapon;
+            var off = input.Shield && SliceShield ? SliceShield.weaponId : "";
+            var frame = new SwingFrame(transform.position + Vector3.up * (crouched ? 1.05f : 1.66f),
+                transform.rotation * Quaternion.Euler(input.Pitch, 0, 0));
             _weapons.PresentStance(!crouched);
-            _weapons.Present(SliceWeapon.weaponId, "", strike.patternId, false, swinging,
-                swinging ? swingElapsed : 0f, strike.Timing, frame);
+            _weapons.PresentReaction(input.ReactionTime > 0 ? new CombatReactionState(
+                input.Reaction == 1 ? CombatReactionKind.BlockMid : CombatReactionKind.Deflected,
+                input.ReactionTime, input.Reaction == 1 ? CombatFlowTuning.Default.blockReactionMidSeconds :
+                CombatFlowTuning.Default.deflectedSeconds) : default);
+            _weapons.Present(held.weaponId, off, input.Bow ? "" : strike.patternId, !dead && input.Guard,
+                !dead && input.Swing, input.Elapsed, strike.Timing, frame, input.Recoiling, input.Stop, input.Recoil);
+            _weapons.PresentDraw(held.weaponId, input.Drawing, input.Charge);
+            _weapons.PresentReload(held.weaponId, input.Reloading, input.Reload);
             _weapons.PoseNow(Time.deltaTime);
         }
 

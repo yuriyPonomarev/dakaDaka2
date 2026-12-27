@@ -39,7 +39,8 @@ namespace Emberdelve.App
                     {
                         input = controls.Next;
                         input.Aim.x += party.ValueRO.Slot == 1 ? 180 : 0;
-                        controls.Next.Attack = controls.Next.Jump = controls.Next.Crouch = default;
+                        controls.Next = new PlayerCommand { Aim = controls.Next.Aim, Move = controls.Next.Move,
+                            Sprint = controls.Next.Sprint, Guard = controls.Next.Guard };
                     }
                     else
                     {
@@ -50,6 +51,11 @@ namespace Emberdelve.App
                             input.Move = new float2(kb.dKey.ReadValue() - kb.aKey.ReadValue(),
                                 kb.wKey.ReadValue() - kb.sKey.ReadValue());
                             input.Sprint = kb.leftShiftKey.isPressed;
+                            if (kb.rKey.wasPressedThisFrame) input.Reload.Set();
+                            if (kb.tabKey.wasPressedThisFrame) input.Swap.Set();
+                            if (kb.fKey.wasPressedThisFrame) input.Offhand.Set();
+                            if (kb.qKey.wasPressedThisFrame) input.FirstSkill.Set();
+                            if (kb.eKey.wasPressedThisFrame) input.SecondSkill.Set();
                             if (kb.spaceKey.wasPressedThisFrame) input.Jump.Set();
                             if (kb.leftCtrlKey.wasPressedThisFrame || kb.cKey.wasPressedThisFrame) input.Crouch.Set();
                         }
@@ -59,6 +65,8 @@ namespace Emberdelve.App
                             controls.Aim += new float2(delta.x, -delta.y) * .1f;
                             controls.Aim.y = math.clamp(controls.Aim.y, -85f, 85f);
                             if (mouse.leftButton.wasPressedThisFrame) input.Attack.Set();
+                            if (mouse.leftButton.wasReleasedThisFrame) input.Release.Set();
+                            input.Guard = mouse.rightButton.isPressed;
                         }
                         input.Aim = controls.Aim;
                         if (party.ValueRO.Slot == 1) input.Aim.x += 180;

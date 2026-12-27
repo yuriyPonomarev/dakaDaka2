@@ -32,8 +32,8 @@
 | `Steering` | Компонент | — | `SteeringSystem` | направление патруля, известно только серверу |
 | `FootstepPhase` | Компонент | — | `FootstepSystem` | дистанция между слышимыми шагами у клиента |
 | `DoorShape` | Компонент | — | Baker | исходная форма и состояние двери среза |
-| `SliceMetrics` | Singleton | — | `WeaponActionSystem`, `MeleeSweepSystem`, `DamageApplySystem`, `IntentGateSystem` | отдельные счётчики действий, контактов, урона и отказов, симуляция их не читает |
-| `PlayerCommand` | Команда | да | `GatherPlayerInputSystem`, `BotCommandSystem`, `CommandSanitizeSystem` | направление, взгляд, кнопки; у бота команду пишет ИИ |
+| `SliceMetrics` | Singleton | — | `WeaponActionSystem`, `MeleeSweepSystem`, `HitResolveSystem`, `DamageApplySystem`, `IntentGateSystem`, `DeathSystem`, `SkillCastSystem`, `ProjectileSpawnSystem` | отдельные счётчики действий, контактов, урона и отказов, симуляция их не читает |
+| `PlayerCommand` | Команда | да | `GatherPlayerInputSystem`, `BotCommandSystem`, `CommandSanitizeSystem` | движение, взгляд, нажатие и отпускание атаки, удержание защиты, смена рук и оружия, две кнопки умений, перезарядка |
 | `InputLocked` | Флаг | — | `UiFocusSystem` | ввод закрыт открытым экраном |
 | `LookAngles` | Компонент | да | `LookSystem` | поворот и наклон взгляда |
 | `MoveState` | Компонент | да | `CharacterMoveSystem` | стойка, режим движения, поверхность под ногами |
@@ -49,10 +49,10 @@
 | `StatBlock` | Компонент | да | `StatRecalcSystem` | готовые характеристики |
 | `StatModifier[]` | Входящий | — | `EquipSystem`, `StatusTickSystem`, `SkillEffectSystem` | вклад вещей, эффектов и умений; разбирает `StatRecalcSystem` |
 | `StatsDirty` | Входящий | — | `EquipSystem`, `StatusTickSystem` | характеристики нужно пересчитать; разбирает `StatRecalcSystem` |
-| `Health` | Компонент | да | `DamageApplySystem` | здоровье и предел |
+| `Health` | Компонент | да | `DamageApplySystem` | здоровье, предел и тик последнего урона |
 | `Mana` | Компонент | да | `VitalsRegenSystem` | мана и предел |
 | `SpendMana[]` | Входящий | — | `SkillCastSystem` | запрос на расход маны; разбирает `VitalsRegenSystem` |
-| `Dead` | Флаг | да | `DeathSystem` | персонаж погиб |
+| `Dead` | Флаг | да | `ActorBaker`, `DeathSystem` | при запекании выключен. Во время игры только DeathSystem отмечает смерть |
 | `ClassRef` | Компонент | да | `PlayerSpawnSystem` | ссылка на Blob класса |
 | `InteractionTarget` | Компонент | — | `InteractionTargetSystem` | на что смотрит игрок |
 | `Interactable` | Компонент | — | Baker | тип и радиус действия |
@@ -60,19 +60,25 @@
 | `InteractionDone[]` | Входящий | — | `InteractionHoldSystem` | завершённое действие с целью; разбирает система самой цели: `DoorSystem`, `ChestOpenSystem`, `WorldLightSystem`, `PickupSystem` |
 | `ConsumableUse` | Компонент | да | `ConsumableSystem` | предмет в применении и таймер |
 | `HealOverTime` | Компонент | — | `ConsumableSystem` | лечение, растянутое по времени |
-| `MoveImpulse` | Входящий | — | `DashSystem`, `HitReactionSystem` | рывок и отбрасывание; разбирает `CharacterMoveSystem` |
-| `ActionIntent` | Входящий | — | `ActionIntentSystem`, `ActionGateSystem`, `BrainSystem` | что персонаж хочет сделать; разбирают системы оружия, защиты и умений в группе 5 |
+| `MoveImpulse[]` | Входящий | да | `DashSystem`, `HitReactionSystem` | рывок и отбрасывание; разбирает `CharacterMoveSystem` |
+| `ActionIntent[]` | Входящий | — | `ActionIntentSystem`, `ActionGateSystem`, `BrainSystem` | что персонаж хочет сделать; разбирают системы оружия, защиты и умений в группе 5 |
 | `WeaponRef` | Компонент | — | `EquipSystem` | ссылка на Blob оружия |
-| `StrikeTuning` | Компонент | — | Baker | длительность замаха и полного цикла в тиках по первому шаблону оружия |
-| `WeaponState` | Компонент | да | `WeaponActionSystem`, `LoadoutApplySystem` | при создании сервер записывает оружие класса один раз. В прогнозе меняются только тик и счётчик удара |
+| `CombatKitRef` | Компонент | — | Baker | ссылка на CombatProfile с запечёнными данными класса, оружия и четырёх умений |
+| `CombatProfile` | Blob | — | Baker | параметры оружия, геометрия защиты, урон и характеристики |
+| `StrikeStop[]` | Входящий | да | `MeleeSweepSystem` | тик контакта со стеной для WeaponActionSystem |
+| `MeleeContact[]` | Буфер | — | `MeleeSweepSystem`, `WeaponActionSystem` | окно выбора зоны для каждой цели. Только сервер и первый полный прогноз, без дублей при повторном расчёте |
+| `FireRequest[]` | Входящий | — | `SkillEffectSystem`, `RangedActionSystem` | число стрел и заряд для ProjectileSpawnSystem |
+| `ParryEvent[]` | Входящий | — | `HitResolveSystem` | успешное парирование для RiposteSystem |
+| `ReactionRequest[]` | Входящий | — | `HitResolveSystem` | тип реакции и импульс для HitReactionSystem |
+| `CombatLedger[]` | Буфер | — | `DamageApplySystem` | журнал тика, цели, зоны, урона и блока только при наличии тестового буфера |
+| `WeaponState` | Компонент | да | `WeaponActionSystem`, `LoadoutApplySystem` | оружие, наличие щита, фаза и тик начала, номер удара, столкновение со стеной |
 | `ComboState` | Компонент | да | `WeaponActionSystem` | номер удара в цепочке и окно продолжения |
 | `DrawState` | Компонент | да | `RangedActionSystem` | сила натяжения |
 | `AmmoState` | Компонент | да | `RangedActionSystem`, `ReloadSystem` | заряжено и осталось |
-| `ProjectileState` | Компонент | да | `ProjectileMoveSystem` | позиция, скорость, пройденный путь |
-| `ProjectileOwner` | Компонент | да | `ProjectileSpawnSystem` | кто выпустил снаряд |
-| `DamagePayload` | Компонент | — | `ProjectileSpawnSystem` | урон, который несёт снаряд |
-| `ProjectileHit[]` | Буфер | — | `ProjectileMoveSystem` | кого снаряд уже задел |
-| `GuardState` | Компонент | да | `GuardSystem` | поднятая защита и её начало |
+| `ProjectileState[]` | Буфер | да | `ProjectileSpawnSystem`, `ProjectileMoveSystem`, `HitResolveSystem`, `ProjectileEndSystem` | владелец буфера и есть стрелок. Ключ стрелы состоит из тика выпуска и номера в залпе |
+| `DamagePayload` | Поля контакта | — | `ProjectileMoveSystem`, `MeleeSweepSystem` | урон, сила и замедление |
+| `ProjectileHit[]` | Буфер | да | `ProjectileMoveSystem`, `ProjectileEndSystem` | ранее задетые цели до удаления стрелы |
+| `GuardState` | Компонент | да | `GuardSystem` | момент подъёма, взгляд, тип защиты |
 | `GuardHistory[]` | Буфер | — | `GuardSystem` | защита за последние тики, нужна, когда бьют моба или бота |
 | `GuardShapeRef` | Компонент | — | `EquipSystem` | форма защиты для этого оружия |
 | `RiposteWindow` | Компонент | да | `RiposteSystem` | до какого тика доступен ответный удар |

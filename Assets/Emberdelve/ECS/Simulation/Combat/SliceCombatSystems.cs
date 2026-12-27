@@ -1,129 +1,216 @@
 using Emberdelve.Components;
-using Unity.Burst;
+using Emberdelve.Core;
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.NetCode;
-using Unity.Physics;
 using Unity.Transforms;
+using Emberdelve.Rules;
+using Unity.Physics;
 
 namespace Emberdelve.Simulation.Combat
 {
-    [BurstCompile, UpdateInGroup(typeof(StrikeStage))]
+    internal static class CombatClock
+    {
+        public static NetworkTick After(NetworkTick tick, int duration)
+        {
+            tick.Add((uint)math.max(0, duration));
+            return tick;
+        }
+        public static bool Waiting(NetworkTick now, NetworkTick end) => end.IsValid && end.IsNewerThan(now);
+        public static quaternion Rotation(float2 aim) => quaternion.EulerZXY(math.radians(new float3(aim.y, aim.x, 0)));
+        public static bool Fresh(in NetworkTime time, bool server) => server || time.IsFirstTimeFullyPredictingTick;
+        public static CueEvent Cue(CueKind kind, NetworkTick tick, int id, float3 point) =>
+            new CueEvent { Type = kind, Tick = tick, Source = id, Point = point, Strength = .8f, Pitch = 1 };
+    }
+
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
+    [UpdateInGroup(typeof(StrikeStage), OrderFirst = true)]
+    public partial struct ActionIntentSystem : ISystem
+    {
+        public void OnUpdate(ref SystemState state)
+        {
+            if (SystemAPI.GetSingleton<NetworkTime>().IsPartialTick) return;
+            foreach (var (cmd, queue) in SystemAPI.Query<RefRO<PlayerCommand>, DynamicBuffer<ActionIntent>>().WithAll<Simulate>())
+            {
+                ref readonly var input = ref cmd.ValueRO;
+                queue.Clear();
+                queue.Add(new ActionIntent { Press = input.Attack.IsSet, Release = input.Release.IsSet,
+                    Block = input.Guard, Reload = input.Reload.IsSet, Swap = input.Swap.IsSet,
+                    Offhand = input.Offhand.IsSet, Skill = input.FirstSkill.IsSet ? 1 : input.SecondSkill.IsSet ? 2 : 0 });
+            }
+        }
+    }
+
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
+    [UpdateInGroup(typeof(StrikeStage)), UpdateAfter(typeof(ActionIntentSystem))]
+    public partial struct ActionGateSystem : ISystem
+    {
+        public void OnUpdate(ref SystemState state)
+        {
+            var time = SystemAPI.GetSingleton<NetworkTime>();
+            if (time.IsPartialTick) return;
+            foreach (var (requests, hp, reaction, entity) in SystemAPI.Query<DynamicBuffer<ActionIntent>, RefRO<Health>,
+                         RefRO<HitReaction>>().WithAll<Simulate>().WithEntityAccess())
+            {
+                if (requests.IsEmpty) continue;
+                if (hp.ValueRO.Value <= 0 || (reaction.ValueRO.Kind > 1 &&
+                    CombatClock.Waiting(time.ServerTick, reaction.ValueRO.Until)))
+                {
+                    requests.Clear();
+                    continue;
+                }
+                ref var input = ref requests.ElementAt(0);
+                if (SystemAPI.HasComponent<WeaponState>(entity))
+                {
+                    var weapon = SystemAPI.GetComponent<WeaponState>(entity);
+                    bool occupied = weapon.Phase != AttackPhase.Idle;
+                    if (occupied || SystemAPI.GetComponent<DrawState>(entity).Start.IsValid ||
+                        SystemAPI.GetComponent<AmmoState>(entity).ReloadEnd.IsValid)
+                    {
+                        input.Swap = input.Offhand = false;
+                        input.Skill = 0;
+                    }
+                    if (occupied) input.Block = false;
+                    if (input.Block && CombatClock.Waiting(time.ServerTick, SystemAPI.GetComponent<RiposteWindow>(entity).Until)
+                        && input.Press) input.Block = false;
+                }
+                if (input.Block) input.Press = input.Reload = input.Swap = input.Offhand = false;
+                if (input.Swap || input.Offhand || input.Block || input.Press) input.Skill = 0;
+            }
+        }
+    }
+
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
+    [UpdateInGroup(typeof(StrikeStage)), UpdateAfter(typeof(ActionGateSystem))]
     public partial struct WeaponActionSystem : ISystem
     {
-        public void OnCreate(ref SystemState state) => state.RequireForUpdate<SliceRoom>();
-
-        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             var time = SystemAPI.GetSingleton<NetworkTime>();
             if (time.IsPartialTick) return;
             bool server = state.WorldUnmanaged.IsServer();
-            foreach (var (cmd, weapon, actor, pose, cues, tuning) in SystemAPI.Query<RefRO<PlayerCommand>,
-                         RefRW<WeaponState>, RefRO<PlayerIdentity>, RefRO<LocalTransform>, DynamicBuffer<CueEvent>, RefRO<StrikeTuning>>()
-                         .WithAll<Simulate>())
+            var now = time.ServerTick;
+            foreach (var (input, weapon, combo, kit, stops, cues, entity) in SystemAPI.Query<DynamicBuffer<ActionIntent>,
+                         RefRW<WeaponState>, RefRW<ComboState>, RefRO<CombatKitRef>, DynamicBuffer<StrikeStop>,
+                         DynamicBuffer<CueEvent>>().WithAll<Simulate>().WithEntityAccess())
             {
-                if (!cmd.ValueRO.Attack.IsSet || weapon.ValueRO.Weapon == 0) continue;
-                var last = weapon.ValueRO.Started;
-                if (last.IsValid && time.ServerTick.TicksSince(last) < tuning.ValueRO.ReadyTick) continue;
-                weapon.ValueRW.Started = time.ServerTick;
-                weapon.ValueRW.Swings++;
-                if (!server && !time.IsFirstTimeFullyPredictingTick)
+                ref var w = ref weapon.ValueRW;
+                ref var chain = ref combo.ValueRW;
+                ref var k = ref kit.ValueRO.Value.Value;
+                if (!stops.IsEmpty)
                 {
-                    SystemAPI.GetSingletonRW<SliceMetrics>().ValueRW.Replayed++;
+                    if (w.Started.IsValid && !stops[0].Tick.IsNewerThan(now) && !w.Started.IsNewerThan(stops[0].Tick))
+                        w.Stopped = stops[0].Tick;
+                    stops.Clear();
+                }
+                if (input.IsEmpty || w.Weapon == 0)
+                {
+                    w.Phase = AttackPhase.Idle;
+                    chain = default;
                     continue;
                 }
-                SystemAPI.GetSingletonRW<SliceMetrics>().ValueRW.Swings++;
-                cues.Add(new CueEvent { Tick = time.ServerTick, Type = CueKind.Swing, Source = actor.ValueRO.Value,
-                    Point = pose.ValueRO.Position + math.up(), Strength = .8f, Pitch = 1 });
+                var cmd = input[0];
+                if (cmd.Swap || cmd.Offhand)
+                {
+                    if (cmd.Swap) w.Weapon = w.Weapon == k.Bow ? k.Sword : k.Bow;
+                    else w.Unshielded = !w.Unshielded;
+                    chain = default;
+                    input.ElementAt(0) = default;
+                    continue;
+                }
+                if (w.Weapon != k.Sword) continue;
+                if (w.Phase != AttackPhase.Idle)
+                {
+                    ref var step = ref k.Steps[w.Step];
+                    int age = now.TicksSince(w.Started);
+                    if (w.Stopped.IsValid)
+                    {
+                        w.Phase = now.TicksSince(w.Stopped) < step.Recoil ? AttackPhase.Recoil : AttackPhase.Idle;
+                        chain = default;
+                    }
+                    else
+                    {
+                        w.Phase = age < step.Windup ? AttackPhase.Windup : age <= step.ActiveEnd ? AttackPhase.Active :
+                            age < step.End ? AttackPhase.Recovery : AttackPhase.Idle;
+                        if (cmd.Press && age >= step.End - SliceRoom.Hz / 5 && chain.Next > 0) chain.Queued = now;
+                    }
+                }
+                if (w.Phase != AttackPhase.Idle) continue;
+                if (cmd.Block || !CombatClock.Waiting(now, chain.Until)) chain = default;
+                if (!cmd.Press && !chain.Queued.IsValid) continue;
+                bool counter = k.Riposte >= 0 && w.Unshielded && CombatClock.Waiting(now,
+                    SystemAPI.GetComponent<RiposteWindow>(entity).Until);
+                w.Step = counter ? k.Riposte : chain.Next;
+                w.Phase = AttackPhase.Windup;
+                w.Started = now;
+                w.Stopped = default;
+                w.Swings++;
+                chain = w.Step + 1 < k.ComboLength ? new ComboState
+                    { Next = w.Step + 1, Until = CombatClock.After(now, k.Steps[w.Step].ChainEnd) } : default;
+                ref var metrics = ref SystemAPI.GetSingletonRW<SliceMetrics>().ValueRW;
+                if (!CombatClock.Fresh(time, server)) { metrics.Replayed++; continue; }
+                SystemAPI.GetBuffer<MeleeContact>(entity).Clear();
+                metrics.Swings++;
+                cues.Add(CombatClock.Cue(CueKind.Swing, now, SystemAPI.GetComponent<PlayerIdentity>(entity).Value,
+                    SystemAPI.GetComponent<LocalTransform>(entity).Position + math.up()));
             }
         }
     }
 
-    [BurstCompile, UpdateInGroup(typeof(StrikeStage)), UpdateAfter(typeof(WeaponActionSystem))]
-    public partial struct MeleeSweepSystem : ISystem
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
+    [UpdateInGroup(typeof(StrikeStage)), UpdateAfter(typeof(WeaponActionSystem))]
+    public partial struct GuardSystem : ISystem
     {
-        public void OnCreate(ref SystemState state)
-        {
-            state.RequireForUpdate<SliceRoom>();
-            state.RequireForUpdate<PhysicsWorldSingleton>();
-        }
-
-        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             var time = SystemAPI.GetSingleton<NetworkTime>();
+            if (time.IsPartialTick) return;
             bool server = state.WorldUnmanaged.IsServer();
-            if (time.IsPartialTick || (!server && !time.IsFirstTimeFullyPredictingTick)) return;
-            var physics = SystemAPI.GetSingleton<PhysicsWorldSingleton>().PhysicsWorld;
-            bool saved = SystemAPI.TryGetSingleton<PhysicsWorldHistorySingleton>(out var history);
-            foreach (var (weapon, pose, delay, hits, entity) in SystemAPI.Query<RefRO<WeaponState>,
-                         RefRO<LocalTransform>, RefRO<CommandDataInterpolationDelay>, DynamicBuffer<HitCandidate>>()
-                         .WithAll<Simulate>().WithEntityAccess())
+            foreach (var (intents, guard, history, pose, entity) in SystemAPI.Query<DynamicBuffer<ActionIntent>, RefRW<GuardState>,
+                         DynamicBuffer<GuardHistory>, RefRO<LocalTransform>>().WithAll<Simulate>().WithEntityAccess())
             {
-                if (!weapon.ValueRO.Started.IsValid ||
-                    time.ServerTick.TicksSince(weapon.ValueRO.Started) != SystemAPI.GetComponent<StrikeTuning>(entity).ContactTick)
-                    continue;
-                uint back = server ? math.min(delay.ValueRO.Delay + 1u, SliceRoom.History - 1u) : 0u;
-                var world = physics.CollisionWorld;
-                var used = time.ServerTick;
-                if (server && saved && history.LatestStoredTick.IsValid)
-                    history.GetCollisionWorldFromTick(time.ServerTick, back, ref physics, out world, out _, out used);
-                float3 forward = pose.ValueRO.Forward();
-                float3 origin = pose.ValueRO.Position + math.up() + forward * .58f;
-                if (!world.SphereCast(origin, .21f, forward, 1.65f, out var hit, CollisionMatrix.For(CollisionLayers.Projectile))
-                    || hit.Entity == entity || !SystemAPI.HasComponent<Health>(hit.Entity)) continue;
-                ref var counts = ref SystemAPI.GetSingletonRW<SliceMetrics>().ValueRW;
-                counts.Contacts++;
+                ref var g = ref guard.ValueRW;
+                bool raised = !intents.IsEmpty && intents[0].Block;
+                if (SystemAPI.HasComponent<WeaponState>(entity))
+                {
+                    var w = SystemAPI.GetComponent<WeaponState>(entity);
+                    g.Bow = w.Weapon == SystemAPI.GetComponent<CombatKitRef>(entity).Value.Value.Bow;
+                    g.Shield = !g.Bow && !w.Unshielded;
+                    g.Aim = SystemAPI.GetComponent<LookAngles>(entity).Degrees;
+                    raised &= w.Phase == AttackPhase.Idle;
+                }
+                else
+                {
+                    var f = pose.ValueRO.Forward();
+                    g.Aim = new float2(math.degrees(math.atan2(f.x, f.z)), 0);
+                    intents.Clear();
+                }
+                if (!raised) g.Raised = default;
+                else if (!g.Raised.IsValid) g.Raised = time.ServerTick;
                 if (!server) continue;
-                if (used.IsValid && time.ServerTick.TicksSince(used) > 0)
-                {
-                    counts.HistoricHits++;
-                    counts.LargestDelay = math.max(counts.LargestDelay, (uint)time.ServerTick.TicksSince(used));
-                }
-                hits.Add(new HitCandidate { Target = hit.Entity, Point = hit.Position, Tick = time.ServerTick });
+                if (history.Length != SliceRoom.History) history.Resize(SliceRoom.History, NativeArrayOptions.ClearMemory);
+                int slot = (int)(time.ServerTick.TickIndexForValidTick % SliceRoom.History);
+                history.ElementAt(slot) = new GuardHistory { Tick = time.ServerTick, State = g };
             }
         }
     }
 
+    [UpdateInGroup(typeof(ContactStage)), UpdateAfter(typeof(HitResolveSystem))]
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
-    [BurstCompile, UpdateInGroup(typeof(StrikeStage)), UpdateAfter(typeof(MeleeSweepSystem))]
-    public partial struct HitResolveSystem : ISystem
+    public partial struct RiposteSystem : ISystem
     {
-        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            foreach (var (actor, hits) in SystemAPI.Query<RefRO<PlayerIdentity>, DynamicBuffer<HitCandidate>>().WithAll<Simulate>())
+            var now = SystemAPI.GetSingleton<NetworkTime>().ServerTick;
+            foreach (var (window, parries, kit, entity) in SystemAPI.Query<RefRW<RiposteWindow>, DynamicBuffer<ParryEvent>,
+                         RefRO<CombatKitRef>>().WithAll<Simulate>().WithEntityAccess())
             {
-                foreach (var hit in hits)
-                    if (SystemAPI.HasBuffer<DamageEvent>(hit.Target) && SystemAPI.GetComponent<Health>(hit.Target).Value > 0)
-                        SystemAPI.GetBuffer<DamageEvent>(hit.Target).Add(new DamageEvent
-                            { Source = actor.ValueRO.Value, Amount = 5, Tick = hit.Tick, Point = hit.Point });
-                hits.Clear();
-            }
-        }
-    }
-
-    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
-    [BurstCompile, UpdateInGroup(typeof(StrikeStage)), UpdateAfter(typeof(HitResolveSystem))]
-    public partial struct DamageApplySystem : ISystem
-    {
-        [BurstCompile]
-        public void OnUpdate(ref SystemState state)
-        {
-            foreach (var (hp, damage, cues) in SystemAPI.Query<RefRW<Health>, DynamicBuffer<DamageEvent>,
-                         DynamicBuffer<CueEvent>>().WithAll<Simulate>())
-            {
-                foreach (var hit in damage)
-                {
-                    hp.ValueRW.Value = math.max(0, hp.ValueRO.Value - hit.Amount);
-                    SystemAPI.GetSingletonRW<SliceMetrics>().ValueRW.Applied++;
-                    cues.Add(new CueEvent { Source = hit.Source, Type = CueKind.Impact, Tick = hit.Tick,
-                        Point = hit.Point, Strength = 1, Pitch = 1 });
-                    cues.Add(new CueEvent { Source = hit.Source, Type = CueKind.ImpactFlash, Tick = hit.Tick,
-                        Point = hit.Point, Strength = .22f, Duration = .18f, Tint = new float4(1, .7f, .3f, 1) });
-                }
-                damage.Clear();
+                if (!CombatClock.Waiting(now, window.ValueRO.Until) ||
+                    (SystemAPI.HasComponent<WeaponState>(entity) && SystemAPI.GetComponent<WeaponState>(entity).Started == now))
+                    window.ValueRW = default;
+                foreach (var evt in parries) window.ValueRW.Until = CombatClock.After(evt.Tick, kit.ValueRO.Value.Value.RiposteTicks);
+                parries.Clear();
             }
         }
     }

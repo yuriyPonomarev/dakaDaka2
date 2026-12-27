@@ -1270,6 +1270,7 @@
     "Assets/Emberdelve/Runtime/Rules/ActionSpeedRules.cs": "Rules",
     "Assets/Emberdelve/Runtime/Rules/AttributeRules.cs": "Rules",
     "Assets/Emberdelve/Runtime/Rules/BladeDefenseRules.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/CombatMath.cs": "Rules",
     "Assets/Emberdelve/Runtime/Rules/ConsumableRules.cs": "Rules",
     "Assets/Emberdelve/Runtime/Rules/DescentPortalPlacement.cs": "Rules",
     "Assets/Emberdelve/Runtime/Rules/DescentPortalSchedule.cs": "Rules",

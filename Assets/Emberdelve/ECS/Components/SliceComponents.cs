@@ -11,14 +11,14 @@ namespace Emberdelve.Components
     public struct SliceRoom : IComponentData
     {
         public Entity Player, Enemy;
-        public const int Protocol = 5, Hz = 90, History = 32;
+        public const int Protocol = 6, Hz = 90, History = 32;
     }
 
     public struct PlayerCommand : IInputComponentData
     {
         public float2 Move, Aim;
-        public bool Sprint;
-        public InputEvent Jump, Crouch, Attack;
+        public bool Sprint, Guard;
+        public InputEvent Jump, Crouch, Attack, Release, Swap, Offhand, Reload, FirstSkill, SecondSkill;
     }
 
     public struct ObserverClient : IComponentData { }
@@ -61,10 +61,6 @@ namespace Emberdelve.Components
         public BlobAssetReference<Collider> Standing, Crouching;
         public float Gravity, Acceleration;
     }
-    public struct StrikeTuning : IComponentData
-    {
-        public int ContactTick, ReadyTick;
-    }
     public struct ClassRef : IComponentData { [GhostField] public uint Id; }
     public struct PlayerIdentity : IComponentData { [GhostField] public int Value; }
     public struct PartyMember : IComponentData { [GhostField] public int Slot; }
@@ -73,7 +69,12 @@ namespace Emberdelve.Components
     public struct ViewPrefabId : IComponentData { [GhostField] public int Value; }
     public struct ViewId : ICleanupComponentData { public int Value; }
     public struct FootstepPhase : IComponentData { public float Distance; public float3 Previous; public bool Started; }
-    public struct Health : IComponentData { [GhostField] public int Value; [GhostField] public int Max; }
+    public struct Health : IComponentData
+    {
+        [GhostField] public float Value;
+        [GhostField] public float Max;
+        [GhostField] public NetworkTick Hurt;
+    }
     public struct SkillSlot : IBufferElementData { [GhostField] public uint Skill; }
     public struct LootGrant : IBufferElementData { public uint Item; }
     public struct WeaponState : IComponentData
@@ -81,16 +82,27 @@ namespace Emberdelve.Components
         [GhostField] public NetworkTick Started;
         [GhostField] public uint Weapon;
         [GhostField] public int Swings;
+        [GhostField] public int Step;
+        [GhostField] public AttackPhase Phase;
+        [GhostField] public NetworkTick Stopped;
+        [GhostField] public bool Unshielded;
     }
     public struct HitCandidate : IBufferElementData
     {
         public Entity Target;
-        public NetworkTick Tick;
-        public float3 Point;
+        public NetworkTick Tick, BodyTick;
+        public float3 Point, Start, End, Defender;
+        public float Radius;
+        public Core.HitLocation Zone;
+        public DamagePayload Payload;
+        public int Arrow;
     }
     public struct DamageEvent : IBufferElementData
     {
-        public int Source, Amount;
+        public int Source;
+        public float Amount;
+        public Core.HitLocation Zone;
+        public bool Healing, Blocked;
         public NetworkTick Tick;
         public float3 Point;
     }
@@ -111,6 +123,8 @@ namespace Emberdelve.Components
     {
         public int Swings, HistoricHits, Contacts, Applied, Replayed, Rejected;
         public uint LargestDelay;
+        public int Blocks, Arrows, Neutral, Kills, WallHits, Casts;
+        public float TotalDamage;
     }
 
     [GhostComponentVariation(typeof(KinematicCharacterBody), "DakaDaka body")]

@@ -33,7 +33,8 @@
     "Unity.NetCode.Physics.Hybrid",
     "Unity.Physics.Hybrid",
     "Unity.Networking.Transport",
-    "Emberdelve.Simulation.Player"
+    "Emberdelve.Simulation.Player",
+    "Emberdelve.Simulation.Combat"
   ],
   "includePlatforms": [
     "Editor"

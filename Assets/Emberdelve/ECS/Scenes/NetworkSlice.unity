@@ -717,6 +717,8 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Player.PlayerAvatar
   SliceWeapon: {fileID: 11400000, guid: 9c3ea2ad6732ad54591c6403afacf894, type: 2}
+  SliceBow: {fileID: 11400000, guid: dca3d38c514ab8b4bbcc0fc514ad00cb, type: 2}
+  SliceShield: {fileID: 11400000, guid: 262b3efffcb95634da0fb83b61c5d46c, type: 2}
 --- !u!4 &562030824
 Transform:
   m_ObjectHideFlags: 0
@@ -2223,6 +2225,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7c91708320984a9ebb8e182fbaa74c9a, type: 3}
   m_Name:
   m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Player.PlayerAvatar
+  SliceWeapon: {fileID: 0}
+  SliceBow: {fileID: 0}
+  SliceShield: {fileID: 0}
 --- !u!4 &1932876422
 Transform:
   m_ObjectHideFlags: 0
