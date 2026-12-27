@@ -2,7 +2,11 @@
   "name": "Emberdelve.Authoring",
   "references": [
     "Emberdelve.Rules",
-    "Emberdelve.Components"
+    "Emberdelve.Components",
+    "Unity.Entities",
+    "Unity.Entities.Hybrid",
+    "Unity.Collections",
+    "Unity.Burst"
   ],
   "autoReferenced": false
 }

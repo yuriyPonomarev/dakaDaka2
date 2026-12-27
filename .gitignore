@@ -8,6 +8,9 @@
 /[Uu]ser[Ss]ettings/
 /[Mm]emory[Cc]aptures/
 /[Rr]ecordings/
+# Unity Entities writes build-specific SubScene import artifacts here.
+/Assets/SceneDependencyCache/
+/Assets/SceneDependencyCache.meta
 *.log
 # IDE
 .vs/

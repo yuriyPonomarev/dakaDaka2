@@ -13,7 +13,12 @@
     "Emberdelve.Authoring",
     "Emberdelve.View",
     "Emberdelve.UI",
-    "Emberdelve.Audio"
+    "Emberdelve.Audio",
+    "Unity.Entities",
+    "Unity.Collections",
+    "Unity.NetCode",
+    "Unity.Networking.Transport",
+    "Unity.Burst"
   ],
   "autoReferenced": true
 }

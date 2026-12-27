@@ -82,6 +82,11 @@
       "RetroVisual",
       "Visual"
     ],
+    "ecs": [
+      "EcsLocalWorld",
+      "NetEcsWorld",
+      "NetEcsPlayer"
+    ],
     "all": [
       "AffixDefinition",
       "AffixProfile",
@@ -153,7 +158,10 @@
       "NetSkill",
       "RetroVisual",
       "Visual",
-      "RuntimeSmokeTest.RunCombatFlow"
+      "RuntimeSmokeTest.RunCombatFlow",
+      "EcsLocalWorld",
+      "NetEcsWorld",
+      "NetEcsPlayer"
     ],
     "net-inventory-drop": [
       "Emberdelve.EditorTools.EmberdelveNetInventoryGate.RunInventoryDropProofOnly"

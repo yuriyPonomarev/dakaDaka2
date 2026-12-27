@@ -2,7 +2,12 @@
   "name": "Emberdelve.Net",
   "references": [
     "Emberdelve.Rules",
-    "Emberdelve.Components"
+    "Emberdelve.Components",
+    "Unity.Entities",
+    "Unity.NetCode",
+    "Unity.Collections",
+    "Unity.Burst",
+    "Unity.Networking.Transport"
   ],
   "autoReferenced": false
 }

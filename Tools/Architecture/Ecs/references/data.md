@@ -1,0 +1,169 @@
+# Данные и их хозяева
+
+Реестр всех типов данных. Его читает `scripts/check_ecs.py`, поэтому новый тип появляется здесь в том же изменении, что и в коде. Файл длинный: ищи по имени типа или по слову из описания, целиком он не нужен. Здесь то, что **должно** быть: есть ли тип в коде, покажет `check_ecs.py --find <слово>`.
+
+**Кто меняет** — единственный хозяин. Если перечислены несколько систем, их список закрыт: они делят тип по смыслу (например, клиент и сервер), и новую туда добавляет только человек. Начальное значение, которое ставит Baker или система создания, вторым хозяином не считается.
+
+**Входящий** — исключение: в столбце стоят отправители, их по замыслу много. Новый отправитель дописывает себя сам. Кто разбирает и очищает буфер, сказано в последнем столбце.
+
+**Виды**
+
+| Вид | Что это | В коде |
+|---|---|---|
+| Компонент | состояние сущности | `IComponentData` |
+| Буфер | список у сущности, в таблице имя с `[]` | `IBufferElementData` |
+| Входящий | запрос чужой механике, живёт до разбора | буфер или компонент |
+| Флаг | редкое состояние, включается без смены архетипа | `IEnableableComponent` |
+| Метка | признак без полей | `IComponentData` |
+| Singleton | одна сущность на мир | `IComponentData` |
+| Blob | неизменяемые данные контента | `BlobAssetReference` |
+| Команда | ввод игрока за тик | `IInputComponentData` |
+| RPC | разовый запрос или ответ по сети | `IRpcCommand` |
+| Реакция | запись для картинки и звука | буфер с номером тика |
+
+**По сети** — «да»: тип уходит клиентам или серверу; «—»: живёт только у себя. Лишняя реплика — это трафик и подсказка нечестному клиенту, поэтому по умолчанию «—».
+
+| Тип | Вид | По сети | Кто меняет | Что хранит |
+|---|---|---|---|---|
+| `PlayerCommand` | Команда | да | `GatherPlayerInputSystem`, `BotCommandSystem`, `CommandSanitizeSystem` | направление, взгляд, кнопки; у бота команду пишет ИИ |
+| `InputLocked` | Флаг | — | `UiFocusSystem` | ввод закрыт открытым экраном |
+| `LookAngles` | Компонент | да | `LookSystem` | поворот и наклон взгляда |
+| `MoveState` | Компонент | да | `CharacterMoveSystem` | стойка, режим движения, поверхность под ногами |
+| `KinematicCharacterBody` | Компонент | да | `CharacterMoveSystem` | скорость и опора, компонент пакета Character Controller |
+| `KinematicCharacterProperties` | Компонент | — | Baker | что умеет тело: опора, столкновения, масса; компонент пакета |
+| `CharacterTuning` | Компонент | — | Baker | высота ступени, предельный уклон, прилипание к земле |
+| `PhysicsCollider` | Компонент | — | Baker ColliderStateSystem | форма столкновения и её слой; в игре меняется только у дверей и бочек |
+| `CollisionLayers` | Перечисление | — | задаётся в коде | слои World, Body, Hitbox, Interact, Projectile и кто с кем сталкивается |
+| `PhysicsStep` | Singleton | — | Baker | настройки физического мира, шаг динамики выключен |
+| `NetCodePhysicsConfig` | Singleton | — | Baker | когда физика идёт в прогнозе и сколько тиков хранить для отката |
+| `PhysicsWorldHistorySingleton` | Singleton | — | Netcode | мир столкновений за последние тики |
+| `MoveParams` | Компонент | — | `MoveParamsSystem` | итоговые пределы движения |
+| `StatBlock` | Компонент | да | `StatRecalcSystem` | готовые характеристики |
+| `StatModifier[]` | Входящий | — | `EquipSystem`, `StatusTickSystem`, `SkillEffectSystem` | вклад вещей, эффектов и умений; разбирает `StatRecalcSystem` |
+| `StatsDirty` | Входящий | — | `EquipSystem`, `StatusTickSystem` | характеристики нужно пересчитать; разбирает `StatRecalcSystem` |
+| `Health` | Компонент | да | `DamageApplySystem` | здоровье и предел |
+| `Mana` | Компонент | да | `VitalsRegenSystem` | мана и предел |
+| `SpendMana[]` | Входящий | — | `SkillCastSystem` | запрос на расход маны; разбирает `VitalsRegenSystem` |
+| `Dead` | Флаг | да | `DeathSystem` | персонаж погиб |
+| `ClassRef` | Компонент | да | `PlayerSpawnSystem` | ссылка на Blob класса |
+| `InteractionTarget` | Компонент | — | `InteractionTargetSystem` | на что смотрит игрок |
+| `Interactable` | Компонент | — | Baker | тип и радиус действия |
+| `HoldProgress` | Компонент | да | `InteractionHoldSystem` | удержание кнопки игроком |
+| `InteractionDone[]` | Входящий | — | `InteractionHoldSystem` | завершённое действие с целью; разбирает система самой цели: `DoorSystem`, `ChestOpenSystem`, `WorldLightSystem`, `PickupSystem` |
+| `ConsumableUse` | Компонент | да | `ConsumableSystem` | предмет в применении и таймер |
+| `HealOverTime` | Компонент | — | `ConsumableSystem` | лечение, растянутое по времени |
+| `MoveImpulse` | Входящий | — | `DashSystem`, `HitReactionSystem` | рывок и отбрасывание; разбирает `CharacterMoveSystem` |
+| `ActionIntent` | Входящий | — | `ActionIntentSystem`, `ActionGateSystem`, `BrainSystem` | что персонаж хочет сделать; разбирают системы оружия, защиты и умений в группе 5 |
+| `WeaponRef` | Компонент | — | `EquipSystem` | ссылка на Blob оружия |
+| `WeaponState` | Компонент | да | `WeaponActionSystem` | шаг удара, фаза, начало |
+| `ComboState` | Компонент | да | `WeaponActionSystem` | номер удара в цепочке и окно продолжения |
+| `DrawState` | Компонент | да | `RangedActionSystem` | сила натяжения |
+| `AmmoState` | Компонент | да | `RangedActionSystem`, `ReloadSystem` | заряжено и осталось |
+| `ProjectileState` | Компонент | да | `ProjectileMoveSystem` | позиция, скорость, пройденный путь |
+| `ProjectileOwner` | Компонент | да | `ProjectileSpawnSystem` | кто выпустил снаряд |
+| `DamagePayload` | Компонент | — | `ProjectileSpawnSystem` | урон, который несёт снаряд |
+| `ProjectileHit[]` | Буфер | — | `ProjectileMoveSystem` | кого снаряд уже задел |
+| `GuardState` | Компонент | да | `GuardSystem` | поднятая защита и её начало |
+| `GuardHistory[]` | Буфер | — | `GuardSystem` | защита за последние тики, нужна, когда бьют моба или бота |
+| `GuardShapeRef` | Компонент | — | `EquipSystem` | форма защиты для этого оружия |
+| `RiposteWindow` | Компонент | да | `RiposteSystem` | до какого тика доступен ответный удар |
+| `HitVolume[]` | Буфер | — | Baker | объёмы тела и их зоны |
+| `HitCandidate[]` | Буфер | — | `MeleeSweepSystem`, `ProjectileMoveSystem` | пересечения за тик до выбора цели |
+| `DamageEvent[]` | Входящий | — | `HitResolveSystem`, `StatusTickSystem`, `ZoneSystem`, `SkillEffectSystem`, `ConsumableSystem`, `VitalsRegenSystem` | источник, тип, сила, зона; лечение идёт тем же путём; разбирает `DamageApplySystem`, у бочек `BreakableSystem` |
+| `StatusEffect[]` | Буфер | да | `StatusTickSystem` | вид, сила, срок |
+| `ApplyStatus[]` | Входящий | — | `HitResolveSystem`, `SkillEffectSystem` | запрос наложить эффект; разбирает `StatusTickSystem` |
+| `HitReaction` | Компонент | да | `HitReactionSystem` | вид, сила, окончание |
+| `SkillSlot[]` | Буфер | да | `LoadoutApplySystem` | выбранные умения |
+| `SkillCast` | Компонент | да | `SkillCastSystem` | текущее применение и фаза |
+| `Cooldown[]` | Буфер | да | `SkillCastSystem` | когда умение снова доступно |
+| `ItemCatalogRef` | Singleton | — | `WorldSetupSystem` | каталог предметов |
+| `InventoryItem[]` | Буфер | да | `InventoryCommandSystem` | вещи в контейнере |
+| `ItemAffix[]` | Буфер | да | `InventoryCommandSystem` | номер вещи, свойство, значение |
+| `ItemUid` | Singleton | — | `ItemIdentitySystem` | счётчик номеров вещей на сервере |
+| `ContainerInfo` | Компонент | да | Baker | вид и размер контейнера |
+| `ContainerAccess` | Компонент | да | `LootSearchSystem` | кто сейчас обыскивает |
+| `InventoryRequest` | RPC | да | `HudBindSystem`, `PickupSystem`, `IntentGateSystem` | запрос к контейнеру |
+| `InventoryResult` | RPC | да | `InventoryCommandSystem` | ответ и причина отказа |
+| `LootGrant[]` | Входящий | — | `LootRollSystem`, `CorpseSpawnSystem`, `ItemSpawnSystem`, `DevSpawnSystem`, `LoadoutApplySystem` | вещи, которые нужно положить в контейнер; разбирает `InventoryCommandSystem` |
+| `EquipmentSlotRef[]` | Буфер | да | `EquipSystem` | номер вещи в каждом слоте |
+| `BeltSlot[]` | Буфер | да | `BeltSystem` | быстрые ячейки пояса |
+| `ActiveWeapon` | Компонент | да | `BeltSystem` | что сейчас в руках |
+| `LootTableRef` | Компонент | — | `FloorPopulateSystem` | таблица добычи |
+| `LootSeed` | Компонент | — | `FloorPopulateSystem` | число, от которого зависит бросок |
+| `ChestState` | Компонент | да | `ChestOpenSystem` | закрыт, открыт |
+| `SearchProgress[]` | Буфер | да | `LootSearchSystem` | какие вещи уже раскрыты |
+| `CorpseTag` | Метка | да | `CorpseSpawnSystem` | контейнер появился после смерти |
+| `CorpseOwner` | Компонент | да | `CorpseSpawnSystem` | чьё это тело |
+| `ModuleCatalogRef` | Singleton | — | `WorldSetupSystem` | каталог комнат |
+| `FloorPlan` | Blob | план этажа | `FloorPlanSystem`, `FloorPlanReceiveSystem` | какие комнаты где стоят; сервер считает, клиент получает |
+| `RoomPlacement` | Компонент | — | `FloorBuildSystem` | модуль, позиция, поворот |
+| `RoomLink[]` | Буфер | — | `FloorBuildSystem` | проходы в соседние комнаты |
+| `SpawnPoint[]` | Буфер | — | Baker | где появляются мобы и вещи |
+| `EncounterRef` | Компонент | — | `FloorBuildSystem` | набор мобов для комнаты |
+| `FloorId` | Компонент | да | `FloorTransitSystem` | на каком этаже сущность |
+| `FloorPhase` | Компонент | да | `FloorFlowSystem` | строится, готов, закрыт |
+| `NavGrid` | Blob | — | `NavGridBuildSystem` | проходимая сетка этажа |
+| `NavBlocker` | Флаг | — | `DoorSystem` | закрывает ячейку сетки |
+| `PathRequest` | Флаг | — | `BrainSystem`, `BotPlanSystem` | нужен новый путь |
+| `PathStep[]` | Буфер | — | `PathfindSystem` | точки пути |
+| `DoorState` | Компонент | да | `DoorSystem` | открыта, заперта |
+| `Breakable` | Компонент | да | `BreakableSystem` | прочность |
+| `WorldLight` | Компонент | да | `WorldLightSystem` | источник горит или потушен |
+| `Perception` | Компонент | — | `PerceptionSystem` | радиус, угол, очередь обновления |
+| `AggroTarget` | Компонент | — | `PerceptionSystem` | текущая цель |
+| `EnemyBrain` | Компонент | да | `BrainSystem` | состояние и таймер |
+| `AttackChoice` | Компонент | — | `AttackChoiceSystem` | выбранная атака |
+| `EnemyRef` | Компонент | да | `EnemySpawnSystem` | ссылка на Blob моба |
+| `EnemyTag` | Метка | да | Baker | это моб |
+| `SteerInput` | Входящий | — | `SteeringSystem` | желаемое направление моба; разбирает `CharacterMoveSystem` |
+| `BotTag` | Метка | — | `PopulationSystem` | участником управляет сервер |
+| `BotBrain` | Компонент | — | `BotPlanSystem` | цель и план бота |
+| `BotGoal` | Компонент | — | `BotPlanSystem` | текущее намерение: добыча, бой, выход |
+| `RoomVisibility` | Флаг | — | `RoomVisibilitySystem` | комната видна игроку |
+| `RaidState` | Singleton | да | `RaidPhaseSystem` | фаза матча |
+| `RaidSeed` | Singleton | да | `RaidPhaseSystem` | число, из которого строится весь рейд |
+| `RaidClock` | Singleton | да | `RaidClockSystem` | обратный отсчёт в тиках сервера |
+| `RosterEntry[]` | Буфер | да | `RosterSystem` | участники и их статус |
+| `RosterChange[]` | Входящий | — | `ExtractionSystem`, `PlayerJoinSystem`, `DisconnectSystem`, `DeathSystem` | вышел, погиб, подключился; разбирает `RosterSystem` |
+| `PartyMember` | Компонент | да | `PlayerSpawnSystem` | номер отряда |
+| `FloorReady[]` | Входящий | — | `RpcReceiveSystem` | кто из клиентов собрал этаж; разбирает `FloorFlowSystem` |
+| `FloorReadyRequest` | RPC | да | `FloorReadySystem` | клиент сообщает, что этаж собран |
+| `DescentPortal` | Компонент | да | `DescentSystem` | волна и вместимость |
+| `GroupHold[]` | Буфер | да | `DescentSystem` | кто из отряда удерживает портал |
+| `FloorTransit` | Флаг | да | `FloorTransitSystem` | персонаж между этажами |
+| `ZoneState` | Singleton | да | `ZoneSystem` | радиус и фаза зоны |
+| `PopulationTarget` | Singleton | — | `PopulationSystem` | сколько участников и мобов нужно |
+| `SpawnRequest[]` | Входящий | — | `PopulationSystem`, `FloorPopulateSystem`, `DevSpawnSystem`, `PlayerJoinSystem`, `DropSystem` | кого создать и где; разбирают `EnemySpawnSystem`, `PlayerSpawnSystem` и `ItemSpawnSystem`, каждая свой вид |
+| `ExtractionPoint` | Компонент | да | `ExtractionSystem` | выход открыт или закрыт |
+| `RunResultData` | RPC | да | `RaidResultSystem` | исход и вынесенная добыча |
+| `NetworkId` | Компонент | да | Netcode | номер клиента |
+| `PlayerIdentity` | Компонент | да | `ConnectApprovalSystem` | постоянный идентификатор игрока |
+| `CommandTarget` | Компонент | — | `PlayerJoinSystem` | чей ввод принимать от этого клиента |
+| `ConnectionState` | Компонент | — | `ConnectApprovalSystem`, `DisconnectSystem` | проверяется, в игре, отключён |
+| `PredictedGhost` | Компонент | — | Netcode | сущность предсказывается этим клиентом |
+| `CueEvent[]` | Реакция | да | любая система симуляции | тип, тик, точка, источник, сила; старые записи удаляет `CueTrimSystem` |
+| `FreshCue[]` | Буфер | — | `CueCollectSystem` | новые реакции этого кадра |
+| `ViewPrefabId` | Компонент | да | Baker | какой вид создать |
+| `ViewId` | Компонент | — | `ViewSpawnSystem` | номер созданного вида |
+| `LaunchRequest` | Singleton | — | `GameBootstrap` | режим, адрес, размер отряда, seed |
+| `BootstrapProbe` | Компонент | — | `BootstrapProbeAuthoring` | версия маркера пробной SubScene |
+| `ProbeReadyRpc` | RPC | да | `ProbeJoinSystem` | клиент загрузил пробную SubScene |
+| `MovementConfig` | Singleton | — | `WorldSetupSystem` | ссылка на Blob движения |
+| `CombatConfig` | Singleton | — | `WorldSetupSystem` | ссылка на Blob боя |
+| `LootConfig` | Singleton | — | `WorldSetupSystem` | ссылка на Blob добычи |
+| `RaidConfig` | Singleton | — | `WorldSetupSystem` | ссылка на Blob рейда |
+| `CueSoundMapRef` | Singleton | — | `WorldSetupSystem` | таблица «реакция и поверхность → клип» |
+| `LoadoutRequest` | RPC | да | `ConnectApprovalSystem` | вещи и умения, с которыми игрок входит |
+| `WeaponBlob` | Blob | — | `WeaponBaker` | удары, тайминги, зоны, пути клинка |
+| `ItemBlob` | Blob | — | `ItemCatalogBaker` | вид, размер, слот, базовые свойства |
+| `SkillBlob` | Blob | — | `SkillBaker` | условие, фазы, список эффектов |
+| `EnemyBlob` | Blob | — | `EnemyBaker` | характеристики, атаки, таблица добычи моба |
+| `ModuleBlob` | Blob | — | `ModuleBaker` | стыки и точки появления комнаты |
+| `LootTableBlob` | Blob | — | `LootTableBaker` | веса и состав добычи |
+| `NavBlob` | Blob | — | `ModuleBaker` | проходимые ячейки комнаты |
+| `ContentId` | Компонент | да | Baker | общий номер данных, вида и звука |
+| `PlayerAuthoring` | Authoring | — | редактор | из чего собрать игрока |
+| `EnemyAuthoring` | Authoring | — | редактор | из чего собрать моба |
+| `WeaponAuthoring` | Authoring | — | редактор | данные и вид оружия |
+| `ModuleAuthoring` | Authoring | — | редактор | комната, стыки, точки появления |
+| `InteractableAuthoring` | Authoring | — | редактор | предмет, с которым можно действовать |

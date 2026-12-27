@@ -37,6 +37,16 @@ class SelectionTests(unittest.TestCase):
         for golden in ("loot.tsv.gz", "floors.tsv.gz"):
             self.assertEqual(self.plan("Docs/ecs-migration/" + golden)["gates"], ["EcsBaseline"])
 
+    def test_ecs_probes_are_isolated_but_default_bootstrap_affects_all_modes(self):
+        for path in ("ECS/Scenes/WorldProbe.unity.meta", "ECS/Net/ProbeJoinSystem.cs",
+                     "Editor/EmberdelveEcsWorldGates.cs"):
+            p = self.plan("Assets/Emberdelve/" + path)
+            self.assertEqual(p["gates"], ["EcsLocalWorld", "NetEcsWorld", "NetEcsPlayer"])
+            self.assertFalse(p["requiresFullApproval"])
+        self.assertTrue(set(SETS["ecs"]) <= set(SETS["all"]))
+        self.assertTrue(self.plan("Assets/Emberdelve/ECS/App/GameBootstrap.cs")["requiresFullApproval"])
+        self.assertTrue(self.plan("Assets/Emberdelve/ECS/Tests/LaunchTests.cs")["editMode"])
+
     def test_ecs_measurements_use_explicit_mirror_checks(self):
         plan = self.plan("Assets/Emberdelve/Editor/EmberdelveEcsIterationGate.cs",
                          "Assets/Emberdelve/Editor/R8aSavedSerializationGate.cs",

@@ -16,7 +16,12 @@
     "Emberdelve.Audio",
     "Emberdelve.App",
     "UnityEngine.TestRunner",
-    "UnityEditor.TestRunner"
+    "UnityEditor.TestRunner",
+    "Unity.Entities",
+    "Unity.NetCode",
+    "Unity.Networking.Transport",
+    "Unity.Collections",
+    "Unity.Burst"
   ],
   "autoReferenced": false,
   "includePlatforms": [

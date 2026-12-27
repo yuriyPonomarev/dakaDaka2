@@ -1,7 +1,13 @@
 {
   "name": "Emberdelve.Components",
   "references": [
-    "Emberdelve.Rules"
+    "Emberdelve.Rules",
+    "Unity.Entities",
+    "Unity.Networking.Transport",
+    "Unity.Collections",
+    "Unity.Burst",
+    "Unity.NetCode",
+    "Unity.Mathematics"
   ],
   "autoReferenced": false
 }

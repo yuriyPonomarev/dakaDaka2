@@ -1,6 +1,9 @@
 {
   "name": "Emberdelve.Editor",
   "references": [
+    "Emberdelve.App",
+    "Emberdelve.Authoring",
+    "Unity.Scenes",
     "Emberdelve.Runtime",
     "Emberdelve.Rules",
     "Emberdelve.UI.Legacy",

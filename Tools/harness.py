@@ -78,10 +78,20 @@ def select(paths, sets):
                 or (p.endswith(".md") and p.startswith(("Tasks/", ".agents/skills/", "Tools/LocalTesting/", "Tools/Audio/")))
                 or (p.startswith(".cursor/rules/") and p.endswith(".mdc"))):
             why = "documentation only"
-        elif p in ("Tools/Run-EcsBaseline.ps1", "Tools/Architecture/measure_legacy.py"):
+        elif p in ("Tools/Run-EcsBaseline.ps1", "Tools/Measure-EcsStartup.ps1", "Tools/Architecture/measure_legacy.py"):
             harness_tests, why = True, "test the offline measurement harness; archived Release replay is explicit"
-        elif p.startswith("Tools/tests/") or p in ("Tools/Architecture/check_layers.py", "Tools/Architecture/layers.json", "Tools/harness.py", "Tools/Get-WorkStatus.ps1", "Tools/Configure-TestFirewall.ps1"):
+        elif p.startswith(("Tools/tests/", "Tools/Architecture/Ecs/")) or p in ("Tools/Architecture/pack_ngo.py", "Tools/Architecture/check_layers.py", "Tools/Architecture/layers.json", "Tools/harness.py", "Tools/Get-WorkStatus.ps1", "Tools/Configure-TestFirewall.ps1"):
             harness_tests, why = True, "harness tooling tests"
+        elif p.startswith("Assets/Emberdelve/ECS/Tests/") and p.endswith(".cs"):
+            file_edit, why = True, "ECS EditMode tests"
+        elif (p.startswith("Assets/Emberdelve/ECS/Scenes/") or
+              p in ("Assets/Emberdelve/ECS/App/EcsWorldProbe.cs",
+                    "Assets/Emberdelve/ECS/Authoring/BootstrapProbeAuthoring.cs",
+                    "Assets/Emberdelve/ECS/Components/BootstrapProbe.cs",
+                    "Assets/Emberdelve/ECS/Net/ProbeJoinSystem.cs",
+                    "Assets/Emberdelve/Editor/EmberdelveEcsProbeBuilder.cs",
+                    "Assets/Emberdelve/Editor/EmberdelveEcsWorldGates.cs")):
+            gates, why = ["ecs"], "isolated SubScene, local world and loopback in Editor and Windows"
         elif p.startswith("Assets/Emberdelve/Tests/") and p.endswith(".cs"):
             file_edit, why = True, "EditMode tests changed; no automatic gameplay replay"
             if p in ("Assets/Emberdelve/Tests/EditMode/Visual/GameAudioTests.cs", "Assets/Emberdelve/Tests/EditMode/Visual/SpatialAudioTests.cs"):

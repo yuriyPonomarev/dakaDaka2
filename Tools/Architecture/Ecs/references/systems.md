@@ -1,0 +1,259 @@
+# Системы и порядок тика
+
+Реестр всех систем. Его читает `scripts/check_ecs.py`, поэтому новая система появляется здесь в том же изменении, что и в коде.
+
+- Это список того, что **должно** быть, а не того, что уже написано. Есть ли система в коде и где, покажет `check_ecs.py --find <слово>`.
+- Строки внутри группы стоят в порядке выполнения. Новую систему ставь туда, где её входные данные уже готовы, а результат ещё никто не прочитал.
+- «Тип в коде» — имя класса группы для `[UpdateInGroup]`. Прочерк значит, что для группы ещё нет типа. Создать его в `Emberdelve.Components` и вписать сюда имя - обычная работа, спрашивать не нужно. Вопрос человеку нужен для группы, которой в этом файле нет, и для перестановки групп. Если типов несколько, перечисли через запятую: например, подгруппы, которые задают порядок между системами разных сборок.
+- Группы 4–6 выполняются на клиенте и на сервере и пересчитываются при прогнозе. Группы 3 и 7–10 — только на сервере.
+- Место группы в мире задаёт `[WorldSystemFilter]` на самой группе, вместе с `childDefaultFlags`. Тогда система наследует его и не проверяет роль сама.
+
+## 0. Запуск и завершение мира
+
+Где: вне тика.
+Тип в коде: —
+
+| Система | Сборка | Что делает |
+|---|---|---|
+| `GameBootstrap` | Emberdelve.App | создаёт миры сервера и клиента |
+| `WorldSetupSystem` | Emberdelve.App | ставит singleton с настройками и каталогами |
+| `RaidTeardownSystem` | Emberdelve.App | передаёт итог профилю и закрывает миры |
+
+## 1. Сбор ввода
+
+Где: клиент · GhostInput.
+Тип в коде: —
+Работает в `GhostInputSystemGroup`.
+
+| Система | Сборка | Что делает |
+|---|---|---|
+| `GatherPlayerInputSystem` | Emberdelve.App | читает Input System и заполняет команду тика |
+| `UiFocusSystem` | Emberdelve.App | закрывает ввод, пока открыт экран |
+
+## 2. Приём и проверка
+
+Где: сервер: команды · клиент: снимок.
+Тип в коде: —
+
+| Система | Сборка | Что делает |
+|---|---|---|
+| `ProbeJoinSystem` | Emberdelve.Net | только пробная сцена, обмен готовностью после загрузки маркера |
+| `ConnectApprovalSystem` | Emberdelve.Net | проверяет версию и данные игрока |
+| `PlayerJoinSystem` | Emberdelve.Net | связывает соединение с персонажем |
+| `DisconnectSystem` | Emberdelve.Net | обрабатывает обрыв связи |
+| `RpcReceiveSystem` | Emberdelve.Net | превращает запрос клиента в компонент |
+| `CommandSanitizeSystem` | Emberdelve.Net | обрезает команду до допустимых значений |
+| `IntentGateSystem` | Emberdelve.Net | отбрасывает повторы и слишком частые запросы |
+| `FloorPlanReceiveSystem` | Emberdelve.Net | собирает план этажа из сообщения |
+| `GhostUpdateSystem` | пакет Unity | применяет снимок на клиенте |
+
+## 3. Решения ИИ
+
+Где: сервер.
+Тип в коде: —
+
+| Система | Сборка | Что делает |
+|---|---|---|
+| `PerceptionSystem` | Emberdelve.Simulation.World | выбирает цели по зрению и слуху |
+| `AttackChoiceSystem` | Emberdelve.Simulation.World | выбирает атаку |
+| `BrainSystem` | Emberdelve.Simulation.World | переключает состояние моба |
+| `PathfindSystem` | Emberdelve.Simulation.World | ищет путь по сетке в фоновой задаче |
+| `SteeringSystem` | Emberdelve.Simulation.World | ведёт моба по точкам пути |
+| `BotPlanSystem` | Emberdelve.Simulation.World | ставит боту цель: добыча, бой, выход |
+| `BotCommandSystem` | Emberdelve.Simulation.World | превращает план бота в команду игрока |
+
+## 4. Движение
+
+Где: клиент и сервер.
+Тип в коде: —
+`StatRecalcSystem`, `MoveParamsSystem`, `ColliderStateSystem`, мир столкновений и `CharacterMoveSystem` стоят в `PredictedFixedStepSimulationSystemGroup` и считают только целые тики. `LookSystem` — после неё, каждый кадр.
+
+| Система | Сборка | Что делает |
+|---|---|---|
+| `StatRecalcSystem` | Emberdelve.Simulation.Player | складывает класс, вещи, аффиксы и эффекты |
+| `MoveParamsSystem` | Emberdelve.Simulation.Player | считает пределы скорости с учётом замедлений |
+| `ColliderStateSystem` | Emberdelve.Simulation.World | ставит дверям и бочкам форму столкновения по их состоянию |
+| `PhysicsSystemGroup` | пакет Unity | строит мир столкновений для запросов и персонажей |
+| `CharacterMoveSystem` | Emberdelve.Simulation.Player | двигает тело через KinematicCharacterUtilities |
+| `LookSystem` | Emberdelve.Simulation.Player | применяет поворот взгляда |
+
+## 5. Действия
+
+Где: клиент и сервер.
+Тип в коде: —
+Прогноз. Запрос берёт сущности с `Simulate`, разовое действие — только при `IsFirstTimeFullyPredictingTick`.
+
+| Система | Сборка | Что делает |
+|---|---|---|
+| `InteractionTargetSystem` | Emberdelve.Simulation.Player | ищет предмет под взглядом лучом по слою Interact |
+| `ActionIntentSystem` | Emberdelve.Simulation.Combat | переводит кнопки в намерение |
+| `ActionGateSystem` | Emberdelve.Simulation.Combat | снимает намерение, если действие запрещено |
+| `WeaponActionSystem` | Emberdelve.Simulation.Combat | ведёт замах, удар, возврат и цепочку |
+| `RangedActionSystem` | Emberdelve.Simulation.Combat | ведёт натяжение и выстрел |
+| `ReloadSystem` | Emberdelve.Simulation.Combat | перезаряжает и расходует стрелы |
+| `GuardSystem` | Emberdelve.Simulation.Combat | поднимает и опускает защиту |
+| `SkillCastSystem` | Emberdelve.Simulation.Combat | проверяет условие и ведёт фазы умения |
+| `SkillEffectSystem` | Emberdelve.Simulation.Combat | раздаёт эффекты умения по буферам |
+| `DashSystem` | Emberdelve.Simulation.Combat | выполняет рывок |
+| `ConsumableSystem` | Emberdelve.Simulation.Player | ведёт применение зелья и лечение |
+
+## 6. Попадания
+
+Где: клиент и сервер.
+Тип в коде: —
+Прогноз, правила те же, что в группе 5. `HitResolveSystem` засчитывает защиту по смешанному правилу, см. `network.md`.
+
+| Система | Сборка | Что делает |
+|---|---|---|
+| `ProjectileSpawnSystem` | Emberdelve.Simulation.Combat | создаёт снаряд |
+| `MeleeSweepSystem` | Emberdelve.Simulation.Combat | проверяет траекторию клинка по телам и стенам |
+| `ProjectileMoveSystem` | Emberdelve.Simulation.Combat | двигает снаряд и ищет пересечения |
+| `HitResolveSystem` | Emberdelve.Simulation.Combat | выбирает цель и зону с учётом защиты |
+| `RiposteSystem` | Emberdelve.Simulation.Combat | открывает окно ответного удара |
+| `ProjectileEndSystem` | Emberdelve.Simulation.Combat | убирает снаряд или оставляет стрелу в мире |
+
+## 7. Урон и смерть
+
+Где: сервер.
+Тип в коде: —
+Здоровье меняет только `DamageApplySystem`, лечение идёт тем же путём.
+
+| Система | Сборка | Что делает |
+|---|---|---|
+| `StatusTickSystem` | Emberdelve.Simulation.Combat | ведёт сроки эффектов |
+| `VitalsRegenSystem` | Emberdelve.Simulation.Player | восстанавливает ману и просит лечение |
+| `DamageApplySystem` | Emberdelve.Simulation.Combat | единственная меняет здоровье |
+| `BreakableSystem` | Emberdelve.Simulation.World | ломает бочки и другие предметы |
+| `HitReactionSystem` | Emberdelve.Simulation.Combat | включает оглушение и отбрасывание |
+| `DeathSystem` | Emberdelve.Simulation.Combat | отмечает смерть и сообщает о ней |
+
+## 8. Взаимодействие
+
+Где: сервер.
+Тип в коде: —
+
+| Система | Сборка | Что делает |
+|---|---|---|
+| `InteractionHoldSystem` | Emberdelve.Simulation.Player | считает удержание кнопки |
+| `DoorSystem` | Emberdelve.Simulation.World | открывает и закрывает двери |
+| `ChestOpenSystem` | Emberdelve.Simulation.Items | открывает сундук после удержания |
+| `WorldLightSystem` | Emberdelve.Simulation.World | зажигает и гасит источники |
+
+## 9. Предметы
+
+Где: сервер.
+Тип в коде: —
+
+| Система | Сборка | Что делает |
+|---|---|---|
+| `LootRollSystem` | Emberdelve.Simulation.Items | бросает добычу по таблице и seed |
+| `ItemIdentitySystem` | Emberdelve.Simulation.Items | выдаёт номера экземпляров |
+| `PickupSystem` | Emberdelve.Simulation.Items | превращает подбор в запрос к контейнеру |
+| `LootSearchSystem` | Emberdelve.Simulation.Items | открывает вещи по мере обыска |
+| `InventoryCommandSystem` | Emberdelve.Simulation.Items | выполняет очередь перемещений по одному |
+| `EquipSystem` | Emberdelve.Simulation.Items | обновляет слоты и вклад вещей |
+| `BeltSystem` | Emberdelve.Simulation.Items | переключает пояс и активное оружие |
+| `DropSystem` | Emberdelve.Simulation.Items | просит создать вещь на полу |
+| `CorpseSpawnSystem` | Emberdelve.Simulation.Items | переносит вещи погибшего в новую сущность |
+
+## 10. Рейд
+
+Где: сервер.
+Тип в коде: —
+
+| Система | Сборка | Что делает |
+|---|---|---|
+| `RaidClockSystem` | Emberdelve.Simulation.Raid | ведёт часы и расписание |
+| `RaidPhaseSystem` | Emberdelve.Simulation.Raid | переключает фазу матча |
+| `ZoneSystem` | Emberdelve.Simulation.Raid | сужает зону и наносит урон снаружи |
+| `FloorFlowSystem` | Emberdelve.Simulation.Raid | открывает и закрывает этажи |
+| `DescentSystem` | Emberdelve.Simulation.Raid | выпускает волны порталов и считает удержание |
+| `FloorTransitSystem` | Emberdelve.Simulation.Raid | переводит отряд на следующий этаж |
+| `ExtractionSystem` | Emberdelve.Simulation.Raid | проверяет выход из рейда |
+| `RosterSystem` | Emberdelve.Simulation.Raid | ведёт список участников |
+| `PopulationSystem` | Emberdelve.Simulation.Raid | добирает ботов и мобов |
+| `RaidResultSystem` | Emberdelve.Simulation.Raid | собирает итог |
+| `DevSpawnSystem` | Emberdelve.Simulation.Raid | создаёт сущности по команде разработчика |
+
+## 11. Создание и удаление
+
+Где: EntityCommandBuffer.
+Тип в коде: —
+Состав сущностей меняется здесь, через `EndSimulationEntityCommandBufferSystem`.
+
+| Система | Сборка | Что делает |
+|---|---|---|
+| `FloorPlanSystem` | Emberdelve.Simulation.World | рассчитывает план из seed |
+| `FloorBuildSystem` | Emberdelve.Simulation.World | создаёт комнаты, двери и столкновения |
+| `NavGridBuildSystem` | Emberdelve.Simulation.World | склеивает сетку этажа из комнат |
+| `FloorPopulateSystem` | Emberdelve.Simulation.World | расставляет мобов, сундуки и предметы |
+| `FloorReadySystem` | Emberdelve.Simulation.World | сообщает, что этаж собран |
+| `EnemySpawnSystem` | Emberdelve.Simulation.World | создаёт моба из префаба |
+| `PlayerSpawnSystem` | Emberdelve.Simulation.Player | создаёт игрока из префаба |
+| `ItemSpawnSystem` | Emberdelve.Simulation.Items | создаёт вещь на полу или сундук из префаба |
+| `LoadoutApplySystem` | Emberdelve.Simulation.Player | раскладывает снаряжение и умения |
+| `RoomVisibilitySystem` | Emberdelve.Simulation.World | отмечает видимые комнаты |
+| `EndSimulationEntityCommandBufferSystem` | пакет Unity | применяет отложенные создания и удаления |
+
+## 12. Снимок
+
+Где: сервер · GhostSend.
+Тип в коде: —
+
+| Система | Сборка | Что делает |
+|---|---|---|
+| `FloorRelevancySystem` | Emberdelve.Net | оставляет клиенту сущности его этажа |
+| `FloorPlanSendSystem` | Emberdelve.Net | отправляет план и ждёт подтверждения |
+| `CueTrimSystem` | Emberdelve.Net | удаляет реакции старше секунды |
+| `GhostSendSystem` | пакет Unity | рассылает изменения состояния |
+
+## 13. Реакции
+
+Где: клиент.
+Тип в коде: —
+
+| Система | Сборка | Что делает |
+|---|---|---|
+| `CueCollectSystem` | Emberdelve.Net | отбирает новые реакции по типу, тику и источнику |
+
+## 14. Картинка и звук
+
+Где: клиент · PresentationSystemGroup.
+Тип в коде: —
+Только чтение симуляции. Здесь можно `SystemBase` и ссылки на GameObject.
+
+| Система | Сборка | Что делает |
+|---|---|---|
+| `ViewSpawnSystem` | Emberdelve.View | создаёт GameObject для сущности |
+| `ViewTransformSystem` | Emberdelve.View | передаёт виду сглаженную позицию |
+| `ViewDespawnSystem` | Emberdelve.View | возвращает вид в пул |
+| `HudBindSystem` | Emberdelve.UI | передаёт в HUD изменившиеся значения, а из экранов — запросы |
+| `CameraFollowSystem` | Emberdelve.View | ставит камеру к глазам тела |
+| `PoseInputSystem` | Emberdelve.View | готовит вход для позы |
+| `WeaponViewSystem` | Emberdelve.View | меняет модель и хват |
+| `EnemyViewSystem` | Emberdelve.View | ведёт походку, замах и распад |
+| `CombatFxSystem` | Emberdelve.View | проигрывает вспышки и искры |
+| `LightBudgetSystem` | Emberdelve.View | выбирает, какие лампы гореть |
+| `RoomViewSystem` | Emberdelve.View | включает детали видимых комнат |
+| `FootstepSystem` | Emberdelve.Audio | запускает шаги по скорости и поверхности |
+| `CombatAudioSystem` | Emberdelve.Audio | озвучивает удары, блоки, умения |
+| `OwnerActionAudioSystem` | Emberdelve.Audio | озвучивает действия своего игрока |
+| `EnemyAudioSystem` | Emberdelve.Audio | ведёт длинные звуки мобов |
+| `WorldPropAudioSystem` | Emberdelve.Audio | озвучивает двери, сундуки, бочки |
+| `MusicMixSystem` | Emberdelve.Audio | смешивает фон и боевую музыку |
+| `AudioPlaySystem` | Emberdelve.Audio | выбирает клип, громкость и источник |
+| `AttachedAudioSystem` | Emberdelve.Audio | ведёт источник за сущностью |
+
+## —. Запекание
+
+Где: редактор.
+Тип в коде: —
+
+| Система | Сборка | Что делает |
+|---|---|---|
+| `WeaponBaker` | Emberdelve.Authoring | запекает оружие |
+| `ItemCatalogBaker` | Emberdelve.Authoring | запекает предметы и аффиксы |
+| `SkillBaker` | Emberdelve.Authoring | запекает умения |
+| `EnemyBaker` | Emberdelve.Authoring | запекает мобов |
+| `ModuleBaker` | Emberdelve.Authoring | запекает комнаты и их сетку |
+| `LootTableBaker` | Emberdelve.Authoring | запекает таблицы добычи |
