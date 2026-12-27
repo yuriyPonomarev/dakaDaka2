@@ -1,0 +1,313 @@
+status	path	section
+A	Assets/DakaDakaCryptDemo/Editor/MiniMap/CryptRemains.json	View / authoring
+A	Assets/DakaDakaCryptDemo/Editor/MiniMap/CryptRemains.json.meta	View / authoring
+A	Assets/DakaDakaCryptDemo/Editor/MiniMap/MiniMapInscriptions.cs	Editor
+A	Assets/DakaDakaCryptDemo/Editor/MiniMap/MiniMapInscriptions.cs.meta	Editor
+A	Assets/DakaDakaCryptDemo/Editor/MiniMap/MiniMapLanterns.cs	Editor
+A	Assets/DakaDakaCryptDemo/Editor/MiniMap/MiniMapLanterns.cs.meta	Editor
+A	Assets/DakaDakaCryptDemo/Editor/MiniMap/MiniMapRemains.cs	Editor
+A	Assets/DakaDakaCryptDemo/Editor/MiniMap/MiniMapRemains.cs.meta	Editor
+A	Assets/DakaDakaCryptDemo/Editor/MiniMap/MiniMapVessels.cs	Editor
+A	Assets/DakaDakaCryptDemo/Editor/MiniMap/MiniMapVessels.cs.meta	Editor
+A	Assets/Emberdelve/Art/Models/Fighter.meta	View / authoring
+A	Assets/Emberdelve/Art/Models/Fighter/Fighter.controller	View / authoring
+A	Assets/Emberdelve/Art/Models/Fighter/Fighter.controller.meta	View / authoring
+A	Assets/Emberdelve/Art/Models/Fighter/Fighter.fbx	View / authoring
+A	Assets/Emberdelve/Art/Models/Fighter/Fighter.fbx.meta	View / authoring
+A	Assets/Emberdelve/Art/Models/Fighter/Fighter.mat	View / authoring
+A	Assets/Emberdelve/Art/Models/Fighter/Fighter.mat.meta	View / authoring
+A	Assets/Emberdelve/Art/Models/Fighter/Fighter.prefab	View / authoring
+A	Assets/Emberdelve/Art/Models/Fighter/Fighter.prefab.meta	View / authoring
+A	Assets/Emberdelve/Art/Models/Fighter/FighterHumanoid.asset	View / authoring
+A	Assets/Emberdelve/Art/Models/Fighter/FighterHumanoid.asset.meta	View / authoring
+A	Assets/Emberdelve/Art/Models/Fighter/Fighter_BaseColor.png	View / authoring
+A	Assets/Emberdelve/Art/Models/Fighter/Fighter_BaseColor.png.meta	View / authoring
+A	Assets/Emberdelve/Art/Models/Fighter/Fighter_Mask.png	View / authoring
+A	Assets/Emberdelve/Art/Models/Fighter/Fighter_Mask.png.meta	View / authoring
+A	Assets/Emberdelve/Art/Models/Fighter/Fighter_Normal.png	View / authoring
+A	Assets/Emberdelve/Art/Models/Fighter/Fighter_Normal.png.meta	View / authoring
+A	Assets/Emberdelve/Art/Models/LowPolyPlayers/PlayerDoll.prefab	View / authoring
+A	Assets/Emberdelve/Art/Models/LowPolyPlayers/PlayerDoll.prefab.meta	View / authoring
+A	Assets/Emberdelve/Art/Models/LowPolyPlayers/PlayerDoll_Body.asset	View / authoring
+A	Assets/Emberdelve/Art/Models/LowPolyPlayers/PlayerDoll_Body.asset.meta	View / authoring
+A	Assets/Emberdelve/Art/Models/LowPolyPlayers/PlayerDoll_CuirassShirt.asset	View / authoring
+A	Assets/Emberdelve/Art/Models/LowPolyPlayers/PlayerDoll_CuirassShirt.asset.meta	View / authoring
+A	Assets/Emberdelve/Art/Models/LowPolyPlayers/PlayerDoll_HoodHair.asset	View / authoring
+A	Assets/Emberdelve/Art/Models/LowPolyPlayers/PlayerDoll_HoodHair.asset.meta	View / authoring
+A	Assets/Emberdelve/Art/Models/LowPolyPlayers/PlayerDoll_TrouserRags.asset	View / authoring
+A	Assets/Emberdelve/Art/Models/LowPolyPlayers/PlayerDoll_TrouserRags.asset.meta	View / authoring
+A	Assets/Emberdelve/Art/Models/LowPolyPlayers/Ragged.prefab	View / authoring
+A	Assets/Emberdelve/Art/Models/LowPolyPlayers/Ragged.prefab.meta	View / authoring
+A	Assets/Emberdelve/Art/Models/LowPolyPlayers/RaggedWarrior.prefab	View / authoring
+A	Assets/Emberdelve/Art/Models/LowPolyPlayers/RaggedWarrior.prefab.meta	View / authoring
+A	Assets/Emberdelve/Art/Models/LowPolyPlayers/RaggedWarriorAvatar.asset	View / authoring
+A	Assets/Emberdelve/Art/Models/LowPolyPlayers/RaggedWarriorAvatar.asset.meta	View / authoring
+A	Assets/Emberdelve/Art/Models/LowPolyPlayers/RaggedWarrior_Body.asset	View / authoring
+A	Assets/Emberdelve/Art/Models/LowPolyPlayers/RaggedWarrior_Body.asset.meta	View / authoring
+A	Assets/Emberdelve/Art/Models/LowPolyPlayers/Ragged_Body.asset	View / authoring
+A	Assets/Emberdelve/Art/Models/LowPolyPlayers/Ragged_Body.asset.meta	View / authoring
+A	Assets/Emberdelve/Art/Shaders/DungeonWorldStone.hlsl	View / authoring
+A	Assets/Emberdelve/Art/Shaders/DungeonWorldStone.hlsl.meta	View / authoring
+A	Assets/Emberdelve/Editor/WeaponContactBake.cs	Editor
+A	Assets/Emberdelve/Editor/WeaponContactBake.cs.meta	Editor
+A	Assets/Emberdelve/Resources/Emberdelve/Audio/Sfx/BarrelBreak_01.wav	View / authoring
+A	Assets/Emberdelve/Resources/Emberdelve/Audio/Sfx/BarrelBreak_01.wav.meta	View / authoring
+A	Assets/Emberdelve/Resources/Emberdelve/Audio/Sfx/BarrelBreak_02.wav	View / authoring
+A	Assets/Emberdelve/Resources/Emberdelve/Audio/Sfx/BarrelBreak_02.wav.meta	View / authoring
+A	Assets/Emberdelve/Resources/Emberdelve/Audio/Sfx/BarrelBreak_03.wav	View / authoring
+A	Assets/Emberdelve/Resources/Emberdelve/Audio/Sfx/BarrelBreak_03.wav.meta	View / authoring
+A	Assets/Emberdelve/Resources/Emberdelve/Audio/Sfx/PotBreak_01.wav	View / authoring
+A	Assets/Emberdelve/Resources/Emberdelve/Audio/Sfx/PotBreak_01.wav.meta	View / authoring
+A	Assets/Emberdelve/Resources/Emberdelve/Audio/Sfx/PotBreak_02.wav	View / authoring
+A	Assets/Emberdelve/Resources/Emberdelve/Audio/Sfx/PotBreak_02.wav.meta	View / authoring
+A	Assets/Emberdelve/Resources/Emberdelve/Audio/Sfx/PotBreak_03.wav	View / authoring
+A	Assets/Emberdelve/Resources/Emberdelve/Audio/Sfx/PotBreak_03.wav.meta	View / authoring
+A	Assets/Emberdelve/Resources/Emberdelve/LootOutline.shader	View / authoring
+A	Assets/Emberdelve/Resources/Emberdelve/LootOutline.shader.meta	View / authoring
+A	Assets/Emberdelve/Runtime/Interaction/CryptPropBatch.cs	View
+A	Assets/Emberdelve/Runtime/Interaction/CryptPropBatch.cs.meta	View
+A	Assets/Emberdelve/Runtime/Interaction/LootOutlinePass.cs	View
+A	Assets/Emberdelve/Runtime/Interaction/LootOutlinePass.cs.meta	View
+A	Assets/Emberdelve/Runtime/Interaction/PropDebris.cs	View
+A	Assets/Emberdelve/Runtime/Interaction/PropDebris.cs.meta	View
+A	Assets/Emberdelve/Runtime/Level/MiniMap/CryptEmberSeal.cs	View
+A	Assets/Emberdelve/Runtime/Level/MiniMap/CryptEmberSeal.cs.meta	View
+A	Assets/Emberdelve/Runtime/Level/MiniMap/CryptEncounters.cs	Simulation.World
+A	Assets/Emberdelve/Runtime/Level/MiniMap/CryptEncounters.cs.meta	Simulation.World
+A	Assets/Emberdelve/Runtime/Level/MiniMap/CryptPassage.cs	Simulation.World
+A	Assets/Emberdelve/Runtime/Level/MiniMap/CryptPassage.cs.meta	Simulation.World
+A	Assets/Emberdelve/Runtime/Level/MiniMap/CryptRaidLighting.cs	View
+A	Assets/Emberdelve/Runtime/Level/MiniMap/CryptRaidLighting.cs.meta	View
+A	Assets/Emberdelve/Runtime/Level/MiniMap/CryptRoomDetails.cs	View
+A	Assets/Emberdelve/Runtime/Level/MiniMap/CryptRoomDetails.cs.meta	View
+A	Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.HandContact.cs	View
+A	Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.HandContact.cs.meta	View
+A	Assets/Emberdelve/Tests/EditMode/Level/CryptRoomShellTests.cs	Tests
+A	Assets/Emberdelve/Tests/EditMode/Level/CryptRoomShellTests.cs.meta	Tests
+A	Assets/Emberdelve/Tests/EditMode/Level/CryptVesselTests.cs	Tests
+A	Assets/Emberdelve/Tests/EditMode/Level/CryptVesselTests.cs.meta	Tests
+A	Assets/Emberdelve/Tests/EditMode/Visual/WallHandInteractionTests.cs	Tests
+A	Assets/Emberdelve/Tests/EditMode/Visual/WallHandInteractionTests.cs.meta	Tests
+A	Assets/Emberdelve/Tests/EditMode/Visual/WeaponContactTests.cs	Tests
+A	Assets/Emberdelve/Tests/EditMode/Visual/WeaponContactTests.cs.meta	Tests
+A	Docs/Architecture.html	Docs
+A	Docs/DakaDaka-Architecture.html	Docs
+A	Docs/DakaDaka-Architecture.pdf	Docs
+A	Docs/DakaDaka.drawio	Docs
+A	Docs/Reviews/UPPER_BODY_WALK_20261217.md	Docs
+A	Packages/com.dakadaka.procedural-animation-1.0.0.tgz	UPM
+A	Packages/com.dbrizov.naughtyattributes-2.0.7.tgz	UPM
+A	Packages/com.hairibar.engineextensions-2.3.0.tgz	UPM
+A	Packages/com.hairibar.naughtyextensions-1.3.0.tgz	UPM
+A	Packages/com.hairibar.ragdoll-1.4.1.tgz	UPM
+A	Packages/com.nickmaltbie.openkcc-1.5.0.tgz	UPM
+A	Packages/com.nickmaltbie.screenmanager-3.2.0.tgz	UPM
+A	Packages/com.nickmaltbie.statemachineunity-1.4.0.tgz	UPM
+A	Packages/com.nickmaltbie.testutilsunity-1.1.0.tgz	UPM
+A	Packages/com.unityessentials.humanoid.ragdollbuilder-2.0.8-dakadaka.3.tgz	UPM
+A	Packages/com.vertx.debugging-3.0.5.tgz	UPM
+A	Packages/com.wouterapts.openik-1.0.0.tgz	UPM
+A	SourceArt/Audio/PropBreaks/BarrelBreak.wav	SourceArt
+A	SourceArt/Audio/PropBreaks/PotBreak.wav	SourceArt
+A	SourceArt/Audio/PropBreaks/manifest.json	SourceArt
+A	SourceArt/Original/BoneBreak/BoneBreak.mp4	SourceArt
+A	SourceArt/Original/BoneBreak/DebrisBaker.cs	SourceArt
+A	SourceArt/Original/BoneBreak/DebrisProof.cs	SourceArt
+A	SourceArt/Original/BoneBreak/Physics.mp4	SourceArt
+A	SourceArt/Original/BoneBreak/README.md	SourceArt
+A	SourceArt/Original/BoneBreak/SHA256.txt	SourceArt
+A	SourceArt/Original/BoneBreak/UndeadBreak.cs	SourceArt
+A	SourceArt/Original/BoneBreak/build.py	SourceArt
+A	SourceArt/Original/BoneBreak/physics_preview.py	SourceArt
+A	SourceArt/Original/BoneBreak/preview.py	SourceArt
+A	SourceArt/Original/BoneBreak/publish.py	SourceArt
+A	SourceArt/Original/BoneBreak/trajectory.py	SourceArt
+A	SourceArt/Original/Fighter/Events.csv	SourceArt
+A	SourceArt/Original/Fighter/Fighter.blend	SourceArt
+A	SourceArt/Original/Fighter/Portrait.json	SourceArt
+A	SourceArt/Original/Fighter/README.md	SourceArt
+A	SourceArt/Original/Fighter/Sockets.csv	SourceArt
+A	SourceArt/Original/Fighter/Textures/Fighter_BaseColor.png	SourceArt
+A	SourceArt/Original/Fighter/Textures/Fighter_Mask.png	SourceArt
+A	SourceArt/Original/Fighter/Textures/Fighter_Normal.png	SourceArt
+A	SourceArt/Original/Fighter/Textures/Fighter_ORM.png	SourceArt
+A	SourceArt/Original/Fighter/manifest.json	SourceArt
+A	SourceArt/Original/IronExecutioner/Comparison.jpg	SourceArt
+A	SourceArt/Original/IronExecutioner/Concept-02.png	SourceArt
+A	SourceArt/Original/IronExecutioner/Detail.jpg	SourceArt
+A	SourceArt/Original/IronExecutioner/IronExecutioner-FBX.zip	SourceArt
+A	SourceArt/Original/IronExecutioner/IronExecutioner.blend	SourceArt
+A	SourceArt/Original/IronExecutioner/IronExecutioner.fbx	SourceArt
+A	SourceArt/Original/IronExecutioner/IronExecutioner.glb	SourceArt
+A	SourceArt/Original/IronExecutioner/IronExecutioner.mp4	SourceArt
+A	SourceArt/Original/IronExecutioner/IronExecutioner_BaseColor.png	SourceArt
+A	SourceArt/Original/IronExecutioner/IronExecutioner_MetalRough.png	SourceArt
+A	SourceArt/Original/IronExecutioner/IronExecutioner_MetallicSmoothness.png	SourceArt
+A	SourceArt/Original/IronExecutioner/Model.jpg	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/Attacks.jpg	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/Attacks.mp4	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/DashHit.jpg	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/DashHit.mp4	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/DashTestPlayer.cs	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/DashThrust.mp4	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/DashThrust.png	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/Death.mp4	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/Diagonal.mp4	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/Diagonal.png	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/Grip.jpg	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/Grip.mp4	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/Idle.mp4	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/Idle.png	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/IronDashTarget.cs	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/IronExecutioner.mp4	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/IronExecutionerCombat.cs	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/IronExecutionerDash.cs	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/IronExecutionerPackage.cs	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/IronExecutioner_BaseColor.png	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/IronExecutioner_MetalRough.png	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/IronExecutioner_MetallicSmoothness.png	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/IronExecutioner_Motion.blend	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/IronExecutioner_Motion.fbx	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/IronExecutioner_Motion.glb	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/LegAndEdge.jpg	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/LegAndEdge.mp4	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/Overhead.mp4	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/Overhead.png	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/README.md	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/Run.mp4	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/SHA256.txt	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/Spin.mp4	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/Spin.png	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/animate.py	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/check_contacts.py	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/dash_hit.py	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/details.py	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/grip.py	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/hands_view.py	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/inspect_motion.py	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/portraits.py	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/qa.py	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/roundtrip.py	SourceArt
+A	SourceArt/Original/IronExecutioner/Motion/screen.py	SourceArt
+A	SourceArt/Original/IronExecutioner/Poster.jpg	SourceArt
+A	SourceArt/Original/IronExecutioner/README.md	SourceArt
+A	SourceArt/Original/IronExecutioner/SHA256.txt	SourceArt
+A	SourceArt/Original/IronExecutioner/build.py	SourceArt
+A	SourceArt/Original/IronExecutioner/finish.py	SourceArt
+A	SourceArt/Original/IronExecutioner/inspect.py	SourceArt
+A	SourceArt/Original/IronExecutioner/orbit.py	SourceArt
+A	SourceArt/Original/IronExecutioner/package.py	SourceArt
+A	SourceArt/Original/IronExecutioner/review.py	SourceArt
+A	SourceArt/Original/IronExecutioner/studio.py	SourceArt
+A	SourceArt/Original/IronExecutioner/surface.py	SourceArt
+A	SourceArt/Original/IronExecutioner/verify.py	SourceArt
+A	SourceArt/Original/LowPolyPlayers/PlayerDoll.blend	SourceArt
+A	SourceArt/Original/LowPolyPlayers/PlayerDoll_parts.json	SourceArt
+A	SourceArt/Original/LowPolyPlayers/PlayerDoll_poses.npz	SourceArt
+A	SourceArt/Original/LowPolyPlayers/Ragged.blend	SourceArt
+A	SourceArt/Original/LowPolyPlayers/RaggedWarrior.blend	SourceArt
+A	SourceArt/Original/LowPolyPlayers/RaggedWarrior_parts.json	SourceArt
+A	SourceArt/Original/LowPolyPlayers/Ragged_parts.json	SourceArt
+A	SourceArt/Original/MarrowGuard/Company.png	SourceArt
+A	SourceArt/Original/MarrowGuard/MarrowGuard.blend	SourceArt
+A	SourceArt/Original/MarrowGuard/MarrowGuard.fbx	SourceArt
+A	SourceArt/Original/MarrowGuard/MarrowGuard.glb	SourceArt
+A	SourceArt/Original/MarrowGuard/MarrowGuard.mp4	SourceArt
+A	SourceArt/Original/MarrowGuard/MarrowGuard_BaseColor.png	SourceArt
+A	SourceArt/Original/MarrowGuard/MarrowGuard_MetalRough.png	SourceArt
+A	SourceArt/Original/MarrowGuard/MarrowGuard_MetallicSmoothness.png	SourceArt
+A	SourceArt/Original/MarrowGuard/Model.png	SourceArt
+A	SourceArt/Original/MarrowGuard/Motion/Armed.blend	SourceArt
+A	SourceArt/Original/MarrowGuard/Motion/Block.mp4	SourceArt
+A	SourceArt/Original/MarrowGuard/Motion/Block.png	SourceArt
+A	SourceArt/Original/MarrowGuard/Motion/Death.mp4	SourceArt
+A	SourceArt/Original/MarrowGuard/Motion/Guard.png	SourceArt
+A	SourceArt/Original/MarrowGuard/Motion/Idle.mp4	SourceArt
+A	SourceArt/Original/MarrowGuard/Motion/Leap.mp4	SourceArt
+A	SourceArt/Original/MarrowGuard/Motion/MarrowGuard.mp4	SourceArt
+A	SourceArt/Original/MarrowGuard/Motion/MarrowGuardPackage.cs	SourceArt
+A	SourceArt/Original/MarrowGuard/Motion/MarrowGuard_BaseColor.png	SourceArt
+A	SourceArt/Original/MarrowGuard/Motion/MarrowGuard_MetalRough.png	SourceArt
+A	SourceArt/Original/MarrowGuard/Motion/MarrowGuard_MetallicSmoothness.png	SourceArt
+A	SourceArt/Original/MarrowGuard/Motion/MarrowGuard_Motion.blend	SourceArt
+A	SourceArt/Original/MarrowGuard/Motion/MarrowGuard_Motion.fbx	SourceArt
+A	SourceArt/Original/MarrowGuard/Motion/MarrowGuard_Motion.glb	SourceArt
+A	SourceArt/Original/MarrowGuard/Motion/Overview.jpg	SourceArt
+A	SourceArt/Original/MarrowGuard/Motion/Poses.jpg	SourceArt
+A	SourceArt/Original/MarrowGuard/Motion/README.md	SourceArt
+A	SourceArt/Original/MarrowGuard/Motion/Run.mp4	SourceArt
+A	SourceArt/Original/MarrowGuard/Motion/SHA256.txt	SourceArt
+A	SourceArt/Original/MarrowGuard/Motion/Slash.mp4	SourceArt
+A	SourceArt/Original/MarrowGuard/Motion/Strike.png	SourceArt
+A	SourceArt/Original/MarrowGuard/Motion/animate.py	SourceArt
+A	SourceArt/Original/MarrowGuard/Motion/armoury.py	SourceArt
+A	SourceArt/Original/MarrowGuard/Motion/check_contacts.py	SourceArt
+A	SourceArt/Original/MarrowGuard/Motion/check_grip.py	SourceArt
+A	SourceArt/Original/MarrowGuard/Motion/inspect_motion.py	SourceArt
+A	SourceArt/Original/MarrowGuard/Motion/portraits.py	SourceArt
+A	SourceArt/Original/MarrowGuard/Motion/roundtrip.py	SourceArt
+A	SourceArt/Original/MarrowGuard/Motion/screen.py	SourceArt
+A	SourceArt/Original/MarrowGuard/README.md	SourceArt
+A	SourceArt/Original/MarrowGuard/SHA256.txt	SourceArt
+A	SourceArt/Original/MarrowGuard/Torchlight.png	SourceArt
+A	SourceArt/Original/MarrowGuard/compare.py	SourceArt
+A	SourceArt/Original/MarrowGuard/costume.py	SourceArt
+A	SourceArt/Original/MarrowGuard/orbit.py	SourceArt
+A	SourceArt/Original/MarrowGuard/studio.py	SourceArt
+A	SourceArt/Original/MarrowGuard/study.py	SourceArt
+A	SourceArt/Original/MarrowGuard/surface.py	SourceArt
+A	Tasks/ATTACK_CONTACT_20261224.md	Docs
+A	Tasks/BODY_HITSTOP_20261223.md	Docs
+A	Tasks/CRYPT_BREAKABLES_20261223.md	Docs
+A	Tasks/CRYPT_FLOOR_20261222.md	Docs
+A	Tasks/CRYPT_FLOOR_BLEND_J_20261226.md	Docs
+A	Tasks/CRYPT_FLOOR_PLAIN_J_20261226.md	Docs
+A	Tasks/CRYPT_FLOOR_STYLE_J_20261226.md	Docs
+A	Tasks/CRYPT_FLOOR_TINT_J_20261226.md	Docs
+A	Tasks/CRYPT_FPS_20261223.md	Docs
+A	Tasks/CRYPT_FX_NET_20261226.md	Docs
+A	Tasks/CRYPT_INSCRIPTIONS_20261224.md	Docs
+A	Tasks/CRYPT_LIGHT_20261224.md	Docs
+A	Tasks/CRYPT_LIGHT_FIXES_20261226.md	Docs
+A	Tasks/CRYPT_PERF_20261226.md	Docs
+A	Tasks/CRYPT_REMAINS_20261224.md	Docs
+A	Tasks/CRYPT_SHELL_20261224.md	Docs
+A	Tasks/CRYPT_STONE_J_20261226.md	Docs
+A	Tasks/FIGHTER_20261224.md	Docs
+A	Tasks/GUARD_ALIGNMENT_20261224.md	Docs
+A	Tasks/HAND_WALL_20261226.md	Docs
+A	Tasks/LOOT_OUTLINE_20261226.md	Docs
+A	Tasks/OPENIK_STAIRS_20261226.md	Docs
+A	Tasks/PLAYER_DOLL_20261224.md	Docs
+A	Tasks/RAGGED_PLAYER_20261224.md	Docs
+A	Tasks/RAGGED_WARRIOR_20261224.md	Docs
+A	Tasks/RAPIER_CARRY_20261226.md	Docs
+A	Tools/Architecture/Atlas.csproj	Tools
+A	Tools/Architecture/Program.cs	Tools
+A	Tools/Architecture/README.md	Tools
+A	Tools/Architecture/Watch.ps1	Tools
+A	Tools/Architecture/atlas.txt	Tools
+A	Tools/Architecture/explain.py	Tools
+A	Tools/Architecture/test_index.py	Tools
+A	Tools/Architecture/update.py	Tools
+A	Tools/Art/CryptInscriptions/inscriptions.py	Tools
+A	Tools/Art/CryptRemains/bone.py	Tools
+A	Tools/Art/CryptRemains/model.py	Tools
+A	Tools/Art/Fighter/Build-Unity.ps1	Tools
+A	Tools/Art/Fighter/FighterAssembly.cs	Tools
+A	Tools/Art/Fighter/build.py	Tools
+A	Tools/Art/Fighter/export.py	Tools
+A	Tools/Art/Fighter/forge.py	Tools
+A	Tools/Art/Fighter/motion.py	Tools
+A	Tools/Art/Fighter/presentation.py	Tools
+A	Tools/Art/Fighter/preview_motion.py	Tools
+A	Tools/Art/Fighter/skeleton.py	Tools
+A	Tools/Art/Fighter/surfaces.py	Tools
+A	Tools/Art/LowPolyPlayers/doll.py	Tools
+A	Tools/Art/LowPolyPlayers/doll_base.py	Tools
+A	Tools/Art/LowPolyPlayers/doll_cloth.py	Tools
+A	Tools/Art/LowPolyPlayers/ragged.py	Tools
+A	Tools/Art/LowPolyPlayers/warrior_portrait.py	Tools
+A	Tools/Art/LowPolyPlayers/warrior_size.py	Tools
+A	Tools/Art/PlayerDollReview.cs	Tools
+A	Tools/Play-Performance.ps1	Tools
