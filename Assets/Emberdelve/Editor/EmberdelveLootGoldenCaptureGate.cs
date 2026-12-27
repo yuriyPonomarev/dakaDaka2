@@ -356,7 +356,7 @@ namespace Emberdelve.EditorTools
             }
         }
 
-        private static string FormatDrop(int index, LootDrop drop)
+        internal static string FormatDrop(int index, LootDrop drop)
         {
             StringBuilder text = new StringBuilder();
             text.Append("index=").Append(index)
