@@ -78,6 +78,8 @@ def select(paths, sets):
                 or (p.endswith(".md") and p.startswith(("Tasks/", ".agents/skills/", "Tools/LocalTesting/", "Tools/Audio/")))
                 or (p.startswith(".cursor/rules/") and p.endswith(".mdc"))):
             why = "documentation only"
+        elif p in ("Tools/Run-EcsBaseline.ps1", "Tools/Architecture/measure_legacy.py"):
+            harness_tests, why = True, "test the offline measurement harness; archived Release replay is explicit"
         elif p.startswith("Tools/tests/") or p in ("Tools/Architecture/check_layers.py", "Tools/Architecture/layers.json", "Tools/harness.py", "Tools/Get-WorkStatus.ps1", "Tools/Configure-TestFirewall.ps1"):
             harness_tests, why = True, "harness tooling tests"
         elif p.startswith("Assets/Emberdelve/Tests/") and p.endswith(".cs"):
@@ -115,7 +117,11 @@ def select(paths, sets):
         elif p.startswith("Assets/Emberdelve/Editor/"):
             name = Path(p).stem
             match = re.fullmatch(r"Emberdelve(.+)Gate", name)
-            if name == "EmberdelveEcsBaselineGate":
+            if name == "EmberdelveEcsIterationGate":
+                gates, why = ["EcsIteration"], "time a combat edit and Play Mode entry in a disposable mirror"
+            elif name == "R8aSavedSerializationGate":
+                gates, why = ["Emberdelve.EditorTools.R8aSavedSerializationGate.Run"], "saved scripts after assembly changes"
+            elif name == "EmberdelveEcsBaselineGate":
                 gates, why = ["EcsBaseline", "LootGoldenCapture"], "migration fixtures: replay seeds and verify saved loot"
             elif match and match[1] in sets["all"]:
                 gates, why = [match[1]], "only this scenario implementation changed"

@@ -37,6 +37,14 @@ class SelectionTests(unittest.TestCase):
         for golden in ("loot.tsv.gz", "floors.tsv.gz"):
             self.assertEqual(self.plan("Docs/ecs-migration/" + golden)["gates"], ["EcsBaseline"])
 
+    def test_ecs_measurements_use_explicit_mirror_checks(self):
+        plan = self.plan("Assets/Emberdelve/Editor/EmberdelveEcsIterationGate.cs",
+                         "Assets/Emberdelve/Editor/R8aSavedSerializationGate.cs",
+                         "Tools/Run-EcsBaseline.ps1", "Tools/Architecture/measure_legacy.py")
+        self.assertEqual(set(plan["gates"]), {"EcsIteration", "Emberdelve.EditorTools.R8aSavedSerializationGate.Run"})
+        self.assertTrue(plan["harnessTests"])
+        self.assertFalse(plan["editMode"])
+
     def test_audio_routes_combine_with_other_changes(self):
         base = "Assets/Emberdelve/"
         player = base + "Runtime/Feedback/PlayerActionAudio.cs"
