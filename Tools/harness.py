@@ -72,11 +72,13 @@ def select(paths, sets):
         gates, why = [], ""
         file_edit = False
         fixture = "Emberdelve"
-        if (p.startswith("Docs/") or p in ("AGENTS.md", "README.md", ".gitignore", ".gitattributes")
+        if p in ("Docs/ecs-migration/loot.tsv.gz", "Docs/ecs-migration/floors.tsv.gz"):
+            gates, why = ["EcsBaseline"], "compare production loot and room placements with the versioned baseline"
+        elif (p.startswith("Docs/") or p in ("AGENTS.md", "README.md", ".gitignore", ".gitattributes")
                 or (p.endswith(".md") and p.startswith(("Tasks/", ".agents/skills/", "Tools/LocalTesting/", "Tools/Audio/")))
                 or (p.startswith(".cursor/rules/") and p.endswith(".mdc"))):
             why = "documentation only"
-        elif p.startswith("Tools/tests/") or p in ("Tools/harness.py", "Tools/Get-WorkStatus.ps1", "Tools/Configure-TestFirewall.ps1"):
+        elif p.startswith("Tools/tests/") or p in ("Tools/Architecture/check_layers.py", "Tools/Architecture/layers.json", "Tools/harness.py", "Tools/Get-WorkStatus.ps1", "Tools/Configure-TestFirewall.ps1"):
             harness_tests, why = True, "harness tooling tests"
         elif p.startswith("Assets/Emberdelve/Tests/") and p.endswith(".cs"):
             file_edit, why = True, "EditMode tests changed; no automatic gameplay replay"
@@ -113,7 +115,9 @@ def select(paths, sets):
         elif p.startswith("Assets/Emberdelve/Editor/"):
             name = Path(p).stem
             match = re.fullmatch(r"Emberdelve(.+)Gate", name)
-            if match and match[1] in sets["all"]:
+            if name == "EmberdelveEcsBaselineGate":
+                gates, why = ["EcsBaseline", "LootGoldenCapture"], "migration fixtures: replay seeds and verify saved loot"
+            elif match and match[1] in sets["all"]:
                 gates, why = [match[1]], "only this scenario implementation changed"
             elif name == "EmberdelveRuntimeSmokeTest":
                 gates, why = ["RuntimeSmokeTest.RunCombatFlow"], "only combat smoke fixture changed"
@@ -202,6 +206,8 @@ def main(argv=None):
     if plan["harnessTests"]:
         subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "Tools/tests", "-v"], cwd=ROOT, check=True)
     if not plan["editMode"] and not plan["gates"]:
+        if plan["harnessTests"]:
+            subprocess.run([sys.executable, "-B", "Tools/Architecture/check_layers.py"], cwd=ROOT, check=True)
         print("No Unity run required. Plan:", evidence)
         return 0
     command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "Tools/Run-All.ps1"]

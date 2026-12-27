@@ -175,7 +175,7 @@ namespace Emberdelve.EditorTools
         }
 
         /// <summary>
-        /// U3A5: batch entry for the playable network build (lobby first, then required Modular Crypts, Development, with the network player
+        /// U3A5: batch entry for the playable network build (lobby first, then required Modular Crypts, Development unless --ember-build-release, with the network player
         /// prefab and its catalog generated first when missing). The same exe is the offline game (no arguments), the dedicated
         /// server (-ember-net server), a command-line client, and a client/host started from the lobby's Online panel.
         ///
@@ -196,7 +196,8 @@ namespace Emberdelve.EditorTools
                     return;
                 }
 
-                bool ok = BuildNetFinalPlayer(location, out string error);
+                bool release = Array.IndexOf(Environment.GetCommandLineArgs(), "--ember-build-release") >= 0;
+                bool ok = BuildNetFinalPlayer(location, out string error, release);
                 if (ok) Debug.Log(Tag + " net-playable PASS output=" + location);
                 else Debug.LogError(Tag + " net-playable FAIL " + error);
                 EmberdelveGateExit.Exit(ok ? 0 : 1);
@@ -209,11 +210,11 @@ namespace Emberdelve.EditorTools
         }
 
         /// <summary>
-        /// U3A5: builds the Development Windows x64 player with scenes [Lobby, ModularCrypts], plus everything the
+        /// U3A5: builds the Windows x64 player with scenes [Lobby, ModularCrypts], plus everything the
         /// network layer needs at run time (the generated player prefab and its Resources catalog; the Net assembly is auto-referenced).
         /// Used by the final proof gate and by BuildNetPlayable. Does not touch the editor build settings and never exits the Editor.
         /// </summary>
-        internal static bool BuildNetFinalPlayer(string exePath, out string error)
+        internal static bool BuildNetFinalPlayer(string exePath, out string error, bool release = false)
         {
             error = null;
             try
@@ -241,10 +242,10 @@ namespace Emberdelve.EditorTools
                     scenes = new[] { lobby, modularDungeon },
                     locationPathName = exePath,
                     target = BuildTarget.StandaloneWindows64,
-                    options = BuildOptions.Development
+                    options = release ? BuildOptions.None : BuildOptions.Development
                 };
 
-                Debug.Log(Tag + " net-final start scenes=[" + string.Join(", ", options.scenes) + "] output=" + exePath);
+                Debug.Log(Tag + " net-final options=" + options.options + " scenes=[" + string.Join(", ", options.scenes) + "] output=" + exePath);
                 return EmberdelvePlayerBuildCache.Build(options, "net-final", out error);
             }
             catch (Exception exception)

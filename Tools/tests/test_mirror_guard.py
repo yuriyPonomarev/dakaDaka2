@@ -76,6 +76,12 @@ function Resolve-VerificationOutput($target) { return $target }
         (source / "fixture.exe").touch()
         return source
 
+    def test_release_requires_a_build(self):
+        self.shell("""
+try { & ./Tools/Run-All.ps1 -Release; throw 'Unexpected acceptance' }
+catch { if ($_.Exception.Message -ne '-Release requires -Build') { throw } }
+""")
+
     def test_playable_copyback_uses_mirror_and_preserves_custom_name(self):
         # Exercise the real Windows copy-back branch without building the game or reserving the live mirror.
         with tempfile.TemporaryDirectory() as temp:
@@ -86,6 +92,7 @@ function Start-Process($FilePath, $ArgumentList, [switch]$PassThru, $WindowStyle
     if ($ArgumentList -notcontains '-disableaudio' -or $ArgumentList -contains '-ember-proof-enable-audio') { throw 'Build did not remain silent' }
     $project = $ArgumentList[[array]::IndexOf($ArgumentList, '-projectPath') + 1].Trim('"')
     if ($project -ne (Resolve-Path ../DakaDaka_ci).Path) { throw 'Unexpected editor target' }
+    if (($ArgumentList -contains '--ember-build-release') -ne $releaseExpected) { throw 'Wrong build profile' }
     $output = $ArgumentList[[array]::IndexOf($ArgumentList, '--ember-build-output') + 1].Trim('"')
     $expected = Join-Path $project 'Builds/Playable'
     if (!$output.StartsWith($expected + [IO.Path]::DirectorySeparatorChar)) { throw 'Unexpected build destination' }
@@ -97,9 +104,11 @@ function Start-Process($FilePath, $ArgumentList, [switch]$PassThru, $WindowStyle
     $fake | Add-Member ScriptMethod Refresh { }
     return $fake
 }
-$dest = Join-Path (Get-Location) 'Builds/Custom Folder/Named Player.exe'
-& ./Tools/Run-All.ps1 -NoSync -SkipGates -Build -EnableAudio -UnityExe (Join-Path (Get-Location) 'fixture.exe') -PlayableOutput $dest
-if ($LASTEXITCODE -ne 0) { throw 'Build runner failed' }
+foreach ($releaseExpected in @($false, $true)) {
+    $dest = Join-Path (Get-Location) 'Builds/Custom Folder/Named Player.exe'
+    & ./Tools/Run-All.ps1 -NoSync -SkipGates -Build -Release:$releaseExpected -EnableAudio -UnityExe (Join-Path (Get-Location) 'fixture.exe') -PlayableOutput $dest
+    if ($LASTEXITCODE -ne 0) { throw 'Build runner failed' }
+}
 """, cwd=source)
             self.assertEqual((source / "Builds/Custom Folder/Named Player.exe").read_text().strip(), "test player")
             self.assertTrue((source / "Builds/Custom Folder/UnityPlayer.dll").is_file())

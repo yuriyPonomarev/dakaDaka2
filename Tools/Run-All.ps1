@@ -3,6 +3,7 @@ param(
     [string]$Set='fast',
     [switch]$EditMode,
     [switch]$Build,
+    [switch]$Release,
     [switch]$NoSync,
     [switch]$SkipGates,
     [switch]$NoBuildCache,
@@ -24,6 +25,7 @@ param(
 # Once a day per mirror, holding it, old verification artifacts go by Tools/Clean-Artifacts.ps1 (AGENTS.md "Verification
 # artifacts"); its list goes to <run>\clean.log. -NoClean skips that.
 $ErrorActionPreference='Stop'
+if($Release -and !$Build){throw '-Release requires -Build'}
 if($SkipGates -and !$EditMode -and !$Build){throw '-SkipGates requires -EditMode or -Build'}
 if($SkipGates){$Set='none'}
 $env:EMBER_BUILD_CACHE=if($NoBuildCache){'0'}else{'1'}
@@ -53,6 +55,10 @@ if ($PlayableOutput) {
         throw 'REFUSED: choose a build output directory. Inside this workspace use the primary Builds folder.'
     }
     Assert-NoRunnerLink $destination
+}
+if (!$NoSync) {
+    & python -B (Join-Path $PSScriptRoot 'Architecture/check_layers.py')
+    if ($LASTEXITCODE -ne 0) { throw 'ECS layer check failed before mirror sync' }
 }
 if ($ci) {
     $leaseName = Get-MirrorMutexName $ci
@@ -208,6 +214,7 @@ if($Build){
     $buildLog=Join-Path $outDir 'build.log'
     Write-Output 'BUILD playable'
     $buildArgs=@('-batchmode','-nographics','-quit','-projectPath',('"' + $ci + '"'),'-logFile',('"' + $buildLog + '"'),'-executeMethod','Emberdelve.EditorTools.EmberdelveWindowsBuild.BuildNetPlayable','--ember-build-output',('"' + $ciExe + '"'))
+    if ($Release) { $buildArgs += '--ember-build-release' }
     $buildArgs += @(Get-VerificationAudioArguments)
     $b=Invoke-Unity $buildArgs $TimeoutSeconds
     if($b.ExitCode -eq 0 -and !$b.TimedOut -and (Test-Path -LiteralPath $ciExe)){
@@ -231,7 +238,7 @@ $final='FAIL'; if($allPassed){$final='PASS'}
 $lines.Add('RESULT ' + $final + ' set=' + $Set + ' elapsed=' + $elapsed + 's')
 $summaryTxt=Join-Path $outDir 'summary.txt'
 [IO.File]::WriteAllText($summaryTxt,(($lines -join [Environment]::NewLine) + [Environment]::NewLine),(New-Object System.Text.UTF8Encoding($false)))
-$run=[pscustomobject]@{passed=$allPassed;set=$Set;stamp=$stamp;mirror=$ci;editmode=$editSummary;gates=$gatesSummary;build=$buildPath;buildCache=(!$NoBuildCache);cacheEvents=$cacheEvents;selectionPlan=$SelectionPlan;skipGates=[bool]$SkipGates;enableAudio=[bool]$EnableAudio;elapsedSeconds=$elapsed;summary=$summaryTxt}
+$run=[pscustomobject]@{passed=$allPassed;set=$Set;stamp=$stamp;mirror=$ci;editmode=$editSummary;gates=$gatesSummary;build=$buildPath;release=[bool]$Release;buildCache=(!$NoBuildCache);cacheEvents=$cacheEvents;selectionPlan=$SelectionPlan;skipGates=[bool]$SkipGates;enableAudio=[bool]$EnableAudio;elapsedSeconds=$elapsed;summary=$summaryTxt}
 [IO.File]::WriteAllText((Join-Path $outDir 'run.json'),($run | ConvertTo-Json -Depth 6),(New-Object System.Text.UTF8Encoding($false)))
 Get-Content -LiteralPath $summaryTxt | ForEach-Object {Write-Output $_}
 Write-Output ('Evidence: ' + $outDir)

@@ -1,0 +1,1438 @@
+{
+  "existing": {
+    "Assets/DakaDakaCryptDemo/CisternEffects.cs": [
+      "Assets/Emberdelve/Runtime/Core/InventoryInputFocus.cs",
+      "Assets/Emberdelve/Runtime/Flow/RunDirector.cs",
+      "Assets/Emberdelve/Runtime/Input/EmberdelveInput.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/DakaDakaCryptDemo/CryptRaidEffects.cs": [
+      "Assets/Emberdelve/Runtime/Flow/RunDirector.cs",
+      "Assets/Emberdelve/Runtime/Level/ChestSpawner.cs"
+    ],
+    "Assets/Emberdelve/Art/Models/Original/EmberKeeper/EmberKeeperFireball.cs": [
+      "Assets/Emberdelve/Runtime/Combat/HealthComponent.cs",
+      "Assets/Emberdelve/Runtime/Feedback/WorldAudio.cs"
+    ],
+    "Assets/Emberdelve/Net/CorpseContainerScreenController.cs": [
+      "Assets/Emberdelve/Runtime/Feedback/GameSoundBank.cs",
+      "Assets/Emberdelve/Runtime/Feedback/LocalGameAudio.cs",
+      "Assets/Emberdelve/Runtime/Feedback/WorldAudio.cs",
+      "Assets/Emberdelve/Runtime/Items/Equipment.cs",
+      "Assets/Emberdelve/Runtime/Items/Inventory.cs",
+      "Assets/Emberdelve/Runtime/Items/ItemInstance.cs",
+      "Assets/Emberdelve/Runtime/Items/ItemSnapshot.cs",
+      "Assets/Emberdelve/Runtime/Items/LootSearchRules.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Net/NetClientProbe.cs": [
+      "Assets/Emberdelve/Net/NetBootstrap.cs",
+      "Assets/Emberdelve/Runtime/Core/RunContext.cs",
+      "Assets/Emberdelve/Runtime/Interaction/ChestInteractable.cs",
+      "Assets/Emberdelve/Runtime/Interaction/DungeonDoorInteractable.cs",
+      "Assets/Emberdelve/Runtime/Interaction/ExtractionPoint.cs",
+      "Assets/Emberdelve/Runtime/Interaction/InteractionRules.cs",
+      "Assets/Emberdelve/Runtime/Items/ContainerSnapshot.cs",
+      "Assets/Emberdelve/Runtime/Items/Equipment.cs",
+      "Assets/Emberdelve/Runtime/Items/Inventory.cs",
+      "Assets/Emberdelve/Runtime/Items/InventoryCommand.cs",
+      "Assets/Emberdelve/Runtime/Items/ItemInstance.cs",
+      "Assets/Emberdelve/Runtime/Items/ItemSnapshot.cs",
+      "Assets/Emberdelve/Runtime/Level/DungeonModuleSceneAssembler.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs",
+      "Assets/Emberdelve/Runtime/Player/PortalSpectatorCamera.cs",
+      "Assets/Emberdelve/Runtime/UI/ResultScreenController.cs"
+    ],
+    "Assets/Emberdelve/Net/NetCombatFx.cs": [
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Reports.cs",
+      "Assets/Emberdelve/Runtime/Combat/ProjectileVisual.cs",
+      "Assets/Emberdelve/Runtime/Feedback/FeedbackDirector.cs",
+      "Assets/Emberdelve/Runtime/Feedback/ImpactFlash.cs",
+      "Assets/Emberdelve/Runtime/Feedback/SoundEventWindow.cs",
+      "Assets/Emberdelve/Runtime/Feedback/WorldAudio.cs",
+      "Assets/Emberdelve/Runtime/Items/Inventory.cs",
+      "Assets/Emberdelve/Runtime/Player/ClassLoadout.cs",
+      "Assets/Emberdelve/Runtime/Player/FirstPersonArmsDriver.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs",
+      "Assets/Emberdelve/Runtime/Player/WeaponVisualRig.cs"
+    ],
+    "Assets/Emberdelve/Net/NetIdentityTable.cs": [
+      "Assets/Emberdelve/Runtime/Combat/CombatSenders.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Net/NetServer.RoyaleProof.cs": [
+      "Assets/Emberdelve/Runtime/AI/EnemyAgent.cs",
+      "Assets/Emberdelve/Runtime/AI/RoyaleBotController.cs",
+      "Assets/Emberdelve/Runtime/Combat/HealthComponent.cs",
+      "Assets/Emberdelve/Runtime/Core/NavGridData.cs",
+      "Assets/Emberdelve/Runtime/Flow/RoyaleFloorCoordinator.cs",
+      "Assets/Emberdelve/Runtime/Flow/RoyaleFloorEncounter.cs",
+      "Assets/Emberdelve/Runtime/Flow/RunDirector.cs",
+      "Assets/Emberdelve/Runtime/Interaction/DescentPortalGroup.cs",
+      "Assets/Emberdelve/Runtime/Interaction/DescentPortalSlot.cs",
+      "Assets/Emberdelve/Runtime/Interaction/ExtractionPoint.cs",
+      "Assets/Emberdelve/Runtime/Items/ContainerSnapshot.cs",
+      "Assets/Emberdelve/Runtime/Items/Equipment.cs",
+      "Assets/Emberdelve/Runtime/Items/Inventory.cs",
+      "Assets/Emberdelve/Runtime/Items/ItemInstance.cs",
+      "Assets/Emberdelve/Runtime/Items/ItemSnapshot.cs",
+      "Assets/Emberdelve/Runtime/Items/LootPickup.cs",
+      "Assets/Emberdelve/Runtime/Level/DungeonModuleSceneAssembler.cs",
+      "Assets/Emberdelve/Runtime/Movement/PlayerMovement.cs",
+      "Assets/Emberdelve/Runtime/Player/ClassLoadout.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs",
+      "Assets/Emberdelve/Runtime/Player/PortalSpectatorCamera.cs"
+    ],
+    "Assets/Emberdelve/Net/NetServer.cs": [
+      "Assets/Emberdelve/Net/Rules/CorpseContainerUiSession.cs",
+      "Assets/Emberdelve/Runtime/AI/EnemyAgent.cs",
+      "Assets/Emberdelve/Runtime/AI/EnemyAttackPhase.cs",
+      "Assets/Emberdelve/Runtime/AI/EnemyBrain.cs",
+      "Assets/Emberdelve/Runtime/Combat/CombatContracts.cs",
+      "Assets/Emberdelve/Runtime/Combat/CombatSenders.cs",
+      "Assets/Emberdelve/Runtime/Combat/DamageAndScanning.cs",
+      "Assets/Emberdelve/Runtime/Combat/HealthComponent.cs",
+      "Assets/Emberdelve/Runtime/Core/DeterministicRng.cs",
+      "Assets/Emberdelve/Runtime/Core/RunContext.cs",
+      "Assets/Emberdelve/Runtime/Flow/RoyaleDescentDriver.cs",
+      "Assets/Emberdelve/Runtime/Flow/RoyaleFloorCoordinator.cs",
+      "Assets/Emberdelve/Runtime/Flow/RoyalePopulationDriver.cs",
+      "Assets/Emberdelve/Runtime/Flow/RunDirector.cs",
+      "Assets/Emberdelve/Runtime/Interaction/ChestInteractable.cs",
+      "Assets/Emberdelve/Runtime/Interaction/DungeonDoorInteractable.cs",
+      "Assets/Emberdelve/Runtime/Interaction/ExtractionPoint.cs",
+      "Assets/Emberdelve/Runtime/Items/ContainerSnapshot.cs",
+      "Assets/Emberdelve/Runtime/Items/CorpseContainerModel.cs",
+      "Assets/Emberdelve/Runtime/Items/CorpseLootManifest.cs",
+      "Assets/Emberdelve/Runtime/Items/Equipment.cs",
+      "Assets/Emberdelve/Runtime/Items/Inventory.cs",
+      "Assets/Emberdelve/Runtime/Items/ItemInstance.cs",
+      "Assets/Emberdelve/Runtime/Items/ItemInstanceAuthority.cs",
+      "Assets/Emberdelve/Runtime/Items/ItemSnapshot.cs",
+      "Assets/Emberdelve/Runtime/Items/LootPickup.cs",
+      "Assets/Emberdelve/Runtime/Items/LootRoller.cs",
+      "Assets/Emberdelve/Runtime/Items/RaidSession.cs",
+      "Assets/Emberdelve/Runtime/Level/ChestSpawner.cs",
+      "Assets/Emberdelve/Runtime/Level/DungeonModulePlan.cs",
+      "Assets/Emberdelve/Runtime/Level/DungeonModulePlanSession.cs",
+      "Assets/Emberdelve/Runtime/Level/DungeonModulePlanner.cs",
+      "Assets/Emberdelve/Runtime/Level/DungeonModuleSceneAssembler.cs",
+      "Assets/Emberdelve/Runtime/Movement/PlayerMovement.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs",
+      "Assets/Emberdelve/Runtime/Skills/SkillLoadoutStore.cs"
+    ],
+    "Assets/Emberdelve/Net/NetSkillCastFlash.cs": [
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs",
+      "Assets/Emberdelve/Runtime/Skills/SkillCaster.cs",
+      "Assets/Emberdelve/Runtime/Skills/SkillLoadoutStore.cs"
+    ],
+    "Assets/Emberdelve/Net/Rules/CorpseContainerUiSession.cs": [
+      "Assets/Emberdelve/Runtime/Items/ItemSnapshot.cs"
+    ],
+    "Assets/Emberdelve/NetRules/InputSanitizer.cs": [
+      "Assets/Emberdelve/NetRules/MoveInputFrame.cs"
+    ],
+    "Assets/Emberdelve/NetRules/MoveParamsData.cs": [
+      "Assets/Emberdelve/NetRules/MoveInputFrame.cs"
+    ],
+    "Assets/Emberdelve/NetRules/NetDevShove.cs": [
+      "Assets/Emberdelve/NetRules/MoveInputFrame.cs"
+    ],
+    "Assets/Emberdelve/NetRules/NetLaunchArgs.cs": [
+      "Assets/Emberdelve/NetRules/MoveInputFrame.cs"
+    ],
+    "Assets/Emberdelve/NetRules/NetScriptSpec.cs": [
+      "Assets/Emberdelve/NetRules/MoveInputFrame.cs"
+    ],
+    "Assets/Emberdelve/Runtime/AI/BotOutfitter.cs": [
+      "Assets/Emberdelve/Runtime/Items/Equipment.cs",
+      "Assets/Emberdelve/Runtime/Items/Inventory.cs",
+      "Assets/Emberdelve/Runtime/Items/ItemInstance.cs",
+      "Assets/Emberdelve/Runtime/Player/FirstPersonArmsDriver.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/AI/EnemyAgent.cs": [
+      "Assets/Emberdelve/Runtime/Combat/AttackTelegraphVisual.cs",
+      "Assets/Emberdelve/Runtime/Combat/BladeWarning.cs",
+      "Assets/Emberdelve/Runtime/Combat/CombatContracts.cs",
+      "Assets/Emberdelve/Runtime/Combat/HealthComponent.cs",
+      "Assets/Emberdelve/Runtime/Combat/HitVolume.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Kit.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Movement.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Projectiles.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Reactions.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Reports.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Riposte.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Senders.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Swings.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.cs",
+      "Assets/Emberdelve/Runtime/Combat/StatusComponent.cs",
+      "Assets/Emberdelve/Runtime/Combat/SwingGeometry.cs",
+      "Assets/Emberdelve/Runtime/Items/LootPickup.cs",
+      "Assets/Emberdelve/Runtime/Player/WeaponVisualRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/AI/EnemyAttackPhase.cs": [
+      "Assets/Emberdelve/Runtime/Combat/CombatContracts.cs"
+    ],
+    "Assets/Emberdelve/Runtime/AI/EnemyBrain.cs": [
+      "Assets/Emberdelve/Runtime/Combat/DamageAndScanning.cs"
+    ],
+    "Assets/Emberdelve/Runtime/AI/EnemyDormantPose.cs": [
+      "Assets/Emberdelve/Runtime/AI/EnemyBrain.cs"
+    ],
+    "Assets/Emberdelve/Runtime/AI/EnemyVisualDriver.cs": [
+      "Assets/Emberdelve/Runtime/AI/BellRingerAudio.cs",
+      "Assets/Emberdelve/Runtime/AI/EnemyAgent.cs",
+      "Assets/Emberdelve/Runtime/AI/EnemyAttackPhase.cs",
+      "Assets/Emberdelve/Runtime/AI/EnemyBrain.cs",
+      "Assets/Emberdelve/Runtime/Combat/HealthComponent.cs",
+      "Assets/Emberdelve/Runtime/Feedback/WorldAudio.cs",
+      "Assets/Emberdelve/Runtime/Feedback/WorldFootsteps.cs"
+    ],
+    "Assets/Emberdelve/Runtime/AI/MobClothSimulation.cs": [
+      "Assets/Emberdelve/Runtime/AI/EnemyAgent.cs"
+    ],
+    "Assets/Emberdelve/Runtime/AI/OathbrokenKnightVisual.cs": [
+      "Assets/Emberdelve/Runtime/AI/EnemyAgent.cs",
+      "Assets/Emberdelve/Runtime/AI/EnemyAttackPhase.cs",
+      "Assets/Emberdelve/Runtime/AI/EnemyBrain.cs"
+    ],
+    "Assets/Emberdelve/Runtime/AI/RoyaleBotController.cs": [
+      "Assets/Emberdelve/NetRules/MoveInputFrame.cs",
+      "Assets/Emberdelve/Runtime/Combat/CombatContracts.cs",
+      "Assets/Emberdelve/Runtime/Combat/HealthComponent.cs",
+      "Assets/Emberdelve/Runtime/Combat/MeleeCombat.cs",
+      "Assets/Emberdelve/Runtime/Combat/RangedCombat.cs",
+      "Assets/Emberdelve/Runtime/Flow/RoyaleFloorCoordinator.cs",
+      "Assets/Emberdelve/Runtime/Flow/RoyaleFloorEncounter.cs",
+      "Assets/Emberdelve/Runtime/Flow/RunDirector.cs",
+      "Assets/Emberdelve/Runtime/Interaction/DescentPortalGroup.cs",
+      "Assets/Emberdelve/Runtime/Interaction/DescentPortalSlot.cs",
+      "Assets/Emberdelve/Runtime/Interaction/ExtractionPoint.cs",
+      "Assets/Emberdelve/Runtime/Items/Equipment.cs",
+      "Assets/Emberdelve/Runtime/Items/Inventory.cs",
+      "Assets/Emberdelve/Runtime/Items/LootPickup.cs",
+      "Assets/Emberdelve/Runtime/Movement/PlayerLook.cs",
+      "Assets/Emberdelve/Runtime/Movement/PlayerMovement.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Combat/AttackTelegraphVisual.cs": [
+      "Assets/Emberdelve/Runtime/Combat/BladeWarning.cs",
+      "Assets/Emberdelve/Runtime/Combat/SwingGeometry.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Combat/BladeWarning.cs": [
+      "Assets/Emberdelve/Runtime/AI/EnemyAttackPhase.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Combat/CombatContracts.cs": [
+      "Assets/Emberdelve/Runtime/Combat/ManaComponent.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Kit.cs": [
+      "Assets/Emberdelve/Runtime/Combat/ManaComponent.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Projectiles.cs": [
+      "Assets/Emberdelve/Runtime/AI/EnemyAgent.cs",
+      "Assets/Emberdelve/Runtime/Combat/ProjectileVisual.cs",
+      "Assets/Emberdelve/Runtime/Interaction/BreakableBarrel.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Riposte.cs": [
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Senders.cs": [
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Swings.cs": [
+      "Assets/Emberdelve/Runtime/AI/EnemyAgent.cs",
+      "Assets/Emberdelve/Runtime/Interaction/BreakableBarrel.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Combat/MeleeCombat.cs": [
+      "Assets/Emberdelve/Runtime/Input/EmberdelveInput.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Combat/RangedCombat.cs": [
+      "Assets/Emberdelve/Runtime/Core/InventoryInputFocus.cs",
+      "Assets/Emberdelve/Runtime/Input/EmberdelveInput.cs",
+      "Assets/Emberdelve/Runtime/Player/ClassLoadout.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Combat/WeaponContactPath.cs": [
+      "Assets/Emberdelve/Runtime/Combat/SwingGeometry.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Core/GameContracts.cs": [
+      "Assets/Emberdelve/Runtime/Items/Inventory.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Core/GameEvents.cs": [
+      "Assets/Emberdelve/Runtime/Core/RunContext.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Core/RunContext.cs": [
+      "Assets/Emberdelve/Runtime/Core/DeterministicRng.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Data/LootTable.cs": [
+      "Assets/Emberdelve/Runtime/Core/DeterministicRng.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Feedback/DungeonAmbience.cs": [
+      "Assets/Emberdelve/Runtime/AI/EnemyAgent.cs",
+      "Assets/Emberdelve/Runtime/Combat/CombatContracts.cs",
+      "Assets/Emberdelve/Runtime/Feedback/FeedbackDirector.cs",
+      "Assets/Emberdelve/Runtime/Flow/RunDirector.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Feedback/FeedbackDirector.cs": [
+      "Assets/Emberdelve/Runtime/Combat/CombatContracts.cs",
+      "Assets/Emberdelve/Runtime/Combat/CombatReaction.cs",
+      "Assets/Emberdelve/Runtime/Combat/HealthComponent.cs",
+      "Assets/Emberdelve/Runtime/Combat/MeleeCombat.cs",
+      "Assets/Emberdelve/Runtime/Core/RunContext.cs",
+      "Assets/Emberdelve/Runtime/Feedback/DungeonAmbience.cs",
+      "Assets/Emberdelve/Runtime/Feedback/LocalGameAudio.cs",
+      "Assets/Emberdelve/Runtime/Feedback/PlayerActionAudio.cs",
+      "Assets/Emberdelve/Runtime/Feedback/WorldAudio.cs",
+      "Assets/Emberdelve/Runtime/Flow/RunDirector.cs",
+      "Assets/Emberdelve/Runtime/Movement/PlayerLook.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Feedback/PlayerActionAudio.cs": [
+      "Assets/Emberdelve/Runtime/Combat/RangedCombat.cs",
+      "Assets/Emberdelve/Runtime/Core/InventoryInputFocus.cs",
+      "Assets/Emberdelve/Runtime/Flow/RoyaleZoneBoundary.cs",
+      "Assets/Emberdelve/Runtime/Input/EmberdelveInput.cs",
+      "Assets/Emberdelve/Runtime/Items/ConsumableChannel.cs",
+      "Assets/Emberdelve/Runtime/Items/Inventory.cs",
+      "Assets/Emberdelve/Runtime/Player/HandheldUtilityVisual.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs",
+      "Assets/Emberdelve/Runtime/Player/PotionDrinkPresentation.cs",
+      "Assets/Emberdelve/Runtime/Skills/SkillCaster.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Feedback/WallStopFeedback.cs": [
+      "Assets/Emberdelve/Runtime/Combat/CombatContracts.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Feedback/WorldAudio.cs": [
+      "Assets/Emberdelve/Runtime/Combat/CombatContracts.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Kit.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Movement.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Projectiles.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Reactions.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Reports.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Riposte.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Senders.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Swings.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Feedback/WorldFootsteps.cs": [
+      "Assets/Emberdelve/Runtime/AI/EnemyAgent.cs",
+      "Assets/Emberdelve/Runtime/Movement/PlayerMovement.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Flow/DeveloperRaidSpawner.cs": [
+      "Assets/Emberdelve/Runtime/AI/EnemyAgent.cs",
+      "Assets/Emberdelve/Runtime/Core/NavGridData.cs",
+      "Assets/Emberdelve/Runtime/Level/ChestSpawner.cs",
+      "Assets/Emberdelve/Runtime/Level/DungeonModuleSceneAssembler.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Flow/RoyaleDescentDriver.cs": [
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Flow/RoyaleFloorCoordinator.cs": [
+      "Assets/Emberdelve/Runtime/AI/EnemyAgent.cs",
+      "Assets/Emberdelve/Runtime/AI/NavGridPathfinder.cs",
+      "Assets/Emberdelve/Runtime/AI/RoyaleBotController.cs",
+      "Assets/Emberdelve/Runtime/Core/NavGridData.cs",
+      "Assets/Emberdelve/Runtime/Interaction/ChestInteractable.cs",
+      "Assets/Emberdelve/Runtime/Items/LootPickup.cs",
+      "Assets/Emberdelve/Runtime/Level/ChestSpawner.cs",
+      "Assets/Emberdelve/Runtime/Level/DungeonModulePlan.cs",
+      "Assets/Emberdelve/Runtime/Level/DungeonModulePlanner.cs",
+      "Assets/Emberdelve/Runtime/Level/DungeonModuleSceneAssembler.cs",
+      "Assets/Emberdelve/Runtime/Level/FloorContentSpawner.cs",
+      "Assets/Emberdelve/Runtime/Level/RoyaleMapSnapshot.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Flow/RoyaleFloorEncounter.cs": [
+      "Assets/Emberdelve/Runtime/AI/NavGridPathfinder.cs",
+      "Assets/Emberdelve/Runtime/Core/DeterministicRng.cs",
+      "Assets/Emberdelve/Runtime/Core/NavGridData.cs",
+      "Assets/Emberdelve/Runtime/Interaction/DescentPortalVisual.cs",
+      "Assets/Emberdelve/Runtime/Items/RaidSession.cs",
+      "Assets/Emberdelve/Runtime/Level/DungeonModulePlan.cs",
+      "Assets/Emberdelve/Runtime/Level/DungeonModuleSceneAssembler.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Flow/RoyalePopulationDriver.cs": [
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Flow/RunDirector.cs": [
+      "Assets/Emberdelve/Runtime/AI/BotOutfitter.cs",
+      "Assets/Emberdelve/Runtime/AI/EnemyAgent.cs",
+      "Assets/Emberdelve/Runtime/Combat/CombatContracts.cs",
+      "Assets/Emberdelve/Runtime/Combat/CombatSenders.cs",
+      "Assets/Emberdelve/Runtime/Combat/HealthComponent.cs",
+      "Assets/Emberdelve/Runtime/Combat/MeleeCombat.cs",
+      "Assets/Emberdelve/Runtime/Combat/RangedCombat.cs",
+      "Assets/Emberdelve/Runtime/Core/DeterministicRng.cs",
+      "Assets/Emberdelve/Runtime/Core/InventoryInputFocus.cs",
+      "Assets/Emberdelve/Runtime/Input/EmberdelveInput.cs",
+      "Assets/Emberdelve/Runtime/Interaction/InteractionRules.cs",
+      "Assets/Emberdelve/Runtime/Items/CorpseContainerModel.cs",
+      "Assets/Emberdelve/Runtime/Items/Equipment.cs",
+      "Assets/Emberdelve/Runtime/Items/GearScore.cs",
+      "Assets/Emberdelve/Runtime/Items/Inventory.cs",
+      "Assets/Emberdelve/Runtime/Items/ItemInstance.cs",
+      "Assets/Emberdelve/Runtime/Items/LootPickup.cs",
+      "Assets/Emberdelve/Runtime/Items/LootTableRollService.cs",
+      "Assets/Emberdelve/Runtime/Items/OfflineProfileSession.cs",
+      "Assets/Emberdelve/Runtime/Items/RaidSession.cs",
+      "Assets/Emberdelve/Runtime/Level/ChestSpawner.cs",
+      "Assets/Emberdelve/Runtime/Level/DungeonModulePlan.cs",
+      "Assets/Emberdelve/Runtime/Level/DungeonModulePlanSession.cs",
+      "Assets/Emberdelve/Runtime/Level/DungeonModuleSceneAssembler.cs",
+      "Assets/Emberdelve/Runtime/Movement/PlayerMovement.cs",
+      "Assets/Emberdelve/Runtime/Player/ClassLoadout.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Interaction/BreakableBarrel.cs": [
+      "Assets/Emberdelve/Runtime/Feedback/WorldAudio.cs",
+      "Assets/Emberdelve/Runtime/Interaction/CryptPropBatch.cs",
+      "Assets/Emberdelve/Runtime/Interaction/PropDebris.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Interaction/ChestInteractable.cs": [
+      "Assets/Emberdelve/Runtime/Feedback/WorldAudio.cs",
+      "Assets/Emberdelve/Runtime/Interaction/ChestLidMotion.cs",
+      "Assets/Emberdelve/Runtime/Interaction/InteractionRules.cs",
+      "Assets/Emberdelve/Runtime/Interaction/LootOutlinePass.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Interaction/ChestLidMotion.cs": [
+      "Assets/Emberdelve/Runtime/Feedback/WorldAudio.cs",
+      "Assets/Emberdelve/Runtime/Interaction/ChestInteractable.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Interaction/DescentPortalGroup.cs": [
+      "Assets/Emberdelve/Runtime/Combat/HealthComponent.cs",
+      "Assets/Emberdelve/Runtime/Interaction/InteractionRules.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Interaction/DungeonDoorInteractable.cs": [
+      "Assets/Emberdelve/Runtime/Feedback/WorldAudio.cs",
+      "Assets/Emberdelve/Runtime/Interaction/InteractionRules.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Interaction/ExtractionPoint.cs": [
+      "Assets/Emberdelve/Runtime/Interaction/InteractionRules.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Interaction/Interactor.cs": [
+      "Assets/Emberdelve/Runtime/Input/EmberdelveInput.cs",
+      "Assets/Emberdelve/Runtime/Interaction/DescentPortalSlot.cs",
+      "Assets/Emberdelve/Runtime/Interaction/ExtractionPoint.cs",
+      "Assets/Emberdelve/Runtime/Interaction/LootOutlinePass.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Interaction/WorldLightInteractable.cs": [
+      "Assets/Emberdelve/Runtime/Feedback/WorldLightAppearance.cs",
+      "Assets/Emberdelve/Runtime/Interaction/InteractionRules.cs",
+      "Assets/Emberdelve/Runtime/Level/MiniMap/CryptGuideLight.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Items/ConsumableChannel.cs": [
+      "Assets/Emberdelve/Runtime/Items/Inventory.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Items/ContainerSnapshot.cs": [
+      "Assets/Emberdelve/Runtime/Items/StrictJson.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Items/Equipment.cs": [
+      "Assets/Emberdelve/Runtime/Items/ConsumableChannel.cs",
+      "Assets/Emberdelve/Runtime/Player/ClassLoadout.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs",
+      "Assets/Emberdelve/Runtime/Skills/CharacterStatStack.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Items/HotbarController.cs": [
+      "Assets/Emberdelve/Runtime/Core/InventoryInputFocus.cs",
+      "Assets/Emberdelve/Runtime/Input/EmberdelveInput.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Items/Inventory.cs": [
+      "Assets/Emberdelve/Runtime/Combat/RangedCombat.cs",
+      "Assets/Emberdelve/Runtime/Items/ConsumableChannel.cs",
+      "Assets/Emberdelve/Runtime/Player/ClassLoadout.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Items/InventoryCommand.cs": [
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Items/ItemCatalog.cs": [
+      "Assets/Emberdelve/Runtime/Items/ItemInstance.cs",
+      "Assets/Emberdelve/Runtime/Items/ItemInstanceAuthority.cs",
+      "Assets/Emberdelve/Runtime/Items/ItemSnapshot.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Items/LoadoutSnapshot.cs": [
+      "Assets/Emberdelve/Runtime/Items/ContainerSnapshot.cs",
+      "Assets/Emberdelve/Runtime/Items/ContainerSnapshotValidator.cs",
+      "Assets/Emberdelve/Runtime/Items/Equipment.cs",
+      "Assets/Emberdelve/Runtime/Items/HotbarController.cs",
+      "Assets/Emberdelve/Runtime/Items/Inventory.cs",
+      "Assets/Emberdelve/Runtime/Items/ItemUidRegistry.cs",
+      "Assets/Emberdelve/Runtime/Items/StrictJson.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Items/LootPickup.cs": [
+      "Assets/Emberdelve/Runtime/Interaction/InteractionRules.cs",
+      "Assets/Emberdelve/Runtime/Interaction/LootOutlinePass.cs",
+      "Assets/Emberdelve/Runtime/Items/ProjectileRecovery.cs",
+      "Assets/Emberdelve/Runtime/Player/BandageVisual.cs",
+      "Assets/Emberdelve/Runtime/Player/PotionBottleVisual.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Items/NetworkLoadoutState.cs": [
+      "Assets/Emberdelve/Runtime/Items/ContainerSnapshot.cs",
+      "Assets/Emberdelve/Runtime/Items/Equipment.cs",
+      "Assets/Emberdelve/Runtime/Items/Inventory.cs",
+      "Assets/Emberdelve/Runtime/Items/ItemSnapshot.cs",
+      "Assets/Emberdelve/Runtime/Items/QuickBeltRules.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Items/OfflineAmmunition.cs": [
+      "Assets/Emberdelve/Runtime/Items/ItemSnapshot.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Items/OfflineProfile.cs": [
+      "Assets/Emberdelve/Runtime/Items/ContainerSnapshot.cs",
+      "Assets/Emberdelve/Runtime/Items/ContainerSnapshotValidator.cs",
+      "Assets/Emberdelve/Runtime/Items/ItemInstance.cs",
+      "Assets/Emberdelve/Runtime/Items/ItemSnapshot.cs",
+      "Assets/Emberdelve/Runtime/Items/OfflineAmmunition.cs",
+      "Assets/Emberdelve/Runtime/Items/QuickBeltRules.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Items/OfflineProfileSession.cs": [
+      "Assets/Emberdelve/Runtime/Core/RunContext.cs",
+      "Assets/Emberdelve/Runtime/Items/ContainerSnapshot.cs",
+      "Assets/Emberdelve/Runtime/Items/Inventory.cs",
+      "Assets/Emberdelve/Runtime/Items/OfflineAmmunition.cs",
+      "Assets/Emberdelve/Runtime/Player/ClassLoadout.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Items/ProjectileRecovery.cs": [
+      "Assets/Emberdelve/Runtime/Flow/RunDirector.cs",
+      "Assets/Emberdelve/Runtime/Items/LootPickup.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Items/QuickBeltRules.cs": [
+      "Assets/Emberdelve/Runtime/Player/HandheldTorchVisual.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Level/ChestSpawner.cs": [
+      "Assets/Emberdelve/Runtime/Level/ChestVisualSet.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Level/ChestVisualDriver.cs": [
+      "Assets/Emberdelve/Runtime/Interaction/ChestInteractable.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Level/ChestVisualSet.cs": [
+      "Assets/Emberdelve/Runtime/Interaction/ChestInteractable.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Level/DungeonLayoutData.cs": [
+      "Assets/Emberdelve/Runtime/Interaction/ChestInteractable.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Level/DungeonModuleDefinition.cs": [
+      "Assets/Emberdelve/Runtime/Level/DungeonModulePlan.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Level/DungeonModulePlanCodec.cs": [
+      "Assets/Emberdelve/Runtime/Level/DungeonModulePlan.cs",
+      "Assets/Emberdelve/Runtime/Level/DungeonModulePlanner.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Level/DungeonModuleSceneAssembler.cs": [
+      "Assets/Emberdelve/Runtime/Core/RunContext.cs",
+      "Assets/Emberdelve/Runtime/Flow/RunDirector.cs",
+      "Assets/Emberdelve/Runtime/Interaction/ExtractionPoint.cs",
+      "Assets/Emberdelve/Runtime/Items/LootPickup.cs",
+      "Assets/Emberdelve/Runtime/Level/ChestSpawner.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Level/FloorContentSpawner.cs": [
+      "Assets/Emberdelve/Runtime/Items/LootPickup.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Level/MiniMap/CryptEmberSeal.cs": [
+      "Assets/Emberdelve/Runtime/Flow/RunDirector.cs",
+      "Assets/Emberdelve/Runtime/Interaction/DungeonDoorInteractable.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Level/MiniMap/CryptLightBudget.cs": [
+      "Assets/Emberdelve/Runtime/Interaction/WorldLightInteractable.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Level/MiniMap/CryptPassage.cs": [
+      "Assets/Emberdelve/Runtime/Flow/RunDirector.cs",
+      "Assets/Emberdelve/Runtime/Level/MiniMap/CryptEmberSeal.cs",
+      "Assets/Emberdelve/Runtime/Level/MiniMap/CryptInlay.cs",
+      "Assets/Emberdelve/Runtime/Level/MiniMap/CryptRaidLighting.cs",
+      "Assets/Emberdelve/Runtime/Level/MiniMap/CryptRoomDetails.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Level/MiniMap/CryptRaidLighting.cs": [
+      "Assets/Emberdelve/Runtime/Level/MiniMap/MiniMapPlanner.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Level/MiniMap/CryptRoomSight.cs": [
+      "Assets/Emberdelve/Runtime/AI/EnemyAgent.cs",
+      "Assets/Emberdelve/Runtime/Combat/CombatContracts.cs",
+      "Assets/Emberdelve/Runtime/Interaction/ChestInteractable.cs",
+      "Assets/Emberdelve/Runtime/Interaction/DungeonDoorInteractable.cs",
+      "Assets/Emberdelve/Runtime/Level/MiniMap/MiniMapPlanner.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Level/MiniMap/MiniMapAssembler.cs": [
+      "Assets/Emberdelve/Runtime/Combat/HealthComponent.cs",
+      "Assets/Emberdelve/Runtime/Flow/RunDirector.cs",
+      "Assets/Emberdelve/Runtime/Interaction/ChestInteractable.cs",
+      "Assets/Emberdelve/Runtime/Level/ChestSpawner.cs",
+      "Assets/Emberdelve/Runtime/Level/ChestVisualSet.cs",
+      "Assets/Emberdelve/Runtime/Level/MiniMap/CryptDemoLamps.cs",
+      "Assets/Emberdelve/Runtime/Level/MiniMap/CryptMiniMapLamps.cs",
+      "Assets/Emberdelve/Runtime/Level/MiniMap/CryptRaidLighting.cs",
+      "Assets/Emberdelve/Runtime/Level/MiniMap/CryptRoomDetails.cs",
+      "Assets/Emberdelve/Runtime/Level/MiniMap/CryptRoomSight.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Level/MiniMap/MiniMapModuleData.cs": [
+      "Assets/Emberdelve/Runtime/Level/MiniMap/CryptDemoLamps.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Level/RatNest.cs": [
+      "Assets/Emberdelve/Runtime/Feedback/WorldAudio.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Level/RoyaleClientMaps.cs": [
+      "Assets/Emberdelve/Runtime/Interaction/ChestInteractable.cs",
+      "Assets/Emberdelve/Runtime/Level/ChestSpawner.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Level/RoyaleMapSnapshot.cs": [
+      "Assets/Emberdelve/Runtime/Level/DungeonModulePlanCodec.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Movement/PlayerLook.cs": [
+      "Assets/Emberdelve/Runtime/Input/EmberdelveInput.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Movement/PlayerMovement.cs": [
+      "Assets/Emberdelve/NetRules/MoveInputFrame.cs",
+      "Assets/Emberdelve/Runtime/Combat/CombatFlowRules.cs",
+      "Assets/Emberdelve/Runtime/Combat/StatusComponent.cs",
+      "Assets/Emberdelve/Runtime/Input/EmberdelveInput.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Player/BodyFirstPersonView.cs": [
+      "Assets/Emberdelve/Runtime/Movement/PlayerLook.cs",
+      "Assets/Emberdelve/Runtime/Player/ClassLoadout.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Player/BodyRangedMotion.cs": [
+      "Assets/Emberdelve/Runtime/Combat/CombatReaction.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Player/BodySwordMotion.Greatsword.cs": [
+      "Assets/Emberdelve/Runtime/Combat/SwingGeometry.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Player/BodySwordMotion.GreatswordEquip.cs": [
+      "Assets/Emberdelve/Runtime/Combat/CombatReaction.cs",
+      "Assets/Emberdelve/Runtime/Combat/RangedCombat.cs",
+      "Assets/Emberdelve/Runtime/Combat/SwingGeometry.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Player/BodySwordMotion.cs": [
+      "Assets/Emberdelve/Runtime/Combat/CombatReaction.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Player/BowPresentation.cs": [
+      "Assets/Emberdelve/Runtime/Player/BowGuardShape.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Player/BowRiserGeometry.cs": [
+      "Assets/Emberdelve/Runtime/Player/BowGuardShape.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Player/ClassLoadout.cs": [
+      "Assets/Emberdelve/Runtime/Combat/CombatContracts.cs",
+      "Assets/Emberdelve/Runtime/Combat/CombatFlowRules.cs",
+      "Assets/Emberdelve/Runtime/Combat/CombatKit.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Kit.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Movement.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Projectiles.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Reactions.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Reports.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Riposte.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Senders.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Swings.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.cs",
+      "Assets/Emberdelve/Runtime/Combat/MeleeCombat.cs",
+      "Assets/Emberdelve/Runtime/Combat/RangedCombat.cs",
+      "Assets/Emberdelve/Runtime/Input/EmberdelveInput.cs",
+      "Assets/Emberdelve/Runtime/Items/ContainerSnapshot.cs",
+      "Assets/Emberdelve/Runtime/Items/Equipment.cs",
+      "Assets/Emberdelve/Runtime/Items/Inventory.cs",
+      "Assets/Emberdelve/Runtime/Items/InventoryCommand.cs",
+      "Assets/Emberdelve/Runtime/Items/ItemInstance.cs",
+      "Assets/Emberdelve/Runtime/Items/ItemSnapshot.cs",
+      "Assets/Emberdelve/Runtime/Items/OfflineAmmunition.cs",
+      "Assets/Emberdelve/Runtime/Player/FirstPersonArmsDriver.cs",
+      "Assets/Emberdelve/Runtime/Player/WeaponViewModelSet.cs",
+      "Assets/Emberdelve/Runtime/Player/WeaponVisualRig.cs",
+      "Assets/Emberdelve/Runtime/Skills/SkillCaster.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Player/CombatEyeMotion.cs": [
+      "Assets/Emberdelve/Runtime/Combat/CombatReaction.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Player/CombatReactionPose.cs": [
+      "Assets/Emberdelve/Runtime/Combat/CombatReaction.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Player/CrossbowAppearance.cs": [
+      "Assets/Emberdelve/Runtime/Player/CrossbowGuardShape.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Player/EquippedArmorView.cs": [
+      "Assets/Emberdelve/Runtime/Items/Equipment.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Player/FirstPersonArmsDriver.cs": [
+      "Assets/Emberdelve/Runtime/Combat/CombatReaction.cs",
+      "Assets/Emberdelve/Runtime/Combat/HealthComponent.cs",
+      "Assets/Emberdelve/Runtime/Combat/MeleeCombat.cs",
+      "Assets/Emberdelve/Runtime/Combat/RangedCombat.cs",
+      "Assets/Emberdelve/Runtime/Core/InventoryInputFocus.cs",
+      "Assets/Emberdelve/Runtime/Input/EmberdelveInput.cs",
+      "Assets/Emberdelve/Runtime/Movement/PlayerLook.cs",
+      "Assets/Emberdelve/Runtime/Player/BowGuardShape.cs",
+      "Assets/Emberdelve/Runtime/Player/GuardShieldShape.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs",
+      "Assets/Emberdelve/Runtime/Skills/SkillCaster.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Player/FloorTransitPresentation.cs": [
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Player/GuardReactionMotion.cs": [
+      "Assets/Emberdelve/Runtime/Combat/CombatReaction.cs",
+      "Assets/Emberdelve/Runtime/Combat/SwingGeometry.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Player/GuardZoneVisual.cs": [
+      "Assets/Emberdelve/Runtime/Player/BowGuardShape.cs",
+      "Assets/Emberdelve/Runtime/Player/CrossbowGuardShape.cs",
+      "Assets/Emberdelve/Runtime/Player/GuardBladeBox.cs",
+      "Assets/Emberdelve/Runtime/Player/GuardShieldShape.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Player/HandheldTorchVisual.cs": [
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Player/PlayerAvatar.cs": [
+      "Assets/Emberdelve/Runtime/AI/RoyaleBotController.cs",
+      "Assets/Emberdelve/Runtime/Combat/CombatContracts.cs",
+      "Assets/Emberdelve/Runtime/Combat/CombatReaction.cs",
+      "Assets/Emberdelve/Runtime/Combat/MeleeCombat.cs",
+      "Assets/Emberdelve/Runtime/Combat/RangedCombat.cs",
+      "Assets/Emberdelve/Runtime/Combat/SwingGeometry.cs",
+      "Assets/Emberdelve/Runtime/Input/EmberdelveInput.cs",
+      "Assets/Emberdelve/Runtime/Items/Inventory.cs",
+      "Assets/Emberdelve/Runtime/Level/DungeonModuleSceneAssembler.cs",
+      "Assets/Emberdelve/Runtime/Movement/PlayerMovement.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Player/PlayerRig.cs": [
+      "Assets/Emberdelve/Runtime/Combat/CombatContracts.cs",
+      "Assets/Emberdelve/Runtime/Combat/CombatFlowRules.cs",
+      "Assets/Emberdelve/Runtime/Combat/CombatKit.cs",
+      "Assets/Emberdelve/Runtime/Combat/CombatReaction.cs",
+      "Assets/Emberdelve/Runtime/Combat/CombatSenders.cs",
+      "Assets/Emberdelve/Runtime/Combat/DamageAndScanning.cs",
+      "Assets/Emberdelve/Runtime/Combat/HitVolume.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Kit.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Movement.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Projectiles.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Reactions.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Reports.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Riposte.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Senders.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Swings.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.cs",
+      "Assets/Emberdelve/Runtime/Combat/MeleeCombat.cs",
+      "Assets/Emberdelve/Runtime/Combat/RangedCombat.cs",
+      "Assets/Emberdelve/Runtime/Combat/RiposteContracts.cs",
+      "Assets/Emberdelve/Runtime/Combat/StatusComponent.cs",
+      "Assets/Emberdelve/Runtime/Combat/SwingGeometry.cs",
+      "Assets/Emberdelve/Runtime/Feedback/WorldFootsteps.cs",
+      "Assets/Emberdelve/Runtime/Input/EmberdelveInput.cs",
+      "Assets/Emberdelve/Runtime/Items/Equipment.cs",
+      "Assets/Emberdelve/Runtime/Items/Inventory.cs",
+      "Assets/Emberdelve/Runtime/Items/ItemInstance.cs",
+      "Assets/Emberdelve/Runtime/Items/OfflineProfileSession.cs",
+      "Assets/Emberdelve/Runtime/Player/BodySwordMotion.Greatsword.cs",
+      "Assets/Emberdelve/Runtime/Player/BodySwordMotion.GreatswordEquip.cs",
+      "Assets/Emberdelve/Runtime/Player/BowGuardShape.cs",
+      "Assets/Emberdelve/Runtime/Player/CrossbowGuardShape.cs",
+      "Assets/Emberdelve/Runtime/Player/FloorTransitPresentation.cs",
+      "Assets/Emberdelve/Runtime/Player/GuardBladeBox.cs",
+      "Assets/Emberdelve/Runtime/Player/GuardReactionMotion.cs",
+      "Assets/Emberdelve/Runtime/Player/GuardShieldShape.cs",
+      "Assets/Emberdelve/Runtime/Player/GuardZoneVisual.cs",
+      "Assets/Emberdelve/Runtime/Player/HandheldTorchVisual.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerAvatar.cs",
+      "Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.Body.cs",
+      "Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.HandContact.cs",
+      "Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.Lateral.cs",
+      "Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.Quiver.cs",
+      "Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.RapierWall.cs",
+      "Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.Sight.cs",
+      "Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.Terrain.cs",
+      "Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.Turn.cs",
+      "Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.Utility.cs",
+      "Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.Wall.cs",
+      "Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.cs",
+      "Assets/Emberdelve/Runtime/Player/WeaponVisualRig.cs",
+      "Assets/Emberdelve/Runtime/Skills/SkillCaster.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Player/PortalSpectatorCamera.cs": [
+      "Assets/Emberdelve/Runtime/Level/DungeonModuleSceneAssembler.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Player/PotionDrinkPresentation.cs": [
+      "Assets/Emberdelve/Runtime/Items/ConsumableChannel.cs",
+      "Assets/Emberdelve/Runtime/Items/Inventory.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.Body.cs": [
+      "Assets/Emberdelve/Runtime/Combat/CombatReaction.cs",
+      "Assets/Emberdelve/Runtime/Combat/SwingGeometry.cs",
+      "Assets/Emberdelve/Runtime/Movement/PlayerMovement.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.HandContact.cs": [
+      "Assets/Emberdelve/Runtime/Combat/CombatReaction.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.Lateral.cs": [
+      "Assets/Emberdelve/Runtime/Movement/PlayerMovement.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.RapierWall.cs": [
+      "Assets/Emberdelve/Runtime/Combat/BladeWarning.cs",
+      "Assets/Emberdelve/Runtime/Combat/CombatContracts.cs",
+      "Assets/Emberdelve/Runtime/Combat/MeleeCombat.cs",
+      "Assets/Emberdelve/Runtime/Combat/SwingGeometry.cs",
+      "Assets/Emberdelve/Runtime/Player/GuardShieldShape.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.Sight.cs": [
+      "Assets/Emberdelve/Runtime/Level/DungeonModuleSceneAssembler.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.Turn.cs": [
+      "Assets/Emberdelve/Runtime/Movement/PlayerMovement.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.Utility.cs": [
+      "Assets/Emberdelve/Runtime/Combat/CombatReaction.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.Wall.cs": [
+      "Assets/Emberdelve/Runtime/Combat/BladeWarning.cs",
+      "Assets/Emberdelve/Runtime/Combat/CombatContracts.cs",
+      "Assets/Emberdelve/Runtime/Combat/MeleeCombat.cs",
+      "Assets/Emberdelve/Runtime/Combat/SwingGeometry.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.cs": [
+      "Assets/Emberdelve/Runtime/Combat/BladeWarning.cs",
+      "Assets/Emberdelve/Runtime/Combat/CombatFlowRules.cs",
+      "Assets/Emberdelve/Runtime/Combat/CombatReaction.cs",
+      "Assets/Emberdelve/Runtime/Combat/RangedCombat.cs",
+      "Assets/Emberdelve/Runtime/Combat/SwingGeometry.cs",
+      "Assets/Emberdelve/Runtime/Feedback/WorldAudio.cs",
+      "Assets/Emberdelve/Runtime/Player/BowGuardShape.cs",
+      "Assets/Emberdelve/Runtime/Player/CrossbowGuardShape.cs",
+      "Assets/Emberdelve/Runtime/Player/GuardBladeBox.cs",
+      "Assets/Emberdelve/Runtime/Player/GuardShieldShape.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Player/WeaponVisualRig.cs": [
+      "Assets/Emberdelve/Runtime/Combat/CombatContracts.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Kit.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Movement.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Projectiles.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Reactions.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Reports.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Riposte.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Senders.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Swings.cs",
+      "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.cs",
+      "Assets/Emberdelve/Runtime/Combat/RangedCombat.cs",
+      "Assets/Emberdelve/Runtime/Feedback/WorldAudio.cs",
+      "Assets/Emberdelve/Runtime/Player/BowGuardShape.cs",
+      "Assets/Emberdelve/Runtime/Player/CrossbowGuardShape.cs",
+      "Assets/Emberdelve/Runtime/Player/GuardBladeBox.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Skills/Behaviors/BattleCryBehavior.cs": [
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Skills/Behaviors/DashBehavior.cs": [
+      "Assets/Emberdelve/Runtime/Movement/PlayerMovement.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Skills/Behaviors/MultiShotBehavior.cs": [
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Skills/Behaviors/PiercingShotBehavior.cs": [
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Skills/RangedSkillUtility.cs": [
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Skills/SkillCaster.cs": [
+      "Assets/Emberdelve/Runtime/Combat/ManaComponent.cs",
+      "Assets/Emberdelve/Runtime/Core/InventoryInputFocus.cs",
+      "Assets/Emberdelve/Runtime/Feedback/WorldAudio.cs",
+      "Assets/Emberdelve/Runtime/Input/EmberdelveInput.cs",
+      "Assets/Emberdelve/Runtime/Movement/PlayerMovement.cs",
+      "Assets/Emberdelve/Runtime/Player/ClassLoadout.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs",
+      "Assets/Emberdelve/Runtime/Skills/CharacterStatStack.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Skills/SkillContracts.cs": [
+      "Assets/Emberdelve/Runtime/Combat/ManaComponent.cs",
+      "Assets/Emberdelve/Runtime/Player/ClassLoadout.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs",
+      "Assets/Emberdelve/Runtime/Skills/CharacterStatStack.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Stats/EffectiveStatsSnapshot.cs": [
+      "Assets/Emberdelve/Runtime/Combat/DamageAndScanning.cs",
+      "Assets/Emberdelve/Runtime/Combat/StatusComponent.cs",
+      "Assets/Emberdelve/Runtime/Items/ItemInstance.cs"
+    ],
+    "Assets/Emberdelve/Runtime/Stats/StatsComponent.cs": [
+      "Assets/Emberdelve/Runtime/Items/ItemInstance.cs"
+    ],
+    "Assets/Emberdelve/Runtime/UI/CharacterSidebar.cs": [
+      "Assets/Emberdelve/Runtime/Combat/ManaComponent.cs",
+      "Assets/Emberdelve/Runtime/Items/Equipment.cs",
+      "Assets/Emberdelve/Runtime/Player/EquippedArmorView.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs",
+      "Assets/Emberdelve/Runtime/Skills/SkillCaster.cs",
+      "Assets/Emberdelve/Runtime/Stats/EffectiveStatsSnapshot.cs",
+      "Assets/Emberdelve/Runtime/Stats/StatsComponent.cs"
+    ],
+    "Assets/Emberdelve/Runtime/UI/CharacterStatsView.cs": [
+      "Assets/Emberdelve/Runtime/Combat/DamageAndScanning.cs",
+      "Assets/Emberdelve/Runtime/Combat/HealthComponent.cs",
+      "Assets/Emberdelve/Runtime/Combat/ManaComponent.cs",
+      "Assets/Emberdelve/Runtime/Movement/PlayerMovement.cs",
+      "Assets/Emberdelve/Runtime/Player/ClassLoadout.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs",
+      "Assets/Emberdelve/Runtime/Stats/EffectiveStatsSnapshot.cs"
+    ],
+    "Assets/Emberdelve/Runtime/UI/DeveloperSpawnPanel.cs": [
+      "Assets/Emberdelve/Runtime/Core/InventoryInputFocus.cs",
+      "Assets/Emberdelve/Runtime/Flow/DeveloperRaidSpawner.cs",
+      "Assets/Emberdelve/Runtime/Flow/RunDirector.cs",
+      "Assets/Emberdelve/Runtime/Interaction/ChestInteractable.cs",
+      "Assets/Emberdelve/Runtime/Level/ChestVisualSet.cs"
+    ],
+    "Assets/Emberdelve/Runtime/UI/HudController.cs": [
+      "Assets/Emberdelve/Runtime/Combat/CombatContracts.cs",
+      "Assets/Emberdelve/Runtime/Combat/CombatReaction.cs",
+      "Assets/Emberdelve/Runtime/Combat/ManaComponent.cs",
+      "Assets/Emberdelve/Runtime/Combat/RangedCombat.cs",
+      "Assets/Emberdelve/Runtime/Flow/PlayerRaidClock.cs",
+      "Assets/Emberdelve/Runtime/Flow/RoyaleFloorCoordinator.cs",
+      "Assets/Emberdelve/Runtime/Flow/RoyaleFloorEncounter.cs",
+      "Assets/Emberdelve/Runtime/Flow/RunDirector.cs",
+      "Assets/Emberdelve/Runtime/Input/EmberdelveInput.cs",
+      "Assets/Emberdelve/Runtime/Items/Equipment.cs",
+      "Assets/Emberdelve/Runtime/Items/HotbarController.cs",
+      "Assets/Emberdelve/Runtime/Items/Inventory.cs",
+      "Assets/Emberdelve/Runtime/Level/DungeonWayfinding.cs",
+      "Assets/Emberdelve/Runtime/Movement/PlayerLook.cs",
+      "Assets/Emberdelve/Runtime/Player/ClassLoadout.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs",
+      "Assets/Emberdelve/Runtime/Player/PortalSpectatorCamera.cs",
+      "Assets/Emberdelve/Runtime/Skills/SkillCaster.cs"
+    ],
+    "Assets/Emberdelve/Runtime/UI/InventoryScreenController.cs": [
+      "Assets/Emberdelve/Runtime/Core/InventoryInputFocus.cs",
+      "Assets/Emberdelve/Runtime/Feedback/WorldAudio.cs",
+      "Assets/Emberdelve/Runtime/Flow/RunDirector.cs",
+      "Assets/Emberdelve/Runtime/Input/EmberdelveInput.cs",
+      "Assets/Emberdelve/Runtime/Items/Equipment.cs",
+      "Assets/Emberdelve/Runtime/Items/HotbarController.cs",
+      "Assets/Emberdelve/Runtime/Items/Inventory.cs",
+      "Assets/Emberdelve/Runtime/Items/InventoryCommand.cs",
+      "Assets/Emberdelve/Runtime/Items/ItemInstance.cs",
+      "Assets/Emberdelve/Runtime/Items/QuickBeltRules.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/UI/InventoryScreenModel.cs": [
+      "Assets/Emberdelve/Runtime/Flow/RunDirector.cs",
+      "Assets/Emberdelve/Runtime/Items/Equipment.cs",
+      "Assets/Emberdelve/Runtime/Items/HotbarController.cs",
+      "Assets/Emberdelve/Runtime/Items/Inventory.cs",
+      "Assets/Emberdelve/Runtime/Items/InventoryCommand.cs",
+      "Assets/Emberdelve/Runtime/Items/ItemInstance.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/UI/ItemTooltip.cs": [
+      "Assets/Emberdelve/Runtime/Combat/CombatFlowRules.cs",
+      "Assets/Emberdelve/Runtime/Items/ItemInstance.cs"
+    ],
+    "Assets/Emberdelve/Runtime/UI/LobbyController.cs": [
+      "Assets/Emberdelve/Runtime/Core/RunContext.cs",
+      "Assets/Emberdelve/Runtime/Items/OfflineProfileSession.cs",
+      "Assets/Emberdelve/Runtime/Net/NetLobbyBridge.cs",
+      "Assets/Emberdelve/Runtime/Skills/SkillLoadoutStore.cs"
+    ],
+    "Assets/Emberdelve/Runtime/UI/LobbyOnlinePanel.cs": [
+      "Assets/Emberdelve/Runtime/Net/NetLobbyBridge.cs",
+      "Assets/Emberdelve/Runtime/Skills/SkillLoadoutStore.cs"
+    ],
+    "Assets/Emberdelve/Runtime/UI/LobbyScreenView.cs": [
+      "Assets/Emberdelve/Runtime/Core/RunContext.cs"
+    ],
+    "Assets/Emberdelve/Runtime/UI/LootPanelStyle.cs": [
+      "Assets/Emberdelve/Runtime/Items/ItemInstance.cs",
+      "Assets/Emberdelve/Runtime/Player/HandheldTorchVisual.cs"
+    ],
+    "Assets/Emberdelve/Runtime/UI/QuickAccessWheelView.cs": [
+      "Assets/Emberdelve/Runtime/Core/InventoryInputFocus.cs",
+      "Assets/Emberdelve/Runtime/Items/HotbarController.cs",
+      "Assets/Emberdelve/Runtime/Items/Inventory.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs"
+    ],
+    "Assets/Emberdelve/Runtime/UI/RaidPreparationScreen.cs": [
+      "Assets/Emberdelve/Runtime/Core/RunContext.cs",
+      "Assets/Emberdelve/Runtime/Items/ContainerSnapshot.cs",
+      "Assets/Emberdelve/Runtime/Items/Equipment.cs",
+      "Assets/Emberdelve/Runtime/Items/ItemInstance.cs",
+      "Assets/Emberdelve/Runtime/Items/ItemSnapshot.cs",
+      "Assets/Emberdelve/Runtime/Items/OfflineAmmunition.cs",
+      "Assets/Emberdelve/Runtime/Items/OfflineProfile.cs",
+      "Assets/Emberdelve/Runtime/Items/OfflineProfileSession.cs",
+      "Assets/Emberdelve/Runtime/Items/QuickBeltRules.cs"
+    ],
+    "Assets/Emberdelve/Runtime/UI/ResultScreenController.cs": [
+      "Assets/Emberdelve/Runtime/Core/RunContext.cs",
+      "Assets/Emberdelve/Runtime/Flow/RunDirector.cs",
+      "Assets/Emberdelve/Runtime/Level/DungeonModulePlan.cs",
+      "Assets/Emberdelve/Runtime/Level/DungeonModulePlanSession.cs",
+      "Assets/Emberdelve/Runtime/Net/NetLobbyBridge.cs",
+      "Assets/Emberdelve/Runtime/Player/PlayerRig.cs",
+      "Assets/Emberdelve/Runtime/Player/PortalSpectatorCamera.cs"
+    ],
+    "Assets/Emberdelve/Runtime/UI/SkillLoadoutScreen.cs": [
+      "Assets/Emberdelve/Runtime/Skills/SkillLoadoutStore.cs"
+    ],
+    "Assets/Emberdelve/Runtime/UI/UiFactory.cs": [
+      "Assets/Emberdelve/Runtime/UI/UiSoundFeedback.cs"
+    ]
+  },
+  "legacy": {
+    "Assets/DakaDakaCryptDemo/CisternDuel.cs": "Editor",
+    "Assets/DakaDakaCryptDemo/CisternEffects.cs": "View",
+    "Assets/DakaDakaCryptDemo/CisternPanel.cs": "Editor",
+    "Assets/DakaDakaCryptDemo/CisternReflection.cs": "Editor",
+    "Assets/DakaDakaCryptDemo/CryptDemoHands.cs": "Editor",
+    "Assets/DakaDakaCryptDemo/CryptFireParticles.cs": "Editor",
+    "Assets/DakaDakaCryptDemo/CryptRaidEffects.cs": "View",
+    "Assets/DakaDakaCryptDemo/CryptSkullGaze.cs": "Editor",
+    "Assets/DakaDakaCryptStudy/CryptSentry.cs": "Editor",
+    "Assets/DakaDakaCryptStudy/CryptWalkthrough.cs": "Editor",
+    "Assets/DakaDakaLowPolyTest/LowPolyFlicker.cs": "Editor",
+    "Assets/DakaDakaLowPolyTest/LowPolyWalker.cs": "Editor",
+    "Assets/DakaDakaTestKit/TestKit.cs": "Editor",
+    "Assets/DakaDakaTestKit/TestKitCameras.cs": "Editor",
+    "Assets/DakaDakaTestKit/TestKitCombat.cs": "Editor",
+    "Assets/DakaDakaTestKit/TestKitDebugView.cs": "Editor",
+    "Assets/DakaDakaTestKit/TestKitDraw.cs": "Editor",
+    "Assets/DakaDakaTestKit/TestKitFree.cs": "Editor",
+    "Assets/Emberdelve/Art/Models/Original/CinderSacristan/CinderSacristanCastPreview.cs": "Editor",
+    "Assets/Emberdelve/Art/Models/Original/EmberKeeper/EmberKeeperFire.cs": "View",
+    "Assets/Emberdelve/Art/Models/Original/EmberKeeper/EmberKeeperFireball.cs": "View",
+    "Assets/Emberdelve/Art/Models/Original/EmberKeeper/EmberKeeperImpactVisibility.cs": "View",
+    "Assets/Emberdelve/Art/Models/Original/EmberKeeper/EmberKeeperThrowPreview.cs": "Editor",
+    "Assets/Emberdelve/Net.Managed/ManagedUdpDriver.cs": "Net",
+    "Assets/Emberdelve/Net/AvatarArmorWire.cs": "Retire",
+    "Assets/Emberdelve/Net/AvatarCombatWire.cs": "Retire",
+    "Assets/Emberdelve/Net/CorpseContainerScreenController.cs": "UI",
+    "Assets/Emberdelve/Net/CorpseContainerWire.cs": "Retire",
+    "Assets/Emberdelve/Net/CorpseLootWorldPresenter.cs": "Retire",
+    "Assets/Emberdelve/Net/CorpseWorldInteractable.cs": "Retire",
+    "Assets/Emberdelve/Net/DescentPortalWire.cs": "Retire",
+    "Assets/Emberdelve/Net/FloorLootWire.cs": "Retire",
+    "Assets/Emberdelve/Net/FloorMovementWire.cs": "Retire",
+    "Assets/Emberdelve/Net/InventoryIntentWire.cs": "Retire",
+    "Assets/Emberdelve/Net/LegacyRaidTrace.cs": "Editor",
+    "Assets/Emberdelve/Net/NetBootstrap.cs": "App",
+    "Assets/Emberdelve/Net/NetBreakableWorld.cs": "Retire",
+    "Assets/Emberdelve/Net/NetClientProbe.cs": "Net",
+    "Assets/Emberdelve/Net/NetCombatFx.cs": "Net",
+    "Assets/Emberdelve/Net/NetCombatSender.cs": "Retire",
+    "Assets/Emberdelve/Net/NetCombatServer.cs": "Retire",
+    "Assets/Emberdelve/Net/NetCombatWire.cs": "Retire",
+    "Assets/Emberdelve/Net/NetDescentPortalViews.cs": "Retire",
+    "Assets/Emberdelve/Net/NetDungeonModulePlanClient.cs": "Retire",
+    "Assets/Emberdelve/Net/NetEnemyViews.cs": "Retire",
+    "Assets/Emberdelve/Net/NetExtractionClient.cs": "Retire",
+    "Assets/Emberdelve/Net/NetExtractionServer.cs": "Retire",
+    "Assets/Emberdelve/Net/NetFinalExitView.cs": "Retire",
+    "Assets/Emberdelve/Net/NetIdentityTable.cs": "Net",
+    "Assets/Emberdelve/Net/NetInputSender.cs": "Retire",
+    "Assets/Emberdelve/Net/NetInventoryClient.cs": "Retire",
+    "Assets/Emberdelve/Net/NetInventoryServer.cs": "Retire",
+    "Assets/Emberdelve/Net/NetMoveWire.cs": "Retire",
+    "Assets/Emberdelve/Net/NetMovementServer.cs": "Retire",
+    "Assets/Emberdelve/Net/NetOwnerCombatView.cs": "Retire",
+    "Assets/Emberdelve/Net/NetOwnerPrediction.cs": "Retire",
+    "Assets/Emberdelve/Net/NetOwnerRunResultView.cs": "Retire",
+    "Assets/Emberdelve/Net/NetOwnerSkillView.cs": "Retire",
+    "Assets/Emberdelve/Net/NetPlayerRig.cs": "Retire",
+    "Assets/Emberdelve/Net/NetPrefabCatalog.cs": "Retire",
+    "Assets/Emberdelve/Net/NetRatNests.cs": "Retire",
+    "Assets/Emberdelve/Net/NetRoyaleMapClient.cs": "Retire",
+    "Assets/Emberdelve/Net/NetRoyaleMapServer.cs": "Retire",
+    "Assets/Emberdelve/Net/NetRoyaleZoneBoundary.cs": "Retire",
+    "Assets/Emberdelve/Net/NetServer.RoyaleProof.cs": "Net",
+    "Assets/Emberdelve/Net/NetServer.cs": "Net",
+    "Assets/Emberdelve/Net/NetSkillCastFlash.cs": "Net",
+    "Assets/Emberdelve/Net/NetSkillSender.cs": "Retire",
+    "Assets/Emberdelve/Net/NetSkillServer.cs": "Retire",
+    "Assets/Emberdelve/Net/NetSkillWire.cs": "Retire",
+    "Assets/Emberdelve/Net/NetSocketPath.cs": "Net",
+    "Assets/Emberdelve/Net/NetUdpResetGuard.cs": "Net",
+    "Assets/Emberdelve/Net/NetWorldLights.cs": "Retire",
+    "Assets/Emberdelve/Net/NetworkLoadoutWire.cs": "Retire",
+    "Assets/Emberdelve/Net/OfflineLootService.cs": "Retire",
+    "Assets/Emberdelve/Net/OfflineRoyaleLoot.cs": "Retire",
+    "Assets/Emberdelve/Net/OfflineRoyalePopulation.cs": "Retire",
+    "Assets/Emberdelve/Net/PackagedLobbyHostReview.cs": "Editor",
+    "Assets/Emberdelve/Net/PackagedRaidFrames.cs": "Editor",
+    "Assets/Emberdelve/Net/PackagedRaidReview.cs": "Editor",
+    "Assets/Emberdelve/Net/RaidClockWire.cs": "Retire",
+    "Assets/Emberdelve/Net/RoyaleZoneWire.cs": "Retire",
+    "Assets/Emberdelve/Net/Rules/CorpseContainerUiSession.cs": "UI",
+    "Assets/Emberdelve/Net/Rules/CorpseInteractionGate.cs": "Rules",
+    "Assets/Emberdelve/Net/Rules/CorpsePresenceStateTable.cs": "Simulation.Items",
+    "Assets/Emberdelve/Net/Rules/CorpseRequestRateGate.cs": "Rules",
+    "Assets/Emberdelve/Net/Rules/CorpseRequestSequenceGate.cs": "Rules",
+    "Assets/Emberdelve/Net/RunResultWire.cs": "Retire",
+    "Assets/Emberdelve/NetRules/BloodHitWindow.cs": "Net",
+    "Assets/Emberdelve/NetRules/ChestHoldWindow.cs": "Rules",
+    "Assets/Emberdelve/NetRules/CombatIntentGate.cs": "Rules",
+    "Assets/Emberdelve/NetRules/CombatNetLimits.cs": "Rules",
+    "Assets/Emberdelve/NetRules/CombatScriptParams.cs": "Rules",
+    "Assets/Emberdelve/NetRules/CombatVitalsData.cs": "Retire",
+    "Assets/Emberdelve/NetRules/EnemyHitPresentationQueue.cs": "Components",
+    "Assets/Emberdelve/NetRules/ExtractionHoldWindow.cs": "Rules",
+    "Assets/Emberdelve/NetRules/FloorLootIntentGate.cs": "Rules",
+    "Assets/Emberdelve/NetRules/InputSanitizer.cs": "Rules",
+    "Assets/Emberdelve/NetRules/InventoryIntentGate.cs": "Rules",
+    "Assets/Emberdelve/NetRules/ModulePlanAckCodec.cs": "Rules",
+    "Assets/Emberdelve/NetRules/MoveInputAggregator.cs": "Retire",
+    "Assets/Emberdelve/NetRules/MoveInputFrame.cs": "App",
+    "Assets/Emberdelve/NetRules/MoveParamsData.cs": "Simulation.Player",
+    "Assets/Emberdelve/NetRules/NetConnectPayload.cs": "Rules",
+    "Assets/Emberdelve/NetRules/NetDevShove.cs": "Rules",
+    "Assets/Emberdelve/NetRules/NetEndpoint.cs": "Rules",
+    "Assets/Emberdelve/NetRules/NetLaunchArgs.cs": "Rules",
+    "Assets/Emberdelve/NetRules/NetScriptSpec.cs": "Rules",
+    "Assets/Emberdelve/NetRules/PredictedState.cs": "Retire",
+    "Assets/Emberdelve/NetRules/PredictionRing.cs": "Retire",
+    "Assets/Emberdelve/NetRules/ReconcileRules.cs": "Retire",
+    "Assets/Emberdelve/NetRules/RunResultReceiptGate.cs": "Rules",
+    "Assets/Emberdelve/NetRules/ServerDrawTimer.cs": "Rules",
+    "Assets/Emberdelve/NetRules/ServerMoveInputBuffer.cs": "Retire",
+    "Assets/Emberdelve/NetRules/SkillAbuseControl.cs": "Rules",
+    "Assets/Emberdelve/NetRules/SkillIntentGate.cs": "Rules",
+    "Assets/Emberdelve/NetRules/SkillNetLimits.cs": "Rules",
+    "Assets/Emberdelve/NetRules/SkillStateData.cs": "Retire",
+    "Assets/Emberdelve/Runtime/AI/BellRingerAudio.cs": "Audio",
+    "Assets/Emberdelve/Runtime/AI/BotOutfitter.cs": "Simulation.World",
+    "Assets/Emberdelve/Runtime/AI/ClothBudget.cs": "View",
+    "Assets/Emberdelve/Runtime/AI/DoorwayMovementBlocker.cs": "Simulation.World",
+    "Assets/Emberdelve/Runtime/AI/EnemyAgent.cs": "Simulation.World",
+    "Assets/Emberdelve/Runtime/AI/EnemyAttackChoice.cs": "Simulation.World",
+    "Assets/Emberdelve/Runtime/AI/EnemyAttackPhase.cs": "Simulation.World",
+    "Assets/Emberdelve/Runtime/AI/EnemyBowRig.cs": "View",
+    "Assets/Emberdelve/Runtime/AI/EnemyBrain.cs": "Simulation.World",
+    "Assets/Emberdelve/Runtime/AI/EnemyDormantPose.cs": "View",
+    "Assets/Emberdelve/Runtime/AI/EnemyVisualDriver.cs": "View",
+    "Assets/Emberdelve/Runtime/AI/FallenCloth.cs": "View",
+    "Assets/Emberdelve/Runtime/AI/LocomotionGait.cs": "View",
+    "Assets/Emberdelve/Runtime/AI/LocomotionStrides.cs": "View",
+    "Assets/Emberdelve/Runtime/AI/MobClothSimulation.cs": "View",
+    "Assets/Emberdelve/Runtime/AI/NavGridPathfinder.cs": "Simulation.World",
+    "Assets/Emberdelve/Runtime/AI/NavGridSurface.cs": "Simulation.World",
+    "Assets/Emberdelve/Runtime/AI/OathbrokenKnightVisual.cs": "View",
+    "Assets/Emberdelve/Runtime/AI/RoyaleBotController.cs": "Simulation.World",
+    "Assets/Emberdelve/Runtime/AI/SkeletonAxemanTimeline.cs": "View",
+    "Assets/Emberdelve/Runtime/AI/SkeletonBreak.cs": "View",
+    "Assets/Emberdelve/Runtime/AI/SkeletonImpact.cs": "View",
+    "Assets/Emberdelve/Runtime/Combat/AmmunitionGeometry.cs": "View",
+    "Assets/Emberdelve/Runtime/Combat/AttackTelegraphVisual.cs": "View",
+    "Assets/Emberdelve/Runtime/Combat/BladeWarning.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Combat/CombatContracts.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Combat/CombatDiagnostics.cs": "Editor",
+    "Assets/Emberdelve/Runtime/Combat/CombatFlowRules.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Combat/CombatKit.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Combat/CombatReaction.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Combat/CombatSenders.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Combat/DamageAndScanning.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Combat/HealthComponent.cs": "Simulation.Player",
+    "Assets/Emberdelve/Runtime/Combat/HitVolume.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Combat/IProjectileBurst.cs": "Retire",
+    "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Kit.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Movement.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Projectiles.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Reactions.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Reports.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Riposte.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Senders.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.Swings.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Combat/LocalCombatAuthority.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Combat/ManaComponent.cs": "Simulation.Player",
+    "Assets/Emberdelve/Runtime/Combat/MeleeCombat.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Combat/ProjectileVisual.cs": "View",
+    "Assets/Emberdelve/Runtime/Combat/RangedCombat.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Combat/RiposteContracts.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Combat/StatusComponent.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Combat/SwingGeometry.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Combat/WeaponContactPath.cs": "Components",
+    "Assets/Emberdelve/Runtime/Core/DeterministicRng.cs": "Simulation.Items",
+    "Assets/Emberdelve/Runtime/Core/GameConfig.cs": "Components",
+    "Assets/Emberdelve/Runtime/Core/GameContracts.cs": "Components",
+    "Assets/Emberdelve/Runtime/Core/GameEvents.cs": "Components",
+    "Assets/Emberdelve/Runtime/Core/GameServices.cs": "Retire",
+    "Assets/Emberdelve/Runtime/Core/IRetiredFloorLootSink.cs": "Retire",
+    "Assets/Emberdelve/Runtime/Core/InventoryInputFocus.cs": "App",
+    "Assets/Emberdelve/Runtime/Core/NavGridData.cs": "Simulation.World",
+    "Assets/Emberdelve/Runtime/Core/RunContext.cs": "Simulation.Raid",
+    "Assets/Emberdelve/Runtime/Data/AffixCatalog.cs": "Components",
+    "Assets/Emberdelve/Runtime/Data/AffixDefinition.cs": "Components",
+    "Assets/Emberdelve/Runtime/Data/AffixVocabulary.cs": "Components",
+    "Assets/Emberdelve/Runtime/Data/AttributeCurveProfile.cs": "Components",
+    "Assets/Emberdelve/Runtime/Data/CharacterClassData.cs": "Components",
+    "Assets/Emberdelve/Runtime/Data/CombatFlowTuning.cs": "Components",
+    "Assets/Emberdelve/Runtime/Data/DefenseModel.cs": "Components",
+    "Assets/Emberdelve/Runtime/Data/EnemyData.cs": "Components",
+    "Assets/Emberdelve/Runtime/Data/EquipmentSlots.cs": "Components",
+    "Assets/Emberdelve/Runtime/Data/HitLocationTable.cs": "Components",
+    "Assets/Emberdelve/Runtime/Data/ItemData.cs": "Components",
+    "Assets/Emberdelve/Runtime/Data/LootTable.cs": "Components",
+    "Assets/Emberdelve/Runtime/Data/SkillData.cs": "Components",
+    "Assets/Emberdelve/Runtime/Data/SkillPool.cs": "Components",
+    "Assets/Emberdelve/Runtime/Data/StatusModel.cs": "Components",
+    "Assets/Emberdelve/Runtime/Data/SwingPatternData.cs": "Components",
+    "Assets/Emberdelve/Runtime/Data/WeaponData.cs": "Components",
+    "Assets/Emberdelve/Runtime/Feedback/CameraKick.cs": "View",
+    "Assets/Emberdelve/Runtime/Feedback/CombatMusicBlend.cs": "Audio",
+    "Assets/Emberdelve/Runtime/Feedback/DungeonAmbience.cs": "Audio",
+    "Assets/Emberdelve/Runtime/Feedback/FeedbackDirector.cs": "View",
+    "Assets/Emberdelve/Runtime/Feedback/GameSoundBank.cs": "Audio",
+    "Assets/Emberdelve/Runtime/Feedback/ImpactFlash.cs": "View",
+    "Assets/Emberdelve/Runtime/Feedback/LocalGameAudio.cs": "Audio",
+    "Assets/Emberdelve/Runtime/Feedback/PixelFxPlayer.cs": "View",
+    "Assets/Emberdelve/Runtime/Feedback/PixelFxPreview.cs": "Editor",
+    "Assets/Emberdelve/Runtime/Feedback/PlayerActionAudio.cs": "Audio",
+    "Assets/Emberdelve/Runtime/Feedback/ProceduralAudio.cs": "Editor",
+    "Assets/Emberdelve/Runtime/Feedback/SoundEventWindow.cs": "Audio",
+    "Assets/Emberdelve/Runtime/Feedback/TorchFlicker.cs": "View",
+    "Assets/Emberdelve/Runtime/Feedback/VoxelTorchLoop.cs": "View",
+    "Assets/Emberdelve/Runtime/Feedback/WallStopFeedback.cs": "View",
+    "Assets/Emberdelve/Runtime/Feedback/WorldAudio.cs": "Audio",
+    "Assets/Emberdelve/Runtime/Feedback/WorldFootsteps.cs": "Audio",
+    "Assets/Emberdelve/Runtime/Feedback/WorldLightAppearance.cs": "View",
+    "Assets/Emberdelve/Runtime/Flow/DeveloperRaidSpawner.cs": "Simulation.Raid",
+    "Assets/Emberdelve/Runtime/Flow/PlayerRaidClock.cs": "Simulation.Raid",
+    "Assets/Emberdelve/Runtime/Flow/RoyaleDescentDriver.cs": "Simulation.Raid",
+    "Assets/Emberdelve/Runtime/Flow/RoyaleFloorCoordinator.cs": "Simulation.Raid",
+    "Assets/Emberdelve/Runtime/Flow/RoyaleFloorEncounter.cs": "Simulation.Raid",
+    "Assets/Emberdelve/Runtime/Flow/RoyalePopulationDriver.cs": "Simulation.Raid",
+    "Assets/Emberdelve/Runtime/Flow/RoyaleZoneBoundary.cs": "Simulation.Raid",
+    "Assets/Emberdelve/Runtime/Flow/RunDirector.cs": "Simulation.Raid",
+    "Assets/Emberdelve/Runtime/Input/EmberdelveInput.cs": "App",
+    "Assets/Emberdelve/Runtime/Input/EmberdelveInputFallback.cs": "App",
+    "Assets/Emberdelve/Runtime/Interaction/BreakableBarrel.cs": "Simulation.World",
+    "Assets/Emberdelve/Runtime/Interaction/ChestInteractable.cs": "Simulation.Items",
+    "Assets/Emberdelve/Runtime/Interaction/ChestLidMotion.cs": "View",
+    "Assets/Emberdelve/Runtime/Interaction/CryptPropBatch.cs": "View",
+    "Assets/Emberdelve/Runtime/Interaction/DescentPortalGroup.cs": "Simulation.Raid",
+    "Assets/Emberdelve/Runtime/Interaction/DescentPortalSlot.cs": "Simulation.Raid",
+    "Assets/Emberdelve/Runtime/Interaction/DescentPortalVisual.cs": "View",
+    "Assets/Emberdelve/Runtime/Interaction/DungeonDoorInteractable.cs": "Simulation.World",
+    "Assets/Emberdelve/Runtime/Interaction/ExtractionPoint.cs": "Simulation.Raid",
+    "Assets/Emberdelve/Runtime/Interaction/InteractionRules.cs": "Simulation.Player",
+    "Assets/Emberdelve/Runtime/Interaction/Interactor.cs": "Simulation.Player",
+    "Assets/Emberdelve/Runtime/Interaction/LootOutlinePass.cs": "View",
+    "Assets/Emberdelve/Runtime/Interaction/PropDebris.cs": "View",
+    "Assets/Emberdelve/Runtime/Interaction/ReplicatedDescentPortalSlot.cs": "Retire",
+    "Assets/Emberdelve/Runtime/Interaction/WorldLightInteractable.cs": "Simulation.World",
+    "Assets/Emberdelve/Runtime/Items/ConsumableChannel.cs": "Simulation.Player",
+    "Assets/Emberdelve/Runtime/Items/ContainerSnapshot.cs": "Simulation.Items",
+    "Assets/Emberdelve/Runtime/Items/ContainerSnapshotValidator.cs": "Simulation.Items",
+    "Assets/Emberdelve/Runtime/Items/CorpseContainerModel.cs": "Simulation.Items",
+    "Assets/Emberdelve/Runtime/Items/CorpseLootManifest.cs": "Simulation.Items",
+    "Assets/Emberdelve/Runtime/Items/CorpseLootRegistry.cs": "Simulation.Items",
+    "Assets/Emberdelve/Runtime/Items/Equipment.cs": "Simulation.Items",
+    "Assets/Emberdelve/Runtime/Items/GearScore.cs": "Simulation.Items",
+    "Assets/Emberdelve/Runtime/Items/HotbarController.cs": "Simulation.Items",
+    "Assets/Emberdelve/Runtime/Items/ICorpseDeathCustodian.cs": "Retire",
+    "Assets/Emberdelve/Runtime/Items/IWorldLootContainerHost.cs": "Retire",
+    "Assets/Emberdelve/Runtime/Items/Inventory.cs": "Simulation.Items",
+    "Assets/Emberdelve/Runtime/Items/InventoryCommand.cs": "Simulation.Items",
+    "Assets/Emberdelve/Runtime/Items/ItemCatalog.cs": "Components",
+    "Assets/Emberdelve/Runtime/Items/ItemInstance.cs": "Simulation.Items",
+    "Assets/Emberdelve/Runtime/Items/ItemInstanceAuthority.cs": "Simulation.Items",
+    "Assets/Emberdelve/Runtime/Items/ItemSnapshot.cs": "Simulation.Items",
+    "Assets/Emberdelve/Runtime/Items/ItemUidRegistry.cs": "Simulation.Items",
+    "Assets/Emberdelve/Runtime/Items/ItemVisualCatalog.cs": "Components",
+    "Assets/Emberdelve/Runtime/Items/LoadoutSnapshot.cs": "Components",
+    "Assets/Emberdelve/Runtime/Items/LocalInventoryAuthority.cs": "Retire",
+    "Assets/Emberdelve/Runtime/Items/LootPickup.cs": "Simulation.Items",
+    "Assets/Emberdelve/Runtime/Items/LootRoller.cs": "Simulation.Items",
+    "Assets/Emberdelve/Runtime/Items/LootSearchRules.cs": "Simulation.Items",
+    "Assets/Emberdelve/Runtime/Items/LootTableRollService.cs": "Simulation.Items",
+    "Assets/Emberdelve/Runtime/Items/NetworkLoadoutState.cs": "Components",
+    "Assets/Emberdelve/Runtime/Items/OfflineAmmunition.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Items/OfflineProfile.cs": "Profile",
+    "Assets/Emberdelve/Runtime/Items/OfflineProfileSession.cs": "Profile",
+    "Assets/Emberdelve/Runtime/Items/ProjectileRecovery.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Items/QuickBeltRules.cs": "Simulation.Items",
+    "Assets/Emberdelve/Runtime/Items/RaidSession.cs": "Simulation.Items",
+    "Assets/Emberdelve/Runtime/Items/StrictJson.cs": "Profile",
+    "Assets/Emberdelve/Runtime/Level/ChestSpawner.cs": "Simulation.Items",
+    "Assets/Emberdelve/Runtime/Level/ChestVisualDriver.cs": "View",
+    "Assets/Emberdelve/Runtime/Level/ChestVisualSet.cs": "View",
+    "Assets/Emberdelve/Runtime/Level/DungeonDoorwaySpawner.cs": "Simulation.World",
+    "Assets/Emberdelve/Runtime/Level/DungeonLayoutData.cs": "Components",
+    "Assets/Emberdelve/Runtime/Level/DungeonModuleCatalog.cs": "Components",
+    "Assets/Emberdelve/Runtime/Level/DungeonModuleDefinition.cs": "Components",
+    "Assets/Emberdelve/Runtime/Level/DungeonModulePlan.cs": "Simulation.World",
+    "Assets/Emberdelve/Runtime/Level/DungeonModulePlanCodec.cs": "Net",
+    "Assets/Emberdelve/Runtime/Level/DungeonModulePlanSession.cs": "Simulation.World",
+    "Assets/Emberdelve/Runtime/Level/DungeonModulePlanner.cs": "Simulation.World",
+    "Assets/Emberdelve/Runtime/Level/DungeonModuleSceneAssembler.cs": "Simulation.World",
+    "Assets/Emberdelve/Runtime/Level/DungeonWayfinding.cs": "Simulation.World",
+    "Assets/Emberdelve/Runtime/Level/FloorContentSpawner.cs": "Simulation.World",
+    "Assets/Emberdelve/Runtime/Level/MiniMap/CryptDemoLamps.cs": "View",
+    "Assets/Emberdelve/Runtime/Level/MiniMap/CryptEmberSeal.cs": "View",
+    "Assets/Emberdelve/Runtime/Level/MiniMap/CryptEncounters.cs": "Simulation.World",
+    "Assets/Emberdelve/Runtime/Level/MiniMap/CryptGuideLight.cs": "View",
+    "Assets/Emberdelve/Runtime/Level/MiniMap/CryptInlay.cs": "View",
+    "Assets/Emberdelve/Runtime/Level/MiniMap/CryptLightBudget.cs": "View",
+    "Assets/Emberdelve/Runtime/Level/MiniMap/CryptMiniMapLamps.cs": "View",
+    "Assets/Emberdelve/Runtime/Level/MiniMap/CryptPassage.cs": "Simulation.World",
+    "Assets/Emberdelve/Runtime/Level/MiniMap/CryptRaidDust.cs": "View",
+    "Assets/Emberdelve/Runtime/Level/MiniMap/CryptRaidLighting.cs": "View",
+    "Assets/Emberdelve/Runtime/Level/MiniMap/CryptRoomDetails.cs": "View",
+    "Assets/Emberdelve/Runtime/Level/MiniMap/CryptRoomSight.cs": "View",
+    "Assets/Emberdelve/Runtime/Level/MiniMap/MiniMapAssembler.cs": "Simulation.World",
+    "Assets/Emberdelve/Runtime/Level/MiniMap/MiniMapModuleData.cs": "Components",
+    "Assets/Emberdelve/Runtime/Level/MiniMap/MiniMapPlanner.cs": "Simulation.World",
+    "Assets/Emberdelve/Runtime/Level/MiniMap/MiniMapRaidPlan.cs": "Simulation.World",
+    "Assets/Emberdelve/Runtime/Level/ModularOfflineRunProof.cs": "Editor",
+    "Assets/Emberdelve/Runtime/Level/MoonlitRuinsEnvironment.cs": "View",
+    "Assets/Emberdelve/Runtime/Level/MovementProofGeometry.cs": "Editor",
+    "Assets/Emberdelve/Runtime/Level/RatNest.cs": "Simulation.World",
+    "Assets/Emberdelve/Runtime/Level/RoyaleClientMaps.cs": "Simulation.World",
+    "Assets/Emberdelve/Runtime/Level/RoyaleFloorCatalogs.cs": "Components",
+    "Assets/Emberdelve/Runtime/Level/RoyaleMapSnapshot.cs": "Simulation.World",
+    "Assets/Emberdelve/Runtime/Movement/PlayerLook.cs": "Simulation.Player",
+    "Assets/Emberdelve/Runtime/Movement/PlayerMovement.cs": "Simulation.Player",
+    "Assets/Emberdelve/Runtime/Net/NetLobbyBridge.cs": "App",
+    "Assets/Emberdelve/Runtime/Net/NetRole.cs": "Retire",
+    "Assets/Emberdelve/Runtime/Net/NetSceneRoles.cs": "Retire",
+    "Assets/Emberdelve/Runtime/Player/AvatarArms.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/BandageVisual.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/BodyAimOffset.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/BodyFirstPersonView.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/BodyRangedMotion.CrossbowReload.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/BodyRangedMotion.Keys.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/BodyRangedMotion.StringFingers.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/BodyRangedMotion.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/BodySight.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/BodySwordMotion.Greatsword.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/BodySwordMotion.GreatswordEquip.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/BodySwordMotion.Keys.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/BodySwordMotion.RapierKeys.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/BodySwordMotion.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/BowGuardShape.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Player/BowHandFit.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/BowPresentation.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/BowRiserGeometry.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/ClassLoadout.cs": "Simulation.Player",
+    "Assets/Emberdelve/Runtime/Player/CombatEyeMotion.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/CombatEyeView.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/CombatReactionPose.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/CrossbowAppearance.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/CrossbowGoatsFoot.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/CrossbowGuardShape.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Player/EquippedArmorView.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/FingerJointLimits.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/FirstPersonArmsDriver.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/FloorTransitPresentation.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/FpGripPose.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/GuardBladeBox.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Player/GuardReactionMotion.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/GuardShieldShape.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Player/GuardZoneVisual.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/HandheldTorchVisual.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/HandheldUtilityVisual.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/HumanJointRanges.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/PlayerAvatar.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/PlayerRig.cs": "Simulation.Player",
+    "Assets/Emberdelve/Runtime/Player/PortalSpectatorCamera.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/PoseHandOver.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/PotionBottleVisual.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/PotionDrinkPresentation.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.Body.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.HandContact.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.Lateral.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.Quiver.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.RapierWall.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.Sight.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.Terrain.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.Turn.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.Utility.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.Wall.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/RemoteWeaponPresentation.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/SpeckleSurface.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/SwingMotion.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/WeaponViewModelSet.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/WeaponVisualRig.cs": "View",
+    "Assets/Emberdelve/Runtime/Player/WornClothSimulation.cs": "View",
+    "Assets/Emberdelve/Runtime/Review/AssemblyInfo.cs": "Retire",
+    "Assets/Emberdelve/Runtime/Review/EmberdelveReviewBridge.cs": "Editor",
+    "Assets/Emberdelve/Runtime/Review/SkeletonStage.cs": "Editor",
+    "Assets/Emberdelve/Runtime/Rules/ActionSpeedRules.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/AttributeRules.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/BladeDefenseRules.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/ConsumableRules.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/DescentPortalPlacement.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/DescentPortalSchedule.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/ImpactGuardWindow.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/InteractionSpeedRules.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/ItemIdentityRules.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/ItemRarityRules.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/MovementModifierRules.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/PiecewiseLinearCurve.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/ProjectileBallistics.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/RaidCountdownRules.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/RiposteRules.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/RoyaleRoster.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/SkillCooldownRules.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/SkillPowerRules.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/SwarmSchedule.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Skills/Behaviors/BattleCryBehavior.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Skills/Behaviors/DashBehavior.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Skills/Behaviors/MultiShotBehavior.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Skills/Behaviors/PiercingShotBehavior.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Skills/CharacterStatStack.cs": "Simulation.Player",
+    "Assets/Emberdelve/Runtime/Skills/RangedSkillUtility.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Skills/SkillCaster.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Skills/SkillContracts.cs": "Simulation.Combat",
+    "Assets/Emberdelve/Runtime/Skills/SkillLoadoutStore.cs": "Profile",
+    "Assets/Emberdelve/Runtime/Stats/EffectiveStatsSnapshot.cs": "Simulation.Player",
+    "Assets/Emberdelve/Runtime/Stats/StatsComponent.cs": "Simulation.Player",
+    "Assets/Emberdelve/Runtime/UI/AssemblyInfo.cs": "Retire",
+    "Assets/Emberdelve/Runtime/UI/CharacterSidebar.cs": "UI",
+    "Assets/Emberdelve/Runtime/UI/CharacterStatsView.cs": "UI",
+    "Assets/Emberdelve/Runtime/UI/DeveloperSpawnPanel.cs": "UI",
+    "Assets/Emberdelve/Runtime/UI/DungeonUiStyle.cs": "UI",
+    "Assets/Emberdelve/Runtime/UI/HudController.cs": "UI",
+    "Assets/Emberdelve/Runtime/UI/InventoryScreenController.cs": "UI",
+    "Assets/Emberdelve/Runtime/UI/InventoryScreenModel.cs": "UI",
+    "Assets/Emberdelve/Runtime/UI/ItemTooltip.cs": "UI",
+    "Assets/Emberdelve/Runtime/UI/LobbyClassPortrait.cs": "UI",
+    "Assets/Emberdelve/Runtime/UI/LobbyController.cs": "UI",
+    "Assets/Emberdelve/Runtime/UI/LobbyLayoutScale.cs": "UI",
+    "Assets/Emberdelve/Runtime/UI/LobbyOnlinePanel.cs": "UI",
+    "Assets/Emberdelve/Runtime/UI/LobbyScreenView.cs": "UI",
+    "Assets/Emberdelve/Runtime/UI/LootPanelStyle.cs": "UI",
+    "Assets/Emberdelve/Runtime/UI/LootRevealPop.cs": "UI",
+    "Assets/Emberdelve/Runtime/UI/QuickAccessWheelView.cs": "UI",
+    "Assets/Emberdelve/Runtime/UI/RaidPreparationScreen.cs": "UI",
+    "Assets/Emberdelve/Runtime/UI/ResultScreenController.cs": "UI",
+    "Assets/Emberdelve/Runtime/UI/SkillIconAtlas.cs": "UI",
+    "Assets/Emberdelve/Runtime/UI/SkillLoadoutScreen.cs": "UI",
+    "Assets/Emberdelve/Runtime/UI/UiFactory.cs": "UI",
+    "Assets/Emberdelve/Runtime/UI/UiSoundFeedback.cs": "Audio"
+  }
+}

@@ -29,6 +29,14 @@ class SelectionTests(unittest.TestCase):
         for path in ["Tasks/example.cs", ".agents/skills/tool.py"]:
             self.assertTrue(self.plan(*docs, path)["requiresFullApproval"])
 
+    def test_ecs_baseline_runs_seed_capture_and_existing_literal_check(self):
+        p = self.plan("Assets/Emberdelve/Editor/EmberdelveEcsBaselineGate.cs")
+        self.assertEqual(set(p["gates"]), {"EcsBaseline", "LootGoldenCapture"})
+        self.assertFalse(p["requiresFullApproval"])
+        self.assertTrue(self.plan("Tools/Architecture/layers.json")["harnessTests"])
+        for golden in ("loot.tsv.gz", "floors.tsv.gz"):
+            self.assertEqual(self.plan("Docs/ecs-migration/" + golden)["gates"], ["EcsBaseline"])
+
     def test_audio_routes_combine_with_other_changes(self):
         base = "Assets/Emberdelve/"
         player = base + "Runtime/Feedback/PlayerActionAudio.cs"
