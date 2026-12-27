@@ -203,6 +203,23 @@ namespace Emberdelve.Player
         // Take the excess distance through the stance and shoulders first. The shoulder
         // line is nearly fore-aft at the beginning of the lunge, so it cannot pitch
         // the two arms as a unit without throwing both hands sideways.
+        internal bool TryBlade(out Vector3 grip, out Vector3 tip)
+        {
+            grip = tip = default;
+            if (_rig != null || !HoldsMelee || !_mainObject || !_hips || !_lowerSpine ||
+                !_anatomy.HasLeg(0) || !_anatomy.HasLeg(1) || !_rightShoulder || !_leftShoulder ||
+                !_rightElbow || !_leftElbow || !_right || !_left) return false;
+            grip = _mainObject.transform.position;
+            tip = HiltEnd(_mainObject.transform);
+            return (tip - grip).sqrMagnitude > .0001f;
+        }
+
+        internal void BraceBlade(Vector3 offset)
+        {
+            var hilt = _mainObject.transform;
+            CarryThrust(hilt, HiltEnd(hilt), offset);
+        }
+
         private void CarryThrust(Transform hilt, Vector3 tip, Vector3 offset)
         {
             Vector3 target = tip + offset;

@@ -230,6 +230,68 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 32217686}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1001 &208591018
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 1302097953}
+    m_Modifications:
+    - target: {fileID: 1070117402059452824, guid: 3190825ea062c1142900d4b8511cad94, type: 3}
+      propertyPath: m_Name
+      value: ArcherLowPoly
+      objectReference: {fileID: 0}
+    - target: {fileID: 1306691437869646061, guid: 3190825ea062c1142900d4b8511cad94, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1306691437869646061, guid: 3190825ea062c1142900d4b8511cad94, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1306691437869646061, guid: 3190825ea062c1142900d4b8511cad94, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1306691437869646061, guid: 3190825ea062c1142900d4b8511cad94, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 1306691437869646061, guid: 3190825ea062c1142900d4b8511cad94, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1306691437869646061, guid: 3190825ea062c1142900d4b8511cad94, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1306691437869646061, guid: 3190825ea062c1142900d4b8511cad94, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1306691437869646061, guid: 3190825ea062c1142900d4b8511cad94, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1306691437869646061, guid: 3190825ea062c1142900d4b8511cad94, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1306691437869646061, guid: 3190825ea062c1142900d4b8511cad94, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 3190825ea062c1142900d4b8511cad94, type: 3}
+--- !u!4 &208591019 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 1306691437869646061, guid: 3190825ea062c1142900d4b8511cad94, type: 3}
+  m_PrefabInstance: {fileID: 208591018}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1001 &226923607
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -716,8 +778,31 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7c91708320984a9ebb8e182fbaa74c9a, type: 3}
   m_Name:
   m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Player.PlayerAvatar
-  SliceWeapon: {fileID: 11400000, guid: 9c3ea2ad6732ad54591c6403afacf894, type: 2}
-  SliceBow: {fileID: 11400000, guid: dca3d38c514ab8b4bbcc0fc514ad00cb, type: 2}
+  Kits:
+  - Melee: {fileID: 11400000, guid: 9c3ea2ad6732ad54591c6403afacf894, type: 2}
+    Ranged: {fileID: 11400000, guid: dca3d38c514ab8b4bbcc0fc514ad00cb, type: 2}
+  - Melee: {fileID: 11400000, guid: 9c3ea2ad6732ad54591c6403afacf894, type: 2}
+    Ranged: {fileID: 11400000, guid: c3f01a7347cce4145a8f3d74925c3e28, type: 2}
+  - Melee: {fileID: 11400000, guid: b8b3d75fc5fe06f4d87c57560bc437c6, type: 2}
+    Ranged: {fileID: 11400000, guid: dca3d38c514ab8b4bbcc0fc514ad00cb, type: 2}
+  - Melee: {fileID: 11400000, guid: 61fcdd9150fffb04da2f52cf24d63e2a, type: 2}
+    Ranged: {fileID: 11400000, guid: dca3d38c514ab8b4bbcc0fc514ad00cb, type: 2}
+  - Melee: {fileID: 11400000, guid: 79b5be3d38541d94db32c28d1a44d49d, type: 2}
+    Ranged: {fileID: 11400000, guid: dca3d38c514ab8b4bbcc0fc514ad00cb, type: 2}
+  - Melee: {fileID: 11400000, guid: e676f56789772174aa7bff657b0c54ad, type: 2}
+    Ranged: {fileID: 11400000, guid: dca3d38c514ab8b4bbcc0fc514ad00cb, type: 2}
+  - Melee: {fileID: 11400000, guid: cd7e9513655812d43866a45b2054d989, type: 2}
+    Ranged: {fileID: 11400000, guid: dca3d38c514ab8b4bbcc0fc514ad00cb, type: 2}
+  - Melee: {fileID: 11400000, guid: 4e582ffa312dfe54dad584bbd801023e, type: 2}
+    Ranged: {fileID: 11400000, guid: 943a88c0d41cd87409889a283d599e30, type: 2}
+  - Melee: {fileID: 11400000, guid: 5c1a46164ef9ab44e83e65d690f7b3a8, type: 2}
+    Ranged: {fileID: 11400000, guid: dca3d38c514ab8b4bbcc0fc514ad00cb, type: 2}
+  - Melee: {fileID: 11400000, guid: cdc416b1187c6b344b27d56f538cdc7c, type: 2}
+    Ranged: {fileID: 11400000, guid: dca3d38c514ab8b4bbcc0fc514ad00cb, type: 2}
+  - Melee: {fileID: 11400000, guid: 2b64db3d0782c2b4ebdc8ab23cec65fe, type: 2}
+    Ranged: {fileID: 11400000, guid: dca3d38c514ab8b4bbcc0fc514ad00cb, type: 2}
+  - Melee: {fileID: 11400000, guid: 68d2ab5f997567b40ae9d6ff23e25b74, type: 2}
+    Ranged: {fileID: 11400000, guid: dca3d38c514ab8b4bbcc0fc514ad00cb, type: 2}
   SliceShield: {fileID: 11400000, guid: 262b3efffcb95634da0fb83b61c5d46c, type: 2}
 --- !u!4 &562030824
 Transform:
@@ -1037,6 +1122,9 @@ MonoBehaviour:
   Camera: {fileID: 1674731478}
   PlayerView: {fileID: 562030822}
   EnemyView: {fileID: 1932876420}
+  ArcherView: {fileID: 1302097951}
+  LocalKit: 0
+  PartnerKit: 0
   Players: 2
 --- !u!4 &977334060
 Transform:
@@ -1548,6 +1636,77 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1302097951
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1302097953}
+  - component: {fileID: 1302097952}
+  m_Layer: 0
+  m_Name: "Archer \xB7 view"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 0
+--- !u!114 &1302097952
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1302097951}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7c91708320984a9ebb8e182fbaa74c9a, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Player.PlayerAvatar
+  Kits:
+  - Melee: {fileID: 11400000, guid: 9c3ea2ad6732ad54591c6403afacf894, type: 2}
+    Ranged: {fileID: 11400000, guid: dca3d38c514ab8b4bbcc0fc514ad00cb, type: 2}
+  - Melee: {fileID: 11400000, guid: 9c3ea2ad6732ad54591c6403afacf894, type: 2}
+    Ranged: {fileID: 11400000, guid: c3f01a7347cce4145a8f3d74925c3e28, type: 2}
+  - Melee: {fileID: 11400000, guid: b8b3d75fc5fe06f4d87c57560bc437c6, type: 2}
+    Ranged: {fileID: 11400000, guid: dca3d38c514ab8b4bbcc0fc514ad00cb, type: 2}
+  - Melee: {fileID: 11400000, guid: 61fcdd9150fffb04da2f52cf24d63e2a, type: 2}
+    Ranged: {fileID: 11400000, guid: dca3d38c514ab8b4bbcc0fc514ad00cb, type: 2}
+  - Melee: {fileID: 11400000, guid: 79b5be3d38541d94db32c28d1a44d49d, type: 2}
+    Ranged: {fileID: 11400000, guid: dca3d38c514ab8b4bbcc0fc514ad00cb, type: 2}
+  - Melee: {fileID: 11400000, guid: e676f56789772174aa7bff657b0c54ad, type: 2}
+    Ranged: {fileID: 11400000, guid: dca3d38c514ab8b4bbcc0fc514ad00cb, type: 2}
+  - Melee: {fileID: 11400000, guid: cd7e9513655812d43866a45b2054d989, type: 2}
+    Ranged: {fileID: 11400000, guid: dca3d38c514ab8b4bbcc0fc514ad00cb, type: 2}
+  - Melee: {fileID: 11400000, guid: 4e582ffa312dfe54dad584bbd801023e, type: 2}
+    Ranged: {fileID: 11400000, guid: 943a88c0d41cd87409889a283d599e30, type: 2}
+  - Melee: {fileID: 11400000, guid: 5c1a46164ef9ab44e83e65d690f7b3a8, type: 2}
+    Ranged: {fileID: 11400000, guid: dca3d38c514ab8b4bbcc0fc514ad00cb, type: 2}
+  - Melee: {fileID: 11400000, guid: cdc416b1187c6b344b27d56f538cdc7c, type: 2}
+    Ranged: {fileID: 11400000, guid: dca3d38c514ab8b4bbcc0fc514ad00cb, type: 2}
+  - Melee: {fileID: 11400000, guid: 2b64db3d0782c2b4ebdc8ab23cec65fe, type: 2}
+    Ranged: {fileID: 11400000, guid: dca3d38c514ab8b4bbcc0fc514ad00cb, type: 2}
+  - Melee: {fileID: 11400000, guid: 68d2ab5f997567b40ae9d6ff23e25b74, type: 2}
+    Ranged: {fileID: 11400000, guid: dca3d38c514ab8b4bbcc0fc514ad00cb, type: 2}
+  SliceShield: {fileID: 11400000, guid: 262b3efffcb95634da0fb83b61c5d46c, type: 2}
+--- !u!4 &1302097953
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1302097951}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 208591019}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1335531476
@@ -2225,8 +2384,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7c91708320984a9ebb8e182fbaa74c9a, type: 3}
   m_Name:
   m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Player.PlayerAvatar
-  SliceWeapon: {fileID: 0}
-  SliceBow: {fileID: 0}
+  Kits: []
   SliceShield: {fileID: 0}
 --- !u!4 &1932876422
 Transform:
@@ -2477,3 +2635,4 @@ SceneRoots:
   - {fileID: 1674731479}
   - {fileID: 1335531478}
   - {fileID: 940074206}
+  - {fileID: 1302097953}

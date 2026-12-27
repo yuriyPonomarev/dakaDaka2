@@ -72,8 +72,12 @@ namespace Emberdelve.Simulation.Combat
                         input.Skill = 0;
                     }
                     if (occupied) input.Block = false;
-                    if (input.Block && CombatClock.Waiting(time.ServerTick, SystemAPI.GetComponent<RiposteWindow>(entity).Until)
-                        && input.Press) input.Block = false;
+                    var riposte = SystemAPI.GetComponent<RiposteWindow>(entity);
+                    bool canCounter = CombatClock.Waiting(time.ServerTick, riposte.Until) &&
+                        (!hp.ValueRO.Hurt.IsValid || riposte.Granted.IsNewerThan(hp.ValueRO.Hurt));
+                    if (reaction.ValueRO.Kind == 1 && CombatClock.Waiting(time.ServerTick, reaction.ValueRO.Until)
+                        && !canCounter) input.Press = false;
+                    if (input.Block && canCounter && input.Press) input.Block = false;
                 }
                 if (input.Block) input.Press = input.Reload = input.Swap = input.Offhand = false;
                 if (input.Swap || input.Offhand || input.Block || input.Press) input.Skill = 0;
@@ -114,7 +118,7 @@ namespace Emberdelve.Simulation.Combat
                 if (cmd.Swap || cmd.Offhand)
                 {
                     if (cmd.Swap) w.Weapon = w.Weapon == k.Bow ? k.Sword : k.Bow;
-                    else w.Unshielded = !w.Unshielded;
+                    else if (k.HasShield) w.Unshielded = !w.Unshielded;
                     chain = default;
                     input.ElementAt(0) = default;
                     continue;
@@ -139,14 +143,17 @@ namespace Emberdelve.Simulation.Combat
                 if (w.Phase != AttackPhase.Idle) continue;
                 if (cmd.Block || !CombatClock.Waiting(now, chain.Until)) chain = default;
                 if (!cmd.Press && !chain.Queued.IsValid) continue;
-                bool counter = k.Riposte >= 0 && w.Unshielded && CombatClock.Waiting(now,
-                    SystemAPI.GetComponent<RiposteWindow>(entity).Until);
+                var grant = SystemAPI.GetComponent<RiposteWindow>(entity);
+                var hurt = SystemAPI.GetComponent<Health>(entity).Hurt;
+                bool counter = k.Riposte >= 0 && w.Unshielded && CombatClock.Waiting(now, grant.Until)
+                    && (!hurt.IsValid || grant.Granted.IsNewerThan(hurt));
                 w.Step = counter ? k.Riposte : chain.Next;
                 w.Phase = AttackPhase.Windup;
                 w.Started = now;
                 w.Stopped = default;
                 w.Swings++;
-                chain = w.Step + 1 < k.ComboLength ? new ComboState
+                int last = w.Step >= k.ComboLength ? k.Steps.Length : k.ComboLength;
+                chain = w.Step + 1 < last ? new ComboState
                     { Next = w.Step + 1, Until = CombatClock.After(now, k.Steps[w.Step].ChainEnd) } : default;
                 ref var metrics = ref SystemAPI.GetSingletonRW<SliceMetrics>().ValueRW;
                 if (!CombatClock.Fresh(time, server)) { metrics.Replayed++; continue; }
@@ -175,8 +182,10 @@ namespace Emberdelve.Simulation.Combat
                 if (SystemAPI.HasComponent<WeaponState>(entity))
                 {
                     var w = SystemAPI.GetComponent<WeaponState>(entity);
-                    g.Bow = w.Weapon == SystemAPI.GetComponent<CombatKitRef>(entity).Value.Value.Bow;
-                    g.Shield = !g.Bow && !w.Unshielded;
+                    ref var k = ref SystemAPI.GetComponent<CombatKitRef>(entity).Value.Value;
+                    g.Bow = w.Weapon == k.Bow;
+                    g.Shield = k.HasShield && !g.Bow && !w.Unshielded;
+                    raised &= g.Bow ? k.RangedGuard : g.Shield || k.BladeGuard;
                     g.Aim = SystemAPI.GetComponent<LookAngles>(entity).Degrees;
                     raised &= w.Phase == AttackPhase.Idle;
                 }
@@ -209,7 +218,12 @@ namespace Emberdelve.Simulation.Combat
                 if (!CombatClock.Waiting(now, window.ValueRO.Until) ||
                     (SystemAPI.HasComponent<WeaponState>(entity) && SystemAPI.GetComponent<WeaponState>(entity).Started == now))
                     window.ValueRW = default;
-                foreach (var evt in parries) window.ValueRW.Until = CombatClock.After(evt.Tick, kit.ValueRO.Value.Value.RiposteTicks);
+                foreach (var evt in parries)
+                    window.ValueRW = evt.Cancel ? default : new RiposteWindow { Granted = evt.Tick,
+                        Until = CombatClock.After(evt.Tick, kit.ValueRO.Value.Value.RiposteTicks) };
+                var hurt = SystemAPI.GetComponent<Health>(entity).Hurt;
+                if (hurt.IsValid && window.ValueRO.Granted.IsValid && !window.ValueRO.Granted.IsNewerThan(hurt))
+                    window.ValueRW = default;
                 parries.Clear();
             }
         }

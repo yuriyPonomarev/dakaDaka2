@@ -58,51 +58,45 @@ namespace Emberdelve.Player
         /// <summary>The combat reaction to show on this body (block reaction, parried, guard broken); presentation only.</summary>
         public void PresentReaction(in CombatReactionState state) { if(_weapons!=null) _weapons.PresentReaction(state); }
         // Standalone ECS scene. The object has no PlayerRig and never reads legacy game state.
-        [HideInInspector] public WeaponData SliceWeapon, SliceBow, SliceShield;
+        [System.Serializable] public struct SliceGear { public WeaponData Melee, Ranged; }
+        [HideInInspector] public SliceGear[] Kits;
+        [HideInInspector] public WeaponData SliceShield;
+        private WeaponData _sliceBow;
         GameObject Emberdelve.View.ISlicePose.CreateArrow() =>
-            ProjectileVisual.CreateModel(SliceBow, SliceBow ? SliceBow.projectileLength : .85f);
+            ProjectileVisual.CreateModel(_sliceBow, _sliceBow ? _sliceBow.projectileLength : .85f);
+        bool Emberdelve.View.ISlicePose.Blade(out Vector3 grip, out Vector3 tip)
+        {
+            grip = tip = default;
+            return _weapons && _weapons.TryBlade(out grip, out tip);
+        }
+        void Emberdelve.View.ISlicePose.Brace(Vector3 offset) => _weapons.BraceBlade(offset);
         void Emberdelve.View.ISlicePose.Present(in Emberdelve.View.SlicePoseFrame input)
         {
-            float speed = input.Speed;
-            bool crouched = input.Crouched, grounded = input.Grounded, dead = input.Dead;
             if (_rig != null || transform.childCount == 0) return;
             var model = transform.GetChild(0);
-            if (_animator == null && _animation == null)
-            {
-                _animator = model.GetComponentInChildren<Animator>();
-                _animation = model.GetComponentInChildren<Animation>();
-            }
-            string gait = dead ? "Death" : !grounded ? "Jump" : crouched ? "Crouch" :
-                speed < LocomotionGait.StandBelow ? "Idle" : speed > LocomotionGait.RunFrom ? "Run" : "Walk";
-            if (_animator != null && _animator.runtimeAnimatorController != null)
-            {
-                if (!_animator.HasState(0, Animator.StringToHash(gait))) gait = speed < .15f ? "Idle" : "Walk";
-                if (gait != _state && _animator.HasState(0, Animator.StringToHash(gait)))
-                    _animator.CrossFadeInFixedTime(gait, .08f, 0);
-            }
-            else if (_animation != null && gait != _state && _animation.GetClip(gait) != null)
-                _animation.CrossFade(gait, .08f);
-            _state = gait;
-            if (SliceWeapon == null) return;
+            bool crouched = input.Crouched, dead = input.Dead;
+            if (Kits == null || (uint)input.Preset >= (uint)Kits.Length) return;
+            var melee = Kits[input.Preset].Melee;
+            _sliceBow = Kits[input.Preset].Ranged;
             if (_weapons == null)
             {
                 _weapons = gameObject.AddComponent<RemoteWeaponPresentation>();
                 _weapons.BindBody(transform, model.gameObject);
             }
-            var strike = SliceWeapon.swingPatterns[input.Pattern];
-            var held = input.Bow && SliceBow ? SliceBow : SliceWeapon;
+            var strike = melee.swingPatterns[input.Pattern];
+            var held = input.Bow ? _sliceBow : melee;
             var off = input.Shield && SliceShield ? SliceShield.weaponId : "";
-            var frame = new SwingFrame(transform.position + Vector3.up * (crouched ? 1.05f : 1.66f),
+            var frame = new SwingFrame(transform.position + Vector3.up * input.Eye,
                 transform.rotation * Quaternion.Euler(input.Pitch, 0, 0));
             _weapons.PresentStance(!crouched);
             _weapons.PresentReaction(input.ReactionTime > 0 ? new CombatReactionState(
-                input.Reaction == 1 ? CombatReactionKind.BlockMid : CombatReactionKind.Deflected,
-                input.ReactionTime, input.Reaction == 1 ? CombatFlowTuning.Default.blockReactionMidSeconds :
-                CombatFlowTuning.Default.deflectedSeconds) : default);
+                input.Reaction == 1 ? (CombatReactionKind)input.Strength : CombatReactionKind.Deflected,
+                input.ReactionTime, input.ReactionDuration) : default);
             _weapons.Present(held.weaponId, off, input.Bow ? "" : strike.patternId, !dead && input.Guard,
                 !dead && input.Swing, input.Elapsed, strike.Timing, frame, input.Recoiling, input.Stop, input.Recoil);
             _weapons.PresentDraw(held.weaponId, input.Drawing, input.Charge);
             _weapons.PresentReload(held.weaponId, input.Reloading, input.Reload);
+            _weapons.PresentCrossbowLoaded(held.weaponId, input.Loaded);
             _weapons.PoseNow(Time.deltaTime);
         }
 

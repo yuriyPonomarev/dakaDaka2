@@ -106,6 +106,7 @@ namespace Emberdelve.EditorTools
                     var pool = clients[0].GetExistingSystemManaged<ViewSpawnSystem>().Pool;
                     Check(pool.Instances.Count(v => !v.Object.activeSelf) == 1, "Disconnected view not pooled");
                     Debug.Log("[Slice] disconnect: one actor removed, two views remain");
+                    EcsBattlePlayback.Run(server, Check);
                     Finish();
                     return;
                 }

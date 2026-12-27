@@ -15,14 +15,17 @@ namespace Emberdelve.Net
         public void OnCreate(ref SystemState state) => state.RequireForUpdate<SliceRoom>();
         public void OnUpdate(ref SystemState state)
         {
-            var prefab = SystemAPI.GetSingleton<SliceRoom>().Player;
+            var choices = SystemAPI.GetSingletonBuffer<RoomLoadout>(true);
+            int preset = SystemAPI.GetSingleton<SliceControl>().Preset;
+            if ((uint)preset >= (uint)choices.Length) preset = 0;
+            var prefab = choices[preset].Prefab;
             uint id = SystemAPI.GetComponent<ClassRef>(prefab).Id;
             using var ecb = new EntityCommandBuffer(Allocator.Temp);
             foreach (var (_, connection) in SystemAPI.Query<RefRO<NetworkId>>()
                          .WithNone<NetworkStreamInGame>().WithEntityAccess())
             {
                 var rpc = ecb.CreateEntity();
-                ecb.AddComponent(rpc, new LoadoutRequest { Version = SliceRoom.Protocol, ClassId = id });
+                ecb.AddComponent(rpc, new LoadoutRequest { Version = SliceRoom.Protocol, Preset = preset, ClassId = id });
                 ecb.AddComponent(rpc, new SendRpcCommandRequest { TargetConnection = connection });
                 ecb.AddComponent<NetworkStreamInGame>(connection);
             }
@@ -79,7 +82,7 @@ namespace Emberdelve.Net
         {
             var ready = SystemAPI.GetSingletonBuffer<FloorReady>();
             if (ready.IsEmpty) return;
-            uint classId = SystemAPI.GetComponent<ClassRef>(SystemAPI.GetSingleton<SliceRoom>().Player).Id;
+            var choices = SystemAPI.GetSingletonBuffer<RoomLoadout>(true);
             int taken = 0;
             foreach (var member in SystemAPI.Query<RefRO<ConnectionState>>()) taken |= 1 << member.ValueRO.Slot;
             using var ecb = new EntityCommandBuffer(Allocator.Temp);
@@ -89,14 +92,15 @@ namespace Emberdelve.Net
                 var conn = entry.Connection;
                 if (!SystemAPI.HasComponent<NetworkId>(conn) || SystemAPI.HasComponent<ConnectionState>(conn) ||
                     !seen.Add(conn)) continue;
-                if (taken == 3 || entry.Request.Version != SliceRoom.Protocol || entry.Request.ClassId != classId)
+                if (taken == 3 || entry.Request.Version != SliceRoom.Protocol || (uint)entry.Request.Preset >= (uint)choices.Length ||
+                    entry.Request.ClassId != SystemAPI.GetComponent<ClassRef>(choices[entry.Request.Preset].Prefab).Id)
                 {
                     ecb.AddComponent<NetworkStreamRequestDisconnect>(conn);
                     continue;
                 }
                 int slot = (taken & 1) == 0 ? 0 : 1;
                 taken |= 1 << slot;
-                ecb.AddComponent(conn, new ConnectionState { Slot = slot, Player = SystemAPI.GetComponent<NetworkId>(conn).Value });
+                ecb.AddComponent(conn, new ConnectionState { Slot = slot, Preset = entry.Request.Preset, Player = SystemAPI.GetComponent<NetworkId>(conn).Value });
                 ecb.AddComponent<NetworkStreamInGame>(conn);
             }
             ready.Clear();
@@ -117,7 +121,7 @@ namespace Emberdelve.Net
             {
                 var actor = member.ValueRO.Character;
                 if (actor == Entity.Null)
-                    requests.Add(new SpawnRequest { Connection = conn, Id = member.ValueRO.Player, Slot = member.ValueRO.Slot });
+                    requests.Add(new SpawnRequest { Connection = conn, Id = member.ValueRO.Player, Slot = member.ValueRO.Slot, Preset = member.ValueRO.Preset });
                 else target.ValueRW.targetEntity = actor;
             }
         }

@@ -4,6 +4,7 @@ using Emberdelve.Components;
 using Emberdelve.Core;
 using Emberdelve.Data;
 using Emberdelve.Rules;
+using Emberdelve.Player;
 using Emberdelve.Simulation.Combat;
 using Unity.Collections;
 using Unity.Entities;
@@ -104,6 +105,76 @@ namespace Emberdelve.EditorTools
                 check(math.abs(CombatMath.PhysicalReduction(rating) - Old.DamageResolver.PhysicalDamageReduction(rating)) < 1e-6,
                     "Armor " + rating);
             GuardMatrix(kit,check);
+            var choices = server.EntityManager.GetBuffer<RoomLoadout>(query.GetSingletonEntity(), true);
+            int compared = 0;
+            foreach (var preset in new[] { SliceLoadout.Warrior, SliceLoadout.Archer, SliceLoadout.Greatsword })
+            {
+                var baked = server.EntityManager.GetComponentData<CombatKitRef>(choices[(int)preset].Prefab);
+                compared += GuardEdges(baked,preset,check);
+            }
+            NeutralContacts(check);
+            Debug.Log($"[CombatReplay] guard geometry={compared} client neutral=2");
+        }
+
+        private static int GuardEdges(CombatKitRef kit, SliceLoadout preset, Action<bool,string> check)
+        {
+            ref var k = ref kit.Value.Value;
+            var shield = GuardShieldPose.Resolve(Vector3.zero, Quaternion.identity);
+            var blade = GuardBladePose.Resolve(Vector3.zero, Quaternion.identity, true, preset == SliceLoadout.Greatsword);
+            var bow = BowGuardPose.Resolve(Vector3.zero, Quaternion.identity);
+            var crossbow = CrossbowGuardPose.Resolve(Vector3.zero, Quaternion.identity);
+            int count = 0;
+            for (int shape = 0; shape < 3; ++shape)
+            {
+                if (shape == 0 && !k.HasShield) continue;
+                if (shape == 2 && preset == SliceLoadout.Greatsword) continue;
+                var guard = new GuardState { Shield = shape == 0, Bow = shape == 2 };
+                int hits = 0, misses = 0;
+                for (int x = -9; x <= 9; ++x)
+                for (int y = -14; y <= 8; ++y)
+                {
+                    var start = new Vector3(x*.073f, y*.082f, 1.65f);
+                    var end = new Vector3(start.x, start.y, -.3f);
+                    const float radius = .042f;
+                    var hit = new HitCandidate { Start = start, End = end, Radius = radius };
+                    bool old = guard.Shield ? shield.TrySweep(start,end,radius,out _) :
+                        !guard.Bow ? blade.TrySweep(start,end,radius,out _) :
+                        preset == SliceLoadout.Warrior ? crossbow.TrySweep(start,end,radius,out _) :
+                        bow.TrySweep(start,end,radius,out _);
+                    bool current = CombatTrace.Covered(ref k,hit,guard,out _);
+                    if (old != current) check(false, $"Guard {preset} shape={shape} start={start} legacy={old}");
+                    if (old) hits++; else misses++;
+                    count++;
+                }
+                check(hits > 0 && misses > 0, "Degenerate guard sample " + preset);
+            }
+            return count;
+        }
+
+        private static void NeutralContacts(Action<bool,string> check)
+        {
+            using var world = new World("Attacker prediction",WorldFlags.GameClient);
+            var em = world.EntityManager;
+            var clock = em.CreateEntity(typeof(SliceRoom), typeof(SliceMetrics), typeof(NetworkTime));
+            var tick = new NetworkTick(80);
+            em.SetComponentData(clock,new NetworkTime { ServerTick = tick, ServerTickFraction = 1 });
+            var actor = em.CreateEntity(typeof(Simulate), typeof(PlayerIdentity), typeof(LocalTransform));
+            em.AddBuffer<HitCandidate>(actor);
+            em.AddBuffer<CueEvent>(actor);
+            // Both the human and the server bot arrive on the client without BotTag.
+            for (int i = 0; i < 2; ++i)
+            {
+                var target = em.CreateEntity(typeof(Health), typeof(PlayerIdentity));
+                em.SetComponentData(target, new Health { Value = 50 });
+                em.AddBuffer<DamageEvent>(target);
+                em.GetBuffer<HitCandidate>(actor).Add(new HitCandidate { Tick = tick, Target = target,
+                    Payload = new DamagePayload { Damage = 25, Ranged = i == 1 } });
+            }
+            world.GetOrCreateSystem<HitResolveSystem>().Update(world.Unmanaged);
+            var cues = em.GetBuffer<CueEvent>(actor);
+            check(cues.Length == 2, "Two predicted contacts");
+            foreach (var cue in cues) check(cue.Type == CueKind.ImpactFlash && cue.Flags == CueFlags.Local,
+                "Client predicted blood or block before server acknowledgement");
         }
 
         // Real server systems, known contact segments. RTT is not an alias for the rewound tick.
@@ -150,12 +221,18 @@ namespace Emberdelve.EditorTools
                 history[(int)(seen.TickIndexForValidTick % SliceRoom.History)] = new GuardHistory { Tick = seen, State = guard };
                 em.GetBuffer<HitCandidate>(source).Add(new HitCandidate { Target = target, Tick = tick, BodyTick = seen,
                     Start = kit.Value.Value.ShieldCenter + math.forward(), End = kit.Value.Value.ShieldCenter - math.forward(),
-                    Zone = HitLocation.Body, Radius = .05f, Payload = new DamagePayload { Damage = 17, Ranged = arrow } });
+                    Zone = HitLocation.Body, Radius = .05f, Payload = new DamagePayload { Damage = 17, Ranged = arrow, Power = kind * 15 } });
                 resolve.Update(world.Unmanaged);
                 apply.Update(world.Unmanaged);
                 var row = em.GetBuffer<CombatLedger>(room)[cases++];
                 bool expected = delay == 0 || kind == 0;
-                if (row.Blocked) ++blocks;
+                if (row.Blocked)
+                {
+                    ++blocks;
+                    var expectedKind = Old.CombatReactionRules.BlockKind(kind*15,kit.Value.Value.ShieldResist,CombatFlowTuning.Default);
+                    var reaction = em.GetBuffer<ReactionRequest>(target)[0];
+                    check(reaction.Strength == (byte)expectedKind, $"Block strength {expectedKind}");
+                }
                 check(row.Tick == tick && row.Target == 20 + kind && row.Zone == HitLocation.Body && row.Blocked == expected &&
                     row.Amount == (expected ? 0f : 17f) && em.GetComponentData<Health>(target).Value == 100 - row.Amount,
                     $"guard kind={kind} arrow={arrow} back={delay} got={row.Blocked}");

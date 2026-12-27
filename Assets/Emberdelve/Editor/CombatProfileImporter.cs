@@ -22,7 +22,37 @@ namespace Emberdelve.EditorTools
         private static int Ticks(float seconds) => Mathf.CeilToInt(seconds * SliceRoom.Hz - .0001f);
         private static uint Id(Object obj) => AssetIdentity.Number(AssetIdentity.Key(obj));
 
-        public BlobAssetReference<CombatProfile> Build(bool enemy, Action<Object> track)
+        internal static (WeaponData melee, WeaponData ranged) Equipment(SliceLoadout preset, CharacterClassData hero)
+        {
+            WeaponData Load(string name) =>
+                AssetDatabase.LoadAssetAtPath<WeaponData>("Assets/Emberdelve/Data/Weapon_" + name + ".asset");
+            var melee = preset switch
+            {
+                SliceLoadout.Archer => hero.secondaryWeapon,
+                SliceLoadout.ShortSword => Load("AshenShortSword"),
+                SliceLoadout.Greatsword => Load("TwoHandedSword"),
+                SliceLoadout.Torch => Load("PitchTorch"),
+                SliceLoadout.Fists => Load("UnarmedFists"),
+                SliceLoadout.ClubAndBoneBow => Load("CinderClub"),
+                SliceLoadout.Claw => Load("HollowClaw"),
+                SliceLoadout.Axe => Load("SkeletonGreatAxe"),
+                SliceLoadout.Maul => Load("WardenMaul"),
+                SliceLoadout.Daggers => Load("WidowDaggers"),
+                _ => hero.primaryWeapon
+            };
+            var ranged = preset switch
+            {
+                SliceLoadout.Warrior => hero.secondaryWeapon,
+                SliceLoadout.Archer => hero.primaryWeapon,
+                SliceLoadout.ClubAndBoneBow => Load("BoneBow"),
+                _ => Load("HollowBow")
+            };
+            if (!melee || !ranged || melee.IsRanged || !ranged.IsRanged)
+                throw new InvalidOperationException($"Invalid combat loadout {preset}");
+            return (melee, ranged);
+        }
+
+        public BlobAssetReference<CombatProfile> Build(bool enemy, SliceLoadout preset, Action<Object> track)
         {
             T Load<T>(string name) where T : Object
             {
@@ -32,13 +62,15 @@ namespace Emberdelve.EditorTools
                 return asset;
             }
 
-            var hero = Load<CharacterClassData>("Class_Warrior");
+            var warrior = Load<CharacterClassData>("Class_Warrior");
             var archer = Load<CharacterClassData>("Class_Archer");
             var skeleton = Load<EnemyData>("Enemy_SkeletonAxeman");
-            var sword = hero.primaryWeapon;
-            var bow = Load<WeaponData>("Weapon_HollowBow");
+            var hero = preset == SliceLoadout.Archer ? archer : warrior;
+            var (sword, bow) = Equipment(preset, hero);
+            if (enemy) sword = skeleton.attackWeapon;
             track(sword);
-            track(hero.offhandShield);
+            track(bow);
+            if (hero.offhandShield) track(hero.offhandShield);
             if (hero.attributeCurveProfile) track(hero.attributeCurveProfile);
             foreach (var passive in hero.passiveSkills) if (passive) track(passive);
             var stat = new StatsComponent();
@@ -55,6 +87,8 @@ namespace Emberdelve.EditorTools
                 MaxHealth = enemy ? skeleton.maxHealth : stats.MaxHealth, MaxMana = enemy ? 0 : stats.MaxMana,
                 Melee = enemy ? 1 : stats.GetOutgoingDamageMultiplier(sword),
                 Ranged = enemy ? 1 : stats.GetOutgoingDamageMultiplier(bow),
+                Flat = enemy ? 0 : stats.GetFlatWeaponDamageBonus(sword),
+                ArrowFlat = enemy ? 0 : stats.GetFlatWeaponDamageBonus(bow),
                 Armor = enemy ? 0 : stats.ArmorRating, Movement = 1
             };
             k.Regen = enemy ? 0 : stats.HealthRegenPerSecond;
@@ -66,15 +100,33 @@ namespace Emberdelve.EditorTools
             k.Arc = enemy ? skeleton.blockArcDegrees : hero.blockArc;
             k.GuardMove = hero.guardSpeedMultiplier;
             k.GuardDelay = Ticks(flow.guardReadySeconds);
-            k.GuardResist = sword.impactResist;
-            k.Block = Ticks(CombatFlowRules.BlockReactionSeconds(sword.impactPower, sword.impactResist, flow));
-            k.Deflect = Ticks(flow.deflectedSeconds);
+            k.GuardResist = DefenseProfile.Resolve(hero, sword, null, 0).ImpactResist;
+            k.ShieldResist = DefenseProfile.Resolve(hero, sword, hero.offhandShield, 0).ImpactResist;
+            k.BowResist = DefenseProfile.Resolve(hero, bow, null, 0).ImpactResist;
+            k.BowPower = bow.impactPower;
+            k.BlockThresholds = new float2(flow.blockReactionMidRatio, flow.blockReactionHeavyRatio);
+            k.BlockTicks = new int3(Ticks(CombatFlowRules.BlockReactionSeconds(0, 1, flow)),
+                Ticks(CombatFlowRules.BlockReactionSeconds(flow.blockReactionMidRatio, 1, flow)),
+                Ticks(CombatFlowRules.BlockReactionSeconds(flow.blockReactionHeavyRatio, 1, flow)));
+            k.BlockMove = flow.blockReactionMoveMultiplier;
+            k.DeflectMove = flow.deflectedMoveMultiplier;
+            k.Deflect = Ticks(sword.twoHanded ? flow.deflectedTwoHandedSeconds : flow.deflectedSeconds);
             k.Stagger = Ticks(skeleton.staggerSeconds);
             k.Immunity = Ticks(skeleton.staggerImmunitySeconds);
             k.StaggerResist = skeleton.staggerImpactResist;
+            k.Preset = preset;
+            k.HasShield = !enemy && hero.offhandShield && !sword.twoHanded &&
+                (preset == SliceLoadout.Training || preset == SliceLoadout.Warrior || preset == SliceLoadout.ShortSword);
+            k.BladeGuard = sword.CanBlock;
+            k.BypassArmor = !DamageResolver.IsArmorMitigated(sword.damageType);
+            k.RangedGuard = bow.CanBowGuard || bow.CanCrossbowGuard;
+            k.UnshieldedMove = CombatFlowRules.HeldFactor(sword, null, false);
+            k.DotKind = (int)sword.hitDotKind;
+            k.DotTicks = Ticks(sword.hitDotDuration);
+            k.DotDamage = sword.hitDotDamage;
             k.Sword = Id(sword);
             k.SwordDamage = sword.DamageAtRange(0);
-            k.SwordMove = CombatFlowRules.HeldFactor(sword, hero.offhandShield, true);
+            k.SwordMove = CombatFlowRules.HeldFactor(sword, k.HasShield ? hero.offhandShield : null, k.HasShield);
             k.SwordSlow = sword.hitSlowMultiplier;
             k.SwordSlowTicks = Ticks(sword.hitSlowDuration);
             k.Bow = Id(bow);
@@ -84,7 +136,8 @@ namespace Emberdelve.EditorTools
             k.BowSlow = bow.hitSlowMultiplier;
             k.BowSlowTicks = Ticks(bow.hitSlowDuration);
             k.Magazine = bow.magazineSize;
-            k.Reserve = archer.startingReserveAmmo;
+            k.Reserve = preset == SliceLoadout.Warrior ? warrior.secondaryStartingReserveAmmo :
+                k.Magazine > 0 ? archer.startingReserveAmmo : 0;
             k.Draw = Ticks(ActionSpeedRules.DrawDuration(bow.drawTime, stats.ActionSpeedFactor));
             k.Reload = Ticks(ActionSpeedRules.ReloadDuration(bow.reloadTime, stats.ActionSpeedFactor));
             k.FireDelay = Ticks(bow.cooldown);
@@ -100,7 +153,8 @@ namespace Emberdelve.EditorTools
             for (int i = 0; i < falloff.Length; ++i)
                 falloff[i] = new float2(bow.projectileFalloff[i].time, bow.projectileFalloff[i].scale);
 
-            var guard = GuardBladePose.Resolve(Vector3.zero, Quaternion.identity, true);
+            var guard = GuardBladePose.Resolve(Vector3.zero, Quaternion.identity, true, sword.twoHanded);
+            k.ParryRegion = sword.parryBladeRegion;
             k.BladeCenter = guard.Center;
             k.BladeHalf = guard.HalfExtents;
             k.BladeRotation = guard.Rotation;
@@ -111,11 +165,14 @@ namespace Emberdelve.EditorTools
             k.ShieldCenter += math.rotate(k.ShieldRotation, new float3(0,0,(GuardShieldShape.Front + GuardShieldShape.Back)*shield.Scale/2));
             var outline = builder.Allocate(ref k.Outline, GuardShieldShape.OutlinePoints.Count);
             for (int i = 0; i < outline.Length; ++i) outline[i] = (float2)GuardShieldShape.OutlinePoints[i] * shield.Scale;
-            k.BowCenter = BowGuardPose.RaisedPosition;
-            k.BowRotation = BowGuardPose.RaisedRotation;
-            var parts = builder.Allocate(ref k.BowParts, BowGuardPose.PartCount);
+            bool crossbow = bow.CanCrossbowGuard;
+            k.BowCenter = crossbow ? CrossbowGuardPose.RaisedPosition : BowGuardPose.RaisedPosition;
+            k.BowRotation = crossbow ? CrossbowGuardPose.RaisedRotation : BowGuardPose.RaisedRotation;
+            var parts = builder.Allocate(ref k.BowParts, crossbow ? CrossbowGuardPose.PartCount : BowGuardPose.PartCount);
             for (int i = 0; i < parts.Length; ++i)
-                parts[i] = new EdgeSample { A = BowGuardPose.Part(i).Center, B = BowGuardPose.Part(i).Size * .5f };
+                parts[i] = crossbow
+                    ? new EdgeSample { A = CrossbowGuardPose.Part(i).Center, B = CrossbowGuardPose.Part(i).Size * .5f }
+                    : new EdgeSample { A = BowGuardPose.Part(i).Center, B = BowGuardPose.Part(i).Size * .5f };
 
             var zones = builder.Allocate(ref k.Zones, sword.impactZones.Length);
             for (int i = 0; i < zones.Length; ++i)
@@ -123,14 +180,15 @@ namespace Emberdelve.EditorTools
             var location = builder.Allocate(ref k.Location, 7);
             for (int i = 0; i < location.Length; ++i)
                 location[i] = HitLocationTable.Default.Multiplier((HitLocation)i);
-            k.ComboLength = sword.ComboLength;
-            k.Riposte = sword.CanRiposteWeapon ? sword.ComboLength : -1;
+            k.ComboLength = sword.HasComboChain ? sword.ComboLength : sword.swingPatterns.Length;
+            k.Riposte = sword.CanRiposteWeapon ? k.ComboLength : -1;
             k.RiposteTicks = Ticks(sword.riposteWindow);
             var steps = builder.Allocate(ref k.Steps, k.ComboLength + sword.RiposteStrikeCount);
             for (int i = 0; i < steps.Length; ++i)
             {
-                bool counter = i >= sword.ComboLength;
-                int index = counter ? sword.riposteSwingPatterns[i - sword.ComboLength] : sword.comboSteps[i].patternIndex;
+                bool counter = i >= k.ComboLength;
+                int index = counter ? sword.riposteSwingPatterns[i - k.ComboLength] :
+                    sword.HasComboChain ? sword.comboSteps[i].patternIndex : i;
                 var pattern = sword.swingPatterns[index];
                 track(pattern);
                 var t = counter ? pattern.Timing : sword.ComboTiming(i, pattern);
@@ -141,11 +199,12 @@ namespace Emberdelve.EditorTools
                 step.Windup = Ticks(timed.Windup);
                 step.ActiveEnd = Ticks(timed.Windup + timed.Active);
                 step.End = Ticks(timed.Total);
-                step.ChainEnd = counter ? 0 : Ticks(timed.Windup + timed.Active + sword.ComboWindowAfter(i));
+                step.ChainEnd = counter ? step.End + k.RiposteTicks : Ticks(timed.Windup + timed.Active + sword.ComboWindowAfter(i));
                 step.Recoil = Ticks(timed.WallRecoil);
                 step.Radius = pattern.sweepRadius;
                 step.PatternScale = pattern.damageMultiplier;
-                step.ComboScale = counter ? sword.riposteDamageMultiplier : sword.comboSteps[i].damageMultiplier;
+                step.ComboScale = counter ? sword.riposteDamageMultiplier :
+                    sword.HasComboChain ? sword.comboSteps[i].damageMultiplier : 1f;
                 step.Power = sword.impactPower * Mathf.Max(.01f, pattern.impactPowerScale);
                 step.Movement = new float3(pattern.windupMoveMultiplier, pattern.activeMoveMultiplier, pattern.recoveryMoveMultiplier);
                 step.Targets = pattern.maxTargets;
@@ -163,7 +222,7 @@ namespace Emberdelve.EditorTools
             var abilities = builder.Allocate(ref k.Abilities, 4);
             for (int i = 0; i < abilities.Length; ++i)
             {
-                var skill = (i < 2 ? hero : archer).activeSkills[i % 2];
+                var skill = (i < 2 ? warrior : archer).activeSkills[i % 2];
                 track(skill);
                 abilities[i] = new AbilitySpec
                 {

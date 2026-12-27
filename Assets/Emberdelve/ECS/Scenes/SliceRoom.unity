@@ -221,6 +221,18 @@ MonoBehaviour:
     Door: 1
   Player: {fileID: 5347610399606639997, guid: e6f23906036c6a84fa42786737aa9429, type: 3}
   Enemy: {fileID: 413448601176078122, guid: 9b3da0e0b2b44244aaacdc176d849eef, type: 3}
+  Loadouts:
+  - {fileID: 4353970322411294757, guid: 04433b6590839bc4590fdfa8f904dffc, type: 3}
+  - {fileID: 977900034650845580, guid: 76bd9045e4b8daa4da46c0975996e604, type: 3}
+  - {fileID: 8440621006401363924, guid: 497b7226d7c74c34aa855245749ea24f, type: 3}
+  - {fileID: 9181272777800163522, guid: eeadd26148fe481489c3507a67c91e26, type: 3}
+  - {fileID: 6170572943540863463, guid: e70c755f8c9ef5446961d615d0a7caf5, type: 3}
+  - {fileID: 8801120284169814335, guid: 8772e1396f4f67e469cd9c203d41dbe2, type: 3}
+  - {fileID: 5139008576475809572, guid: 0844d458638b44c45b566b8d30bf11a8, type: 3}
+  - {fileID: 3335460472678896882, guid: 2f6b0aaa42783314da12969fd6dc7925, type: 3}
+  - {fileID: 306258429556118245, guid: 5e0bc5e689ff6aa44801fec3af417a39, type: 3}
+  - {fileID: 3062423483535101091, guid: 9759221066367ba41b11c18a48f87ba8, type: 3}
+  - {fileID: 2217391633185862247, guid: 57e4a3ec5d4ba134b95eb34a2bd016c2, type: 3}
 --- !u!114 &1666430249
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -47,6 +47,7 @@ namespace Emberdelve.EditorTools
                     config.AddComponent<PhysicsStepAuthoring>().SimulationType = Unity.Physics.SimulationType.NoPhysics;
                     var room = config.AddComponent<SliceRoomAuthoring>();
                     room.Player = Actor(hero, null);
+                    room.Loadouts = Loadouts(hero);
                     room.Enemy = Actor(hero, mob);
                     room.Geometry = boxes;
                 });
@@ -62,10 +63,7 @@ namespace Emberdelve.EditorTools
                     var game = new GameObject("Two players · UDP").AddComponent<SliceLauncher>();
                     game.Content = sub;
                     game.PlayerView = View("Warrior", hero.characterVisual);
-                    var avatar = game.PlayerView.GetComponent<PlayerAvatar>();
-                    avatar.SliceWeapon = hero.primaryWeapon;
-                    avatar.SliceShield = hero.offhandShield;
-                    avatar.SliceBow = AssetDatabase.LoadAssetAtPath<WeaponData>("Assets/Emberdelve/Data/Weapon_HollowBow.asset");
+                    ConfigureViews(game, hero);
                     game.EnemyView = View("Axeman", AssetDatabase.LoadAssetAtPath<GameObject>(
                         "Assets/Emberdelve/Resources/Emberdelve/NetEnemyVisuals/EnemyVisual_SkeletonAxeman.prefab"));
                     var camera = new GameObject("Player camera") { tag = "MainCamera" };
@@ -98,6 +96,62 @@ namespace Emberdelve.EditorTools
                 });
         }
 
+        private static CharacterClassData Archer =>
+            AssetDatabase.LoadAssetAtPath<CharacterClassData>("Assets/Emberdelve/Data/Class_Archer.asset");
+
+        private static GameObject[] Loadouts(CharacterClassData warrior)
+        {
+            return Enum.GetValues(typeof(SliceLoadout)).Cast<SliceLoadout>().Skip(1)
+                .Select(p => Actor(p == SliceLoadout.Archer ? Archer : warrior, null, p)).ToArray();
+        }
+
+        private static void ConfigureViews(SliceLauncher game, CharacterClassData warrior)
+        {
+            var archer = Archer;
+            if (!game.ArcherView) game.ArcherView = View("Archer", archer.characterVisual);
+            var choices = Enum.GetValues(typeof(SliceLoadout)).Cast<SliceLoadout>().Select(p =>
+            {
+                var hero = p == SliceLoadout.Archer ? archer : warrior;
+                var gear = CombatProfileImporter.Equipment(p, hero);
+                return new PlayerAvatar.SliceGear { Melee = gear.melee, Ranged = gear.ranged };
+            }).ToArray();
+            foreach (var template in new[] { game.PlayerView, game.ArcherView })
+            {
+                var adapter = template.GetComponent<PlayerAvatar>();
+                adapter.Kits = choices;
+                adapter.SliceShield = warrior.offhandShield;
+            }
+        }
+
+        // Upgrade only the two isolated scenes. Never replace an open scene or its unsaved edits.
+        public static void InstallLoadouts()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling ||
+                SceneManager.GetSceneByPath(RoomScene).isLoaded || SceneManager.GetSceneByPath(MainScene).isLoaded)
+                throw new InvalidOperationException("Slice scenes must be closed and editor idle.");
+            var hero = AssetDatabase.LoadAssetAtPath<CharacterClassData>(Warrior);
+            var previous = SceneManager.GetActiveScene();
+            foreach (var path in new[] { RoomScene, MainScene })
+            {
+                var scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
+                try
+                {
+                    if (!SceneManager.SetActiveScene(scene)) throw new InvalidOperationException(path);
+                    var roots = scene.GetRootGameObjects();
+                    if (path == RoomScene)
+                        roots.Select(x => x.GetComponent<SliceRoomAuthoring>()).Single(x => x).Loadouts = Loadouts(hero);
+                    else ConfigureViews(roots.Select(x => x.GetComponent<SliceLauncher>()).Single(x => x), hero);
+                    EditorSceneManager.MarkSceneDirty(scene);
+                    if (!EditorSceneManager.SaveScene(scene, path)) throw new IOException(path);
+                }
+                finally
+                {
+                    SceneManager.SetActiveScene(previous);
+                    EditorSceneManager.CloseScene(scene, true);
+                }
+            }
+        }
+
         private static GameObject View(string label, GameObject model)
         {
             var root = new GameObject(label + " · view");
@@ -111,10 +165,10 @@ namespace Emberdelve.EditorTools
 
         private static uint Id(Object obj) => obj == null ? 0u : AssetIdentity.Number(AssetIdentity.Key(obj));
 
-        private static GameObject Actor(CharacterClassData hero, EnemyData mob)
+        private static GameObject Actor(CharacterClassData hero, EnemyData mob, SliceLoadout preset = SliceLoadout.Training)
         {
             bool enemy = mob != null;
-            string name = enemy ? "SliceAxeman" : "SliceWarrior";
+            string name = enemy ? "SliceAxeman" : preset == SliceLoadout.Training ? "SliceWarrior" : "Kit" + preset;
             string path = Root + name + ".prefab";
             if (File.Exists(path)) return AssetDatabase.LoadAssetAtPath<GameObject>(path);
             var go = new GameObject(name);
@@ -126,11 +180,14 @@ namespace Emberdelve.EditorTools
                 ghost.SupportedGhostModes = enemy ? GhostModeMask.Interpolated : GhostModeMask.All;
                 var actor = go.AddComponent<SliceActorAuthoring>();
                 actor.Enemy = enemy;
+                actor.Preset = preset;
                 actor.ClassId = Id(enemy ? (Object)mob : hero);
-                actor.Weapon = Id(enemy ? mob.attackWeapon : hero.primaryWeapon);
-                if (!enemy)
+                if (enemy) actor.Weapon = Id(mob.attackWeapon);
+                else
                 {
-                    var strike = hero.primaryWeapon.swingPatterns[0].Timing;
+                    var gear = CombatProfileImporter.Equipment(preset, hero);
+                    actor.Weapon = Id(preset == SliceLoadout.Archer ? gear.ranged : gear.melee);
+                    var strike = gear.melee.swingPatterns[0].Timing;
                     actor.Windup = strike.Windup;
                     actor.Cycle = strike.Total;
                 }

@@ -20,13 +20,26 @@ namespace Emberdelve.Components
         public int Kind, Cooldown, Count, Targets, Duration, Buff, Slow;
         public float Cost, Distance, Radius, Spread, Damage, Flat, Speed, Gravity, BuffScale, SlowScale;
     }
+    // Stable IDs on the isolated room's RPC. The server validates both preset and class.
+    public enum SliceLoadout
+    {
+        Training, Warrior, Archer, ShortSword, Greatsword, Torch, Fists,
+        ClubAndBoneBow, Claw, Axe, Maul, Daggers
+    }
     public struct CombatProfile
     {
         public StatBlock Stats;
         public float Regen, ManaRegen, Eye, LowEye, Arc, GuardMove, GuardResist;
-        public int RegenDelay, ManaDelay, GuardDelay, Block, Deflect, Stagger, Immunity;
+        public int RegenDelay, ManaDelay, GuardDelay, Deflect, Stagger, Immunity;
+        public float ShieldResist, BowResist, BowPower, BlockMove, DeflectMove;
+        public float2 BlockThresholds;
+        public int3 BlockTicks;
         public float StaggerResist;
         public uint Sword, Bow;
+        public SliceLoadout Preset;
+        public bool HasShield, BladeGuard, RangedGuard, BypassArmor;
+        public float UnshieldedMove, DotDamage;
+        public int DotKind, DotTicks;
         public int ComboLength, Riposte, RiposteTicks;
         public float SwordDamage, SwordSlow, SwordMove, BowMove, DrawMove, ReloadMove, BowSlow;
         public int SwordSlowTicks, BowSlowTicks;
@@ -37,6 +50,7 @@ namespace Emberdelve.Components
         public int Magazine, Reserve, Draw, Reload, FireDelay, Lifetime;
         public float ArrowDamage, Speed, Gravity, Range, Radius, MinCharge, WeakShot;
         public BlobArray<float2> Falloff;
+        public float2 ParryRegion;
         public float3 BladeCenter, BladeHalf, ShieldCenter, ShieldHalf;
         public quaternion BladeRotation, ShieldRotation, BowRotation;
         public float3 BowCenter;
@@ -91,8 +105,12 @@ namespace Emberdelve.Components
     }
     [InternalBufferCapacity(0)]
     public struct GuardHistory : IBufferElementData { public NetworkTick Tick; public GuardState State; }
-    public struct RiposteWindow : IComponentData { [GhostField] public NetworkTick Until; }
-    public struct ParryEvent : IBufferElementData { public NetworkTick Tick; }
+    public struct RiposteWindow : IComponentData
+    {
+        [GhostField] public NetworkTick Granted;
+        [GhostField] public NetworkTick Until;
+    }
+    public struct ParryEvent : IBufferElementData { public NetworkTick Tick; public bool Cancel; }
     public struct HitVolume : IBufferElementData { public float3 A, B; public float Radius; public HitLocation Zone; }
     public struct MeleeContact : IBufferElementData
     {
@@ -113,16 +131,19 @@ namespace Emberdelve.Components
     public struct DamagePayload
     {
         public float Damage, Power, Slow;
-        public int SlowTicks;
-        public bool Ranged;
+        public int SlowTicks, DotKind, DotTicks;
+        public float DotDamage, Falloff;
+        public bool Ranged, BypassArmor;
     }
     public struct HitReaction : IComponentData
     {
         [GhostField] public NetworkTick Until;
         [GhostField] public NetworkTick ImmuneUntil;
         [GhostField] public byte Kind;
+        [GhostField] public byte Strength;
+        [GhostField] public int Duration;
     }
-    public struct ReactionRequest : IBufferElementData { public int Duration, Immunity; public byte Kind; public float3 Push; }
+    public struct ReactionRequest : IBufferElementData { public int Duration, Immunity; public byte Kind, Strength; public float3 Push; }
     public struct MoveImpulse : IBufferElementData { [GhostField] public float3 Delta; }
     public struct DrawState : IComponentData
     {
@@ -176,6 +197,7 @@ namespace Emberdelve.Components
         [GhostField] public float Value;
         [GhostField] public NetworkTick End;
         [GhostField] public NetworkTick Next;
+        [GhostField] public float Seconds, Owed;
     }
 
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]

@@ -19,7 +19,10 @@ namespace Emberdelve.App
     {
         public SubScene Content;
         public Camera Camera;
-        public GameObject PlayerView, EnemyView;
+        public GameObject PlayerView, EnemyView, ArcherView;
+        [Tooltip("Network slice test presets. Each client chooses its own kit before connecting.")]
+        public SliceLoadout LocalKit, PartnerKit;
+        public bool FirstPerson;
         [Range(1, 2)] public int Players = 2;
         public World Server { get; private set; }
         public World[] Clients { get; private set; }
@@ -50,11 +53,11 @@ namespace Emberdelve.App
                     var world = Clients[i] = ClientServerBootstrap.CreateClientWorld("Slice client " + (i + 1));
                     Load(world);
                     manager = world.EntityManager;
-                    manager.CreateSingleton(new SliceControl { Automated = Application.isBatchMode || i > 0 });
+                    manager.CreateSingleton(new SliceControl { Automated = Application.isBatchMode || i > 0, Preset = (int)(i == 0 ? LocalKit : PartnerKit) });
                     if (i == 0)
                     {
                         world.GetExistingSystemManaged<ViewSpawnSystem>().Pool = new SlicePresentation
-                            { Player = PlayerView, Enemy = EnemyView, Camera = Camera };
+                            { Player = PlayerView, Archer = ArcherView, Enemy = EnemyView, Camera = Camera, FirstPerson = FirstPerson };
                         WorldAudio.BindListener(Camera.transform);
                     }
                     else manager.CreateEntity(typeof(ObserverClient));

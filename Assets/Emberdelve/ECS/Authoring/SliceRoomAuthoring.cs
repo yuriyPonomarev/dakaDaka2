@@ -18,6 +18,7 @@ namespace Emberdelve.Authoring
         }
         public Box[] Geometry;
         public GameObject Player, Enemy;
+        public GameObject[] Loadouts = System.Array.Empty<GameObject>();
 
         private sealed class RoomBaker : Baker<SliceRoomAuthoring>
         {
@@ -29,6 +30,10 @@ namespace Emberdelve.Authoring
                     Player = GetEntity(a.Player, TransformUsageFlags.Dynamic),
                     Enemy = GetEntity(a.Enemy, TransformUsageFlags.Dynamic)
                 });
+                var loadouts = AddBuffer<RoomLoadout>(room);
+                loadouts.Add(new RoomLoadout { Prefab = GetEntity(a.Player, TransformUsageFlags.Dynamic) });
+                foreach (var prefab in a.Loadouts)
+                    loadouts.Add(new RoomLoadout { Prefab = GetEntity(prefab, TransformUsageFlags.Dynamic) });
                 AddBuffer<SpawnRequest>(room);
                 AddBuffer<FloorReady>(room);
                 AddBuffer<RosterChange>(room);

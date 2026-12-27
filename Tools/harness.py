@@ -86,7 +86,8 @@ def select(paths, sets):
             file_edit, why = True, "ECS EditMode tests"
         elif p in ("Assets/Emberdelve/Editor/EmberdelveNetEcsSliceGate.cs",
                    "Assets/Emberdelve/Editor/EmberdelveEcsSliceBuilder.cs", "Assets/Emberdelve/Editor/SliceRoute.cs",
-                   "Assets/Emberdelve/Editor/EcsCombatReplay.cs", "Assets/Emberdelve/Editor/CombatProfileImporter.cs",
+                   "Assets/Emberdelve/Editor/EcsCombatReplay.cs", "Assets/Emberdelve/Editor/EcsBattlePlayback.cs",
+                   "Assets/Emberdelve/Editor/CombatProfileImporter.cs",
                    "Assets/Emberdelve/Runtime/Rules/CombatMath.cs") or (
                 p.startswith("Assets/Emberdelve/ECS/") and Path(p).name in {
                     "NetworkSlice.unity", "SliceRoom.unity", "SliceWarrior.prefab", "SliceAxeman.prefab",

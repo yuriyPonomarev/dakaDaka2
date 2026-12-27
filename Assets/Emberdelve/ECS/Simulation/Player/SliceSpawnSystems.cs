@@ -18,6 +18,7 @@ namespace Emberdelve.Simulation.Player
             var requests = SystemAPI.GetSingletonBuffer<SpawnRequest>();
             if (requests.IsEmpty) return;
             var room = SystemAPI.GetSingleton<SliceRoom>();
+            var choices = SystemAPI.GetSingletonBuffer<RoomLoadout>(true);
             using var ecb = new EntityCommandBuffer(Allocator.Temp);
             bool enemyExists = SystemAPI.HasSingleton<EnemyTag>();
             if (!enemyExists)
@@ -25,7 +26,7 @@ namespace Emberdelve.Simulation.Player
             foreach (var request in requests)
             {
                 if (!SystemAPI.HasComponent<NetworkStreamInGame>(request.Connection)) continue;
-                var actor = ecb.Instantiate(room.Player);
+                var actor = ecb.Instantiate(choices[request.Preset].Prefab);
                 float side = request.Slot == 0 ? -1 : 1;
                 ecb.SetComponent(actor, LocalTransform.FromPositionRotation(new float3(0, .02f, 1.65f * side),
                     quaternion.RotateY(side > 0 ? math.PI : 0)));

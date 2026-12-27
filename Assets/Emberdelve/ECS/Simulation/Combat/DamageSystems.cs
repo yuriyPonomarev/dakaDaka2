@@ -17,8 +17,8 @@ namespace Emberdelve.Simulation.Combat
         public void OnUpdate(ref SystemState state)
         {
             var now = SystemAPI.GetSingleton<NetworkTime>().ServerTick;
-            foreach (var (pending, effects, damage, dirty, pose) in SystemAPI.Query<DynamicBuffer<ApplyStatus>,
-                         DynamicBuffer<StatusEffect>, DynamicBuffer<DamageEvent>, DynamicBuffer<StatsDirty>, RefRO<LocalTransform>>())
+            foreach (var (pending, effects, damage, dirty, pose, stats) in SystemAPI.Query<DynamicBuffer<ApplyStatus>,
+                         DynamicBuffer<StatusEffect>, DynamicBuffer<DamageEvent>, DynamicBuffer<StatsDirty>, RefRO<LocalTransform>, RefRO<StatBlock>>())
             {
                 foreach (var request in pending)
                 {
@@ -29,6 +29,17 @@ namespace Emberdelve.Simulation.Combat
                     var old = effects[i];
                     var until = CombatClock.After(now, request.Duration);
                     float strength = request.Value;
+                    if (request.Kind >= 3)
+                    {
+                        // One entry per damage type. Replace only if the new total covers the unpaid damage.
+                        // Preserve the pulse clock, but start accruing the replacement at this tick.
+                        if (request.Value < old.Value * old.Seconds + old.Owed) continue;
+                        float seconds = request.Duration / (float)SliceRoom.Hz;
+                        effects.ElementAt(i) = new StatusEffect { Kind = request.Kind, Source = request.Source,
+                            Seconds = seconds, Value = request.Value / seconds, End = until,
+                            Next = old.Next.IsValid ? old.Next : CombatClock.After(now, SliceRoom.Hz - 1) };
+                        continue;
+                    }
                     if (CombatClock.Waiting(now, old.End))
                     {
                         if (old.End.IsNewerThan(until)) until = old.End;
@@ -42,14 +53,27 @@ namespace Emberdelve.Simulation.Combat
                 for (int i = effects.Length - 1; i >= 0; --i)
                 {
                     var effect = effects[i];
-                    if (effect.Kind >= 3 && !CombatClock.Waiting(now, effect.Next))
+                    if (effect.Kind >= 3)
                     {
-                        damage.Add(new DamageEvent { Amount = effect.Value, Tick = now, Source = effect.Source,
-                            Point = pose.ValueRO.Position + math.up() });
-                        effect.Next = CombatClock.After(effect.Next, SliceRoom.Hz);
+                        const float dt = 1f / SliceRoom.Hz;
+                        float step = math.min(dt, effect.Seconds);
+                        effect.Owed += effect.Value * step;
+                        effect.Seconds -= step;
+                        bool ending = effect.Seconds <= .001f;
+                        if (ending) effect.Owed += effect.Value * effect.Seconds;
+                        if (ending || !CombatClock.Waiting(now, effect.Next))
+                        {
+                            float amount = effect.Owed;
+                            if (effect.Kind == 3) amount *= 1f - CombatMath.PhysicalReduction(stats.ValueRO.Armor);
+                            if (effect.Owed >= .01f) damage.Add(new DamageEvent { Amount = amount, Tick = now,
+                                Source = effect.Source, Point = pose.ValueRO.Position + math.up() });
+                            effect.Owed = 0;
+                            effect.Next = CombatClock.After(now, SliceRoom.Hz);
+                        }
                         effects.ElementAt(i) = effect;
+                        if (!ending) continue;
                     }
-                    if (CombatClock.Waiting(now, effect.End)) continue;
+                    else if (CombatClock.Waiting(now, effect.End)) continue;
                     effects.RemoveAtSwapBack(i);
                     if (dirty.IsEmpty) dirty.Add(default);
                 }
@@ -85,7 +109,7 @@ namespace Emberdelve.Simulation.Combat
                             Target = id.ValueRO.Value, Tick = evt.Tick, Amount = evt.Amount, Zone = evt.Zone, Blocked = evt.Blocked });
                     if (!evt.Blocked)
                     {
-                        h.Hurt = evt.Tick;
+                        h.Hurt = evt.Tick; // RiposteSystem also observes damage from statuses and skills.
                         h.Value = math.max(0, h.Value - evt.Amount);
                         metrics.Applied++;
                         metrics.TotalDamage += evt.Amount;
@@ -136,6 +160,8 @@ namespace Emberdelve.Simulation.Combat
                 foreach (var request in queue)
                 {
                     if (request.Kind < reaction.Kind || (request.Kind == 3 && CombatClock.Waiting(now, reaction.ImmuneUntil))) continue;
+                    reaction.Strength = request.Strength;
+                    reaction.Duration = request.Duration;
                     reaction.Kind = request.Kind;
                     reaction.Until = CombatClock.After(now, request.Duration);
                     if (request.Immunity > 0) reaction.ImmuneUntil = CombatClock.After(now, request.Immunity);

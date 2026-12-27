@@ -31,11 +31,13 @@ namespace Emberdelve.Simulation.Combat
                 }
                 if (cmd.IsEmpty || cmd[0].Skill < 1 || cmd[0].Skill > 2 || cmd[0].Reload) continue;
                 bool ranged = weapon.ValueRO.Weapon == k.Bow;
-                int index = (ranged ? 2 : 0) + cmd[0].Skill - 1;
+                bool projectile = k.Preset == SliceLoadout.Archer || (k.Preset == SliceLoadout.Training && ranged);
+                if (projectile && !ranged) continue;
+                int index = (projectile ? 2 : 0) + cmd[0].Skill - 1;
                 if (index >= cooldown.Length || CombatClock.Waiting(tick, cooldown[index].Ready)) continue;
                 var skill = k.Abilities[index];
                 if (mana.ValueRO.Value < skill.Cost) continue;
-                if (ranged && (SystemAPI.GetComponent<AmmoState>(actor).Loaded < skill.Count ||
+                if (projectile && (SystemAPI.GetComponent<AmmoState>(actor).Loaded < skill.Count ||
                     CombatClock.Waiting(tick, SystemAPI.GetComponent<DrawState>(actor).Ready))) continue;
                 cast.ValueRW = new SkillCast { Index = index, Start = tick,
                     Direction = SystemAPI.GetComponent<LocalTransform>(actor).Forward() };

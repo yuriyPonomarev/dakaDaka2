@@ -159,16 +159,57 @@ namespace Emberdelve.Simulation.Combat
             return lo <= hi;
         }
 
-        static bool Box(float3 a, float3 d, float3 half)
+        // GuardBladeBox.TrySweep uses rounded corners. An expanded AABB is only a broad phase.
+        static bool Box(float3 a, float3 d, float3 half, float radius, bool findContact, out float fraction)
         {
+            fraction = 0;
             float lo = 0, hi = 1;
             for (int i = 0; i < 3; i++)
-                if (!Clip(a[i]-half[i], d[i], ref lo, ref hi) || !Clip(-a[i]-half[i], -d[i], ref lo, ref hi)) return false;
+                if (!Clip(a[i]-half[i]-radius, d[i], ref lo, ref hi) ||
+                    !Clip(-a[i]-half[i]-radius, -d[i], ref lo, ref hi)) return false;
+            float Distance(float t) => math.lengthsq(math.max(math.abs(a + d * t) - half, 0));
+            float limit = radius * radius;
+            if (Distance(0) <= limit) return true;
+            for (int i = 0; i < 36; ++i)
+            {
+                float left = lo + (hi-lo)/3, right = hi - (hi-lo)/3;
+                if (Distance(left) <= Distance(right)) hi = right;
+                else lo = left;
+            }
+            hi = (lo + hi) * .5f;
+            if (Distance(hi) > limit) return false;
+            if (!findContact) return true;
+            lo = 0;
+            for (int i = 0; i < 36; ++i)
+            {
+                float mid = (lo + hi) * .5f;
+                if (Distance(mid) <= limit) hi = mid;
+                else lo = mid;
+            }
+            fraction = hi;
             return true;
         }
 
-        public static bool Covered(ref CombatProfile kit, in HitCandidate hit, in GuardState guard)
+        static float ShieldDistance(ref CombatProfile kit, float3 point)
         {
+            bool inside = true;
+            float nearest = float.PositiveInfinity;
+            for (int j = 0; j < kit.Outline.Length; ++j)
+            {
+                float2 start = kit.Outline[j], edge = kit.Outline[(j + 1) % kit.Outline.Length] - start;
+                float2 offset = point.xy - start;
+                if (edge.x * offset.y - edge.y * offset.x < 0) inside = false;
+                float t = math.saturate(math.dot(offset, edge) / math.lengthsq(edge));
+                nearest = math.min(nearest, math.lengthsq(offset - edge * t));
+            }
+            float z = math.max(0, math.abs(point.z) - kit.ShieldHalf.z);
+            return (inside ? 0 : nearest) + z*z;
+        }
+
+        public static bool Covered(ref CombatProfile kit, in HitCandidate hit, in GuardState guard, out bool parry)
+        {
+            parry = false;
+            if (math.distancesq(hit.Start, hit.End) < 1e-10f) return false;
             var inv = math.inverse(CombatClock.Rotation(guard.Aim));
             var rotation = math.inverse(guard.Bow ? kit.BowRotation : guard.Shield ? kit.ShieldRotation : kit.BladeRotation);
             var center = guard.Bow ? kit.BowCenter : guard.Shield ? kit.ShieldCenter : kit.BladeCenter;
@@ -178,10 +219,18 @@ namespace Emberdelve.Simulation.Combat
             if (guard.Bow)
             {
                 for (int j = 0; j < kit.BowParts.Length; ++j)
-                    if (Box(a - kit.BowParts[j].A, d, kit.BowParts[j].B + r)) return true;
+                    if (Box(a - kit.BowParts[j].A, d, kit.BowParts[j].B, r, false, out _)) return true;
                 return false;
             }
-            if (!guard.Shield) return Box(a, d, kit.BladeHalf + r);
+            if (!guard.Shield)
+            {
+                if (!Box(a, d, kit.BladeHalf, r, true, out float t)) return false;
+                float along = .5f + (a.z + d.z * t) / (2 * kit.BladeHalf.z);
+                var region = kit.ParryRegion;
+                parry = (region.x == 0 && region.y == 1) ||
+                    (region.x < region.y && along >= region.x && along <= region.y);
+                return true;
+            }
             float lo = 0, hi = 1;
             if (!Clip(a.z - kit.ShieldHalf.z - r, d.z, ref lo, ref hi) ||
                 !Clip(-a.z - kit.ShieldHalf.z - r, -d.z, ref lo, ref hi)) return false;
@@ -192,7 +241,16 @@ namespace Emberdelve.Simulation.Combat
                 var normal = math.normalizesafe(new float2(edge.y, -edge.x));
                 if (!Clip(math.dot(normal, a.xy - v) - r, math.dot(normal, d.xy), ref lo, ref hi)) return false;
             }
-            return true;
+            // The plane tests leave false positives where two edges meet.
+            float rr = r*r + 1e-10f;
+            if (ShieldDistance(ref kit, a + d * lo) <= rr || ShieldDistance(ref kit, a + d * hi) <= rr) return true;
+            for (int j = 0; j < 28; ++j)
+            {
+                float left = lo + (hi-lo)/3, right = hi - (hi-lo)/3;
+                if (ShieldDistance(ref kit, a + d * left) <= ShieldDistance(ref kit, a + d * right)) hi = right;
+                else lo = left;
+            }
+            return ShieldDistance(ref kit, a + d * ((lo + hi) * .5f)) <= rr;
         }
     }
 }

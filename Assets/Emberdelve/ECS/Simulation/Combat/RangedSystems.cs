@@ -72,7 +72,7 @@ namespace Emberdelve.Simulation.Combat
                 }
                 if (fire.IsEmpty)
                 {
-                    if (requests[0].Press && !d.Start.IsValid && a.Loaded > 0) d.Start = tick;
+                    if (requests[0].Press && !d.Start.IsValid && (a.Loaded > 0 || k.Magazine == 0)) d.Start = tick;
                     if (!d.Start.IsValid) continue;
                     d.Charge = math.saturate(tick.TicksSince(d.Start) / (float)math.max(k.Draw, 1));
                     if (!requests[0].Release) continue;
@@ -82,8 +82,11 @@ namespace Emberdelve.Simulation.Combat
                         { Count = 1, Targets = 1, Speed = 1, Gravity = 1, Damage = 1 } });
                 }
                 int count = fire[0].Shot.Count;
-                if (a.Loaded < count) { fire.Clear(); continue; }
-                a.Loaded -= count;
+                if (k.Magazine > 0)
+                {
+                    if (a.Loaded < count) { fire.Clear(); continue; }
+                    a.Loaded -= count;
+                }
                 d.Ready = CombatClock.After(tick, k.FireDelay);
                 d.Charge = 0;
                 if (CombatClock.Fresh(time, state.WorldUnmanaged.IsServer()))
@@ -196,9 +199,10 @@ namespace Emberdelve.Simulation.Combat
                         if (!CombatClock.Fresh(time, server)) continue;
                         queue.Add(new HitCandidate { Target = target, Tick = now, BodyTick = seen, Zone = zone, Arrow = i,
                             Start = a - math.normalizesafe(v) * math.min(1, arrow.Range - math.distance(a,b)),
-                            End = b, Point = point, Radius = k.Radius, Defender = body.WorldFromBody.pos + math.up() * k.Eye,
-                            Payload = new DamagePayload { Ranged = true, Slow = k.BowSlow, SlowTicks = k.BowSlowTicks,
-                                Damage = arrow.Power * k.Location[(int)zone] * Scale(ref k, (age + 1f) / SliceRoom.Hz) } });
+                            End = b, Point = point, Radius = k.Radius, Defender = body.WorldFromBody.pos + math.up() * SystemAPI.GetComponent<CombatKitRef>(target).Value.Value.Eye,
+                            Payload = new DamagePayload { Ranged = true, Power = k.BowPower, Slow = k.BowSlow, SlowTicks = k.BowSlowTicks,
+                                Damage = arrow.Power * k.Location[(int)zone],
+                            Falloff = Scale(ref k, (age + 1f) / SliceRoom.Hz) } });
                     }
                     if (wall || arrow.Range >= k.Range || age + 1 >= k.Lifetime) arrow.Remaining = 0;
                     missiles.ElementAt(i) = arrow;

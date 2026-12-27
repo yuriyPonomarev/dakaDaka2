@@ -12,12 +12,13 @@ namespace Emberdelve.Authoring
 #if UNITY_EDITOR
     public interface ICombatImporter
     {
-        BlobAssetReference<CombatProfile> Build(bool enemy, System.Action<Object> track);
+        BlobAssetReference<CombatProfile> Build(bool enemy, SliceLoadout preset, System.Action<Object> track);
     }
 #endif
     public sealed class SliceActorAuthoring : MonoBehaviour
     {
         public bool Enemy;
+        public SliceLoadout Preset;
         public uint ClassId, Weapon;
         public uint[] Skills;
         public float Walk, Sprint, Crouch, Jump, Standing, Low;
@@ -77,7 +78,7 @@ namespace Emberdelve.Authoring
                 var types = UnityEditor.TypeCache.GetTypesDerivedFrom<ICombatImporter>();
                 if (types.Count != 1) throw new System.InvalidOperationException("Combat importer required");
                 var loader = (ICombatImporter)System.Activator.CreateInstance(types[0]);
-                var combat = loader.Build(a.Enemy, asset => DependsOn(asset));
+                var combat = loader.Build(a.Enemy, a.Preset, asset => DependsOn(asset));
                 AddBlobAsset(ref combat, out _);
                 ref var profile = ref combat.Value;
                 var stats = profile.Stats;
@@ -112,7 +113,7 @@ namespace Emberdelve.Authoring
                     CapsuleZone(Core.HitLocation.Legs, .16f*i, .50f, .80f, .13f);
                     CapsuleZone(Core.HitLocation.Feet, .16f*i, .12f, .25f, .12f);
                 }
-                AddComponent(entity, new ViewPrefabId { Value = a.Enemy ? 2 : 1 });
+                AddComponent(entity, new ViewPrefabId { Value = a.Enemy ? 2 : a.Preset == SliceLoadout.Archer ? 3 : 1 });
                 AddComponent(entity, new ClassRef { Id = a.ClassId });
                 AddComponent<MovementStats>(entity);
                 AddComponent<MoveState>(entity);
@@ -143,7 +144,7 @@ namespace Emberdelve.Authoring
                 AddBuffer<StrikeStop>(entity);
                 var timers = AddBuffer<Cooldown>(entity);
                 for (int i = 0; i < profile.Abilities.Length; i++) timers.Add(default);
-                AddComponent<WeaponState>(entity);
+                AddComponent(entity, new WeaponState { Unshielded = !profile.HasShield });
                 AddBuffer<HitCandidate>(entity);
                 AddBuffer<SkillSlot>(entity);
                 AddBuffer<LootGrant>(entity);

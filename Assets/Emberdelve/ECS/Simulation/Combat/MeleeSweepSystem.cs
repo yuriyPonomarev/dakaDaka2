@@ -74,8 +74,9 @@ namespace Emberdelve.Simulation.Combat
                         float zoneScale = CombatTrace.ZoneScale(ref k, a, tip, point);
                         pending.Hit = new HitCandidate { Target = target, BodyTick = seen, Tick = now, Zone = zone,
                             Start = a, End = b, Point = point, Radius = step.Radius,
-                            Defender = body.WorldFromBody.pos + math.up() * k.Eye,
+                            Defender = body.WorldFromBody.pos + math.up() * SystemAPI.GetComponent<CombatKitRef>(target).Value.Value.Eye,
                             Payload = new DamagePayload { Power = step.Power, Slow = k.SwordSlow, SlowTicks = k.SwordSlowTicks,
+                                BypassArmor = k.BypassArmor, DotKind = k.DotKind, DotTicks = k.DotTicks, DotDamage = k.DotDamage,
                                 Damage = CombatMath.Swing(k.SwordDamage, step.PatternScale, step.ComboScale, zoneScale,
                                     stats.Flat, stats.Melee, k.Location[(int)zone]) } };
                     }

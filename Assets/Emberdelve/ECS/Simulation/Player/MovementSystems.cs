@@ -83,7 +83,10 @@ namespace Emberdelve.Simulation.Player
                 if (weapon.Weapon != 0)
                 {
                     ref var kit = ref SystemAPI.GetComponent<CombatKitRef>(entity).Value.Value;
-                    factor *= weapon.Weapon == kit.Bow ? kit.BowMove : kit.SwordMove;
+                    factor *= weapon.Weapon == kit.Bow ? kit.BowMove : weapon.Unshielded ? kit.UnshieldedMove : kit.SwordMove;
+                    var reaction = SystemAPI.GetComponent<HitReaction>(entity);
+                    if (reaction.Kind == 1) factor *= kit.BlockMove;
+                    if (reaction.Kind == 2) factor *= kit.DeflectMove;
                     if (SystemAPI.GetComponent<GuardState>(entity).Raised.IsValid) factor *= kit.GuardMove;
                     else if (SystemAPI.GetComponent<DrawState>(entity).Start.IsValid) factor *= kit.DrawMove;
                     else if (SystemAPI.GetComponent<AmmoState>(entity).ReloadEnd.IsValid) factor *= kit.ReloadMove;

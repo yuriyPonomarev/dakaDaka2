@@ -53,36 +53,48 @@ namespace Emberdelve.Simulation.Combat
                     bool ready = CombatTrace.SelectGuard(enemy, SystemAPI.HasComponent<BotTag>(target),
                         SystemAPI.GetComponent<GuardState>(target), SystemAPI.GetBuffer<GuardHistory>(target),
                         hit.Tick, hit.BodyTick, k.GuardDelay, out var guard);
-                    bool blocked = ready && CombatTrace.Covered(ref k, hit, guard);
+                    bool parry = false;
+                    bool blocked = ready && CombatTrace.Covered(ref k, hit, guard, out parry);
                     if (blocked)
                     {
                         metrics.Blocks++;
                         if (!hit.Payload.Ranged)
                         {
                             if (!guard.Shield && !guard.Bow && k.Riposte >= 0)
-                                SystemAPI.GetBuffer<ParryEvent>(target).Add(new ParryEvent { Tick = hit.Tick });
-                            SystemAPI.GetBuffer<ReactionRequest>(entity).Add(new ReactionRequest { Kind = 2, Duration = k.Deflect });
+                                SystemAPI.GetBuffer<ParryEvent>(target).Add(new ParryEvent { Tick = hit.Tick, Cancel = !parry });
+                            int deflect = SystemAPI.HasComponent<CombatKitRef>(entity)
+                                ? SystemAPI.GetComponent<CombatKitRef>(entity).Value.Value.Deflect : k.Deflect;
+                            SystemAPI.GetBuffer<ReactionRequest>(entity).Add(new ReactionRequest { Kind = 2, Duration = deflect });
                         }
                         else
                         {
                             var arrows = SystemAPI.GetBuffer<ProjectileState>(entity);
                             if (hit.Arrow >= 0 && hit.Arrow < arrows.Length) arrows.ElementAt(hit.Arrow).Remaining = 0;
                         }
-                        SystemAPI.GetBuffer<ReactionRequest>(target).Add(new ReactionRequest { Kind = 1, Duration = k.Block });
+                        float resist = guard.Shield ? k.ShieldResist : guard.Bow ? k.BowResist : k.GuardResist;
+                        float ratio = resist > 0 ? hit.Payload.Power / resist : 0;
+                        int force = ratio >= k.BlockThresholds.y ? 2 : ratio >= k.BlockThresholds.x ? 1 : 0;
+                        SystemAPI.GetBuffer<ReactionRequest>(target).Add(new ReactionRequest
+                            { Kind = 1, Strength = (byte)(force + 1), Duration = k.BlockTicks[force] });
                     }
                     else
                     {
                         if (hit.Payload.SlowTicks > 0 && hit.Payload.Slow < 1)
                             SystemAPI.GetBuffer<ApplyStatus>(target).Add(new ApplyStatus { Source = id, Kind = 1,
                                 Value = hit.Payload.Slow, Duration = hit.Payload.SlowTicks });
+                        if (hit.Payload.DotDamage > 0 && hit.Payload.DotTicks > 0)
+                            SystemAPI.GetBuffer<ApplyStatus>(target).Add(new ApplyStatus { Source = id,
+                                Kind = hit.Payload.DotKind, Value = hit.Payload.DotDamage, Duration = hit.Payload.DotTicks });
                         if (enemy && hit.Payload.Power >= k.StaggerResist && k.Stagger > 0)
                             SystemAPI.GetBuffer<ReactionRequest>(target).Add(new ReactionRequest { Kind = 3,
                                 Duration = k.Stagger, Immunity = k.Immunity,
                                 Push = math.normalizesafe((hit.Defender - origin.ValueRO.Position) * new float3(1,0,1)) * .1f });
                     }
-                    float reduction = CombatMath.PhysicalReduction(SystemAPI.GetComponent<StatBlock>(target).Armor);
+                    float reduction = hit.Payload.BypassArmor ? 0 : CombatMath.PhysicalReduction(SystemAPI.GetComponent<StatBlock>(target).Armor);
+                    float damage = math.max(1, hit.Payload.Damage * (1 - reduction));
+                    if (hit.Payload.Ranged && hit.Payload.Falloff > 0) damage = math.max(1, damage * hit.Payload.Falloff);
                     SystemAPI.GetBuffer<DamageEvent>(target).Add(new DamageEvent { Tick = hit.Tick, Source = id,
-                        Amount = blocked ? 0 : math.max(1, hit.Payload.Damage * (1 - reduction)), Zone = hit.Zone,
+                        Amount = blocked ? 0 : damage, Zone = hit.Zone,
                         Point = hit.Point, Blocked = blocked });
                 }
                 hits.Clear();
