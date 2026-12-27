@@ -26,6 +26,14 @@ def allowed(source, target):
             (source != "Rules" and target == "Components"))
 
 
+def layout_errors(assemblies):
+    # Check even empty layers. Bee does not emit a response file until a layer has C#.
+    for layer in sorted(LAYERS - {"Rules", "Editor"}):
+        name = "Emberdelve." + layer
+        if name not in assemblies or not assemblies[name][0].startswith(ECS):
+            yield f"Missing target assembly in {ECS}: {name}"
+
+
 def assembly_errors(assemblies):
     for name, (path, refs, *_) in assemblies.items():
         if not path.startswith(ECS):
@@ -38,7 +46,7 @@ def assembly_errors(assemblies):
                 continue  # Unity and package references
             other = ref.removeprefix("Emberdelve.")
             if (other not in LAYERS or ref not in assemblies or
-                    (other != "Rules" and not assemblies[ref][0].startswith(ECS)) or
+                    (other not in {"Rules", "Editor"} and not assemblies[ref][0].startswith(ECS)) or
                     not allowed(layer, other)):
                 yield f"{path}: forbidden reference {name} -> {ref}"
 
@@ -130,7 +138,7 @@ def main():
                 result = Path(tmp) / "index.json"
                 result.write_text(atlas.dump({"key": key, "data": data}), encoding="utf-8")
                 os.replace(result, file)
-    errors = check(data, atlas.read(BASE), assemblies)
+    errors = list(layout_errors(assemblies)) + check(data, atlas.read(BASE), assemblies)
     for problem in errors:
         print(problem, file=sys.stderr)
     return int(bool(errors))

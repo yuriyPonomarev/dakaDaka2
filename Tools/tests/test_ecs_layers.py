@@ -41,6 +41,17 @@ class LayerTests(unittest.TestCase):
         self.assertEqual(1, len(errors))
         self.assertIn("Emberdelve.Simulation.Combat -> Emberdelve.Simulation.World", errors[0])
 
+    def test_reserved_names_must_belong_to_new_layers_even_before_compilation(self):
+        names = {f"Emberdelve.{layer}": [layers.ECS + layer + ".asmdef", []]
+                 for layer in layers.LAYERS - {"Editor", "Rules"}}
+        self.assertEqual([], list(layers.layout_errors(names)))
+        names["Emberdelve.Net"][0] = "Assets/Emberdelve/Net/Emberdelve.Net.asmdef"
+        del names["Emberdelve.UI"]
+        failures = list(layers.layout_errors(names))
+        self.assertEqual(2, len(failures))
+        self.assertIn("Emberdelve.Net", failures[0])
+        self.assertIn("Emberdelve.UI", failures[1])
+
     def test_rules_are_a_leaf_and_components_only_depend_on_rules(self):
         self.assertTrue(layers.allowed("Components", "Rules"))
         self.assertFalse(layers.allowed("Rules", "Components"))

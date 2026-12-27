@@ -1,0 +1,8 @@
+{
+  "name": "Emberdelve.Simulation.Player",
+  "references": [
+    "Emberdelve.Rules",
+    "Emberdelve.Components"
+  ],
+  "autoReferenced": false
+}

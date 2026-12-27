@@ -1,0 +1,8 @@
+{
+  "name": "Emberdelve.Profile",
+  "references": [
+    "Emberdelve.Rules",
+    "Emberdelve.Components"
+  ],
+  "autoReferenced": false
+}

@@ -1,0 +1,32 @@
+{
+  "name": "Emberdelve.Tests",
+  "references": [
+    "Emberdelve.Rules",
+    "Emberdelve.Components",
+    "Emberdelve.Simulation.Player",
+    "Emberdelve.Simulation.Combat",
+    "Emberdelve.Simulation.Items",
+    "Emberdelve.Simulation.World",
+    "Emberdelve.Simulation.Raid",
+    "Emberdelve.Net",
+    "Emberdelve.Profile",
+    "Emberdelve.Authoring",
+    "Emberdelve.View",
+    "Emberdelve.UI",
+    "Emberdelve.Audio",
+    "Emberdelve.App",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "autoReferenced": false,
+  "includePlatforms": [
+    "Editor"
+  ],
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ]
+}

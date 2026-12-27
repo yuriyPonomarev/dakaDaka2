@@ -1,0 +1,8 @@
+{
+  "name": "Emberdelve.Simulation.Items",
+  "references": [
+    "Emberdelve.Rules",
+    "Emberdelve.Components"
+  ],
+  "autoReferenced": false
+}

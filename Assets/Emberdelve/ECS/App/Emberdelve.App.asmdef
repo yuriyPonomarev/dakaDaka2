@@ -1,0 +1,19 @@
+{
+  "name": "Emberdelve.App",
+  "references": [
+    "Emberdelve.Rules",
+    "Emberdelve.Components",
+    "Emberdelve.Simulation.Player",
+    "Emberdelve.Simulation.Combat",
+    "Emberdelve.Simulation.Items",
+    "Emberdelve.Simulation.World",
+    "Emberdelve.Simulation.Raid",
+    "Emberdelve.Net",
+    "Emberdelve.Profile",
+    "Emberdelve.Authoring",
+    "Emberdelve.View",
+    "Emberdelve.UI",
+    "Emberdelve.Audio"
+  ],
+  "autoReferenced": true
+}

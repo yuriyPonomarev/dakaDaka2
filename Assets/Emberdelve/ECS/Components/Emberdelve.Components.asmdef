@@ -1,0 +1,7 @@
+{
+  "name": "Emberdelve.Components",
+  "references": [
+    "Emberdelve.Rules"
+  ],
+  "autoReferenced": false
+}

@@ -1,0 +1,8 @@
+{
+  "name": "Emberdelve.Audio",
+  "references": [
+    "Emberdelve.Rules",
+    "Emberdelve.Components"
+  ],
+  "autoReferenced": false
+}

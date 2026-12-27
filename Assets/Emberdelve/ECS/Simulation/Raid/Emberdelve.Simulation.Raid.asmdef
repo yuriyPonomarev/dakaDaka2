@@ -1,0 +1,8 @@
+{
+  "name": "Emberdelve.Simulation.Raid",
+  "references": [
+    "Emberdelve.Rules",
+    "Emberdelve.Components"
+  ],
+  "autoReferenced": false
+}

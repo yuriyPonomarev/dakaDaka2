@@ -1,0 +1,8 @@
+{
+  "name": "Emberdelve.Authoring",
+  "references": [
+    "Emberdelve.Rules",
+    "Emberdelve.Components"
+  ],
+  "autoReferenced": false
+}
