@@ -6,7 +6,7 @@
     "Emberdelve.Runtime",
     "Emberdelve.UI.Legacy",
     "Emberdelve.Rules",
-    "Emberdelve.NetRules"
+    "Emberdelve.Components"
   ],
   "includePlatforms": [
     "Editor"

@@ -4,17 +4,23 @@
     "Emberdelve.App",
     "Emberdelve.Authoring",
     "Unity.Scenes",
+    "Unity.Entities",
+    "Unity.Entities.Hybrid",
+    "Unity.Collections",
+    "Unity.Mathematics",
+    "Unity.Burst",
     "Emberdelve.Runtime",
     "Emberdelve.Rules",
     "Emberdelve.UI.Legacy",
     "Emberdelve.Review",
-    "Emberdelve.NetRules",
+    "Emberdelve.Components",
     "Emberdelve.Net.Legacy",
     "Unity.Netcode.Runtime",
     "Unity.InputSystem",
     "Unity.RenderPipelines.Core.Runtime",
     "Unity.RenderPipelines.Universal.Runtime",
-    "UnityEngine.UI"
+    "UnityEngine.UI",
+    "Unity.Physics"
   ],
   "includePlatforms": [
     "Editor"

@@ -1,7 +1,7 @@
 {
   "name": "Emberdelve.Review",
   "references": [
-    "Emberdelve.Runtime",
+    "Emberdelve.Runtime", "Emberdelve.Components",
     "Emberdelve.Rules",
     "Unity.InputSystem"
   ],

@@ -129,20 +129,20 @@
     "Assets/Emberdelve/Net/Rules/CorpseContainerUiSession.cs": [
       "Assets/Emberdelve/Runtime/Items/ItemSnapshot.cs"
     ],
-    "Assets/Emberdelve/NetRules/InputSanitizer.cs": [
-      "Assets/Emberdelve/NetRules/MoveInputFrame.cs"
+    "Assets/Emberdelve/Runtime/Rules/NetRules/InputSanitizer.cs": [
+      "Assets/Emberdelve/Runtime/Rules/NetRules/MoveInputFrame.cs"
     ],
-    "Assets/Emberdelve/NetRules/MoveParamsData.cs": [
-      "Assets/Emberdelve/NetRules/MoveInputFrame.cs"
+    "Assets/Emberdelve/Runtime/Rules/NetRules/MoveParamsData.cs": [
+      "Assets/Emberdelve/Runtime/Rules/NetRules/MoveInputFrame.cs"
     ],
-    "Assets/Emberdelve/NetRules/NetDevShove.cs": [
-      "Assets/Emberdelve/NetRules/MoveInputFrame.cs"
+    "Assets/Emberdelve/Runtime/Rules/NetRules/NetDevShove.cs": [
+      "Assets/Emberdelve/Runtime/Rules/NetRules/MoveInputFrame.cs"
     ],
-    "Assets/Emberdelve/NetRules/NetLaunchArgs.cs": [
-      "Assets/Emberdelve/NetRules/MoveInputFrame.cs"
+    "Assets/Emberdelve/Runtime/Rules/NetRules/NetLaunchArgs.cs": [
+      "Assets/Emberdelve/Runtime/Rules/NetRules/MoveInputFrame.cs"
     ],
-    "Assets/Emberdelve/NetRules/NetScriptSpec.cs": [
-      "Assets/Emberdelve/NetRules/MoveInputFrame.cs"
+    "Assets/Emberdelve/Runtime/Rules/NetRules/NetScriptSpec.cs": [
+      "Assets/Emberdelve/Runtime/Rules/NetRules/MoveInputFrame.cs"
     ],
     "Assets/Emberdelve/Runtime/AI/BotOutfitter.cs": [
       "Assets/Emberdelve/Runtime/Items/Equipment.cs",
@@ -198,7 +198,7 @@
       "Assets/Emberdelve/Runtime/AI/EnemyBrain.cs"
     ],
     "Assets/Emberdelve/Runtime/AI/RoyaleBotController.cs": [
-      "Assets/Emberdelve/NetRules/MoveInputFrame.cs",
+      "Assets/Emberdelve/Runtime/Rules/NetRules/MoveInputFrame.cs",
       "Assets/Emberdelve/Runtime/Combat/CombatContracts.cs",
       "Assets/Emberdelve/Runtime/Combat/HealthComponent.cs",
       "Assets/Emberdelve/Runtime/Combat/MeleeCombat.cs",
@@ -597,7 +597,7 @@
       "Assets/Emberdelve/Runtime/Input/EmberdelveInput.cs"
     ],
     "Assets/Emberdelve/Runtime/Movement/PlayerMovement.cs": [
-      "Assets/Emberdelve/NetRules/MoveInputFrame.cs",
+      "Assets/Emberdelve/Runtime/Rules/NetRules/MoveInputFrame.cs",
       "Assets/Emberdelve/Runtime/Combat/CombatFlowRules.cs",
       "Assets/Emberdelve/Runtime/Combat/StatusComponent.cs",
       "Assets/Emberdelve/Runtime/Input/EmberdelveInput.cs"
@@ -1088,41 +1088,41 @@
     "Assets/Emberdelve/Net/RaidClockWire.cs": "Retire",
     "Assets/Emberdelve/Net/RoyaleZoneWire.cs": "Retire",
     "Assets/Emberdelve/Net/Rules/CorpseContainerUiSession.cs": "UI",
-    "Assets/Emberdelve/Net/Rules/CorpseInteractionGate.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/CorpseInteractionGate.cs": "Rules",
     "Assets/Emberdelve/Net/Rules/CorpsePresenceStateTable.cs": "Simulation.Items",
-    "Assets/Emberdelve/Net/Rules/CorpseRequestRateGate.cs": "Rules",
-    "Assets/Emberdelve/Net/Rules/CorpseRequestSequenceGate.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/CorpseRequestRateGate.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/CorpseRequestSequenceGate.cs": "Rules",
     "Assets/Emberdelve/Net/RunResultWire.cs": "Retire",
-    "Assets/Emberdelve/NetRules/BloodHitWindow.cs": "Net",
-    "Assets/Emberdelve/NetRules/ChestHoldWindow.cs": "Rules",
-    "Assets/Emberdelve/NetRules/CombatIntentGate.cs": "Rules",
-    "Assets/Emberdelve/NetRules/CombatNetLimits.cs": "Rules",
-    "Assets/Emberdelve/NetRules/CombatScriptParams.cs": "Rules",
-    "Assets/Emberdelve/NetRules/CombatVitalsData.cs": "Retire",
-    "Assets/Emberdelve/NetRules/EnemyHitPresentationQueue.cs": "Components",
-    "Assets/Emberdelve/NetRules/ExtractionHoldWindow.cs": "Rules",
-    "Assets/Emberdelve/NetRules/FloorLootIntentGate.cs": "Rules",
-    "Assets/Emberdelve/NetRules/InputSanitizer.cs": "Rules",
-    "Assets/Emberdelve/NetRules/InventoryIntentGate.cs": "Rules",
-    "Assets/Emberdelve/NetRules/ModulePlanAckCodec.cs": "Rules",
-    "Assets/Emberdelve/NetRules/MoveInputAggregator.cs": "Retire",
-    "Assets/Emberdelve/NetRules/MoveInputFrame.cs": "App",
-    "Assets/Emberdelve/NetRules/MoveParamsData.cs": "Simulation.Player",
-    "Assets/Emberdelve/NetRules/NetConnectPayload.cs": "Rules",
-    "Assets/Emberdelve/NetRules/NetDevShove.cs": "Rules",
-    "Assets/Emberdelve/NetRules/NetEndpoint.cs": "Rules",
-    "Assets/Emberdelve/NetRules/NetLaunchArgs.cs": "Rules",
-    "Assets/Emberdelve/NetRules/NetScriptSpec.cs": "Rules",
-    "Assets/Emberdelve/NetRules/PredictedState.cs": "Retire",
-    "Assets/Emberdelve/NetRules/PredictionRing.cs": "Retire",
-    "Assets/Emberdelve/NetRules/ReconcileRules.cs": "Retire",
-    "Assets/Emberdelve/NetRules/RunResultReceiptGate.cs": "Rules",
-    "Assets/Emberdelve/NetRules/ServerDrawTimer.cs": "Rules",
-    "Assets/Emberdelve/NetRules/ServerMoveInputBuffer.cs": "Retire",
-    "Assets/Emberdelve/NetRules/SkillAbuseControl.cs": "Rules",
-    "Assets/Emberdelve/NetRules/SkillIntentGate.cs": "Rules",
-    "Assets/Emberdelve/NetRules/SkillNetLimits.cs": "Rules",
-    "Assets/Emberdelve/NetRules/SkillStateData.cs": "Retire",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/BloodHitWindow.cs": "Net",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/ChestHoldWindow.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/CombatIntentGate.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/CombatNetLimits.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/CombatScriptParams.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/CombatVitalsData.cs": "Retire",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/EnemyHitPresentationQueue.cs": "Components",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/ExtractionHoldWindow.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/FloorLootIntentGate.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/InputSanitizer.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/InventoryIntentGate.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/ModulePlanAckCodec.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/MoveInputAggregator.cs": "Retire",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/MoveInputFrame.cs": "App",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/MoveParamsData.cs": "Simulation.Player",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/NetConnectPayload.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/NetDevShove.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/NetEndpoint.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/NetLaunchArgs.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/NetScriptSpec.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/PredictedState.cs": "Retire",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/PredictionRing.cs": "Retire",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/ReconcileRules.cs": "Retire",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/RunResultReceiptGate.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/ServerDrawTimer.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/ServerMoveInputBuffer.cs": "Retire",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/SkillAbuseControl.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/SkillIntentGate.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/SkillNetLimits.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/NetRules/SkillStateData.cs": "Retire",
     "Assets/Emberdelve/Runtime/AI/BellRingerAudio.cs": "Audio",
     "Assets/Emberdelve/Runtime/AI/BotOutfitter.cs": "Simulation.World",
     "Assets/Emberdelve/Runtime/AI/ClothBudget.cs": "View",

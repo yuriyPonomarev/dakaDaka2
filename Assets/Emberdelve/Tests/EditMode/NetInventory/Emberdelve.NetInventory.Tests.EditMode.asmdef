@@ -1,6 +1,6 @@
 {
   "name": "Emberdelve.NetInventory.Tests.EditMode",
-  "references": ["UnityEngine.TestRunner", "UnityEditor.TestRunner", "Emberdelve.Runtime", "Emberdelve.Rules", "Emberdelve.NetRules", "Emberdelve.Net.Legacy", "Unity.Netcode.Runtime", "Unity.Collections"],
+  "references": ["UnityEngine.TestRunner", "UnityEditor.TestRunner", "Emberdelve.Runtime", "Emberdelve.Rules", "Emberdelve.Components", "Emberdelve.Net.Legacy", "Unity.Netcode.Runtime", "Unity.Collections"],
   "includePlatforms": ["Editor"],
   "overrideReferences": true,
   "precompiledReferences": ["nunit.framework.dll"],

@@ -3,7 +3,7 @@
   "references": [
     "OpenIK.Runtime",
     "Emberdelve.Rules",
-    "Emberdelve.NetRules",
+    "Emberdelve.Components",
     "Unity.InputSystem",
     "Unity.RenderPipelines.Core.Runtime",
     "Unity.RenderPipelines.Universal.Runtime"

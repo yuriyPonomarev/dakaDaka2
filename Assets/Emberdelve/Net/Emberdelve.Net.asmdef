@@ -4,7 +4,7 @@
     "Emberdelve.Runtime",
     "Emberdelve.UI.Legacy",
     "Emberdelve.Rules",
-    "Emberdelve.NetRules",
+    "Emberdelve.Components",
     "Unity.Netcode.Runtime",
     "Unity.Networking.Transport",
     "Unity.Collections",

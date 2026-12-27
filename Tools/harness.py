@@ -84,6 +84,21 @@ def select(paths, sets):
             harness_tests, why = True, "harness tooling tests"
         elif p.startswith("Assets/Emberdelve/ECS/Tests/") and p.endswith(".cs"):
             file_edit, why = True, "ECS EditMode tests"
+        elif p in ("Assets/Emberdelve/ECS/Components/CollisionLayers.cs",
+                   "Assets/Emberdelve/Editor/EmberdelveEcsCollisionGate.cs"):
+            gates, why = ["EcsCollision"], "legacy collider inventory and ECS layer pairs"
+        elif p in ("Assets/Emberdelve/ECS/Scenes/GameTables.unity",
+                   "Assets/Emberdelve/Editor/GameTablesSceneBuilder.cs"):
+            gates, why = ["EcsCollision", "EcsTables"], "catalog asset and room selection"
+        elif (p in ("Assets/Emberdelve/ECS/App/WorldSetupSystem.cs",
+                    "Assets/Emberdelve/ECS/Authoring/GameTablesAuthoring.cs",
+                    "Assets/Emberdelve/Editor/EmberdelveEcsTablesGate.cs",
+                    "Assets/Emberdelve/Editor/LegacyRoomNavigation.cs",
+                    "Assets/Emberdelve/Editor/LegacyRuleTables.cs") or
+              p.startswith("Assets/Emberdelve/Editor/LegacyTable") or
+              (p.startswith("Assets/Emberdelve/ECS/Components/") and
+               Path(p).stem in ("ContentBlobs", "RuleBlobs", "TableCatalogs", "BakedTables"))):
+            gates, why = ["EcsTables"], "streamed ECS tables against authored values"
         elif (p.startswith("Assets/Emberdelve/ECS/Scenes/") or
               p in ("Assets/Emberdelve/ECS/App/EcsWorldProbe.cs",
                     "Assets/Emberdelve/ECS/Authoring/BootstrapProbeAuthoring.cs",
@@ -147,7 +162,8 @@ def select(paths, sets):
             gates, why, file_edit = ["NetMovement", "NetFinal", "NetDoor", "NetInventory", "NetRoyale", "RuntimeSmokeTest.RunCombatFlow"], "level geometry, authoritative placement and three-floor handoffs", True
         elif p.startswith("Assets/Emberdelve/Runtime/Items/"):
             gates, why, file_edit = ["combat", "NetInventory", DROP, "NetExtraction", "NetCombat", "NetMovement", "NetSkill"], "inventory/equipment affects stats, ownership and outcomes", True
-        elif p.startswith("Assets/Emberdelve/Net/") or p.startswith("Assets/Emberdelve/NetRules/"):
+        elif p.startswith(("Assets/Emberdelve/Net/", "Assets/Emberdelve/NetRules/",
+                           "Assets/Emberdelve/Runtime/Rules/NetRules/")):
             name = Path(p).stem
             if name in ("NetEnemyViews", "EnemyHitPresentationQueue", "BloodHitWindow", "NetCombatFx"):
                 gates, why = ["NetCombat", "Visual"], "replicated enemy presentation"

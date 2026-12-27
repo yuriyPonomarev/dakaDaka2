@@ -161,7 +161,9 @@
       "RuntimeSmokeTest.RunCombatFlow",
       "EcsLocalWorld",
       "NetEcsWorld",
-      "NetEcsPlayer"
+      "NetEcsPlayer",
+      "EcsCollision",
+      "EcsTables"
     ],
     "net-inventory-drop": [
       "Emberdelve.EditorTools.EmberdelveNetInventoryGate.RunInventoryDropProofOnly"

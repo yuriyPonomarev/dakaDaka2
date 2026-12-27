@@ -76,6 +76,72 @@
 | `SkillSlot[]` | Буфер | да | `LoadoutApplySystem` | выбранные умения |
 | `SkillCast` | Компонент | да | `SkillCastSystem` | текущее применение и фаза |
 | `Cooldown[]` | Буфер | да | `SkillCastSystem` | когда умение снова доступно |
+| `BakedSettings` | Компонент | — | `SettingsBaker` | ссылки до публикации в мире, движение, бой, рейд и звуки |
+| `MovementBlob` | Blob | — | `SettingsBaker` | движение, бой, рейд и звуки |
+| `CombatBlob` | Blob | — | `SettingsBaker` | движение, бой, рейд и звуки |
+| `RaidBlob` | Blob | — | `SettingsBaker` | движение, бой, рейд и звуки |
+| `CueSoundMapBlob` | Blob | — | `SettingsBaker` | движение, бой, рейд и звуки |
+| `SoundCueBlob` | Blob | — | `SettingsBaker` | движение, бой, рейд и звуки |
+| `CharacterClassBlob` | Blob | — | `SettingsBaker` | CharacterClassData |
+| `AttributeCurveProfileBlob` | Blob | — | `SettingsBaker` | AttributeCurveProfile |
+| `HitLocationTableBlob` | Blob | — | `SettingsBaker` | HitLocationTable |
+| `StatusRuleBlob` | Blob | — | `SettingsBaker` | движение, бой, рейд и звуки |
+| `CurvePointBlob` | Blob | — | `SettingsBaker` | CurvePoint |
+| `AttributeBonusEntryBlob` | Blob | — | `SettingsBaker` | AttributeBonusEntry |
+| `CombatFlowTuningBlob` | Blob | — | `SettingsBaker` | CombatFlowTuning |
+| `BakedWeapon` | Компонент | — | `WeaponBaker` | ссылки до публикации в мире, оружие и траектории |
+| `WeaponCatalogBlob` | Blob | — | `WeaponBaker` | оружие и траектории |
+| `SwingPatternBlob` | Blob | — | `WeaponBaker` | SwingPatternData |
+| `ContactPathBlob` | Blob | — | `WeaponBaker` | WeaponContactPath |
+| `ComboStepBlob` | Blob | — | `WeaponBaker` | ComboStep |
+| `SwingKeyBlob` | Blob | — | `WeaponBaker` | SwingKey |
+| `ImpactZoneBlob` | Blob | — | `WeaponBaker` | ImpactZone |
+| `ProjectileFalloffKeyBlob` | Blob | — | `WeaponBaker` | ProjectileFalloffKey |
+| `TravelCurveBlob` | Blob | — | `WeaponBaker` | оружие и траектории |
+| `TravelKeyBlob` | Blob | — | `WeaponBaker` | оружие и траектории |
+| `WeaponCatalogRef` | Singleton | — | `WorldSetupSystem` | оружие и траектории |
+| `BakedItemCatalog` | Компонент | — | `ItemCatalogBaker` | ссылки до публикации в мире, предметы, аффиксы и внешний вид |
+| `ItemCatalogBlob` | Blob | — | `ItemCatalogBaker` | предметы, аффиксы и внешний вид |
+| `AffixDefinitionBlob` | Blob | — | `ItemCatalogBaker` | AffixDefinition |
+| `EquipmentRuleBlob` | Blob | — | `ItemCatalogBaker` | предметы, аффиксы и внешний вид |
+| `AffixRouteBlob` | Blob | — | `ItemCatalogBaker` | предметы, аффиксы и внешний вид |
+| `RarityRuleBlob` | Blob | — | `ItemCatalogBaker` | предметы, аффиксы и внешний вид |
+| `ItemIndexBlob` | Blob | — | `ItemCatalogBaker` | ItemCatalog |
+| `ItemVisualCatalogBlob` | Blob | — | `ItemCatalogBaker` | ItemVisualCatalog |
+| `ItemVisualBlob` | Blob | — | `ItemCatalogBaker` | Entry |
+| `WearPartBlob` | Blob | — | `ItemCatalogBaker` | WearPart |
+| `WearSkinBlob` | Blob | — | `ItemCatalogBaker` | WearSkin |
+| `WearClothBlob` | Blob | — | `ItemCatalogBaker` | WearCloth |
+| `ClothCapsuleBlob` | Blob | — | `ItemCatalogBaker` | ClothCapsule |
+| `StatModifierBlob` | Blob | — | `ItemCatalogBaker` | StatModifier |
+| `BakedSkill` | Компонент | — | `SkillBaker` | ссылки до публикации в мире, умения и их наборы |
+| `SkillCatalogBlob` | Blob | — | `SkillBaker` | умения и их наборы |
+| `SkillPoolBlob` | Blob | — | `SkillBaker` | SkillPool |
+| `SkillCatalogRef` | Singleton | — | `WorldSetupSystem` | умения и их наборы |
+| `BakedEnemy` | Компонент | — | `EnemyBaker` | ссылки до публикации в мире, характеристики мобов |
+| `EnemyCatalogBlob` | Blob | — | `EnemyBaker` | характеристики мобов |
+| `EnemyCatalogRef` | Singleton | — | `WorldSetupSystem` | характеристики мобов |
+| `BakedModule` | Компонент | — | `ModuleBaker` | ссылки до публикации в мире, комнаты и навигация |
+| `ModuleCatalogBlob` | Blob | — | `ModuleBaker` | комнаты и навигация |
+| `LayoutBlob` | Blob | — | `ModuleBaker` | DungeonLayoutData |
+| `FloorBlob` | Blob | — | `ModuleBaker` | DungeonModuleCatalog |
+| `MiniMapBlob` | Blob | — | `ModuleBaker` | MiniMapModuleData |
+| `AnchorBlob` | Blob | — | `ModuleBaker` | комнаты и навигация |
+| `RoomNavigationBlob` | Blob | — | `ModuleBaker` | комнаты и навигация |
+| `LampBlob` | Blob | — | `ModuleBaker` | Lamp |
+| `PoolBlob` | Blob | — | `ModuleBaker` | Pool |
+| `ShaftBlob` | Blob | — | `ModuleBaker` | Shaft |
+| `PostBlob` | Blob | — | `ModuleBaker` | Post |
+| `RoomSpecBlob` | Blob | — | `ModuleBaker` | RoomSpec |
+| `CorridorSpecBlob` | Blob | — | `ModuleBaker` | CorridorSpec |
+| `LootSpawnSpecBlob` | Blob | — | `ModuleBaker` | LootSpawnSpec |
+| `EnemySpawnSpecBlob` | Blob | — | `ModuleBaker` | EnemySpawnSpec |
+| `TorchSpecBlob` | Blob | — | `ModuleBaker` | TorchSpec |
+| `ChestSpawnSpecBlob` | Blob | — | `ModuleBaker` | ChestSpawnSpec |
+| `BakedLootTable` | Компонент | — | `LootTableBaker` | ссылки до публикации в мире, параметры добычи и таблицы выпадения |
+| `LootBlob` | Blob | — | `LootTableBaker` | параметры добычи и таблицы выпадения |
+| `LootEntryBlob` | Blob | — | `LootTableBaker` | LootEntry |
+| `RarityWeightBlob` | Blob | — | `LootTableBaker` | RarityWeight |
 | `ItemCatalogRef` | Singleton | — | `WorldSetupSystem` | каталог предметов |
 | `InventoryItem[]` | Буфер | да | `InventoryCommandSystem` | вещи в контейнере |
 | `ItemAffix[]` | Буфер | да | `InventoryCommandSystem` | номер вещи, свойство, значение |

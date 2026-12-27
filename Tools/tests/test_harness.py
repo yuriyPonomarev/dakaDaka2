@@ -47,6 +47,19 @@ class SelectionTests(unittest.TestCase):
         self.assertTrue(self.plan("Assets/Emberdelve/ECS/App/GameBootstrap.cs")["requiresFullApproval"])
         self.assertTrue(self.plan("Assets/Emberdelve/ECS/Tests/LaunchTests.cs")["editMode"])
 
+    def test_tables_collision_and_relocated_network_rules(self):
+        root = "Assets/Emberdelve/"
+        self.assertEqual(self.plan(root + "ECS/Components/CollisionLayers.cs")["gates"], ["EcsCollision"])
+        self.assertEqual(self.plan(root + "Editor/LegacyTableFields.cs")["gates"], ["EcsTables"])
+        tables = self.plan(root + "ECS/Scenes/GameTables.unity.meta")
+        self.assertEqual(tables["gates"], ["EcsCollision", "EcsTables"])
+        self.assertTrue(set(tables["gates"]) <= set(SETS["all"]))
+        self.assertFalse(tables["requiresFullApproval"])
+        for name in ("CorpseInteractionGate.cs", "CombatIntentGate.cs", "InputSanitizer.cs"):
+            moved = self.plan(root + "Runtime/Rules/NetRules/" + name)
+            self.assertEqual(moved["gates"], self.plan(root + "NetRules/" + name)["gates"])
+            self.assertTrue(moved["editMode"])
+
     def test_ecs_measurements_use_explicit_mirror_checks(self):
         plan = self.plan("Assets/Emberdelve/Editor/EmberdelveEcsIterationGate.cs",
                          "Assets/Emberdelve/Editor/R8aSavedSerializationGate.cs",

@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using Emberdelve.Core;
 using Emberdelve.Interaction;
 
@@ -80,6 +81,11 @@ namespace Emberdelve.AI
             return true;
         }
 
+        // A prefab opened for baking lives in a separate PhysicsScene. Never query the active
+        // game scene for its surfaces. Regular raid geometry lives in the default scene.
+        private static PhysicsScene PhysicsFor(Transform geometry) =>
+            geometry == null ? Physics.defaultPhysicsScene : geometry.gameObject.scene.GetPhysicsScene();
+
         private static bool Relevant(Collider collider, Transform geometry)
         {
             if (collider == null || (geometry != null && !collider.transform.IsChildOf(geometry))) return false;
@@ -92,7 +98,7 @@ namespace Emberdelve.AI
         // lowest standing-clear support; a solid terrace blocks its underlying floor and keeps its top.
         private static bool TryBakeGround(Vector3 point, float top, float bottom, int mask, Transform geometry, out float height)
         {
-            int count = Physics.RaycastNonAlloc(new Vector3(point.x, top, point.z), Vector3.down, GroundHits, top-bottom, mask, QueryTriggerInteraction.Ignore);
+            int count = PhysicsFor(geometry).Raycast(new Vector3(point.x, top, point.z), Vector3.down, GroundHits, top-bottom, mask, QueryTriggerInteraction.Ignore);
             height = float.PositiveInfinity;
             if (count == GroundHits.Length) return false;
             for (int i = 0; i < count; i++)
@@ -106,7 +112,7 @@ namespace Emberdelve.AI
 
         private static bool TryGround(Vector3 point,float top,float bottom,int mask,Transform geometry,out float height)
         {
-            int count=Physics.RaycastNonAlloc(new Vector3(point.x,top,point.z),Vector3.down,GroundHits,top-bottom,mask,QueryTriggerInteraction.Ignore);
+            int count=PhysicsFor(geometry).Raycast(new Vector3(point.x,top,point.z),Vector3.down,GroundHits,top-bottom,mask,QueryTriggerInteraction.Ignore);
             height=float.NegativeInfinity;
             if(count==GroundHits.Length) return false;
             for(int i=0;i<count;i++)
@@ -118,7 +124,7 @@ namespace Emberdelve.AI
         private static bool BodyClear(Vector3 foot,int mask,Transform geometry)
         {
             // Clearance starts above the step envelope so a normal tread does not block its own ascent.
-            int count=Physics.OverlapCapsuleNonAlloc(foot+Vector3.up*.55f,foot+Vector3.up*1.55f,.22f,BodyHits,mask,QueryTriggerInteraction.Ignore);
+            int count=PhysicsFor(geometry).OverlapCapsule(foot+Vector3.up*.55f,foot+Vector3.up*1.55f,.22f,BodyHits,mask,QueryTriggerInteraction.Ignore);
             if(count==BodyHits.Length) return false;
             for(int i=0;i<count;i++) if(Relevant(BodyHits[i],geometry)) return false;
             return true;

@@ -4,7 +4,7 @@
     "OpenIK.Runtime",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner",
-    "Emberdelve.Runtime",
+    "Emberdelve.Runtime", "Emberdelve.Components",
     "Emberdelve.Rules",
     "Emberdelve.Editor"
   ],
