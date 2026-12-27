@@ -1,0 +1,1253 @@
+{
+  "commits": {
+    "before": "9bfc43433",
+    "after": "05452817d"
+  },
+  "full_runs": [
+    "20261227-044407-719",
+    "20261227-170028-863"
+  ],
+  "EditMode": {
+    "unchanged": 2093,
+    "added": [
+      [
+        "Emberdelve.Tests.LaunchTests.NormalLaunchLeavesNetworkingToTheLegacyGame(\"\")",
+        "Passed"
+      ],
+      [
+        "Emberdelve.Tests.LaunchTests.NormalLaunchLeavesNetworkingToTheLegacyGame(\"-batchmode -nographics -ember-ecs-proof\")",
+        "Passed"
+      ],
+      [
+        "Emberdelve.Tests.LaunchTests.NormalLaunchLeavesNetworkingToTheLegacyGame(\"-ember-ecs-loopback=false\")",
+        "Passed"
+      ],
+      [
+        "Emberdelve.Tests.LaunchTests.NormalLaunchLeavesNetworkingToTheLegacyGame(\"-ember-net client -ember-port 7777\")",
+        "Passed"
+      ],
+      [
+        "Emberdelve.Tests.LaunchTests.NormalLaunchLeavesNetworkingToTheLegacyGame(\"-ember-net host\")",
+        "Passed"
+      ],
+      [
+        "Emberdelve.Tests.LaunchTests.NormalLaunchLeavesNetworkingToTheLegacyGame(\"-ember-net server\")",
+        "Passed"
+      ],
+      [
+        "Emberdelve.Tests.LaunchTests.ProbeRequiresItsOwnExplicitSwitch",
+        "Passed"
+      ]
+    ],
+    "failed": [
+      "Emberdelve.Combat.Tests.EnemySwingDirectionTests.SwordClipEnemies_SweepFromTheAttackersRightToLeft(\"Assets/Emberdelve/Data/Pattern_MaulSweep.asset\")",
+      "Emberdelve.Combat.Tests.HandsRulesTests.HandUseIsDerivedFromWeaponData",
+      "Emberdelve.Combat.Tests.HeldTorchCombatTests.TorchChainRequiresOpenerHitsOncePerStepWithFireAndResets",
+      "Emberdelve.Combat.Tests.SwordFamilyTests.TwoHanded_ChainAndReplyKeepTheirWindowsAndCrossTheAimInOrder",
+      "Emberdelve.Tests.Visual.AnatomyRangeTests.BodiesKeepEveryJointInRangeWithEveryMeleeWeapon",
+      "Emberdelve.Tests.Visual.AnatomyRangeTests.FirstPersonHandsStayInTheWristAndForearmRanges",
+      "Emberdelve.Tests.Visual.EnemyVisualQuaterniusTests.DerivedMeshes_KeepTheSkinning_AndHaveUvsInTheTexture",
+      "Emberdelve.Tests.Visual.EnemyVisualQuaterniusTests.Variant_Controller_KeepsTheDriverContract(\"Archer\")",
+      "Emberdelve.Tests.Visual.EnemyVisualQuaterniusTests.Variant_Controller_KeepsTheDriverContract(\"Mage\")",
+      "Emberdelve.Tests.Visual.EnemyVisualQuaterniusTests.Variant_Controller_KeepsTheDriverContract(\"Minion\")",
+      "Emberdelve.Tests.Visual.EnemyVisualQuaterniusTests.Variant_Controller_KeepsTheDriverContract(\"Rogue\")",
+      "Emberdelve.Tests.Visual.GreatswordMotionTests.GauntletsClearEachOtherThroughThrustAndTransfer(\"second\",30)",
+      "Emberdelve.Tests.Visual.GreatswordMotionTests.GauntletsClearEachOtherThroughThrustAndTransfer(\"second\",60)",
+      "Emberdelve.Tests.Visual.GreatswordMotionTests.GauntletsClearEachOtherThroughThrustAndTransfer(\"third\",30)",
+      "Emberdelve.Tests.Visual.GreatswordMotionTests.GauntletsClearEachOtherThroughThrustAndTransfer(\"third\",60)",
+      "Emberdelve.Tests.Visual.GreatswordMotionTests.HighTransferClearsFaceAndHelmet(30,False)",
+      "Emberdelve.Tests.Visual.GreatswordMotionTests.HighTransferClearsFaceAndHelmet(30,True)",
+      "Emberdelve.Tests.Visual.GreatswordMotionTests.HighTransferClearsFaceAndHelmet(60,False)",
+      "Emberdelve.Tests.Visual.GreatswordMotionTests.HighTransferClearsFaceAndHelmet(60,True)",
+      "Emberdelve.Tests.Visual.WeaponViewModelTests.ClassArms_WearTheClassGloves_AndDoNotDrawWornGlovesOverThem",
+      "Emberdelve.Tests.Visual.WeaponViewModelTests.EnemyPrefab_DoesNotReferenceAKayKitMesh_AndFacesForward(\"Warrior\")",
+      "Emberdelve.Tests.Visual.WeaponViewModelTests.EnemyWeapons_ArePolyHavenModels_AtTheSizeOfTheVariant(\"Warrior\")",
+      "Emberdelve.Visual.Tests.OathbrokenGreatswordTests.DamageZonesCoverEveryLocationAndFollowTheAnimatedBones"
+    ]
+  },
+  "scenarios": {
+    "AffixDefinition": {
+      "before": {
+        "passed": true,
+        "checks": 170,
+        "failures": 0,
+        "seconds": 5.19
+      },
+      "after": {
+        "passed": true,
+        "checks": 170,
+        "failures": 0,
+        "seconds": 14.7
+      }
+    },
+    "AffixProfile": {
+      "before": {
+        "passed": true,
+        "checks": 18766,
+        "failures": 0,
+        "seconds": 23.71
+      },
+      "after": {
+        "passed": true,
+        "checks": 18766,
+        "failures": 0,
+        "seconds": 38.22
+      }
+    },
+    "AffixRoute": {
+      "before": {
+        "passed": true,
+        "checks": 48,
+        "failures": 0,
+        "seconds": 0.01
+      },
+      "after": {
+        "passed": true,
+        "checks": 48,
+        "failures": 0,
+        "seconds": 0.02
+      }
+    },
+    "AttributeData": {
+      "before": {
+        "passed": true,
+        "checks": 28,
+        "failures": 0,
+        "seconds": 0
+      },
+      "after": {
+        "passed": true,
+        "checks": 28,
+        "failures": 0,
+        "seconds": 0.01
+      }
+    },
+    "AttributeRules": {
+      "before": {
+        "passed": true,
+        "checks": 153,
+        "failures": 0,
+        "seconds": 0.01
+      },
+      "after": {
+        "passed": true,
+        "checks": 153,
+        "failures": 0,
+        "seconds": 0.01
+      }
+    },
+    "BladeDefense": {
+      "before": {
+        "passed": true,
+        "checks": 744,
+        "failures": 0,
+        "seconds": 0.07
+      },
+      "after": {
+        "passed": true,
+        "checks": 744,
+        "failures": 0,
+        "seconds": 0.11
+      }
+    },
+    "EffectiveStats": {
+      "before": {
+        "passed": true,
+        "checks": 30,
+        "failures": 0,
+        "seconds": 0.02
+      },
+      "after": {
+        "passed": true,
+        "checks": 30,
+        "failures": 0,
+        "seconds": 0.03
+      }
+    },
+    "ItemCatalog": {
+      "before": {
+        "passed": true,
+        "checks": 159,
+        "failures": 0,
+        "seconds": 18.73
+      },
+      "after": {
+        "passed": true,
+        "checks": 159,
+        "failures": 0,
+        "seconds": 33.31
+      }
+    },
+    "ItemInstance": {
+      "before": {
+        "passed": true,
+        "checks": 50,
+        "failures": 0,
+        "seconds": 0.01
+      },
+      "after": {
+        "passed": true,
+        "checks": 50,
+        "failures": 0,
+        "seconds": 0.01
+      }
+    },
+    "LootGoldenCapture": {
+      "before": {
+        "passed": true,
+        "checks": 53,
+        "failures": 0,
+        "seconds": 0.01
+      },
+      "after": {
+        "passed": true,
+        "checks": 53,
+        "failures": 0,
+        "seconds": 0.02
+      }
+    },
+    "LootRoller": {
+      "before": {
+        "passed": true,
+        "checks": 242,
+        "failures": 0,
+        "seconds": 0.01
+      },
+      "after": {
+        "passed": true,
+        "checks": 242,
+        "failures": 0,
+        "seconds": 0.01
+      }
+    },
+    "RarityLadder": {
+      "before": {
+        "passed": false,
+        "checks": 1160,
+        "failures": 7,
+        "seconds": 0.23
+      },
+      "after": {
+        "passed": false,
+        "checks": 1160,
+        "failures": 7,
+        "seconds": 0.37
+      }
+    },
+    "ActionSpeed": {
+      "before": {
+        "passed": false,
+        "checks": 194,
+        "failures": 5,
+        "seconds": 14.71
+      },
+      "after": {
+        "passed": false,
+        "checks": 194,
+        "failures": 5,
+        "seconds": 23.13
+      }
+    },
+    "ArmorAffix": {
+      "before": {
+        "passed": true,
+        "checks": 49,
+        "failures": 0,
+        "seconds": 5.92
+      },
+      "after": {
+        "passed": true,
+        "checks": 49,
+        "failures": 0,
+        "seconds": 11.21
+      }
+    },
+    "AttributeAction": {
+      "before": {
+        "passed": true,
+        "checks": 258,
+        "failures": 0,
+        "seconds": 5.17
+      },
+      "after": {
+        "passed": true,
+        "checks": 258,
+        "failures": 0,
+        "seconds": 11.66
+      }
+    },
+    "AttributeCurve": {
+      "before": {
+        "passed": true,
+        "checks": 84,
+        "failures": 0,
+        "seconds": 26.06
+      },
+      "after": {
+        "passed": true,
+        "checks": 84,
+        "failures": 0,
+        "seconds": 44.65
+      }
+    },
+    "AttributeSkill": {
+      "before": {
+        "passed": false,
+        "checks": 1078,
+        "failures": 25,
+        "seconds": 316.66
+      },
+      "after": {
+        "passed": false,
+        "checks": 1078,
+        "failures": 25,
+        "seconds": 322.59
+      }
+    },
+    "AttributeVitals": {
+      "before": {
+        "passed": true,
+        "checks": 191,
+        "failures": 0,
+        "seconds": 5.06
+      },
+      "after": {
+        "passed": true,
+        "checks": 191,
+        "failures": 0,
+        "seconds": 8.78
+      }
+    },
+    "BuilderOwnership": {
+      "before": {
+        "passed": true,
+        "checks": 17,
+        "failures": 0,
+        "seconds": 0.04
+      },
+      "after": {
+        "passed": true,
+        "checks": 17,
+        "failures": 0,
+        "seconds": 0.06
+      }
+    },
+    "ChestInstance": {
+      "before": {
+        "passed": true,
+        "checks": 21,
+        "failures": 0,
+        "seconds": 5.82
+      },
+      "after": {
+        "passed": true,
+        "checks": 21,
+        "failures": 0,
+        "seconds": 9.57
+      }
+    },
+    "ChestPartial": {
+      "before": {
+        "passed": true,
+        "checks": 17,
+        "failures": 0,
+        "seconds": 5.47
+      },
+      "after": {
+        "passed": true,
+        "checks": 17,
+        "failures": 0,
+        "seconds": 8.91
+      }
+    },
+    "CloakSlot": {
+      "before": {
+        "passed": true,
+        "checks": 6653,
+        "failures": 0,
+        "seconds": 26.59
+      },
+      "after": {
+        "passed": true,
+        "checks": 6653,
+        "failures": 0,
+        "seconds": 35.8
+      }
+    },
+    "CombatAuthority": {
+      "before": {
+        "passed": true,
+        "checks": 51,
+        "failures": 0,
+        "seconds": 5.44
+      },
+      "after": {
+        "passed": true,
+        "checks": 51,
+        "failures": 0,
+        "seconds": 9.4
+      }
+    },
+    "CombatData": {
+      "before": {
+        "passed": true,
+        "checks": 22,
+        "failures": 0,
+        "seconds": 5.5
+      },
+      "after": {
+        "passed": true,
+        "checks": 22,
+        "failures": 0,
+        "seconds": 9.95
+      }
+    },
+    "CombatFlow": {
+      "before": {
+        "passed": true,
+        "checks": 623,
+        "failures": 0,
+        "seconds": 53.77
+      },
+      "after": {
+        "passed": true,
+        "checks": 623,
+        "failures": 0,
+        "seconds": 64.49
+      }
+    },
+    "CombatHud": {
+      "before": {
+        "passed": false,
+        "checks": 140,
+        "failures": 26,
+        "seconds": 6
+      },
+      "after": {
+        "passed": false,
+        "checks": 140,
+        "failures": 26,
+        "seconds": 9.9
+      }
+    },
+    "ContainerSnapshot": {
+      "before": {
+        "passed": false,
+        "checks": 1029,
+        "failures": 23,
+        "seconds": 5.78
+      },
+      "after": {
+        "passed": false,
+        "checks": 1029,
+        "failures": 23,
+        "seconds": 9.86
+      }
+    },
+    "D3Content": {
+      "before": {
+        "passed": false,
+        "checks": 53,
+        "failures": 1,
+        "seconds": 32.22
+      },
+      "after": {
+        "passed": false,
+        "checks": 53,
+        "failures": 1,
+        "seconds": 44.05
+      }
+    },
+    "DrawSpeed": {
+      "before": {
+        "passed": true,
+        "checks": 296,
+        "failures": 0,
+        "seconds": 32.47
+      },
+      "after": {
+        "passed": true,
+        "checks": 296,
+        "failures": 0,
+        "seconds": 40.41
+      }
+    },
+    "EnemySweep": {
+      "before": {
+        "passed": true,
+        "checks": 292,
+        "failures": 0,
+        "seconds": 47.35
+      },
+      "after": {
+        "passed": true,
+        "checks": 292,
+        "failures": 0,
+        "seconds": 56.93
+      }
+    },
+    "FlatDamageAffix": {
+      "before": {
+        "passed": true,
+        "checks": 47,
+        "failures": 0,
+        "seconds": 5.7
+      },
+      "after": {
+        "passed": true,
+        "checks": 47,
+        "failures": 0,
+        "seconds": 9.43
+      }
+    },
+    "GearInstance": {
+      "before": {
+        "passed": true,
+        "checks": 62,
+        "failures": 0,
+        "seconds": 5.48
+      },
+      "after": {
+        "passed": true,
+        "checks": 62,
+        "failures": 0,
+        "seconds": 11.33
+      }
+    },
+    "Hands": {
+      "before": {
+        "passed": true,
+        "checks": 92,
+        "failures": 0,
+        "seconds": 5.8
+      },
+      "after": {
+        "passed": true,
+        "checks": 92,
+        "failures": 0,
+        "seconds": 11.97
+      }
+    },
+    "InteractionSpeed": {
+      "before": {
+        "passed": true,
+        "checks": 199,
+        "failures": 0,
+        "seconds": 28.26
+      },
+      "after": {
+        "passed": true,
+        "checks": 199,
+        "failures": 0,
+        "seconds": 40.37
+      }
+    },
+    "InventoryAuthority": {
+      "before": {
+        "passed": true,
+        "checks": 116,
+        "failures": 0,
+        "seconds": 6.12
+      },
+      "after": {
+        "passed": true,
+        "checks": 116,
+        "failures": 0,
+        "seconds": 9.33
+      }
+    },
+    "InventoryStackId": {
+      "before": {
+        "passed": true,
+        "checks": 56,
+        "failures": 0,
+        "seconds": 5.49
+      },
+      "after": {
+        "passed": true,
+        "checks": 56,
+        "failures": 0,
+        "seconds": 7.75
+      }
+    },
+    "KitState": {
+      "before": {
+        "passed": true,
+        "checks": 68,
+        "failures": 0,
+        "seconds": 5.77
+      },
+      "after": {
+        "passed": true,
+        "checks": 68,
+        "failures": 0,
+        "seconds": 8.21
+      }
+    },
+    "LoadoutD3c": {
+      "before": {
+        "passed": true,
+        "checks": 247,
+        "failures": 0,
+        "seconds": 5.9
+      },
+      "after": {
+        "passed": true,
+        "checks": 247,
+        "failures": 0,
+        "seconds": 9.14
+      }
+    },
+    "LoadoutRevision": {
+      "before": {
+        "passed": true,
+        "checks": 35,
+        "failures": 0,
+        "seconds": 5.53
+      },
+      "after": {
+        "passed": true,
+        "checks": 35,
+        "failures": 0,
+        "seconds": 8.16
+      }
+    },
+    "LootPipeline": {
+      "before": {
+        "passed": true,
+        "checks": 9942,
+        "failures": 0,
+        "seconds": 5.9
+      },
+      "after": {
+        "passed": true,
+        "checks": 9942,
+        "failures": 0,
+        "seconds": 9.1
+      }
+    },
+    "MovementLifecycle": {
+      "before": {
+        "passed": true,
+        "checks": 77,
+        "failures": 0,
+        "seconds": 9.83
+      },
+      "after": {
+        "passed": true,
+        "checks": 77,
+        "failures": 0,
+        "seconds": 15.98
+      }
+    },
+    "MultiPlayer": {
+      "before": {
+        "passed": true,
+        "checks": 149,
+        "failures": 0,
+        "seconds": 26.07
+      },
+      "after": {
+        "passed": true,
+        "checks": 149,
+        "failures": 0,
+        "seconds": 31.88
+      }
+    },
+    "NetSeams": {
+      "before": {
+        "passed": true,
+        "checks": 163,
+        "failures": 0,
+        "seconds": 6.57
+      },
+      "after": {
+        "passed": true,
+        "checks": 163,
+        "failures": 0,
+        "seconds": 8.27
+      }
+    },
+    "NumericAffix": {
+      "before": {
+        "passed": true,
+        "checks": 41,
+        "failures": 0,
+        "seconds": 5.6
+      },
+      "after": {
+        "passed": true,
+        "checks": 41,
+        "failures": 0,
+        "seconds": 7.54
+      }
+    },
+    "ProjectileBlock": {
+      "before": {
+        "passed": true,
+        "checks": 206,
+        "failures": 0,
+        "seconds": 5.79
+      },
+      "after": {
+        "passed": true,
+        "checks": 206,
+        "failures": 0,
+        "seconds": 8.14
+      }
+    },
+    "ProjectileSim": {
+      "before": {
+        "passed": true,
+        "checks": 109,
+        "failures": 0,
+        "seconds": 5.56
+      },
+      "after": {
+        "passed": true,
+        "checks": 109,
+        "failures": 0,
+        "seconds": 7.38
+      }
+    },
+    "RangedLocation": {
+      "before": {
+        "passed": true,
+        "checks": 100,
+        "failures": 0,
+        "seconds": 5.57
+      },
+      "after": {
+        "passed": true,
+        "checks": 100,
+        "failures": 0,
+        "seconds": 7.49
+      }
+    },
+    "ReloadSpeed": {
+      "before": {
+        "passed": true,
+        "checks": 171,
+        "failures": 0,
+        "seconds": 17.21
+      },
+      "after": {
+        "passed": true,
+        "checks": 171,
+        "failures": 0,
+        "seconds": 18.76
+      }
+    },
+    "Riposte": {
+      "before": {
+        "passed": true,
+        "checks": 146,
+        "failures": 0,
+        "seconds": 6.03
+      },
+      "after": {
+        "passed": true,
+        "checks": 146,
+        "failures": 0,
+        "seconds": 7.58
+      }
+    },
+    "RolledAttributes": {
+      "before": {
+        "passed": true,
+        "checks": 86,
+        "failures": 0,
+        "seconds": 5.6
+      },
+      "after": {
+        "passed": true,
+        "checks": 86,
+        "failures": 0,
+        "seconds": 7.48
+      }
+    },
+    "SenderOwnership": {
+      "before": {
+        "passed": true,
+        "checks": 169,
+        "failures": 0,
+        "seconds": 31.81
+      },
+      "after": {
+        "passed": true,
+        "checks": 169,
+        "failures": 0,
+        "seconds": 33.36
+      }
+    },
+    "SkillAuthority": {
+      "before": {
+        "passed": true,
+        "checks": 161,
+        "failures": 0,
+        "seconds": 5.71
+      },
+      "after": {
+        "passed": true,
+        "checks": 161,
+        "failures": 0,
+        "seconds": 7.25
+      }
+    },
+    "SkillCooldown": {
+      "before": {
+        "passed": true,
+        "checks": 253,
+        "failures": 0,
+        "seconds": 17.28
+      },
+      "after": {
+        "passed": true,
+        "checks": 253,
+        "failures": 0,
+        "seconds": 18.7
+      }
+    },
+    "SkillPower": {
+      "before": {
+        "passed": true,
+        "checks": 119,
+        "failures": 0,
+        "seconds": 16.65
+      },
+      "after": {
+        "passed": true,
+        "checks": 119,
+        "failures": 0,
+        "seconds": 18.13
+      }
+    },
+    "Slots": {
+      "before": {
+        "passed": false,
+        "checks": 442,
+        "failures": 3,
+        "seconds": 27.23
+      },
+      "after": {
+        "passed": false,
+        "checks": 442,
+        "failures": 3,
+        "seconds": 28.88
+      }
+    },
+    "SweptMelee": {
+      "before": {
+        "passed": true,
+        "checks": 1148,
+        "failures": 0,
+        "seconds": 12.67
+      },
+      "after": {
+        "passed": true,
+        "checks": 1148,
+        "failures": 0,
+        "seconds": 14.18
+      }
+    },
+    "TurnCeiling": {
+      "before": {
+        "passed": true,
+        "checks": 182,
+        "failures": 0,
+        "seconds": 5.85
+      },
+      "after": {
+        "passed": true,
+        "checks": 182,
+        "failures": 0,
+        "seconds": 7.25
+      }
+    },
+    "NetAdmission": {
+      "before": {
+        "passed": true,
+        "checks": 107,
+        "failures": 0,
+        "seconds": 177.42
+      },
+      "after": {
+        "passed": true,
+        "checks": 107,
+        "failures": 0,
+        "seconds": 358.07
+      }
+    },
+    "NetCombat": {
+      "before": {
+        "passed": true,
+        "checks": 394,
+        "failures": 0,
+        "seconds": 212.71
+      },
+      "after": {
+        "passed": true,
+        "checks": 394,
+        "failures": 0,
+        "seconds": 236.07
+      }
+    },
+    "NetDoor": {
+      "before": {
+        "passed": true,
+        "checks": 48,
+        "failures": 0,
+        "seconds": 59.35
+      },
+      "after": {
+        "passed": true,
+        "checks": 48,
+        "failures": 0,
+        "seconds": 65.96
+      }
+    },
+    "NetFinal": {
+      "before": {
+        "passed": true,
+        "checks": 172,
+        "failures": 0,
+        "seconds": 157.31
+      },
+      "after": {
+        "passed": true,
+        "checks": 172,
+        "failures": 0,
+        "seconds": 193.83
+      }
+    },
+    "NetExtraction": {
+      "before": {
+        "passed": true,
+        "checks": 136,
+        "failures": 0,
+        "seconds": 110.74
+      },
+      "after": {
+        "passed": true,
+        "checks": 136,
+        "failures": 0,
+        "seconds": 125.85
+      }
+    },
+    "NetInventory": {
+      "before": {
+        "passed": true,
+        "checks": 149,
+        "failures": 0,
+        "seconds": 146.41
+      },
+      "after": {
+        "passed": true,
+        "checks": 149,
+        "failures": 0,
+        "seconds": 158.87
+      }
+    },
+    "NetInventory.RunInventoryDropProofOnly": {
+      "before": {
+        "passed": true,
+        "checks": 21,
+        "failures": 0,
+        "seconds": 48.09
+      },
+      "after": {
+        "passed": true,
+        "checks": 21,
+        "failures": 0,
+        "seconds": 54.75
+      }
+    },
+    "NetMovement": {
+      "before": {
+        "passed": true,
+        "checks": 198,
+        "failures": 0,
+        "seconds": 77.87
+      },
+      "after": {
+        "passed": true,
+        "checks": 198,
+        "failures": 0,
+        "seconds": 85.14
+      }
+    },
+    "NetRoyale": {
+      "before": {
+        "passed": true,
+        "checks": 372,
+        "failures": 0,
+        "seconds": 190.95
+      },
+      "after": {
+        "passed": true,
+        "checks": 372,
+        "failures": 0,
+        "seconds": 209.27
+      }
+    },
+    "NetProof": {
+      "before": {
+        "passed": true,
+        "checks": 35,
+        "failures": 0,
+        "seconds": 41.05
+      },
+      "after": {
+        "passed": true,
+        "checks": 35,
+        "failures": 0,
+        "seconds": 111.6
+      }
+    },
+    "NetSkill": {
+      "before": {
+        "passed": true,
+        "checks": 127,
+        "failures": 0,
+        "seconds": 59.65
+      },
+      "after": {
+        "passed": true,
+        "checks": 127,
+        "failures": 0,
+        "seconds": 61.14
+      }
+    },
+    "RetroVisual": {
+      "before": {
+        "passed": false,
+        "checks": 90,
+        "failures": 3,
+        "seconds": 57.9
+      },
+      "after": {
+        "passed": false,
+        "checks": 90,
+        "failures": 3,
+        "seconds": 66.49
+      }
+    },
+    "Visual": {
+      "before": {
+        "passed": true,
+        "checks": 216,
+        "failures": 0,
+        "seconds": 33.48
+      },
+      "after": {
+        "passed": true,
+        "checks": 216,
+        "failures": 0,
+        "seconds": 38.36
+      }
+    },
+    "RuntimeSmokeTest.RunCombatFlow": {
+      "before": {
+        "passed": false,
+        "checks": 265,
+        "failures": 8,
+        "seconds": 71.74
+      },
+      "after": {
+        "passed": false,
+        "checks": 265,
+        "failures": 2,
+        "seconds": 105.81
+      }
+    },
+    "EcsLocalWorld": {
+      "before": null,
+      "after": {
+        "passed": true,
+        "checks": 1,
+        "failures": 0,
+        "seconds": 19.14
+      }
+    },
+    "NetEcsWorld": {
+      "before": null,
+      "after": {
+        "passed": true,
+        "checks": 1,
+        "failures": 0,
+        "seconds": 9.19
+      }
+    },
+    "NetEcsPlayer": {
+      "before": null,
+      "after": {
+        "passed": true,
+        "checks": 3,
+        "failures": 0,
+        "seconds": 240.26
+      }
+    }
+  },
+  "T4": {
+    "20261227-063904-406": [
+      {
+        "compile_reload_ms": 9790.603,
+        "enter_play_ms": 4398.571,
+        "total_ms": 14189.175
+      },
+      {
+        "compile_reload_ms": 9684.147,
+        "enter_play_ms": 4661.308,
+        "total_ms": 14345.455
+      },
+      {
+        "compile_reload_ms": 9612.064,
+        "enter_play_ms": 4403.896,
+        "total_ms": 14015.96
+      },
+      {
+        "compile_reload_ms": 9194.322,
+        "enter_play_ms": 4655.268,
+        "total_ms": 13849.589
+      },
+      {
+        "compile_reload_ms": 9768.553,
+        "enter_play_ms": 4635.855,
+        "total_ms": 14404.409
+      },
+      {
+        "compile_reload_ms": 9663.4,
+        "enter_play_ms": 4564.618,
+        "total_ms": 14228.017
+      }
+    ],
+    "20261227-164330-170": [
+      {
+        "compile_reload_ms": 13404.77,
+        "enter_play_ms": 8299.657,
+        "total_ms": 21704.427
+      },
+      {
+        "compile_reload_ms": 14441.853,
+        "enter_play_ms": 7895.024,
+        "total_ms": 22336.877
+      },
+      {
+        "compile_reload_ms": 14436.732,
+        "enter_play_ms": 9251.518,
+        "total_ms": 23688.25
+      },
+      {
+        "compile_reload_ms": 13691.321,
+        "enter_play_ms": 8436.458,
+        "total_ms": 22127.779
+      },
+      {
+        "compile_reload_ms": 12962.214,
+        "enter_play_ms": 8683.447,
+        "total_ms": 21645.661
+      },
+      {
+        "compile_reload_ms": 13966.0,
+        "enter_play_ms": 7798.101,
+        "total_ms": 21764.101
+      }
+    ]
+  },
+  "T6": {
+    "20261227-064325-279": [
+      {
+        "clean_s": 89.321,
+        "repeat_s": 19.0
+      },
+      {
+        "clean_s": 71.599,
+        "repeat_s": 19.598
+      },
+      {
+        "clean_s": 73.012,
+        "repeat_s": 18.857
+      }
+    ],
+    "20261227-164711-265": [
+      {
+        "clean_s": 149.43,
+        "repeat_s": 34.438
+      },
+      {
+        "clean_s": 134.094,
+        "repeat_s": 34.003
+      },
+      {
+        "clean_s": 126.124,
+        "repeat_s": 32.874
+      }
+    ]
+  },
+  "R3_headless": [
+    {
+      "phase": "before",
+      "run": "20261227-064325-279",
+      "iteration": 0,
+      "warmup": true,
+      "elapsedMs": 1567.79,
+      "bytes": 938795145
+    },
+    {
+      "phase": "after",
+      "run": "20261227-164711-265",
+      "iteration": 0,
+      "warmup": true,
+      "elapsedMs": 1846.68,
+      "bytes": 948424509
+    },
+    {
+      "phase": "after",
+      "run": "20261227-164711-265",
+      "iteration": 1,
+      "warmup": false,
+      "elapsedMs": 1779.09,
+      "bytes": 948424509
+    },
+    {
+      "phase": "before",
+      "run": "20261227-064325-279",
+      "iteration": 1,
+      "warmup": false,
+      "elapsedMs": 1408.55,
+      "bytes": 938795145
+    },
+    {
+      "phase": "before",
+      "run": "20261227-064325-279",
+      "iteration": 2,
+      "warmup": false,
+      "elapsedMs": 1424.14,
+      "bytes": 938795145
+    },
+    {
+      "phase": "after",
+      "run": "20261227-164711-265",
+      "iteration": 2,
+      "warmup": false,
+      "elapsedMs": 1765.86,
+      "bytes": 948424509
+    },
+    {
+      "phase": "after",
+      "run": "20261227-164711-265",
+      "iteration": 3,
+      "warmup": false,
+      "elapsedMs": 1761.77,
+      "bytes": 948424509
+    },
+    {
+      "phase": "before",
+      "run": "20261227-064325-279",
+      "iteration": 3,
+      "warmup": false,
+      "elapsedMs": 1388.04,
+      "bytes": 938795145
+    }
+  ]
+}
