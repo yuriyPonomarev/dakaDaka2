@@ -25,7 +25,15 @@
     "Emberdelve.Audio",
     "Emberdelve.UI",
     "Emberdelve.Net",
-    "Unity.NetCode"
+    "Unity.NetCode",
+    "Unity.Transforms",
+    "Unity.CharacterController",
+    "Unity.NetCode.Authoring.Hybrid",
+    "Unity.NetCode.Physics",
+    "Unity.NetCode.Physics.Hybrid",
+    "Unity.Physics.Hybrid",
+    "Unity.Networking.Transport",
+    "Emberdelve.Simulation.Player"
   ],
   "includePlatforms": [
     "Editor"

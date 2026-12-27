@@ -1,0 +1,53 @@
+using Emberdelve.Components;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.Physics;
+using Unity.Transforms;
+using UnityEngine;
+
+namespace Emberdelve.Authoring
+{
+    public sealed class SliceRoomAuthoring : MonoBehaviour
+    {
+        [System.Serializable]
+        public struct Box
+        {
+            public Vector3 Center, Size;
+            public Quaternion Rotation;
+            public bool Door;
+        }
+        public Box[] Geometry;
+        public GameObject Player, Enemy;
+
+        private sealed class RoomBaker : Baker<SliceRoomAuthoring>
+        {
+            public override void Bake(SliceRoomAuthoring a)
+            {
+                var room = GetEntity(TransformUsageFlags.None);
+                AddComponent(room, new SliceRoom
+                {
+                    Player = GetEntity(a.Player, TransformUsageFlags.Dynamic),
+                    Enemy = GetEntity(a.Enemy, TransformUsageFlags.Dynamic)
+                });
+                AddBuffer<SpawnRequest>(room);
+                AddBuffer<FloorReady>(room);
+                AddBuffer<RosterChange>(room);
+                AddComponent<SliceMetrics>(room);
+                foreach (var box in a.Geometry)
+                {
+                    var collider = Unity.Physics.BoxCollider.Create(new BoxGeometry
+                    {
+                        Size = box.Size, Orientation = quaternion.identity, BevelRadius = 0
+                    }, CollisionMatrix.For(CollisionLayers.World));
+                    AddBlobAsset(ref collider, out _);
+                    var obstacle = CreateAdditionalEntity(TransformUsageFlags.ManualOverride);
+                    AddComponent(obstacle, LocalTransform.FromPositionRotation(box.Center, box.Rotation));
+                    AddComponent(obstacle, new LocalToWorld { Value = float4x4.TRS(box.Center, box.Rotation, new float3(1)) });
+                    AddSharedComponent(obstacle, new PhysicsWorldIndex());
+                    AddComponent(obstacle, new PhysicsCollider { Value = collider });
+                    if (box.Door) AddComponent(obstacle, new DoorShape { Closed = collider, Open = true });
+                }
+            }
+        }
+    }
+}

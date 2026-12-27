@@ -10,7 +10,7 @@ namespace Emberdelve.Player
     // Cosmetic only: follows the existing rig and cannot move it or add hit shapes.
     // Sample the current PlayerLook and aim before the common body solve (100) and eye camera (25000).
     [DefaultExecutionOrder(50)]
-    public sealed class PlayerAvatar : MonoBehaviour
+    public sealed class PlayerAvatar : MonoBehaviour, Emberdelve.View.ISlicePose
     {
         private PlayerRig _rig;
         private CharacterClassData _class;
@@ -57,6 +57,43 @@ namespace Emberdelve.Player
         }
         /// <summary>The combat reaction to show on this body (block reaction, parried, guard broken); presentation only.</summary>
         public void PresentReaction(in CombatReactionState state) { if(_weapons!=null) _weapons.PresentReaction(state); }
+        // Standalone ECS scene. The object has no PlayerRig and never reads legacy game state.
+        [HideInInspector] public WeaponData SliceWeapon;
+        void Emberdelve.View.ISlicePose.Present(float speed, bool crouched, bool grounded, bool dead, float swingElapsed)
+        {
+            if (_rig != null || transform.childCount == 0) return;
+            var model = transform.GetChild(0);
+            if (_animator == null && _animation == null)
+            {
+                _animator = model.GetComponentInChildren<Animator>();
+                _animation = model.GetComponentInChildren<Animation>();
+            }
+            string gait = dead ? "Death" : !grounded ? "Jump" : crouched ? "Crouch" :
+                speed < LocomotionGait.StandBelow ? "Idle" : speed > LocomotionGait.RunFrom ? "Run" : "Walk";
+            if (_animator != null && _animator.runtimeAnimatorController != null)
+            {
+                if (!_animator.HasState(0, Animator.StringToHash(gait))) gait = speed < .15f ? "Idle" : "Walk";
+                if (gait != _state && _animator.HasState(0, Animator.StringToHash(gait)))
+                    _animator.CrossFadeInFixedTime(gait, .08f, 0);
+            }
+            else if (_animation != null && gait != _state && _animation.GetClip(gait) != null)
+                _animation.CrossFade(gait, .08f);
+            _state = gait;
+            if (SliceWeapon == null) return;
+            if (_weapons == null)
+            {
+                _weapons = gameObject.AddComponent<RemoteWeaponPresentation>();
+                _weapons.BindBody(transform, model.gameObject);
+            }
+            var strike = SliceWeapon.swingPatterns[0];
+            bool swinging = !dead && swingElapsed >= 0f && swingElapsed < strike.Timing.Total;
+            var frame = new SwingFrame(transform.position + Vector3.up * (crouched ? 1.05f : 1.66f), transform.rotation);
+            _weapons.PresentStance(!crouched);
+            _weapons.Present(SliceWeapon.weaponId, "", strike.patternId, false, swinging,
+                swinging ? swingElapsed : 0f, strike.Timing, frame);
+            _weapons.PoseNow(Time.deltaTime);
+        }
+
         public static void Bind(PlayerRig rig)
         {
             var view=rig.GetComponent<PlayerAvatar>(); if(view==null) view=rig.gameObject.AddComponent<PlayerAvatar>();

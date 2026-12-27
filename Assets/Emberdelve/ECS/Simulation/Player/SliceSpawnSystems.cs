@@ -1,0 +1,65 @@
+using Emberdelve.Components;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.NetCode;
+using Unity.Transforms;
+using ConnectionState = Emberdelve.Components.ConnectionState;
+
+namespace Emberdelve.Simulation.Player
+{
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
+    [UpdateInGroup(typeof(SpawnStage))]
+    public partial struct PlayerSpawnSystem : ISystem
+    {
+        public void OnCreate(ref SystemState state) => state.RequireForUpdate<SliceRoom>();
+        public void OnUpdate(ref SystemState state)
+        {
+            var requests = SystemAPI.GetSingletonBuffer<SpawnRequest>();
+            if (requests.IsEmpty) return;
+            var room = SystemAPI.GetSingleton<SliceRoom>();
+            using var ecb = new EntityCommandBuffer(Allocator.Temp);
+            bool enemyExists = SystemAPI.HasSingleton<EnemyTag>();
+            if (!enemyExists)
+                ecb.SetComponent(ecb.Instantiate(room.Enemy), LocalTransform.FromPosition(new float3(0, .02f, 0)));
+            foreach (var request in requests)
+            {
+                if (!SystemAPI.HasComponent<NetworkStreamInGame>(request.Connection)) continue;
+                var actor = ecb.Instantiate(room.Player);
+                float side = request.Slot == 0 ? -1 : 1;
+                ecb.SetComponent(actor, LocalTransform.FromPositionRotation(new float3(0, .02f, 1.65f * side),
+                    quaternion.RotateY(side > 0 ? math.PI : 0)));
+                ecb.SetComponent(actor, new PlayerIdentity { Value = request.Id });
+                ecb.SetComponent(actor, new PartyMember { Slot = request.Slot });
+                ecb.SetComponent(actor, new GhostOwner { NetworkId = request.Id });
+                var member = SystemAPI.GetComponent<ConnectionState>(request.Connection);
+                member.Character = actor;
+                ecb.SetComponent(request.Connection, member);
+                ecb.SetComponent(request.Connection, new CommandTarget { targetEntity = actor });
+                ecb.AppendToBuffer(SystemAPI.GetSingletonEntity<SliceRoom>(), new RosterChange { Joined = true, Player = request.Id });
+            }
+            requests.Clear();
+            ecb.Playback(state.EntityManager);
+        }
+    }
+
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
+    [UpdateInGroup(typeof(SpawnStage)), UpdateAfter(typeof(PlayerSpawnSystem))]
+    public partial struct LoadoutApplySystem : ISystem
+    {
+        public void OnUpdate(ref SystemState state)
+        {
+            foreach (var (tuning, weapon, skills, loot) in SystemAPI.Query<RefRO<CharacterTuning>, RefRW<WeaponState>,
+                         DynamicBuffer<SkillSlot>, DynamicBuffer<LootGrant>>())
+            {
+                if (weapon.ValueRO.Weapon != 0) continue;
+                ref var cls = ref tuning.ValueRO.Class.Value;
+                loot.Add(new LootGrant { Item = cls.primaryWeapon });
+                weapon.ValueRW.Weapon = loot[0].Item;
+                loot.Clear();
+                for (int i = 0; i < cls.activeSkills.Length; ++i)
+                    if (cls.activeSkills[i] != 0) skills.Add(new SkillSlot { Skill = cls.activeSkills[i] });
+            }
+        }
+    }
+}

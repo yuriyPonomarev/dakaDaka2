@@ -50,7 +50,7 @@ namespace Emberdelve.Audio
 
         protected override void OnUpdate()
         {
-            if (!SystemAPI.TryGetSingletonBuffer<FreshCue>(out var cues, true)) return;
+            if (SystemAPI.HasSingleton<ObserverClient>() || !SystemAPI.TryGetSingletonBuffer<FreshCue>(out var cues, true)) return;
             for (int i = 0; i < cues.Length && i < _lanes.Length; ++i)
             {
                 if (_lanes[i] == Lane.None) continue;

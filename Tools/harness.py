@@ -84,6 +84,15 @@ def select(paths, sets):
             harness_tests, why = True, "harness tooling tests"
         elif p.startswith("Assets/Emberdelve/ECS/Tests/") and p.endswith(".cs"):
             file_edit, why = True, "ECS EditMode tests"
+        elif p in ("Assets/Emberdelve/Editor/EmberdelveNetEcsSliceGate.cs",
+                   "Assets/Emberdelve/Editor/EmberdelveEcsSliceBuilder.cs", "Assets/Emberdelve/Editor/SliceRoute.cs") or (
+                p.startswith("Assets/Emberdelve/ECS/") and Path(p).name in {
+                    "NetworkSlice.unity", "SliceRoom.unity", "SliceWarrior.prefab", "SliceAxeman.prefab",
+                    "SliceInputSystems.cs", "SliceLauncher.cs", "SliceActorAuthoring.cs", "SliceRoomAuthoring.cs",
+                    "SliceComponents.cs", "SliceConnectionSystems.cs", "SliceCombatSystems.cs", "SliceSpawnSystems.cs",
+                    "MovementSystems.cs", "CharacterMoveSystem.cs", "SliceWorldSystems.cs", "SliceViewSystems.cs",
+                    "FootstepSystem.cs"}):
+            gates, why = ["NetEcsSlice"], "two UDP clients, predicted body, route and historical melee"
         elif p in ("Assets/Emberdelve/Editor/EcsCueFight.csv", "Assets/Emberdelve/Editor/EmberdelveEcsCuesGate.cs"):
             gates, why = ["EcsCues"], "recorded fight and cue window"
         elif p in ("Assets/Emberdelve/ECS/Components/CueEvent.cs", "Assets/Emberdelve/ECS/Net/CueSystems.cs",

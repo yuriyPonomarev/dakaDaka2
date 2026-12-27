@@ -8,7 +8,10 @@
     "Unity.Collections",
     "Unity.Burst",
     "Unity.NetCode",
-    "Unity.Mathematics"
+    "Unity.Mathematics",
+    "Unity.CharacterController",
+    "Unity.Physics",
+    "Unity.Transforms"
   ],
   "autoReferenced": false
 }

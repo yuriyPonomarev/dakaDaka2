@@ -8,7 +8,8 @@
     "Unity.Collections",
     "Unity.Burst",
     "Unity.Networking.Transport",
-    "Unity.Mathematics"
+    "Unity.Mathematics",
+    "Unity.Transforms"
   ],
   "autoReferenced": false
 }

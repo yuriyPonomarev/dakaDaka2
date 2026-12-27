@@ -1,0 +1,162 @@
+using System.Collections.Generic;
+using Unity.CharacterController;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.NetCode;
+using Unity.Physics;
+
+namespace Emberdelve.Components
+{
+    // The local NGO world has no SliceRoom and never runs this simulation.
+    public struct SliceRoom : IComponentData
+    {
+        public Entity Player, Enemy;
+        public const int Protocol = 5, Hz = 90, History = 32;
+    }
+
+    public struct PlayerCommand : IInputComponentData
+    {
+        public float2 Move, Aim;
+        public bool Sprint;
+        public InputEvent Jump, Crouch, Attack;
+    }
+
+    public struct ObserverClient : IComponentData { }
+    public struct InputLocked : IComponentData, IEnableableComponent { }
+    public struct SliceControl : IComponentData
+    {
+        public PlayerCommand Next;
+        public bool Automated, Locked;
+        public float2 Aim;
+    }
+    public struct LookAngles : IComponentData
+    {
+        [GhostField(Quantization = 100)] public float2 Degrees;
+    }
+    public struct MoveState : IComponentData
+    {
+        [GhostField] public bool Crouched;
+        [GhostField(Quantization = 1000)] public float Speed;
+        [GhostField] public int AirTicks;
+        [GhostField] public int LandingTicks;
+        [GhostField] public int JumpCooldown;
+        [GhostField] public byte Surface;
+    }
+    public struct MoveParams : IComponentData
+    {
+        public float3 Direction;
+        public float Speed;
+        public bool Jump, Crouch;
+    }
+    public struct DoorShape : IComponentData
+    {
+        public BlobAssetReference<Collider> Closed;
+        public bool Open;
+    }
+    public struct MovementStats : IComponentData { public float Walk, Sprint, Crouch; }
+    public struct CharacterTuning : IComponentData
+    {
+        public BasicStepAndSlopeHandlingParameters Steps;
+        public BlobAssetReference<CharacterClassBlob> Class;
+        public BlobAssetReference<Collider> Standing, Crouching;
+        public float Gravity, Acceleration;
+    }
+    public struct StrikeTuning : IComponentData
+    {
+        public int ContactTick, ReadyTick;
+    }
+    public struct ClassRef : IComponentData { [GhostField] public uint Id; }
+    public struct PlayerIdentity : IComponentData { [GhostField] public int Value; }
+    public struct PartyMember : IComponentData { [GhostField] public int Slot; }
+    public struct EnemyTag : IComponentData { }
+    public struct Steering : IComponentData { public float3 Direction; }
+    public struct ViewPrefabId : IComponentData { [GhostField] public int Value; }
+    public struct ViewId : ICleanupComponentData { public int Value; }
+    public struct FootstepPhase : IComponentData { public float Distance; public float3 Previous; public bool Started; }
+    public struct Health : IComponentData { [GhostField] public int Value; [GhostField] public int Max; }
+    public struct SkillSlot : IBufferElementData { [GhostField] public uint Skill; }
+    public struct LootGrant : IBufferElementData { public uint Item; }
+    public struct WeaponState : IComponentData
+    {
+        [GhostField] public NetworkTick Started;
+        [GhostField] public uint Weapon;
+        [GhostField] public int Swings;
+    }
+    public struct HitCandidate : IBufferElementData
+    {
+        public Entity Target;
+        public NetworkTick Tick;
+        public float3 Point;
+    }
+    public struct DamageEvent : IBufferElementData
+    {
+        public int Source, Amount;
+        public NetworkTick Tick;
+        public float3 Point;
+    }
+
+    public struct LoadoutRequest : IRpcCommand { public int Version; public uint ClassId; }
+    public struct InventoryRequest : IRpcCommand { public uint Sequence; public int Container; }
+    public struct FloorReady : IBufferElementData { public Entity Connection; public LoadoutRequest Request; }
+    public struct SpawnRequest : IBufferElementData { public Entity Connection; public int Id, Slot; }
+    public struct RosterChange : IBufferElementData { public int Player; public bool Joined; }
+    public struct ConnectionState : ICleanupComponentData
+    {
+        public Entity Character;
+        public int Player, Slot;
+        public uint LastIntent;
+        public NetworkTick LastRequest;
+    }
+    public struct SliceMetrics : IComponentData
+    {
+        public int Swings, HistoricHits, Contacts, Applied, Replayed, Rejected;
+        public uint LargestDelay;
+    }
+
+    [GhostComponentVariation(typeof(KinematicCharacterBody), "DakaDaka body")]
+    [GhostComponent]
+    public struct CharacterBodyVariant
+    {
+        [GhostField(Quantization = 1000)] public float3 RelativeVelocity;
+        [GhostField] public bool IsGrounded;
+        [GhostField] public Entity ParentEntity;
+        [GhostField(Quantization = 1000)] public float3 ParentLocalAnchorPoint;
+    }
+
+    public partial class CharacterVariants : DefaultVariantSystemBase
+    {
+        protected override void RegisterDefaultVariants(Dictionary<ComponentType, Rule> variants)
+        {
+            variants.Add(ComponentType.ReadWrite<KinematicCharacterBody>(), Rule.ForAll(typeof(CharacterBodyVariant)));
+        }
+    }
+
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
+    [UpdateInGroup(typeof(PredictedFixedStepSimulationSystemGroup), OrderFirst = true)]
+    public partial class CommandStage : ComponentSystemGroup { }
+
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
+    [UpdateInGroup(typeof(PredictedFixedStepSimulationSystemGroup), OrderFirst = true)]
+    [UpdateAfter(typeof(CommandStage))]
+    public partial class MovementStage : ComponentSystemGroup { }
+
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
+    [UpdateInGroup(typeof(PredictedSimulationSystemGroup))]
+    [UpdateAfter(typeof(PredictedFixedStepSimulationSystemGroup))]
+    public partial class AimStage : ComponentSystemGroup { }
+
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
+    [UpdateInGroup(typeof(PredictedSimulationSystemGroup))]
+    [UpdateAfter(typeof(AimStage))]
+    public partial class StrikeStage : ComponentSystemGroup { }
+
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
+    [UpdateInGroup(typeof(SimulationSystemGroup))]
+    [UpdateAfter(typeof(GhostSimulationSystemGroup))]
+    public partial class AdmissionStage : ComponentSystemGroup { }
+
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
+    [UpdateInGroup(typeof(SimulationSystemGroup))]
+    [UpdateAfter(typeof(AdmissionStage))]
+    public partial class SpawnStage : ComponentSystemGroup { }
+}

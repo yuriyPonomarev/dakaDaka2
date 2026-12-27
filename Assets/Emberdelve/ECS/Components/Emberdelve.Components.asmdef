@@ -8,7 +8,9 @@
     "Unity.Burst",
     "Unity.NetCode",
     "Unity.Mathematics",
-    "Unity.Physics"
+    "Unity.Physics",
+    "Unity.CharacterController",
+    "Unity.Transforms"
   ],
   "autoReferenced": true
 }

@@ -1,0 +1,222 @@
+using System;
+using System.IO;
+using System.Linq;
+using Emberdelve.App;
+using Emberdelve.Components;
+using Emberdelve.View;
+using Unity.CharacterController;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.NetCode;
+using Unity.Networking.Transport.Utilities;
+using Unity.Physics;
+using Unity.Transforms;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace Emberdelve.EditorTools
+{
+    [InitializeOnLoad]
+    public static class EmberdelveNetEcsSliceGate
+    {
+        private const string Pending = "Emberdelve.NetEcsSlice";
+        private static readonly int[] Rtt = { 0, 50, 150 };
+        private static int _checks, _phase, _bad, _lastFrame;
+        private static bool _sent;
+        private static double _start, _deadline, _nextLog;
+        private static readonly float[] Peak = new float[2];
+        private static readonly float3[] Previous = new float3[2];
+        private static float _largest, _excess;
+        private static int _swingSounds, _hitSounds;
+        private static SliceLauncher _game;
+
+        static EmberdelveNetEcsSliceGate()
+        {
+            if (Application.isBatchMode && SessionState.GetBool(Pending, false)) EditorApplication.update += Poll;
+        }
+
+        public static void Run()
+        {
+            EcsProbeGates.RequireBatch();
+            EditorSceneManager.OpenScene(EmberdelveEcsSliceBuilder.MainScene);
+            SessionState.SetBool(Pending, true);
+            EditorApplication.update -= Poll;
+            EditorApplication.update += Poll;
+            EditorApplication.EnterPlaymode();
+        }
+
+        private static void Check(bool valid, string context)
+        {
+            _checks++;
+            if (valid) return;
+            _bad++;
+            Debug.LogError("[Slice] " + context);
+        }
+
+        private static void Finish()
+        {
+            SessionState.EraseBool(Pending);
+            EditorApplication.update -= Poll;
+            EcsProbeGates.Report("NetEcsSlice", _bad == 0, _checks);
+        }
+
+        private static int Count<T>(World world) where T : unmanaged, IComponentData
+        {
+            using var q = world.EntityManager.CreateEntityQuery(typeof(T));
+            return q.CalculateEntityCount();
+        }
+
+        private static T Read<T>(World world) where T : unmanaged, IComponentData
+        {
+            using var q = world.EntityManager.CreateEntityQuery(typeof(T));
+            return q.GetSingleton<T>();
+        }
+
+        private static Entity Owner(World world)
+        {
+            using var q = world.EntityManager.CreateEntityQuery(typeof(PlayerCommand), typeof(GhostOwnerIsLocal));
+            using var local = q.ToEntityArray(Allocator.Temp);
+            return local.Length == 1 ? local[0] : Entity.Null;
+        }
+
+        private static void Poll()
+        {
+            if (!EditorApplication.isPlaying || !Application.isPlaying || Time.frameCount == _lastFrame) return;
+            _lastFrame = Time.frameCount;
+            try
+            {
+                double now = Time.realtimeSinceStartupAsDouble;
+                if (_deadline == 0) _deadline = now + 100;
+                if (now > _deadline) throw new TimeoutException("Waiting for both clients and ghosts in phase " + _phase);
+                if (!_game) _game = Object.FindFirstObjectByType<SliceLauncher>();
+                if (!_game || _game.Clients == null || _game.Clients.Any(w => w == null)) return;
+                var server = _game.Server;
+                var clients = _game.Clients;
+                if (_phase == Rtt.Length)
+                {
+                    if (Count<PlayerIdentity>(server) != 2 || Count<ViewId>(clients[0]) != 2) return;
+                    var pool = clients[0].GetExistingSystemManaged<ViewSpawnSystem>().Pool;
+                    Check(pool.Instances.Count(v => !v.Object.activeSelf) == 1, "Disconnected view not pooled");
+                    Debug.Log("[Slice] disconnect: one actor removed, two views remain");
+                    Finish();
+                    return;
+                }
+                if (Count<PlayerIdentity>(server) != 3 || clients.Any(w => Count<PlayerIdentity>(w) != 3 ||
+                    Owner(w) == Entity.Null) || Count<ViewId>(clients[0]) != 3)
+                {
+                    if (now < _nextLog) return;
+                    _nextLog = now + 5;
+                    foreach (var w in new[] { server, clients[0], clients[1] })
+                        Debug.Log($"[Slice] {w.Name} room={Count<SliceRoom>(w)} ids={Count<NetworkId>(w)} " +
+                            $"inGame={Count<NetworkStreamInGame>(w)} actors={Count<PlayerIdentity>(w)} views={Count<ViewId>(w)}");
+                    return;
+                }
+                if (_start == 0)
+                {
+                    Check(Read<ClientServerTickRate>(server).SimulationTickRate == SliceRoom.Hz, "Server tick rate");
+                    Check(Read<PhysicsStep>(server).SimulationType == SimulationType.NoPhysics, "Dynamics enabled");
+                    Check(Count<PhysicsWorldHistorySingleton>(server) == 1, "History absent");
+                    Check(Count<NetworkStreamInGame>(server) == 2, "Two connections");
+                    foreach (var w in clients)
+                    {
+                        var actor = Owner(w);
+                        var em = w.EntityManager;
+                        Check(em.HasComponent<PredictedGhost>(actor), "Owner ghost not predicted");
+                        Check(em.GetBuffer<SkillSlot>(actor).Length == 2, "Loadout slots");
+                        using var enemies = em.CreateEntityQuery(typeof(EnemyTag));
+                        Check(!em.HasComponent<PredictedGhost>(enemies.GetSingletonEntity()), "Enemy must interpolate");
+                    }
+                    Begin(now);
+                }
+                double elapsed = now - _start;
+                for (int i = 0; i < clients.Length; ++i)
+                {
+                    var w = clients[i];
+                    using var control = w.EntityManager.CreateEntityQuery(typeof(SliceControl));
+                    var owner = Owner(w);
+                    float3 pos = w.EntityManager.GetComponentData<LocalTransform>(owner).Position;
+                    float side = w.EntityManager.GetComponentData<PartyMember>(owner).Slot == 0 ? 1f : -1f;
+                    var drive = new PlayerCommand();
+                    // Move off centre, then return to the line of attack independently of render rate.
+                    if (elapsed < .9 && pos.x * side < .45f) drive.Move.x = 1;
+                    else if (elapsed >= .9 && elapsed < 1.9 && math.abs(pos.x) > .035f) drive.Move.x = -math.sign(pos.x) * side;
+                    drive.Aim.x = math.degrees(math.atan2(-pos.x * side, 1.65f));
+                    if (elapsed > 2.2 && !_sent) drive.Attack.Set();
+                    control.SetSingleton(new SliceControl { Automated = true, Next = drive });
+                    Peak[i] = math.max(Peak[i], math.abs(pos.x));
+                    if (elapsed > .1)
+                    {
+                        float step = math.distance(Previous[i], pos);
+                        _largest = math.max(_largest, step);
+                        _excess = math.max(_excess, step - 5.2f * Time.unscaledDeltaTime);
+                    }
+                    Previous[i] = pos;
+                }
+                if (elapsed > 2.2) _sent = true;
+                using (var fresh = clients[0].EntityManager.CreateEntityQuery(typeof(FreshCue)))
+                {
+                    foreach (var cue in fresh.GetSingletonBuffer<FreshCue>(true))
+                    {
+                        if (cue.Value.Type == CueKind.Swing) _swingSounds++;
+                        if (cue.Value.Type == CueKind.Impact) _hitSounds++;
+                    }
+                }
+                if (elapsed < 3.6) return;
+                var metrics = Read<SliceMetrics>(server);
+                Debug.Log($"[Slice] rtt={Rtt[_phase]} loss=1% displacement={Peak[0]:F3}/{Peak[1]:F3} " +
+                    $"maxStep={_largest:F3} excess={_excess:F3} totalSwings={metrics.Swings} contacts={metrics.Contacts} " +
+                    $"damage={metrics.Applied} rewound={metrics.HistoricHits} maxDelayTicks={metrics.LargestDelay} " +
+                    $"cues={_swingSounds}/{_hitSounds} replay={Read<SliceMetrics>(clients[0]).Replayed}/{Read<SliceMetrics>(clients[1]).Replayed}");
+                Check(Peak.Min() > .3f, "Both owners must move");
+                Check(_excess < .15f, "Discontinuity above 15 cm beyond travel allowance");
+                Check(metrics.Swings == 2 * (_phase + 1) && metrics.Applied == metrics.Swings, "Missing or duplicate strikes");
+                foreach (var w in clients)
+                {
+                    var m = Read<SliceMetrics>(w);
+                    Check(m.Contacts == _phase + 1 && m.Swings == m.Contacts, "Predicted contacts on " + w.Name);
+                }
+                if (++_phase < Rtt.Length) { Begin(now); return; }
+                Check(metrics.HistoricHits == 6 && metrics.LargestDelay > 1, "No usable rollback world");
+                Check(_swingSounds == 6 && _hitSounds == 6, "Missing or duplicate swing/impact cue");
+                Check(Read<PhysicsWorldHistorySingleton>(server).LatestStoredTick.IsValid, "Empty physics history");
+                using (var enemies = server.EntityManager.CreateEntityQuery(typeof(EnemyTag)))
+                {
+                    var hp = server.EntityManager.GetComponentData<Health>(enemies.GetSingletonEntity());
+                    Check(hp.Value == hp.Max - 30, "Server health did not change exactly once per hit");
+                }
+                Check(clients.All(w => Read<SliceMetrics>(w).Replayed > 0), "No observed swing re-prediction");
+                Check(SliceRoute.Compare(server) == 6, "Movement tolerance");
+                var second = clients[1].EntityManager;
+                using var connection = second.CreateEntityQuery(typeof(NetworkId));
+                second.AddComponent<NetworkStreamRequestDisconnect>(connection.GetSingletonEntity());
+                _deadline = now + 15;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError("[Slice] " + ex);
+                _bad++;
+                Finish();
+            }
+        }
+
+        private static void Begin(double now)
+        {
+            _start = now;
+            _sent = false;
+            Peak[0] = Peak[1] = _largest = _excess = 0;
+            var parameters = new SimulatorUtility.Parameters
+            {
+                Mode = ApplyMode.AllPackets, PacketDelayMs = Rtt[_phase] / 2, PacketDropPercentage = 1
+            };
+            foreach (var w in _game.Clients)
+            {
+                w.EntityManager.CompleteAllTrackedJobs();
+                var driver = Read<NetworkStreamDriver>(w);
+                NetworkSimulatorSettings.RefreshSimulationPipelineParametersLive(in parameters, ref driver.DriverStore);
+            }
+        }
+    }
+}

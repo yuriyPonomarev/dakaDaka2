@@ -70,6 +70,12 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(set(self.plan("Assets/Emberdelve/ECS/Audio/WorldAudio.cs")["gates"]),
                          {"EcsCues", "NetCombat", "NetDoor", "NetFinal", "Visual"})
 
+    def test_network_slice_uses_the_two_client_gate(self):
+        for path in ("ECS/Scenes/NetworkSlice.unity", "ECS/Simulation/Player/CharacterMoveSystem.cs",
+                     "ECS/Scenes/SliceAxeman.prefab.meta", "Editor/SliceRoute.cs"):
+            self.assertEqual(self.plan("Assets/Emberdelve/" + path)["gates"], ["NetEcsSlice"])
+        self.assertIn("NetEcsSlice", SETS["all"])
+
     def test_ecs_measurements_use_explicit_mirror_checks(self):
         plan = self.plan("Assets/Emberdelve/Editor/EmberdelveEcsIterationGate.cs",
                          "Assets/Emberdelve/Editor/R8aSavedSerializationGate.cs",

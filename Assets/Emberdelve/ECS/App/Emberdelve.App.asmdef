@@ -18,7 +18,11 @@
     "Unity.Collections",
     "Unity.NetCode",
     "Unity.Networking.Transport",
-    "Unity.Burst"
+    "Unity.Burst",
+    "Unity.Mathematics",
+    "Unity.Scenes",
+    "Unity.InputSystem",
+    "Unity.Transforms"
   ],
   "autoReferenced": true
 }

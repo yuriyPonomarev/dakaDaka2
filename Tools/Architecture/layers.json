@@ -1027,7 +1027,6 @@
     "Assets/Emberdelve/Net/NetSkillServer.cs": "Retire",
     "Assets/Emberdelve/Net/NetSkillWire.cs": "Retire",
     "Assets/Emberdelve/Net/NetSocketPath.cs": "Net",
-    "Assets/Emberdelve/Net/NetUdpResetGuard.cs": "Net",
     "Assets/Emberdelve/Net/NetWorldLights.cs": "Retire",
     "Assets/Emberdelve/Net/NetworkLoadoutWire.cs": "Retire",
     "Assets/Emberdelve/Net/OfflineLootService.cs": "Retire",

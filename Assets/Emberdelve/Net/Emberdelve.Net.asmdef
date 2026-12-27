@@ -14,7 +14,8 @@
     "Emberdelve.UI",
     "Unity.Entities",
     "Unity.Mathematics",
-    "Unity.NetCode"
+    "Unity.NetCode",
+    "Emberdelve.App"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

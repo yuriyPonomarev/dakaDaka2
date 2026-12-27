@@ -25,14 +25,22 @@
 
 | Тип | Вид | По сети | Кто меняет | Что хранит |
 |---|---|---|---|---|
+| `SliceRoom` | Singleton | — | Baker | префабы игроков и моба отдельного сетевого среза |
+| `ObserverClient` | Метка | — | SliceLauncher | второй локальный клиент без повторного вывода звука и картинки |
+| `SliceControl` | Компонент | — | `GatherPlayerInputSystem`, `UiFocusSystem` | локальный ввод и управление стендом до построения команды |
+| `MovementStats` | Компонент | — | `StatRecalcSystem` | скорости из Blob класса |
+| `Steering` | Компонент | — | `SteeringSystem` | направление патруля, известно только серверу |
+| `FootstepPhase` | Компонент | — | `FootstepSystem` | дистанция между слышимыми шагами у клиента |
+| `DoorShape` | Компонент | — | Baker | исходная форма и состояние двери среза |
+| `SliceMetrics` | Singleton | — | `WeaponActionSystem`, `MeleeSweepSystem`, `DamageApplySystem`, `IntentGateSystem` | отдельные счётчики действий, контактов, урона и отказов, симуляция их не читает |
 | `PlayerCommand` | Команда | да | `GatherPlayerInputSystem`, `BotCommandSystem`, `CommandSanitizeSystem` | направление, взгляд, кнопки; у бота команду пишет ИИ |
 | `InputLocked` | Флаг | — | `UiFocusSystem` | ввод закрыт открытым экраном |
 | `LookAngles` | Компонент | да | `LookSystem` | поворот и наклон взгляда |
 | `MoveState` | Компонент | да | `CharacterMoveSystem` | стойка, режим движения, поверхность под ногами |
 | `KinematicCharacterBody` | Компонент | да | `CharacterMoveSystem` | скорость и опора, компонент пакета Character Controller |
-| `KinematicCharacterProperties` | Компонент | — | Baker | что умеет тело: опора, столкновения, масса; компонент пакета |
+| `KinematicCharacterProperties` | Компонент | — | Baker, `CharacterMoveSystem` | параметры тела задаёт Baker. KinematicCharacterDataAccess требует RefRW, процессор читает свойства |
 | `CharacterTuning` | Компонент | — | Baker | высота ступени, предельный уклон, прилипание к земле |
-| `PhysicsCollider` | Компонент | — | Baker ColliderStateSystem | форма столкновения и её слой; в игре меняется только у дверей и бочек |
+| `PhysicsCollider` | Компонент | — | Baker, `ColliderStateSystem`, `MoveParamsSystem`, `CharacterMoveSystem` | запечённая форма. Мир переключает дверь, движение выбирает капсулу стойки до сборки физики. Процессор KCC получает RefRW по контракту пакета и читает форму |
 | `CollisionLayers` | Перечисление | — | задаётся в коде | слои World, Body, Hitbox, Interact, Projectile и кто с кем сталкивается |
 | `PhysicsStep` | Singleton | — | Baker | настройки физического мира, шаг динамики выключен |
 | `NetCodePhysicsConfig` | Singleton | — | Baker | когда физика идёт в прогнозе и сколько тиков хранить для отката |
@@ -55,7 +63,8 @@
 | `MoveImpulse` | Входящий | — | `DashSystem`, `HitReactionSystem` | рывок и отбрасывание; разбирает `CharacterMoveSystem` |
 | `ActionIntent` | Входящий | — | `ActionIntentSystem`, `ActionGateSystem`, `BrainSystem` | что персонаж хочет сделать; разбирают системы оружия, защиты и умений в группе 5 |
 | `WeaponRef` | Компонент | — | `EquipSystem` | ссылка на Blob оружия |
-| `WeaponState` | Компонент | да | `WeaponActionSystem` | шаг удара, фаза, начало |
+| `StrikeTuning` | Компонент | — | Baker | длительность замаха и полного цикла в тиках по первому шаблону оружия |
+| `WeaponState` | Компонент | да | `WeaponActionSystem`, `LoadoutApplySystem` | при создании сервер записывает оружие класса один раз. В прогнозе меняются только тик и счётчик удара |
 | `ComboState` | Компонент | да | `WeaponActionSystem` | номер удара в цепочке и окно продолжения |
 | `DrawState` | Компонент | да | `RangedActionSystem` | сила натяжения |
 | `AmmoState` | Компонент | да | `RangedActionSystem`, `ReloadSystem` | заряжено и осталось |

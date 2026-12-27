@@ -2,7 +2,14 @@
   "name": "Emberdelve.Simulation.World",
   "references": [
     "Emberdelve.Rules",
-    "Emberdelve.Components"
+    "Emberdelve.Components",
+    "Unity.Entities",
+    "Unity.Mathematics",
+    "Unity.Collections",
+    "Unity.Transforms",
+    "Unity.NetCode",
+    "Unity.Physics",
+    "Unity.Burst"
   ],
   "autoReferenced": false
 }

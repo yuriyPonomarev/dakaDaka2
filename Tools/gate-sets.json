@@ -164,7 +164,8 @@
       "NetEcsPlayer",
       "EcsCollision",
       "EcsTables",
-      "EcsCues"
+      "EcsCues",
+      "NetEcsSlice"
     ],
     "net-inventory-drop": [
       "Emberdelve.EditorTools.EmberdelveNetInventoryGate.RunInventoryDropProofOnly"

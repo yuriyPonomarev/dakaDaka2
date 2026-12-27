@@ -38,6 +38,7 @@
 | Система | Сборка | Что делает |
 |---|---|---|
 | `ProbeJoinSystem` | Emberdelve.Net | только пробная сцена, обмен готовностью после загрузки маркера |
+| `SliceReadySystem` | Emberdelve.Net | клиент среза сообщает версию и класс после загрузки SubScene |
 | `ConnectApprovalSystem` | Emberdelve.Net | проверяет версию и данные игрока |
 | `PlayerJoinSystem` | Emberdelve.Net | связывает соединение с персонажем |
 | `DisconnectSystem` | Emberdelve.Net | обрабатывает обрыв связи |
