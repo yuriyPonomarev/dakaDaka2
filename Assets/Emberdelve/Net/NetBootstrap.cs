@@ -181,6 +181,7 @@ namespace Emberdelve.Net
 
         private void Start()
         {
+            LegacyRaidTrace.Begin(_tag, _args.Port);
             _startedAt = Time.unscaledTime;
             Application.runInBackground = true;
             if (_isServerSide && Application.isBatchMode) Application.targetFrameRate = 60;
@@ -398,7 +399,13 @@ namespace Emberdelve.Net
 
             if (_isServerSide)
             {
-                if (_server != null) _server.Tick(now);
+                if (_server != null)
+                {
+                    var trace = LegacyRaidTrace.Current;
+                    long start = trace == null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
+                    _server.Tick(now);
+                    trace?.Timing("server_update", NetMovementServer.Current?.TickCount ?? -1, start);
+                }
 
                 if (_activeSince >= 0f && _args.AutoQuitSeconds > 0f && now - _activeSince >= _args.AutoQuitSeconds)
                 {
@@ -579,6 +586,7 @@ namespace Emberdelve.Net
                 Log("shutdown registeredAdventurers=" + _server.RegisteredAdventurerCount + " bots=" + _server.BotCount);
                 _server.Dispose();
             }
+            LegacyRaidTrace.End();
             Log("shutdown complete clean=" + clean + " players=" + _remoteClients.Count + " exit=" + _exitCode);
             if (_returnToLobby)
             {
@@ -600,7 +608,11 @@ namespace Emberdelve.Net
 
         private void OnDestroy()
         {
-            if (_activeSession == this) _activeSession = null;
+            if (_activeSession == this)
+            {
+                LegacyRaidTrace.End();
+                _activeSession = null;
+            }
             if (_retryAfterShutdown && _returnToLobby && _quitIssued)
                 NetLobbyBridge.QueueRetry(_args.Mode == NetLaunchMode.Host,
                     _args.Mode == NetLaunchMode.Host ? _args.ListenAddress : _args.Address,

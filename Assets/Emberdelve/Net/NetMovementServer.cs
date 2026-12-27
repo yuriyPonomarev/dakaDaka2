@@ -351,6 +351,8 @@ namespace Emberdelve.Net
 
         private void OnNetworkTick()
         {
+            var trace = LegacyRaidTrace.Current;
+            long start = trace == null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
             _tick++;
             float realtime = Time.realtimeSinceStartup;
             if (_lastTickRealtime >= 0f && realtime - _lastTickRealtime > _maxGapSinceQuietLog) _maxGapSinceQuietLog = realtime - _lastTickRealtime;
@@ -388,6 +390,7 @@ namespace Emberdelve.Net
                 MaybeLog(_order[i]);
                 MaybeLogQuiet(_order[i]);
             }
+            trace?.Timing("movement", _tick, start);
         }
 
         private void StepPlayer(MoveState state, PlayerRig rig, float dt)
@@ -416,6 +419,7 @@ namespace Emberdelve.Net
             }
 
             Vector3 pos = body.position;
+            LegacyRaidTrace.Current?.Step(_tick, state.PlayerId, state.Generation, source, in frame, pos);
             float dx = pos.x - state.LastPos.x;
             float dz = pos.z - state.LastPos.z;
             float distance = Mathf.Sqrt(dx * dx + dz * dz);

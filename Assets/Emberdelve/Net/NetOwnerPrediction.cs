@@ -187,6 +187,7 @@ namespace Emberdelve.Net
 
             PredictedState server = ack.ToState();
             ReconcileOutcome outcome = _recon.OnAck(ack.LastProcessedSeq, in server);
+            LegacyRaidTrace.Current?.Ack(ack.Generation, ack.LastProcessedSeq, in outcome);
             if (outcome.Verdict == ReconcileVerdict.Snap) SnapAndReplay(in outcome);
             if (ack.LastProcessedSeq > _lastAckSeq) _lastAckSeq = ack.LastProcessedSeq;
         }

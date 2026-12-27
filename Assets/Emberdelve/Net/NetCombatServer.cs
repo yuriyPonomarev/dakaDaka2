@@ -544,12 +544,18 @@ namespace Emberdelve.Net
                  " px=" + F(r.Point.x) + " py=" + F(r.Point.y) + " pz=" + F(r.Point.z) + " parried=" + r.Parried);
 
             NetPlayerRig carrier = attackerConn != null ? attackerConn.NetRig : (targetConn != null ? targetConn.NetRig : null);
-            if (carrier == null || !carrier.IsSpawned) return;
+            if (carrier == null || !carrier.IsSpawned)
+            {
+                LegacyRaidTrace.Current?.Resolved(r, 0);
+                return;
+            }
             try
             {
+                ulong eventId = ++_nextHitEvent;
+                LegacyRaidTrace.Current?.Resolved(r, eventId);
                 carrier.CombatHitRpc(new CombatHitWire
                 {
-                    EventId = ++_nextHitEvent,
+                    EventId = eventId,
                     PointX = r.Point.x, PointY = r.Point.y, PointZ = r.Point.z,
                     Source = (byte)r.Source,
                     Attacker = attackerId,

@@ -185,6 +185,7 @@ namespace Emberdelve.Net
                 }
             }
             Hits++;
+            LegacyRaidTrace.Current?.Received(in hit);
             bool newSound = SoundEvents.Accept(hit.EventId);
             if (float.IsFinite(hit.PointX) && float.IsFinite(hit.PointY) && float.IsFinite(hit.PointZ))
             {
