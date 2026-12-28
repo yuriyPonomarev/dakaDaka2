@@ -6,6 +6,7 @@ using Unity.Entities;
 using Unity.Mathematics;
 using Unity.NetCode;
 using Unity.Transforms;
+using Unity.Physics;
 
 namespace Emberdelve.Simulation.World
 {
@@ -58,7 +59,8 @@ namespace Emberdelve.Simulation.World
             {
                 var choices = SystemAPI.GetSingletonBuffer<RoomLoadout>(true);
                 var used = new FixedList512Bytes<int>();
-                foreach (var post in enemies) used.Add(post.Home);
+                var world = SystemAPI.GetSingleton<PhysicsWorldSingleton>().CollisionWorld;
+                if (target.Solo) used.Add(grid.Start);
                 var patrol = ecb.AddBuffer<BotPatrolStop>(owner);
                 if (target.Solo) patrol.Add(new BotPatrolStop { Cell = grid.Start });
                 var roomEntity = SystemAPI.GetSingletonEntity<SliceRoom>();
@@ -66,19 +68,28 @@ namespace Emberdelve.Simulation.World
                 {
                     bool solo = target.Solo;
                     int id = -100-i;
-                    int cell = solo ? Landing(grid,sites,used,i) : grid.Index(sites[0].Post);
+                    int cell = solo ? Landing(grid,world,sites,used,enemies,floor.Mini) : grid.Index(sites[0].Post);
                     used.Add(cell);
                     if (solo) patrol.Add(new BotPatrolStop { Cell = cell });
                     // The solo roster fills seats after the owner, alternating archer and warrior.
-                    var kit = (i & 1) == 0 ? SliceLoadout.Archer : SliceLoadout.Warrior;
+                    var random = Random.CreateFromIndex(math.hash(new int2(plan.Seed,i+2)) & 0x7fffffffu);
+                    var kit = (i & 1) == 0 ? SliceLoadout.Archer : random.NextInt(3) switch
+                    {
+                        1 => SliceLoadout.ShortSword, 2 => SliceLoadout.Greatsword, _ => SliceLoadout.Warrior
+                    };
                     var bot = ecb.Instantiate(solo ? choices[(int)kit].Prefab : room.Player);
+                    if (solo)
+                    {
+                        var profile = SystemAPI.GetComponent<CombatKitRef>(choices[(int)kit].Prefab).Value;
+                        Outfit(ecb,bot,ref recipes.Book.Value,ref profile.Value,ref random);
+                    }
                     ecb.SetComponent(bot,new GhostOwner { NetworkId = -1 });
                     ecb.SetComponent(bot,new FloorResident { Floor = plan.Floor });
                     ecb.SetComponent(bot,new PlayerIdentity { Value = id });
                     ecb.SetComponent(bot,new PartyMember { Slot = i+2 });
                     ecb.SetComponent(bot,LocalTransform.FromPosition(grid.Center(cell)+math.up()*.02f));
                     ecb.AddComponent(bot,new BotTag());
-                    ecb.AddComponent(bot,new BotBrain { Rival = solo, Patrol = (i+2)%(target.Bots+1) });
+                    ecb.AddComponent(bot,new BotBrain { Rival = solo, Patrol = math.abs(id)%(target.Bots+1) });
                     ecb.AddComponent(bot,new PathRequest { Goal = cell });
                     ecb.AddBuffer<PathStep>(bot);
                     ecb.AppendToBuffer(roomEntity,new RosterChange
@@ -86,6 +97,35 @@ namespace Emberdelve.Simulation.World
                 }
             }
             ecb.Playback(state.EntityManager);
+        }
+
+        // Add actual grants before ItemIdentitySystem reserves stack IDs. The blade
+        // and alternate match the combat kit so a corpse cannot drop a phantom weapon.
+        private static void Outfit(EntityCommandBuffer ecb,Entity bot,ref ItemBook book,ref CombatProfile kit,ref Random random)
+        {
+            bool shield = kit.HasShield && random.NextFloat() < .7f;
+            ecb.SetComponent(bot,new WeaponState { Unshielded = !shield });
+            for (int slot = 1; slot <= 12; ++slot)
+            {
+                if (slot == 2 && !shield || slot > 8 && slot < 12) continue;
+                if (slot >= 3 && slot <= 8 && random.NextFloat() < .25f) continue;
+                int count = 0;
+                InventoryItem pick = default;
+                for (int i = 0; i < book.Items.Length; ++i)
+                {
+                    ref var item = ref book.Items[i];
+                    if (slot == 1 || slot == 12)
+                    {
+                        if (item.Slot != 1 || item.Weapon != (slot == 1 ? kit.Sword : kit.Bow)) continue;
+                    }
+                    else if (item.Slot != slot || (slot != 2 && item.Weapon != 0)) continue;
+                    if (random.NextInt(++count) == 0) pick = item.Stack;
+                }
+                if (count == 0) continue;
+                pick.X = -1;
+                pick.Y = slot;
+                ecb.AppendToBuffer(bot,new LootGrant { Stack = pick, Positioned = true });
+            }
         }
 
         // Use the connected component already validated for the character capsule.
@@ -135,31 +175,58 @@ namespace Emberdelve.Simulation.World
             }
         }
 
-        // Spread the first wave across rooms, then use the furthest free cells in each.
-        private static int Landing(NavGrid grid, DynamicBuffer<SpawnPoint> sites, FixedList512Bytes<int> used, int seat)
+        private static bool Exposed(CollisionWorld world,float3 a,float3 b)
         {
-            int best = -1;
-            float clearance = -1;
-            ref var nodes = ref grid.Graph.Value.Nodes;
-            for (int offset = 0; offset < sites.Length; ++offset)
+            if (math.distancesq(a,b) > 24f*24f) return false;
+            for (int i = 0; i < 2; ++i)
             {
-                int room = (seat+1+offset)%sites.Length;
-                for (int j = 0; j < nodes.Length; ++j)
+                float3 lift = math.up()*(i == 0 ? 1.2f : 1.7f);
+                if (!world.CastRay(new RaycastInput { Start = a+lift, End = b+lift, Filter = Sight.Level })) return true;
+            }
+            return false;
+        }
+
+        // TryPlaceRoyaleParties maximizes the distance to the closest opposing
+        // seat over the whole floor. Both torso and head must be behind cover.
+        private static int Landing(NavGrid grid,CollisionWorld world,DynamicBuffer<SpawnPoint> sites,
+            FixedList512Bytes<int> used,DynamicBuffer<EnemySpawn> posts,bool mini)
+        {
+            int side = grid.Width/3;
+            ref var nodes = ref grid.Graph.Value.Nodes;
+            int fallback = -1;
+            float openDistance = 0;
+            for (int pass = mini ? 0 : 1; pass < 2; ++pass)
+            {
+                int best = -1;
+                float clearance = -1;
+                int stride = pass == 0 ? 2 : 1;
+                for (int room = 0; room < sites.Length; ++room)
+                for (int z = stride-1; z < side; z += stride)
+                for (int x = stride-1; x < side; x += stride)
                 {
-                    if (!nodes[j].Walkable || nodes[j].Links == 0 || grid.Room(j) != room) continue;
-                    var p = grid.Center(j);
-                    float space = math.min(math.distancesq(p,sites[room].Chest), math.distancesq(p,sites[room].Post));
-                    space = math.min(space,math.distancesq(p,grid.Center(grid.Start))*.12f);
+                    int j = (z+room/3*side)*grid.Width+x+room%3*side;
+                    if (!nodes[j].Walkable || nodes[j].Links == 0 || math.abs(nodes[j].Height) > .1f) continue;
+                    float3 p = grid.Center(j);
+                    if (math.distancesq(p,sites[room].Chest) < 4) continue;
+                    float space = float.MaxValue;
                     for (int n = 0; n < used.Length; ++n)
-                        space = math.min(space,math.distancesq(p,grid.Center(used[n])));
-                    if (space <= clearance) continue;
+                        space = math.min(space,math.distancesq(p.xz,grid.Center(used[n]).xz));
+                    if (space < 64 || space <= clearance) continue;
+                    bool free = true;
+                    for (int n = 0; n < posts.Length && free; ++n)
+                        free = math.distancesq(grid.Center(posts[n].Home),p) >= 4;
+                    if (!free || world.CheckCapsule(p+math.up()*.53f,p+math.up()*1.59f,.36f,Sight.Level)) continue;
+                    if (space > openDistance) { fallback = j; openDistance = space; }
+                    for (int n = 0; n < used.Length && free; ++n) free = !Exposed(world,p,grid.Center(used[n]));
+                    if (!free) continue;
                     clearance = space;
                     best = j;
                 }
-                if (clearance >= 4) return best;
+                if (best >= 0) return best;
             }
-            if (best < 0 || clearance < 1) throw new System.InvalidOperationException("No free bot landing");
-            return best;
+            // Some lower floors have no further occluded cell. Keep minimum spacing.
+            if (fallback >= 0) return fallback;
+            throw new System.InvalidOperationException("No free bot landing");
         }
     }
 

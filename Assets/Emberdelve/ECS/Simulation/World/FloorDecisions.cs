@@ -1,5 +1,6 @@
 using Unity.Burst;
 using Emberdelve.Components;
+using Emberdelve.Rules;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.NetCode;
@@ -10,10 +11,13 @@ namespace Emberdelve.Simulation.World
 {
     internal static class Sight
     {
+        public static CollisionFilter Level => new CollisionFilter
+        { BelongsTo = (uint)CollisionLayers.Body, CollidesWith = (uint)CollisionLayers.World };
+
         public static bool Clear(CollisionWorld world, float3 from, float3 to)
         {
             return !world.CastRay(new RaycastInput { Start = from+math.up()*1.25f, End = to+math.up()*1.25f,
-                Filter = new CollisionFilter { BelongsTo = (uint)CollisionLayers.Body, CollidesWith = (uint)CollisionLayers.World } });
+                Filter = Level });
         }
     }
 
@@ -36,26 +40,33 @@ namespace Emberdelve.Simulation.World
                 RefRO<Health>,RefRO<FloorResident>>().WithEntityAccess())
             {
                 ref var focus = ref target.ValueRW;
-                var stats = SystemAPI.GetComponent<EnemyBrain>(actor).Stats;
+                ref var brain = ref SystemAPI.GetComponentRW<EnemyBrain>(actor).ValueRW;
+                var stats = brain.Stats;
                 if (focus.Actor != Entity.Null && (!SystemAPI.HasComponent<Health>(focus.Actor) ||
                     SystemAPI.GetComponent<Health>(focus.Actor).Value <= 0)) focus = default;
                 if (hp.ValueRO.Value <= 0) { focus = default; continue; }
                 if (focus.Memory > 0 && --focus.Memory == 0) focus = default;
                 if ((step+(uint)actor.Index)%6 != 0) continue;
                 focus.Visible = false;
+                if (brain.Heard != Entity.Null && (!SystemAPI.HasComponent<Health>(brain.Heard) ||
+                    SystemAPI.GetComponent<Health>(brain.Heard).Value <= 0 ||
+                    math.distance(SystemAPI.GetComponent<LocalTransform>(brain.Heard).Position.xz,pose.ValueRO.Position.xz) > stats.Hearing))
+                    brain.Heard = Entity.Null;
                 float best = float.MaxValue;
                 foreach (var (candidate,other,life,motion,entity) in SystemAPI.Query<RefRO<LocalTransform>,
                     RefRO<FloorResident>,RefRO<Health>,RefRO<MoveState>>().WithAll<PartyMember>().WithEntityAccess())
                 {
                     if (other.ValueRO.Floor != floor.ValueRO.Floor || life.ValueRO.Value <= 0) continue;
                     float3 delta = candidate.ValueRO.Position-pose.ValueRO.Position;
-                    float distance = math.length(delta);
+                    float distance = math.length(delta.xz);
                     if (distance >= best) continue;
-                    bool heard = distance <= stats.Hearing && !motion.ValueRO.Crouched && motion.ValueRO.Speed > .2f;
-                    bool seen = distance <= stats.Sight && (distance < math.min(stats.Reach,2f) ||
-                        math.dot(math.normalizesafe(delta),math.forward(pose.ValueRO.Rotation)) >= stats.Cone);
+                    // One last-known point per entry. Hearing cannot follow a player through a closed door.
+                    bool heard = distance <= stats.Hearing && entity != brain.Heard;
+                    bool seen = distance <= stats.Sight && (distance <= 3.5f ||
+                        math.dot(math.normalizesafe(delta.xz),math.forward(pose.ValueRO.Rotation).xz) >= stats.Cone);
                     seen = seen && Sight.Clear(world,pose.ValueRO.Position,candidate.ValueRO.Position);
-                    if (!heard && !seen) continue;
+                    if (!seen && (!heard || focus.Visible || (focus.Actor != Entity.Null && focus.Actor != entity))) continue;
+                    if (distance <= stats.Hearing) brain.Heard = entity;
                     best = distance;
                     focus = new AggroTarget { Actor = entity, Position = candidate.ValueRO.Position, Memory = stats.Memory, Visible = seen };
                 }
@@ -98,7 +109,8 @@ namespace Emberdelve.Simulation.World
                 int goal = mind.Returning ? mind.Home : mind.Patrol;
                 if (!hunting)
                 {
-                    mind.Retreating = mind.Cornered = false;
+                    mind.Retreating = mind.Cornered = mind.Approaching = false;
+                    mind.Pending = mind.TravelBands = 0;
                     mind.RingIn = 0;
                     if (mind.Patrol != mind.Home && math.distancesq(position.xz,grid.Center(goal).xz) < .16f)
                     {
@@ -134,16 +146,27 @@ namespace Emberdelve.Simulation.World
                 if (stats.Ranged)
                 {
                     if (distance >= stats.Flee) mind.Cornered = false;
+                    mind.Approaching = !focus.ValueRO.Visible || distance > stats.Reach-(mind.Approaching ? 1.5f : 0);
                     if (!focus.ValueRO.Visible || distance >= stats.Hold || action.Windup > 0) mind.Retreating = false;
                     else if (!mind.Retreating && !mind.Cornered && distance < stats.Flee)
                     {
                         mind.Retreating = true;
                         mind.RetreatTicks = 8*SliceRoom.Hz;
+                        mind.FleeLow = distance;
+                        mind.Stalled = 0;
                     }
                     if (mind.Retreating)
                     {
                         int away = FloorNavigation.Retreat(grid,position,threat);
-                        if (away >= 0 && --mind.RetreatTicks > 0) { request.ValueRW.Goal = away; continue; }
+                        if (distance > mind.FleeLow+.3f) { mind.FleeLow = distance; mind.Stalled = 0; }
+                        mind.FleeLow = math.min(mind.FleeLow,distance);
+                        float speed = distance < stats.Flee ? stats.Chase : math.max(stats.Patrol,stats.Chase*.6f);
+                        float stallLimit = (.8f+.6f/math.max(.1f,speed))*SliceRoom.Hz;
+                        if (away >= 0 && ++mind.Stalled <= stallLimit && --mind.RetreatTicks > 0)
+                        {
+                            request.ValueRW.Goal = away;
+                            continue;
+                        }
                         mind.Retreating = false;
                         mind.Cornered = true;
                     }
@@ -163,98 +186,223 @@ namespace Emberdelve.Simulation.World
             state.RequireForUpdate<NavGrid>();
             state.RequireForUpdate<PhysicsWorldSingleton>();
         }
+        // Pattern order is the order in WeaponData. Roll on entry into a travel
+        // band, then keep the choice until the windup or until the route closes.
+        private static bool CanTravel(CollisionWorld world, float3 from, float3 direction, float distance, ref SwingStep step)
+        {
+            float length = step.PassThrough ? step.TravelLength :
+                math.min(step.TravelLength,math.max(0,distance-step.TravelStop));
+            if (length <= .05f) return true;
+            if (world.SphereCast(from+math.up()*.9f,.3f,direction,length+.3f,Sight.Level)) return false;
+            float3 land = from+direction*length+math.up()*1.2f;
+            return world.CastRay(new RaycastInput { Start = land, End = land-math.up()*2, Filter = Sight.Level },
+                out var floor) && math.abs(floor.Position.y-from.y) < .35f;
+        }
+
+        private static int Pick(ref EnemyBrain mind, uint key, int mask)
+        {
+            int rank = (int)(math.hash(new uint2(key,++mind.Decisions)) % (uint)math.countbits(mask));
+            while (rank-- > 0) mask &= mask-1;
+            return math.tzcnt(mask);
+        }
+
+        private static int Choose(ref EnemyBrain mind, ref CombatProfile kit, uint key, CollisionWorld world,
+            float3 from, float3 direction, float distance)
+        {
+            int candidates = 0, travel = 0;
+            for (int i = 0; i < kit.ComboLength; ++i)
+            {
+                ref var step = ref kit.Steps[i];
+                if (distance > step.StartBand.y || distance < step.StartBand.x) continue;
+                if (step.Travel.Length > 0)
+                {
+                    if (!CanTravel(world,from,direction,distance,ref step)) continue;
+                    travel |= 1 << i;
+                }
+                candidates |= 1 << i;
+            }
+            int entered = travel & ~mind.TravelBands;
+            mind.TravelBands = travel;
+            int pinned = mind.Pending-1;
+            if (pinned >= 0 && (candidates & (1 << pinned)) != 0) return pinned;
+            if (pinned >= 0 && kit.Steps[pinned].Travel.Length == 0 && distance > kit.Steps[pinned].StartBand.y) return -1;
+            mind.Pending = 0;
+            if (entered != 0)
+            {
+                int variant = Pick(ref mind,key,travel);
+                uint chance = variant+1 == mind.LastTravel ? 30u : 60u;
+                if (math.hash(new uint2(key,++mind.Decisions))%100 < chance)
+                {
+                    mind.Pending = mind.LastTravel = variant+1;
+                    return variant;
+                }
+            }
+            if (distance > mind.Stats.Reach) return -1;
+            // At point blank even a long axe must be able to swing. Its
+            // forward motion will be capped by the authored stopping distance.
+            if (candidates == 0)
+                for (int i = 0; i < kit.ComboLength; ++i)
+                    if (distance < kit.Steps[i].StartBand.x && !kit.Steps[i].PassThrough) candidates |= 1 << i;
+            return candidates == 0 ? -1 : Pick(ref mind,key,candidates);
+        }
+
+        private static float Headroom(CollisionWorld world,float3 from,float eye)
+        {
+            return world.CastRay(new RaycastInput { Start = from, End = from+math.up()*30, Filter = Sight.Level },
+                out var hit) ? hit.Position.y-eye : 30;
+        }
+
+        private static void Cancel(ref AttackChoice attack)
+        {
+            attack.Swing = attack.Recoil = default;
+            attack.Victim = Entity.Null;
+            attack.Windup = 0;
+            attack.Committed = false;
+        }
+
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             var now = SystemAPI.GetSingleton<NetworkTime>().ServerTick;
             var world = SystemAPI.GetSingleton<PhysicsWorldSingleton>().CollisionWorld;
-            foreach (var (attack,pose,hp,focus,kit,reaction,hits,actor) in SystemAPI.Query<RefRW<AttackChoice>,
+            SystemAPI.TryGetSingleton<RaidSeed>(out var seed);
+            foreach (var (attack,pose,hp,focus,kit,reaction,brain,actor) in SystemAPI.Query<RefRW<AttackChoice>,
                 RefRO<LocalTransform>,RefRO<Health>,RefRO<AggroTarget>,RefRO<CombatKitRef>,
-                RefRO<HitReaction>,DynamicBuffer<HitCandidate>>().WithEntityAccess())
+                RefRO<HitReaction>,RefRW<EnemyBrain>>().WithEntityAccess())
             {
                 ref var action = ref attack.ValueRW;
-                var mind = SystemAPI.GetComponent<EnemyBrain>(actor);
+                ref var mind = ref brain.ValueRW;
                 var stats = mind.Stats;
                 if (action.Dormant || action.Wake > 0 || stats.Alarm > 0) continue;
                 if (action.Cooldown > 0) --action.Cooldown;
                 if (hp.ValueRO.Value <= 0 || reaction.ValueRO.Kind >= 2)
                 {
-                    action.Windup = 0;
-                    action.Swing = default;
+                    Cancel(ref action);
                     continue;
                 }
-                bool release = action.Windup > 0;
-                // Losing the draw target cancels the shot. Do not spend the cooldown
-                // or let the bow finish its release animation through cover.
-                if (release && stats.Ranged && (focus.ValueRO.Actor != action.Victim || !focus.ValueRO.Visible ||
-                    math.distancesq(focus.ValueRO.Position.xz,pose.ValueRO.Position.xz) > stats.Reach*stats.Reach*1.5625f))
-                {
-                    action = default;
-                    continue;
-                }
-                if (release ? --action.Windup > 0 : action.Cooldown > 0 || mind.Retreating) continue;
-                var victim = release ? action.Victim : focus.ValueRO.Actor;
-                if (!SystemAPI.HasComponent<Health>(victim) || SystemAPI.GetComponent<Health>(victim).Value <= 0) continue;
-                float3 to = SystemAPI.GetComponent<LocalTransform>(victim).Position;
-                float3 delta = to-pose.ValueRO.Position;
                 ref var profile = ref kit.ValueRO.Value.Value;
-                float range = stats.Reach*(release && stats.Ranged ? 1.25f : 1);
-                if (math.lengthsq(delta.xz) > range*range ||
-                    math.dot(math.normalizesafe(delta),math.forward(pose.ValueRO.Rotation)) < stats.Arc ||
-                    !Sight.Clear(world,pose.ValueRO.Position,to))
+                if (action.Swing.IsValid && !stats.Ranged && SystemAPI.HasComponent<LocalTransform>(action.Victim))
                 {
-                    if (release && stats.Ranged) action = default;
-                    continue;
+                    var toVictim = SystemAPI.GetComponent<LocalTransform>(action.Victim).Position-pose.ValueRO.Position;
+                    action.AimDistance = math.max(0,math.dot(toVictim,action.Direction));
                 }
-                if (!release)
+                if (action.Windup == 0 && action.Swing.IsValid)
                 {
-                    int active = stats.Ranged ? (int)math.ceil(.08f*SliceRoom.Hz) :
-                        profile.Steps[0].ActiveEnd-profile.Steps[0].Windup;
-                    int recovery = stats.Ranged ? stats.Recovery : profile.Steps[0].End-profile.Steps[0].ActiveEnd;
-                    action = new AttackChoice { Victim = victim, Swing = now, Windup = stats.Windup,
-                        Anticipation = stats.Windup, Active = active, Recovery = recovery,
-                        Cooldown = stats.Windup+stats.Cooldown };
-                    continue;
-                }
-                float3 point = to+math.up()*1.2f;
-                if (stats.Ranged)
-                {
-                    float3 origin = pose.ValueRO.Position+math.up()*1.5f;
-                    var flight = point-origin;
-                    float distance = math.max(.01f,math.length(flight.xz));
-                    float speed = profile.Speed, gravity = profile.Gravity;
-                    float3 velocity;
-                    float angle = stats.Angle;
-                    if (angle > 0)
+                    if (action.InSwing(now)) continue;
+                    if (action.Committed && !action.Recoil.IsValid)
                     {
-                        float rise = distance*math.tan(angle)-flight.y;
-                        float t = math.sqrt(2*math.max(.001f,rise)/math.max(.001f,gravity));
-                        speed = math.clamp(distance/(t*math.cos(angle)),stats.MinSpeed,speed);
-                        velocity = (math.normalizesafe(flight*new float3(1,0,1))*math.cos(angle)+math.up()*math.sin(angle))*speed;
+                        int follow = profile.Steps[action.Variant].FollowUp;
+                        if ((uint)follow < (uint)profile.ComboLength)
+                        {
+                            mind.Pending = follow+1;
+                            action.Cooldown = 0;
+                        }
+                    }
+                    Cancel(ref action);
+                }
+                bool charging = action.Windup > 0;
+                if (!charging && (action.Cooldown > 0 || mind.Retreating)) continue;
+                var victim = focus.ValueRO.Actor;
+                if (!focus.ValueRO.Visible || (charging && action.Victim != victim) ||
+                    !SystemAPI.HasComponent<Health>(victim) || SystemAPI.GetComponent<Health>(victim).Value <= 0)
+                {
+                    if (charging) Cancel(ref action);
+                    continue;
+                }
+                float3 from = pose.ValueRO.Position, to = SystemAPI.GetComponent<LocalTransform>(victim).Position;
+                float3 delta = to-from;
+                float distance = math.length(delta.xz);
+                float3 direction = math.normalizesafe(new float3(delta.x,0,delta.z),math.forward(pose.ValueRO.Rotation));
+                float center = SystemAPI.GetComponent<MoveState>(victim).Crouched ? .6f : .95f;
+                float reach = stats.Reach;
+                if (charging) reach = stats.Ranged ? 1.25f*reach : 1.35f*profile.Steps[action.Variant].StartBand.y;
+                if (((charging || stats.Ranged) && distance > reach) ||
+                    (!stats.Ranged && math.abs(delta.y+center-1.15f) > 1.1f) ||
+                    (stats.Ranged && math.dot(direction,math.forward(pose.ValueRO.Rotation)) < stats.Arc) ||
+                    !Sight.Clear(world,from,to))
+                {
+                    if (charging) Cancel(ref action);
+                    continue;
+                }
+                if (!charging)
+                {
+                    uint key = math.hash(new int2(seed.Value,SystemAPI.GetComponent<PlayerIdentity>(actor).Value));
+                    int variant = 0, lead = stats.Windup, active = (int)math.ceil(.08f*SliceRoom.Hz), recovery = stats.Recovery;
+                    if (stats.Ranged)
+                    {
+                        if (mind.Approaching) continue;
+                        if (stats.Underhand > 0 && math.hash(new uint2(key,++mind.Decisions)) / 4294967296f < stats.UnderhandChance)
+                            variant = 1;
                     }
                     else
                     {
-                        // Low arc, solved for flight time. Keep this on Burst and avoid
-                        // cancellation when the target is close or gravity is small.
-                        float v2 = speed*speed;
-                        float disc = v2*v2-gravity*(gravity*distance*distance+2*flight.y*v2);
-                        if (disc < 0 || speed <= 0) continue;
-                        float t = math.sqrt(2*math.lengthsq(flight)/(v2-gravity*flight.y+math.sqrt(disc)));
-                        if (t <= .0001f) continue;
-                        velocity = flight/t+math.up()*(.5f*gravity*t);
+                        variant = Choose(ref mind,ref profile,key,world,from,direction,distance);
+                        if (variant < 0) continue;
+                        ref var step = ref profile.Steps[variant];
+                        lead += step.Windup;
+                        active = step.ActiveEnd-step.Windup;
+                        recovery = step.End-step.ActiveEnd;
+                        mind.Pending = 0;
+                        SystemAPI.GetBuffer<MeleeContact>(actor).Clear();
                     }
-                    SystemAPI.GetBuffer<ProjectileState>(actor).Add(new ProjectileState { Born = now, Position = origin,
-                        Velocity = velocity, Gravity = gravity, Power = profile.ArrowDamage, Remaining = 1 });
+                    action.Victim = victim;
+                    action.Direction = direction;
+                    action.AimDistance = distance;
+                    action.Variant = variant;
+                    action.Swing = now;
+                    action.Telegraph = action.Windup = stats.Windup;
+                    action.Anticipation = lead;
+                    action.Active = active;
+                    action.Recovery = recovery;
                     continue;
                 }
-                hits.Add(new HitCandidate { Target = victim, Tick = now, BodyTick = now,
-                    Zone = Core.HitLocation.Body, Start = pose.ValueRO.Position+math.up()*1.35f,
-                    End = point, Point = point, Radius = profile.Steps[0].Radius,
-                    Defender = to+math.up()*SystemAPI.GetComponent<CombatKitRef>(victim).Value.Value.Eye,
-                    Payload = new DamagePayload { Damage = profile.SwordDamage*profile.Steps[0].PatternScale, Power = profile.Steps[0].Power,
-                        Slow = profile.SwordSlow, SlowTicks = profile.SwordSlowTicks,
-                        DotKind = profile.DotKind, DotTicks = profile.DotTicks, DotDamage = profile.DotDamage,
-                        BypassArmor = profile.BypassArmor } });
+                if (stats.Ranged) { action.Direction = direction; action.AimDistance = distance; }
+                if (--action.Windup > 0) continue;
+                action.Cooldown = stats.Cooldown;
+                if (!stats.Ranged)
+                {
+                    // After commitment the blade can miss or hit a different player.
+                    action.Committed = true;
+                    continue;
+                }
+                float3 origin = from+math.up()*profile.Eye;
+                float3 point = to+math.up()*center;
+                var flight = point-origin;
+                distance = math.max(.01f,distance);
+                float speed = profile.Speed, gravity = profile.Gravity;
+                float3 velocity;
+                float angle = action.Variant == 1 ? stats.Underhand : stats.Angle;
+                if (angle > 0)
+                {
+                    float3 middle = (origin+point)*.5f;
+                    middle.y = math.max(origin.y,point.y);
+                    float roof = math.min(Headroom(world,origin,origin.y),Headroom(world,middle,origin.y));
+                    while (true)
+                    {
+                        float rise = distance*math.tan(angle)-flight.y;
+                        float t = math.sqrt(2*math.max(.001f,rise)/math.max(.001f,gravity));
+                        float launch = distance/(t*math.cos(angle));
+                        float up = launch*math.sin(angle);
+                        if (angle <= math.radians(12f) || up*up <= 2*gravity*(roof-.4f))
+                        {
+                            speed = math.clamp(launch,stats.MinSpeed,speed);
+                            break;
+                        }
+                        angle = math.max(math.radians(12f),angle-math.radians(4f));
+                    }
+                    velocity = (direction*math.cos(angle)+math.up()*math.sin(angle))*speed;
+                }
+                else
+                {
+                    float v2 = speed*speed;
+                    float disc = v2*v2-gravity*(gravity*distance*distance+2*flight.y*v2);
+                    if (disc < 0 || speed <= 0) continue;
+                    float t = math.sqrt(2*math.lengthsq(flight)/(v2-gravity*flight.y+math.sqrt(disc)));
+                    if (t <= .0001f) continue;
+                    velocity = flight/t+math.up()*(.5f*gravity*t);
+                }
+                SystemAPI.GetBuffer<ProjectileState>(actor).Add(new ProjectileState { Born = now, Position = origin,
+                    Velocity = velocity, Gravity = gravity, Power = profile.ArrowDamage, Remaining = 1 });
             }
         }
     }
@@ -271,7 +419,12 @@ namespace Emberdelve.Simulation.World
             var grid = SystemAPI.GetSingleton<NavGrid>();
             uint tick = SystemAPI.GetSingleton<NetworkTime>().ServerTick.TickIndexForValidTick;
             var world = SystemAPI.GetSingleton<PhysicsWorldSingleton>().CollisionWorld;
-            SystemAPI.TryGetSingleton<ZoneState>(out var zone);
+            var now = SystemAPI.GetSingleton<NetworkTime>().ServerTick;
+            SystemAPI.TryGetSingleton<RaidClock>(out var clock);
+            SystemAPI.TryGetSingleton<DescentPortal>(out var gates);
+            SystemAPI.TryGetSingleton<GateSites>(out var sites);
+            float forecast = RaidProgressRules.Radius(clock.DurationTicks-clock.RemainingTicks+10*SliceRoom.Hz,
+                clock.DurationTicks,grid.Width*grid.Pitch,out _);
             bool hasRoute = SystemAPI.TryGetSingletonBuffer<BotPatrolStop>(out var stops,true) && !stops.IsEmpty;
             foreach (var (bot,request,pose,floor,health,self) in SystemAPI.Query<RefRW<BotBrain>,RefRW<PathRequest>,
                 RefRO<LocalTransform>,RefRO<FloorResident>,RefRO<Health>>().WithEntityAccess())
@@ -279,14 +432,31 @@ namespace Emberdelve.Simulation.World
                 if (health.ValueRO.Value <= 0) continue;
                 bool rival = bot.ValueRO.Rival;
                 // Stagger the classic quarter-second decision. Movement and aim still run every tick.
-                if (rival && (tick+(uint)self.Index)%(SliceRoom.Hz/4) != 0) continue;
+                if (rival && ((tick+(uint)self.Index)*4)%SliceRoom.Hz >= 4) continue;
                 float3 from = pose.ValueRO.Position;
                 float center = grid.Origin+grid.Width*grid.Pitch*.5f;
-                if (rival && zone.Radius > 0 && math.length(from.xz-center) > zone.Radius-2)
+                ref var plan = ref bot.ValueRW;
+                float radius = math.length(from.xz-center);
+                plan.SeekingSafety = rival && clock.Started.IsValid && radius > math.max(0,forecast-(plan.SeekingSafety ? 3.5f : 2f));
+                if (rival && plan.Repath.IsValid && !plan.Repath.IsNewerThan(now))
                 {
-                    bot.ValueRW.Target = Entity.Null;
-                    request.ValueRW.Goal = FloorNavigation.Nearest(grid,new float3(center,0,center),4);
-                    continue;
+                    var route = SystemAPI.GetBuffer<PathStep>(self);
+                    if (route.IsEmpty && request.ValueRO.Goal != grid.Index(from) && plan.Target == Entity.Null)
+                    {
+                        if (++plan.Failures >= 3 && hasRoute)
+                        {
+                            plan.Patrol = (plan.Patrol+1)%stops.Length;
+                            plan.Failures = 0;
+                        }
+                    }
+                    else plan.Failures = 0;
+                    route.Clear();
+                    plan.Repath = default;
+                }
+                if (rival && !plan.Repath.IsValid)
+                {
+                    plan.Repath = now;
+                    plan.Repath.Add((uint)(SliceRoom.Hz*6/10));
                 }
                 Entity target = Entity.Null;
                 float best = 24*24;
@@ -317,8 +487,65 @@ namespace Emberdelve.Simulation.World
                         best = distance;
                     }
                 }
-                int room = rival ? grid.Room(grid.Index(from)) : 0;
-                if (target == Entity.Null && !bot.ValueRO.Searched)
+                if (rival)
+                {
+                    if (target == Entity.Null || plan.SeekingSafety || clock.RemainingTicks <= 60*SliceRoom.Hz)
+                    {
+                        int gate = 0;
+                        best = 24*24;
+                        for (int i = 0; i < gates.Groups; ++i)
+                        {
+                            int cell = sites.Cell(i);
+                            float3 pos = grid.Center(cell);
+                            float d = math.distancesq(pos,from);
+                            if (d >= best || !Sight.Clear(world,from,pos)) continue;
+                            best = d;
+                            gate = cell+1;
+                        }
+                        if (gate != 0)
+                        {
+                            if (plan.Gate != gate) plan.Hold = 0;
+                            plan.Gate = gate;
+                            plan.Target = Entity.Null;
+                            request.ValueRW.Goal = gate-1;
+                            continue;
+                        }
+                    }
+                    plan.Gate = plan.Hold = 0;
+                    if (plan.SeekingSafety)
+                    {
+                        plan.Target = Entity.Null;
+                        float2 safe = center + math.normalizesafe(from.xz-center)*math.max(0,forecast-4);
+                        int goal = FloorNavigation.Nearest(grid,new float3(safe.x,0,safe.y));
+                        request.ValueRW.Goal = goal >= 0 && math.length(grid.Center(goal).xz-center) < forecast-3.5f ?
+                            goal : FloorNavigation.Nearest(grid,new float3(center,0,center),4);
+                        continue;
+                    }
+                    if (target == Entity.Null)
+                    {
+                        if (SystemAPI.HasComponent<ContainerInfo>(plan.Target) &&
+                            SystemAPI.GetComponent<ContainerInfo>(plan.Target).Kind == ContainerKind.Ground &&
+                            Sight.Clear(world,from,SystemAPI.GetComponent<LocalTransform>(plan.Target).Position))
+                            target = plan.Target;
+                        if (target == Entity.Null && (!plan.LootScan.IsValid || !plan.LootScan.IsNewerThan(now)))
+                        {
+                            plan.LootScan = now;
+                            plan.LootScan.Add(SliceRoom.Hz);
+                            best = 12*12;
+                            foreach (var (loot,pos,item) in SystemAPI.Query<RefRO<ContainerInfo>,RefRO<LocalTransform>>()
+                                .WithAll<Interactable>().WithEntityAccess())
+                            {
+                                if (loot.ValueRO.Kind != ContainerKind.Ground) continue;
+                                float d = math.distancesq(from,pos.ValueRO.Position);
+                                if (d >= best || !Sight.Clear(world,from,pos.ValueRO.Position)) continue;
+                                target = item;
+                                best = d;
+                            }
+                        }
+                    }
+                }
+                int room = 0;
+                if (!rival && target == Entity.Null && !bot.ValueRO.Searched)
                 {
                     foreach (var (chest,location,entity) in SystemAPI.Query<RefRO<ChestState>,RefRO<LocalTransform>>().WithEntityAccess())
                     {
@@ -350,83 +577,161 @@ namespace Emberdelve.Simulation.World
     public partial struct BotCommandSystem : ISystem
     {
         public void OnCreate(ref SystemState state) => state.RequireForUpdate<NavGrid>();
+        private static bool ClearWalk(NavGrid grid, CollisionWorld world, float3 from, float3 to)
+        {
+            float3 delta = to-from;
+            if (math.abs(delta.y) > .35f) return false;
+            delta.y = 0;
+            float length = math.length(delta);
+            if (length < .01f) return true;
+            float3 dir = delta/length;
+            const float width = .42f;
+            float3 side = math.cross(math.up(),dir)*width;
+            ref var nodes = ref grid.Graph.Value.Nodes;
+            for (float d = 0; d < length; d += grid.Pitch*.5f)
+            {
+                float3 point = from+dir*d;
+                for (int line = -1; line <= 1; ++line)
+                {
+                    int cell = grid.Index(point+side*line);
+                    if (cell < 0 || !nodes[cell].Walkable || math.abs(nodes[cell].Height-from.y) > .35f) return false;
+                }
+            }
+            return !world.CapsuleCast(from+math.up()*(width+.4f),from+math.up()*1.4f,width,dir,length,Sight.Level);
+        }
+
+        private static float3 Follow(NavGrid grid,CollisionWorld world,float3 position,DynamicBuffer<PathStep> path)
+        {
+            while (path.Length > 0 && math.distancesq(position.xz,grid.Center(path[path.Length-1].Cell).xz) < .45f*.45f)
+                path.RemoveAt(path.Length-1);
+            // Check the farthest visible waypoint first. Keep intermediate
+            // corners when the character capsule cannot cut across them.
+            for (int skip = math.min(8,path.Length-1); skip > 0; --skip)
+            {
+                if (!ClearWalk(grid,world,position,grid.Center(path[path.Length-1-skip].Cell))) continue;
+                path.ResizeUninitialized(path.Length-skip);
+                break;
+            }
+            return FloorNavigation.Follow(grid,position,path);
+        }
+
+        // Critically damped turn, using the same response and speed limits as RoyaleBotController.
+        private static float Turn(float yaw,float target,ref float velocity)
+        {
+            const float smooth = .12f, rate = 540f, dt = 1f/SliceRoom.Hz;
+            const float omega = 2/smooth, x = omega*dt;
+            const float decay = 1/(1+x+.48f*x*x+.235f*x*x*x);
+            float delta = target-yaw;
+            delta -= 360f*math.round(delta/360f);
+            float change = math.clamp(-delta,-rate*smooth,rate*smooth);
+            float step = (velocity+omega*change)*dt;
+            velocity = (velocity-omega*step)*decay;
+            float turn = (change+step)*decay-change;
+            if (delta > 0 ? turn > delta : turn < delta) { velocity = 0; turn = delta; }
+            return yaw+turn;
+        }
+
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             var grid = SystemAPI.GetSingleton<NavGrid>();
             var world = SystemAPI.GetSingleton<PhysicsWorldSingleton>().CollisionWorld;
-            foreach (var (bot,pose,cmd,path,hp,focus,weapon,self) in SystemAPI.Query<RefRO<BotBrain>,RefRO<LocalTransform>,
+            foreach (var (bot,pose,cmd,path,hp,focus,weapon,self) in SystemAPI.Query<RefRW<BotBrain>,RefRO<LocalTransform>,
                 RefRW<PlayerCommand>,DynamicBuffer<PathStep>,RefRO<Health>,RefRO<InteractionTarget>,RefRO<WeaponState>>().WithEntityAccess())
             {
                 ref var input = ref cmd.ValueRW;
+                ref var plan = ref bot.ValueRW;
                 input = default;
-                if (hp.ValueRO.Value <= 0) continue;
+                if (hp.ValueRO.Value <= 0 || plan.Leaving) continue;
                 var p = pose.ValueRO.Position;
-                var direction = FloorNavigation.Follow(grid,p,path);
-                var travel = direction;
+                var travel = plan.Rival ? Follow(grid,world,p,path) : FloorNavigation.Follow(grid,p,path);
+                var direction = travel;
                 var angles = SystemAPI.GetComponent<LookAngles>(self).Degrees;
-                var target = bot.ValueRO.Target;
-                bool moving = math.lengthsq(direction) > 0;
-                var profile = SystemAPI.GetComponent<CombatKitRef>(self).Value;
-                ref var kit = ref profile.Value;
+                var target = plan.Target;
+                ref var kit = ref SystemAPI.GetComponent<CombatKitRef>(self).Value.Value;
                 bool bow = weapon.ValueRO.Weapon == kit.Bow && kit.Bow != 0;
                 var draw = SystemAPI.GetComponent<DrawState>(self);
-                bool shot = false;
-                if (SystemAPI.HasComponent<LocalTransform>(target) &&
+                var ammo = SystemAPI.GetComponent<AmmoState>(self);
+                bool depleted = bow && kit.Magazine > 0 && ammo.Loaded == 0 && ammo.Reserve == 0;
+                if (depleted) input.Swap.Set();
+                bool engagement = false;
+                if (plan.Gate > 0 && math.distancesq(grid.Center(plan.Gate-1),p) <= RaidProgressRules.Reach*RaidProgressRules.Reach)
+                {
+                    input.Interact = true;
+                    travel = default;
+                    engagement = true;
+                }
+                else if (SystemAPI.HasComponent<LocalTransform>(target) &&
                     (!SystemAPI.HasComponent<Health>(target) || SystemAPI.GetComponent<Health>(target).Value > 0))
                 {
                     var delta = SystemAPI.GetComponent<LocalTransform>(target).Position-p;
-                    bool loot = SystemAPI.HasComponent<ChestState>(target);
-                    float reach = loot ? 1.6f : bow ? 9f : 1.4f;
-                    bool clear = loot || !bot.ValueRO.Rival || Sight.Clear(world,p,p+delta);
-                    if (bot.ValueRO.Rival && clear && !loot) direction = delta;
-                    if (math.lengthsq(delta.xz) < reach*reach && clear)
+                    float distance = math.length(delta.xz);
+                    bool loot = SystemAPI.HasComponent<ContainerInfo>(target) && !SystemAPI.HasComponent<PartyMember>(target);
+                    bool clear = !plan.Rival || Sight.Clear(world,p,p+delta);
+                    if (loot && distance <= 1.6f && clear)
                     {
+                        engagement = true;
                         direction = delta;
-                        moving = false;
-                        float distance = math.length(delta.xz);
-                        float drop = bow && !loot ? .5f*kit.Gravity*math.pow(distance/math.max(kit.Speed,1),2) : 0;
-                        input.Aim.y = math.degrees(math.atan2((loot ? 1.2f : .28f)-delta.y-drop,distance));
-                        if (loot) input.Interact = true;
-                        else if (!bow) input.AttackHeld = !bot.ValueRO.Rival ||
-                            math.dot(math.forward(pose.ValueRO.Rotation).xz,math.normalizesafe(delta.xz)) >= .9f;
-                        else
+                        travel = default;
+                        input.Aim.y = math.degrees(math.atan2(kit.Eye-delta.y,distance));
+                        input.Interact = !plan.Rival || focus.ValueRO.Value == target;
+                    }
+                    else if (!loot && clear)
+                    {
+                        engagement = true;
+                        direction = delta;
+                        var toward = math.normalizesafe(new float3(delta.x,0,delta.z));
+                        bool facing = !plan.Rival || math.dot(math.forward(pose.ValueRO.Rotation),toward) >= .9f;
+                        float drop = bow ? .5f*kit.Gravity*math.pow(distance/math.max(kit.Speed,1),2) : 0;
+                        float height = SystemAPI.GetComponent<MoveState>(target).Crouched ? .65f : 1.3f;
+                        input.Aim.y = math.degrees(math.atan2(kit.Eye-height-delta.y-drop,distance));
+                        if (!bow)
                         {
-                            shot = true;
+                            int next = SystemAPI.GetComponent<ComboState>(self).Next;
+                            int index = weapon.ValueRO.Phase == AttackPhase.Idle ? next : weapon.ValueRO.Step;
+                            ref var step = ref kit.Steps[(uint)index < (uint)kit.Steps.Length ? index : 0];
+                            float reach = plan.Rival ? step.BotReach : 1.4f;
+                            float gap = math.length(delta)-reach;
+                            if (gap <= 0) travel = default;
+                            else if (plan.Rival && gap <= 1.6f && ClearWalk(grid,world,p,p+delta-toward*reach))
+                                travel = toward;
+                            var prev = SystemAPI.GetComponent<MoveParams>(self);
+                            float closing = math.max(0,math.dot(prev.Direction,toward)*SystemAPI.GetComponent<MoveState>(self).Speed);
+                            float advance = math.min(1.6f,closing*step.Movement.x*step.Windup/SliceRoom.Hz);
+                            input.AttackHeld = facing && (gap <= 0 || (math.dot(travel,toward) > .9f && gap <= advance));
+                        }
+                        else if (!depleted && math.length(delta) <= 9f)
+                        {
+                            travel = default;
                             input.AttackHeld = true;
-                            var ammo = SystemAPI.GetComponent<AmmoState>(self);
                             if (draw.Start.IsValid)
                             {
                                 if (draw.Charge >= .95f) input.Release.Set();
                             }
                             else if (kit.Magazine == 0 || ammo.Loaded > 0) input.Attack.Set();
                             else if (ammo.Reserve > 0) input.Reload.Set();
-                            else input.Swap.Set();
                         }
                     }
                 }
-                var facing = focus.ValueRO.Value;
-                if (SystemAPI.HasComponent<DoorLatch>(facing) && !SystemAPI.GetComponent<DoorLatch>(facing).Open)
+                var facingObject = focus.ValueRO.Value;
+                if (SystemAPI.HasComponent<DoorLatch>(facingObject) && !SystemAPI.GetComponent<DoorLatch>(facingObject).Open)
                     input.Interact = true;
-                if (!shot && SystemAPI.HasComponent<Breakable>(facing) && weapon.ValueRO.Phase == AttackPhase.Idle)
+                if (!engagement && SystemAPI.HasComponent<Breakable>(facingObject) && weapon.ValueRO.Phase == AttackPhase.Idle)
                 {
                     if (bow && !draw.Start.IsValid) input.Swap.Set();
                     else if (!bow) input.AttackHeld = true;
                 }
                 input.Aim.x = math.degrees(math.atan2(direction.x,direction.z));
-                if (!bot.ValueRO.Rival)
+                if (!plan.Rival)
                 {
-                    input.Move.y = moving ? 1 : 0;
+                    input.Move.y = math.lengthsq(travel) > 0 ? 1 : 0;
                     continue;
                 }
-                // Follow the route independently of the view as in RoyaleBotController.
-                // Keep the last heading at rest and turn through the shorter arc.
-                float turn = math.lengthsq(direction.xz) > .0001f ? input.Aim.x-angles.x : 0;
-                turn -= 360f*math.round(turn/360f);
-                const float yawStep = 540f/SliceRoom.Hz, pitchStep = 360f/SliceRoom.Hz;
-                input.Aim.x = angles.x+math.clamp(turn,-yawStep,yawStep);
+                if (math.lengthsq(direction.xz) > .0001f) input.Aim.x = Turn(angles.x,input.Aim.x,ref plan.YawVelocity);
+                else { input.Aim.x = angles.x; plan.YawVelocity = 0; }
+                const float pitchStep = 360f/SliceRoom.Hz;
                 input.Aim.y = angles.y+math.clamp(input.Aim.y-angles.y,-pitchStep,pitchStep);
-                if (moving) input.Move = math.rotate(quaternion.RotateY(math.radians(-input.Aim.x)),travel).xz;
+                input.Move = math.rotate(quaternion.RotateY(math.radians(-input.Aim.x)),travel).xz;
             }
         }
     }

@@ -1,6 +1,7 @@
 using Emberdelve.Components;
 using Emberdelve.Stats;
 using Unity.Entities;
+using Unity.Mathematics;
 using Unity.NetCode;
 
 namespace Emberdelve.Simulation.Items
@@ -68,6 +69,8 @@ namespace Emberdelve.Simulation.Items
                 }
                 var basis = profile.Value.BaseAttributes;
                 var effective = basis.WithBonuses(bonus);
+                var speeds = profile.Value.SpeedsByDexterity[effective.Dexterity];
+                var initial = profile.Value.Ground;
                 int Delta(SixAttribute key) => effective.Modifier(key) - basis.Modifier(key);
                 mods.Add(new StatModifier { Source = EquipmentSource,
                     Health = Delta(SixAttribute.Constitution) * AttributeRules.HealthPerConstitutionModifier,
@@ -75,7 +78,7 @@ namespace Emberdelve.Simulation.Items
                     Regen = Delta(SixAttribute.Wisdom) * AttributeRules.ManaRegenPerWisdomModifier,
                     Melee = Delta(SixAttribute.Strength) * AttributeRules.DamagePerModifier,
                     Ranged = Delta(SixAttribute.Dexterity) * AttributeRules.DamagePerModifier,
-                    Speed = Delta(SixAttribute.Dexterity) * AttributeRules.MoveSpeedPerModifier });
+                    DexteritySpeed = new float3(speeds.Walk-initial.Walk,speeds.Sprint-initial.Sprint,speeds.Crouch-initial.Crouch) });
                 SystemAPI.GetBuffer<StatsDirty>(actor).Add(default);
             }
         }

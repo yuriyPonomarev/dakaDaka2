@@ -50,15 +50,16 @@ namespace Emberdelve.EditorTools
             int Ticks(float seconds) => Mathf.CeilToInt(seconds*SliceRoom.Hz-.0001f);
             var stats = new EnemyStats
             {
-                Kind = kind, Reach = a.IsArcher ? a.rangedMaxDistance : a.attackRange,
+                Kind = kind, Tint = (Vector4)a.telegraphColor, Reach = a.IsArcher ? a.rangedMaxDistance : a.attackRange,
                 Patrol = a.patrolSpeed, Chase = a.chaseSpeed, Turn = Mathf.Deg2Rad*a.turnRate/SliceRoom.Hz,
                 Hearing = a.hearingRange, Sight = a.sightRange, Cone = Mathf.Cos(a.sightCone*Mathf.Deg2Rad*.5f),
-                Arc = Mathf.Cos(a.attackTelegraphCone*Mathf.Deg2Rad*.5f),
-                Memory = Ticks(a.memoryDuration), Windup = Ticks(a.attackWindup), Cooldown = Ticks(a.attackCooldown),
+                Arc = Mathf.Cos((a.IsArcher ? EnemyAgent.ArcherMaxShotOffFacing : a.attackTelegraphCone*.5f)*Mathf.Deg2Rad),
+                Memory = Ticks(a.memoryDuration), Windup = Ticks(Mathf.Max(.05f,a.attackWindup)), Cooldown = Ticks(Mathf.Max(.2f,a.attackCooldown)),
                 Wake = a.IsArcher ? 0 : Ticks(a.wakeDurationOverride > 0 ? a.wakeDurationOverride : AI.EnemyBrain.WakeSeconds),
                 Alarm = a.IsAlarmRinger ? Ticks(a.alarmInterval) : 0,
                 Flee = a.IsAlarmRinger ? a.alarmSafeDistance : a.rangedFleeDistance, Hold = a.rangedMinDistance,
                 Ranged = a.IsArcher, Angle = a.castLaunchAngle*Mathf.Deg2Rad,
+                Underhand = a.castUnderhandAngle*Mathf.Deg2Rad, UnderhandChance = a.castUnderhandChance,
                 Recovery = Ticks(a.IsCaster ? a.castRecoverySeconds : EnemyAttackPhase.ArcherRecoverySeconds)
             };
             if (a.IsArcher)

@@ -52,7 +52,8 @@ namespace Emberdelve.EditorTools
                     Bonus = new Components.StatModifier
                     {
                         Regen = item.StatTotal(SkillStat.ManaRegen), Armor = item.StatTotal(SkillStat.Armor), Mana = item.StatTotal(SkillStat.MaxMana),
-                        Health = item.StatTotal(SkillStat.MaxHealth), Speed = item.StatTotal(SkillStat.MoveSpeed) - item.moveSpeedPenalty * .01f,
+                        Health = item.StatTotal(SkillStat.MaxHealth), Speed = item.StatTotal(SkillStat.MoveSpeed),
+                        GearPenalty = item.GrantsWeapon ? 0f : Mathf.Max(0,item.moveSpeedPenalty)/Combat.CombatFlowRules.PenaltyPointScale,
                         Melee = item.StatTotal(SkillStat.MeleeDamage), Ranged = item.StatTotal(SkillStat.RangedDamage)
                     }
                 };

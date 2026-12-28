@@ -129,15 +129,60 @@ namespace Emberdelve.Combat
                     float remaining = warning.RemainingTravel(i, travelDone, travelRoom, variant);
                     a.z += remaining;
                     b.z += remaining;
-                    if (i > 0) Quad(lastA, lastB, b, a);
-                    lastA = a;
-                    lastB = b;
-                    Vector3 side = Vector3.Cross(Vector3.up, b - a).normalized * warning.SweepRadius;
-                    Quad(a - side, a + side, b + side, b - side);
-                    Cap(a, warning.SweepRadius);
-                    Cap(b, warning.SweepRadius);
+                    AddProjection(i,a,b,warning.SweepRadius,ref lastA,ref lastB);
                 }
             }
+            FinishProjection();
+        }
+
+        // Client preview from the authority's baked samples, in attack-local
+        // space. Each hand has a contiguous run of base/tip pairs.
+        public void ProjectSamples(Vector3[] bases,Vector3[] tips,int count,int hands,float radius,
+            Vector3 eye,Quaternion rotation,bool ribbon,bool continuing)
+        {
+            _projected = true;
+            _directionRenderer.enabled = false;
+            _points.Clear();
+            _faces.Clear();
+            if (!ribbon) ClearLines();
+            if (hands == 1) _leftLine?.EndStroke();
+            for (int hand = 0; hand < hands; ++hand)
+            {
+                ref var line = ref (hand == 0 ? ref _attackLine : ref _leftLine);
+                if (ribbon) StartLine(ref line,continuing,null);
+                Vector3 lastA = default, lastB = default;
+                for (int i = 0; i < count; ++i)
+                {
+                    int j = hand*count+i;
+                    var a = bases[j];
+                    var b = tips[j];
+                    if (ribbon) line.Add(eye+rotation*Vector3.Lerp(a,b,.7f),eye+rotation*b,i == count-1);
+                    a.y = b.y = 0;
+                    AddProjection(i,a,b,radius,ref lastA,ref lastB);
+                }
+            }
+            FinishProjection();
+        }
+
+        public void HideSamples()
+        {
+            ClearLines();
+            gameObject.SetActive(false);
+        }
+
+        private void AddProjection(int i,Vector3 a,Vector3 b,float radius,ref Vector3 lastA,ref Vector3 lastB)
+        {
+            if (i > 0) Quad(lastA,lastB,b,a);
+            lastA = a;
+            lastB = b;
+            Vector3 side = Vector3.Cross(Vector3.up,b-a).normalized*radius;
+            Quad(a-side,a+side,b+side,b-side);
+            Cap(a,radius);
+            Cap(b,radius);
+        }
+
+        private void FinishProjection()
+        {
             _mesh.Clear();
             _mesh.SetVertices(_points);
             _mesh.SetTriangles(_faces, 0);
@@ -363,15 +408,7 @@ namespace Emberdelve.Combat
 
             void Draw(ref Emberdelve.Player.SwingTrail line, bool left)
             {
-                if (line == null)
-                {
-                    line = Emberdelve.Player.SwingTrail.Create();
-                    line.Tint = new Color(1f, .12f, .08f);
-                    line.PeakAlpha = .6f;
-                }
-                line.transform.position = Vector3.zero;
-                if (sweep.Continue) line.RestartStroke();
-                else line.Begin(sweep.Material);
+                StartLine(ref line,sweep.Continue,sweep.Material);
                 for (int s = 0; s <= warning.SampleCount; s++)
                 {
                     float travel = warning.RemainingTravel(s, done, room, sweep.Variant);
@@ -380,6 +417,25 @@ namespace Emberdelve.Combat
                     line.Add(Vector3.Lerp(b, t, .7f), t, s == warning.SampleCount);
                 }
             }
+        }
+
+        private static void StartLine(ref Emberdelve.Player.SwingTrail line,bool continuing,Material material)
+        {
+            if (line == null)
+            {
+                line = Emberdelve.Player.SwingTrail.Create();
+                line.Tint = new Color(1f,.12f,.08f);
+                line.PeakAlpha = .6f;
+                continuing = false;
+            }
+            line.transform.position = Vector3.zero;
+            if (continuing) line.RestartStroke();
+            else line.Begin(material);
+        }
+
+        private void OnDisable()
+        {
+            if (_trace == null) ClearLines();
         }
 
         private void OnDestroy()

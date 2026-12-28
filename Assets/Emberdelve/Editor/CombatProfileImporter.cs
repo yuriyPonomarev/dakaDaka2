@@ -90,6 +90,20 @@ namespace Emberdelve.EditorTools
             using var builder = new BlobBuilder(Allocator.Temp);
             ref var k = ref builder.ConstructRoot<CombatProfile>();
             k.BaseAttributes = hero.BaseAttributes;
+            k.Ground = new MovementStats { Walk = stats.WalkSpeed, Sprint = stats.SprintSpeed, Crouch = stats.CrouchSpeed };
+            var curve = AttributeCurveProfile.CaptureMovement(hero.attributeCurveProfile);
+            var speeds = builder.Allocate(ref k.SpeedsByDexterity,AttributeLimits.MaxScore+1);
+            for (int dex = AttributeLimits.MinScore; dex < speeds.Length; dex++)
+            {
+                float walk = AttributeRules.MoveSpeedFromScore(stat.Bases.MoveSpeed,dex,curve,
+                    stack.Multiplier(SkillStat.MoveSpeed),stack.Flat(SkillStat.MoveSpeed));
+                speeds[dex] = new MovementStats
+                {
+                    Walk = walk,
+                    Sprint = hero.sprintSpeed*curve.Evaluate(dex)*stack.Multiplier(SkillStat.SprintSpeed)+stack.Flat(SkillStat.SprintSpeed),
+                    Crouch = walk*MovementModifierRules.Crouch*stack.Multiplier(SkillStat.CrouchSpeed)+stack.Flat(SkillStat.CrouchSpeed)
+                };
+            }
             k.Stats = new StatBlock
             {
                 MaxHealth = enemy ? skeleton.maxHealth : stats.MaxHealth, MaxMana = enemy ? 0 : stats.MaxMana,
@@ -103,7 +117,7 @@ namespace Emberdelve.EditorTools
             k.RegenDelay = Ticks(stats.HealthRegenDelay);
             k.ManaRegen = enemy ? 0 : stats.ManaRegenPerSecond;
             k.ManaDelay = Ticks(stats.ManaRegenDelay);
-            k.Eye = hero.standEyeHeight;
+            k.Eye = enemy ? AI.EnemyAgent.AttackEyeHeight : hero.standEyeHeight;
             k.LowEye = hero.crouchEyeHeight;
             k.Arc = enemy ? skeleton.blockArcDegrees : hero.blockArc;
             k.GuardMove = hero.guardSpeedMultiplier;
@@ -189,42 +203,99 @@ namespace Emberdelve.EditorTools
             var location = builder.Allocate(ref k.Location, 7);
             for (int i = 0; i < location.Length; ++i)
                 location[i] = HitLocationTable.Default.Multiplier((HitLocation)i);
-            k.ComboLength = sword.HasComboChain ? sword.ComboLength : sword.swingPatterns.Length;
-            k.Riposte = sword.CanRiposteWeapon ? k.ComboLength : -1;
+            bool creature = enemy && !skeleton.IsArcher && !skeleton.IsAlarmRinger;
+            k.ComboLength = !creature && sword.HasComboChain ? sword.ComboLength : sword.swingPatterns.Length;
+            k.Riposte = !creature && sword.CanRiposteWeapon ? k.ComboLength : -1;
             k.RiposteTicks = Ticks(sword.riposteWindow);
-            var steps = builder.Allocate(ref k.Steps, k.ComboLength + sword.RiposteStrikeCount);
+            var steps = builder.Allocate(ref k.Steps, k.ComboLength + (creature ? 0 : sword.RiposteStrikeCount));
             for (int i = 0; i < steps.Length; ++i)
             {
                 bool counter = i >= k.ComboLength;
                 int index = counter ? sword.riposteSwingPatterns[i - k.ComboLength] :
-                    sword.HasComboChain ? sword.comboSteps[i].patternIndex : i;
+                    !creature && sword.HasComboChain ? sword.comboSteps[i].patternIndex : i;
                 var pattern = sword.swingPatterns[index];
                 track(pattern);
-                var t = counter ? pattern.Timing : sword.ComboTiming(i, pattern);
+                var t = counter ? pattern.Timing : sword.ComboTiming(creature ? 0 : i, pattern);
                 var timed = ActionSpeedRules.Resolve(t.Windup, t.Active, t.Recovery, t.WallRecoil,
-                    sword.cooldown, stats.ActionSpeedFactor, 0);
+                    sword.cooldown, enemy ? 1f : stats.ActionSpeedFactor, 0);
                 ref var step = ref steps[i];
                 step.Pattern = index;
                 step.Windup = Ticks(timed.Windup);
                 step.ActiveEnd = Ticks(timed.Windup + timed.Active);
                 step.End = Ticks(timed.Total);
-                step.ChainEnd = counter ? step.End + k.RiposteTicks : Ticks(timed.Windup + timed.Active + sword.ComboWindowAfter(i));
+                step.ChainEnd = creature ? step.End : counter ? step.End + k.RiposteTicks : Ticks(timed.Windup + timed.Active + sword.ComboWindowAfter(i));
                 step.Recoil = Ticks(timed.WallRecoil);
                 step.Radius = pattern.sweepRadius;
                 step.PatternScale = pattern.damageMultiplier;
                 step.ComboScale = counter ? sword.riposteDamageMultiplier :
-                    sword.HasComboChain ? sword.comboSteps[i].damageMultiplier : 1f;
+                    !creature && sword.HasComboChain ? sword.comboSteps[i].damageMultiplier : 1f;
                 step.Power = sword.impactPower * Mathf.Max(.01f, pattern.impactPowerScale);
                 step.Movement = new float3(pattern.windupMoveMultiplier, pattern.activeMoveMultiplier, pattern.recoveryMoveMultiplier);
                 step.Targets = pattern.maxTargets;
-                int samples = SwingGeometry.SampleCount(pattern, sword, flow.swingTurnCeilingDegPerSec, timed.Active);
-                step.Window = math.clamp((int)math.ceil(samples * math.saturate(pattern.contactWindow / t.Active)), 0, samples);
-                var path = builder.Allocate(ref step.Path, samples + 1);
+                bool axe = creature && sword.weaponId == "skeleton_great_axe";
+                var contact = WeaponContactPath.Find(sword, pattern, axe);
+                step.BotReach = Mathf.Max(.7f,sword.reach*.75f);
+                if (contact != null) step.BotReach = Mathf.Clamp(contact.Forward*.8f,.65f,step.BotReach);
+                if (creature)
+                {
+                    step.StartBand = pattern.enemyStartDistance;
+                    if (step.StartBand.y <= 0) step.StartBand.y = contact == null ? skeleton.attackRange :
+                        Mathf.Min(skeleton.attackRange,contact.Forward+.1f);
+                    step.TravelStop = pattern.enemyTravelStop;
+                    step.PassThrough = pattern.enemyPassThrough;
+                    step.FollowUp = pattern.enemyFollowUp;
+                    if (pattern.HasEnemyTravel)
+                    {
+                        step.TravelLength = pattern.enemyTravel.Evaluate(1f);
+                        const float dt = 1f/SliceRoom.Hz;
+                        int start = Ticks(Mathf.Max(.05f,skeleton.attackWindup));
+                        int hit = start+step.Windup, recover = start+step.ActiveEnd, end = start+step.End;
+                        var travel = builder.Allocate(ref step.Travel,end+1);
+                        float last = 0;
+                        for (int tick = 0; tick <= end; ++tick)
+                        {
+                            var phase = tick < hit ? new AI.EnemyAttackPhase(1,tick*dt,hit*dt) :
+                                tick < recover ? new AI.EnemyAttackPhase(2,(tick-hit)*dt,(recover-hit)*dt) :
+                                new AI.EnemyAttackPhase(3,(tick-recover)*dt,(end-recover)*dt);
+                            float wanted = pattern.enemyTravel.Evaluate(phase.NormalizedTime(pattern,index));
+                            travel[tick] = last = Mathf.Max(last,wanted);
+                        }
+                    }
+                }
+                int samples = SwingGeometry.SampleCount(pattern, sword, flow.swingTurnCeilingDegPerSec, timed.Active, axe);
+                var warning = creature ? BladeWarning.Describe(pattern,sword,Vector3.zero,0,0,flow,samples,axe) : default;
+                int blades = creature && warning.Paired ? 2 : 1;
+                if (creature)
+                {
+                    step.Radius = warning.SweepRadius;
+                    if (pattern.HasEnemyClipWindows) step.ClipWindow = new float2(pattern.enemyClipWindows.y,pattern.enemyClipWindows.z);
+                    else
+                    {
+                        AI.EnemyAttackPhase.SweepWindow(index,out float lo,out float hi);
+                        step.ClipWindow = new float2(lo,hi);
+                    }
+                    // Project the same 64 intervals as EnemyAgent without loading weapon assets on clients.
+                    var preview = BladeWarning.Describe(pattern,sword,Vector3.zero,0,0,null,64,axe);
+                    var marks = builder.Allocate(ref step.Warning,(preview.SampleCount+1)*blades);
+                    var local = new SwingFrame(Vector3.zero,Quaternion.identity);
+                    for (int hand = 0; hand < blades; ++hand)
+                    for (int j = 0; j <= preview.SampleCount; ++j)
+                    {
+                        preview.SegmentAt(local,j,out var a,out var b,hand != 0);
+                        marks[hand*(preview.SampleCount+1)+j] = new WarningSegment { A = a, B = b,
+                            Travel = preview.RemainingTravel(j,0,float.PositiveInfinity,index) };
+                    }
+                }
+                step.Window = blades*math.clamp((int)math.ceil(samples * math.saturate(pattern.contactWindow / t.Active)), 0, samples);
+                var path = builder.Allocate(ref step.Path, (samples + 1)*blades);
                 var frame = new SwingFrame(Vector3.zero, Quaternion.identity);
                 for (int j = 0; j <= samples; ++j)
+                for (int hand = 0; hand < blades; ++hand)
                 {
-                    SwingGeometry.PathSegment(frame, pattern, pattern.BladeLength(sword), j / (float)samples, out var a, out var b);
-                    path[j] = new EdgeSample { A = a, B = b, Tick = Ticks(timed.Windup + timed.Active * j / samples) };
+                    Vector3 a, b;
+                    if (creature) warning.SegmentAt(frame,j,out a,out b,hand != 0);
+                    else SwingGeometry.PathSegment(frame,pattern,pattern.BladeLength(sword),j/(float)samples,out a,out b);
+                    path[j*blades+hand] = new EdgeSample { A = a, B = b, Tick = Ticks(timed.Windup + timed.Active * j / samples) };
                 }
             }
 

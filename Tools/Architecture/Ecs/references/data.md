@@ -29,15 +29,15 @@
 | `SliceRoom` | Singleton | — | Baker | префабы игроков и моба отдельного сетевого среза |
 | `ObserverClient` | Метка | — | SliceLauncher | второй локальный клиент без повторного вывода звука и картинки |
 | `SliceControl` | Компонент | — | `GatherPlayerInputSystem`, `UiFocusSystem` | локальный ввод и управление стендом до построения команды |
-| `MovementStats` | Компонент | — | `StatRecalcSystem` | скорости из Blob класса |
-| `Steering` | Компонент | — | `SteeringSystem` | направление патруля, известно только серверу |
+| `MovementStats` | Компонент | — | `StatRecalcSystem` | скорости класса с поправками от ловкости и вещей |
+| `Steering` | Компонент | — | `SteeringSystem` | направление, скорость и цель, сквозь которую разрешён пролёт при вращении вдовы |
 | `FootstepPhase` | Компонент | — | `FootstepSystem` | дистанция между слышимыми шагами, последние значения таймеров прыжка и приземления у клиента |
 | `DoorShape` | Компонент | — | Baker | исходная форма и состояние двери среза |
 | `SliceMetrics` | Singleton | — | `WeaponActionSystem`, `MeleeSweepSystem`, `HitResolveSystem`, `DamageApplySystem`, `IntentGateSystem`, `DeathSystem`, `SkillCastSystem`, `ProjectileSpawnSystem` | отдельные счётчики действий, контактов, урона и отказов, симуляция их не читает |
 | `PlayerCommand` | Команда | да | `GatherPlayerInputSystem`, `BotCommandSystem`, `CommandSanitizeSystem` | движение, взгляд, нажатие, удержание и отпускание атаки, удержание защиты, смена рук и оружия, две кнопки умений, перезарядка |
 | `InputLocked` | Флаг | — | `UiFocusSystem` | ввод закрыт открытым экраном |
 | `LookAngles` | Компонент | да | `LookSystem` | поворот и наклон взгляда |
-| `MoveState` | Компонент | да | `CharacterMoveSystem` | стойка, режим движения, поверхность под ногами |
+| `MoveState` | Компонент | да | `CharacterMoveSystem` | стойка, фактическая горизонтальная скорость после столкновений и опора |
 | `KinematicCharacterBody` | Компонент | да | `CharacterMoveSystem` | скорость и опора, компонент пакета Character Controller |
 | `KinematicCharacterProperties` | Компонент | — | Baker, `CharacterMoveSystem` | параметры тела задаёт Baker. KinematicCharacterDataAccess требует RefRW, процессор читает свойства |
 | `CharacterTuning` | Компонент | — | Baker | высота ступени, предельный уклон, прилипание к земле |
@@ -47,7 +47,7 @@
 | `NetCodePhysicsConfig` | Singleton | — | Baker | когда физика идёт в прогнозе и сколько тиков хранить для отката |
 | `PhysicsWorldHistorySingleton` | Singleton | — | Netcode | мир столкновений за последние тики |
 | `MoveParams` | Компонент | — | `MoveParamsSystem` | итоговые пределы движения |
-| `StatBlock` | Компонент | да | `StatRecalcSystem` | готовые характеристики |
+| `StatBlock` | Компонент | да | `StatRecalcSystem` | готовые характеристики, прибавки к скоростям и доля штрафа экипировки |
 | `StatModifier[]` | Входящий | — | `EquipSystem`, `StatusTickSystem`, `SkillEffectSystem` | вклад вещей, эффектов и умений; разбирает `StatRecalcSystem` |
 | `StatsDirty` | Входящий | — | `EquipSystem`, `StatusTickSystem` | характеристики нужно пересчитать; разбирает `StatRecalcSystem` |
 | `Health` | Компонент | да | `DamageApplySystem` | здоровье, предел и тик последнего урона |
@@ -65,7 +65,7 @@
 | `ActionIntent[]` | Входящий | — | `ActionIntentSystem`, `ActionGateSystem`, `BrainSystem` | запросы оружия, защиты и умений, в том числе удержание для следующего удара в группе 5 |
 | `WeaponRef` | Компонент | — | `EquipSystem` | ссылка на Blob оружия |
 | `CombatKitRef` | Компонент | — | Baker, `EnemySpawnSystem` | профиль класса и оружия. При создании моба сервер выбирает профиль его вида |
-| `CombatProfile` | Blob | — | Baker | параметры оружия, геометрия защиты, урон и характеристики |
+| `CombatProfile` | Blob | — | Baker | параметры и траектории оружия, геометрия защиты, урон, кривые выпадов и скорости при каждом значении ловкости |
 | `StrikeStop[]` | Входящий | да | `MeleeSweepSystem` | тик контакта со стеной для WeaponActionSystem |
 | `MeleeContact[]` | Буфер | — | `MeleeSweepSystem`, `WeaponActionSystem` | окно выбора зоны для каждой цели. Только сервер и первый полный прогноз, без дублей при повторном расчёте |
 | `FireRequest[]` | Входящий | — | `SkillEffectSystem`, `RangedActionSystem` | число стрел и заряд для ProjectileSpawnSystem |
@@ -229,12 +229,12 @@
 | `Perception` | Компонент | — | `PerceptionSystem` | радиус, угол, очередь обновления |
 | `AggroTarget` | Компонент | — | `PerceptionSystem`, `BrainSystem` | цель в поле зрения, на слух или по тревоге в том же зале |
 | `EnemyBrain` | Компонент | — | `BrainSystem` | параметры вида, маршрут патруля, отступление и интервал тревоги |
-| `AttackChoice` | Компонент | да | `BrainSystem`, `AttackChoiceSystem`, `ProjectileMoveSystem` | пробуждение и тревога, фазы атаки и точка взрыва. Цель остаётся на сервере |
+| `AttackChoice` | Компонент | да | `BrainSystem`, `AttackChoiceSystem`, `MeleeSweepSystem`, `ProjectileMoveSystem` | пробуждение и тревога, вариант атаки, фазы, отдача и точка взрыва. Клиент получает направление и дистанцию для разметки, выбранная цель остаётся на сервере |
 | `EnemyRef` | Компонент | да | `EnemySpawnSystem` | ссылка на Blob моба |
 | `EnemyTag` | Метка | да | Baker | это моб |
 | `SteerInput` | Входящий | — | `SteeringSystem` | желаемое направление моба; разбирает `CharacterMoveSystem` |
 | `BotTag` | Метка | — | `PopulationSystem` | участником управляет сервер |
-| `BotBrain` | Компонент | — | `FloorPopulateSystem`, `BotPlanSystem` | роль соперника или спутника, цель, номер остановки и состояние поиска |
+| `BotBrain` | Компонент | — | `FloorPopulateSystem`, `BotPlanSystem`, `BotCommandSystem`, `StatRecalcSystem`, `InventoryCommandSystem`, `DescentSystem` | роль, цель, патруль, скорость поворота, поиск добычи, уход из зоны и удержание портала |
 | `BotPatrolStop[]` | Буфер | — | `FloorPopulateSystem`, `FloorBuildSystem` | ячейки старта участников для патруля, удаляются при смене этажа |
 | `BotGoal` | Компонент | — | `BotPlanSystem` | текущее намерение: добыча, бой, выход |
 | `RoomVisibility` | Флаг | — | `RoomVisibilitySystem` | комната видна игроку |

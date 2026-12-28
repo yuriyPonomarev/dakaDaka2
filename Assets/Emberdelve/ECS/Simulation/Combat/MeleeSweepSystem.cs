@@ -33,19 +33,36 @@ namespace Emberdelve.Simulation.Combat
             var physics = SystemAPI.GetSingleton<PhysicsWorldSingleton>().PhysicsWorld;
             bool saved = SystemAPI.TryGetSingleton<PhysicsWorldHistorySingleton>(out var history);
             var bodies = new NativeList<int>(Allocator.Temp);
-            foreach (var (weapon, pose, kit, contacts, queue, actor) in SystemAPI.Query<RefRO<WeaponState>,
+            foreach (var (pose, kit, contacts, queue, actor) in SystemAPI.Query<
                          RefRO<LocalTransform>, RefRO<CombatKitRef>, DynamicBuffer<MeleeContact>, DynamicBuffer<HitCandidate>>()
                          .WithAll<Simulate>().WithEntityAccess())
             {
-                ref readonly var w = ref weapon.ValueRO;
-                if (w.Phase != AttackPhase.Active) continue;
+                bool enemy = SystemAPI.HasComponent<EnemyTag>(actor);
+                int indexInKit, age;
+                quaternion aim;
+                if (enemy)
+                {
+                    if (!server) continue;
+                    var swing = SystemAPI.GetComponent<AttackChoice>(actor);
+                    if (!swing.Committed || swing.Recoil.IsValid || !swing.Swing.IsValid) continue;
+                    indexInKit = swing.Variant;
+                    age = now.TicksSince(swing.Swing)-swing.Telegraph;
+                    aim = quaternion.LookRotationSafe(swing.Direction,math.up());
+                }
+                else
+                {
+                    var weapon = SystemAPI.GetComponent<WeaponState>(actor);
+                    if (weapon.Phase != AttackPhase.Active) continue;
+                    indexInKit = weapon.Step;
+                    age = now.TicksSince(weapon.Started);
+                    aim = CombatClock.Rotation(SystemAPI.GetComponent<LookAngles>(actor).Degrees);
+                }
                 ref var k = ref kit.ValueRO.Value.Value;
-                ref var step = ref k.Steps[w.Step];
-                int age = now.TicksSince(w.Started);
+                ref var step = ref k.Steps[indexInKit];
+                if (age < step.Windup || age > step.ActiveEnd) continue;
                 int start = 0;
                 while (start < step.Path.Length && step.Path[start].Tick < age) start++;
                 float3 eye = pose.ValueRO.Position + math.up() * (SystemAPI.GetComponent<MoveState>(actor).Crouched ? k.LowEye : k.Eye);
-                quaternion aim = CombatClock.Rotation(SystemAPI.GetComponent<LookAngles>(actor).Degrees);
                 var stats = SystemAPI.GetComponent<StatBlock>(actor);
                 bool delayed = server && !SystemAPI.HasComponent<BotTag>(actor) && !SystemAPI.HasComponent<EnemyTag>(actor);
                 uint back = delayed ? SystemAPI.GetComponent<CommandDataInterpolationDelay>(actor).Delay + 1u : 0;
@@ -61,7 +78,8 @@ namespace Emberdelve.Simulation.Combat
                     {
                         var body = world.Bodies[bodies[index]];
                         var target = body.Entity;
-                        if (target == actor || !SystemAPI.HasBuffer<HitVolume>(target) ||
+                        if (target == actor || (enemy && !SystemAPI.HasComponent<PartyMember>(target)) ||
+                            !SystemAPI.HasBuffer<HitVolume>(target) ||
                             SystemAPI.GetComponent<Health>(target).Value <= 0) continue;
                         int slot = 0;
                         while (slot < contacts.Length && contacts[slot].Hit.Target != target) slot++;
@@ -95,7 +113,14 @@ namespace Emberdelve.Simulation.Combat
                     if (server && SystemAPI.HasBuffer<PropHit>(obstacle))
                         SystemAPI.GetBuffer<PropHit>(obstacle).Add(new PropHit
                             { Amount = (k.SwordDamage * step.PatternScale * step.ComboScale + stats.Flat)*stats.Melee });
-                    SystemAPI.GetBuffer<StrikeStop>(actor).Add(new StrikeStop { Tick = now });
+                    if (enemy)
+                    {
+                        ref var stopped = ref SystemAPI.GetComponentRW<AttackChoice>(actor).ValueRW;
+                        stopped.Recoil = now;
+                        stopped.Active = age-step.Windup;
+                        stopped.Recovery = step.Recoil;
+                    }
+                    else SystemAPI.GetBuffer<StrikeStop>(actor).Add(new StrikeStop { Tick = now });
                     if (CombatClock.Fresh(time, server))
                     {
                         SystemAPI.GetSingletonRW<SliceMetrics>().ValueRW.WallHits++;

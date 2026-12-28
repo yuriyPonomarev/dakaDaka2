@@ -32,6 +32,7 @@ namespace Emberdelve.Review
             public int index, width, height, rendered, collections;
             public double ms, main, render, gpu, submit;
             public long draws, triangles, allocated;
+            public float x, y, z, intended, actual;
         }
         private readonly List<SampleData> series = new(16000);
         private readonly List<string> shots = new() { "frame,seconds,chapter" };
@@ -49,6 +50,7 @@ namespace Emberdelve.Review
         private bool manual, timingValid;
         private SliceLauncher game;
         private PlayerRig rig;
+        private Entity owner;
         private RenderTexture target;
         private Texture2D texture;
         private Camera view;
@@ -152,7 +154,7 @@ namespace Emberdelve.Review
                 var enemies = FindObjectsByType<EnemyAgent>(FindObjectsSortMode.None);
                 var bots = FindObjectsByType<RoyaleBotController>(FindObjectsSortMode.None);
                 string types = string.Join(" ",enemies.GroupBy(x => x.Data ? x.Data.name : x.name).Select(x => $"{x.Key}={x.Count()}"));
-                Debug.Log($"[RaidSample] {name} pos={actor.position} hp={rig.CurrentHealth} bots={bots.Length} mobs={enemies.Length} live={enemies.Count(x=>!x.IsDead)} awake={enemies.Count(x=>!x.IsDormant)} {types}");
+                Debug.Log($"[RaidSample] {name} pos={actor.position} hp={rig.CurrentHealth} bots={bots.Length} aliveBots={bots.Count(x => x.TryGetComponent<PlayerRig>(out var b) && !b.IsDead && b.IsInPlay)} mobs={enemies.Length} live={enemies.Count(x=>!x.IsDead)} awake={enemies.Count(x=>!x.IsDormant)} {types}");
                 return;
             }
             var em = game.Server.EntityManager;
@@ -178,12 +180,25 @@ namespace Emberdelve.Review
                 tourRoles = counts.Keys.OrderBy(kind => kind).ToArray();
                 chapterSeconds = 12d/tourRoles.Length;
             }
-            var player = human.GetSingletonEntity();
-            var weapon = em.GetComponentData<WeaponState>(player);
-            Debug.Log($"[RaidSample] {name} pos={actor.position} hp={em.GetComponentData<Health>(player).Value} swings={weapon.Swings} bots={botsQuery.CalculateEntityCount()} mobs={mobs.Length} live={alive} chasing={chasing} seed={game.FloorSeedValue} {string.Join(" ",counts.OrderBy(x => x.Key).Select(x => $"{x.Key}={x.Value}"))}");
             using var agents = botsQuery.ToEntityArray(Allocator.Temp);
+            int liveBots = 0;
+            foreach (var b in agents) if (em.GetComponentData<Health>(b).Value > 0) ++liveBots;
+            if (name == "warm")
+            {
+                using var nav = em.CreateEntityQuery(typeof(NavGrid),typeof(BotPatrolStop));
+                var grid = nav.GetSingleton<NavGrid>();
+                var seats = em.GetBuffer<BotPatrolStop>(nav.GetSingletonEntity(),true);
+                float spacing = float.MaxValue;
+                for (int i = 1; i < seats.Length; ++i)
+                for (int j = 0; j < i; ++j)
+                    spacing = Mathf.Min(spacing,Vector3.Distance(grid.Center(seats[i].Cell),grid.Center(seats[j].Cell)));
+                Debug.Log($"[RaidSample] seats={seats.Length} minimum={spacing:F2}");
+            }
+            var player = owner = human.GetSingletonEntity();
+            var weapon = em.GetComponentData<WeaponState>(player);
+            Debug.Log($"[RaidSample] {name} pos={actor.position} hp={em.GetComponentData<Health>(player).Value} swings={weapon.Swings} bots={agents.Length} aliveBots={liveBots} mobs={mobs.Length} live={alive} chasing={chasing} seed={game.FloorSeedValue} {string.Join(" ",counts.OrderBy(x => x.Key).Select(x => $"{x.Key}={x.Value}"))}");
             foreach (var bot in agents)
-                Debug.Log($"[RaidSample] bot id={em.GetComponentData<PlayerIdentity>(bot).Value} ammo={em.GetComponentData<AmmoState>(bot).Loaded} pos={em.GetComponentData<LocalTransform>(bot).Position} hp={em.GetComponentData<Health>(bot).Value} swings={em.GetComponentData<WeaponState>(bot).Swings} search={em.GetComponentData<BotBrain>(bot).Searched}");
+                Debug.Log($"[RaidSample] bot id={em.GetComponentData<PlayerIdentity>(bot).Value} ammo={em.GetComponentData<AmmoState>(bot).Loaded} pos={em.GetComponentData<LocalTransform>(bot).Position} hp={em.GetComponentData<Health>(bot).Value} swings={em.GetComponentData<WeaponState>(bot).Swings} search={em.GetComponentData<BotBrain>(bot).Searched} kit={em.GetComponentData<CombatKitRef>(bot).Value.Value.Preset} worn={em.GetBuffer<EquipmentSlotRef>(bot,true).Length}");
         }
 
         private static long Read(ProfilerRecorder counter) => counter.Valid ? counter.LastValue : -1;
@@ -191,7 +206,23 @@ namespace Emberdelve.Review
         {
             FrameTimingManager.CaptureFrameTimings();
             var gpu = FrameTimingManager.GetLatestTimings(1,timing) > 0 ? timing[0].gpuFrameTime : 0;
+            var pos = actor.position;
+            float intended, actual;
+            if (ecs)
+            {
+                var em = game.Server.EntityManager;
+                var move = em.GetComponentData<MoveParams>(owner);
+                intended = move.Direction.Equals(default(Unity.Mathematics.float3)) ? 0 : move.Speed;
+                actual = em.GetComponentData<MoveState>(owner).Speed;
+            }
+            else
+            {
+                intended = rig.Movement.DesiredMoveIntent.magnitude;
+                actual = Time.deltaTime > 0 && series.Count > 0 ?
+                    Vector2.Distance(new Vector2(pos.x,pos.z),new Vector2(series[series.Count-1].x,series[series.Count-1].z))/Time.deltaTime : 0;
+            }
             series.Add(new SampleData {
+                x = pos.x, y = pos.y, z = pos.z, intended = intended, actual = actual,
                 index = Time.frameCount, collections = GC.CollectionCount(0), rendered = rendered-previous, width = view.pixelWidth, height = view.pixelHeight,
                 ms = (now-last)*1000, main = Read(main)*.000001, render = Read(render)*.000001, gpu = gpu, submit = submission,
                 draws = Read(draws), triangles = Read(tris), allocated = Read(alloc)
@@ -206,6 +237,14 @@ namespace Emberdelve.Review
             file.WriteLine("frame,renders,width,height,ms,mainMs,renderMs,gpuMs,submitMs,draws,triangles,alloc,gcCount");
             foreach (var s in series)
                 file.WriteLine(FormattableString.Invariant($"{s.index},{s.rendered},{s.width},{s.height},{s.ms:F6},{s.main:F6},{s.render:F6},{s.gpu:F6},{s.submit:F6},{s.draws},{s.triangles},{s.allocated},{s.collections}"));
+            using var movement = new StreamWriter(Path.Combine(folder,"movement.csv"));
+            movement.WriteLine("time,x,y,z,intent,actual");
+            double time = 0;
+            foreach (var s in series)
+            {
+                time += s.ms*.001;
+                movement.WriteLine(FormattableString.Invariant($"{time:F6},{s.x:F5},{s.y:F5},{s.z:F5},{s.intended:F4},{s.actual:F4}"));
+            }
             Debug.Log($"[RaidSample] samples={series.Count} renders={rendered-firstRender} duration={last-start} displacement={Vector3.Distance(origin,actor.position)}");
             timingValid = rendered-firstRender == series.Count && target.IsCreated() &&
                 series.TrueForAll(s => s.rendered == 1 && s.width == target.width && s.height == target.height);
@@ -274,8 +313,9 @@ namespace Emberdelve.Review
                     if (!item.Object || item.Object.transform == actor) continue;
                     var position = em.GetComponentData<LocalTransform>(body).Position;
                     int cell = grid.Index(position);
-                    if (cell < 0 || (visible & (1 << grid.Room(cell))) == 0) continue;
+                    if (cell < 0) continue;
                     float distance = ((Vector3)position-actor.position).sqrMagnitude;
+                    if ((visible & (1 << grid.Room(cell))) == 0) distance += 100000;
                     if ((item.Prefab == 2 || item.Monster != null) && distance < mobDistance) { mobDistance = distance; mob = item.Object.transform; }
                     if ((item.Prefab == 1 || item.Prefab == 3) && distance < botDistance)
                     { botDistance = distance; bot = item.Object.transform; }
@@ -287,6 +327,7 @@ namespace Emberdelve.Review
                 mob = FindObjectsByType<EnemyAgent>(FindObjectsSortMode.None).Where(x => !x.IsDead)
                     .OrderBy(x => (x.transform.position-actor.position).sqrMagnitude).FirstOrDefault()?.transform;
                 bot = FindObjectsByType<RoyaleBotController>(FindObjectsSortMode.None)
+                    .Where(x => x.TryGetComponent<PlayerRig>(out var player) && !player.IsDead && player.IsInPlay)
                     .OrderBy(x => (x.transform.position-actor.position).sqrMagnitude).FirstOrDefault()?.transform;
             }
             Debug.Log($"[RaidSample] observer mob={mob?.name} at={mob?.position} bot={bot?.name} at={bot?.position}");
@@ -308,8 +349,19 @@ namespace Emberdelve.Review
                     if (observed.Add(kind+" "+action)) Debug.Log($"[RaidSample] observed {kind} {action}");
                 }
                 if (attack.Wake > 0) Mark("waking");
+                if (watched != null)
+                {
+                    foreach (var entry in watched.Instances)
+                        if (entry.Monster != null && ViewPrefabId.Role(entry.Prefab) == kind && entry.Object &&
+                            entry.Object.activeInHierarchy && entry.Object.transform.Find("Attack_Telegraph") is Transform warning &&
+                            warning.gameObject.activeInHierarchy) Mark("client warning");
+                }
                 if (attack.Alarmed) Mark("alarm");
-                if (attack.Windup > 0) Mark("windup");
+                if (attack.Windup > 0) Mark("windup "+attack.Variant);
+                if (attack.Committed) Mark("committed "+attack.Variant);
+                if (attack.Recoil.IsValid) Mark("wall "+attack.Variant);
+                foreach (var contact in em.GetBuffer<MeleeContact>(enemy,true))
+                    if (contact.Sent) Mark("contact "+attack.Variant+" "+contact.Hit.Zone);
                 if (em.GetComponentData<Emberdelve.Components.EnemyBrain>(enemy).Retreating) Mark("retreat");
                 if (!em.GetBuffer<ProjectileState>(enemy,true).IsEmpty) Mark("projectile");
                 if (attack.Burst.IsValid) Mark("burst");

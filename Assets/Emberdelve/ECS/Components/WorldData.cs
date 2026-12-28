@@ -32,8 +32,9 @@ namespace Emberdelve.Components
     public struct EnemyStats
     {
         public Mob Kind;
+        public float4 Tint;
         public float Reach, Patrol, Chase, Sight, Cone, Hearing, Arc, Turn;
-        public float Flee, Hold, Angle, MinSpeed, Splash, SplashDamage;
+        public float Flee, Hold, Angle, Underhand, UnderhandChance, MinSpeed, Splash, SplashDamage;
         public int Alarm, Wake, Recovery;
         public bool Ranged;
         public int Windup, Cooldown, Memory;
@@ -90,11 +91,22 @@ namespace Emberdelve.Components
         public EnemyStats Stats;
         public int Home, Patrol, RingIn, RetreatTicks;
         public bool Returning, Retreating, Cornered;
+        public int TravelBands, LastTravel, Pending, Stalled;
+        public float FleeLow;
+        public bool Approaching;
+        public Entity Heard;
+        public uint Decisions;
     }
     public struct AttackChoice : IComponentData
     {
         [GhostField] public NetworkTick Swing;
-        [GhostField] public int Windup;
+        [GhostField] public int Windup, Variant;
+        [GhostField] public NetworkTick Recoil;
+        [GhostField(Quantization = 1000)] public float3 Direction;
+        [GhostField(Quantization = 100)] public float AimDistance;
+        public bool Committed;
+        public int Telegraph;
+        public bool InSwing(NetworkTick tick) => Swing.IsValid && tick.TicksSince(Swing) < Anticipation+Active+Recovery;
         [GhostField] public int Wake;
         [GhostField] public bool Alarmed, Dormant;
         [GhostField] public int Anticipation, Active, Recovery;
@@ -104,7 +116,14 @@ namespace Emberdelve.Components
         public int Cooldown;
         public Entity Victim;
     }
-    public struct BotBrain : IComponentData { public Entity Target; public int Patrol; public bool Searched, Rival; }
+    public struct BotBrain : IComponentData
+    {
+        public Entity Target;
+        public int Patrol, Gate, Hold, Failures;
+        public NetworkTick LootScan, Repath, Hurt;
+        public float YawVelocity;
+        public bool Searched, Rival, SeekingSafety, Leaving, Outfitted;
+    }
     public struct BotPatrolStop : IBufferElementData { public int Cell; }
     public struct EnemyPostCount : IComponentData { public int Value; }
     public struct EnemySpawn : IBufferElementData

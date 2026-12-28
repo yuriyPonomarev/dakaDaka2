@@ -25,7 +25,7 @@ namespace Emberdelve.View
 
     public interface ISliceMonster
     {
-        void Present(in AttackChoice attack, NetworkTick tick, in Health health, Vector3 velocity, bool fresh);
+        void Present(in AttackChoice attack, NetworkTick tick, in Health health, Vector3 velocity, bool fresh, in EnemyProfile profile);
         GameObject CreateProjectile();
         void EndProjectile(GameObject model, in AttackChoice attack);
     }
@@ -317,13 +317,18 @@ namespace Emberdelve.View
             if (pool == null) return;
             var tick = SystemAPI.GetSingleton<NetworkTime>().InterpolationTick;
             if (!tick.IsValid) return;
+            SystemAPI.TryGetSingletonBuffer<EnemyProfile>(out var profiles,true);
             foreach (var (view,attack,hp,body) in SystemAPI.Query<RefRO<ViewId>,RefRO<AttackChoice>,RefRO<Health>,RefRO<KinematicCharacterBody>>())
             {
                 var swing = attack.ValueRO.Swing;
                 var item = pool.Instances[view.ValueRO.Value];
                 if (item.Hidden) continue;
                 if (item.Monster != null)
-                    item.Monster.Present(attack.ValueRO,tick,hp.ValueRO,body.ValueRO.RelativeVelocity,item.Frame.Fresh);
+                {
+                    int role = (int)ViewPrefabId.Role(item.Prefab)-1;
+                    var profile = profiles.IsCreated && (uint)role < (uint)profiles.Length ? profiles[role] : default;
+                    item.Monster.Present(attack.ValueRO,tick,hp.ValueRO,body.ValueRO.RelativeVelocity,item.Frame.Fresh,profile);
+                }
                 item.Frame.EnemyAttack = swing.IsValid && tick.TicksSince(swing) >= 0 &&
                     (attack.ValueRO.Windup > 0 || tick.TicksSince(swing) < SliceRoom.Hz);
             }

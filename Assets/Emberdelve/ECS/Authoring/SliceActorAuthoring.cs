@@ -56,12 +56,18 @@ namespace Emberdelve.Authoring
                 steps.StepHandling = true;
                 steps.MaxStepHeight = a.Step;
                 steps.CharacterWidthForStepGroundingCheck = 2 * a.Radius;
+                var types = UnityEditor.TypeCache.GetTypesDerivedFrom<ICombatImporter>();
+                if (types.Count != 1) throw new System.InvalidOperationException("Combat importer required");
+                var loader = (ICombatImporter)System.Activator.CreateInstance(types[0]);
+                var combat = loader.Build(a.Enemy, a.Preset, asset => DependsOn(asset));
+                AddBlobAsset(ref combat, out _);
+                ref var profile = ref combat.Value;
                 using var builder = new BlobBuilder(Allocator.Temp);
                 ref var cls = ref builder.ConstructRoot<CharacterClassBlob>();
                 cls.ContentId = a.ClassId;
-                cls.moveSpeed = a.Walk;
-                cls.sprintSpeed = a.Sprint;
-                cls.crouchSpeed = a.Crouch;
+                cls.moveSpeed = a.Enemy ? a.Walk : profile.Ground.Walk;
+                cls.sprintSpeed = a.Enemy ? a.Sprint : profile.Ground.Sprint;
+                cls.crouchSpeed = a.Enemy ? a.Crouch : profile.Ground.Crouch;
                 cls.jumpHeight = a.Jump;
                 cls.standHeight = a.Standing;
                 cls.crouchHeight = a.Low;
@@ -79,12 +85,6 @@ namespace Emberdelve.Authoring
                 AddComponent(entity, tuning);
                 AddSharedComponent(entity, new PhysicsWorldIndex());
                 AddComponent(entity, new PhysicsCollider { Value = tuning.Standing });
-                var types = UnityEditor.TypeCache.GetTypesDerivedFrom<ICombatImporter>();
-                if (types.Count != 1) throw new System.InvalidOperationException("Combat importer required");
-                var loader = (ICombatImporter)System.Activator.CreateInstance(types[0]);
-                var combat = loader.Build(a.Enemy, a.Preset, asset => DependsOn(asset));
-                AddBlobAsset(ref combat, out _);
-                ref var profile = ref combat.Value;
                 var stats = profile.Stats;
                 AddComponent(entity, new CombatKitRef { Value = combat });
                 AddComponent(entity, stats);
@@ -129,6 +129,7 @@ namespace Emberdelve.Authoring
                 AddBuffer<DamageEvent>(entity);
                 AddBuffer<ProjectileState>(entity);
                 AddBuffer<ProjectileHit>(entity);
+                AddBuffer<MeleeContact>(entity);
                 if (a.Enemy)
                 {
                     AddComponent<EnemyTag>(entity);
@@ -149,7 +150,6 @@ namespace Emberdelve.Authoring
                 AddComponent<SkillCast>(entity);
                 AddComponent(entity, new AmmoState { Loaded = profile.Magazine, Reserve = profile.Reserve });
                 AddBuffer<FireRequest>(entity);
-                AddBuffer<MeleeContact>(entity);
                 AddBuffer<StrikeStop>(entity);
                 var timers = AddBuffer<Cooldown>(entity);
                 for (int i = 0; i < profile.Abilities.Length; i++) timers.Add(default);

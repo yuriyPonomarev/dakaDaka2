@@ -123,6 +123,27 @@ namespace Emberdelve.Simulation.Items
             }
             queue.Clear();
 
+            // Local rivals have no connection. Use the same reveal, version,
+            // space and identity checks as a human Take after the ray/hold.
+            var now = SystemAPI.GetSingleton<NetworkTime>().ServerTick;
+            foreach (var (brain,access,found,hp,actor) in SystemAPI.Query<RefRW<BotBrain>,RefRO<ContainerAccess>,
+                         DynamicBuffer<SearchProgress>,RefRO<Health>>().WithEntityAccess())
+            {
+                ref var bot = ref brain.ValueRW;
+                var view = access.ValueRO;
+                if (!bot.Rival || hp.ValueRO.Value <= 0 || bot.Target == Entity.Null ||
+                    bot.Target != view.Target || view.Kind != ContainerKind.Ground || found.IsEmpty) continue;
+                var request = new InventoryRequest { Action = InventoryAction.Take, Source = found[0].Uid,
+                    Container = view.Number, OtherVersion = view.Version, X = -1, Y = -1,
+                    BagVersion = em.GetComponentData<InventoryVersion>(actor).Value };
+                InventoryResult result = default;
+                var code = Apply(em,ecb,recipes,actor,request,0,ref result);
+                bot.Searched |= code == InventoryCode.Applied;
+                bot.Target = Entity.Null;
+                bot.LootScan = now;
+                bot.LootScan.Add(2*SliceRoom.Hz);
+            }
+
             var leaving = SystemAPI.GetSingletonBuffer<BagDeparture>();
             foreach (var departure in leaving)
             {

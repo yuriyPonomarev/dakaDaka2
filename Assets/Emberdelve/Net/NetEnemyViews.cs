@@ -263,7 +263,7 @@ namespace Emberdelve.Net
         }
 
         void View.ISliceMonster.Present(in Components.AttackChoice attack, Tick tick, in Components.Health health,
-            Vector3 velocity, bool fresh)
+            Vector3 velocity, bool fresh, in Components.EnemyProfile profile)
         {
             if (_dead || !_animator) return;
             bool dead = health.Value <= 0;
@@ -286,6 +286,7 @@ namespace Emberdelve.Net
             else if (attack.Alarmed) state.Flags = EnemyPresentationWire.AlarmFlag;
             else if (attack.Swing.IsValid)
             {
+                state.AttackVariant = (byte)attack.Variant;
                 int elapsed = tick.TicksSince(attack.Swing);
                 int active = elapsed-attack.Anticipation;
                 int recovery = active-attack.Active;
@@ -295,10 +296,21 @@ namespace Emberdelve.Net
                     state.AttackPhase = (byte)(active < 0 ? 1 : recovery < 0 ? 2 : 3);
                     state.PhaseElapsed = (active < 0 ? elapsed : recovery < 0 ? active : recovery)/hz;
                     state.PhaseDuration = (active < 0 ? attack.Anticipation : recovery < 0 ? attack.Active : attack.Recovery)/hz;
+                    if (attack.Recoil.IsValid && recovery >= 0)
+                    {
+                        state.AttackPhase = 4;
+                        if (profile.Kit.IsCreated)
+                        {
+                            ref var step = ref profile.Kit.Value.Steps[attack.Variant];
+                            state.RecoilStart = Mathf.Lerp(step.ClipWindow.x,step.ClipWindow.y,
+                                attack.Active/(float)Mathf.Max(1,step.ActiveEnd-step.Windup));
+                        }
+                    }
                 }
             }
             if (!fresh && IsArcherVisual && state.AttackPhase == 2 && _attackPhase.Phase != 2)
                 Feedback.WorldAudio.PlayAttached(Feedback.WorldSound.Bow,transform,Vector3.up,.8f);
+            ShowWarning(attack,tick,state.AttackPhase,profile,fresh);
             ApplyPresentation(state,fresh);
             if (_knight || dead || _dormant || _waking) return;
             EnemyDormantPose.BlendShieldArm(_animator,true,Time.deltaTime);
@@ -307,6 +319,70 @@ namespace Emberdelve.Net
             _visualSpeed = velocity.magnitude;
             _animator.SetFloat(SpeedHash,_visualSpeed < SpeedParameterCutoff ? 0f : _visualSpeed);
             ApplyGait();
+        }
+
+        private Combat.AttackTelegraphVisual _warning;
+        private Tick _preview;
+        private Vector3[] _bases, _tips;
+        private float _done, _room;
+        private Vector3 _previewOrigin;
+        private bool _ribbon;
+
+        private void ShowWarning(in Components.AttackChoice attack,Tick tick,byte phase,
+            in Components.EnemyProfile profile,bool fresh)
+        {
+            if (!profile.Kit.IsCreated || (phase != 1 && phase != 2) || IsKeeperVisual ||
+                (IsArcherVisual && phase != 1))
+            {
+                if (_warning && _warning.gameObject.activeSelf) _warning.HideSamples();
+                _preview = default;
+                return;
+            }
+            if (!_warning)
+            {
+                var tint = profile.Stats.Tint;
+                float half = IsArcherVisual ? EnemyAgent.ArcherStripHalfAngle : 60;
+                _warning = Combat.AttackTelegraphVisual.Create(transform,-half,half,new Color(tint.x,tint.y,tint.z,tint.w));
+            }
+            Vector3 direction = attack.Direction;
+            if (direction.sqrMagnitude < .01f) direction = transform.forward;
+            int age = tick.TicksSince(attack.Swing);
+            float progress = Mathf.Clamp01(age/(float)Mathf.Max(1,profile.Stats.Windup));
+            if (IsArcherVisual)
+            {
+                _warning.SetState(true,progress,direction,Mathf.Clamp(attack.AimDistance,1,40),false);
+                return;
+            }
+            ref var step = ref profile.Kit.Value.Steps[attack.Variant];
+            int samples = step.Warning.Length;
+            if (samples == 0) return;
+            float done = step.Travel.Length > 0 ? step.Travel[Mathf.Clamp(age,0,step.Travel.Length-1)] : 0;
+            float room = step.PassThrough ? step.TravelLength : Mathf.Clamp(attack.AimDistance-step.TravelStop,0,step.TravelLength);
+            Vector3 eye = transform.position+Vector3.up*profile.Kit.Value.Eye;
+            bool same = !fresh && _preview == attack.Swing && _ribbon == EnemyAgent.DrawAttackLine;
+            if (!same || Mathf.Abs(_done-done) >= .01f || Mathf.Abs(_room-room) >= .01f ||
+                (_previewOrigin-eye).sqrMagnitude >= .0001f)
+            {
+                if (_bases == null || _bases.Length < samples)
+                {
+                    _bases = new Vector3[samples];
+                    _tips = new Vector3[samples];
+                }
+                for (int i = 0; i < samples; i++)
+                {
+                    var mark = step.Warning[i];
+                    Vector3 delta = Vector3.forward*Mathf.Clamp(mark.Travel-done,0,room);
+                    _bases[i] = (Vector3)mark.A+delta;
+                    _tips[i] = (Vector3)mark.B+delta;
+                }
+                _previewOrigin = eye;
+                _done = done;
+                _room = room;
+                _preview = attack.Swing;
+                _ribbon = EnemyAgent.DrawAttackLine;
+                _warning.ProjectSamples(_bases,_tips,65,samples/65,step.Radius,eye,Quaternion.LookRotation(direction),_ribbon,same);
+            }
+            _warning.SetState(true,progress,direction,1f,false);
         }
 
         GameObject View.ISliceMonster.CreateProjectile()

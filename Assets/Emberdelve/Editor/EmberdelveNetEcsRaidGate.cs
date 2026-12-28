@@ -96,6 +96,28 @@ namespace Emberdelve.EditorTools
                         var role = em.GetComponentData<EnemyBrain>(actor).Stats.Kind;
                         Check(ViewPrefabId.Role(em.GetComponentData<ViewPrefabId>(actor).Value) == role &&
                             em.GetComponentData<Health>(actor).Max == hp[(int)role],"Wrong visual or health for "+role);
+                        var tuning = em.GetComponentData<EnemyBrain>(actor).Stats;
+                        ref var kit = ref em.GetComponentData<CombatKitRef>(actor).Value.Value;
+                        Check(Mathf.Approximately(kit.Eye,AI.EnemyAgent.AttackEyeHeight),"Attack origin "+role);
+                        if (!tuning.Ranged)
+                        {
+                            Check(kit.ComboLength == 3 && em.HasBuffer<MeleeContact>(actor),"Missing attack variants "+role);
+                            for (int i = 0; i < kit.ComboLength; ++i)
+                            {
+                                ref var step = ref kit.Steps[i];
+                                Check(step.Pattern == i && step.StartBand.y > 0 && step.Path.Length > 1 &&
+                                    (step.Warning.Length == 65 || step.Warning.Length == 130) &&
+                                    step.Path[0].Tick == step.Windup && step.Path[step.Path.Length-1].Tick == step.ActiveEnd &&
+                                    step.End > step.ActiveEnd && step.ActiveEnd > step.Windup,"Wrong sweep "+role+" "+i);
+                                if (step.TravelLength > 0) Check(step.Travel.Length == tuning.Windup+step.End+1,
+                                    "Travel timeline "+role+" "+i);
+                            }
+                            if (role == Rules.CryptPostPlan.Kind.Widow)
+                                Check(kit.Steps[2].PassThrough && kit.Steps[2].FollowUp == 0 && kit.Steps[2].Warning.Length == 130,"Widow spin and follow-up");
+                        }
+                        if (role == Rules.CryptPostPlan.Kind.Mage)
+                            Check(tuning.Underhand > tuning.Angle && tuning.UnderhandChance > 0 && tuning.UnderhandChance < 1,
+                                "Two fireball trajectories");
                         ++counts[(int)role];
                     }
                     for (int i = 0; i < counts.Length; ++i) Check(counts[i] == expected[i],"Crypt role "+i+" count "+counts[i]);

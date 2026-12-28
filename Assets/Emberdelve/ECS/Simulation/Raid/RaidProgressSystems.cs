@@ -97,6 +97,27 @@ namespace Emberdelve.Simulation.Raid
             var grid = SystemAPI.GetSingleton<NavGrid>();
             var sites = SystemAPI.GetSingleton<GateSites>();
             int need = exit ? SystemAPI.GetSingleton<RaidSettings>().ExitTicks : RaidProgressRules.TeamSeconds*SliceRoom.Hz;
+            // A solo rival holds its own exit. It cannot satisfy a human's
+            // hold, occupy a party slot or change the party destination.
+            foreach (var (mind,position,input,health,identity,entity) in SystemAPI.Query<RefRW<BotBrain>,
+                         RefRO<LocalTransform>,RefRO<PlayerCommand>,RefRO<Health>,RefRO<PlayerIdentity>>().WithEntityAccess())
+            {
+                ref var bot = ref mind.ValueRW;
+                if (!bot.Rival || bot.Leaving || bot.Gate == 0 || health.ValueRO.Value <= 0) continue;
+                int cell = bot.Gate-1;
+                bool active = false;
+                for (int i = 0; i < portal.Groups; ++i) active |= sites.Cell(i) == cell;
+                if (!active || !input.ValueRO.Interact || !bot.Hurt.Equals(health.ValueRO.Hurt) ||
+                    math.distancesq(position.ValueRO.Position,grid.Center(cell)) > RaidProgressRules.Reach*RaidProgressRules.Reach)
+                {
+                    bot.Hold = 0;
+                    bot.Hurt = health.ValueRO.Hurt;
+                    continue;
+                }
+                if (++bot.Hold < need) continue;
+                bot.Leaving = true;
+                SystemAPI.GetSingletonBuffer<BagDeparture>().Add(new BagDeparture { Actor = entity, Player = identity.ValueRO.Value });
+            }
             int common = -1;
             bool ready = true;
             foreach (var entry in SystemAPI.GetSingletonBuffer<RosterEntry>(true))

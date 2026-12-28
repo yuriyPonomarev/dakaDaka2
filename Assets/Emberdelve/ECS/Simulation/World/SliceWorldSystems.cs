@@ -58,8 +58,9 @@ namespace Emberdelve.Simulation.World
         {
             if (SystemAPI.TryGetSingleton<NavGrid>(out var grid))
             {
-                foreach (var (pose, steer, hp, path, focus, attack, brain) in SystemAPI.Query<RefRW<LocalTransform>,
-                    RefRW<Steering>, RefRO<Health>, DynamicBuffer<PathStep>, RefRO<AggroTarget>, RefRO<AttackChoice>, RefRO<EnemyBrain>>())
+                var now = SystemAPI.GetSingleton<NetworkTime>().ServerTick;
+                foreach (var (pose, steer, hp, path, focus, attack, brain, actor) in SystemAPI.Query<RefRW<LocalTransform>,
+                    RefRW<Steering>, RefRO<Health>, DynamicBuffer<PathStep>, RefRO<AggroTarget>, RefRO<AttackChoice>, RefRO<EnemyBrain>>().WithEntityAccess())
                 {
                     var dir = FloorNavigation.Follow(grid,pose.ValueRO.Position,path);
                     bool hunting = focus.ValueRO.Actor != Entity.Null;
@@ -68,17 +69,40 @@ namespace Emberdelve.Simulation.World
                     var aim = hunting && !mind.Retreating ? focus.ValueRO.Position-pose.ValueRO.Position : dir;
                     aim.y = 0;
                     bool idle = hp.ValueRO.Value <= 0 || attack.ValueRO.Dormant || attack.ValueRO.Wake > 0;
-                    bool close = math.lengthsq(aim) < stats.Reach*stats.Reach*(stats.Ranged ? 1 : .5625f);
-                    if (idle || attack.ValueRO.Windup > 0 || (hunting && !mind.Retreating &&
+                    var swing = attack.ValueRO;
+                    bool striking = !stats.Ranged && swing.InSwing(now);
+                    float speed = hunting ? stats.Chase : stats.Patrol;
+                    if (mind.Retreating && stats.Ranged && math.distance(pose.ValueRO.Position.xz,focus.ValueRO.Position.xz) >= stats.Flee)
+                        speed = math.max(stats.Patrol,speed*.6f);
+                    bool close = stats.Ranged ? !mind.Approaching : math.lengthsq(aim) < stats.Reach*stats.Reach*.5625f;
+                    if (idle || striking || swing.Windup > 0 || (hunting && !mind.Retreating &&
                         (stats.Alarm > 0 || (close && focus.ValueRO.Visible)))) dir = default;
-                    steer.ValueRW = new Steering { Direction = dir, Speed = hunting ? stats.Chase : stats.Patrol };
-                    if (!idle && (attack.ValueRO.Windup == 0 || stats.Ranged) && math.lengthsq(aim) > .001f)
+                    Entity pass = Entity.Null;
+                    if (!idle && striking && !swing.Recoil.IsValid)
+                    {
+                        aim = swing.Direction;
+                        int age = now.TicksSince(swing.Swing);
+                        ref var step = ref SystemAPI.GetComponent<CombatKitRef>(actor).Value.Value.Steps[swing.Variant];
+                        if (step.PassThrough && age <= swing.Anticipation+swing.Active) pass = swing.Victim;
+                        if ((uint)age < (uint)step.Travel.Length && SystemAPI.GetComponent<HitReaction>(actor).Kind < 2)
+                        {
+                            float travel = step.Travel[age]-(age > 0 ? step.Travel[age-1] : 0);
+                            if (!step.PassThrough && SystemAPI.HasComponent<LocalTransform>(swing.Victim))
+                            {
+                                var delta = SystemAPI.GetComponent<LocalTransform>(swing.Victim).Position-pose.ValueRO.Position;
+                                travel = math.min(travel,math.dot(delta,aim)-step.TravelStop);
+                            }
+                            if (travel > .0001f) SystemAPI.GetBuffer<MoveImpulse>(actor).Add(new MoveImpulse { Delta = aim*travel });
+                        }
+                    }
+                    steer.ValueRW = new Steering { Direction = dir, Speed = speed, PassTarget = pass };
+                    if (!idle && math.lengthsq(aim) > .001f)
                     {
                         float3 facing = math.forward(pose.ValueRO.Rotation);
                         float yaw = math.atan2(facing.x,facing.z);
                         float turn = math.atan2(aim.x,aim.z)-yaw;
                         turn -= 2*math.PI*math.round(turn/(2*math.PI));
-                        pose.ValueRW.Rotation = quaternion.RotateY(yaw+math.clamp(turn,-stats.Turn,stats.Turn));
+                        pose.ValueRW.Rotation = quaternion.RotateY(yaw+(striking && swing.Committed ? turn : math.clamp(turn,-stats.Turn,stats.Turn)));
                     }
                 }
                 return;

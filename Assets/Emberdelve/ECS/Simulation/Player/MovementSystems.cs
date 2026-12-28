@@ -19,8 +19,8 @@ namespace Emberdelve.Simulation.Player
         {
             if (state.WorldUnmanaged.IsServer())
             {
-                foreach (var (kit, output, mods, dirty, statuses) in SystemAPI.Query<RefRO<CombatKitRef>, RefRW<StatBlock>,
-                             DynamicBuffer<StatModifier>, DynamicBuffer<StatsDirty>, DynamicBuffer<StatusEffect>>().WithAll<Simulate>())
+                foreach (var (kit, output, mods, dirty, statuses, entity) in SystemAPI.Query<RefRO<CombatKitRef>, RefRW<StatBlock>,
+                             DynamicBuffer<StatModifier>, DynamicBuffer<StatsDirty>, DynamicBuffer<StatusEffect>>().WithAll<Simulate>().WithEntityAccess())
                 {
                     if (dirty.IsEmpty) continue;
                     var value = kit.ValueRO.Value.Value.Stats;
@@ -33,7 +33,8 @@ namespace Emberdelve.Simulation.Player
                         value.Ranged += m.Ranged;
                         value.Flat += m.Flat;
                         value.ArrowFlat += m.ArrowFlat;
-                        value.Movement += m.Speed;
+                        value.GearPenalty += m.GearPenalty;
+                        value.SpeedBonus += m.DexteritySpeed + new float3(m.Speed,0,m.Speed*MovementModifierRules.Crouch);
                         value.BonusRegen += m.Regen;
                     }
                     foreach (var effect in statuses)
@@ -44,14 +45,26 @@ namespace Emberdelve.Simulation.Player
                     value.Movement = math.max(.1f, value.Movement);
                     value.MaxHealth = math.max(1, value.MaxHealth);
                     value.MaxMana = math.max(0, value.MaxMana);
+                    if (SystemAPI.HasComponent<BotBrain>(entity) && !mods.IsEmpty)
+                    {
+                        ref var bot = ref SystemAPI.GetComponentRW<BotBrain>(entity).ValueRW;
+                        if (bot.Rival && !bot.Outfitted)
+                        {
+                            bot.Outfitted = true;
+                            ref var hp = ref SystemAPI.GetComponentRW<Health>(entity).ValueRW;
+                            if (!hp.Hurt.IsValid && hp.Value > 0) hp.Value = hp.Max = value.MaxHealth;
+                        }
+                    }
                     output.ValueRW = value;
                     dirty.Clear();
                 }
             }
-            foreach (var (tuning, stats) in SystemAPI.Query<RefRO<CharacterTuning>, RefRW<MovementStats>>().WithAll<Simulate>())
+            foreach (var (tuning, stats, block) in SystemAPI.Query<RefRO<CharacterTuning>, RefRW<MovementStats>, RefRO<StatBlock>>().WithAll<Simulate>())
             {
                 ref var cls = ref tuning.ValueRO.Class.Value;
-                stats.ValueRW = new MovementStats { Walk = cls.moveSpeed, Sprint = cls.sprintSpeed, Crouch = cls.crouchSpeed };
+                var bonus = block.ValueRO.SpeedBonus;
+                stats.ValueRW = new MovementStats { Walk = bonus.x == 0 ? cls.moveSpeed : AttributeRules.ClampMoveSpeed(cls.moveSpeed+bonus.x),
+                    Sprint = cls.sprintSpeed+bonus.y, Crouch = cls.crouchSpeed+bonus.z };
             }
         }
     }
@@ -81,11 +94,13 @@ namespace Emberdelve.Simulation.Player
                 }
                 shape.ValueRW.Value = low ? tuning.ValueRO.Crouching : tuning.ValueRO.Standing;
                 var weapon = SystemAPI.GetComponent<WeaponState>(entity);
-                float factor = SystemAPI.GetComponent<StatBlock>(entity).Movement;
+                var block = SystemAPI.GetComponent<StatBlock>(entity);
+                float factor = block.Movement;
                 if (weapon.Weapon != 0)
                 {
                     ref var kit = ref SystemAPI.GetComponent<CombatKitRef>(entity).Value.Value;
-                    factor *= weapon.Weapon == kit.Bow ? kit.BowMove : weapon.Unshielded ? kit.UnshieldedMove : kit.SwordMove;
+                    float held = weapon.Weapon == kit.Bow ? kit.BowMove : weapon.Unshielded ? kit.UnshieldedMove : kit.SwordMove;
+                    factor *= math.clamp(held-block.GearPenalty,.5f,1f);
                     var reaction = SystemAPI.GetComponent<HitReaction>(entity);
                     if (reaction.Kind == 1) factor *= kit.BlockMove;
                     if (reaction.Kind == 2) factor *= kit.DeflectMove;
@@ -112,7 +127,7 @@ namespace Emberdelve.Simulation.Player
             }
             foreach (var (steer, stats, block, reaction, output) in SystemAPI.Query<RefRO<Steering>, RefRO<MovementStats>, RefRO<StatBlock>, RefRO<HitReaction>, RefRW<MoveParams>>()
                          .WithAll<Simulate>())
-                output.ValueRW = new MoveParams { Direction = steer.ValueRO.Direction, Speed = reaction.ValueRO.Kind == 3 ? 0 : (steer.ValueRO.Speed > 0 ? steer.ValueRO.Speed : stats.ValueRO.Walk) * block.ValueRO.Movement };
+                output.ValueRW = new MoveParams { Direction = steer.ValueRO.Direction, PassTarget = steer.ValueRO.PassTarget, Speed = reaction.ValueRO.Kind == 3 ? 0 : (steer.ValueRO.Speed > 0 ? steer.ValueRO.Speed : stats.ValueRO.Walk) * block.ValueRO.Movement };
         }
     }
 

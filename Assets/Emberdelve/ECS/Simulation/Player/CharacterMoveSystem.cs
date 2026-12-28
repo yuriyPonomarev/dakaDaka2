@@ -72,6 +72,7 @@ namespace Emberdelve.Simulation.Player
     internal struct CharacterMotor : IKinematicCharacterProcessor<CharacterTuning>
     {
         public KinematicCharacterDataAccess Data;
+        private Entity passTarget;
 
         public void Step(ref CharacterTuning tuning, ref KinematicCharacterUpdateContext context,
             in MoveParams move, ref MoveState state, float3 delta)
@@ -81,6 +82,8 @@ namespace Emberdelve.Simulation.Player
             var properties = Data.CharacterProperties.ValueRO;
             var shape = Data.PhysicsCollider.ValueRO;
             float dt = context.Time.DeltaTime;
+            passTarget = move.PassTarget;
+            float2 before = position.xz;
             Kcc.Update_Initialize(in this, ref tuning, ref context, ref body, Data.CharacterHitsBuffer,
                 Data.DeferredImpulsesBuffer, Data.VelocityProjectionHits, dt);
             Kcc.Update_Grounding(in this, ref tuning, ref context, ref body, Data.CharacterEntity, properties,
@@ -125,7 +128,7 @@ namespace Emberdelve.Simulation.Player
             }
             else
             {
-                velocity.y = math.max(-50f, vertical + tuning.Gravity * dt);
+                velocity.y = math.max(-55f, vertical + tuning.Gravity * dt);
                 state.Surface = 0;
             }
             body.RelativeVelocity = velocity;
@@ -134,6 +137,8 @@ namespace Emberdelve.Simulation.Player
             Kcc.Update_MovementAndDecollisions(in this, ref tuning, ref context, Data.CharacterEntity, ref body,
                 properties, shape, Data.LocalTransform.ValueRO, Data.VelocityProjectionHits, Data.CharacterHitsBuffer,
                 Data.DeferredImpulsesBuffer, ref position);
+            // Match PlayerMovement.Step after sliding or hitting a wall.
+            state.Speed = math.length(position.xz-before)/math.max(.00001f,dt);
             Kcc.Update_ProcessStatefulCharacterHits(Data.CharacterHitsBuffer, Data.StatefulHitsBuffer);
         }
 
@@ -141,7 +146,7 @@ namespace Emberdelve.Simulation.Player
             Kcc.Default_UpdateGroundingUp(ref Data.CharacterBody.ValueRW, Data.LocalTransform.ValueRO.Rotation);
 
         public bool CanCollideWithHit(ref CharacterTuning t, ref KinematicCharacterUpdateContext c, in BasicHit hit) =>
-            PhysicsUtilities.IsCollidable(hit.Material);
+            (passTarget == Entity.Null || hit.Entity != passTarget) && PhysicsUtilities.IsCollidable(hit.Material);
 
         public bool IsGroundedOnHit(ref CharacterTuning t, ref KinematicCharacterUpdateContext c,
             in BasicHit hit, int evaluation) =>

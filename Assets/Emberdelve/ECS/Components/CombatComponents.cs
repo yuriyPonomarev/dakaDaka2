@@ -7,12 +7,21 @@ namespace Emberdelve.Components
 {
     // Immutable local-space paths are sampled by the original geometry implementation at bake time.
     public struct EdgeSample { public float3 A, B; public int Tick; }
+    public struct WarningSegment { public float3 A, B; public float Travel; }
     public struct SwingStep
     {
         public int Pattern, Windup, ActiveEnd, End, ChainEnd, Recoil, Targets, Window;
         public float Radius, PatternScale, ComboScale, Power;
         public float3 Movement;
         public BlobArray<EdgeSample> Path;
+        public BlobArray<WarningSegment> Warning;
+        public float2 ClipWindow;
+        public float BotReach;
+        public float2 StartBand;
+        public int FollowUp;
+        public float TravelStop, TravelLength;
+        public bool PassThrough;
+        public BlobArray<float> Travel;
     }
     public struct AbilitySpec
     {
@@ -29,6 +38,8 @@ namespace Emberdelve.Components
     public struct CombatProfile
     {
         public Stats.AttributeScores BaseAttributes;
+        public MovementStats Ground;
+        public BlobArray<MovementStats> SpeedsByDexterity;
         public StatBlock Stats;
         public float Regen, ManaRegen, Eye, LowEye, Arc, GuardMove, GuardResist;
         public int RegenDelay, ManaDelay, GuardDelay, Deflect, Stagger, Immunity;
@@ -69,11 +80,14 @@ namespace Emberdelve.Components
         [GhostField] public float ArrowFlat;
         [GhostField] public float Armor;
         [GhostField] public float Movement;
+        [GhostField] public float GearPenalty;
+        [GhostField] public float3 SpeedBonus;
         [GhostField] public float BonusRegen;
     }
     public struct StatModifier : IBufferElementData
     {
-        public float Health, Mana, Melee, Ranged, Flat, ArrowFlat, Armor, Speed, Regen;
+        public float Health, Mana, Melee, Ranged, Flat, ArrowFlat, Armor, Speed, Regen, GearPenalty;
+        public float3 DexteritySpeed;
         public uint Source;
     }
     public struct StatsDirty : IBufferElementData { }
