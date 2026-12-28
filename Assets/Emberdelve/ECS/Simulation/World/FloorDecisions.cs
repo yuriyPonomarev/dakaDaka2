@@ -30,16 +30,19 @@ namespace Emberdelve.Simulation.World
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            var stats = SystemAPI.GetSingleton<FloorShapes>().Enemy;
             var world = SystemAPI.GetSingleton<PhysicsWorldSingleton>().CollisionWorld;
             uint step = SystemAPI.GetSingleton<NetworkTime>().ServerTick.TickIndexForValidTick;
             foreach (var (target,pose,hp,floor,actor) in SystemAPI.Query<RefRW<AggroTarget>,RefRO<LocalTransform>,
                 RefRO<Health>,RefRO<FloorResident>>().WithEntityAccess())
             {
                 ref var focus = ref target.ValueRW;
+                var stats = SystemAPI.GetComponent<EnemyBrain>(actor).Stats;
+                if (focus.Actor != Entity.Null && (!SystemAPI.HasComponent<Health>(focus.Actor) ||
+                    SystemAPI.GetComponent<Health>(focus.Actor).Value <= 0)) focus = default;
                 if (hp.ValueRO.Value <= 0) { focus = default; continue; }
                 if (focus.Memory > 0 && --focus.Memory == 0) focus = default;
                 if ((step+(uint)actor.Index)%6 != 0) continue;
+                focus.Visible = false;
                 float best = float.MaxValue;
                 foreach (var (candidate,other,life,motion,entity) in SystemAPI.Query<RefRO<LocalTransform>,
                     RefRO<FloorResident>,RefRO<Health>,RefRO<MoveState>>().WithAll<PartyMember>().WithEntityAccess())
@@ -49,11 +52,12 @@ namespace Emberdelve.Simulation.World
                     float distance = math.length(delta);
                     if (distance >= best) continue;
                     bool heard = distance <= stats.Hearing && !motion.ValueRO.Crouched && motion.ValueRO.Speed > .2f;
-                    bool seen = distance <= stats.Sight && (distance < stats.Reach ||
+                    bool seen = distance <= stats.Sight && (distance < math.min(stats.Reach,2f) ||
                         math.dot(math.normalizesafe(delta),math.forward(pose.ValueRO.Rotation)) >= stats.Cone);
-                    if (!heard && (!seen || !Sight.Clear(world,pose.ValueRO.Position,candidate.ValueRO.Position))) continue;
+                    seen = seen && Sight.Clear(world,pose.ValueRO.Position,candidate.ValueRO.Position);
+                    if (!heard && !seen) continue;
                     best = distance;
-                    focus = new AggroTarget { Actor = entity, Position = candidate.ValueRO.Position, Memory = stats.Memory };
+                    focus = new AggroTarget { Actor = entity, Position = candidate.ValueRO.Position, Memory = stats.Memory, Visible = seen };
                 }
             }
         }
@@ -69,18 +73,82 @@ namespace Emberdelve.Simulation.World
         public void OnUpdate(ref SystemState state)
         {
             var grid = SystemAPI.GetSingleton<NavGrid>();
-            foreach (var (brain,focus,request,pose) in SystemAPI.Query<RefRW<EnemyBrain>,RefRO<AggroTarget>,
-                RefRW<PathRequest>,RefRO<LocalTransform>>())
+            foreach (var (brain,focus,request,pose,attack,hp) in SystemAPI.Query<RefRW<EnemyBrain>,RefRO<AggroTarget>,
+                RefRW<PathRequest>,RefRO<LocalTransform>,RefRW<AttackChoice>,RefRO<Health>>())
             {
-                var goal = brain.ValueRO.Returning ? brain.ValueRO.Home : brain.ValueRO.Patrol;
-                if (focus.ValueRO.Actor != Entity.Null)
-                    goal = FloorNavigation.Nearest(grid,focus.ValueRO.Position);
-                else if (math.distancesq(pose.ValueRO.Position,grid.Center(goal)) < .16f)
+                ref var mind = ref brain.ValueRW;
+                ref var action = ref attack.ValueRW;
+                var stats = mind.Stats;
+                bool hunting = focus.ValueRO.Actor != Entity.Null;
+                var position = pose.ValueRO.Position;
+                action.Alarmed = false;
+                if (hp.ValueRO.Value <= 0) continue;
+                if (action.Dormant)
                 {
-                    brain.ValueRW.Returning = !brain.ValueRO.Returning;
-                    goal = brain.ValueRO.Returning ? brain.ValueRO.Home : brain.ValueRO.Patrol;
+                    if (!hunting && !hp.ValueRO.Hurt.IsValid) continue;
+                    action.Dormant = false;
+                    action.Wake = 1;
                 }
-                request.ValueRW.Goal = goal;
+                if (action.Wake > 0)
+                {
+                    if (action.Wake < stats.Wake) { ++action.Wake; continue; }
+                    action.Wake = 0;
+                }
+
+                int goal = mind.Returning ? mind.Home : mind.Patrol;
+                if (!hunting)
+                {
+                    mind.Retreating = mind.Cornered = false;
+                    mind.RingIn = 0;
+                    if (mind.Patrol != mind.Home && math.distancesq(position.xz,grid.Center(goal).xz) < .16f)
+                    {
+                        mind.Returning = !mind.Returning;
+                        goal = mind.Returning ? mind.Home : mind.Patrol;
+                    }
+                    request.ValueRW.Goal = goal;
+                    continue;
+                }
+                var threat = focus.ValueRO.Position;
+                float distance = math.distance(position.xz,threat.xz);
+                if (stats.Alarm > 0)
+                {
+                    action.Alarmed = true;
+                    if (--mind.RingIn <= 0)
+                    {
+                        mind.RingIn = stats.Alarm;
+                        int room = grid.Room(grid.Index(position));
+                        foreach (var (ally,other,attention) in SystemAPI.Query<RefRO<EnemyBrain>,RefRO<LocalTransform>,RefRW<AggroTarget>>())
+                        {
+                            if (ally.ValueRO.Stats.Alarm > 0 || grid.Room(grid.Index(other.ValueRO.Position)) != room ||
+                                attention.ValueRO.Actor != Entity.Null) continue;
+                            attention.ValueRW = focus.ValueRO;
+                            attention.ValueRW.Memory = ally.ValueRO.Stats.Memory;
+                            attention.ValueRW.Visible = false;
+                        }
+                    }
+                    int away = distance < stats.Flee ? FloorNavigation.Retreat(grid,position,threat) : -1;
+                    mind.Retreating = away >= 0;
+                    request.ValueRW.Goal = away >= 0 ? away : grid.Index(position);
+                    continue;
+                }
+                if (stats.Ranged)
+                {
+                    if (distance >= stats.Flee) mind.Cornered = false;
+                    if (!focus.ValueRO.Visible || distance >= stats.Hold || action.Windup > 0) mind.Retreating = false;
+                    else if (!mind.Retreating && !mind.Cornered && distance < stats.Flee)
+                    {
+                        mind.Retreating = true;
+                        mind.RetreatTicks = 8*SliceRoom.Hz;
+                    }
+                    if (mind.Retreating)
+                    {
+                        int away = FloorNavigation.Retreat(grid,position,threat);
+                        if (away >= 0 && --mind.RetreatTicks > 0) { request.ValueRW.Goal = away; continue; }
+                        mind.Retreating = false;
+                        mind.Cornered = true;
+                    }
+                }
+                request.ValueRW.Goal = FloorNavigation.Nearest(grid,threat);
             }
         }
     }
@@ -98,14 +166,16 @@ namespace Emberdelve.Simulation.World
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            var stats = SystemAPI.GetSingleton<FloorShapes>().Enemy;
             var now = SystemAPI.GetSingleton<NetworkTime>().ServerTick;
             var world = SystemAPI.GetSingleton<PhysicsWorldSingleton>().CollisionWorld;
-            foreach (var (attack,pose,hp,focus,kit,reaction,hits) in SystemAPI.Query<RefRW<AttackChoice>,
+            foreach (var (attack,pose,hp,focus,kit,reaction,hits,actor) in SystemAPI.Query<RefRW<AttackChoice>,
                 RefRO<LocalTransform>,RefRO<Health>,RefRO<AggroTarget>,RefRO<CombatKitRef>,
-                RefRO<HitReaction>,DynamicBuffer<HitCandidate>>())
+                RefRO<HitReaction>,DynamicBuffer<HitCandidate>>().WithEntityAccess())
             {
                 ref var action = ref attack.ValueRW;
+                var mind = SystemAPI.GetComponent<EnemyBrain>(actor);
+                var stats = mind.Stats;
+                if (action.Dormant || action.Wake > 0 || stats.Alarm > 0) continue;
                 if (action.Cooldown > 0) --action.Cooldown;
                 if (hp.ValueRO.Value <= 0 || reaction.ValueRO.Kind >= 2)
                 {
@@ -114,27 +184,76 @@ namespace Emberdelve.Simulation.World
                     continue;
                 }
                 bool release = action.Windup > 0;
-                if (release ? --action.Windup > 0 : action.Cooldown > 0) continue;
+                // Losing the draw target cancels the shot. Do not spend the cooldown
+                // or let the bow finish its release animation through cover.
+                if (release && stats.Ranged && (focus.ValueRO.Actor != action.Victim || !focus.ValueRO.Visible ||
+                    math.distancesq(focus.ValueRO.Position.xz,pose.ValueRO.Position.xz) > stats.Reach*stats.Reach*1.5625f))
+                {
+                    action = default;
+                    continue;
+                }
+                if (release ? --action.Windup > 0 : action.Cooldown > 0 || mind.Retreating) continue;
                 var victim = release ? action.Victim : focus.ValueRO.Actor;
                 if (!SystemAPI.HasComponent<Health>(victim) || SystemAPI.GetComponent<Health>(victim).Value <= 0) continue;
                 float3 to = SystemAPI.GetComponent<LocalTransform>(victim).Position;
                 float3 delta = to-pose.ValueRO.Position;
-                if (math.lengthsq(delta) > stats.Reach*stats.Reach ||
+                ref var profile = ref kit.ValueRO.Value.Value;
+                float range = stats.Reach*(release && stats.Ranged ? 1.25f : 1);
+                if (math.lengthsq(delta.xz) > range*range ||
                     math.dot(math.normalizesafe(delta),math.forward(pose.ValueRO.Rotation)) < stats.Arc ||
-                    !Sight.Clear(world,pose.ValueRO.Position,to)) continue;
+                    !Sight.Clear(world,pose.ValueRO.Position,to))
+                {
+                    if (release && stats.Ranged) action = default;
+                    continue;
+                }
                 if (!release)
                 {
+                    int active = stats.Ranged ? (int)math.ceil(.08f*SliceRoom.Hz) :
+                        profile.Steps[0].ActiveEnd-profile.Steps[0].Windup;
+                    int recovery = stats.Ranged ? stats.Recovery : profile.Steps[0].End-profile.Steps[0].ActiveEnd;
                     action = new AttackChoice { Victim = victim, Swing = now, Windup = stats.Windup,
+                        Anticipation = stats.Windup, Active = active, Recovery = recovery,
                         Cooldown = stats.Windup+stats.Cooldown };
                     continue;
                 }
-                ref var profile = ref kit.ValueRO.Value.Value;
                 float3 point = to+math.up()*1.2f;
+                if (stats.Ranged)
+                {
+                    float3 origin = pose.ValueRO.Position+math.up()*1.5f;
+                    var flight = point-origin;
+                    float distance = math.max(.01f,math.length(flight.xz));
+                    float speed = profile.Speed, gravity = profile.Gravity;
+                    float3 velocity;
+                    float angle = stats.Angle;
+                    if (angle > 0)
+                    {
+                        float rise = distance*math.tan(angle)-flight.y;
+                        float t = math.sqrt(2*math.max(.001f,rise)/math.max(.001f,gravity));
+                        speed = math.clamp(distance/(t*math.cos(angle)),stats.MinSpeed,speed);
+                        velocity = (math.normalizesafe(flight*new float3(1,0,1))*math.cos(angle)+math.up()*math.sin(angle))*speed;
+                    }
+                    else
+                    {
+                        // Low arc, solved for flight time. Keep this on Burst and avoid
+                        // cancellation when the target is close or gravity is small.
+                        float v2 = speed*speed;
+                        float disc = v2*v2-gravity*(gravity*distance*distance+2*flight.y*v2);
+                        if (disc < 0 || speed <= 0) continue;
+                        float t = math.sqrt(2*math.lengthsq(flight)/(v2-gravity*flight.y+math.sqrt(disc)));
+                        if (t <= .0001f) continue;
+                        velocity = flight/t+math.up()*(.5f*gravity*t);
+                    }
+                    SystemAPI.GetBuffer<ProjectileState>(actor).Add(new ProjectileState { Born = now, Position = origin,
+                        Velocity = velocity, Gravity = gravity, Power = profile.ArrowDamage, Remaining = 1 });
+                    continue;
+                }
                 hits.Add(new HitCandidate { Target = victim, Tick = now, BodyTick = now,
                     Zone = Core.HitLocation.Body, Start = pose.ValueRO.Position+math.up()*1.35f,
                     End = point, Point = point, Radius = profile.Steps[0].Radius,
                     Defender = to+math.up()*SystemAPI.GetComponent<CombatKitRef>(victim).Value.Value.Eye,
-                    Payload = new DamagePayload { Damage = profile.SwordDamage, Power = profile.Steps[0].Power,
+                    Payload = new DamagePayload { Damage = profile.SwordDamage*profile.Steps[0].PatternScale, Power = profile.Steps[0].Power,
+                        Slow = profile.SwordSlow, SlowTicks = profile.SwordSlowTicks,
+                        DotKind = profile.DotKind, DotTicks = profile.DotTicks, DotDamage = profile.DotDamage,
                         BypassArmor = profile.BypassArmor } });
             }
         }

@@ -57,8 +57,8 @@
 | Система | Сборка | Что делает |
 |---|---|---|
 | `PerceptionSystem` | Emberdelve.Simulation.World | выбирает цели по зрению и слуху |
-| `AttackChoiceSystem` | Emberdelve.Simulation.World | выбирает атаку |
-| `BrainSystem` | Emberdelve.Simulation.World | переключает состояние моба |
+| `AttackChoiceSystem` | Emberdelve.Simulation.World | применяет параметры оружия моба, выпускает стрелу или огненный шар либо проверяет удар |
+| `BrainSystem` | Emberdelve.Simulation.World | управляет пробуждением, погоней и отступлением, передаёт тревогу по залу |
 | `PathfindSystem` | Emberdelve.Simulation.World | ищет путь по сетке в фоновой задаче |
 | `SteeringSystem` | Emberdelve.Simulation.World | ведёт моба по точкам пути |
 | `BotPlanSystem` | Emberdelve.Simulation.World | в одиночном рейде ищет видимых соперников, патрулирует точки появления, ведёт внутрь зоны и к сундукам, в отряде выбирает моба |
@@ -109,7 +109,7 @@
 |---|---|---|
 | `ProjectileSpawnSystem` | Emberdelve.Simulation.Combat | записывает залп в буфер стрелка для прогноза |
 | `MeleeSweepSystem` | Emberdelve.Simulation.Combat | проверяет запечённые положения клинка, ограничивает длину по стене и запрашивает отдачу |
-| `ProjectileMoveSystem` | Emberdelve.Simulation.Combat | двигает снаряд и ищет пересечения |
+| `ProjectileMoveSystem` | Emberdelve.Simulation.Combat | проверяет полёт, попадание и урон в радиусе взрыва с учётом стен |
 | `HitResolveSystem` | Emberdelve.Simulation.Combat | выбирает цель и зону с учётом защиты |
 | `RiposteSystem` | Emberdelve.Simulation.Combat | открывает окно ответного удара |
 | `ProjectileEndSystem` | Emberdelve.Simulation.Combat | удаляет закончившие полёт стрелы вместе с историей целей |
@@ -192,9 +192,9 @@
 | `FloorPlanSystem` | Emberdelve.Simulation.World | рассчитывает план из seed |
 | `FloorBuildSystem` | Emberdelve.Simulation.World | создаёт комнаты, двери и столкновения |
 | `NavGridBuildSystem` | Emberdelve.Simulation.World | склеивает сетку этажа из комнат |
-| `FloorPopulateSystem` | Emberdelve.Simulation.World | расставляет мобов, сундуки и предметы |
+| `FloorPopulateSystem` | Emberdelve.Simulation.World | выбирает роли и посты по плану склепа, расставляет ботов и сундуки |
 | `FloorReadySystem` | Emberdelve.Simulation.World | после сборки закрывает рукопожатие, сообщая версию, класс и контрольное значение этажа |
-| `EnemySpawnSystem` | Emberdelve.Simulation.World | создаёт моба из префаба |
+| `EnemySpawnSystem` | Emberdelve.Simulation.World | задаёт профиль боя, здоровье, состояние и внешний вид моба при создании |
 | `PlayerSpawnSystem` | Emberdelve.Simulation.Player | создаёт игрока из префаба |
 | `ItemSpawnSystem` | Emberdelve.Simulation.Items | создаёт вещь на полу или сундук из префаба |
 | `LoadoutApplySystem` | Emberdelve.Simulation.Player | раскладывает снаряжение и умения |
@@ -237,7 +237,7 @@
 | `CameraFollowSystem` | Emberdelve.View | привязывает камеру к высоте глаз. В сетевой комнате камера за плечом |
 | `PoseInputSystem` | Emberdelve.View | готовит вход для позы |
 | `WeaponViewSystem` | Emberdelve.View | меняет модель и хват |
-| `EnemyViewSystem` | Emberdelve.View | ведёт походку, замах и распад |
+| `EnemyViewSystem` | Emberdelve.View | передаёт скорость и фазы пробуждения, тревоги, атаки и смерти контроллеру выбранной модели |
 | `CombatFxSystem` | Emberdelve.View | проигрывает вспышки и искры |
 | `LightBudgetSystem` | Emberdelve.View | выбирает источники в видимых комнатах по расстоянию и радиусу света, ограничивает число теней |
 | `RoomViewSystem` | Emberdelve.View | готовит комнаты склепа по одной, начиная с видимых, передаёт проёмы и освещение в `CryptRoomSight` через `IRaidEffectsView` |

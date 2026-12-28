@@ -36,6 +36,7 @@ namespace Emberdelve.EditorTools
                 spec.Size = spec.Mini ? MiniMapPlanner.ModuleSize : DungeonModulePlan.ModuleWidthCells * layout.CellSize;
                 spec.Offset = spec.Mini ? 0 : spec.Size * .5f;
                 var modules = builder.Allocate(ref spec.Modules,source.Modules.Length);
+                var posts = new List<MonsterPost>();
                 var names = new HashSet<string>(StringComparer.Ordinal);
                 var keys = new HashSet<uint>();
                 uint hash = 2166136261, content = (uint)spec.Size;
@@ -54,7 +55,8 @@ namespace Emberdelve.EditorTools
                     {
                         Id = AssetIdentity.Number(AssetIdentity.Key(sourceRoom)), Kind = (int)sourceRoom.Kind,
                         Sides = (int)sourceRoom.AvailableSockets, Role = mini ? (int)mini.role : 0,
-                        Sockets = mini ? mini.usableSockets : 0, Library = mini && mini.moduleId == "Library"
+                        Sockets = mini ? mini.usableSockets : 0, Library = mini && mini.moduleId == "Library",
+                        AmbushCorner = mini && CryptPostPlan.Corner(mini.moduleId)
                     };
                     if (!keys.Add(rule.Id)) throw new InvalidOperationException("Module key collision in " + path);
                     modules[j] = rule;
@@ -69,7 +71,21 @@ namespace Emberdelve.EditorTools
                     content = FloorPlanCodec.Mix(content,(uint)rule.Sockets);
                     content = FloorPlanCodec.Mix(content,(uint)rule.Role);
                     content = FloorPlanCodec.Mix(content,rule.Library ? 1u : 0u);
+                    if (!mini) continue;
+                    content = FloorPlanCodec.Mix(content,rule.AmbushCorner ? 1u : 0u);
+                    content = FloorPlanCodec.Mix(content,(uint)mini.posts.Length);
+                    foreach (var post in mini.posts)
+                    {
+                        posts.Add(new MonsterPost { Module = j, Position = post.position, Yaw = post.yaw, Boss = post.boss });
+                        content = FloorPlanCodec.Mix(content,Unity.Mathematics.math.asuint(post.position.x));
+                        content = FloorPlanCodec.Mix(content,Unity.Mathematics.math.asuint(post.position.y));
+                        content = FloorPlanCodec.Mix(content,Unity.Mathematics.math.asuint(post.position.z));
+                        content = FloorPlanCodec.Mix(content,Unity.Mathematics.math.asuint(post.yaw));
+                        content = FloorPlanCodec.Mix(content,post.boss ? 1u : 0u);
+                    }
                 }
+                var authored = builder.Allocate(ref spec.Posts,posts.Count);
+                for (int j = 0; j < posts.Count; ++j) authored[j] = posts[j];
                 spec.CatalogHash = hash;
                 spec.ContentHash = content;
                 first += modules.Length;

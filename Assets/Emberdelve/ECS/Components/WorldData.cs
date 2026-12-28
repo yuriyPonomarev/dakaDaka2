@@ -1,3 +1,4 @@
+using Mob = Emberdelve.Rules.CryptPostPlan.Kind;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.NetCode;
@@ -22,11 +23,19 @@ namespace Emberdelve.Components
     public struct FloorShapes : IComponentData
     {
         public BlobAssetReference<Collider> Door, Jamb, Wall, Barrel, Lamp, Closure;
-        public AxemanStats Enemy;
     }
-    public struct AxemanStats
+    public struct EnemyProfile : IBufferElementData
     {
-        public float Reach, Patrol, Chase, Sight, Cone, Hearing, Arc;
+        public EnemyStats Stats;
+        public BlobAssetReference<CombatProfile> Kit;
+    }
+    public struct EnemyStats
+    {
+        public Mob Kind;
+        public float Reach, Patrol, Chase, Sight, Cone, Hearing, Arc, Turn;
+        public float Flee, Hold, Angle, MinSpeed, Splash, SplashDamage;
+        public int Alarm, Wake, Recovery;
+        public bool Ranged;
         public int Windup, Cooldown, Memory;
     }
 
@@ -75,16 +84,33 @@ namespace Emberdelve.Components
     }
     public struct PathRequest : IComponentData { public int Goal; }
     public struct PathStep : IBufferElementData { public int Cell; }
-    public struct AggroTarget : IComponentData { public Entity Actor; public float3 Position; public int Memory; }
-    public struct EnemyBrain : IComponentData { public int Home, Patrol; public bool Returning; }
+    public struct AggroTarget : IComponentData { public Entity Actor; public float3 Position; public int Memory; public bool Visible; }
+    public struct EnemyBrain : IComponentData
+    {
+        public EnemyStats Stats;
+        public int Home, Patrol, RingIn, RetreatTicks;
+        public bool Returning, Retreating, Cornered;
+    }
     public struct AttackChoice : IComponentData
     {
         [GhostField] public NetworkTick Swing;
         [GhostField] public int Windup;
+        [GhostField] public int Wake;
+        [GhostField] public bool Alarmed, Dormant;
+        [GhostField] public int Anticipation, Active, Recovery;
+        [GhostField] public NetworkTick Burst;
+        [GhostField] public float3 Contact;
+        [GhostField] public bool OnBody;
         public int Cooldown;
         public Entity Victim;
     }
     public struct BotBrain : IComponentData { public Entity Target; public int Patrol; public bool Searched, Rival; }
     public struct BotPatrolStop : IBufferElementData { public int Cell; }
-    public struct EnemySpawn : IBufferElementData { public int Home, Patrol, Identity; }
+    public struct EnemyPostCount : IComponentData { public int Value; }
+    public struct EnemySpawn : IBufferElementData
+    {
+        public int Home, Patrol, Identity;
+        public Mob Kind;
+        public float Yaw;
+    }
 }

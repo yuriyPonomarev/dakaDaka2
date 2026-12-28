@@ -10,7 +10,7 @@ namespace Emberdelve.Authoring
     public interface IFloorImporter
     {
         RoomTerrain Terrain(int floor, int module, System.Action<Object> track);
-        AxemanStats Enemy(System.Action<Object> track);
+        EnemyProfile Enemy(Rules.CryptPostPlan.Kind kind, System.Action<Object> track);
         RaidSettings Raid(System.Action<Object> track);
         BlobAssetReference<FloorDefinitions> Build(System.Action<Object> track);
     }
@@ -50,6 +50,13 @@ namespace Emberdelve.Authoring
                 AddComponent<DescentPortal>(room);
                 AddComponent<ExtractionPoint>(room);
                 AddBuffer<GroupHold>(room);
+                var monsters = AddBuffer<EnemyProfile>(room);
+                for (int i = 1; i <= (int)Rules.CryptPostPlan.Kind.Knight; ++i)
+                {
+                    var monster = importer.Enemy((Rules.CryptPostPlan.Kind)i,asset => DependsOn(asset));
+                    AddBlobAsset(ref monster.Kit,out _);
+                    monsters.Add(monster);
+                }
                 AddComponent(room,new FloorShapes
                 {
                     Door = Shape(new float3(1.86f,2.38f,.16f)),
@@ -58,8 +65,7 @@ namespace Emberdelve.Authoring
                     // room and its authored box occupies [0, 0.5] along the local forward axis.
                     Wall = Shape(new float3(2,5,.5f),new float3(0,0,.25f)),
                     Closure = Shape(new float3(4,5,.5f),new float3(0,0,.25f)),
-                    Barrel = Shape(new float3(.76f,1.22f,.76f)), Lamp = Shape(new float3(.24f,1.6f,.24f)),
-                    Enemy = importer.Enemy(asset => DependsOn(asset))
+                    Barrel = Shape(new float3(.76f,1.22f,.76f)), Lamp = Shape(new float3(.24f,1.6f,.24f))
                 });
             }
             var templates = AddBuffer<RoomTemplate>(room);

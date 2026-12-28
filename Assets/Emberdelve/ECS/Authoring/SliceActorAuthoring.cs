@@ -127,6 +127,8 @@ namespace Emberdelve.Authoring
                 AddComponent<FootstepPhase>(entity);
                 AddBuffer<CueEvent>(entity);
                 AddBuffer<DamageEvent>(entity);
+                AddBuffer<ProjectileState>(entity);
+                AddBuffer<ProjectileHit>(entity);
                 if (a.Enemy)
                 {
                     AddComponent<EnemyTag>(entity);
@@ -147,8 +149,6 @@ namespace Emberdelve.Authoring
                 AddComponent<SkillCast>(entity);
                 AddComponent(entity, new AmmoState { Loaded = profile.Magazine, Reserve = profile.Reserve });
                 AddBuffer<FireRequest>(entity);
-                AddBuffer<ProjectileState>(entity);
-                AddBuffer<ProjectileHit>(entity);
                 AddBuffer<MeleeContact>(entity);
                 AddBuffer<StrikeStop>(entity);
                 var timers = AddBuffer<Cooldown>(entity);

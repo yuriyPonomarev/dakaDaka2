@@ -52,7 +52,10 @@ namespace Emberdelve.EditorTools
             return (melee, ranged);
         }
 
-        public BlobAssetReference<CombatProfile> Build(bool enemy, SliceLoadout preset, Action<Object> track)
+        public BlobAssetReference<CombatProfile> Build(bool enemy, SliceLoadout preset, Action<Object> track) =>
+            Build(enemy,preset,track,null);
+
+        internal static BlobAssetReference<CombatProfile> Build(bool enemy, SliceLoadout preset, Action<Object> track, EnemyData monster)
         {
             T Load<T>(string name) where T : Object
             {
@@ -64,10 +67,14 @@ namespace Emberdelve.EditorTools
 
             var warrior = Load<CharacterClassData>("Class_Warrior");
             var archer = Load<CharacterClassData>("Class_Archer");
-            var skeleton = Load<EnemyData>("Enemy_SkeletonAxeman");
+            var skeleton = monster ? monster : Load<EnemyData>("Enemy_SkeletonAxeman");
             var hero = preset == SliceLoadout.Archer ? archer : warrior;
             var (sword, bow) = Equipment(preset, hero);
-            if (enemy) sword = skeleton.attackWeapon;
+            if (enemy && skeleton.attackWeapon)
+            {
+                if (skeleton.IsArcher) bow = skeleton.attackWeapon;
+                else sword = skeleton.attackWeapon;
+            }
             track(sword);
             track(bow);
             if (hero.offhandShield) track(hero.offhandShield);
@@ -120,6 +127,7 @@ namespace Emberdelve.EditorTools
                 (preset == SliceLoadout.Training || preset == SliceLoadout.Warrior || preset == SliceLoadout.ShortSword);
             k.BladeGuard = sword.CanBlock;
             k.BypassArmor = !DamageResolver.IsArmorMitigated(sword.damageType);
+            k.ProjectileBypassArmor = !DamageResolver.IsArmorMitigated(bow.damageType);
             k.RangedGuard = bow.CanBowGuard || bow.CanCrossbowGuard;
             k.UnshieldedMove = CombatFlowRules.HeldFactor(sword, null, false);
             k.DotKind = (int)sword.hitDotKind;

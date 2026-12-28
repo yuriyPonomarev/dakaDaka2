@@ -162,6 +162,34 @@ namespace Emberdelve.Simulation.World
             return fallback;
         }
 
+        // Follow only connected neighbours. A cornered archer must still be able to shoot.
+        public static int Retreat(NavGrid grid, float3 from, float3 threat)
+        {
+            int cell = grid.Index(from);
+            if (cell < 0) return -1;
+            ref var nodes = ref grid.Graph.Value.Nodes;
+            int at = cell;
+            for (int i = 0; i < (int)math.ceil(3f/grid.Pitch); ++i)
+            {
+                float best = math.distancesq(grid.Center(at).xz,threat.xz);
+                int next = at;
+                for (int d = 0; d < 8; ++d)
+                {
+                    if ((nodes[at].Links & (1 << d)) == 0) continue;
+                    int2 offset = Offset(d);
+                    int candidate = at+offset.x+offset.y*grid.Width;
+                    if ((uint)candidate >= (uint)nodes.Length || !nodes[candidate].Walkable) continue;
+                    float distance = math.distancesq(grid.Center(candidate).xz,threat.xz);
+                    if (distance <= best) continue;
+                    best = distance;
+                    next = candidate;
+                }
+                if (next == at) break;
+                at = next;
+            }
+            return cell == at ? -1 : at;
+        }
+
         public static int Nearest(NavGrid grid, float3 point, int room = -1)
         {
             int index = grid.Index(point);

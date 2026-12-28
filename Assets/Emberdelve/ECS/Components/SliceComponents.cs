@@ -11,7 +11,7 @@ namespace Emberdelve.Components
     public struct SliceRoom : IComponentData
     {
         public Entity Player, Enemy;
-        public const int Protocol = 14, Hz = 90, History = 32;
+        public const int Protocol = 15, Hz = 90, History = 32;
     }
 
     public struct PlayerCommand : IInputComponentData
@@ -67,7 +67,14 @@ namespace Emberdelve.Components
     public struct PartyMember : IComponentData { [GhostField] public int Slot; }
     public struct EnemyTag : IComponentData { }
     public struct Steering : IComponentData { public float3 Direction; public float Speed; }
-    public struct ViewPrefabId : IComponentData { [GhostField] public int Value; }
+    public struct ViewPrefabId : IComponentData
+    {
+        [GhostField] public int Value;
+        // 1 and 3 are player rigs. The training dummy still uses 2.
+        public static int Monster(Rules.CryptPostPlan.Kind kind) => 3+(int)kind;
+        public static Rules.CryptPostPlan.Kind Role(int id) =>
+            id > 3 ? (Rules.CryptPostPlan.Kind)(id-3) : Rules.CryptPostPlan.Kind.None;
+    }
     public struct ViewId : ICleanupComponentData { public int Value; }
     public struct FootstepPhase : IComponentData { public float Distance; public float3 Previous; public bool Started; public int Cooldown, Landing; }
     public struct Health : IComponentData

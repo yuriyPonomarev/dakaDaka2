@@ -26,7 +26,7 @@ namespace Emberdelve.Feedback
                 Vector3 point = (Vector3)pose.ValueRO.Position+Vector3.up;
                 if (known && !old.dead && dead) WorldAudio.Play(WorldSound.EnemyDeath,point,.65f);
                 else if (known && !dead && hurt.IsValid && hurt != old.hurt) WorldAudio.Play(WorldSound.EnemyHurt,point,.5f);
-                if (!dead && swing.IsValid && swing != old.swing && attack.ValueRO.Windup > 0)
+                if (SystemAPI.GetComponent<ViewPrefabId>(actor).Value == 2 && !dead && swing.IsValid && swing != old.swing && attack.ValueRO.Windup > 0)
                     WorldAudio.Play(WorldSound.Swing,point,.8f);
                 heard[actor] = (swing,hurt,dead);
             }

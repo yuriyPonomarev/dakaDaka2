@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using Mob = Emberdelve.Rules.CryptPostPlan.Kind;
+using Tick = Unity.NetCode.NetworkTick;
 using System.Globalization;
 using Emberdelve.AI;
 using Emberdelve.Data;
@@ -229,8 +231,101 @@ namespace Emberdelve.Net
     }
 
     /// <summary>Client-only enemy view. Eases to server snapshots and drives locomotion from their positional deltas.</summary>
-    public sealed class NetEnemyProxy : MonoBehaviour
+    public sealed class NetEnemyProxy : MonoBehaviour, View.ISliceMonster
     {
+        // ECS supplies the already interpolated feet, pose clock and velocity. Do not start
+        // NGO, register in Entries or run the proxy's second transform/smoothing loop.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void RegisterMonsterView() => View.SlicePresentation.CreateMonster = CreateMonster;
+
+        private static GameObject CreateMonster(Mob kind)
+        {
+            byte visual = kind switch
+            {
+                Mob.Archer => EnemyPresentationWire.ArcherKind,
+                Mob.Mage => EnemyPresentationWire.EmberKeeperKind,
+                Mob.Widow => EnemyPresentationWire.TempleWidowKind,
+                Mob.Axeman => EnemyPresentationWire.SkeletonAxemanKind,
+                Mob.Bell => EnemyPresentationWire.BellKeeperKind,
+                Mob.Knight => EnemyPresentationWire.OathbrokenKnightKind,
+                _ => throw new System.ArgumentOutOfRangeException(nameof(kind))
+            };
+            var prefab = NetEnemyViews.LoadVisual(visual);
+            if (!prefab) throw new System.InvalidOperationException("Missing visual for "+kind);
+            var root = new GameObject(prefab.name);
+            var proxy = root.AddComponent<NetEnemyProxy>();
+            proxy.enabled = false;
+            proxy._visualKind = visual;
+            proxy.SetVisual(prefab);
+            root.transform.GetChild(0).localPosition = Vector3.zero;
+            foreach (var collider in root.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
+            return root;
+        }
+
+        void View.ISliceMonster.Present(in Components.AttackChoice attack, Tick tick, in Components.Health health,
+            Vector3 velocity, bool fresh)
+        {
+            if (_dead || !_animator) return;
+            bool dead = health.Value <= 0;
+            uint hit = health.Hurt.IsValid ? health.Hurt.TickIndexForValidTick : 0;
+            if (fresh) _pendingHits.Reset(hit);
+            _pendingHits.Observe(hit,dead);
+            var state = new EnemyPresentationWire
+            {
+                Enemy = 1, Version = EnemyPresentationWire.CurrentVersion, VisualKind = _visualKind,
+                HitSequence = hit, SampleTime = Time.unscaledTimeAsDouble
+            };
+            const float hz = Components.SliceRoom.Hz;
+            if (dead) state.Flags = EnemyPresentationWire.DeadFlag;
+            else if (attack.Dormant) state.Flags = EnemyPresentationWire.DormantFlag;
+            else if (attack.Wake > 0)
+            {
+                state.Flags = EnemyPresentationWire.WakingFlag;
+                state.WakeElapsed = attack.Wake/hz;
+            }
+            else if (attack.Alarmed) state.Flags = EnemyPresentationWire.AlarmFlag;
+            else if (attack.Swing.IsValid)
+            {
+                int elapsed = tick.TicksSince(attack.Swing);
+                int active = elapsed-attack.Anticipation;
+                int recovery = active-attack.Active;
+                if (elapsed >= 0 && recovery < attack.Recovery)
+                {
+                    if (active < 0) state.Flags = EnemyPresentationWire.WindingUpFlag;
+                    state.AttackPhase = (byte)(active < 0 ? 1 : recovery < 0 ? 2 : 3);
+                    state.PhaseElapsed = (active < 0 ? elapsed : recovery < 0 ? active : recovery)/hz;
+                    state.PhaseDuration = (active < 0 ? attack.Anticipation : recovery < 0 ? attack.Active : attack.Recovery)/hz;
+                }
+            }
+            if (!fresh && IsArcherVisual && state.AttackPhase == 2 && _attackPhase.Phase != 2)
+                Feedback.WorldAudio.PlayAttached(Feedback.WorldSound.Bow,transform,Vector3.up,.8f);
+            ApplyPresentation(state,fresh);
+            if (_knight || dead || _dormant || _waking) return;
+            EnemyDormantPose.BlendShieldArm(_animator,true,Time.deltaTime);
+            velocity.y = 0;
+            _visualVelocity = velocity;
+            _visualSpeed = velocity.magnitude;
+            _animator.SetFloat(SpeedHash,_visualSpeed < SpeedParameterCutoff ? 0f : _visualSpeed);
+            ApplyGait();
+        }
+
+        GameObject View.ISliceMonster.CreateProjectile()
+        {
+            if (!IsKeeperVisual) return Combat.ProjectileVisual.CreateModel(null,.8f);
+            var weapon = Resources.Load<WeaponData>("Emberdelve/NetWeapons/Weapon_EmberKeeperFireball");
+            return Object.Instantiate(weapon.projectilePrefab);
+        }
+
+        void View.ISliceMonster.EndProjectile(GameObject model, in Components.AttackChoice attack)
+        {
+            if (attack.Burst.IsValid && model.TryGetComponent<Combat.IProjectileBurst>(out var burst))
+            {
+                model.transform.SetParent(null,true);
+                burst.Burst(attack.Contact,attack.OnBody);
+            }
+            else Object.Destroy(model);
+        }
+
         private const float Ease = 10f;
         private const float SpeedParameterCutoff = 0.1f;
         private const float StaleSnapshotSeconds = 0.75f;
@@ -246,6 +341,7 @@ namespace Emberdelve.Net
         private Vector3 _target;
         private float _yaw;
         private Animator _animator;
+        private AnimatorControllerParameter[] _parameters;
         private Vector3 _previousSnapshotPosition;
         private float _previousSnapshotTime;
         private float _snapshotSpeed;
@@ -327,6 +423,7 @@ namespace Emberdelve.Net
         public void SetVisualAnimator(Animator animator)
         {
             _animator = animator;
+            _parameters = animator && animator.runtimeAnimatorController ? animator.parameters : null;
             if (_animator != null)
             {
                 _animator.applyRootMotion = false;
@@ -568,6 +665,9 @@ namespace Emberdelve.Net
         private void LogAction(string action)
         {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
+            // Only remote NGO proxies have a network enemy id. The ECS presenter
+            // samples the pose every frame, including long periods of dormancy.
+            if (!enabled) return;
             string kind = EnemyPresentationWire.NameOfVisual(_visualKind);
             Debug.Log(NetTuning.LogPrefix + "[client] enemy-animation id=" + _enemyId + " action=" + action + " kind=" + kind);
 #endif
@@ -576,7 +676,8 @@ namespace Emberdelve.Net
         private bool HasParameter(int hash, AnimatorControllerParameterType type)
         {
             if (_animator == null || _animator.runtimeAnimatorController == null) return false;
-            AnimatorControllerParameter[] parameters = _animator.parameters;
+            var parameters = _parameters;
+            if (parameters == null) return false;
             for (int i = 0; i < parameters.Length; i++)
                 if (parameters[i].nameHash == hash && parameters[i].type == type) return true;
             return false;

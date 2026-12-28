@@ -87,7 +87,18 @@ namespace Emberdelve.EditorTools
                     ready.Enabled = false;
                     if (!Snapshot(first,2,RaidPhase.Running,out var solo)) return;
                     var target = Read<PopulationTarget>(em);
-                    Check(target.Ready && target.Bots == 1 && target.Enemies == 8,"Population");
+                    Check(target.Ready && target.Bots == 1 && target.Enemies == 12,"Population");
+                    using var monsters = em.CreateEntityQuery(typeof(EnemyBrain),typeof(ViewPrefabId),typeof(Health));
+                    using var actors = monsters.ToEntityArray(Unity.Collections.Allocator.Temp);
+                    int[] counts = new int[7], expected = { 0,3,3,1,2,2,1 }, hp = { 0,55,50,60,70,45,115 };
+                    foreach (var actor in actors)
+                    {
+                        var role = em.GetComponentData<EnemyBrain>(actor).Stats.Kind;
+                        Check(ViewPrefabId.Role(em.GetComponentData<ViewPrefabId>(actor).Value) == role &&
+                            em.GetComponentData<Health>(actor).Max == hp[(int)role],"Wrong visual or health for "+role);
+                        ++counts[(int)role];
+                    }
+                    for (int i = 0; i < counts.Length; ++i) Check(counts[i] == expected[i],"Crypt role "+i+" count "+counts[i]);
                     Check(Read<RaidSeed>(em).Value == Seed && Read<FloorPhase>(em).Status == FloorStatus.Ready,"Floor");
                     var clock = Read<RaidClock>(em);
                     started = clock.Started;
@@ -99,7 +110,7 @@ namespace Emberdelve.EditorTools
                     Check(RaidClock.Remaining(edge,started,clock.DurationTicks) == 1 && solo.SecondsLeft(edge) == 1,"Last tick");
                     edge.Add(1);
                     Check(solo.SecondsLeft(edge) == 0 && RaidClock.Remaining(edge,started,0) == 0,"Time boundary");
-                    Debug.Log("[Raid] floor=1, humans=1, bot=1, mobs=8, running");
+                    Debug.Log("[Raid] floor=1, humans=1, bot=1, mobs=12, running");
                     ready.Enabled = true;
                     ++stage;
                 }

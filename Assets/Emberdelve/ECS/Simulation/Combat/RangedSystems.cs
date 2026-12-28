@@ -179,7 +179,11 @@ namespace Emberdelve.Simulation.Combat
             {
                 if (missiles.IsEmpty) continue;
                 ref var k = ref kit.ValueRO.Value.Value;
-                bool delayed = server && !SystemAPI.HasComponent<BotTag>(actor) && !SystemAPI.HasComponent<EnemyTag>(actor);
+                bool monster = SystemAPI.HasComponent<EnemyTag>(actor);
+                if (monster && !server) continue;
+                bool delayed = server && !SystemAPI.HasComponent<BotTag>(actor) && !monster;
+                var stats = monster && SystemAPI.HasComponent<EnemyBrain>(actor) ?
+                    SystemAPI.GetComponent<EnemyBrain>(actor).Stats : default;
                 var world = CombatTrace.Snapshot(now, delayed ? SystemAPI.GetComponent<CommandDataInterpolationDelay>(actor).Delay + 1u : 0,
                     saved, history, ref physics, out var seen);
                 for (int i = 0; i < missiles.Length; ++i)
@@ -195,12 +199,13 @@ namespace Emberdelve.Simulation.Combat
                     arrow.Position = b;
                     arrow.Velocity = new float3(next.VX, next.VY, next.VZ);
                     arrow.Range += math.distance(a,b);
+                    Entity direct = Entity.Null;
                     CombatTrace.Bodies(world, a, b, k.Radius, ref bodies);
                     for (int j = 0; j < bodies.Length && arrow.Remaining > 0; ++j)
                     {
                         var body = world.Bodies[bodies[j]];
                         var target = body.Entity;
-                        if (target == actor || !SystemAPI.HasBuffer<HitVolume>(target) ||
+                        if (target == actor || (monster && SystemAPI.HasComponent<EnemyTag>(target)) || !SystemAPI.HasBuffer<HitVolume>(target) ||
                             SystemAPI.GetComponent<Health>(target).Value <= 0) continue;
                         bool repeat = false;
                         foreach (var h in prior) if (h.Target == target && h.Born == arrow.Born && h.Lane == arrow.Lane) repeat = true;
@@ -208,17 +213,41 @@ namespace Emberdelve.Simulation.Combat
                             a, b, k.Radius, out var zone, out var point, out _)) continue;
                         prior.Add(new ProjectileHit { Born = arrow.Born, Lane = arrow.Lane, Target = target });
                         arrow.Remaining--;
+                        direct = target;
                         if (!CombatClock.Fresh(time, server)) continue;
                         queue.Add(new HitCandidate { Target = target, Tick = now, BodyTick = seen, Zone = zone, Arrow = i,
                             Start = a - math.normalizesafe(v) * math.min(1, arrow.Range - math.distance(a,b)),
                             End = b, Point = point, Radius = k.Radius, Defender = body.WorldFromBody.pos + math.up() * SystemAPI.GetComponent<CombatKitRef>(target).Value.Value.Eye,
                             Payload = new DamagePayload { Ranged = true, Power = k.BowPower, Slow = k.BowSlow, SlowTicks = k.BowSlowTicks,
-                                Damage = arrow.Power * k.Location[(int)zone],
+                                Damage = arrow.Power * k.Location[(int)zone], BypassArmor = monster && k.ProjectileBypassArmor,
                             Falloff = Scale(ref k, (age + 1f) / SliceRoom.Hz) } });
                     }
                     if (wall && server && arrow.Remaining > 0 && SystemAPI.HasBuffer<PropHit>(obstacle))
                         SystemAPI.GetBuffer<PropHit>(obstacle).Add(new PropHit { Amount = arrow.Power });
                     if (wall || arrow.Range >= k.Range || age + 1 >= k.Lifetime) arrow.Remaining = 0;
+                    if (stats.Splash > 0 && arrow.Remaining == 0)
+                    {
+                        var attack = SystemAPI.GetComponent<AttackChoice>(actor);
+                        attack.Burst = now;
+                        attack.Contact = b;
+                        attack.OnBody = direct != Entity.Null;
+                        SystemAPI.SetComponent(actor,attack);
+                        // Never apply both direct and area damage to the same body.
+                        foreach (var (pose,life,victim) in SystemAPI.Query<RefRO<LocalTransform>,RefRO<Health>>()
+                            .WithAll<PartyMember>().WithEntityAccess())
+                        {
+                            if (victim == direct || life.ValueRO.Value <= 0) continue;
+                            float3 center = pose.ValueRO.Position+math.up();
+                            float3 end = center;
+                            if (math.distancesq(center,b) > stats.Splash*stats.Splash ||
+                                CombatTrace.ClipWall(world,b,ref end,.01f,out _)) continue;
+                            queue.Add(new HitCandidate { Target = victim, Tick = now, BodyTick = now,
+                                Zone = Core.HitLocation.Body, Arrow = i, Start = b, End = center, Point = center,
+                                Radius = k.Radius, Defender = pose.ValueRO.Position+math.up()*SystemAPI.GetComponent<CombatKitRef>(victim).Value.Value.Eye,
+                                Payload = new DamagePayload { Ranged = true, Power = k.BowPower,
+                                    Damage = stats.SplashDamage, BypassArmor = k.ProjectileBypassArmor } });
+                        }
+                    }
                     missiles.ElementAt(i) = arrow;
                 }
             }

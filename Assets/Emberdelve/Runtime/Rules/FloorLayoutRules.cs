@@ -8,7 +8,7 @@ namespace Emberdelve.Rules
     {
         public uint Id;
         public int Kind, Sides, Role, Sockets;
-        public bool Library;
+        public bool Library, AmbushCorner;
     }
 
     public struct FloorCell
@@ -36,6 +36,94 @@ namespace Emberdelve.Rules
         public readonly FloorCell[] Cells = new FloorCell[9];
         public readonly List<FloorSeam> Seams = new List<FloorSeam>(72);
         public int Passage = -1;
+    }
+
+    // One deterministic plan for both the authority's posts and every peer's loot.
+    public class CryptPostPlan
+    {
+        public enum Kind { None, Archer, Mage, Widow, Axeman, Bell, Knight }
+        readonly int _entry, _vault, _refuge, _ambush, _heavy;
+        readonly int[] _roll;
+        public int Refuge => _refuge;
+        public int Ambush => _ambush;
+        public const int BellLimit = 2;
+        public static bool Corner(string id) => id == "Prison" || id == "Library" || id == "Torture";
+
+        public CryptPostPlan(int seed, int entry, int vault, bool[] corners)
+        {
+            _entry = entry;
+            _vault = vault;
+            var order = new List<int>();
+            var rng = new EncounterStream(seed ^ 0x6C51);
+            _roll = new int[corners.Length];
+            for (int i = 0; i < corners.Length; i++)
+            {
+                _roll[i] = rng.Next(6);
+                if (i != _entry && i != _vault) order.Add(i);
+            }
+            for (int i = order.Count - 1; i > 0; i--)
+            { int j = rng.Next(i + 1); (order[i], order[j]) = (order[j], order[i]); }
+            _refuge = order[0];
+            order.RemoveAt(0);
+            int corner = order.FindIndex(i => corners[i]);
+            _ambush = order[System.Math.Max(0, corner)];
+            order.Remove(_ambush);
+            _heavy = order[0];
+        }
+
+        public bool IsGuarded(int c) => c == _vault || c == _ambush || c == _heavy;
+        public int ChestLimit(int c) => c == _vault ? 4 : c == _entry || c == _refuge ? 2 : 3;
+        public int TreasureBonus(int c) => c == _vault ? 300 : IsGuarded(c) ? 70 : c == _refuge || c == _entry ? -200 : 0;
+
+        public Kind Post(int c, int ordinal)
+        {
+            if (c == _refuge || c == _entry) return Kind.None;
+            if (c == _vault) return ordinal == 1 ? Kind.Axeman : Kind.None;
+            if (ordinal == 3) return Kind.Bell;
+            if (ordinal == 1)
+            {
+                if (c == _heavy) return Kind.Axeman;
+                return c == _ambush || _roll[c] == 0 ? Kind.Widow : Kind.None;
+            }
+            if (ordinal != 2) return Kind.None;
+            return _roll[c] % 2 == 0 ? Kind.Archer : Kind.Mage;
+        }
+
+        // Preserve the seeded subtractive sequence used by existing maps, independently
+        // of the current runtime's Random implementation. Only used at floor creation.
+        private sealed class EncounterStream
+        {
+            private readonly int[] ring = new int[55];
+            private int cursor;
+            private static int Subtract(int a, int b)
+            {
+                int value = unchecked(a-b);
+                return value < 0 ? value+int.MaxValue : value;
+            }
+
+            internal EncounterStream(int seed)
+            {
+                int last = 161803398 - (seed == int.MinValue ? int.MaxValue : Math.Abs(seed));
+                ring[54] = last;
+                int next = 1;
+                for (int i = 1; i < 55; i++)
+                {
+                    ring[i*21%55-1] = next;
+                    (last,next) = (next,Subtract(last,next));
+                }
+                for (int pass = 0; pass < 4; ++pass)
+                    for (int i = 0; i < 55; ++i) ring[i] = Subtract(ring[i],ring[(i+31)%55]);
+            }
+
+            internal int Next(int limit)
+            {
+                int sample = Subtract(ring[cursor],ring[(cursor+21)%55]);
+                if (sample == int.MaxValue) --sample;
+                ring[cursor] = sample;
+                cursor = (cursor+1)%55;
+                return (int)(sample * (1.0/int.MaxValue) * limit);
+            }
+        }
     }
 
     public static class FloorLayoutRules

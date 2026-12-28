@@ -64,7 +64,7 @@
 | `MoveImpulse[]` | Входящий | да | `DashSystem`, `HitReactionSystem` | рывок и отбрасывание; разбирает `CharacterMoveSystem` |
 | `ActionIntent[]` | Входящий | — | `ActionIntentSystem`, `ActionGateSystem`, `BrainSystem` | запросы оружия, защиты и умений, в том числе удержание для следующего удара в группе 5 |
 | `WeaponRef` | Компонент | — | `EquipSystem` | ссылка на Blob оружия |
-| `CombatKitRef` | Компонент | — | Baker | ссылка на CombatProfile с запечёнными данными класса, оружия и четырёх умений |
+| `CombatKitRef` | Компонент | — | Baker, `EnemySpawnSystem` | профиль класса и оружия. При создании моба сервер выбирает профиль его вида |
 | `CombatProfile` | Blob | — | Baker | параметры оружия, геометрия защиты, урон и характеристики |
 | `StrikeStop[]` | Входящий | да | `MeleeSweepSystem` | тик контакта со стеной для WeaponActionSystem |
 | `MeleeContact[]` | Буфер | — | `MeleeSweepSystem`, `WeaponActionSystem` | окно выбора зоны для каждой цели. Только сервер и первый полный прогноз, без дублей при повторном расчёте |
@@ -76,7 +76,7 @@
 | `ComboState` | Компонент | да | `WeaponActionSystem` | номер удара в цепочке и окно продолжения |
 | `DrawState` | Компонент | да | `RangedActionSystem` | сила натяжения |
 | `AmmoState` | Компонент | да | `RangedActionSystem`, `ReloadSystem` | заряжено и осталось |
-| `ProjectileState[]` | Буфер | да | `ProjectileSpawnSystem`, `ProjectileMoveSystem`, `HitResolveSystem`, `ProjectileEndSystem` | владелец буфера и есть стрелок. Ключ стрелы состоит из тика выпуска и номера в залпе |
+| `ProjectileState[]` | Буфер | да | `AttackChoiceSystem`, `ProjectileSpawnSystem`, `ProjectileMoveSystem`, `HitResolveSystem`, `ProjectileEndSystem` | владелец буфера и есть стрелок. Ключ стрелы состоит из тика выпуска и номера в залпе |
 | `DamagePayload` | Поля контакта | — | `ProjectileMoveSystem`, `MeleeSweepSystem` | урон, сила и замедление |
 | `ProjectileHit[]` | Буфер | да | `ProjectileMoveSystem`, `ProjectileEndSystem` | ранее задетые цели до удаления стрелы |
 | `GuardState` | Компонент | да | `GuardSystem` | момент подъёма, взгляд, тип защиты |
@@ -195,17 +195,19 @@
 | `ModuleCatalogRef` | Singleton | — | `WorldSetupSystem` | каталог комнат |
 | `FloorSeed` | Компонент | — | SliceLauncher | серверный выбор этажа, режима и seed |
 | `FloorCatalog` | Компонент | — | `FloorCatalogBaker` | ссылка на описания этажей |
-| `FloorDefinitions` | Blob | — | `FloorCatalogBaker` | порядок модулей, доступные стороны и размеры |
+| `FloorDefinitions` | Blob | — | `FloorCatalogBaker` | порядок модулей, доступные стороны, размеры и точки появления мобов |
 | `RoomTemplate[]` | Буфер | — | `FloorCatalogBaker` | локальные префабы комнат в порядке каталога |
 | `RoomTerrain` | Компонент | — | Baker | поверхность модуля и общий составной коллайдер |
-| `FloorShapes` | Компонент | — | Baker | формы объектов и параметры скелета с топором |
+| `FloorShapes` | Компонент | — | Baker | формы объектов |
+| `EnemyProfile[]` | Буфер | — | Baker | параметры поведения и ссылка на CombatProfile каждого вида из EnemyData |
+| `EnemyPostCount` | Singleton | — | `FloorPopulateSystem` | сколько мобов нужно создать до запуска часов этажа |
 | `FloorProp` | Компонент | — | `FloorBuildSystem`, `NavGridBuildSystem` | вид объекта, номер и комната |
 | `DoorLatch` | Компонент | — | `DoorSystem` | открыта ли дверь на сервере |
 | `PropHit[]` | Входящий | — | `MeleeSweepSystem`, `ProjectileMoveSystem` | урон от попадания по бочке, разбирает BreakableSystem |
 | `PropState` | Компонент | — | `ColliderStateSystem` | применённое локально состояние объекта |
 | `FloorChanges` | Компонент | да | `FloorChangesSystem` | битовые маски дверей, разбитых бочек и погашенных ламп для владельца |
 | `FloorResident` | Компонент | да | `PlayerSpawnSystem`, `EnemySpawnSystem`, `FloorPopulateSystem` | этаж персонажа, фильтр перед отправкой |
-| `EnemySpawn[]` | Входящий | — | `FloorPopulateSystem`, `DevSpawnSystem` | точки появления и патруля для EnemySpawnSystem |
+| `EnemySpawn[]` | Входящий | — | `FloorPopulateSystem`, `DevSpawnSystem` | вид, направление, точки появления и патруля для EnemySpawnSystem |
 | `FloorMap` | Компонент | — | `FloorPlanSystem`, `FloorPlanReceiveSystem` | собранный план текущего мира |
 | `FloorBuilt` | Компонент | — | `FloorBuildSystem` | метка готовности и контрольное значение плана |
 | `FloorPlanSent` | Компонент | — | `FloorPlanSendSystem`, `FloorReadySystem` | сервер отправил план, клиент подтвердил сборку в своём мире |
@@ -225,9 +227,9 @@
 | `Breakable` | Компонент | — | `BreakableSystem` | прочность на сервере, разрушение передаётся в FloorChanges |
 | `WorldLight` | Компонент | — | `WorldLightSystem` | свет на сервере, состояние передаётся в FloorChanges |
 | `Perception` | Компонент | — | `PerceptionSystem` | радиус, угол, очередь обновления |
-| `AggroTarget` | Компонент | — | `PerceptionSystem` | текущая цель |
-| `EnemyBrain` | Компонент | — | `BrainSystem` | серверный маршрут патруля |
-| `AttackChoice` | Компонент | да | `AttackChoiceSystem` | начало и замах для вида и звука, цель остаётся на сервере |
+| `AggroTarget` | Компонент | — | `PerceptionSystem`, `BrainSystem` | цель в поле зрения, на слух или по тревоге в том же зале |
+| `EnemyBrain` | Компонент | — | `BrainSystem` | параметры вида, маршрут патруля, отступление и интервал тревоги |
+| `AttackChoice` | Компонент | да | `BrainSystem`, `AttackChoiceSystem`, `ProjectileMoveSystem` | пробуждение и тревога, фазы атаки и точка взрыва. Цель остаётся на сервере |
 | `EnemyRef` | Компонент | да | `EnemySpawnSystem` | ссылка на Blob моба |
 | `EnemyTag` | Метка | да | Baker | это моб |
 | `SteerInput` | Входящий | — | `SteeringSystem` | желаемое направление моба; разбирает `CharacterMoveSystem` |
@@ -271,7 +273,7 @@
 | `CueInbox` | Компонент | — | `GameBootstrap` | владелец буфера старой игры в локальном мире |
 | `CueEvent[]` | Реакция | да | любая система симуляции | тип, тик, источник, точка, сила, высота звука, привязка, цвет и длительность. Идентификатор объекта только локальный. Записи удаляет `CueTrimSystem` |
 | `FreshCue[]` | Буфер | — | `CueCollectSystem` | новые реакции этого кадра |
-| `ViewPrefabId` | Компонент | да | Baker | какой вид создать |
+| `ViewPrefabId` | Компонент | да | Baker, `EnemySpawnSystem` | модель игрока, манекен или вид моба из CryptPostPlan |
 | `ViewId` | Компонент | — | `ViewSpawnSystem` | номер созданного вида |
 | `LaunchRequest` | Singleton | — | `GameBootstrap`, SliceLauncher | режим, адрес, размер отряда, seed и номер рейда |
 | `BootstrapProbe` | Компонент | — | `BootstrapProbeAuthoring` | версия маркера пробной SubScene |

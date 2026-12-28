@@ -38,7 +38,7 @@ namespace Emberdelve.Components
         public float StaggerResist;
         public uint Sword, Bow;
         public SliceLoadout Preset;
-        public bool HasShield, BladeGuard, RangedGuard, BypassArmor;
+        public bool HasShield, BladeGuard, RangedGuard, BypassArmor, ProjectileBypassArmor;
         public float UnshieldedMove, DotDamage;
         public int DotKind, DotTicks;
         public int ComboLength, Riposte, RiposteTicks;

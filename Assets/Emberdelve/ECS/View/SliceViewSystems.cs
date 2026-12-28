@@ -23,6 +23,13 @@ namespace Emberdelve.View
         public bool EnemyAttack, Crouched, Grounded, Dead, Shield, Guard, Bow, Drawing, Reloading, Swing, Recoiling;
     }
 
+    public interface ISliceMonster
+    {
+        void Present(in AttackChoice attack, NetworkTick tick, in Health health, Vector3 velocity, bool fresh);
+        GameObject CreateProjectile();
+        void EndProjectile(GameObject model, in AttackChoice attack);
+    }
+
     public interface ISlicePose
     {
         void Present(in SlicePoseFrame frame);
@@ -69,6 +76,7 @@ namespace Emberdelve.View
 
     public sealed class SlicePresentation
     {
+        public static System.Func<Rules.CryptPostPlan.Kind,GameObject> CreateMonster;
         public GameObject Player, Archer, Enemy;
         public Camera Camera;
         public Transform ObserverTarget;
@@ -79,6 +87,7 @@ namespace Emberdelve.View
             public GameObject Object;
             public ISlicePose Pose;
             public SliceBody Body;
+            public ISliceMonster Monster;
             public int Prefab;
             public bool Fresh, Hidden;
             public SlicePoseFrame Frame;
@@ -88,19 +97,32 @@ namespace Emberdelve.View
         public readonly List<Instance> Instances = new();
         public int Rent(int prefab)
         {
+            int free = -1;
             for (int i = 0; i < Instances.Count; i++)
             {
                 var item = Instances[i];
                 if (item.Prefab != prefab || item.Hidden || item.Object.activeSelf) continue;
+                if (item.Monster != null)
+                {
+                    // A fallen skeleton's rig may already have disassembled.
+                    UnityEngine.Object.Destroy(item.Object);
+                    free = i;
+                    break;
+                }
                 item.Fresh = true;
                 item.Object.SetActive(true);
                 return i;
             }
-            var go = UnityEngine.Object.Instantiate(prefab == 1 ? Player : prefab == 3 ? Archer : Enemy);
+            var kind = ViewPrefabId.Role(prefab);
+            var go = kind == Rules.CryptPostPlan.Kind.None ?
+                UnityEngine.Object.Instantiate(prefab == 1 ? Player : prefab == 3 ? Archer : Enemy) : CreateMonster(kind);
             go.SetActive(true);
             var pose = go.GetComponent<ISlicePose>();
-            Instances.Add(new Instance { Object = go, Body = pose == null ? new SliceBody(go) : null, Pose = pose,
-                Prefab = prefab, Fresh = true });
+            var monster = go.GetComponent<ISliceMonster>();
+            var instance = new Instance { Object = go, Body = pose == null && monster == null ? new SliceBody(go) : null,
+                Monster = monster, Pose = pose, Prefab = prefab, Fresh = true };
+            if (free >= 0) { Instances[free] = instance; return free; }
+            Instances.Add(instance);
             return Instances.Count - 1;
         }
     }
@@ -161,7 +183,7 @@ namespace Emberdelve.View
                 bool outside = !local && cell >= 0 && root != pool.ObserverTarget && pool.Camera &&
                     (center - pool.Camera.transform.position).sqrMagnitude > 64 &&
                     !GeometryUtility.TestPlanesAABB(frustum,new Bounds(center,Vector3.one*6));
-                bool hidden = cell >= 0 && ((visible & (1 << grid.Room(cell))) == 0 || outside) &&
+                bool hidden = cell >= 0 && root != pool.ObserverTarget && ((visible & (1 << grid.Room(cell))) == 0 || outside) &&
                     (!projectiles.HasBuffer(actor) || projectiles[actor].IsEmpty);
                 if (hidden != item.Hidden)
                 {
@@ -277,6 +299,7 @@ namespace Emberdelve.View
                         }
                     }
                 }
+                if (item.Monster != null) frame.Fresh = item.Fresh;
                 if (item.Pose == null || tick.IsValid) item.Fresh = false;
                 item.Frame = frame;
             }
@@ -294,10 +317,13 @@ namespace Emberdelve.View
             if (pool == null) return;
             var tick = SystemAPI.GetSingleton<NetworkTime>().InterpolationTick;
             if (!tick.IsValid) return;
-            foreach (var (view,attack) in SystemAPI.Query<RefRO<ViewId>,RefRO<AttackChoice>>())
+            foreach (var (view,attack,hp,body) in SystemAPI.Query<RefRO<ViewId>,RefRO<AttackChoice>,RefRO<Health>,RefRO<KinematicCharacterBody>>())
             {
                 var swing = attack.ValueRO.Swing;
                 var item = pool.Instances[view.ValueRO.Value];
+                if (item.Hidden) continue;
+                if (item.Monster != null)
+                    item.Monster.Present(attack.ValueRO,tick,hp.ValueRO,body.ValueRO.RelativeVelocity,item.Frame.Fresh);
                 item.Frame.EnemyAttack = swing.IsValid && tick.TicksSince(swing) >= 0 &&
                     (attack.ValueRO.Windup > 0 || tick.TicksSince(swing) < SliceRoom.Hz);
             }
@@ -320,7 +346,7 @@ namespace Emberdelve.View
                 var item = pool.Instances[view.ValueRO.Value];
                 if (item.Hidden) continue;
                 if (item.Pose != null) item.Pose.Present(in item.Frame);
-                else item.Body.Present(in item.Frame);
+                else item.Body?.Present(in item.Frame);
                 if (item.Pose != null && hasWorld)
                 {
                     var world = physics.CollisionWorld;
@@ -345,13 +371,13 @@ namespace Emberdelve.View
                             item.Pose.YieldToWall((Vector3)(reach * (wall.Fraction - 1f)));
                     }
                 }
-                if (!SystemAPI.HasBuffer<ProjectileState>(actor) || item.Pose == null) continue;
+                if (!SystemAPI.HasBuffer<ProjectileState>(actor) || (item.Pose == null && item.Monster == null)) continue;
                 var flight = SystemAPI.GetBuffer<ProjectileState>(actor);
                 for (int i = 0; i < flight.Length; i++)
                 {
                     if (item.Arrows.Count <= i)
                     {
-                        var arrow = item.Pose.CreateArrow();
+                        var arrow = item.Monster != null ? item.Monster.CreateProjectile() : item.Pose.CreateArrow();
                         arrow.transform.SetParent(item.Object.transform, true);
                         item.Arrows.Add(arrow);
                     }
@@ -359,7 +385,15 @@ namespace Emberdelve.View
                     model.SetActive(true);
                     model.transform.SetPositionAndRotation(flight[i].Position, Quaternion.LookRotation(flight[i].Velocity));
                 }
-                for (int i = flight.Length; i < item.Arrows.Count; i++) item.Arrows[i].SetActive(false);
+                for (int i = item.Arrows.Count-1; i >= flight.Length; --i)
+                {
+                    if (item.Monster == null) item.Arrows[i].SetActive(false);
+                    else
+                    {
+                        item.Monster.EndProjectile(item.Arrows[i],SystemAPI.GetComponent<AttackChoice>(actor));
+                        item.Arrows.RemoveAt(i);
+                    }
+                }
             }
         }
     }

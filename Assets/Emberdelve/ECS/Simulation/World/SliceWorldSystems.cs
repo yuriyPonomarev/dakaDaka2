@@ -58,19 +58,28 @@ namespace Emberdelve.Simulation.World
         {
             if (SystemAPI.TryGetSingleton<NavGrid>(out var grid))
             {
-                var stats = SystemAPI.GetSingleton<FloorShapes>().Enemy;
-                foreach (var (pose, steer, hp, path, focus, attack) in SystemAPI.Query<RefRW<LocalTransform>,
-                    RefRW<Steering>, RefRO<Health>, DynamicBuffer<PathStep>, RefRO<AggroTarget>, RefRO<AttackChoice>>())
+                foreach (var (pose, steer, hp, path, focus, attack, brain) in SystemAPI.Query<RefRW<LocalTransform>,
+                    RefRW<Steering>, RefRO<Health>, DynamicBuffer<PathStep>, RefRO<AggroTarget>, RefRO<AttackChoice>, RefRO<EnemyBrain>>())
                 {
                     var dir = FloorNavigation.Follow(grid,pose.ValueRO.Position,path);
                     bool hunting = focus.ValueRO.Actor != Entity.Null;
-                    var aim = hunting ? focus.ValueRO.Position-pose.ValueRO.Position : dir;
-                    if (hp.ValueRO.Value <= 0 || attack.ValueRO.Windup > 0 ||
-                        (hunting && math.lengthsq(aim) < stats.Reach*stats.Reach*.65f)) dir = default;
-                    steer.ValueRW = new Steering { Direction = dir, Speed = hunting ? stats.Chase : stats.Patrol };
+                    var mind = brain.ValueRO;
+                    var stats = mind.Stats;
+                    var aim = hunting && !mind.Retreating ? focus.ValueRO.Position-pose.ValueRO.Position : dir;
                     aim.y = 0;
-                    if (attack.ValueRO.Windup == 0 && math.lengthsq(aim) > .001f)
-                        pose.ValueRW.Rotation = quaternion.LookRotationSafe(aim,math.up());
+                    bool idle = hp.ValueRO.Value <= 0 || attack.ValueRO.Dormant || attack.ValueRO.Wake > 0;
+                    bool close = math.lengthsq(aim) < stats.Reach*stats.Reach*(stats.Ranged ? 1 : .5625f);
+                    if (idle || attack.ValueRO.Windup > 0 || (hunting && !mind.Retreating &&
+                        (stats.Alarm > 0 || (close && focus.ValueRO.Visible)))) dir = default;
+                    steer.ValueRW = new Steering { Direction = dir, Speed = hunting ? stats.Chase : stats.Patrol };
+                    if (!idle && (attack.ValueRO.Windup == 0 || stats.Ranged) && math.lengthsq(aim) > .001f)
+                    {
+                        float3 facing = math.forward(pose.ValueRO.Rotation);
+                        float yaw = math.atan2(facing.x,facing.z);
+                        float turn = math.atan2(aim.x,aim.z)-yaw;
+                        turn -= 2*math.PI*math.round(turn/(2*math.PI));
+                        pose.ValueRW.Rotation = quaternion.RotateY(yaw+math.clamp(turn,-stats.Turn,stats.Turn));
+                    }
                 }
                 return;
             }

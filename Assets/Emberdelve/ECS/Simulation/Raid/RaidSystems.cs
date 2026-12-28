@@ -79,9 +79,10 @@ namespace Emberdelve.Simulation.Raid
                 target.Solo = SystemAPI.TryGetSingleton<LaunchRequest>(out var launch) && launch.Mode == LaunchMode.Offline;
                 target.Bots = target.Solo ? math.max(0,RoyaleRoster.MaxParticipants-players)
                     : SystemAPI.GetSingleton<RaidSettings>().Bots;
-                target.Enemies = SystemAPI.GetSingletonBuffer<SpawnPoint>(true).Length-1;
                 target.Requested = true;
             }
+            if (!SystemAPI.TryGetSingleton<EnemyPostCount>(out var posts)) return;
+            target.Enemies = posts.Value;
             int enemies = 0;
             foreach (var resident in SystemAPI.Query<RefRO<FloorResident>>().WithAll<EnemyBrain>())
                 if (resident.ValueRO.Floor == floor) ++enemies;

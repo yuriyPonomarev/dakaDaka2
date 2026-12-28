@@ -1,4 +1,5 @@
 using System;
+using Mob = Emberdelve.Rules.CryptPostPlan.Kind;
 using System.Collections.Generic;
 using DakaDaka.CryptDemo;
 using Emberdelve.AI;
@@ -30,19 +31,43 @@ namespace Emberdelve.EditorTools
                 ExitTicks = Mathf.Max(1,Mathf.CeilToInt(config.extractionHoldDuration*SliceRoom.Hz)), Bots = 1 };
         }
 
-        public AxemanStats Enemy(Action<Object> track)
+        public EnemyProfile Enemy(Mob kind, Action<Object> track)
         {
-            var a = AssetDatabase.LoadAssetAtPath<EnemyData>("Assets/Emberdelve/Data/Enemy_SkeletonAxeman.asset");
-            track(a);
-            return new AxemanStats
+            string path = kind switch
             {
-                Reach = a.attackRange, Patrol = a.patrolSpeed, Chase = a.chaseSpeed,
+                Mob.Archer => "Data/Enemy_HollowBowman",
+                Mob.Mage => "Data/Enemy_EmberKeeper",
+                Mob.Widow => "Data/Enemy_TempleWidow",
+                Mob.Axeman => "Data/Enemy_SkeletonAxeman",
+                Mob.Bell => "Data/Enemy_BellKeeper",
+                Mob.Knight => "Resources/Emberdelve/Developer/Enemy_OathbrokenKnight",
+                _ => throw new ArgumentOutOfRangeException(nameof(kind))
+            };
+            var a = AssetDatabase.LoadAssetAtPath<EnemyData>("Assets/Emberdelve/"+path+".asset");
+            if (!a || (!a.IsAlarmRinger && !a.attackWeapon)) throw new InvalidOperationException(path);
+            track(a);
+            var kit = CombatProfileImporter.Build(true,SliceLoadout.Training,track,a);
+            int Ticks(float seconds) => Mathf.CeilToInt(seconds*SliceRoom.Hz-.0001f);
+            var stats = new EnemyStats
+            {
+                Kind = kind, Reach = a.IsArcher ? a.rangedMaxDistance : a.attackRange,
+                Patrol = a.patrolSpeed, Chase = a.chaseSpeed, Turn = Mathf.Deg2Rad*a.turnRate/SliceRoom.Hz,
                 Hearing = a.hearingRange, Sight = a.sightRange, Cone = Mathf.Cos(a.sightCone*Mathf.Deg2Rad*.5f),
                 Arc = Mathf.Cos(a.attackTelegraphCone*Mathf.Deg2Rad*.5f),
-                Memory = Mathf.CeilToInt(a.memoryDuration*SliceRoom.Hz),
-                Windup = Mathf.CeilToInt(a.attackWindup*SliceRoom.Hz),
-                Cooldown = Mathf.CeilToInt(a.attackCooldown*SliceRoom.Hz)
+                Memory = Ticks(a.memoryDuration), Windup = Ticks(a.attackWindup), Cooldown = Ticks(a.attackCooldown),
+                Wake = a.IsArcher ? 0 : Ticks(a.wakeDurationOverride > 0 ? a.wakeDurationOverride : AI.EnemyBrain.WakeSeconds),
+                Alarm = a.IsAlarmRinger ? Ticks(a.alarmInterval) : 0,
+                Flee = a.IsAlarmRinger ? a.alarmSafeDistance : a.rangedFleeDistance, Hold = a.rangedMinDistance,
+                Ranged = a.IsArcher, Angle = a.castLaunchAngle*Mathf.Deg2Rad,
+                Recovery = Ticks(a.IsCaster ? a.castRecoverySeconds : EnemyAttackPhase.ArcherRecoverySeconds)
             };
+            if (a.IsArcher)
+            {
+                stats.MinSpeed = a.attackWeapon.projectileSpeedMin;
+                stats.Splash = a.attackWeapon.projectileSplashRadius;
+                stats.SplashDamage = a.attackWeapon.projectileSplashDamage;
+            }
+            return new EnemyProfile { Stats = stats, Kit = kit };
         }
 
         public static DungeonModuleCatalog Catalog(int floor) => AssetDatabase.LoadAssetAtPath<DungeonModuleCatalog>(

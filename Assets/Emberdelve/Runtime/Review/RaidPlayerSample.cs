@@ -37,7 +37,9 @@ namespace Emberdelve.Review
         private readonly List<string> shots = new() { "frame,seconds,chapter" };
         private readonly FrameTiming[] timing = new FrameTiming[1];
         private ProfilerRecorder main, render, draws, tris, alloc;
-        private bool ecs, record, look;
+        private bool ecs, record, look, monsters;
+        private int lastRole;
+        private string currentRole;
         private string folder;
         private int stage, rendered, previous, firstRender;
         private double start, last, deadline, next, submission;
@@ -78,6 +80,7 @@ namespace Emberdelve.Review
             review.record = args.Contains("-ember-sample-video");
             review.look = args.Contains("-ember-sample-look");
             review.compareEffects = args.Contains("-ember-sample-effects");
+            review.monsters = review.ecs && args.Contains("-ember-sample-monsters");
             review.deadline = Time.realtimeSinceStartupAsDouble + 145;
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = -1;
@@ -156,14 +159,20 @@ namespace Emberdelve.Review
             using var human = em.CreateEntityQuery(typeof(PartyMember),typeof(Health),ComponentType.Exclude<BotTag>());
             using var mobs = ai.ToEntityArray(Allocator.Temp);
             int alive = 0, chasing = 0;
+            var counts = new Dictionary<Rules.CryptPostPlan.Kind,int>();
             foreach (var m in mobs)
             {
+                var kind = em.GetComponentData<Emberdelve.Components.EnemyBrain>(m).Stats.Kind;
+                counts.TryGetValue(kind,out int count);
+                counts[kind] = count+1;
+                var action = em.GetComponentData<AttackChoice>(m);
+                Debug.Log($"[RaidSample] {kind} hp={em.GetComponentData<Health>(m).Value} dormant={action.Dormant} alarm={action.Alarmed} attack={action.Swing.IsValid} shot={em.GetBuffer<ProjectileState>(m).Length} burst={action.Burst.IsValid}");
                 if (em.GetComponentData<Health>(m).Value > 0) ++alive;
                 if (em.GetComponentData<AggroTarget>(m).Actor != Entity.Null) ++chasing;
             }
             var player = human.GetSingletonEntity();
             var weapon = em.GetComponentData<WeaponState>(player);
-            Debug.Log($"[RaidSample] {name} pos={actor.position} hp={em.GetComponentData<Health>(player).Value} swings={weapon.Swings} bots={botsQuery.CalculateEntityCount()} mobs={mobs.Length} live={alive} chasing={chasing} seed={game.FloorSeedValue}");
+            Debug.Log($"[RaidSample] {name} pos={actor.position} hp={em.GetComponentData<Health>(player).Value} swings={weapon.Swings} bots={botsQuery.CalculateEntityCount()} mobs={mobs.Length} live={alive} chasing={chasing} seed={game.FloorSeedValue} {string.Join(" ",counts.OrderBy(x => x.Key).Select(x => $"{x.Key}={x.Value}"))}");
             using var agents = botsQuery.ToEntityArray(Allocator.Temp);
             foreach (var bot in agents)
                 Debug.Log($"[RaidSample] bot id={em.GetComponentData<PlayerIdentity>(bot).Value} ammo={em.GetComponentData<AmmoState>(bot).Loaded} pos={em.GetComponentData<LocalTransform>(bot).Position} hp={em.GetComponentData<Health>(bot).Value} swings={em.GetComponentData<WeaponState>(bot).Swings} search={em.GetComponentData<BotBrain>(bot).Searched}");
@@ -259,7 +268,7 @@ namespace Emberdelve.Review
                     int cell = grid.Index(position);
                     if (cell < 0 || (visible & (1 << grid.Room(cell))) == 0) continue;
                     float distance = ((Vector3)position-actor.position).sqrMagnitude;
-                    if (item.Prefab == 2 && distance < mobDistance) { mobDistance = distance; mob = item.Object.transform; }
+                    if ((item.Prefab == 2 || item.Monster != null) && distance < mobDistance) { mobDistance = distance; mob = item.Object.transform; }
                     if ((item.Prefab == 1 || item.Prefab == 3) && distance < botDistance)
                     { botDistance = distance; bot = item.Object.transform; }
                 }
@@ -273,6 +282,50 @@ namespace Emberdelve.Review
                     .OrderBy(x => (x.transform.position-actor.position).sqrMagnitude).FirstOrDefault()?.transform;
             }
             Debug.Log($"[RaidSample] observer mob={mob?.name} at={mob?.position} bot={bot?.name} at={bot?.position}");
+        }
+
+        private readonly HashSet<string> observed = new();
+        private void ObserveMonsterActions()
+        {
+            // Read only during the camera tour. Do not assign targets or alter damage.
+            var em = game.Server.EntityManager;
+            using var query = em.CreateEntityQuery(typeof(Emberdelve.Components.EnemyBrain),typeof(AttackChoice));
+            using var actors = query.ToEntityArray(Allocator.Temp);
+            foreach (var enemy in actors)
+            {
+                var kind = em.GetComponentData<Emberdelve.Components.EnemyBrain>(enemy).Stats.Kind;
+                var attack = em.GetComponentData<AttackChoice>(enemy);
+                void Mark(string action)
+                {
+                    if (observed.Add(kind+" "+action)) Debug.Log($"[RaidSample] observed {kind} {action}");
+                }
+                if (attack.Wake > 0) Mark("waking");
+                if (attack.Alarmed) Mark("alarm");
+                if (attack.Windup > 0) Mark("windup");
+                if (em.GetComponentData<Emberdelve.Components.EnemyBrain>(enemy).Retreating) Mark("retreat");
+                if (!em.GetBuffer<ProjectileState>(enemy,true).IsEmpty) Mark("projectile");
+                if (attack.Burst.IsValid) Mark("burst");
+            }
+        }
+
+        private void MonsterTour(double seconds)
+        {
+            if (seconds >= next) ObserveMonsterActions();
+            int role = Mathf.Clamp(1+(int)(seconds/2),1,6);
+            if (role != lastRole)
+            {
+                lastRole = role;
+                var kind = (Rules.CryptPostPlan.Kind)role;
+                var client = game.Clients[0];
+                watched = client.GetExistingSystemManaged<ViewSpawnSystem>().Pool;
+                var subject = watched.Instances.FirstOrDefault(x => x.Monster != null && x.Object &&
+                    ViewPrefabId.Role(x.Prefab) == kind && (x.Hidden || x.Object.activeSelf) && !x.Frame.Dead);
+                if (subject == null) throw new InvalidOperationException("No live client view for "+kind);
+                mob = watched.ObserverTarget = subject.Object.transform;
+                currentRole = mob.name;
+                Debug.Log($"[RaidSample] inspecting {currentRole}");
+            }
+            FrameSubject(mob);
         }
 
         private void FrameSubject(Transform subject)
@@ -452,6 +505,7 @@ namespace Emberdelve.Review
                         manual = true;
                         Debug.Log("[RaidSample] submitting the game camera explicitly");
                     }
+                    if (monsters && stage == 8) MonsterTour(now-start);
                     if (manual)
                     {
                         if (view.targetTexture != target) view.targetTexture = target;
@@ -485,7 +539,7 @@ namespace Emberdelve.Review
                         if (now-start < (look ? 3 : Warmup) || rendered < 5) return;
                         Census("warm");
                         origin = actor.position;
-                        PrepareHud();
+                        if (!monsters) PrepareHud();
                         if (look)
                         {
                             firstRender = rendered;
@@ -496,7 +550,11 @@ namespace Emberdelve.Review
                         break;
                     case 8:
                         double tour = now-start;
-                        if (compareEffects)
+                        if (monsters)
+                        {
+                            if (tour%2 > .16 && mob && mob.gameObject.activeInHierarchy) Capture(tour,currentRole);
+                        }
+                        else if (compareEffects)
                         {
                             EffectsTour(tour);
                             Capture(tour,tour < 1.35 ? "base" : tour < 2.95 ? "J" : tour < 4.2 ? "off" : tour < 5.5 ? "reset" : "turn");

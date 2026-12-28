@@ -1,4 +1,6 @@
 using Emberdelve.Components;
+using Emberdelve.Rules;
+using Mob = Emberdelve.Rules.CryptPostPlan.Kind;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -23,16 +25,19 @@ namespace Emberdelve.Simulation.World
             var target = SystemAPI.GetSingleton<PopulationTarget>();
             if (!target.Requested || SystemAPI.HasBuffer<EnemySpawn>(owner)) return;
             var grid = SystemAPI.GetSingleton<NavGrid>();
-            var plan = SystemAPI.GetSingleton<FloorMap>().Plan.Value.Message;
+            ref var map = ref SystemAPI.GetSingleton<FloorMap>().Plan.Value;
+            var plan = map.Message;
+            ref var floor = ref SystemAPI.GetSingleton<FloorCatalog>().Value.Value.Floors[plan.Floor-1];
             var sites = state.EntityManager.GetBuffer<SpawnPoint>(owner,true);
             var room = SystemAPI.GetSingleton<SliceRoom>();
             var recipes = SystemAPI.GetSingleton<ItemRecipes>();
             var loot = SystemAPI.GetSingleton<LootRoom>();
             using var ecb = new EntityCommandBuffer(Allocator.Temp);
             var enemies = ecb.AddBuffer<EnemySpawn>(owner);
+            if (floor.Mini) CryptPosts(ref floor,ref map,grid,enemies);
             foreach (var site in sites)
             {
-                if (site.Room != 0 && enemies.Length < target.Enemies)
+                if (!floor.Mini && site.Room != 0)
                 {
                     enemies.Add(new EnemySpawn { Home = grid.Index(site.Post), Patrol = grid.Index(site.Chest) });
                 }
@@ -48,10 +53,12 @@ namespace Emberdelve.Simulation.World
                 ecb.AddBuffer<LootGrant>(chest);
             }
 
+            ecb.AddComponent(owner,new EnemyPostCount { Value = enemies.Length });
             if (target.Bots > 0)
             {
                 var choices = SystemAPI.GetSingletonBuffer<RoomLoadout>(true);
-                var used = new FixedList128Bytes<int>();
+                var used = new FixedList512Bytes<int>();
+                foreach (var post in enemies) used.Add(post.Home);
                 var patrol = ecb.AddBuffer<BotPatrolStop>(owner);
                 if (target.Solo) patrol.Add(new BotPatrolStop { Cell = grid.Start });
                 var roomEntity = SystemAPI.GetSingletonEntity<SliceRoom>();
@@ -82,8 +89,52 @@ namespace Emberdelve.Simulation.World
         }
 
         // Use the connected component already validated for the character capsule.
+        private static void CryptPosts(ref FloorSpec floor, ref FloorPlan map, NavGrid grid, DynamicBuffer<EnemySpawn> orders)
+        {
+            var corners = new bool[map.Cells.Length];
+            for (int c = 0; c < corners.Length; ++c)
+                corners[c] = floor.Modules[map.Cells[c].Module].AmbushCorner;
+            var plan = new CryptPostPlan(map.Message.Seed,0,8,corners);
+            int bells = 0;
+            for (int c = 0; c < map.Cells.Length; ++c)
+            {
+                var cell = map.Cells[c];
+                float yaw = 90f*cell.Turns;
+                var center = new float3(c%3,0,c/3)*floor.Size;
+                int ordinal = 0;
+                for (int i = 0; i < floor.Posts.Length; ++i)
+                {
+                    var post = floor.Posts[i];
+                    if (post.Module != cell.Module) continue;
+                    var point = center+math.rotate(quaternion.RotateY(math.radians(yaw)),post.Position);
+                    int home = FloorNavigation.Nearest(grid,point,c);
+                    if (home < 0) continue;
+                    Mob kind = post.Boss ? Mob.Knight : plan.Post(c,++ordinal);
+                    if (kind == Mob.None || (kind == Mob.Bell && bells++ >= CryptPostPlan.BellLimit)) continue;
+                    int patrol = home;
+                    if (kind == Mob.Archer || kind == Mob.Mage)
+                    {
+                        for (int j = 0; j < map.Seams.Length; ++j)
+                        {
+                            var seam = map.Seams[j];
+                            if (j == map.Message.Passage || seam.Fill != SeamFill.Open || (seam.A != c && seam.B != c)) continue;
+                            int other = seam.A == c ? seam.B : seam.A;
+                            if (other <= 0 || other == plan.Refuge) continue;
+                            var inward = new float3(seam.IntoX,0,seam.IntoZ)*(seam.A == c ? 1 : -1);
+                            var far = new float3(seam.X,0,seam.Z)-inward*3;
+                            int node = FloorNavigation.Nearest(grid,far,other);
+                            if (node < 0 || math.distancesq(grid.Center(node).xz,far.xz) > 1) continue;
+                            patrol = node;
+                            break;
+                        }
+                    }
+                    orders.Add(new EnemySpawn { Kind = kind, Yaw = yaw+post.Yaw, Home = home, Patrol = patrol });
+                }
+            }
+        }
+
         // Spread the first wave across rooms, then use the furthest free cells in each.
-        private static int Landing(NavGrid grid, DynamicBuffer<SpawnPoint> sites, FixedList128Bytes<int> used, int seat)
+        private static int Landing(NavGrid grid, DynamicBuffer<SpawnPoint> sites, FixedList512Bytes<int> used, int seat)
         {
             int best = -1;
             float clearance = -1;
@@ -124,6 +175,7 @@ namespace Emberdelve.Simulation.World
             var grid = SystemAPI.GetSingleton<NavGrid>();
             var room = SystemAPI.GetSingleton<SliceRoom>();
             int floor = SystemAPI.GetSingleton<FloorMap>().Plan.Value.Message.Floor;
+            var profiles = SystemAPI.GetSingletonBuffer<EnemyProfile>(true);
             using var ecb = new EntityCommandBuffer(Allocator.Temp);
             for (int i = 0; i < orders.Length; ++i)
             {
@@ -131,8 +183,17 @@ namespace Emberdelve.Simulation.World
                 var actor = ecb.Instantiate(room.Enemy);
                 ecb.SetComponent(actor,new PlayerIdentity { Value = job.Identity != 0 ? job.Identity : -1-i });
                 ecb.SetComponent(actor,new FloorResident { Floor = floor });
-                ecb.SetComponent(actor,LocalTransform.FromPosition(grid.Center(job.Home)+math.up()*.02f));
-                ecb.AddComponent(actor,new EnemyBrain { Home = job.Home, Patrol = job.Patrol });
+                var kind = job.Kind == Mob.None ? Mob.Axeman : job.Kind;
+                var profile = profiles[(int)kind-1];
+                var stats = profile.Kit.Value.Stats;
+                ecb.SetComponent(actor,new CombatKitRef { Value = profile.Kit });
+                ecb.SetComponent(actor,stats);
+                ecb.SetComponent(actor,new Health { Value = stats.MaxHealth, Max = stats.MaxHealth });
+                ecb.SetComponent(actor,new ViewPrefabId { Value = ViewPrefabId.Monster(kind) });
+                ecb.SetComponent(actor,new AttackChoice { Dormant = job.Kind != Mob.None && profile.Stats.Wake > 0 });
+                ecb.SetComponent(actor,LocalTransform.FromPositionRotation(grid.Center(job.Home)+math.up()*.02f,
+                    quaternion.RotateY(math.radians(job.Yaw))));
+                ecb.AddComponent(actor,new EnemyBrain { Home = job.Home, Patrol = job.Patrol, Stats = profile.Stats });
                 ecb.AddComponent(actor,new AggroTarget());
                 ecb.AddComponent(actor,new PathRequest { Goal = job.Patrol });
                 ecb.AddBuffer<PathStep>(actor);

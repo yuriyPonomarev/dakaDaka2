@@ -14,6 +14,14 @@ namespace Emberdelve.Components
         public int FirstTemplate;
         public bool Mini;
         public BlobArray<ModuleRule> Modules;
+        public BlobArray<MonsterPost> Posts;
+    }
+    public struct MonsterPost
+    {
+        public int Module;
+        public Unity.Mathematics.float3 Position;
+        public float Yaw;
+        public bool Boss;
     }
     public struct RoomTemplate : IBufferElementData { public Entity Prefab; }
     public struct RoomPlacement : IComponentData
