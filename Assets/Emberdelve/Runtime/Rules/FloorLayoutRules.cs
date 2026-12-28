@@ -46,7 +46,6 @@ namespace Emberdelve.Rules
         readonly int[] _roll;
         public int Refuge => _refuge;
         public int Ambush => _ambush;
-        public const int BellLimit = 2;
         public static bool Corner(string id) => id == "Prison" || id == "Library" || id == "Torture";
 
         public CryptPostPlan(int seed, int entry, int vault, bool[] corners)

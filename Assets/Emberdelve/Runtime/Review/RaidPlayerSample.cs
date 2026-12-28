@@ -38,7 +38,9 @@ namespace Emberdelve.Review
         private readonly FrameTiming[] timing = new FrameTiming[1];
         private ProfilerRecorder main, render, draws, tris, alloc;
         private bool ecs, record, look, monsters;
-        private int lastRole;
+        private Rules.CryptPostPlan.Kind[] tourRoles;
+        private double chapterSeconds;
+        private int lastRole = -1;
         private string currentRole;
         private string folder;
         private int stage, rendered, previous, firstRender;
@@ -169,6 +171,12 @@ namespace Emberdelve.Review
                 Debug.Log($"[RaidSample] {kind} hp={em.GetComponentData<Health>(m).Value} dormant={action.Dormant} alarm={action.Alarmed} attack={action.Swing.IsValid} shot={em.GetBuffer<ProjectileState>(m).Length} burst={action.Burst.IsValid}");
                 if (em.GetComponentData<Health>(m).Value > 0) ++alive;
                 if (em.GetComponentData<AggroTarget>(m).Actor != Entity.Null) ++chasing;
+            }
+            if (monsters && tourRoles == null)
+            {
+                if (counts.Count == 0) throw new InvalidOperationException("No monsters to inspect");
+                tourRoles = counts.Keys.OrderBy(kind => kind).ToArray();
+                chapterSeconds = 12d/tourRoles.Length;
             }
             var player = human.GetSingletonEntity();
             var weapon = em.GetComponentData<WeaponState>(player);
@@ -311,11 +319,11 @@ namespace Emberdelve.Review
         private void MonsterTour(double seconds)
         {
             if (seconds >= next) ObserveMonsterActions();
-            int role = Mathf.Clamp(1+(int)(seconds/2),1,6);
+            int role = Mathf.Clamp((int)(seconds/chapterSeconds),0,tourRoles.Length-1);
             if (role != lastRole)
             {
                 lastRole = role;
-                var kind = (Rules.CryptPostPlan.Kind)role;
+                var kind = tourRoles[role];
                 var client = game.Clients[0];
                 watched = client.GetExistingSystemManaged<ViewSpawnSystem>().Pool;
                 var subject = watched.Instances.FirstOrDefault(x => x.Monster != null && x.Object &&
@@ -552,7 +560,7 @@ namespace Emberdelve.Review
                         double tour = now-start;
                         if (monsters)
                         {
-                            if (tour%2 > .16 && mob && mob.gameObject.activeInHierarchy) Capture(tour,currentRole);
+                            if (tour%chapterSeconds > .16 && mob && mob.gameObject.activeInHierarchy) Capture(tour,currentRole);
                         }
                         else if (compareEffects)
                         {

@@ -314,7 +314,7 @@ namespace Emberdelve.EditorTools
             using var bots = em.CreateEntityQuery(typeof(BotBrain));
             using var enemies = em.CreateEntityQuery(typeof(EnemyBrain));
             using var mobs = enemies.ToEntityArray(Allocator.Temp);
-            Check(mobs.Length == 12 && bots.CalculateEntityCount() == 1,"Population");
+            Check(mobs.Length == 10 && bots.CalculateEntityCount() == 1,"Population");
             using var loot = em.CreateEntityQuery(typeof(ChestState));
             Check(loot.CalculateEntityCount() == 9,"Missing chests");
             runner = bots.GetSingletonEntity();
@@ -424,12 +424,12 @@ namespace Emberdelve.EditorTools
                 var manager = client.EntityManager;
                 Check(Synced(manager),"Client fixture mismatch");
                 using var visible = manager.CreateEntityQuery(typeof(FloorResident));
-                Check(visible.CalculateEntityCount() == 15,"Missing same-floor actor");
+                Check(visible.CalculateEntityCount() == 13,"Missing same-floor actor");
                 using var rooms = manager.CreateEntityQuery(typeof(RoomVisibility));
                 Check(rooms.CalculateEntityCount() > 1 && rooms.CalculateEntityCount() < 9,"No room culling");
             }
             Time.timeScale = 1;
-            Debug.Log("[Floor] KCC bot + axeman arrived, matching door/barrel/lamp states, 15 local ghosts, floor 2 excluded");
+            Debug.Log("[Floor] KCC bot + axeman arrived, matching door/barrel/lamp states, 13 local ghosts, floor 2 excluded");
             return true;
         }
 
@@ -455,7 +455,7 @@ namespace Emberdelve.EditorTools
                     var second = game.Clients[1];
                     ref var ready = ref second.Unmanaged.ResolveSystemStateRef(second.GetExistingSystem<FloorReadySystem>());
                     using var population = em.CreateEntityQuery(typeof(EnemyBrain));
-                    delayedJoin = population.CalculateEntityCount() == 12;
+                    delayedJoin = population.CalculateEntityCount() == 10;
                     ready.Enabled = delayedJoin;
                     if (!delayedJoin) return;
                     using var early = em.CreateEntityQuery(typeof(ConnectionState),typeof(NetworkStreamInGame));
@@ -474,7 +474,7 @@ namespace Emberdelve.EditorTools
                 float spacing = math.distance(em.GetComponentData<LocalTransform>(joined[0].Character).Position,
                     em.GetComponentData<LocalTransform>(joined[1].Character).Position);
                 Check(spacing >= 1.9f,"Blocked party entrance");
-                Debug.Log($"[Floor] second player admitted after twelve mobs, spawn spacing={spacing:F2} m");
+                Debug.Log($"[Floor] second player admitted after ten mobs, spawn spacing={spacing:F2} m");
                 var message = Read<FloorMap>(em).Plan.Value.Message;
                 Check(game.SimulateFloorTransport && message.Floor == 1 && message.Seed == Seed,"Missing simulator or wrong seed");
                 Inspect(em,message);

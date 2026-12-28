@@ -95,6 +95,8 @@ namespace Emberdelve.Simulation.World
             for (int c = 0; c < corners.Length; ++c)
                 corners[c] = floor.Modules[map.Cells[c].Module].AmbushCorner;
             var plan = new CryptPostPlan(map.Message.Seed,0,8,corners);
+            // Bell Keepers are paused in ECS. Keep their posts empty without rerolling the other roles.
+            const int bellLimit = 0;
             int bells = 0;
             for (int c = 0; c < map.Cells.Length; ++c)
             {
@@ -110,7 +112,7 @@ namespace Emberdelve.Simulation.World
                     int home = FloorNavigation.Nearest(grid,point,c);
                     if (home < 0) continue;
                     Mob kind = post.Boss ? Mob.Knight : plan.Post(c,++ordinal);
-                    if (kind == Mob.None || (kind == Mob.Bell && bells++ >= CryptPostPlan.BellLimit)) continue;
+                    if (kind == Mob.None || (kind == Mob.Bell && bells++ >= bellLimit)) continue;
                     int patrol = home;
                     if (kind == Mob.Archer || kind == Mob.Mage)
                     {

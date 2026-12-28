@@ -238,7 +238,7 @@ namespace Emberdelve.EditorTools
                 if (!Ready(em,floor)) return;
                 using var rooms = em.CreateEntityQuery(typeof(RoomPlacement));
                 using var mobs = em.CreateEntityQuery(typeof(EnemyBrain));
-                Check(rooms.CalculateEntityCount() == 9 && mobs.CalculateEntityCount() == (floor == 1 ? 12 : 8),"Floor duplicated or incomplete");
+                Check(rooms.CalculateEntityCount() == 9 && mobs.CalculateEntityCount() == (floor == 1 ? 10 : 8),"Floor duplicated or incomplete");
                 if (game.Mode == LaunchMode.Offline)
                 {
                     using var rivals = em.CreateEntityQuery(typeof(BotBrain),typeof(BotTag),typeof(PartyMember));
