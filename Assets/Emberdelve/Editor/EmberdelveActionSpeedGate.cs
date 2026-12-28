@@ -237,6 +237,10 @@ namespace Emberdelve.EditorTools
         {
             WeaponData weapon = Clone(_sword);
             SwingPatternData pattern = Clone(_sword.swingPatterns[0]);
+            // The authored short sword uses a baked (weaponId, patternId) contact
+            // path. The static timing probe must actually use its own straight keys.
+            pattern.patternId = "fixture_static_sweep";
+            Check(WeaponContactPath.Find(weapon,pattern) == null, "static timing probe uses its own geometry");
             pattern.keys = new[] { new SwingKey(0, new Vector3(0, 0, .3f), 0, 0), new SwingKey(1, new Vector3(0, 0, .3f), 0, 0) };
             if (tiny) { pattern.windupTime = .001f; pattern.activeTime = .02f; pattern.recoveryTime = .001f; pattern.wallRecoilTime = .001f; weapon.cooldown = .01f; }
             weapon.swingPatterns = new[] { pattern }; weapon.comboSteps = new ComboStep[0];

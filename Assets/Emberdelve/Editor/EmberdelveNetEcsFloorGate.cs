@@ -150,7 +150,7 @@ namespace Emberdelve.EditorTools
             plan.Update(world.Unmanaged);
             build.Update(world.Unmanaged);
             Inspect(em,original);
-            var ack = new FloorReadyRequest { Floor = original.Floor, Seed = original.Seed,
+            var ack = new FloorAdmissionRpc { Floor = original.Floor, Seed = original.Seed,
                 Version = SliceRoom.Protocol, Fingerprint = FloorPlanCodec.Fingerprint(original) };
             Check(FloorPlanCodec.Matches(original,ack),"Valid acknowledgement rejected");
             ack.Seed++;

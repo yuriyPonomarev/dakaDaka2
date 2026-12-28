@@ -138,6 +138,7 @@ namespace Emberdelve.View
 
     [WorldSystemFilter(WorldSystemFilterFlags.ClientSimulation)]
     [UpdateInGroup(typeof(PresentationSystemGroup))]
+    [RequireMatchingQueriesForUpdate]
     public partial class ViewSpawnSystem : SystemBase
     {
         public SlicePresentation Pool { get; set; }
@@ -400,14 +401,17 @@ namespace Emberdelve.View
                         item.Arrows.Add(arrow);
                     }
                     var model = item.Arrows[i];
-                    model.SetActive(true);
+                    if (!model.activeSelf) model.SetActive(true);
                     var velocity = flight[i].Velocity;
                     model.transform.SetPositionAndRotation(flight[i].Position,
                         math.lengthsq(velocity) > 1e-8f ? Quaternion.LookRotation(velocity) : Quaternion.identity);
                 }
                 for (int i = item.Arrows.Count-1; i >= flight.Length; --i)
                 {
-                    if (item.Monster == null) item.Arrows[i].SetActive(false);
+                    if (item.Monster == null)
+                    {
+                        if (item.Arrows[i].activeSelf) item.Arrows[i].SetActive(false);
+                    }
                     else
                     {
                         item.Monster.EndProjectile(item.Arrows[i],SystemAPI.GetComponent<AttackChoice>(actor));
@@ -449,6 +453,7 @@ namespace Emberdelve.View
 
     [WorldSystemFilter(WorldSystemFilterFlags.ClientSimulation)]
     [UpdateInGroup(typeof(PresentationSystemGroup)), UpdateAfter(typeof(CameraFollowSystem))]
+    [RequireMatchingQueriesForUpdate]
     public partial class ViewDespawnSystem : SystemBase
     {
         protected override void OnUpdate()

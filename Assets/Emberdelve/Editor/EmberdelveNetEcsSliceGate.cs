@@ -140,6 +140,18 @@ namespace Emberdelve.EditorTools
                         using var enemies = em.CreateEntityQuery(typeof(EnemyTag));
                         Check(!em.HasComponent<PredictedGhost>(enemies.GetSingletonEntity()), "Enemy must interpolate");
                     }
+                    // A snapshot may arrive before the first full prediction on
+                    // loopback. Force both arrival orders independent of host timing.
+                    var observed = new SwingWindow();
+                    var swing = new WeaponState { Phase = AttackPhase.Windup, Swings = 1 };
+                    Check(observed.Observe(in swing), "First snapshot did not start a hit list");
+                    swing.Phase = AttackPhase.Active;
+                    Check(!observed.Observe(in swing), "Active tick erased earlier contacts");
+                    swing.Swings++;
+                    Check(observed.Observe(in swing) && !observed.Observe(in swing),
+                        "Skipped windup did not start exactly one new hit list");
+                    swing.Phase = AttackPhase.Idle;
+                    Check(!observed.Observe(in swing) && !observed.Open, "Idle kept the previous hit list open");
                     EcsCombatReplay.Check(server,Check);
                     // Extra test durability allows one target to survive the delay matrix without resetting its state.
                     using (var enemy = server.EntityManager.CreateEntityQuery(typeof(EnemyTag)))
@@ -198,8 +210,11 @@ namespace Emberdelve.EditorTools
                 foreach (var w in clients)
                 {
                     var m = Read<SliceMetrics>(w);
-                    Check(m.Contacts == _phase + 1 && m.Swings == m.Contacts, $"Predicted contacts on {w.Name} shots={m.Swings} contacts={m.Contacts} neutral={m.Neutral}");
+                    var window = w.EntityManager.GetComponentData<SwingWindow>(Owner(w));
+                    Check(m.Contacts == _phase + 1 && m.Swings == m.Contacts && window.Ordinal == m.Swings,
+                        $"Owner contacts on {w.Name} swings={m.Swings} snapshots={m.SnapshotSwings} contacts={m.Contacts} neutral={m.Neutral} ordinal={window.Ordinal}");
                 }
+                Debug.Log($"[Slice] owner swings observed first in snapshots={Read<SliceMetrics>(clients[0]).SnapshotSwings}/{Read<SliceMetrics>(clients[1]).SnapshotSwings}");
                 if (++_phase < Rtt.Length) { Begin(now); return; }
                 Check(metrics.HistoricHits == 6 && metrics.LargestDelay > 1, "No usable rollback world");
                 Check(_swingSounds == 6 && _hitSounds == 6, "Missing or duplicate swing/impact cue");

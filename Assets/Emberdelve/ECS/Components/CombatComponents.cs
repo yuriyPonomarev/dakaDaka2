@@ -28,6 +28,19 @@ namespace Emberdelve.Components
         public uint Id;
         public int Kind, Cooldown, Count, Targets, Duration, Buff, Slow;
         public float Cost, Distance, Radius, Spread, Damage, Flat, Speed, Gravity, BuffScale, SlowScale;
+        public bool UsesBow => Kind == 3 || Kind == 4;
+
+        // A selected slot holds an ID, not a cooldown index. Training and
+        // uncustomized loadouts retain their weapon/class-specific defaults.
+        public static int IndexForSlot(ref CombatProfile kit, DynamicBuffer<SkillSlot> selected, int slot, bool ranged)
+        {
+            if (selected.Length != 4)
+                return kit.Preset == SliceLoadout.Archer || (kit.Preset == SliceLoadout.Training && ranged) ? slot + 2 : slot;
+            uint id = selected[slot].Skill;
+            for (int i = 0; i < kit.Abilities.Length; ++i)
+                if (kit.Abilities[i].Id == id) return i;
+            return kit.Abilities.Length;
+        }
     }
     // Stable IDs on the isolated room's RPC. The server validates both preset and class.
     public enum SliceLoadout
@@ -59,6 +72,8 @@ namespace Emberdelve.Components
         public BlobArray<float2> Zones;
         public BlobArray<float> Location;
         public BlobArray<AbilitySpec> Abilities;
+        public BlobArray<uint> PassiveIds;
+        public BlobArray<StatModifier> PassivePairs;
         public int Magazine, Reserve, Draw, Reload, FireDelay, Lifetime;
         public float ArrowDamage, Speed, Gravity, Range, Radius, MinCharge, WeakShot;
         public BlobArray<float2> Falloff;

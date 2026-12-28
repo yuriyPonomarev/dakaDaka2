@@ -805,8 +805,7 @@ namespace Emberdelve.Simulation.World
                             if (gap <= 0) travel = default;
                             else if (plan.Rival && gap <= 1.6f && ClearWalk(grid,world,p,p+delta-toward*reach))
                                 travel = toward;
-                            var prev = SystemAPI.GetComponent<MoveParams>(self);
-                            float closing = math.max(0,math.dot(prev.Direction,toward)*SystemAPI.GetComponent<MoveState>(self).Speed);
+                            float closing = math.max(0,math.dot(SystemAPI.GetComponent<MoveState>(self).Planar,toward.xz));
                             float advance = math.min(1.6f,closing*step.Movement.x*step.Windup/SliceRoom.Hz);
                             input.AttackHeld = facing && (gap <= 0 || (math.dot(travel,toward) > .9f && gap <= advance));
                         }

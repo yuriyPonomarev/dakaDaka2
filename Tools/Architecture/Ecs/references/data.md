@@ -37,7 +37,7 @@
 | `PlayerCommand` | Команда | да | `GatherPlayerInputSystem`, `BotCommandSystem`, `CommandSanitizeSystem` | движение, взгляд, нажатие, удержание и отпускание атаки, удержание защиты, смена рук и оружия, две кнопки умений, перезарядка |
 | `InputLocked` | Флаг | — | `UiFocusSystem` | ввод закрыт открытым экраном |
 | `LookAngles` | Компонент | да | `LookSystem` | поворот и наклон взгляда |
-| `MoveState` | Компонент | да | `CharacterMoveSystem` | стойка, фактическая горизонтальная скорость после столкновений и опора |
+| `MoveState` | Компонент | да | `CharacterMoveSystem` | стойка, скорость разгона, фактическая горизонтальная скорость после столкновений и опора |
 | `KinematicCharacterBody` | Компонент | да | `CharacterMoveSystem` | скорость и опора, компонент пакета Character Controller |
 | `KinematicCharacterProperties` | Компонент | — | Baker, `CharacterMoveSystem` | параметры тела задаёт Baker. KinematicCharacterDataAccess требует RefRW, процессор читает свойства |
 | `CharacterTuning` | Компонент | — | Baker | высота ступени, предельный уклон, прилипание к земле |
@@ -48,8 +48,8 @@
 | `PhysicsWorldHistorySingleton` | Singleton | — | Netcode | мир столкновений за последние тики |
 | `MoveParams` | Компонент | — | `MoveParamsSystem` | итоговые пределы движения |
 | `StatBlock` | Компонент | да | `StatRecalcSystem` | готовые характеристики, прибавки к скоростям и доля штрафа экипировки |
-| `StatModifier[]` | Входящий | — | `EquipSystem`, `StatusTickSystem`, `SkillEffectSystem` | вклад вещей, эффектов и умений; разбирает `StatRecalcSystem` |
-| `StatsDirty` | Входящий | — | `EquipSystem`, `StatusTickSystem` | характеристики нужно пересчитать; разбирает `StatRecalcSystem` |
+| `StatModifier[]` | Входящий | — | `LoadoutApplySystem`, `EquipSystem`, `StatusTickSystem`, `SkillEffectSystem` | вклад вещей, эффектов и умений; разбирает `StatRecalcSystem` |
+| `StatsDirty` | Входящий | — | `LoadoutApplySystem`, `EquipSystem`, `StatusTickSystem` | характеристики нужно пересчитать; разбирает `StatRecalcSystem` |
 | `Health` | Компонент | да | `DamageApplySystem` | здоровье, предел и тик последнего урона |
 | `Mana` | Компонент | да | `VitalsRegenSystem` | мана и предел |
 | `SpendMana[]` | Входящий | — | `SkillCastSystem` | запрос на расход маны; разбирает `VitalsRegenSystem` |
@@ -73,6 +73,7 @@
 | `ReactionRequest[]` | Входящий | — | `HitResolveSystem` | тип реакции и импульс для HitReactionSystem |
 | `CombatLedger[]` | Буфер | — | `DamageApplySystem` | журнал тика, цели, зоны, урона и блока только при наличии тестового буфера |
 | `WeaponState` | Компонент | да | `WeaponActionSystem`, `LoadoutApplySystem` | оружие, наличие щита, фаза и тик начала, номер удара, столкновение со стеной |
+| `SwingWindow` | Компонент | — | `WeaponActionSystem` | локальный номер замаха, уже открывшего окно контактов клиента, включая начало из сетевого снимка |
 | `ComboState` | Компонент | да | `WeaponActionSystem` | номер удара в цепочке и окно продолжения |
 | `DrawState` | Компонент | да | `RangedActionSystem` | сила натяжения |
 | `AmmoState` | Компонент | да | `RangedActionSystem`, `ReloadSystem` | заряжено и осталось |
@@ -85,11 +86,11 @@
 | `RiposteWindow` | Компонент | да | `RiposteSystem` | до какого тика доступен ответный удар |
 | `HitVolume[]` | Буфер | — | Baker | объёмы тела и их зоны |
 | `HitCandidate[]` | Буфер | — | `MeleeSweepSystem`, `ProjectileMoveSystem` | пересечения за тик до выбора цели |
-| `DamageEvent[]` | Входящий | — | `HitResolveSystem`, `StatusTickSystem`, `ZoneSystem`, `SkillEffectSystem`, `ConsumableSystem`, `VitalsRegenSystem` | источник, тип, сила, зона; лечение идёт тем же путём; разбирает `DamageApplySystem`, у бочек `BreakableSystem` |
+| `DamageEvent[]` | Входящий | — | `HitResolveSystem`, `StatusTickSystem`, `ZoneSystem`, `SkillEffectSystem`, `ConsumableSystem`, `VitalsRegenSystem`, `StatRecalcSystem` | источник, тип, сила, зона; лечение идёт тем же путём; разбирает `DamageApplySystem`, у бочек `BreakableSystem` |
 | `StatusEffect[]` | Буфер | да | `StatusTickSystem` | вид, сила, срок |
 | `ApplyStatus[]` | Входящий | — | `HitResolveSystem`, `SkillEffectSystem` | запрос наложить эффект; разбирает `StatusTickSystem` |
 | `HitReaction` | Компонент | да | `HitReactionSystem` | вид, сила, окончание |
-| `SkillSlot[]` | Буфер | да | `LoadoutApplySystem` | выбранные умения |
+| `SkillSlot[]` | Буфер | да | `LoadoutApplySystem` | выбранные умения и пассивные навыки из каталога класса |
 | `SkillCast` | Компонент | да | `SkillCastSystem` | текущее применение и фаза |
 | `Cooldown[]` | Буфер | да | `SkillCastSystem` | когда умение снова доступно |
 | `BakedSettings` | Компонент | — | `SettingsBaker` | ссылки до публикации в мире, движение, бой, рейд и звуки |
@@ -164,6 +165,7 @@
 | `ItemShapes` | Компонент | — | Baker | коллайдеры взаимодействия |
 | `EntryLoadout` | Компонент | — | EcsLoadoutSnapshot | проверенный комплект соединения, оружие и боеприпасы |
 | `LootRoom` | Компонент | — | `ItemSpawnSystem` | seed комнаты и номер контейнера |
+| `PendingDrop` | Компонент | — | `InventoryCommandSystem` | позиция вещи, списанной из сумки вместе со свойствами. `DropSystem` оформляет контейнер до конца тика |
 | `ItemPlacement` | Компонент | — | `DropSystem`, `CorpseSpawnSystem`, `ItemSpawnSystem` | позиция ожидающего размещения контейнера |
 | `CorpseCreated` | Метка | — | `CorpseSpawnSystem` | исключает повторное создание тела |
 | `NearbyLoot[]` | Буфер | да | `NearbyLootSystem` | ближайшие цели и ключ модели предмета на земле, без содержимого контейнеров |
@@ -247,7 +249,7 @@
 | `RosterChange[]` | Входящий | — | `PlayerSpawnSystem`, `FloorPopulateSystem`, `DisconnectSystem` | появление игрока или бота, отключение игрока. Смерть `RosterSystem` видит по `Health` |
 | `PartyMember` | Компонент | да | `PlayerSpawnSystem` | номер отряда |
 | `FloorReady[]` | Входящий | — | `RpcReceiveSystem` | подтверждения и комплект для входа в комнату, разбирает `ConnectApprovalSystem` |
-| `FloorReadyRequest` | RPC | да | `FloorReadySystem` | клиент подтверждает сборку, передаёт версию и выбранный комплект |
+| `FloorAdmissionRpc` | RPC | да | `FloorReadySystem` | клиент подтверждает сборку и передаёт версию, выбранный комплект и четыре позиции умений |
 | `GateSites` | Компонент | — | `NavGridBuildSystem` | три достижимые позиции в центральной комнате |
 | `DevSpawnRequest` | Компонент | — | разработчик | одноразовый запрос на моба локальному серверу в отладочной сборке |
 | `DescentPortal` | Singleton | — | `DescentSystem` | волна и вместимость |

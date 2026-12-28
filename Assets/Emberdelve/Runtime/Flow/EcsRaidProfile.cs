@@ -29,6 +29,14 @@ namespace Emberdelve.Flow
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Bind()
         {
+            pending = null;
+            SliceLauncher.TakeLobbyConnection = ConsumeConnection;
+            if (NetLobbyBridge.UseEcs) NetLobbyBridge.Register(StartOnline,null);
+            View.RoomViewSystem.LoadModules = resource =>
+            {
+                var catalog = Resources.Load<Level.DungeonModuleCatalog>(resource);
+                return catalog ? Array.ConvertAll(catalog.Modules, room => room.gameObject) : null;
+            };
             View.ChestViewSystem.PickupPrefab = key =>
             {
                 var catalog = ItemVisualCatalog.Load();
@@ -39,9 +47,58 @@ namespace Emberdelve.Flow
                 if (!OfflineProfileSession.HasRaid || OfflineProfileSession.Current == null) return null;
                 var profile = OfflineProfileSession.Current;
                 launcher.LocalKit = profile.ClassId == "archer" ? SliceLoadout.Archer : SliceLoadout.Warrior;
+                launcher.LocalSkills = SelectedSkills(launcher);
                 launcher.LootSeed = launcher.FloorSeedValue = unchecked((int)RunContext.ResolveRaidSeed(out _));
                 return new EcsRaidProfile(profile,OfflineProfileSession.Departing,OfflineProfileSession.DepartingAmmo,true);
             };
+        }
+
+        // One scene transition owns one connection. An online run never opens the
+        // local profile or sends its inventory to a remote server.
+        private static Action<SliceLauncher> pending;
+
+        private static uint SelectedSkills(SliceLauncher game)
+        {
+            // Isolated automated players do not read the user's local preferences.
+            if (Application.isBatchMode) return 0;
+            var hero = game.LocalKit == SliceLoadout.Archer ? game.ArcherClass : game.WarriorClass;
+            return Skills.SkillLoadoutStore.RaidKit(hero as CharacterClassData);
+        }
+
+        private static string StartOnline(bool host, string address, int port, string classId, string slot)
+        {
+            if (pending != null || OfflineProfileSession.HasRaid || NetRole.IsNetworked)
+                return "another raid is active";
+            if (port < 1 || port > ushort.MaxValue || !Net.Rules.NetEndpoint.TryParse(address,out var ip,out _,out _)
+                || ip != address || (!host && ip == "0.0.0.0")) return "invalid raid endpoint";
+            if (classId != "warrior" && classId != "archer") return "choose a supported class";
+            pending = game =>
+            {
+                game.Mode = host ? LaunchMode.Host : LaunchMode.Client;
+                game.HostAddress = host ? "127.0.0.1" : ip;
+                game.ListenExternal = host && ip == "0.0.0.0";
+                game.Port = (ushort)port;
+                game.Players = 1;
+                game.LocalKit = classId == "archer" ? SliceLoadout.Archer : SliceLoadout.Warrior;
+                game.LocalSkills = SelectedSkills(game);
+                if (host) game.LootSeed = game.FloorSeedValue = unchecked((int)RunContext.ResolveRaidSeed(out _));
+                game.ReturnToLobby = true;
+                game.LobbyConnected = () => NetLobbyBridge.Report(NetLobbyPhase.Connected,host ? "hosting" : "connected");
+                game.LobbyClosed = error => NetLobbyBridge.Report(string.IsNullOrEmpty(error) ?
+                    NetLobbyPhase.Left : NetLobbyPhase.Failed,error ?? "raid ended");
+            };
+            try { SceneManager.LoadScene(SliceLauncher.SceneName); }
+            catch { pending = null; throw; }
+            return "";
+        }
+
+        private static bool ConsumeConnection(SliceLauncher game)
+        {
+            var start = pending;
+            pending = null;
+            if (start == null) return false;
+            start(game);
+            return true;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]

@@ -158,7 +158,7 @@
 | `InventoryCommandSystem` | Emberdelve.Simulation.Items | переносит предметы по очереди. Получение предмета ботом проходит через общие проверки доступа, версий и места |
 | `EquipSystem` | Emberdelve.Simulation.Items | обновляет слоты и вклад вещей |
 | `BeltSystem` | Emberdelve.Simulation.Items | переключает пояс и активное оружие |
-| `DropSystem` | Emberdelve.Simulation.Items | просит создать вещь на полу |
+| `DropSystem` | Emberdelve.Simulation.Items | превращает списанную стопку и её свойства в контейнер на полу после обработки команд |
 | `CorpseSpawnSystem` | Emberdelve.Simulation.Items | переносит вещи погибшего в новую сущность |
 
 ## 10. Рейд

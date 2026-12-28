@@ -5,7 +5,6 @@ using Unity.Entities;
 using Unity.Mathematics;
 using Unity.NetCode;
 using Unity.Physics;
-using Unity.NetCode;
 using Unity.Transforms;
 
 namespace Emberdelve.Simulation.Player
@@ -51,8 +50,13 @@ namespace Emberdelve.Simulation.Player
                         if (bot.Rival && !bot.Outfitted)
                         {
                             bot.Outfitted = true;
-                            ref var hp = ref SystemAPI.GetComponentRW<Health>(entity).ValueRW;
-                            if (!hp.Hurt.IsValid && hp.Value > 0) hp.Value = hp.Max = value.MaxHealth;
+                            // Initial gear belongs to spawn. Resolve its health before any
+                            // pending hits, through the same writer as all other healing.
+                            var hp = SystemAPI.GetComponent<Health>(entity);
+                            if (!hp.Hurt.IsValid && hp.Value > 0)
+                                SystemAPI.GetBuffer<DamageEvent>(entity).Insert(0, new DamageEvent {
+                                    Healing = true, Amount = value.MaxHealth,
+                                    Tick = SystemAPI.GetSingleton<NetworkTime>().ServerTick });
                         }
                     }
                     output.ValueRW = value;

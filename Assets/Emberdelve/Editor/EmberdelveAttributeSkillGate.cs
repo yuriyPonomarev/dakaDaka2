@@ -168,8 +168,9 @@ namespace Emberdelve.EditorTools
 
             private const float ArcherSpawnX = 60f;
 
-            /// <summary>Ground depth of an ordinary-attack host: sword reach 2.3 + 0.6 = 2.9, rapier 2.7 + 0.45 = 3.15.</summary>
-            private const float MeleeHostDepth = 2.2f;
+            // Eye-level baked contacts reach 1.59 m (arming cut) and 1.70 m (thrust).
+            // Preserve the old 2.2 m target as an out-of-range control.
+            private const float MeleeHostDepth = 1.5f;
 
             /// <summary>Distance from the muzzle to an archer host. The bow's falloff starts at 18 m, so every host below sits in its flat band.</summary>
             private const float ShotDistance = 10f;
@@ -1705,7 +1706,9 @@ namespace Emberdelve.EditorTools
                 rig.Skills.HandleKitRestored();
                 EmberdelveKitFixtures.RefillMana(rig);
 
-                TestTarget host = BuildTarget("U2A5_Sword_Host_" + _checks, _warriorSpawn + new Vector3(0f, 0.9f, MeleeHostDepth));
+                TestTarget distant = BuildTarget("Far_Sword_" + _checks, _warriorSpawn + new Vector3(0f, .9f, 2.2f));
+                float farHealth = distant.CurrentHealth;
+                TestTarget host = BuildTarget("U2A5_Sword_Host_" + _checks, _warriorSpawn + new Vector3(0f, 1.2f, MeleeHostDepth));
                 Physics.SyncTransforms();
                 yield return WaitFrames(2);
 
@@ -1727,6 +1730,7 @@ namespace Emberdelve.EditorTools
 
                 yield return WaitForCaptured(ResolveTimeout);
 
+                Check(distant.CurrentHealth == farHealth, $"{label}: the same attack cannot reach the far body");
                 Check(_captured.Count == 1, $"{label}: the swing resolved as exactly one DamageInfo from the authority (got {_captured.Count})");
 
                 if (_captured.Count > 0)
@@ -2356,7 +2360,9 @@ namespace Emberdelve.EditorTools
                 rig.Skills.HandleKitRestored();
                 EmberdelveKitFixtures.RefillMana(rig);
 
-                TestTarget host = BuildTarget($"U2A5_Rapier_Host_{_checks}", _archerSpawn + new Vector3(0f, 0.9f, MeleeHostDepth));
+                TestTarget distant = BuildTarget("Far_Rapier_" + _checks, _archerSpawn + new Vector3(0f, .9f, 2.2f));
+                float farHealth = distant.CurrentHealth;
+                TestTarget host = BuildTarget($"U2A5_Rapier_Host_{_checks}", _archerSpawn + new Vector3(0f, 1.2f, MeleeHostDepth));
                 Physics.SyncTransforms();
                 yield return WaitFrames(2);
 
@@ -2374,6 +2380,7 @@ namespace Emberdelve.EditorTools
                 melee.BeginSwing();
                 yield return WaitForCaptured(ResolveTimeout);
 
+                Check(distant.CurrentHealth == farHealth, $"{label}: the same attack cannot reach the far body");
                 Check(_captured.Count == 1, $"{label}: the swing resolved as exactly one DamageInfo from the authority (got {_captured.Count})");
                 CheckClose($"{label}: resolved damage", expected, healthBefore - host.CurrentHealth,
                     "19 x 1.12 (finesse, DEX modifier 3), the same at WIS 8, 10 and 18");

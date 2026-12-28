@@ -81,6 +81,11 @@ namespace DakaDaka.CryptDemo
         private Doorway[] _doorways;
         private float _floor;
         private readonly List<Piece> _pieces = new List<Piece>();
+        // Static pieces in the camera room, fully hidden rooms and shadow-only
+        // rooms cannot change state until the room masks or their bounds change.
+        private readonly List<Piece> _throughDoors = new List<Piece>();
+        private readonly List<Piece> _moving = new List<Piece>();
+        private readonly List<Light> _roomLights = new List<Light>();
         private readonly Dictionary<Renderer, Piece> _known = new Dictionary<Renderer, Piece>();
         private readonly List<Body> _bodies = new List<Body>();
         private readonly Dictionary<Component, Body> _bodied = new Dictionary<Component, Body>();
@@ -136,6 +141,27 @@ namespace DakaDaka.CryptDemo
             go.SetActive(true);
             return sight;
         }
+
+#if DEVELOPMENT_BUILD || EMBER_RAID_SAMPLE
+        // Validation during the standalone diagnostic warmup only.
+        public static int CheckClientVisibility(Camera camera)
+        {
+            foreach (var sight in Live)
+            {
+                if (!sight.Client || sight._clientCamera != camera || sight._all || sight._frame < Time.frameCount-1) continue;
+                int checkedPieces = 0;
+                foreach (var piece in sight._pieces)
+                {
+                    if (!piece.Renderer) continue;
+                    if (piece.Drawn != sight.Wanted(piece))
+                        throw new System.InvalidOperationException("Stale room visibility for " + piece.Renderer.name);
+                    ++checkedPieces;
+                }
+                return checkedPieces;
+            }
+            return 0;
+        }
+#endif
 
         // Camera cuts and gaps in rendering have no reliable visibility sample.
         public bool HidesClientBody(Vector3 feet)
@@ -257,12 +283,31 @@ namespace DakaDaka.CryptDemo
             if (moved)
             {
                 _lastView = view;
+                int seen = _seen, entered = _entered;
                 Follow(camera, eye, start);
-                foreach (Piece piece in _pieces) Draw(piece, Wanted(piece));
+                if (!Client)
+                {
+                    foreach (Piece piece in _pieces) Draw(piece, Wanted(piece));
+                }
+                else if (_all || _stale || seen != _seen || entered != _entered)
+                {
+                    _throughDoors.Clear();
+                    foreach (Piece piece in _pieces)
+                    {
+                        Draw(piece, Wanted(piece));
+                        if (!piece.Moves && !piece.Particles && (piece.Rooms & _seen) != 0 && (piece.Rooms & _entered) == 0)
+                            _throughDoors.Add(piece);
+                    }
+                }
+                else
+                {
+                    foreach (Piece piece in _throughDoors) Draw(piece, Wanted(piece));
+                    foreach (Piece piece in _moving) Draw(piece, Wanted(piece));
+                }
                 _all = _stale = false;
             }
             else
-                foreach (Piece piece in _pieces) if (piece.Moves) Draw(piece, Wanted(piece));
+                foreach (Piece piece in _moving) Draw(piece, Wanted(piece));
             foreach (Body body in _bodies) Draw(body);
             if (Client && (moved || Time.unscaledTime >= _nextChoice))
             {
@@ -462,6 +507,8 @@ namespace DakaDaka.CryptDemo
                 for (int i = _pieces.Count - 1; i >= 0; i--)
                 {
                     if (_pieces[i].Renderer != null) continue;
+                    if (_pieces[i].Moves) _moving.Remove(_pieces[i]);
+                    _stale = true;
                     _known.Remove(_pieces[i].Renderer);
                     _pieces.RemoveAt(i);
                 }
@@ -473,7 +520,7 @@ namespace DakaDaka.CryptDemo
                 _cursor = (_cursor + 1) % _pieces.Count;
                 if (!_pieces[_cursor].Moves) Read(_pieces[_cursor]);
             }
-            foreach (Piece piece in _pieces) if (piece.Moves) Read(piece);
+            foreach (Piece piece in _moving) Read(piece);
         }
 
         private void Scan(Transform root)
@@ -502,7 +549,7 @@ namespace DakaDaka.CryptDemo
 
         private void Add(Renderer renderer, ChestInteractable chest)
         {
-            if (!renderer.enabled || renderer.forceRenderingOff || _known.ContainsKey(renderer)) return;
+            if (_known.ContainsKey(renderer) || !renderer.enabled || renderer.forceRenderingOff) return;
             if (renderer.GetComponentInParent<ICombatEntity>() != null) return;
             var door = chest == null ? renderer.GetComponentInParent<DungeonDoorInteractable>() : null;
             var piece = new Piece
@@ -553,7 +600,12 @@ namespace DakaDaka.CryptDemo
             if (!piece.Moves)
             {
                 _stale = true;
-                if (!piece.Particles) { piece.Moves = true; piece.Reach = Mathf.Max(piece.Reach, .5f); }
+                if (!piece.Particles)
+                {
+                    piece.Moves = true;
+                    _moving.Add(piece);
+                    piece.Reach = Mathf.Max(piece.Reach, .5f);
+                }
             }
             Place(piece);
         }
@@ -591,7 +643,8 @@ namespace DakaDaka.CryptDemo
                     foreach (Doorway doorway in _doorways) Pour(doorway, c, doorway.Centre - fall * 500f);
                 _lit[c] = 0;
                 if (_roots[c] == null) continue;
-                foreach (Light lamp in _roots[c].GetComponentsInChildren<Light>())
+                _roots[c].GetComponentsInChildren(false, _roomLights);
+                foreach (Light lamp in _roomLights)
                 {
                     if (lamp.shadows == LightShadows.None || lamp.type == LightType.Directional) continue;
                     Vector3 at = lamp.transform.position;

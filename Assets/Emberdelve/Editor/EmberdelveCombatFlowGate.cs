@@ -296,7 +296,7 @@ namespace Emberdelve.EditorTools
         private static int ChainPattern(WeaponData weapon, int step) =>
             weapon.HasComboChain && step >= 0 && step < weapon.comboSteps.Length ? weapon.comboSteps[step].patternIndex : 0;
 
-        // Real-time marks of the rig sword's first chain step (the client swings the class weapon), derived from its data: a press
+        // Client simulation time (MeleeCombat uses Time.time) for the rig sword's first chain step (the client swings the class weapon), derived from its data: a press
         // just inside the recovery, and a moment shortly after the whole swing (inside the 0.5 s press buffer).
         private SwingTiming FirstStepTiming => _sword.ComboTiming(0, _sword.swingPatterns[ChainPattern(_sword, 0)]);
         private float RecoveryPressAt => FirstStepTiming.ActiveEnd + 0.25f * FirstStepTiming.Recovery;
@@ -2328,9 +2328,9 @@ namespace Emberdelve.EditorTools
                 _clock += 5f;
                 _authority.StepSwings();
                 Check(melee.TryBeginSwing(), "buffer: a swing begins through the client");
-                float s0 = Time.realtimeSinceStartup;
+                float s0 = Time.time;
                 int first = melee.LastSwingId;
-                while (Time.realtimeSinceStartup - s0 < RecoveryPressAt) yield return null;
+                while (Time.time - s0 < RecoveryPressAt) yield return null;
                 _rig.Input.PrimaryPressedOverride = true;
                 yield return null;
                 _rig.Input.PrimaryPressedOverride = null;
@@ -2341,7 +2341,7 @@ namespace Emberdelve.EditorTools
                 _rig.Input.SwapPressedOverride = null;
                 Check(_rig.ActiveWeapon == _sword, "buffer: the swap key during the swing is refused");
                 Check(melee.BufferedPressRemaining > 0f, "buffer: the refusal did not touch the buffered press");
-                while (Time.realtimeSinceStartup - s0 < AfterFirstSwing) yield return null;   // the client's own swing is over, the press is still inside its 0.5 s
+                while (Time.time - s0 < AfterFirstSwing) yield return null;   // the client's own swing is over, the press is still inside its 0.5 s
                 _clock += 5f;
                 yield return new WaitForSeconds(0.08f);
                 Check(melee.LastSwingId != first && _rig.ActiveWeapon == _sword, "buffer: the buffered press became the next SWORD swing; the refused swap was not queued");
@@ -2353,8 +2353,8 @@ namespace Emberdelve.EditorTools
                 _clock += 5f;
                 _authority.StepSwings();
                 Check(melee.TryBeginSwing(), "buffer 2: a swing begins");
-                s0 = Time.realtimeSinceStartup;
-                while (Time.realtimeSinceStartup - s0 < RecoveryPressAt) yield return null;
+                s0 = Time.time;
+                while (Time.time - s0 < RecoveryPressAt) yield return null;
                 _rig.Input.PrimaryPressedOverride = true;
                 yield return null;
                 _rig.Input.PrimaryPressedOverride = null;
@@ -2442,14 +2442,14 @@ namespace Emberdelve.EditorTools
                 melee.PressBufferSeconds = 0.5f;   // the queue's rules with a wide window; play uses the reference 0.2 s
                 yield return new WaitForSeconds(1.0f);
                 Check(melee.TryBeginSwing(), "follow-ups: a swing begins through the client");
-                float s0 = Time.realtimeSinceStartup;
+                float s0 = Time.time;
                 int firstSwing = melee.LastSwingId;
-                while (Time.realtimeSinceStartup - s0 < RecoveryPressAt) yield return null;
+                while (Time.time - s0 < RecoveryPressAt) yield return null;
                 _rig.Input.PrimaryPressedOverride = true;          // during the client's recovery: buffered
                 yield return null;
                 _rig.Input.PrimaryPressedOverride = null;
                 Check(melee.BufferedPressRemaining > 0.3f, $"follow-ups: the press during the recovery is buffered ({melee.BufferedPressRemaining:F2} s)");
-                while (Time.realtimeSinceStartup - s0 < AfterFirstSwing) yield return null;
+                while (Time.time - s0 < AfterFirstSwing) yield return null;
                 Check(melee.LastSwingId == firstSwing, "follow-ups: the authority (frozen clock) has refused the buffered begin so far");
                 Check(melee.BufferedPressRemaining > 0f, $"follow-ups: the refusal did not spend the buffered press ({melee.BufferedPressRemaining:F2} s left)");
                 _clock += 5f;                                       // the authority clock catches up inside the buffer window

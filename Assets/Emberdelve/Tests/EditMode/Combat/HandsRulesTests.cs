@@ -75,7 +75,24 @@ namespace Emberdelve.Combat.Tests
 
             Assert.That(_warrior.offhandShield.Hands, Is.EqualTo(HandUse.OffHandOnly), "the shipped shield is off-hand only");
             foreach (WeaponData w in Weapons)
-                if (w.IsRanged) Assert.That(w.Hands, Is.EqualTo(HandUse.TwoHanded), w.weaponId + ": ranged weapons fill both hands");
+            {
+                if (!w.IsRanged) continue;
+                // The caster also uses WeaponData to specify a flying spell. It must
+                // never be an equipable ranged item in either the catalog or a class.
+                if (w.projectilePrefab != null && w.projectileSplashRadius > 0)
+                {
+                    foreach (ItemData item in _catalog.Items)
+                        Assert.That(item.grantedWeapon, Is.Not.SameAs(w), item.itemId);
+                    foreach (string guid in AssetDatabase.FindAssets("t:CharacterClassData"))
+                    {
+                        var c = AssetDatabase.LoadAssetAtPath<CharacterClassData>(AssetDatabase.GUIDToAssetPath(guid));
+                        Assert.That(c.primaryWeapon, Is.Not.SameAs(w), c.name);
+                        Assert.That(c.secondaryWeapon, Is.Not.SameAs(w), c.name);
+                        Assert.That(c.offhandShield, Is.Not.SameAs(w), c.name);
+                    }
+                }
+                else Assert.That(w.Hands, Is.EqualTo(HandUse.TwoHanded), w.weaponId);
+            }
         }
 
         [Test]

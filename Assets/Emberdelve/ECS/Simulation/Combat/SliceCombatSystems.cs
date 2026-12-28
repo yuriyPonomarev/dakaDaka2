@@ -107,6 +107,20 @@ namespace Emberdelve.Simulation.Combat
                          DynamicBuffer<CueEvent>>().WithAll<Simulate>().WithEntityAccess())
             {
                 ref var w = ref weapon.ValueRW;
+                if (!server && time.IsFirstTimeFullyPredictingTick)
+                {
+                    ref var window = ref SystemAPI.GetComponentRW<SwingWindow>(entity).ValueRW;
+                    if (window.Observe(in w))
+                    {
+                        // A loopback host can send the start faster than the owner's next
+                        // full prediction. Discard the previous hit list once. The snapshot
+                        // already contains the swing cue, so there is no local echo here.
+                        SystemAPI.GetBuffer<MeleeContact>(entity).Clear();
+                        ref var received = ref SystemAPI.GetSingletonRW<SliceMetrics>().ValueRW;
+                        received.Swings++;
+                        received.SnapshotSwings++;
+                    }
+                }
                 ref var chain = ref combo.ValueRW;
                 ref var k = ref kit.ValueRO.Value.Value;
                 if (!stops.IsEmpty)
@@ -165,6 +179,8 @@ namespace Emberdelve.Simulation.Combat
                     { Next = w.Step + 1, Until = CombatClock.After(now, k.Steps[w.Step].ChainEnd) } : default;
                 ref var metrics = ref SystemAPI.GetSingletonRW<SliceMetrics>().ValueRW;
                 if (!CombatClock.Fresh(time, server)) { metrics.Replayed++; continue; }
+                if (!server)
+                    SystemAPI.SetComponent(entity, new SwingWindow { Open = true, Ordinal = w.Swings });
                 SystemAPI.GetBuffer<MeleeContact>(entity).Clear();
                 metrics.Swings++;
                 cues.Add(CombatClock.Cue(CueKind.Swing, now, SystemAPI.GetComponent<PlayerIdentity>(entity).Value,

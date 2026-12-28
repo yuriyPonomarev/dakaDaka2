@@ -34,7 +34,7 @@ namespace Emberdelve.EditorTools
         private static World server;
         private static OfflineProfile profile;
         private static EcsRaidProfile bridge;
-        private static string expectedKit, expectedAmmo, lastStep;
+        private static string expectedKit, expectedAmmo, lastStep, saveFile;
         private static double phaseTime;
         private static long firstBytes;
         private static AsyncOperation unload;
@@ -53,19 +53,28 @@ namespace Emberdelve.EditorTools
 
         private static bool DoorsOnly => SessionState.GetBool(Pending+".Doors",false);
         public static void RunDoorQueue() => Begin(true,true);
+        private static bool LobbyOnly => SessionState.GetBool(Pending+".Lobby",false);
+        public static void RunLobby() => Begin(false,false,true);
 
-        private static void Begin(bool rivals, bool doors = false)
+        private static void Begin(bool rivals, bool doors = false, bool lobby = false)
         {
             EcsProbeGates.RequireBatch();
-            EditorSceneManager.OpenScene(EmberdelveEcsSliceBuilder.FloorScene);
-            var launcher = Object.FindFirstObjectByType<SliceLauncher>();
             SessionState.SetBool(Pending+".Rivals",rivals);
             SessionState.SetBool(Pending+".Doors",doors);
-            launcher.Players = rivals ? 1 : 2;
-            if (rivals) launcher.Port = 0;
-            launcher.SimulateFloorTransport = true;
-            launcher.FloorNumber = 1;
-            launcher.FloorSeedValue = Seed;
+            SessionState.SetBool(Pending+".Lobby",lobby);
+            // Reloading the active floor in Play uses the editor backup of that scene.
+            // Start outside NetworkFloor so both lobby transitions load the shipped launcher.
+            if (lobby) EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
+            else
+            {
+                EditorSceneManager.OpenScene(EmberdelveEcsSliceBuilder.FloorScene);
+                var launcher = Object.FindFirstObjectByType<SliceLauncher>();
+                launcher.Players = rivals ? 1 : 2;
+                if (rivals) launcher.Port = 0;
+                launcher.SimulateFloorTransport = true;
+                launcher.FloorNumber = 1;
+                launcher.FloorSeedValue = Seed;
+            }
             SessionState.SetBool(Pending,true);
             EditorApplication.update -= Poll;
             EditorApplication.update += Poll;
@@ -83,9 +92,10 @@ namespace Emberdelve.EditorTools
             profile?.Dispose();
             SessionState.EraseBool(Pending);
             EditorApplication.update -= Poll;
-            string name = DoorsOnly ? "NetEcsEscape.RunDoorQueue" : RivalsOnly ? "NetEcsEscape.RunRivals" : "NetEcsEscape";
+            string name = LobbyOnly ? "NetEcsEscape.RunLobby" : DoorsOnly ? "NetEcsEscape.RunDoorQueue" : RivalsOnly ? "NetEcsEscape.RunRivals" : "NetEcsEscape";
             SessionState.EraseBool(Pending+".Rivals");
             SessionState.EraseBool(Pending+".Doors");
+            SessionState.EraseBool(Pending+".Lobby");
             EcsProbeGates.Report(name,pass,checks);
         }
 
@@ -104,18 +114,33 @@ namespace Emberdelve.EditorTools
             if (run >= 2)
             {
                 var config = AssetDatabase.LoadAssetAtPath<GameConfig>("Assets/Emberdelve/Data/EmberdelveGameConfig.asset");
-                bool archer = run%2 != 0;
+                bool archer = run%2 != 0 || run == 12;
                 var hero = AssetDatabase.LoadAssetAtPath<CharacterClassData>(
                     "Assets/Emberdelve/Data/Class_"+(archer ? "Archer" : "Warrior")+".asset");
-                string root = Path.Combine(Application.temporaryCachePath,"RaidProof",Guid.NewGuid().ToString("N"));
-                Directory.CreateDirectory(root);
-                Check(OfflineProfile.TryOpen(Path.Combine(root,"save.json"),config.itemCatalog,hero,out profile,out string error),error);
-                Check(profile.BeginRoyaleRaid(out _,out var kit,out var ammo,out error),error);
+                if (run != 12)
+                {
+                    string root = Path.Combine(Application.temporaryCachePath,"RaidProof",Guid.NewGuid().ToString("N"));
+                    Directory.CreateDirectory(root);
+                    saveFile = Path.Combine(root,"save.json");
+                }
+                Check(OfflineProfile.TryOpen(saveFile,config.itemCatalog,hero,out profile,out string error),error);
+                LoadoutSnapshot kit;
+                OfflineAmmunition ammo;
+                if (run == 12)
+                {
+                    // Reuse the last extracted archer's real gear and ammunition.
+                    Check(profile.BeginRaid(out _,out kit,out ammo,out error),error);
+                    Check(kit.equipment.entries.Length > 0 && kit.ToJson() == expectedKit && ammo.ToJson() == expectedAmmo,
+                        "Refusal probe must start with the actual extracted loadout");
+                }
+                else Check(profile.BeginRoyaleRaid(out _,out kit,out ammo,out error),error);
                 expectedKit = kit.ToJson();
                 expectedAmmo = ammo.ToJson();
                 bridge = new EcsRaidProfile(profile,kit,ammo);
                 game.Profile = bridge;
                 game.LocalKit = archer ? SliceLoadout.Archer : SliceLoadout.Warrior;
+                game.LocalSkills = run == 2 || run == 3 ? Net.Rules.SkillNetLimits.PackKit(3,0,2,3) : 0;
+                if (run == 12) game.LocalSkills = 0x04030101u; // Repeated active, rejected by the server.
             }
             game.StartSession();
             if (run == 1)
@@ -123,7 +148,7 @@ namespace Emberdelve.EditorTools
                 Check(game.Clients.Length == 0,"Dedicated launcher created a client");
                 remote = new GameObject("Independent UDP client").AddComponent<SliceLauncher>();
                 remote.Content = game.Content;
-                remote.Modules = game.Modules;
+                remote.ModuleCatalogs = game.ModuleCatalogs;
                 remote.Mode = LaunchMode.Client;
                 remote.Port = game.Launch.Address.Port;
                 remote.LocalKit = SliceLoadout.Archer;
@@ -355,8 +380,8 @@ namespace Emberdelve.EditorTools
             return true;
         }
 
-        private static Entity testDoor, first, second;
-        private static bool opened, passedFirst, passedSecond, queued;
+        private static Entity testDoor, first, second, third;
+        private static bool opened, passedFirst, passedSecond, passedThird, queued;
         private static NetworkTick began;
 
         private static void DoorQueue(EntityManager em)
@@ -364,7 +389,9 @@ namespace Emberdelve.EditorTools
             if (stage == 0)
             {
                 if (!Ready(em,1)) return;
-                // Fix only the destinations. Both rivals use the real route, controller,
+                testDoor = first = second = third = Entity.Null;
+                opened = passedFirst = passedSecond = passedThird = queued = false;
+                // Fix only the destinations. All three rivals use the real route, controller,
                 // look ray, hold command, latch, hinge and collisions throughout.
                 server.Unmanaged.ResolveSystemStateRef(server.GetExistingSystem<BotPlanSystem>()).Enabled = false;
                 server.Unmanaged.ResolveSystemStateRef(server.GetExistingSystem<PerceptionSystem>()).Enabled = false;
@@ -382,8 +409,9 @@ namespace Emberdelve.EditorTools
                     em.SetComponentData(actor,new BotBrain { Rival = true, Outfitted = true });
                     if (first == Entity.Null) first = actor;
                     else if (second == Entity.Null) second = actor;
+                    else if (third == Entity.Null) third = actor;
                 }
-                Check(second != Entity.Null,"Missing rivals");
+                Check(third != Entity.Null,"Missing rivals");
                 using var doors = em.CreateEntityQuery(typeof(DoorLatch),typeof(LocalTransform));
                 using var candidates = doors.ToEntityArray(Allocator.Temp);
                 foreach (var door in candidates)
@@ -393,10 +421,19 @@ namespace Emberdelve.EditorTools
                     int a = grid.Index(pose.TransformPoint(new float3(-.5f,0,-2.5f)));
                     int b = grid.Index(pose.TransformPoint(new float3(-.5f,0,2.5f)));
                     if (a < 0 || b < 0 || !grid.Graph.Value.Nodes[a].Walkable || !grid.Graph.Value.Nodes[b].Walkable) continue;
+                    int c = grid.Index(pose.TransformPoint(new float3(.5f,0,-2.5f)));
+                    int d = grid.Index(pose.TransformPoint(new float3(.5f,0,2.5f)));
+                    if (c < 0 || d < 0 || c == a || d == b || !grid.Graph.Value.Nodes[c].Walkable ||
+                        !grid.Graph.Value.Nodes[d].Walkable) continue;
                     var route = em.GetBuffer<PathStep>(first);
                     FloorNavigation.Search(grid,a,b,route);
                     if (route.IsEmpty || route.Length*grid.Pitch > 7f) { route.Clear(); continue; }
+                    var parallel = em.GetBuffer<PathStep>(third);
+                    FloorNavigation.Search(grid,c,d,parallel);
+                    if (parallel.IsEmpty || parallel.Length*grid.Pitch > 7f) { parallel.Clear(); route.Clear(); continue; }
                     testDoor = door;
+                    em.SetComponentData(third,LocalTransform.FromPosition(grid.Center(c)+math.up()*.02f));
+                    em.SetComponentData(third,new PathRequest { Goal = d });
                     em.SetComponentData(first,LocalTransform.FromPosition(grid.Center(a)+math.up()*.02f));
                     em.SetComponentData(second,LocalTransform.FromPosition(grid.Center(b)+math.up()*.02f));
                     em.SetComponentData(first,new PathRequest { Goal = b });
@@ -413,17 +450,19 @@ namespace Emberdelve.EditorTools
             var lane = em.GetComponentData<DoorLatch>(testDoor);
             float3 left = frame.InverseTransformPoint(em.GetComponentData<LocalTransform>(first).Position);
             float3 right = frame.InverseTransformPoint(em.GetComponentData<LocalTransform>(second).Position);
+            float3 other = frame.InverseTransformPoint(em.GetComponentData<LocalTransform>(third).Position);
             int elapsed = Read<NetworkTime>(em).ServerTick.TicksSince(began);
             if (opened && !lane.Open) throw new InvalidOperationException("Bot closed the door on its peer");
             opened |= lane.Open;
             queued |= lane.Passing == first && math.abs(right.x) > .85f || lane.Passing == second && math.abs(left.x) > .85f;
             passedFirst |= left.z > 1.65f;
             passedSecond |= right.z < -1.65f;
+            passedThird |= other.z > 1.65f;
             if (elapsed > SliceRoom.Hz*8)
-                throw new TimeoutException($"Door open={opened} owner={lane.Passing} queued={queued} first={left} second={right}");
-            if (!passedFirst || !passedSecond) return;
+                throw new TimeoutException($"Door open={opened} owner={lane.Passing} queued={queued} first={left} second={right} third={other}");
+            if (!passedFirst || !passedSecond || !passedThird) return;
             Check(opened && queued && lane.Passing == Entity.Null,"Missing open, yield or release");
-            Debug.Log($"[Escape] door queue passed ticks={elapsed} first={left} second={right}");
+            Debug.Log($"[Escape] door queue passed ticks={elapsed} first={left} second={right} third={other}");
             game.CloseSession();
             Check(!server.IsCreated && !clients[0].IsCreated,"Door test retained a world");
             Finish(true);
@@ -431,6 +470,24 @@ namespace Emberdelve.EditorTools
 
         private static void Lifecycle(double now)
         {
+            if (run == 12)
+            {
+                if (now-phaseTime > 30) throw new TimeoutException("Malformed loadout did not disconnect");
+                if (game.Running)
+                {
+                    using var pending = game.Server.EntityManager.CreateEntityQuery(typeof(EntryLoadout));
+                    if (!pending.IsEmptyIgnoreFilter) stage = 1;
+                    return;
+                }
+                Check(stage == 1 && game.Failure == "Raid connection lost" && game.Result.Number == 0,
+                    "Expected a refusal between staging and admission");
+                var restored = profile.Snapshot;
+                Check(string.IsNullOrEmpty(profile.ActiveRaid) && restored.Ready.ToJson() == expectedKit &&
+                    restored.Ammunition.ToJson() == expectedAmmo,"Refused admission lost or duplicated gear or ammunition");
+                Debug.Log("[Escape] rejected duplicate skill, extracted gear and ammunition restored");
+                Finish(true);
+                return;
+            }
             if (game.Failure != null || remote && remote.Failure != null)
                 throw new InvalidOperationException(game.Failure ?? remote.Failure);
             if (!game.Running || remote && !remote.Running)
@@ -485,6 +542,22 @@ namespace Emberdelve.EditorTools
                 using var rooms = em.CreateEntityQuery(typeof(RoomPlacement));
                 using var mobs = em.CreateEntityQuery(typeof(EnemyBrain));
                 Check(rooms.CalculateEntityCount() == 9 && mobs.CalculateEntityCount() == (floor == 1 ? 10 : 8),"Floor duplicated or incomplete");
+                if (run == 2)
+                {
+                    var view = clients[0].GetExistingSystemManaged<Emberdelve.View.RoomViewSystem>();
+                    var hud = clients[0].GetExistingSystemManaged<Emberdelve.UI.HudBindSystem>();
+                    var source = FloorCatalogImporter.Catalog(floor).Modules;
+                    var catalog = Read<FloorCatalog>(em);
+                    ref var spec = ref catalog.Value.Value.Floors[floor-1];
+                    Check(source.Length == spec.Modules.Length,
+                        "Baked and presented module counts differ on floor " + floor);
+                    for (int i = 0; i < source.Length; i++)
+                    {
+                        var prefab = source[i].gameObject;
+                        Check(view.GetModule(floor,i) == prefab && hud.ModuleName(floor,i) == prefab.name,
+                            $"Incorrect room model or HUD name for floor {floor}, module {i}");
+                    }
+                }
                 if (game.Mode == LaunchMode.Offline)
                 {
                     using var rivals = em.CreateEntityQuery(typeof(BotBrain),typeof(BotTag),typeof(PartyMember));
@@ -508,12 +581,59 @@ namespace Emberdelve.EditorTools
                     Check(bots.Length == 15 && seats.Count == 15 && ids.Count == 15 && archers == 8 && warriors == 7,
                         "Solo roster must contain fifteen distinct rivals, eight archers and seven warriors");
                 }
+                if (game.LocalSkills != 0)
+                {
+                    var pawn = Read<ConnectionState>(em).Character;
+                    var selected = em.GetBuffer<Components.SkillSlot>(pawn,true);
+                    ref var data = ref em.GetComponentData<CombatKitRef>(pawn).Value.Value;
+                    Check(selected.Length == 4 && selected[0].Skill == data.Abilities[5].Id &&
+                        selected[1].Skill == data.Abilities[game.LocalKit == SliceLoadout.Archer ? 2 : 0].Id &&
+                        selected[2].Skill == data.PassiveIds[2] && selected[3].Skill == data.PassiveIds[3],
+                        "Selected class and universal skills did not survive the floor transition");
+                    var block = em.GetComponentData<StatBlock>(pawn);
+                    Check(block.MaxHealth > data.Stats.MaxHealth && block.MaxMana > data.Stats.MaxMana,
+                        "Selected passive pair has no effect");
+                    if (floor == 1)
+                    {
+                        using var controls = clients[0].EntityManager.CreateEntityQuery(typeof(SliceControl));
+                        var input = controls.GetSingleton<SliceControl>();
+                        input.Next.FirstSkill.Set();
+                        controls.SetSingleton(input);
+                        stage = 6;
+                        phaseTime = now;
+                        return;
+                    }
+                }
                 if (RivalsOnly) PrepareRunner(em);
                 phaseTime = now;
                 if (RivalsOnly && floor == 1) { stage = 4; return; }
                 if (RivalsOnly) StartRivalHold(em);
                 AdvanceToWave(em);
                 stage = 1;
+            }
+            else if (stage == 6)
+            {
+                var pawn = Read<ConnectionState>(em).Character;
+                var timers = em.GetBuffer<Cooldown>(pawn,true);
+                if (!timers[5].Ready.IsValid) return;
+                var presentation = clients[0].EntityManager;
+                using var owner = presentation.CreateEntityQuery(typeof(GhostOwnerIsLocal),typeof(RaidSnapshot));
+                using var owned = owner.ToEntityArray(Allocator.Temp);
+                if (owned.Length == 0) return;
+                Check(owned.Length == 1, "HUD must bind to exactly one local owner");
+                var local = owned[0];
+                var slots = presentation.GetBuffer<Components.SkillSlot>(local,true);
+                var cooldowns = presentation.GetBuffer<Cooldown>(local,true);
+                if (slots.Length != 4 || cooldowns.Length <= 5 || !cooldowns[5].Ready.IsValid) return;
+                Check(!timers[0].Ready.IsValid && !timers[2].Ready.IsValid,"Default Q fired instead of the selected skill");
+                ref var kit = ref presentation.GetComponentData<CombatKitRef>(local).Value.Value;
+                bool archer = game.LocalKit == SliceLoadout.Archer;
+                Check(AbilitySpec.IndexForSlot(ref kit,slots,0,archer) == 5 && !kit.Abilities[5].UsesBow &&
+                    AbilitySpec.IndexForSlot(ref kit,slots,1,archer) == (archer ? 2 : 0),"HUD cooldown lookup lost selected skills");
+                Debug.Log($"[Escape] {game.LocalKit} custom Q slot confirmed");
+                AdvanceToWave(em);
+                stage = 1;
+                phaseTime = now;
             }
             else if (stage == 4)
             {
@@ -574,6 +694,90 @@ namespace Emberdelve.EditorTools
             }
         }
 
+        private static int lobbyPort;
+        private static double floorLoadedAt;
+        private static void Lobby(double now)
+        {
+            if (NetLobbyBridge.Phase == NetLobbyPhase.Failed)
+                throw new InvalidOperationException("Lobby connection failed: "+NetLobbyBridge.Status);
+            if (now-phaseTime > 360) throw new TimeoutException("Lobby scene or subscene not loaded, stage "+stage);
+            if (stage == 0)
+            {
+                Check(NetLobbyBridge.UseEcs && NetLobbyBridge.IsAvailable,"ECS lobby not registered");
+                Check(!OfflineProfileSession.HasRaid,"Unexpected departure");
+                using (var socket = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback,0)))
+                    lobbyPort = ((System.Net.IPEndPoint)socket.Client.LocalEndPoint).Port;
+                RunContext.SetNextRaidSeed(Seed);
+                Check(NetLobbyBridge.TryStart(true,"127.0.0.1",lobbyPort,"archer",out var error),error);
+                ++stage;
+                return;
+            }
+            game = null;
+            foreach (var owner in Object.FindObjectsByType<SliceLauncher>(FindObjectsSortMode.None))
+                if (owner.enabled && owner.Running && owner != remote) { game = owner; break; }
+            if (!game) return;
+            bool host = stage == 1;
+            if (!host && !remote)
+            {
+                // Both simulated processes share one Unity scene manager. The old
+                // SubScene unloads from every world on the single-scene transition.
+                // Attach the dedicated test world to the new scene's content.
+                remote = new GameObject("Lobby proof dedicated server").AddComponent<SliceLauncher>();
+                remote.enabled = false;
+                remote.Content = game.Content;
+                remote.ModuleCatalogs = game.ModuleCatalogs;
+                remote.Mode = LaunchMode.Dedicated;
+                remote.FloorSeedValue = Seed;
+                remote.Port = (ushort)lobbyPort;
+                remote.StartSession();
+            }
+            server = host ? game.Server : remote.Server;
+            clients = game.Clients;
+            if (server == null || clients.Length != 1) throw new InvalidOperationException("Lobby role mismatch");
+            if (lastStep != "lobby"+stage)
+            {
+                lastStep = "lobby"+stage;
+                floorLoadedAt = 0;
+                Debug.Log($"[Escape] {lastStep} {game.Mode} {game.LocalKit} remote={game.ListenExternal}");
+            }
+            // A cold editor bakes the actor prefabs during the first scene load.
+            // Start the admission deadline once both worlds have the baked room.
+            using (var serverRoom = server.EntityManager.CreateEntityQuery(typeof(SliceRoom)))
+            using (var clientRoom = clients[0].EntityManager.CreateEntityQuery(typeof(SliceRoom)))
+            {
+                if (serverRoom.IsEmptyIgnoreFilter || clientRoom.IsEmptyIgnoreFilter)
+                {
+                    if (!host && now-phaseTime > 60)
+                        throw new TimeoutException($"Warm lobby load, server missing={serverRoom.IsEmptyIgnoreFilter}, client missing={clientRoom.IsEmptyIgnoreFilter}");
+                    return;
+                }
+            }
+            if (floorLoadedAt == 0) floorLoadedAt = now;
+            if (now-floorLoadedAt > 30) throw new TimeoutException("Lobby admission: "+NetLobbyBridge.Status);
+            if (!Ready(server.EntityManager,1)) return;
+            Check(NetLobbyBridge.Phase == NetLobbyPhase.Connected,"No successful lobby connection");
+            Check(game.Mode == (host ? LaunchMode.Host : LaunchMode.Client) && game.Port == lobbyPort &&
+                game.LocalKit == (host ? SliceLoadout.Archer : SliceLoadout.Warrior) &&
+                game.ReturnToLobby && game.Profile == null && !game.ListenExternal && game.Clients.Length == 1 &&
+                (game.Server != null) == host,"Wrong transport, kit or profile");
+            Check(!OfflineProfileSession.HasRaid && !SliceLauncher.TakeLobbyConnection(game),"Reused connection or local profile");
+            game.CloseSession();
+            Check(NetLobbyBridge.Phase == NetLobbyPhase.Left && !clients[0].IsCreated,"Lobby not released");
+            if (host)
+            {
+                Check(!server.IsCreated && game.FloorSeedValue == Seed,"Host world retained or wrong seed");
+                using (var socket = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback,0)))
+                    lobbyPort = ((System.Net.IPEndPoint)socket.Client.LocalEndPoint).Port;
+                Check(NetLobbyBridge.TryStart(false,"127.0.0.1",lobbyPort,"warrior",out var error),error);
+                ++stage;
+                phaseTime = now;
+                return;
+            }
+            remote.CloseSession();
+            Check(!server.IsCreated,"Dedicated world retained");
+            Finish(true);
+        }
+
         private static void Poll()
         {
             if (!EditorApplication.isPlaying || !Application.isPlaying || frame == Time.frameCount) return;
@@ -583,6 +787,7 @@ namespace Emberdelve.EditorTools
                 double now = Time.realtimeSinceStartupAsDouble;
                 if (deadline == 0) { deadline = now+1000; phaseTime = now; }
                 if (now > deadline) throw new TimeoutException(lastStep);
+                if (LobbyOnly) { Lobby(now); return; }
                 if (!game)
                 {
                     game = Object.FindFirstObjectByType<SliceLauncher>();
@@ -621,8 +826,6 @@ namespace Emberdelve.EditorTools
                     if (++run == 12)
                     {
                         Debug.Log("[Escape] ten offline samples, bytes "+string.Join(",",samples));
-                        Finish(true);
-                        return;
                     }
                     detached = false;
                     StartNext();

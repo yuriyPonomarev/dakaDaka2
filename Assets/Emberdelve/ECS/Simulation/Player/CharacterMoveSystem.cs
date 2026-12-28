@@ -83,7 +83,7 @@ namespace Emberdelve.Simulation.Player
             var shape = Data.PhysicsCollider.ValueRO;
             float dt = context.Time.DeltaTime;
             passTarget = move.PassTarget;
-            float2 before = position.xz;
+            float3 before = position;
             Kcc.Update_Initialize(in this, ref tuning, ref context, ref body, Data.CharacterHitsBuffer,
                 Data.DeferredImpulsesBuffer, Data.VelocityProjectionHits, dt);
             Kcc.Update_Grounding(in this, ref tuning, ref context, ref body, Data.CharacterEntity, properties,
@@ -109,11 +109,16 @@ namespace Emberdelve.Simulation.Player
             bool moving = math.lengthsq(move.Direction) > .01f;
             float target = moving ? move.Speed * (state.LandingTicks > 0 ? MovementModifierRules.Landed : 1f) : 0;
             state.LandingTicks = math.max(0, state.LandingTicks - 1);
-            state.Speed = !moving ? 0 : math.abs(target - state.Speed) > .05f
-                ? math.lerp(state.Speed, target, math.saturate(dt * tuning.Acceleration)) : target;
-            state.Speed = math.min(state.Speed, target);
+            // The acceleration integrator follows the allowed input velocity. KCC
+            // projects the actual displacement onto each stair and wall separately.
+            // Reapplying that projection to the next tick compounds the loss.
+            float along = math.dot(state.Drive, move.Direction.xz);
+            float carry = math.min(math.length(state.Drive), math.max(0, along) / .9396926f);
+            float requested = math.abs(target - carry) > .05f
+                ? math.lerp(carry, target, math.saturate(dt * tuning.Acceleration)) : target;
+            requested = math.clamp(requested, 0, target);
             float vertical = feetNearGround && body.RelativeVelocity.y < 0 ? -2f : body.RelativeVelocity.y;
-            float3 velocity = move.Direction * state.Speed + delta / dt;
+            float3 velocity = move.Direction * requested + delta / dt;
             if (feetNearGround && move.Jump && state.JumpCooldown == 0)
             {
                 body.IsGrounded = false;
@@ -137,8 +142,8 @@ namespace Emberdelve.Simulation.Player
             Kcc.Update_MovementAndDecollisions(in this, ref tuning, ref context, Data.CharacterEntity, ref body,
                 properties, shape, Data.LocalTransform.ValueRO, Data.VelocityProjectionHits, Data.CharacterHitsBuffer,
                 Data.DeferredImpulsesBuffer, ref position);
-            // Match PlayerMovement.Step after sliding or hitting a wall.
-            state.Speed = math.length(position.xz-before)/math.max(.00001f,dt);
+            state.Planar = (position.xz-before.xz)/math.max(.00001f,dt);
+            state.Drive = move.Direction.xz * requested;
             Kcc.Update_ProcessStatefulCharacterHits(Data.CharacterHitsBuffer, Data.StatefulHitsBuffer);
         }
 

@@ -371,6 +371,14 @@ namespace Emberdelve.EditorTools
             {
                 _sceneLoot = FindFirstObjectByType<LootPickup>();
 
+                // Reserve the actor before the kill/loot probes can consume it. The
+                // three strafe positions below exercise the diagonal axe chop, not
+                // the lateral base of the Widow's short hook.
+                EnemyAgent defenseEnemy = PickAliveEnemyWhereGuardHolds(requireAxeman: true);
+                Check(defenseEnemy != null, "an axeman with a blockable weapon is present for the strafe test");
+                if (!defenseEnemy) yield break;
+                defenseEnemy.gameObject.SetActive(false);
+
                 // Record what the real components claim before anything attacks, so the ordering of the
                 // shared allocator can be asserted from observed sequences.
                 _claims.Clear();
@@ -632,12 +640,7 @@ namespace Emberdelve.EditorTools
                 yield return LootFlow();
                 // Test-environment control: only the enemy DefenseFlow uses stays live; every other enemy is parked
                 // for the flow and restored afterwards, so nothing else can hit the player mid-measurement.
-                // Deterministic by data, not by who happens to be nearest: the nearest living enemy can be the Ashen Warden, whose maul (impact
-                // above the guard's ImpactResist) breaks the guard by design, which made the held-block and riposte checks depend on chase timing.
-                // The probe is the nearest living enemy whose weapon the player's guard holds against; the check names the precondition.
-                EnemyAgent defenseEnemy = PickAliveEnemyWhereGuardHolds();
-                Check(defenseEnemy != null, "a living enemy whose weapon the guard holds against exists for the defense tests");
-                if (defenseEnemy == null) defenseEnemy = PickAliveEnemy();
+                defenseEnemy.gameObject.SetActive(true);
                 List<EnemyAgent> parked = new List<EnemyAgent>();
                 foreach (EnemyAgent other in FindObjectsByType<EnemyAgent>(FindObjectsSortMode.None))
                 {
@@ -645,7 +648,7 @@ namespace Emberdelve.EditorTools
                     other.gameObject.SetActive(false);
                     parked.Add(other);
                 }
-                yield return DefenseFlow();
+                yield return DefenseFlow(defenseEnemy);
                 for (int p = 0; p < parked.Count; p++) if (parked[p] != null) parked[p].gameObject.SetActive(true);
                 yield return WarriorSkillFlow();
             }
@@ -767,7 +770,7 @@ namespace Emberdelve.EditorTools
             /// guard reduction. Damage is measured on the rig, not on an event subscription, so the
             /// HUD-visible number is the number being asserted.
             /// </summary>
-            private IEnumerator DefenseFlow()
+            private IEnumerator DefenseFlow(EnemyAgent enemy)
             {
                 Check(_rig.Defense.CanBlock, $"warrior kit resolves a block capability ({_rig.Defense})");
                 Check(!_rig.Defense.CanParry, $"warrior kit resolves no parry capability yet ({_rig.Defense})");
@@ -788,14 +791,9 @@ namespace Emberdelve.EditorTools
                 Check(!_rig.IsDead, $"player still alive for the defense tests ({_rig.CurrentHealth:F0}/{_rig.MaxHealth:F0})");
                 if (_rig.IsDead || _authority == null) yield break;
 
-                                // The block expectation below (less than 60% of the weapon damage) is the ordinary guard. An enemy whose weapon out-powers the
-                // player's impact resist (the Ashen Warden's maul) breaks the guard by design and legitimately gets a much smaller reduction
-                // (0.25), so the probe uses the nearest alive enemy that does not break it; which enemy is nearest depends on how far each one
-                // chased during the frame-counted waits (timing), so the pick is made from data, not left to timing.
-                EnemyAgent enemy = PickAliveEnemyWhereGuardHolds();
-                if (enemy == null) enemy = PickAliveEnemy();
-                Check(enemy != null, "an alive enemy is available for the defense tests");
-                if (enemy == null) yield break;
+                Check(enemy != null && !enemy.IsDead && enemy.Data.attackWeapon.impactPower <= _rig.Defense.ImpactResist,
+                    "the reserved diagonal chop is blockable by the current guard");
+                if (enemy == null || enemy.IsDead) yield break;
 
                 // Standing-lane LOS must use the standing center, not a dormant bone offset.
                 WakeStandingTarget(enemy);
@@ -951,6 +949,9 @@ namespace Emberdelve.EditorTools
                     Check(!_rig.Defense.HasShield, "riposte fixture has no shield contribution");
                     if (_rig.Defense.HasShield) yield break;
                     WakeStandingTarget(enemy);
+                    // The preceding unguarded axe hit can still be bleeding. Only
+                    // the incoming guarded attack belongs to this HP measurement.
+                    _rig.Status?.ClearStatuses();
                     _rig.Health.SetHealth(_rig.MaxHealth);
                     if (enemy.Health != null) { enemy.Health.SetMax(enemyMaxOriginal * 50); enemy.Health.SetHealth(enemyMaxOriginal * 50); }
                     melee.SetRemoteGuard(true);
@@ -2893,7 +2894,8 @@ namespace Emberdelve.EditorTools
                 List<HitShape> shapes = new List<HitShape>(16);
                 provider.CollectHitShapes(shapes);
                 SwingFrame frame = new SwingFrame(eye, yaw, pitch);
-                float length = pattern.BladeLength(weapon);
+                var path = WeaponContactPath.Find(weapon, pattern);
+                float radius = path?.radius ?? pattern.sweepRadius;
                 int samples = SwingGeometry.SampleCount(pattern, weapon);
                 int window = Mathf.CeilToInt(pattern.contactWindow / Mathf.Max(1e-5f, pattern.activeTime / samples));
                 int first = -1;
@@ -2901,11 +2903,15 @@ namespace Emberdelve.EditorTools
                 for (int i = 0; i <= samples; i++)
                 {
                     if (first >= 0 && i > first + window) break;
-                    SwingGeometry.BladeSegment(frame, pattern.ActivePose(i / (float)samples), length, out Vector3 b, out Vector3 tip);
+                    float u = i / (float)samples;
+                    Vector3 b, tip;
+                    if (path != null) path.Segment(frame, u, out b, out tip);
+                    else SwingGeometry.BladeSegment(frame, pattern.ActivePose(u), pattern.BladeLength(weapon), out b, out tip);
+                    float length = Vector3.Distance(b, tip);
                     for (int k = 0; k < shapes.Count; k++)
                     {
                         float d = SwingGeometry.SegmentDistance(b, tip, shapes[k].A, shapes[k].B, out Vector3 onBlade);
-                        float depth = shapes[k].Radius + pattern.sweepRadius - d;
+                        float depth = shapes[k].Radius + radius - d;
                         if (depth < 0f) continue;
                         if (first < 0) first = i;
                         bool better = bestDepth < 0f || depth > bestDepth + 1e-4f || (Mathf.Abs(depth - bestDepth) <= 1e-4f && (int)shapes[k].Location < (int)location);
@@ -2931,16 +2937,20 @@ namespace Emberdelve.EditorTools
                 List<HitShape> shapes = new List<HitShape>(16);
                 provider.CollectHitShapes(shapes);
                 SwingFrame frame = new SwingFrame(eye, yaw, pitch);
-                float length = pattern.BladeLength(weapon);
+                var path = WeaponContactPath.Find(weapon, pattern);
+                float radius = path?.radius ?? pattern.sweepRadius;
                 int samples = SwingGeometry.SampleCount(pattern, weapon);
                 float best = -10f;
                 for (int i = 0; i <= samples; i++)
                 {
-                    SwingGeometry.BladeSegment(frame, pattern.ActivePose(i / (float)samples), length, out Vector3 b, out Vector3 t);
+                    float u = i / (float)samples;
+                    Vector3 b, t;
+                    if (path != null) path.Segment(frame, u, out b, out t);
+                    else SwingGeometry.BladeSegment(frame, pattern.ActivePose(u), pattern.BladeLength(weapon), out b, out t);
                     for (int k = 0; k < shapes.Count; k++)
                     {
                         float d = SwingGeometry.SegmentDistance(b, t, shapes[k].A, shapes[k].B, out _);
-                        best = Mathf.Max(best, shapes[k].Radius + pattern.sweepRadius - d);
+                        best = Mathf.Max(best, shapes[k].Radius + radius - d);
                     }
                 }
                 return best;
@@ -5405,11 +5415,13 @@ namespace Emberdelve.EditorTools
                     ClearCorridorAhead(_rig.transform.position, FlatForward(_rig.transform), 7f, 2.5f, "the Battle Cry area");
                     yield return WaitFrames(2);
 
-                    EnemyAgent cryTarget = PickAliveEnemy();
-                    Check(cryTarget != null, "an enemy is available for Battle Cry");
+                    // A ranged or support brain may deliberately withdraw at six
+                    // metres. Exercise a standing melee pursuer in this chase.
+                    EnemyAgent cryTarget = PickAliveEnemyWhereGuardHolds();
+                    Check(cryTarget != null, "a melee pursuer is available for Battle Cry");
                     if (cryTarget == null) yield break;
 
-                    cryTarget.enabled = false;
+                    WakeStandingTarget(cryTarget);
                     // The cry hits only along a clear line from the caster's centre to the target's (the authority's rule, a 0.35 m probe on
                     // the level mask). The spawn room can have a prop 4 m ahead (13 Dec 2026: "line of sight is blocked"), so the target takes
                     // the first clear spot inside the cry's radius.
@@ -5486,7 +5498,11 @@ namespace Emberdelve.EditorTools
                     Check(!caster.IsReady(1), $"Battle Cry goes on cooldown ({caster.CooldownRemaining(0):F1}/{caster.CooldownRemaining(1):F1}s)");
 
                     // The slow has to change how far the monster actually gets.
-                    Check(PlacePlayerAtSpawnFacing(3), "player re-seated with a corridor three cells clear");
+                    // Three walkable cells do not prove the full six-metre chase:
+                    // a modular wall can split the monster from the player.
+                    bool chaseLane = PlacePlayerInClearLane(6.6f, .6f, "the slowed pursuit", out _, out _);
+                    Check(chaseLane, "the whole six-metre chase is walkable and clear");
+                    if (!chaseLane) yield break;
                     ClearEnemiesNear(_rig.transform.position, 9f, "the slow chase corridor");
                     ClearCorridorAhead(_rig.transform.position, FlatForward(_rig.transform), 7f, 2.0f, "the slow chase corridor");
                     cryTarget.enabled = false;
@@ -5496,12 +5512,16 @@ namespace Emberdelve.EditorTools
                     Physics.SyncTransforms();
                     yield return WaitFrames(2);
 
+                    Check(HitScanner.HasLineOfSight(_rig.CombatCenter, cryTarget.CombatCenter, cryMask, .35f),
+                        "the slowed pursuer sees the player at the start of the chase");
                     float distanceBeforeChase = Vector3.Distance(cryTarget.transform.position, _rig.transform.position);
-                    yield return WaitSeconds(1.5f);
+                    float chaseEnd = Time.time + 1.5f;
+                    while (Time.time < chaseEnd) yield return null;
+                    Check(cryTarget.CurrentTargetCombatId == _rig.CombatId, "the pursuer followed the intended player");
                     float distanceAfterChase = Vector3.Distance(cryTarget.transform.position, _rig.transform.position);
                     float closed = distanceBeforeChase - distanceAfterChase;
                     float unslowedWouldClose = cryTarget.Data.chaseSpeed * 1.5f;
-                    Debug.Log($"[Emberdelve][Smoke:{Mode}] battle cry diag: start={distanceBeforeChase:F2} end={distanceAfterChase:F2} closed={closed:F2} unslowed={unslowedWouldClose:F2} slow={slowMultiplier:F2}");
+                    Debug.Log($"[Emberdelve][Smoke:{Mode}] battle cry diag: actor={cryTarget.name} target={cryTarget.CurrentTargetCombatId} start={distanceBeforeChase:F2} end={distanceAfterChase:F2} closed={closed:F2} unslowed={unslowedWouldClose:F2} slow={slowMultiplier:F2}");
                     Check(closed > 0.4f, $"the slowed monster still moves ({closed:F2}m closed in 1.5s)");
                     Check(closed < unslowedWouldClose * 0.8f,
                         $"the slow measurably reduces the distance it closes ({closed:F2}m < {unslowedWouldClose:F2}m unslowed)");
@@ -6600,7 +6620,7 @@ namespace Emberdelve.EditorTools
             private LootPickup _sceneLoot;
             private readonly List<KeyValuePair<LootPickup, Vector3>> _clearedLoot = new List<KeyValuePair<LootPickup, Vector3>>();
 
-            private EnemyAgent PickAliveEnemyWhereGuardHolds()
+            private EnemyAgent PickAliveEnemyWhereGuardHolds(bool requireAxeman = false)
             {
                 EnemyAgent[] all = FindObjectsByType<EnemyAgent>(FindObjectsSortMode.None);
                 EnemyAgent best = null;
@@ -6611,6 +6631,7 @@ namespace Emberdelve.EditorTools
                 for (int i = 0; i < all.Length; i++)
                 {
                     if (all[i] == null || all[i].IsDead || all[i].IsArcher || all[i].Data == null || all[i].Data.attackWeapon == null) continue;
+                    if (requireAxeman && all[i].Data.enemyId != EnemyData.SkeletonAxemanId) continue;
                     if (all[i].Data.attackWeapon.impactPower > resist) continue;
 
                     float distance = Vector3.Distance(all[i].transform.position, reference);

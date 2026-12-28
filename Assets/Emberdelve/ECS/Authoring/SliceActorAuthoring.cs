@@ -146,6 +146,7 @@ namespace Emberdelve.Authoring
                 AddComponent<PlayerIdentity>(entity);
                 AddComponent<PartyMember>(entity);
                 AddComponent<ComboState>(entity);
+                AddComponent<SwingWindow>(entity);
                 AddComponent<DrawState>(entity);
                 AddComponent<SkillCast>(entity);
                 AddComponent(entity, new AmmoState { Loaded = profile.Magazine, Reserve = profile.Reserve });

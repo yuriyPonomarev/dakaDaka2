@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Emberdelve.Data
@@ -15,6 +16,22 @@ namespace Emberdelve.Data
         public SkillData[] universalPassives = new SkillData[0];
 
         private static SkillPool _cached;
+
+        /// <summary>Every skill of this slot type the class can pick: its own kit first, then the universal pool, without repeats.</summary>
+        public static List<SkillData> Options(CharacterClassData cls, SkillSlot slot)
+        {
+            var result = new List<SkillData>();
+            void Add(SkillData skill)
+            {
+                if (skill != null && skill.slot == slot && !result.Contains(skill)) result.Add(skill);
+            }
+            SkillData[] own = cls != null ? (slot == SkillSlot.Active ? cls.activeSkills : cls.passiveSkills) : null;
+            if (own != null) for (int i = 0; i < own.Length; i++) Add(own[i]);
+            SkillPool pool = Load();
+            SkillData[] extra = pool != null ? (slot == SkillSlot.Active ? pool.universalActives : pool.universalPassives) : null;
+            if (extra != null) for (int i = 0; i < extra.Length; i++) Add(extra[i]);
+            return result;
+        }
 
         public static SkillPool Load()
         {

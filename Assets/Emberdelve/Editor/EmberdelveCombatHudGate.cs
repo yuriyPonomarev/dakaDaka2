@@ -477,7 +477,10 @@ namespace Emberdelve.EditorTools
             {
                 Swinger who = NewSwinger(_sword);
                 who.ForwardToHud = true;
-                AddBody(new Vector3(0f, 1.5f, 1.8f), c.location);
+                // Short cut 1 crosses the right side at eye height (sample 28/32).
+                // Keep the old centreline shape as a negative control.
+                AddBody(new Vector3(0f, 1.5f, 1.8f), HitLocation.Unspecified);
+                AddBody(new Vector3(.54f, 1.75f, 1.45f), c.location);
                 MeleeSwingStatus st = Swing(who, 0, out bool accepted, out _);
                 Check(accepted && st.Hits != null && st.Hits.Count == 1, $"{c.location}: the swing hits the shape once");
                 Check(st.Hits != null && st.Hits.Count == 1 && st.Hits[0].Location == c.location, $"{c.location}: the authority located the hit at {c.location}");

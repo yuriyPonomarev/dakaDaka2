@@ -32,6 +32,15 @@ namespace Emberdelve.Core
         private static Action _pendingRetry;
         private static string _sessionSlot;
 
+        // Explicit NGO roles and the packaged legacy join test must stay on the same
+        // transport as their server. Ordinary lobby launches use the ECS floor.
+        public static bool SelectEcs(string[] args) =>
+            Array.IndexOf(args, "-ember-classic-raid") < 0 &&
+            Array.IndexOf(args, "-ember-lobby-autojoin") < 0 &&
+            Net.Rules.NetLaunchArgs.Parse(args).Mode == Net.Rules.NetLaunchMode.Offline;
+
+        public static bool UseEcs { get; } = SelectEcs(Environment.GetCommandLineArgs());
+        public const string NetworkFloorPath = "Assets/Emberdelve/ECS/Scenes/NetworkFloor.unity";
         public static bool IsAvailable => _start != null;
         public static NetLobbyPhase Phase { get; private set; } = NetLobbyPhase.Idle;
         public static string Status { get; private set; } = "";

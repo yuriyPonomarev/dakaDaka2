@@ -13,6 +13,8 @@ namespace Emberdelve.Components
     }
 
     public struct LootRoom : IComponentData { public ulong Seed; public uint Serial; }
+    // The item and its affixes already belong to this temporary entity.
+    public struct PendingDrop : IComponentData { public float3 Position; }
     public struct ItemPlacement : IComponentData { public float3 Position; }
     public struct CorpseOwner : IComponentData { public int Player; public Entity Actor; }
     public struct CorpseTag : IComponentData { }

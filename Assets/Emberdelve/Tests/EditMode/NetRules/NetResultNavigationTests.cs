@@ -24,6 +24,30 @@ namespace Emberdelve.NetRules.Tests
         }
 
         [Test]
+        public void RaidKitRejectsDuplicatesEmptySlotsAndOutOfPoolChoices()
+        {
+            uint valid = Net.Rules.SkillNetLimits.PackKit(3,0,2,3);
+            Assert.That(valid, Is.Not.Zero);
+            Assert.That(Net.Rules.SkillNetLimits.ValidKit(valid,4,4), Is.True);
+            Assert.That(Net.Rules.SkillNetLimits.ValidKit(valid,3,4), Is.False);
+            Assert.That(Net.Rules.SkillNetLimits.ValidKit(valid,4,3), Is.False);
+            Assert.That(Net.Rules.SkillNetLimits.ValidKit(0x04030101u,4,4), Is.False);
+            Assert.That(Net.Rules.SkillNetLimits.ValidKit(0x03030104u,4,4), Is.False);
+            Assert.That(Net.Rules.SkillNetLimits.ValidKit(0x00030104u,4,4), Is.False);
+        }
+
+        [Test]
+        public void NormalLobbyUsesEcsAndExplicitLegacySessionsKeepTheirTransport()
+        {
+            Assert.That(NetLobbyBridge.SelectEcs(new string[0]), Is.True);
+            Assert.That(NetLobbyBridge.SelectEcs(new[] { "-ember-ecs-raid" }), Is.True);
+            Assert.That(NetLobbyBridge.SelectEcs(new[] { "-ember-classic-raid" }), Is.False);
+            Assert.That(NetLobbyBridge.SelectEcs(new[] { "-ember-net", "host" }), Is.False);
+            Assert.That(NetLobbyBridge.SelectEcs(new[] { "--ember-net=client" }), Is.False);
+            Assert.That(NetLobbyBridge.SelectEcs(new[] { "-ember-lobby-autojoin", "127.0.0.1:7777" }), Is.False);
+        }
+
+        [Test]
         public void RetryWaitsForShutdownAndPreservesDestinationExactlyOnce()
         {
             int starts = 0;

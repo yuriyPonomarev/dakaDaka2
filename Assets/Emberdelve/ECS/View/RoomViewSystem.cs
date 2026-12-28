@@ -24,7 +24,32 @@ namespace Emberdelve.View
     [UpdateInGroup(typeof(PresentationSystemGroup))]
     public partial class RoomViewSystem : SystemBase
     {
-        public GameObject[] Modules;
+        public string[] ModuleCatalogs;
+        private int currentFloor;
+        public static System.Func<string,GameObject[]> LoadModules;
+        private GameObject[] currentCatalog;
+
+        public GameObject GetModule(int floor, int module)
+        {
+            // The HUD may ask for the new name before the first room is instantiated.
+            // Both paths share the same catalog, owned by the presenting client only.
+            if (currentCatalog == null || currentFloor != floor)
+            {
+                if (ModuleCatalogs == null || floor < 1 || floor > ModuleCatalogs.Length)
+                    throw new System.InvalidOperationException("No visual catalog for floor " + floor);
+                string resource = ModuleCatalogs[floor-1];
+                var catalog = LoadModules?.Invoke(resource);
+                if (catalog == null) throw new System.InvalidOperationException("Missing room catalog " + resource);
+                currentFloor = floor;
+                currentCatalog = catalog;
+            }
+            if ((uint)module >= (uint)currentCatalog.Length || !currentCatalog[module])
+                throw new System.InvalidOperationException($"Missing room {module} on floor {floor}");
+            return currentCatalog[module];
+        }
+
+        public string GetModuleName(int floor, int module) => GetModule(floor,module).name;
+
         public GameObject Door, Wall, Lamp;
         public Mesh BarrelMesh;
         public Material BarrelSurface;
@@ -42,6 +67,7 @@ namespace Emberdelve.View
         protected override void OnDestroy()
         {
             Effects = null;
+            currentCatalog = null;
             if (root) Object.Destroy(root);
         }
 
@@ -170,7 +196,7 @@ namespace Emberdelve.View
 
         protected override void OnUpdate()
         {
-            if (Modules == null) return;
+            if (ModuleCatalogs == null) return;
             uint fingerprint = SystemAPI.GetSingleton<FloorBuilt>().Fingerprint;
             if (root && layout != fingerprint)
             {
@@ -238,8 +264,7 @@ namespace Emberdelve.View
             }
             if (pending >= 0)
             {
-                int first = SystemAPI.GetSingleton<FloorCatalog>().Value.Value.Floors[placement.Floor-1].FirstTemplate;
-                var module = Modules[first+placement.Choice.Module];
+                var module = GetModule(placement.Floor,placement.Choice.Module);
                 var go = rooms[pending] = Model(module,root.transform,transform.Position,transform.Rotation,true);
                 if (Effects != null)
                 {

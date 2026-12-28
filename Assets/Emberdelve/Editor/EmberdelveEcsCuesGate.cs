@@ -178,7 +178,11 @@ namespace Emberdelve.EditorTools
                 finally { world.PopTime(); }
             }
             Check(audio.PlayedCount == 65, "Missing or duplicate mixer starts: " + audio.PlayedCount);
-            Check(Object.FindObjectsByType<ImpactFlash>(FindObjectsSortMode.None).Length == 62, "Flash count mismatch");
+            var flashes = Object.FindObjectsByType<ImpactFlash>(FindObjectsSortMode.None);
+            Check(flashes.Length == 62, "Flash count mismatch");
+            var quads = flashes.Select(f => f.GetComponent<Renderer>()).ToArray();
+            Check(quads.All(q => q && q.HasPropertyBlock() && q.sharedMaterial &&
+                q.sharedMaterial == quads[0].sharedMaterial),"Flash material multiplied or tint missing");
             Debug.Log("[EcsCues] fight=62 voices=" + audio.PlayedCount + " peak=" + peak + " " +
                 string.Join(" ", totals.Select(pair => pair.Key + "=" + pair.Value)));
 

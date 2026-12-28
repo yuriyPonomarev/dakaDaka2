@@ -5,6 +5,7 @@ using Unity.Mathematics;
 using Unity.NetCode;
 using Unity.Transforms;
 using ConnectionState = Emberdelve.Components.ConnectionState;
+using Emberdelve.Net.Rules;
 
 namespace Emberdelve.Simulation.Player
 {
@@ -114,6 +115,30 @@ namespace Emberdelve.Simulation.Player
                 ref var cls = ref tuning.ValueRO.Class.Value;
                 weapon.ValueRW.Weapon = SystemAPI.HasComponent<EntryLoadout>(actor)
                     ? SystemAPI.GetComponent<EntryLoadout>(actor).Weapon : cls.primaryWeapon;
+                if (!skills.IsEmpty) continue;
+                uint selection = 0;
+                foreach (var member in SystemAPI.Query<RefRO<ConnectionState>>())
+                    if (member.ValueRO.Character == actor) { selection = member.ValueRO.Skills; break; }
+                if (selection != 0)
+                {
+                    var profile = SystemAPI.GetComponent<CombatKitRef>(actor).Value;
+                    ref var kit = ref profile.Value;
+                    for (int i = 0; i < 2; ++i)
+                    {
+                        int pick = SkillNetLimits.Choice(selection,i);
+                        int index = pick >= 2 || kit.Preset == SliceLoadout.Archer ? pick+2 : pick;
+                        skills.Add(new SkillSlot { Skill = kit.Abilities[index].Id });
+                    }
+                    int a = SkillNetLimits.Choice(selection,2), b = SkillNetLimits.Choice(selection,3);
+                    skills.Add(new SkillSlot { Skill = kit.PassiveIds[a] });
+                    skills.Add(new SkillSlot { Skill = kit.PassiveIds[b] });
+                    var delta = kit.PassivePairs[a*kit.PassiveIds.Length+b];
+                    SystemAPI.GetBuffer<StatModifier>(actor).Add(delta);
+                    SystemAPI.GetBuffer<StatsDirty>(actor).Add(default);
+                    if (delta.Health > 0) SystemAPI.GetBuffer<DamageEvent>(actor).Insert(0,new DamageEvent {
+                        Tick = SystemAPI.GetSingleton<NetworkTime>().ServerTick, Healing = true, Amount = delta.Health });
+                    continue;
+                }
                 for (int i = 0; i < cls.activeSkills.Length; ++i)
                     if (cls.activeSkills[i] != 0) skills.Add(new SkillSlot { Skill = cls.activeSkills[i] });
             }

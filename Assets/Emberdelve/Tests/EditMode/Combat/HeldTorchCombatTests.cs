@@ -106,6 +106,20 @@ namespace Emberdelve.Combat.Tests
             NetRole.Set(_previousRole);
         }
 
+        [Test]
+        public void DestroyedInactiveRigDoesNotSurviveTheNextCombatQuery()
+        {
+            var inactive = new GameObject("Inactive before admission");
+            inactive.SetActive(false);
+            var actor = inactive.AddComponent<PlayerRig>();
+            int id = CombatRegistry.AllocateId();
+            CombatRegistry.Register(id, actor);
+            Object.DestroyImmediate(inactive);
+            Assert.That(CombatRegistry.All.Any(entry => ReferenceEquals(entry,actor)), Is.False);
+            Assert.That(CombatRegistry.TryGet(id, out _), Is.False);
+            Assert.That(CombatRegistry.TryGet(_rig.CombatId, out var live) && ReferenceEquals(live,_rig), Is.True);
+        }
+
         private ulong AddStack(ItemData item)
         {
             var before = _rig.Inventory.Slots.Select(s => s.StackId).ToArray();

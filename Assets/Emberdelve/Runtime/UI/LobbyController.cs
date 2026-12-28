@@ -112,8 +112,8 @@ namespace Emberdelve.Flow
             }
 
             const string modularScenePath = "Assets/Emberdelve/Scenes/Emberdelve_ModularCrypts.unity";
-            bool ecs = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ember-ecs-raid") >= 0;
-            if (ecs && SceneUtility.GetBuildIndexByScenePath("Assets/Emberdelve/ECS/Scenes/NetworkFloor.unity") < 0)
+            bool ecs = NetLobbyBridge.UseEcs;
+            if (ecs && SceneUtility.GetBuildIndexByScenePath(NetLobbyBridge.NetworkFloorPath) < 0)
             {
                 GameEvents.RaiseToast("NetworkFloor is not included in this build");
                 return;
@@ -125,7 +125,7 @@ namespace Emberdelve.Flow
                 return;
             }
 
-            DungeonModuleCatalog catalog = Resources.Load<DungeonModuleCatalog>("Emberdelve/DungeonModuleCatalog");
+            DungeonModuleCatalog catalog = ecs ? null : Resources.Load<DungeonModuleCatalog>("Emberdelve/DungeonModuleCatalog");
             if (!ecs && (catalog == null || catalog.Modules == null || catalog.Modules.Length == 0))
             {
                 GameEvents.RaiseToast("The required modular crypt catalog is missing. No raid was started.");

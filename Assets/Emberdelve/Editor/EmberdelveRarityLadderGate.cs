@@ -39,6 +39,13 @@ namespace Emberdelve.EditorTools
         // loadout's weaponSet 0 and an empty belt. A version 1, 2 or 3 save migrates to exactly these bytes (the version 3 ones are checked in the D3c gate).
         private const string BagV5 = @"{""schemaVersion"":5,""kind"":""bag"",""containerId"":""bag"",""width"":10,""height"":6,""entries"":[{""slot"":"""",""x"":0,""y"":0,""item"":{""uid"":"""",""itemId"":""ember_coin"",""quantity"":8,""rarity"":0,""affixes"":[]}},{""slot"":"""",""x"":2,""y"":0,""item"":{""uid"":""a1b2c3d4e5f60718293a4b5c6d7e8f90"",""itemId"":""footpad_boots"",""quantity"":1,""rarity"":1,""affixes"":[{""id"":""affix_constitution"",""key"":""constitution"",""value"":2}]}},{""slot"":"""",""x"":4,""y"":0,""item"":{""uid"":""0f1e2d3c4b5a69788796a5b4c3d2e1f0"",""itemId"":""emberthread_mantle"",""quantity"":1,""rarity"":2,""affixes"":[{""id"":""affix_strength"",""key"":""strength"",""value"":2},{""id"":""affix_dexterity"",""key"":""dexterity"",""value"":3}]}}],""checksum"":""sha256:ddd3334bd3c57aad8fa0f84eba1815615b3b4b368bc7114602a794b307fd5f8f""}";
         private const string BagV5Checksum = "sha256:ddd3334bd3c57aad8fa0f84eba1815615b3b4b368bc7114602a794b307fd5f8f";
+
+        // Schema 6 golden bytes. Calculated independently using IEEE 754 single bits for rolls.
+        private const string BagV6 = @"{""schemaVersion"":6,""kind"":""bag"",""containerId"":""bag"",""width"":10,""height"":6,""entries"":[{""slot"":"""",""x"":0,""y"":0,""item"":{""uid"":"""",""itemId"":""ember_coin"",""quantity"":8,""rarity"":0,""affixes"":[]}},{""slot"":"""",""x"":2,""y"":0,""item"":{""uid"":""a1b2c3d4e5f60718293a4b5c6d7e8f90"",""itemId"":""footpad_boots"",""quantity"":1,""rarity"":1,""affixes"":[{""id"":""affix_constitution"",""key"":""constitution"",""value"":2}]}},{""slot"":"""",""x"":4,""y"":0,""item"":{""uid"":""0f1e2d3c4b5a69788796a5b4c3d2e1f0"",""itemId"":""emberthread_mantle"",""quantity"":1,""rarity"":2,""affixes"":[{""id"":""affix_strength"",""key"":""strength"",""value"":2},{""id"":""affix_dexterity"",""key"":""dexterity"",""value"":3}]}}],""checksum"":""sha256:d1060a95e9fc8a92d43ef13bf4e00bd37141679e4c90ac386e0010e6a885fa31""}";
+        private const string BagV6Checksum = "sha256:d1060a95e9fc8a92d43ef13bf4e00bd37141679e4c90ac386e0010e6a885fa31";
+        internal const string EquipmentV6 = @"{""schemaVersion"":6,""kind"":""equipment"",""containerId"":""equipment"",""width"":0,""height"":0,""entries"":[{""slot"":""Back"",""x"":0,""y"":0,""item"":{""uid"":""5d6e7f8091a2b3c4d5e6f708192a3b4c"",""itemId"":""ashen_cloak"",""quantity"":1,""rarity"":0,""affixes"":[]}},{""slot"":""Feet"",""x"":0,""y"":0,""item"":{""uid"":""3c4d5e6f708192a3b4c5d6e7f8091a2b"",""itemId"":""footpad_boots"",""quantity"":1,""rarity"":0,""affixes"":[]}}],""checksum"":""sha256:aa0be89642028b023c6f33f282fc23383a65b0ebee7432fe9a7da961ee609528""}";
+        internal const string EquipmentV6Checksum = "sha256:aa0be89642028b023c6f33f282fc23383a65b0ebee7432fe9a7da961ee609528";
+        private const string LoadoutV6 = @"{""schemaVersion"":6,""bag"":" + BagV6 + @",""equipment"":" + EquipmentV6 + @",""weaponSet"":0,""belt"":["""","""","""","""","""",""""],""checksum"":""sha256:f18fbbfa0bb081155cc6e6c240f35148030a55219e19d0274d19e826e0033386""}";
         private const string EquipmentV5 = @"{""schemaVersion"":5,""kind"":""equipment"",""containerId"":""equipment"",""width"":0,""height"":0,""entries"":[{""slot"":""Back"",""x"":0,""y"":0,""item"":{""uid"":""5d6e7f8091a2b3c4d5e6f708192a3b4c"",""itemId"":""ashen_cloak"",""quantity"":1,""rarity"":0,""affixes"":[]}},{""slot"":""Feet"",""x"":0,""y"":0,""item"":{""uid"":""3c4d5e6f708192a3b4c5d6e7f8091a2b"",""itemId"":""footpad_boots"",""quantity"":1,""rarity"":0,""affixes"":[]}}],""checksum"":""sha256:41a6a15f5d595942d02538392e744d4c45c9ae123b3bc66d048fe0e9b9648d4f""}";
         private const string LoadoutV5 = @"{""schemaVersion"":5,""bag"":{""schemaVersion"":5,""kind"":""bag"",""containerId"":""bag"",""width"":10,""height"":6,""entries"":[{""slot"":"""",""x"":0,""y"":0,""item"":{""uid"":"""",""itemId"":""ember_coin"",""quantity"":8,""rarity"":0,""affixes"":[]}},{""slot"":"""",""x"":2,""y"":0,""item"":{""uid"":""a1b2c3d4e5f60718293a4b5c6d7e8f90"",""itemId"":""footpad_boots"",""quantity"":1,""rarity"":1,""affixes"":[{""id"":""affix_constitution"",""key"":""constitution"",""value"":2}]}},{""slot"":"""",""x"":4,""y"":0,""item"":{""uid"":""0f1e2d3c4b5a69788796a5b4c3d2e1f0"",""itemId"":""emberthread_mantle"",""quantity"":1,""rarity"":2,""affixes"":[{""id"":""affix_strength"",""key"":""strength"",""value"":2},{""id"":""affix_dexterity"",""key"":""dexterity"",""value"":3}]}}],""checksum"":""sha256:ddd3334bd3c57aad8fa0f84eba1815615b3b4b368bc7114602a794b307fd5f8f""},""equipment"":{""schemaVersion"":5,""kind"":""equipment"",""containerId"":""equipment"",""width"":0,""height"":0,""entries"":[{""slot"":""Back"",""x"":0,""y"":0,""item"":{""uid"":""5d6e7f8091a2b3c4d5e6f708192a3b4c"",""itemId"":""ashen_cloak"",""quantity"":1,""rarity"":0,""affixes"":[]}},{""slot"":""Feet"",""x"":0,""y"":0,""item"":{""uid"":""3c4d5e6f708192a3b4c5d6e7f8091a2b"",""itemId"":""footpad_boots"",""quantity"":1,""rarity"":0,""affixes"":[]}}],""checksum"":""sha256:41a6a15f5d595942d02538392e744d4c45c9ae123b3bc66d048fe0e9b9648d4f""},""weaponSet"":0,""belt"":["""","""","""","""","""",""""],""checksum"":""sha256:e748e3f166d8e601f4cab7fefe09f1050a6c69a4b88dffbb3086b625f4316a43""}";
 
@@ -423,12 +430,12 @@ namespace Emberdelve.EditorTools
 
         private static void Snapshots(ItemCatalog catalog, ItemInstanceAuthority authority, List<ItemData> gear)
         {
-            Check(ContainerSnapshot.CurrentSchemaVersion == 5 && ContainerSnapshot.MinSupportedSchemaVersion == 1, "schema version 5 (was 3 before D3c), version 1 still readable");
+            Check(ContainerSnapshot.CurrentSchemaVersion == 6 && ContainerSnapshot.MinSupportedSchemaVersion == 1, "schema version 6 (was 3 before D3c), version 1 still readable");
 
             // ---- a literal version 1 save (only Common/Uncommon/Rare existed) loads unchanged
             Check(ContainerSnapshot.TryFromJson(BagV1, out ContainerSnapshot migrated, out string reason), "the literal version 1 bag migrates: " + reason);
-            Check(migrated != null && migrated.schemaVersion == 5 && migrated.ToJson() == BagV5 && migrated.checksum == BagV5Checksum,
-                "migrated bag equals the literal version 5 document and its independently computed checksum (1 to 2 to 3 to 4)");
+            Check(migrated != null && migrated.schemaVersion == 6 && migrated.ToJson() == BagV6 && migrated.checksum == BagV6Checksum,
+                "migrated bag equals the literal version 6 document and its independently computed checksum (1 through 6)");
             Check(migrated != null && migrated.entries.Length == 3 && migrated.entries[0].item.itemId == "ember_coin" && migrated.entries[0].item.quantity == 8 && migrated.entries[0].item.rarity == 0 &&
                   migrated.entries[1].item.itemId == "footpad_boots" && migrated.entries[1].item.rarity == 1 && migrated.entries[1].item.affixes.Length == 1 && migrated.entries[1].item.affixes[0].value == 2f &&
                   migrated.entries[2].item.itemId == "emberthread_mantle" && migrated.entries[2].item.rarity == 2 && migrated.entries[2].item.affixes.Length == 2 &&
@@ -436,15 +443,21 @@ namespace Emberdelve.EditorTools
                   migrated.entries[1].item.uid == "a1b2c3d4e5f60718293a4b5c6d7e8f90" && migrated.entries[2].item.uid == "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
                 "every uid, tier and rolled value of the old save is exactly as written");
             Check(migrated != null && ContainerSnapshotValidator.TryValidate(migrated, catalog, null, ContainerKinds.Bag, out ValidatedContainer validated, out reason) && validated != null, "the migrated bag passes the full validator: " + reason);
-            Check(ContainerSnapshot.TryFromJson(BagV2, out ContainerSnapshot bagFromV2, out reason) && bagFromV2.ToJson() == BagV5, "the literal version 2 bag migrates to the version 5 bytes: " + reason);
-            Check(ContainerSnapshot.TryFromJson(BagV5, out ContainerSnapshot current, out reason) && current.ToJson() == BagV5, "the version 5 document parses as current: " + reason);
-            Check(ContainerSnapshot.TryFromJson(EquipmentV1, out ContainerSnapshot gearOld, out reason) && gearOld.ToJson() == EquipmentV5 &&
+            Check(ContainerSnapshot.TryFromJson(BagV2, out ContainerSnapshot bagFromV2, out reason) && bagFromV2.ToJson() == BagV6, "the literal version 2 bag migrates to the version 6 bytes: " + reason);
+            Check(!ContainerSnapshot.TryFromJson(BagV5.Replace(BagV5Checksum,BagV6Checksum), out _, out reason) && reason.Contains("integrity"),
+                "version 5 with a mismatched checksum is rejected before migration");
+            Check(ContainerSnapshot.TryFromJson(BagV5, out ContainerSnapshot fromFive, out reason) && fromFive.ToJson() == BagV6, "version 5 bag migrates to the version 6 bytes: " + reason);
+            Check(ContainerSnapshot.TryFromJson(EquipmentV5, out ContainerSnapshot gearFive, out reason) && gearFive.ToJson() == EquipmentV6 &&
+                  LoadoutSnapshot.TryFromJson(LoadoutV5, out LoadoutSnapshot savedFive, out reason) && savedFive.ToJson() == LoadoutV6,
+                "version 5 equipment and loadout migrate to the version 6 bytes: " + reason);
+            Check(ContainerSnapshot.TryFromJson(BagV6, out ContainerSnapshot current, out reason) && current.ToJson() == BagV6, "the version 6 document parses as current: " + reason);
+            Check(ContainerSnapshot.TryFromJson(EquipmentV1, out ContainerSnapshot gearOld, out reason) && gearOld.ToJson() == EquipmentV6 &&
                   ContainerSnapshotValidator.TryValidate(gearOld, catalog, null, ContainerKinds.Equipment, out validated, out reason), "the literal version 1 equipment migrates and validates: " + reason);
-            Check(LoadoutSnapshot.TryFromJson(LoadoutV1, out LoadoutSnapshot loadout, out reason) && loadout.schemaVersion == 5 && loadout.ToJson() == LoadoutV5 && loadout.ChecksumMatches(), "the literal version 1 loadout migrates to the version 5 bytes: " + reason);
+            Check(LoadoutSnapshot.TryFromJson(LoadoutV1, out LoadoutSnapshot loadout, out reason) && loadout.schemaVersion == 6 && loadout.ToJson() == LoadoutV6 && loadout.ChecksumMatches(), "the literal version 1 loadout migrates to the version 6 bytes: " + reason);
 
-            Check(ContainerSnapshot.TryFromJson(EquipmentV2, out ContainerSnapshot gearFromV2, out reason) && gearFromV2.ToJson() == EquipmentV5 &&
-                  LoadoutSnapshot.TryFromJson(LoadoutV2, out LoadoutSnapshot loadoutFromV2, out reason) && loadoutFromV2.ToJson() == LoadoutV5,
-                "the literal version 2 equipment and loadout (boots in Legs) migrate to the version 5 bytes (boots in Feet, weaponSet 0, empty belt): " + reason);
+            Check(ContainerSnapshot.TryFromJson(EquipmentV2, out ContainerSnapshot gearFromV2, out reason) && gearFromV2.ToJson() == EquipmentV6 &&
+                  LoadoutSnapshot.TryFromJson(LoadoutV2, out LoadoutSnapshot loadoutFromV2, out reason) && loadoutFromV2.ToJson() == LoadoutV6,
+                "the literal version 2 equipment and loadout (boots in Legs) migrate to the version 6 bytes (boots in Feet, weaponSet 0, empty belt): " + reason);
 
             // ---- tampering with a version 1 save
             Check(!ContainerSnapshot.TryFromJson(BagV1.Replace("\"quantity\":8", "\"quantity\":7"), out _, out reason) && Has(reason, "integrity"), "an edited version 1 save fails its own checksum: " + reason);

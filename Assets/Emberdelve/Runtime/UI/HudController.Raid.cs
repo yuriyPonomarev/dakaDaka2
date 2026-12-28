@@ -16,6 +16,8 @@ namespace Emberdelve.UI
         private bool _snapshotOnly;
         private Camera _raidCamera;
         private CharacterClassData _raidClass;
+        private SkillData[] _raidSkills;
+        private (bool initialised, int index, int ticks, bool castable, float cost, int duration)[] _raidSkillState;
         private ItemCatalog _raidCatalog;
         private readonly ItemData[] _beltItems = new ItemData[HotbarCapacity];
         private readonly int[] _beltCounts = new int[HotbarCapacity];
@@ -39,7 +41,9 @@ namespace Emberdelve.UI
             view._raidCamera = camera;
             view._raidCatalog = items;
             view._raidClass = character;
+            view._raidSkills = SkillPool.Options(character,SkillSlot.Active).ToArray();
             view.BuildHud();
+            view._raidSkillState = new (bool, int, int, bool, float, int)[view._skillSlots.Length];
             host.transform.SetParent(view._canvas.transform,false);
             view._classLabel.text = character.displayName;
             view._kitLabel.gameObject.SetActive(false);
@@ -181,20 +185,29 @@ namespace Emberdelve.UI
             int next = frame.Combo.Next;
             int window = next > 0 && next <= kit.Steps.Length ? kit.Steps[next-1].Window : 0;
             ApplyComboPips(next,bow ? 0 : kit.ComboLength,window > 0 ? (float)TicksLeft(frame.Combo.Until,frame.Now)/window : 0);
-            bool archer = kit.Preset == C.SliceLoadout.Archer;
-            var skills = _raidClass.activeSkills;
             for (int i=0;i<_skillSlots.Length;++i)
             {
-                int index = (archer ? 2 : 0)+i;
-                var data = skills != null && i < skills.Length ? skills[i] : null;
+                int index = i == 0 ? frame.FirstSkill : frame.SecondSkill;
+                // The profile stores both class pairs before the universal pair.
+                int option = index < 2 ? index : index-2;
+                var data = i < 2 && (uint)option < (uint)_raidSkills.Length ? _raidSkills[option] : null;
+                ref var previous = ref _raidSkillState[i];
                 if (!data || index >= timers.Length || index >= kit.Abilities.Length)
                 {
+                    if (previous.initialised && previous.index == -1) continue;
+                    previous = (true, -1, 0, false, 0, 0);
                     ApplySkillState(SkillSnapshot.Empty(i));
                     continue;
                 }
                 var spec = kit.Abilities[index];
                 int left = TicksLeft(timers[index].Ready,frame.Now);
-                bool cast = left == 0 && frame.Mana.Value >= spec.Cost && (!archer || (bow && frame.Ammo.Loaded >= spec.Count));
+                bool cast = left == 0 && frame.Mana.Value >= spec.Cost &&
+                    (!spec.UsesBow || (bow && frame.Ammo.Loaded >= spec.Count && TicksLeft(frame.DrawReady,frame.Now) == 0));
+                // An unchanged slot must not resolve the icon, reformat the cost
+                // and touch half a dozen Unity UI components on every render.
+                if (previous.initialised && previous.index == index && previous.ticks == left &&
+                    previous.castable == cast && previous.cost == spec.Cost && previous.duration == spec.Cooldown) continue;
+                previous = (true, index, left, cast, spec.Cost, spec.Cooldown);
                 ApplySkillState(new SkillSnapshot(i,true,data.skillId,data.displayName,data.description,"",
                     Mathf.CeilToInt(spec.Cost),spec.Cooldown/(float)C.SliceRoom.Hz,left/(float)C.SliceRoom.Hz,
                     left == 0,cast,i == 0 ? "Q" : "E",data.iconColor));

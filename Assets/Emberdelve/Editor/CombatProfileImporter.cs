@@ -306,10 +306,15 @@ namespace Emberdelve.EditorTools
                 }
             }
 
-            var abilities = builder.Allocate(ref k.Abilities, 4);
+            var pool = AssetDatabase.LoadAssetAtPath<SkillPool>("Assets/Emberdelve/Resources/Emberdelve/SkillPool.asset");
+            if (!pool) throw new InvalidOperationException("Missing shared skill pool");
+            track(pool);
+            // Preserve the practice hall's four built-in offsets. Shared abilities
+            // follow them in exactly the order used by the lobby.
+            var abilities = builder.Allocate(ref k.Abilities,4+pool.universalActives.Length);
             for (int i = 0; i < abilities.Length; ++i)
             {
-                var skill = (i < 2 ? warrior : archer).activeSkills[i % 2];
+                var skill = i < 4 ? (i < 2 ? warrior : archer).activeSkills[i % 2] : pool.universalActives[i-4];
                 track(skill);
                 abilities[i] = new AbilitySpec
                 {
@@ -319,9 +324,43 @@ namespace Emberdelve.EditorTools
                     Distance = skill.dashDistance, Duration = Ticks(skill.dashDuration), Radius = skill.radius,
                     Speed = skill.projectileSpeedMultiplier, Gravity = skill.projectileGravityMultiplier,
                     Damage = skill.damageMultiplier, Flat = skill.flatDamage, Spread = skill.spreadDegrees,
-                    Buff = Ticks(skill.selfStatusDuration), BuffScale = skill.selfStatusMagnitude,
-                    Slow = Ticks(skill.targetStatusDuration), SlowScale = skill.targetStatusMagnitude
+                    Buff = skill.selfStatus == StatusKind.None ? 0 : Ticks(skill.selfStatusDuration), BuffScale = skill.selfStatusMagnitude,
+                    Slow = skill.targetStatus == StatusKind.None ? 0 : Ticks(skill.targetStatusDuration), SlowScale = skill.targetStatusMagnitude
                 };
+            }
+            if (!enemy)
+            {
+                // Capture paired passives with the same stat stack as the classic
+                // character. The actor already includes the default pair.
+                int count = hero.passiveSkills.Length+pool.universalPassives.Length;
+                var ids = builder.Allocate(ref k.PassiveIds,count);
+                var pairs = builder.Allocate(ref k.PassivePairs,count*count);
+                SkillData Perk(int i) => i < hero.passiveSkills.Length ? hero.passiveSkills[i] :
+                    pool.universalPassives[i-hero.passiveSkills.Length];
+                for (int i = 0; i < count; ++i)
+                {
+                    track(Perk(i));
+                    ids[i] = Id(Perk(i));
+                    for (int j = 0; j < i; ++j)
+                    {
+                        var mods = new System.Collections.Generic.List<Emberdelve.Data.StatModifier>(Perk(i).modifiers);
+                        mods.AddRange(Perk(j).modifiers);
+                        stack.SetSource(CharacterStatStack.PassiveSourceKey,mods,null);
+                        var selected = EffectiveStatsResolver.Capture(hero,stat,stack,null,null,default);
+                        var change = new Emberdelve.Components.StatModifier
+                        {
+                            Source = 0x5045524b, Health = selected.MaxHealth-stats.MaxHealth,
+                            Mana = selected.MaxMana-stats.MaxMana,
+                            Armor = selected.ArmorRating-stats.ArmorRating,
+                            Regen = selected.ManaRegenPerSecond-stats.ManaRegenPerSecond,
+                            Melee = selected.GetOutgoingDamageMultiplier(sword)-k.Stats.Melee,
+                            Ranged = selected.GetOutgoingDamageMultiplier(bow)-k.Stats.Ranged,
+                            DexteritySpeed = new float3(selected.WalkSpeed-k.Ground.Walk,
+                                selected.SprintSpeed-k.Ground.Sprint,selected.CrouchSpeed-k.Ground.Crouch)
+                        };
+                        pairs[i*count+j] = pairs[j*count+i] = change;
+                    }
+                }
             }
             return builder.CreateBlobAssetReference<CombatProfile>(Allocator.Persistent);
         }

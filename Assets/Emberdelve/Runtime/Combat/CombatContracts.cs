@@ -491,6 +491,8 @@ namespace Emberdelve.Combat
     {
         private static readonly Dictionary<int, ICombatEntity> _entities = new Dictionary<int, ICombatEntity>();
         private static readonly List<ICombatEntity> _ordered = new List<ICombatEntity>();
+        private static readonly List<int> _retired = new List<int>();
+        private static int _cleanedFrame = -1;
         private static readonly Dictionary<int, int> _lastSequence = new Dictionary<int, int>();
         private static int _nextId = 1;
 
@@ -508,6 +510,8 @@ namespace Emberdelve.Combat
         {
             _entities.Clear();
             _ordered.Clear();
+            _retired.Clear();
+            _cleanedFrame = -1;
             _lastSequence.Clear();
             CombatSenders.Reset();
             _nextId = 1;
@@ -532,21 +536,50 @@ namespace Emberdelve.Combat
 
         public static void Register(int id, ICombatEntity entity)
         {
-            if (entity == null) return;
+            if (Missing(entity)) return;
+            if (_entities.TryGetValue(id, out var previous) && !ReferenceEquals(previous, entity))
+                Unregister(id, previous);
             _entities[id] = entity;
             if (!_ordered.Contains(entity)) _ordered.Add(entity);
         }
 
         public static void Unregister(int id, ICombatEntity entity)
         {
+            if (!_entities.TryGetValue(id, out var current) || !ReferenceEquals(current, entity)) return;
             _entities.Remove(id);
             CombatSenders.Unbind(id);
-            if (entity != null) _ordered.Remove(entity);
+            _ordered.Remove(current);
         }
 
-        public static bool TryGet(int id, out ICombatEntity entity) => _entities.TryGetValue(id, out entity);
+        // Interface equality does not detect destroyed Unity objects. Inactive
+        // rigs may never receive OnDestroy. Sweep the registry once per frame,
+        // keeping live entries in their original deterministic order.
+        internal static bool Missing(ICombatEntity entity) =>
+            entity == null || (entity is UnityEngine.Object owner && !owner);
 
-        public static IReadOnlyList<ICombatEntity> All => _ordered;
+        private static void RetireDestroyed()
+        {
+            if (Application.isPlaying && _cleanedFrame == Time.frameCount) return;
+            _cleanedFrame = Time.frameCount;
+            foreach (var pair in _entities)
+                if (Missing(pair.Value)) _retired.Add(pair.Key);
+            foreach (int id in _retired) Unregister(id, _entities[id]);
+            _retired.Clear();
+        }
+
+        public static bool TryGet(int id, out ICombatEntity entity)
+        {
+            if (!_entities.TryGetValue(id, out entity)) return false;
+            if (!Missing(entity)) return true;
+            Unregister(id, entity);
+            entity = null;
+            return false;
+        }
+
+        public static IReadOnlyList<ICombatEntity> All
+        {
+            get { RetireDestroyed(); return _ordered; }
+        }
 
         /// <summary>
         /// R7: the nearest living PLAYER (any controller) that <paramref name="seeker"/> is hostile to, within
@@ -557,6 +590,7 @@ namespace Emberdelve.Combat
         public static bool TryGetNearestHostilePlayer(ICombatEntity seeker, Vector3 position, float maxDistance,
             int preferredCombatId, float switchFactor, out ICombatEntity nearest)
         {
+            RetireDestroyed();
             nearest = null;
             float best = maxDistance * maxDistance;
             float preferredSqr = float.MaxValue;
@@ -593,6 +627,7 @@ namespace Emberdelve.Combat
 
         public static bool TryGetNearest(Vector3 position, EntityKind kind, float maxDistance, out ICombatEntity nearest)
         {
+            RetireDestroyed();
             nearest = null;
             float best = maxDistance * maxDistance;
             for (int i = 0; i < _ordered.Count; i++)

@@ -234,8 +234,13 @@ namespace Emberdelve.UI
             if (NetLobbyBridge.Phase == NetLobbyPhase.Connecting || NetLobbyBridge.Phase == NetLobbyPhase.Connected) return;
 
             string modularScenePath = "Assets/Emberdelve/Scenes/" + NetTuning.ModularDungeonSceneName + ".unity";
-            if (SceneUtility.GetBuildIndexByScenePath(modularScenePath) < 0 ||
-                Resources.Load<DungeonModuleCatalog>("Emberdelve/DungeonModuleCatalog") == null)
+            if (NetLobbyBridge.UseEcs && SceneUtility.GetBuildIndexByScenePath(NetLobbyBridge.NetworkFloorPath) < 0)
+            {
+                NetLobbyBridge.Report(NetLobbyPhase.Failed, "NetworkFloor is not included in this build");
+                return;
+            }
+            if (!NetLobbyBridge.UseEcs && (SceneUtility.GetBuildIndexByScenePath(modularScenePath) < 0 ||
+                Resources.Load<DungeonModuleCatalog>("Emberdelve/DungeonModuleCatalog") == null))
             {
                 NetLobbyBridge.Report(NetLobbyPhase.Failed, "required Modular Crypts scene/catalog is missing from this build");
                 GameEvents.RaiseToast("This build is missing the required modular crypt scene or catalog.");
@@ -255,7 +260,7 @@ namespace Emberdelve.UI
                 return;
             }
 
-            Debug.Log(LogPrefix + "online " + (host ? "host" : "join") + " map=" + (host ? "modular-3x3" : "server-selected") +
+            Debug.Log(LogPrefix + "online " + (host ? "host" : "join") + " map=" + (host ? NetLobbyBridge.UseEcs ? "NetworkFloor" : "modular-3x3" : "server-selected") +
                 " address=" + address + " port=" + port + " class=" + selected.classId);
             NetLobbyBridge.TryStart(host, address, port, selected.classId, out _);
         }

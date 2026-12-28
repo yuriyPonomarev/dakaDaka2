@@ -39,7 +39,7 @@ namespace Emberdelve.Net
         {
             var ready = SystemAPI.GetSingletonBuffer<FloorReady>();
             using var ecb = new EntityCommandBuffer(Allocator.Temp);
-            foreach (var (data, origin, rpc) in SystemAPI.Query<RefRO<FloorReadyRequest>, RefRO<ReceiveRpcCommandRequest>>()
+            foreach (var (data, origin, rpc) in SystemAPI.Query<RefRO<FloorAdmissionRpc>, RefRO<ReceiveRpcCommandRequest>>()
                          .WithEntityAccess())
             {
                 ready.Add(new FloorReady { Connection = origin.ValueRO.SourceConnection, Request = data.ValueRO });
@@ -71,6 +71,7 @@ namespace Emberdelve.Net
                 {
                     var existing = SystemAPI.GetComponent<ConnectionState>(conn);
                     if (entry.Request.Floor != existing.Floor+1 || entry.Request.Preset != existing.Preset ||
+                        entry.Request.Skills != existing.Skills ||
                         !SystemAPI.TryGetSingleton<FloorMap>(out var active) ||
                         !FloorPlanCodec.Matches(active.Plan.Value.Message,entry.Request) ||
                         !SystemAPI.HasComponent<FloorPlanSent>(conn) ||
@@ -92,9 +93,18 @@ namespace Emberdelve.Net
                     ecb.AddComponent<NetworkStreamRequestDisconnect>(conn);
                     continue;
                 }
+                var profile = SystemAPI.GetComponent<CombatKitRef>(choices[entry.Request.Preset].Prefab).Value;
+                // Two inherent abilities per class, followed by the shared pool.
+                if (!Rules.SkillNetLimits.ValidKit(entry.Request.Skills,
+                    profile.Value.Abilities.Length-2,profile.Value.PassiveIds.Length))
+                {
+                    ecb.AddComponent<NetworkStreamRequestDisconnect>(conn);
+                    continue;
+                }
                 int slot = (taken & 1) == 0 ? 0 : 1;
                 taken |= 1 << slot;
-                ecb.AddComponent(conn, new ConnectionState { Floor = entry.Request.Floor, Slot = slot, Preset = entry.Request.Preset, Player = SystemAPI.GetComponent<NetworkId>(conn).Value });
+                ecb.AddComponent(conn, new ConnectionState { Floor = entry.Request.Floor, Slot = slot,
+                    Preset = entry.Request.Preset, Skills = entry.Request.Skills, Player = SystemAPI.GetComponent<NetworkId>(conn).Value });
                 ecb.AddComponent<NetworkStreamInGame>(conn);
             }
             ready.Clear();

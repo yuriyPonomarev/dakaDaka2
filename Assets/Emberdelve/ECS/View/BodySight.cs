@@ -43,8 +43,17 @@ namespace Emberdelve.Player
 
         private static void Drew(ScriptableRenderContext context, Camera camera)
         {
-            foreach (Viewer viewer in Viewers) if (viewer.Camera == camera) { viewer.Drew = Time.frameCount; return; }
-            Viewers.Add(new Viewer { Camera = camera, Drew = Time.frameCount });
+            // ECS raids and the lobby can render without ever calling Knows.
+            // Retire old cameras independently of the classic body's queries.
+            int frame = Time.frameCount;
+            bool known = false;
+            for (int i = Viewers.Count - 1; i >= 0; --i)
+            {
+                var viewer = Viewers[i];
+                if (viewer.Camera == camera) { viewer.Drew = frame; known = true; }
+                else if (viewer.Camera == null || frame-viewer.Drew > 2) Viewers.RemoveAt(i);
+            }
+            if (!known) Viewers.Add(new Viewer { Camera = camera, Drew = frame });
         }
 
         /// <summary>True while cameras draw, so that <see cref="InView"/> can tell a body nobody sees.</summary>

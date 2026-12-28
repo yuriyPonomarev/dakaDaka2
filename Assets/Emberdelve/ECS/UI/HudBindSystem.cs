@@ -19,7 +19,8 @@ namespace Emberdelve.UI
         public CombatKitRef Kit;
         public NetworkTick Now;
         public RaidSnapshot Raid;
-        public int Remaining;
+        public int Remaining, FirstSkill, SecondSkill;
+        public NetworkTick DrawReady;
         public uint Inventory;
         public float Progress;
         public string Room, Prompt, Notice;
@@ -41,9 +42,11 @@ namespace Emberdelve.UI
         public ScriptableObject Catalog, Hero;
         public static System.Func<Transform,Camera,ScriptableObject,ScriptableObject,IRaidInventoryPanel> CreatePanel;
         public static System.Func<Camera,ScriptableObject,ScriptableObject,IRaidHud> CreateHud;
-        public GameObject[] Modules;
+        public System.Func<int,int,string> ModuleName;
         private int cachedRoom = -1, cachedFloor, cachedModule;
         private string roomName;
+        private int promptDistance;
+        private string promptAction, promptSide, promptText;
         private IRaidHud hud;
         private InventoryWindow window;
         private uint sequence;
@@ -61,7 +64,7 @@ namespace Emberdelve.UI
         {
             if (!Camera) return;
             window ??= new InventoryWindow(Camera,Catalog,Hero);
-            if (Catalog && Hero && Modules != null && Modules.Length > 0)
+            if (Catalog && Hero && ModuleName != null)
                 hud ??= CreateHud?.Invoke(Camera,Catalog,Hero);
             var recipes = SystemAPI.GetSingleton<ItemRecipes>();
             var replies = SystemAPI.GetSingletonBuffer<InventoryReply>(true);
@@ -115,6 +118,15 @@ namespace Emberdelve.UI
                         Notice = use.Uid != 0 ? $"Healing  {use.Remaining/(float)SliceRoom.Hz:0.0} s" :
                             window.Pending ? "Waiting for server" : UnityEngine.Time.unscaledTime < until ? feedback : ""
                     };
+                    if (frame.Kit.Value.IsCreated)
+                    {
+                        ref var kit = ref frame.Kit.Value.Value;
+                        var selected = SystemAPI.GetBufferLookup<SkillSlot>(true)[actor];
+                        bool ranged = frame.Weapon.Weapon == kit.Bow;
+                        frame.FirstSkill = AbilitySpec.IndexForSlot(ref kit,selected,0,ranged);
+                        frame.SecondSkill = AbilitySpec.IndexForSlot(ref kit,selected,1,ranged);
+                        frame.DrawReady = SystemAPI.GetComponent<DrawState>(actor).Ready;
+                    }
                     hud.Present(frame,ref recipes.Book.Value,items,belt,SystemAPI.GetBuffer<Cooldown>(actor));
                 }
                 else
@@ -166,9 +178,8 @@ namespace Emberdelve.UI
 
         private string RoomName()
         {
-            if (Modules == null || !SystemAPI.TryGetSingleton<NavGrid>(out var grid) ||
-                !SystemAPI.TryGetSingleton<FloorMap>(out var floor) ||
-                !SystemAPI.TryGetSingleton<FloorCatalog>(out var catalog)) return "";
+            if (ModuleName == null || !SystemAPI.TryGetSingleton<NavGrid>(out var grid) ||
+                !SystemAPI.TryGetSingleton<FloorMap>(out var floor)) return "";
             int cell = grid.Index(Camera.transform.position);
             if (cell < 0) return "";
             int room = grid.Room(cell);
@@ -178,8 +189,7 @@ namespace Emberdelve.UI
                 cachedRoom = room;
                 cachedFloor = floor.Plan.Value.Message.Floor;
                 cachedModule = floor.Plan.Value.Cells[room].Module;
-                int index = catalog.Value.Value.Floors[cachedFloor-1].FirstTemplate + cachedModule;
-                roomName = index >= 0 && index < Modules.Length && Modules[index] ? Modules[index].name : "";
+                roomName = ModuleName(cachedFloor,cachedModule);
             }
             return roomName;
         }
@@ -204,11 +214,19 @@ namespace Emberdelve.UI
             var delta = goal-Camera.transform.position;
             int distance = Mathf.RoundToInt(new Vector2(delta.x,delta.z).magnitude);
             string action = raid.Floor == 3 ? "Escape" : "Descend";
-            if (distance <= 2 || raid.Held > 0) return "Hold [G]  ·  " + action;
+            if (distance <= 2 || raid.Held > 0)
+                return raid.Floor == 3 ? "Hold [G]  ·  Escape" : "Hold [G]  ·  Descend";
             if (prompt.Length > 0) return prompt;
             var dir = Camera.transform.InverseTransformDirection(delta);
             string side = dir.z < 0 ? "behind" : Mathf.Abs(dir.x) < dir.z*.25f ? "ahead" : dir.x < 0 ? "left" : "right";
-            return $"{action}  ·  {side}  ·  {distance} m";
+            if (distance != promptDistance || action != promptAction || side != promptSide)
+            {
+                promptDistance = distance;
+                promptAction = action;
+                promptSide = side;
+                promptText = $"{action}  ·  {side}  ·  {distance} m";
+            }
+            return promptText;
         }
 
         protected override void OnDestroy()

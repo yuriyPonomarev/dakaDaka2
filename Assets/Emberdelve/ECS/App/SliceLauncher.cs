@@ -25,7 +25,9 @@ namespace Emberdelve.App
 #if UNITY_EDITOR
         [HideInInspector] public bool SimulateFloorTransport;
 #endif
-        public GameObject[] Modules;
+        // Keep only resource keys in the scene. The client resolves one floor at a time.
+        public string[] ModuleCatalogs;
+        private bool HasDungeon => ModuleCatalogs != null && ModuleCatalogs.Length != 0;
         public GameObject DoorView, WallView, LampView;
         public Mesh BarrelMesh;
         public Material BarrelSurface;
@@ -44,7 +46,9 @@ namespace Emberdelve.App
         private void Start()
         {
             _oldBackground = Application.runInBackground;
-            if (Modules != null && Modules.Length > 0) ConfigureRaid();
+            if (Camera && SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+                Camera.enabled = false;
+            if (HasDungeon) ConfigureRaid();
             StartSession();
         }
 
@@ -54,7 +58,7 @@ namespace Emberdelve.App
             Result = default;
             Failure = null;
             receiptAt = retryAt = 0;
-            staged = connected = settled = false;
+            staged = admitted = connected = settled = false;
             Application.runInBackground = true;
             ushort port = Port;
             if (port == 0)
@@ -69,7 +73,6 @@ namespace Emberdelve.App
                 RaidNumber = Mode == LaunchMode.Client ? 0 : (BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(),0) | 1UL),
                 SquadSize = (byte)(Mode == LaunchMode.Offline ? 1 : 2) };
             Launch = request;
-            startedAt = Time.realtimeSinceStartupAsDouble;
             var original = NetworkStreamReceiveSystem.DriverConstructor;
             var auto = ClientServerBootstrap.AutoConnectPort;
             try
@@ -103,7 +106,8 @@ namespace Emberdelve.App
                     manager = world.EntityManager;
                     manager.CreateSingleton(request);
                     manager.CreateSingleton(new RaidReceipt());
-                    manager.CreateSingleton(new SliceControl { Automated = Application.isBatchMode || i > 0, Preset = (int)(i == 0 ? LocalKit : PartnerKit) });
+                    manager.CreateSingleton(new SliceControl { Automated = Application.isBatchMode || i > 0,
+                        Preset = (int)(i == 0 ? LocalKit : PartnerKit), Skills = i == 0 ? LocalSkills : 0 });
                     if (i == 0)
                     {
                         clientPeers = manager.CreateEntityQuery(typeof(NetworkId));
@@ -114,14 +118,14 @@ namespace Emberdelve.App
                         var hud = world.GetExistingSystemManaged<Emberdelve.UI.HudBindSystem>();
                         hud.Camera = Camera;
                         hud.Catalog = InventoryCatalog;
-                        hud.Modules = Modules;
                         hud.Hero = LocalKit == SliceLoadout.Archer ? ArcherClass : WarriorClass;
                         world.GetExistingSystemManaged<ViewSpawnSystem>().Pool = new SlicePresentation
                             { Chest = ChestView, Player = PlayerView, Archer = ArcherView, Enemy = EnemyView, Camera = Camera, FirstPerson = FirstPerson };
-                        if (Modules != null && Modules.Length > 0)
+                        if (HasDungeon)
                         {
                             var views = world.GetExistingSystemManaged<RoomViewSystem>();
-                            views.Modules = Modules;
+                            views.ModuleCatalogs = ModuleCatalogs;
+                            hud.ModuleName = views.GetModuleName;
                             views.Door = DoorView;
                             views.Wall = WallView;
                             views.Lamp = LampView;
@@ -140,6 +144,7 @@ namespace Emberdelve.App
                 ClientServerBootstrap.AutoConnectPort = auto;
                 NetworkStreamReceiveSystem.DriverConstructor = original;
             }
+            startedAt = Time.realtimeSinceStartupAsDouble;
         }
 
         private void Load(World world)
@@ -164,7 +169,7 @@ namespace Emberdelve.App
         public void CloseSession()
         {
             if (!Running) return;
-            if (Profile != null && !settled && Result.Number == 0) Profile.Abort(staged);
+            if (Profile != null && !settled && Result.Number == 0) Profile.Abort(admitted);
             // Unity can tear down the NetCode worlds before scene OnDestroy on Play mode exit.
             if (Clients != null && Clients.Length > 0 && Clients[0]?.IsCreated == true)
             {
@@ -178,6 +183,10 @@ namespace Emberdelve.App
             Server = null;
             Profile = null;
             Application.runInBackground = _oldBackground;
+            var closed = LobbyClosed;
+            LobbyClosed = null;
+            LobbyConnected = null;
+            closed?.Invoke(Failure);
         }
 
         private static void DisposeWorld(World world)

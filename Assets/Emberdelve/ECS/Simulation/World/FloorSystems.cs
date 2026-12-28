@@ -157,7 +157,8 @@ namespace Emberdelve.Simulation.World
         {
             if (SystemAPI.HasSingleton<FloorShapes>() && !SystemAPI.HasSingleton<NavGrid>()) return;
             var choices = SystemAPI.GetSingletonBuffer<RoomLoadout>(true);
-            int preset = SystemAPI.GetSingleton<SliceControl>().Preset;
+            var controls = SystemAPI.GetSingleton<SliceControl>();
+            int preset = controls.Preset;
             if ((uint)preset >= (uint)choices.Length) preset = 0;
             uint id = SystemAPI.GetComponent<ClassRef>(choices[preset].Prefab).Id;
             var plan = SystemAPI.GetSingleton<FloorMap>().Plan.Value.Message;
@@ -170,7 +171,7 @@ namespace Emberdelve.Simulation.World
                     SystemAPI.GetComponent<FloorPlanSent>(connection).Fingerprint == built.Fingerprint) continue;
                 ecb.AddComponent(connection,new FloorPlanSent { Fingerprint = built.Fingerprint });
                 var rpc = ecb.CreateEntity();
-                ecb.AddComponent(rpc,new FloorReadyRequest { Version = SliceRoom.Protocol, Preset = preset, ClassId = id,
+                ecb.AddComponent(rpc,new FloorAdmissionRpc { Version = SliceRoom.Protocol, Preset = preset, ClassId = id, Skills = controls.Skills,
                     Floor = plan.Floor, Seed = plan.Seed, Fingerprint = built.Fingerprint });
                 ecb.AddComponent(rpc,new SendRpcCommandRequest { TargetConnection = connection });
                 if (!SystemAPI.HasComponent<NetworkStreamInGame>(connection)) ecb.AddComponent<NetworkStreamInGame>(connection);

@@ -91,29 +91,29 @@ namespace Emberdelve.Simulation.Items
         }
     }
 
-    internal static class DropSystem
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
+    [UpdateInGroup(typeof(ItemStage), OrderLast = true), UpdateAfter(typeof(InventoryCommandSystem))]
+    [BurstCompile]
+    public partial struct DropSystem : ISystem
     {
-        internal static InventoryCode Drop(EntityManager em, EntityCommandBuffer ecb, Entity actor,
-            in InventoryRequest cmd, DynamicBuffer<InventoryItem> items, DynamicBuffer<ItemAffix> properties)
+        public void OnCreate(ref SystemState state) => state.RequireForUpdate<PendingDrop>();
+
+        [BurstCompile]
+        public void OnUpdate(ref SystemState state)
         {
-            int at = InventoryTransfer.Index(items, cmd.Source);
-            if (at < 0) return InventoryCode.Missing;
-            var item = items[at];
-            if (item.X < 0 || cmd.Target != 0 || cmd.Amount != 0 || cmd.Container != 0 || cmd.OtherVersion != 0)
-                return InventoryCode.Invalid;
-            var pose = em.GetComponentData<LocalTransform>(actor);
-            var ground = ecb.CreateEntity();
-            ecb.AddComponent(ground, new ContainerInfo { Kind = ContainerKind.Ground, Width = item.Width, Height = item.Height });
-            ecb.AddComponent(ground, new ItemPlacement
-                { Position = pose.Position + math.up() * .24f + math.forward(pose.Rotation) * .65f });
-            ecb.AddComponent(ground, new InventoryVersion { Value = 1 });
-            ecb.AddBuffer<LootGrant>(ground);
-            item.X = item.Y = 0;
-            ecb.AddBuffer<InventoryItem>(ground).Add(item);
-            var affixes = ecb.AddBuffer<ItemAffix>(ground);
-            InventoryTransfer.MoveAffixes(item.Uid, properties, affixes);
-            items.RemoveAt(at);
-            return InventoryCode.Applied;
+            // Complete the parcel from the committed stack even if its owner has
+            // disconnected. ItemSpawnSystem gives it a number and a collider.
+            using var ecb = new EntityCommandBuffer(Allocator.Temp);
+            foreach (var (drop,items,ground) in SystemAPI.Query<RefRO<PendingDrop>,DynamicBuffer<InventoryItem>>().WithEntityAccess())
+            {
+                var item = items[0];
+                ecb.AddComponent(ground,new ContainerInfo { Kind = ContainerKind.Ground, Width = item.Width, Height = item.Height });
+                ecb.AddComponent(ground,new ItemPlacement { Position = drop.ValueRO.Position });
+                ecb.AddComponent(ground,new InventoryVersion { Value = 1 });
+                ecb.AddBuffer<LootGrant>(ground);
+                ecb.RemoveComponent<PendingDrop>(ground);
+            }
+            ecb.Playback(state.EntityManager);
         }
     }
 

@@ -17,31 +17,6 @@ namespace Emberdelve.Items
         public const int UidCanonicalLength = 32;
         public const int MaxItemIdLength = 64;
 
-        /// <summary>
-        /// Mint one fresh identity. Only an issuer calls this; a restore path never does, so a restored item
-        /// keeps the UID it was saved with instead of quietly becoming a different item.
-        /// </summary>
-        public static bool TryMintUid(out Guid uid, out string reason)
-        {
-            uid = Guid.NewGuid();
-            if (uid == Guid.Empty)
-            {
-                reason = "identity issuer could not mint a uid";
-                return false;
-            }
-
-            string text = uid.ToString("N");
-            if (text.Length != UidCanonicalLength)
-            {
-                uid = Guid.Empty;
-                reason = $"minted uid '{text}' is not the canonical {UidCanonicalLength}-character form";
-                return false;
-            }
-
-            reason = null;
-            return true;
-        }
-
         /// <summary>Canonical text of one UID. Empty Guid has no canonical form and yields "".</summary>
         public static string CanonicalUid(Guid uid)
         {

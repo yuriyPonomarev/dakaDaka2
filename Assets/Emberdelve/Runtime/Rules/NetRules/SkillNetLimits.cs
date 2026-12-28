@@ -13,6 +13,25 @@ namespace Emberdelve.Net.Rules
         /// </summary>
         public const int ActiveSlots = 2;
 
+        // Two active and two passive choices from the class pool. Never accept
+        // damage, cooldowns or stat values from the client. Zero means defaults.
+        public static uint PackKit(int q, int e, int first, int second)
+        {
+            if ((uint)q >= 255 || (uint)e >= 255 || (uint)first >= 255 || (uint)second >= 255 ||
+                q == e || first == second) return 0;
+            return (uint)(q+1) | ((uint)(e+1)<<8) | ((uint)(first+1)<<16) | ((uint)(second+1)<<24);
+        }
+
+        public static int Choice(uint kit, int slot) => (int)((kit>>(slot*8)) & 255)-1;
+
+        public static bool ValidKit(uint kit, int active, int passive)
+        {
+            if (kit == 0) return true;
+            int q = Choice(kit,0), e = Choice(kit,1), first = Choice(kit,2), second = Choice(kit,3);
+            return q >= 0 && e >= 0 && q < active && e < active && q != e &&
+                first >= 0 && second >= 0 && first < passive && second < passive && first != second;
+        }
+
         /// <summary>Longest skill id the observer visual and the owner result carry (longer ids are cut by the server).</summary>
         public const int MaxSkillIdChars = 32;
 

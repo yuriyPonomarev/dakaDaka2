@@ -31,11 +31,11 @@ namespace Emberdelve.Simulation.Combat
                 }
                 if (cmd.IsEmpty || cmd[0].Skill < 1 || cmd[0].Skill > 2 || cmd[0].Reload) continue;
                 bool ranged = weapon.ValueRO.Weapon == k.Bow;
-                bool projectile = k.Preset == SliceLoadout.Archer || (k.Preset == SliceLoadout.Training && ranged);
-                if (projectile && !ranged) continue;
-                int index = (projectile ? 2 : 0) + cmd[0].Skill - 1;
-                if (index >= cooldown.Length || CombatClock.Waiting(tick, cooldown[index].Ready)) continue;
+                int index = AbilitySpec.IndexForSlot(ref k,SystemAPI.GetBufferLookup<SkillSlot>(true)[actor],cmd[0].Skill-1,ranged);
+                if (index >= k.Abilities.Length || index >= cooldown.Length || CombatClock.Waiting(tick, cooldown[index].Ready)) continue;
                 var skill = k.Abilities[index];
+                bool projectile = skill.UsesBow;
+                if (projectile && !ranged) continue;
                 if (mana.ValueRO.Value < skill.Cost) continue;
                 if (projectile && (SystemAPI.GetComponent<AmmoState>(actor).Loaded < skill.Count ||
                     CombatClock.Waiting(tick, SystemAPI.GetComponent<DrawState>(actor).Ready))) continue;
@@ -62,23 +62,24 @@ namespace Emberdelve.Simulation.Combat
             {
                 if (cast.ValueRO.Start != time.ServerTick) continue;
                 var skill = kit.ValueRO.Value.Value.Abilities[cast.ValueRO.Index];
-                if (skill.Kind == 3 || skill.Kind == 4)
+                if (skill.UsesBow)
                 {
                     SystemAPI.GetBuffer<FireRequest>(entity).Add(new FireRequest { Shot = skill, Charge = 1 });
                     continue;
                 }
                 if (!state.WorldUnmanaged.IsServer() || skill.Kind != 2) continue;
-                SystemAPI.GetBuffer<ApplyStatus>(entity).Add(new ApplyStatus
+                if (skill.Buff > 0) SystemAPI.GetBuffer<ApplyStatus>(entity).Add(new ApplyStatus
                     { Source = id.ValueRO.Value, Kind = 2, Duration = skill.Buff, Value = skill.BuffScale });
+                if (skill.Slow <= 0 && skill.Flat <= 0) continue;
                 int count = 0;
                 foreach (var (target, health, victim) in SystemAPI.Query<RefRO<LocalTransform>, RefRO<Health>>()
                              .WithAll<EnemyTag, Simulate>().WithEntityAccess())
                 {
                     if (health.ValueRO.Value <= 0 || math.distancesq(target.ValueRO.Position, pose.ValueRO.Position) > skill.Radius*skill.Radius)
                         continue;
-                    SystemAPI.GetBuffer<ApplyStatus>(victim).Add(new ApplyStatus { Source = id.ValueRO.Value,
+                    if (skill.Slow > 0) SystemAPI.GetBuffer<ApplyStatus>(victim).Add(new ApplyStatus { Source = id.ValueRO.Value,
                         Kind = 1, Duration = skill.Slow, Value = skill.SlowScale });
-                    SystemAPI.GetBuffer<DamageEvent>(victim).Add(new DamageEvent { Tick = time.ServerTick, Source = id.ValueRO.Value,
+                    if (skill.Flat > 0) SystemAPI.GetBuffer<DamageEvent>(victim).Add(new DamageEvent { Tick = time.ServerTick, Source = id.ValueRO.Value,
                         Amount = skill.Flat, Point = target.ValueRO.Position + math.up() });
                     if (++count == skill.Targets) break;
                 }

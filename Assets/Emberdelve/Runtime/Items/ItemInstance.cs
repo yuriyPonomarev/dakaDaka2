@@ -125,13 +125,38 @@ namespace Emberdelve.Items
         /// <summary>True when this issuer minted <paramref name="uid"/>.</summary>
         public bool HasIssued(Guid uid) => _issued.Contains(uid);
 
+        /// <summary>
+        /// Mint one fresh identity. Only an issuer calls this; a restore path never does, so a restored item
+        /// keeps the UID it was saved with instead of quietly becoming a different item.
+        /// </summary>
+        internal static bool TryMintLocalUid(out Guid uid, out string reason)
+        {
+            uid = Guid.NewGuid();
+            if (uid == Guid.Empty)
+            {
+                reason = "identity issuer could not mint a uid";
+                return false;
+            }
+
+            string text = uid.ToString("N");
+            if (text.Length != ItemIdentityRules.UidCanonicalLength)
+            {
+                uid = Guid.Empty;
+                reason = $"minted uid '{text}' is not the canonical {ItemIdentityRules.UidCanonicalLength}-character form";
+                return false;
+            }
+
+            reason = null;
+            return true;
+        }
+
         public bool TryMintUid(out Guid uid, out string reason)
         {
             for (int attempt = 0; attempt < MaxUidAttempts; attempt++)
             {
                 if (_uidStream == null)
                 {
-                    if (!ItemIdentityRules.TryMintUid(out uid, out reason)) return false;
+                    if (!TryMintLocalUid(out uid, out reason)) return false;
                 }
                 else
                 {
@@ -319,7 +344,7 @@ namespace Emberdelve.Items
                 return false;
             }
 
-            if (!ItemIdentityRules.TryMintUid(out Guid uid, out reason)) return false;
+            if (!ItemIdentityIssuer.TryMintLocalUid(out Guid uid, out reason)) return false;
 
             instance = new ItemInstance(uid, definition, quantity, rarity, category, frozen);
             return true;

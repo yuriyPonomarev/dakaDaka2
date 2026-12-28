@@ -2,6 +2,7 @@ using System;
 using Emberdelve.Components;
 using Unity.Entities;
 using Unity.NetCode;
+using ConnectionState = Emberdelve.Components.ConnectionState;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -19,9 +20,13 @@ namespace Emberdelve.App
     {
         public const string SceneName = "NetworkFloor";
         public static Func<SliceLauncher,IRaidProfile> OpenProfile;
+        public static Func<SliceLauncher,bool> TakeLobbyConnection;
+        public Action LobbyConnected;
+        public Action<string> LobbyClosed;
         [NonSerialized] public IRaidProfile Profile;
         [NonSerialized] public LaunchMode Mode = LaunchMode.Host;
         [NonSerialized] public ushort Port;
+        [NonSerialized] public uint LocalSkills;
         [NonSerialized] public string HostAddress = "127.0.0.1";
         [NonSerialized] public bool ListenExternal;
         [NonSerialized] public bool ReturnToLobby;
@@ -30,10 +35,11 @@ namespace Emberdelve.App
         public string Failure { get; private set; }
         public bool Running => Clients != null || Server != null;
         private double receiptAt, retryAt, startedAt;
-        private bool staged, connected, settled, ending;
+        private bool staged, admitted, connected, settled, ending;
 
         private void ConfigureRaid()
         {
+            if (TakeLobbyConnection?.Invoke(this) == true) return;
             var args = Environment.GetCommandLineArgs();
             for (int i = 0; i < args.Length; i++)
             {
@@ -58,12 +64,20 @@ namespace Emberdelve.App
                 Players = 1;
                 return;
             }
-            if (Mode == LaunchMode.Host && Players == 1 && Port == 0) Mode = LaunchMode.Offline;
+            // Entering NetworkFloor through preparation has a live departure lease.
+            // A direct scene or test launch must retain its own role and player count.
+            if (Profile == null && OpenProfile?.Invoke(this) is IRaidProfile selected)
+            {
+                Profile = selected;
+                ReturnToLobby = true;
+                Mode = LaunchMode.Offline;
+            }
+            else if (Mode == LaunchMode.Host && Players == 1 && Port == 0) Mode = LaunchMode.Offline;
         }
 
         private void LateUpdate()
         {
-            if (!Running || Modules == null || Modules.Length == 0) return;
+            if (!Running || !HasDungeon) return;
             ending = false;
             TickSession();
             if (ending) EndSession();
@@ -73,9 +87,21 @@ namespace Emberdelve.App
         {
             double now = Time.realtimeSinceStartupAsDouble;
             if (now < retryAt) return;
+            // Staging copies the loadout. A disconnection before the server admits
+            // the player must return the lease and the original equipment.
+            if (Profile != null && staged && !admitted)
+            {
+                using var members = Server.EntityManager.CreateEntityQuery(typeof(ConnectionState),typeof(NetworkStreamInGame));
+                admitted = members.TryGetSingleton<ConnectionState>(out var member) && member.Character != Entity.Null;
+            }
             if (Clients.Length > 0)
             {
                 var received = clientReceipts.GetSingleton<RaidReceipt>().Result;
+                if (LobbyClosed != null && !connected && UnityEngine.InputSystem.Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+                {
+                    ending = true;
+                    return;
+                }
                 if (received.Number != 0 && Result.Number == 0)
                 {
                     Result = received;
@@ -83,6 +109,7 @@ namespace Emberdelve.App
                 }
                 if (clientPeers.TryGetSingleton<NetworkId>(out var id))
                 {
+                    if (!connected) LobbyConnected?.Invoke();
                     connected = true;
                     if (Profile != null && !staged) StageProfile(id.Value);
                 }

@@ -19,7 +19,7 @@ namespace Emberdelve.Components
             return Mix(Mix(h,(uint)message.Fill2),(uint)(message.Fill2 >> 32));
         }
 
-        public static bool Matches(in FloorPlanMessage plan, in FloorReadyRequest ack) =>
+        public static bool Matches(in FloorPlanMessage plan, in FloorAdmissionRpc ack) =>
             ack.Version == SliceRoom.Protocol && ack.Floor == plan.Floor && ack.Seed == plan.Seed &&
             ack.Fingerprint == Fingerprint(plan);
 

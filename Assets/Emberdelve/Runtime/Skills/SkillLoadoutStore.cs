@@ -15,27 +15,23 @@ namespace Emberdelve.Skills
         public const int PassiveSlots = 2;
         private const string KeyPrefix = "emberdelve.kit.";
 
-        /// <summary>Every skill of this slot type the class can pick: its own kit first, then the universal pool, without repeats.</summary>
-        public static List<SkillData> Pool(CharacterClassData cls, SkillSlot slot)
-        {
-            var result = new List<SkillData>();
-            void Add(SkillData skill)
-            {
-                if (skill != null && skill.slot == slot && !result.Contains(skill)) result.Add(skill);
-            }
-            SkillData[] own = cls != null ? (slot == SkillSlot.Active ? cls.activeSkills : cls.passiveSkills) : null;
-            if (own != null) for (int i = 0; i < own.Length; i++) Add(own[i]);
-            SkillPool pool = SkillPool.Load();
-            SkillData[] extra = pool != null ? (slot == SkillSlot.Active ? pool.universalActives : pool.universalPassives) : null;
-            if (extra != null) for (int i = 0; i < extra.Length; i++) Add(extra[i]);
-            return result;
-        }
+        public static List<SkillData> Pool(CharacterClassData cls, SkillSlot slot) => SkillPool.Options(cls, slot);
 
         /// <summary>The chosen kit (saved, or the class default). Always returns exactly two actives and two passives when the class declares them.</summary>
         public static void Get(CharacterClassData cls, out SkillData[] actives, out SkillData[] passives)
         {
             actives = Resolve(cls, SkillSlot.Active, ActiveSlots);
             passives = Resolve(cls, SkillSlot.Passive, PassiveSlots);
+        }
+
+        public static uint RaidKit(CharacterClassData cls)
+        {
+            if (!cls) return 0;
+            Get(cls,out var active,out var passive);
+            var spells = Pool(cls,SkillSlot.Active);
+            var perks = Pool(cls,SkillSlot.Passive);
+            return Net.Rules.SkillNetLimits.PackKit(spells.IndexOf(active[0]),spells.IndexOf(active[1]),
+                perks.IndexOf(passive[0]),perks.IndexOf(passive[1]));
         }
 
         public static void Save(CharacterClassData cls, SkillData[] actives, SkillData[] passives)

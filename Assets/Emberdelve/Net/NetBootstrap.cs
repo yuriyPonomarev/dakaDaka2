@@ -71,7 +71,8 @@ namespace Emberdelve.Net
         private static void Entry()
         {
             // Inert until the lobby's Online panel calls it: only stores two delegates (no object, no log, no NetworkManager).
-            NetLobbyBridge.Register(StartFromLobby, CancelFromLobby, NavigateResult);
+            if (!NetLobbyBridge.UseEcs)
+                NetLobbyBridge.Register(StartFromLobby, CancelFromLobby, NavigateResult);
 
             NetLaunchArgs args = NetLaunchArgs.Parse(Environment.GetCommandLineArgs());
 

@@ -411,37 +411,10 @@ MonoBehaviour:
   FloorNumber: 1
   FloorSeedValue: 2043687868
   SimulateFloorTransport: 0
-  Modules:
-  - {fileID: 3334851235649566181, guid: c00dc58da32bfaf4fa04cc64c56989e1, type: 3}
-  - {fileID: 7826476076804842847, guid: a270b92f1b0718843a143418dcd41797, type: 3}
-  - {fileID: 8487944623225132017, guid: a0598e36982fa5549990aeeffe9eaafe, type: 3}
-  - {fileID: 7288422304618888343, guid: 2b17907816a7b31418b7b7049259f827, type: 3}
-  - {fileID: 5626868586667042242, guid: 91af55338b907004d838e44c70ad5986, type: 3}
-  - {fileID: 8022606652093706684, guid: bdcd2d7a1527dc44b93974b1a3c5b7ce, type: 3}
-  - {fileID: 4954543589658740372, guid: 90ef33c2bee430646942ad8b9577c572, type: 3}
-  - {fileID: 2570350371307951456, guid: 186e79ca1b2ed3443b882c95f0c7a6d4, type: 3}
-  - {fileID: 4579093910217769678, guid: 985d3135628d1ea4dbb71ec56fa999a7, type: 3}
-  - {fileID: 1398336932328943483, guid: cd99ca8bcaa55484499dba947611c7e7, type: 3}
-  - {fileID: 7925798923185604241, guid: 806134254e24a68429e84576b0ad0a7c, type: 3}
-  - {fileID: 3393752810841864375, guid: 9ff4be030f2bfc64bbe628a364ae9c27, type: 3}
-  - {fileID: 4371321916975126748, guid: 92e3ba51f32e6604eba8e158659a1f6f, type: 3}
-  - {fileID: 3775722409322398627, guid: e7728b15afe15944fbb01f39f90f276e, type: 3}
-  - {fileID: 6162366869491657016, guid: 81e42c650f0171d439dd390e2ce327d8, type: 3}
-  - {fileID: 547640155290914173, guid: 8685ef40a627dbf48bc24c1ac93a6f1b, type: 3}
-  - {fileID: 4080103801240364349, guid: 776bf0f4a4750f44a9d0f5d32bc1b9eb, type: 3}
-  - {fileID: 630179920654559941, guid: a14d52f469688564795c85c828f177dd, type: 3}
-  - {fileID: 5637622855191493847, guid: c74e70f3c84934f4da0a0dd194bb2227, type: 3}
-  - {fileID: 8525589253167072470, guid: 7a80612f6cc119d4e8a4bca29e86d911, type: 3}
-  - {fileID: 3407306588644875088, guid: 8857be6ac59b5964d8b7bbe588f20180, type: 3}
-  - {fileID: 5164454088775930963, guid: 9fef1b9c96bcbb4448b28eba3fb05999, type: 3}
-  - {fileID: 7474131574074933730, guid: c0dacbb352097c04e909c6aeec703a68, type: 3}
-  - {fileID: 1345052091275380615, guid: a9bcdfb2a5b896542a8219401864e580, type: 3}
-  - {fileID: 7548471806927448216, guid: 110cb8aadeafa254fbca625affb2738e, type: 3}
-  - {fileID: 1797816623417008957, guid: 9432a3b6acbdc8544b39e7f82e8968f0, type: 3}
-  - {fileID: 4888084857987742123, guid: b40202ed68e992540962ca4acc443cde, type: 3}
-  - {fileID: 3856375308035710246, guid: f7a9acc45ce32ce4a8bd63870b076f9a, type: 3}
-  - {fileID: 3154540379967244773, guid: 67e6ae7e122cfe44e826133ec51c7bfa, type: 3}
-  - {fileID: 4075935088460493469, guid: 449b9cbd1515db64fac58b79ac1d7e78, type: 3}
+  ModuleCatalogs:
+  - Emberdelve/DungeonModuleCatalog
+  - Emberdelve/CryptModuleCatalog
+  - Emberdelve/InfernalModuleCatalog
   DoorView: {fileID: 3782109696159642528, guid: b167ef1296553384b92ff78a35f83479, type: 3}
   WallView: {fileID: 3702309040990756848, guid: a32028deafd6c914897f44b38c584d20, type: 3}
   LampView: {fileID: 1175023937619762042, guid: e8d5dcaaf3e574f4fbb49a9e54c842ed, type: 3}

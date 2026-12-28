@@ -2198,6 +2198,7 @@ namespace Emberdelve.EditorTools
             BoneBow.guardMoveMultiplier = 0.7f;
             BoneBow.displayName = "Bone Bow";
             BoneBow.kind = WeaponKind.Ranged;
+            BoneBow.twoHanded = true;
             BoneBow.baseDamage = 16f;
             BoneBow.damageType = DamageType.Pierce;
             BoneBow.windupTime = 0.05f;

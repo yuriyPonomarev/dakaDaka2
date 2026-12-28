@@ -23,6 +23,7 @@ namespace Emberdelve.Simulation.Player
             {
                 ref var k = ref kit.ValueRO.Value.Value;
                 ref var m = ref mana.ValueRW;
+                if (!m.Spent.IsValid && m.Value == m.Max) m.Value = stats.ValueRO.MaxMana;
                 m.Max = stats.ValueRO.MaxMana;
                 foreach (var cost in spend) { m.Value -= cost.Value; m.Spent = now; }
                 spend.Clear();

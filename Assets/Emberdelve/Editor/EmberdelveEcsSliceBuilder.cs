@@ -54,8 +54,7 @@ namespace Emberdelve.EditorTools
                         finally { SceneManager.SetActiveScene(previous); }
                         var game = scene.GetRootGameObjects().Select(x => x.GetComponent<SliceLauncher>()).Single(x => x);
                         game.Content.SceneAsset = AssetDatabase.LoadAssetAtPath<SceneAsset>(TerrainScene);
-                        game.Modules = Enumerable.Range(1,3).SelectMany(f => FloorCatalogImporter.Catalog(f).Modules)
-                            .Select(x => x.gameObject).ToArray();
+                        game.ModuleCatalogs = Enumerable.Range(1,3).Select(Emberdelve.Level.RoyaleFloorCatalogs.ResourceFor).ToArray();
                         const string props = "Assets/DakaDakaCryptDemo/MiniMapModules_Raid/";
                         game.DoorView = AssetDatabase.LoadAssetAtPath<GameObject>(props+"Plug_Door.prefab");
                         game.WallView = AssetDatabase.LoadAssetAtPath<GameObject>(props+"Plug_Wall.prefab");

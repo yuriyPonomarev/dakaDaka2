@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 using Emberdelve.Components;
 
@@ -9,7 +8,10 @@ namespace Emberdelve.Feedback
     /// </summary>
     public sealed class ImpactFlash : MonoBehaviour
     {
-        private static readonly Dictionary<Color, Material> _materials = new Dictionary<Color, Material>();
+        private static Material _surface;
+        private static MaterialPropertyBlock _properties;
+        private static int _users;
+        private Color _tint;
         private static readonly Color ParryColor = new Color(1f, .74f, .26f);
 
         private float _age;
@@ -66,11 +68,15 @@ namespace Emberdelve.Feedback
             Renderer renderer = root.GetComponent<Renderer>();
             if (renderer != null)
             {
-                renderer.material = UnityEngine.Object.Instantiate(MaterialFor(color));
+                if (!_surface) _surface = CreateSurface();
+                renderer.sharedMaterial = _surface;
+                ++_users;
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 renderer.receiveShadows = false;
             }
             ImpactFlash flash = root.AddComponent<ImpactFlash>();
+            flash._tint = color;
+            flash._renderer = renderer;
             flash.Configure(duration, size, velocity, widthScale);
         }
 
@@ -81,7 +87,7 @@ namespace Emberdelve.Feedback
             _velocity = velocity;
             _widthScale = widthScale;
             transform.localScale = new Vector3(_widthScale, 1f, 1f) * _startSize;
-            _renderer = GetComponent<Renderer>();
+            SetTint();
             FaceCamera();
         }
 
@@ -94,14 +100,8 @@ namespace Emberdelve.Feedback
             transform.localScale = new Vector3(_widthScale, 1f, 1f) * scale;
             transform.position += _velocity * Time.unscaledDeltaTime;
 
-            if (_renderer != null)
-            {
-                Color color = _renderer.material.HasProperty("_BaseColor")
-                    ? _renderer.material.GetColor("_BaseColor")
-                    : Color.white;
-                color.a = 1f - t;
-                _renderer.material.SetColor("_BaseColor", color);
-            }
+            _tint.a = 1f - t;
+            SetTint();
 
             if (t >= 1f) Destroy(gameObject);
         }
@@ -118,15 +118,25 @@ namespace Emberdelve.Feedback
                 ? Quaternion.LookRotation(forward, screenVelocity) : camera.transform.rotation;
         }
 
-        private void OnDestroy()
+        private void SetTint()
         {
-            if (_renderer != null && _renderer.material != null) Destroy(_renderer.material);
+            if (!_renderer) return;
+            // SetPropertyBlock copies the values, so every quad has its own fade.
+            _properties ??= new MaterialPropertyBlock();
+            _properties.SetColor("_BaseColor", _tint);
+            _properties.SetColor("_Color", _tint);
+            _renderer.SetPropertyBlock(_properties);
         }
 
-        private static Material MaterialFor(Color color)
+        private void OnDestroy()
         {
-            if (_materials.TryGetValue(color, out Material existing) && existing != null) return existing;
+            if (ReferenceEquals(_renderer,null) || --_users != 0) return;
+            if (_surface) Destroy(_surface);
+            _surface = null;
+        }
 
+        private static Material CreateSurface()
+        {
             // Resources inclusion retains this tiny URP pass in players; Shader.Find-only fallbacks can be stripped.
             Shader shader = Resources.Load<Shader>("Emberdelve/ImpactFlash");
             if (shader == null) shader = Shader.Find("Universal Render Pipeline/Unlit");
@@ -136,10 +146,6 @@ namespace Emberdelve.Feedback
             Material material = new Material(shader);
             material.hideFlags = HideFlags.HideAndDontSave;
 
-            if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
-            if (material.HasProperty("_Color")) material.SetColor("_Color", color);
-
-            _materials[color] = material;
             return material;
         }
     }

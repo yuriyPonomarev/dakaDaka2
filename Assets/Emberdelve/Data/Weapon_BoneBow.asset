@@ -50,7 +50,7 @@ MonoBehaviour:
   parryBladeRegion: {x: 0, y: 1}
   riposteSwingPatterns: 
   riposteStrikeGap: 0.1
-  twoHanded: 0
+  twoHanded: 1
   isUnarmed: 0
   ammoDisplayName: Ammo
   rangedRange: 32

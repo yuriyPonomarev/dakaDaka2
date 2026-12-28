@@ -343,7 +343,6 @@ namespace Emberdelve.EditorTools
             Check(readyA != null && readyB != null, mode + " both clients reached stable owner views and A has fixture inventory revision");
             if (readyA == null || readyB == null) return 1;
 
-            int movementSegmentsBefore = Count(serverLog, @"seg id=" + playerA + @" kind=move ");
             File.WriteAllText(go, fixture.Groups["hold"].Value);
             Match begin = WaitMatch(serverLog, @"extract-hold begin sender=" + clientA + @" player=" + playerA + @" seq=1 duration=", TimeoutSeconds, server);
             Match beginClient = WaitMatch(aLog, @"\[client\] extraction-interrupt-begin player=" + playerA + @" queued=True", TimeoutSeconds, a);
@@ -353,15 +352,27 @@ namespace Emberdelve.EditorTools
             if (mode == "movement")
             {
                 Match scriptStart = WaitMatch(aLog, @"\[client\] script walk-forward:0\.7@0,walk-forward:0\.7@90,walk-forward:0\.7@180,walk-forward:0\.7@270 start pos=", TimeoutSeconds, a);
-                bool segmentObserved = Wait(() => Count(serverLog, @"seg id=" + playerA + @" kind=move ") > movementSegmentsBefore, TimeoutSeconds, server);
-                Check(scriptStart != null && segmentObserved, "A sent its scripted real movement and the server resolved a new move segment");
-                if (!segmentObserved) return 1;
-                MatchCollection segments = Regex.Matches(Read(serverLog), @"seg id=" + playerA + @" kind=move .*?dist=(?<dist>[\d.]+)");
-                Match movedSegment = segments.Count > movementSegmentsBefore ? segments[segments.Count - 1] : null;
-                Check(movedSegment != null && float.TryParse(movedSegment.Groups["dist"].Value, NumberStyles.Float,
-                          CultureInfo.InvariantCulture, out float movedDistance) && movedDistance > 0.05f,
-                    "server-observed client movement exceeded the extraction hold's 5 cm tolerance");
-                if (movedSegment == null) return 1;
+                // The first completed segment can be only one acceleration tick (3 cm).
+                // Require a real displacement during this walk. Ignore the earlier
+                // fixture teleport, and don't add distances from opposite directions.
+                var pattern = new Regex(@"seg id=" + playerA + @" kind=move .*?disp=(?<disp>[\d.]+) ");
+                bool observed = false;
+                bool displaced = Wait(() =>
+                {
+                    var log = Read(serverLog);
+                    int start = begin.Index + begin.Length;
+                    if (start >= log.Length) return false;
+                    for (var segment = pattern.Match(log, start); segment.Success; segment = segment.NextMatch())
+                    {
+                        observed = true;
+                        if (float.TryParse(segment.Groups["disp"].Value, NumberStyles.Float, CultureInfo.InvariantCulture,
+                            out float displacement) && displacement > 0.05f) return true;
+                    }
+                    return false;
+                }, TimeoutSeconds, server);
+                Check(scriptStart != null && observed, "A sent its scripted real movement and the server resolved a new move segment");
+                Check(displaced, "server-observed client movement exceeded the extraction hold's 5 cm tolerance");
+                if (!displaced) return 1;
             }
             else
             {

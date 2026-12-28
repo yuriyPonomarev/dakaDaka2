@@ -882,7 +882,7 @@ namespace Emberdelve.Combat
             for (int i = 0; i < _registryBuffer.Count; i++)
             {
                 ICombatEntity target = _registryBuffer[i];
-                if (!(target is PlayerRig defender) || target == rec.Instigator || target.IsDead
+                if (!(target is PlayerRig defender) || !defender || target == rec.Instigator || target.IsDead
                     || !defender.gameObject.activeInHierarchy || !CombatTeams.AreHostile(rec.Instigator, target)
                     || rec.Hit.Contains(target.CombatId) || FindPending(rec, target.CombatId) != null
                     || (target.CombatCenter - frame.Eye).sqrMagnitude > reachSqr
@@ -907,7 +907,7 @@ namespace Emberdelve.Combat
             for (int i = 0; i < _registryBuffer.Count; i++)
             {
                 ICombatEntity target = _registryBuffer[i];
-                if (target == null || target == rec.Instigator || target.IsDead) continue;
+                if (CombatRegistry.Missing(target) || target == rec.Instigator || target.IsDead) continue;
                 if (rec.Hit.Contains(target.CombatId)) continue;
 
                 // A deactivated object is not in the world (the old overlap query ignored its colliders too). A

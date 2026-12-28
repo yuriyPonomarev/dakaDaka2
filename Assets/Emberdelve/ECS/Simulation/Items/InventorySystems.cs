@@ -2,6 +2,8 @@ using Emberdelve.Components;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.NetCode;
+using Unity.Mathematics;
+using Unity.Transforms;
 using ConnectionState = Emberdelve.Components.ConnectionState;
 
 namespace Emberdelve.Simulation.Items
@@ -163,6 +165,26 @@ namespace Emberdelve.Simulation.Items
             if (!ecb.IsEmpty) ecb.Playback(em);
         }
 
+        private static InventoryCode Drop(EntityManager em, EntityCommandBuffer ecb, Entity actor,
+            in InventoryRequest cmd, DynamicBuffer<InventoryItem> items, DynamicBuffer<ItemAffix> properties)
+        {
+            int at = InventoryTransfer.Index(items, cmd.Source);
+            if (at < 0) return InventoryCode.Missing;
+            var item = items[at];
+            if (item.X < 0 || cmd.Target != 0 || cmd.Amount != 0 || cmd.Container != 0 || cmd.OtherVersion != 0)
+                return InventoryCode.Invalid;
+            var pose = em.GetComponentData<LocalTransform>(actor);
+            var ground = ecb.CreateEntity();
+            ecb.AddComponent(ground, new PendingDrop
+                { Position = pose.Position + math.up() * .24f + math.forward(pose.Rotation) * .65f });
+            item.X = item.Y = 0;
+            ecb.AddBuffer<InventoryItem>(ground).Add(item);
+            var affixes = ecb.AddBuffer<ItemAffix>(ground);
+            InventoryTransfer.MoveAffixes(item.Uid, properties, affixes);
+            items.RemoveAt(at);
+            return InventoryCode.Applied;
+        }
+
         private static InventoryCode Apply(EntityManager em, EntityCommandBuffer ecb, ItemRecipes recipes, Entity actor, in InventoryRequest cmd,
             ulong split, ref InventoryResult reply)
         {
@@ -203,7 +225,7 @@ namespace Emberdelve.Simulation.Items
                 if (grid.Kind == ContainerKind.Ground && contents.IsEmpty) ecb.DestroyEntity(other);
             }
             else if (cmd.Action == InventoryAction.Drop)
-                code = DropSystem.Drop(em,ecb,actor,cmd,items,affixes);
+                code = Drop(em,ecb,actor,cmd,items,affixes);
             else if (cmd.Action == InventoryAction.Equip || cmd.Action == InventoryAction.Belt)
             {
                 int at = InventoryTransfer.Index(items,cmd.Source);

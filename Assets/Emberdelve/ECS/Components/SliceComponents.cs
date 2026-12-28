@@ -11,7 +11,7 @@ namespace Emberdelve.Components
     public struct SliceRoom : IComponentData
     {
         public Entity Player, Enemy;
-        public const int Protocol = 16, Hz = 90, History = 32;
+        public const int Protocol = 18, Hz = 90, History = 32;
     }
 
     public struct PlayerCommand : IInputComponentData
@@ -28,6 +28,7 @@ namespace Emberdelve.Components
         public PlayerCommand Next;
         public bool Automated, Locked, BagOpen, EffectsOpen;
         public int Preset;
+        public uint Skills;
         public float2 Aim;
     }
     public struct LookAngles : IComponentData
@@ -37,7 +38,9 @@ namespace Emberdelve.Components
     public struct MoveState : IComponentData
     {
         [GhostField] public bool Crouched;
-        [GhostField(Quantization = 1000)] public float Speed;
+        [GhostField(Quantization = 1000)] public float2 Planar;
+        [GhostField(Quantization = 1000)] public float2 Drive;
+        public readonly float Speed => math.length(Planar);
         [GhostField] public int AirTicks;
         [GhostField] public int LandingTicks;
         [GhostField] public int JumpCooldown;
@@ -85,6 +88,23 @@ namespace Emberdelve.Components
         [GhostField] public NetworkTick Hurt;
     }
     public struct SkillSlot : IBufferElementData { [GhostField] public uint Skill; }
+    // Local contact history must survive prediction rollback, including a snapshot that
+    // reaches the owner before it has predicted the first full tick of an attack.
+    public struct SwingWindow : IComponentData
+    {
+        public int Ordinal;
+        public bool Open;
+
+        public bool Observe(in WeaponState swing)
+        {
+            if (swing.Phase == AttackPhase.Idle) Open = false;
+            if (swing.Phase != AttackPhase.Windup && swing.Phase != AttackPhase.Active) return false;
+            if (Open && Ordinal == swing.Swings) return false;
+            Ordinal = swing.Swings;
+            Open = true;
+            return true;
+        }
+    }
     public struct WeaponState : IComponentData
     {
         [GhostField] public NetworkTick Started;
@@ -116,7 +136,7 @@ namespace Emberdelve.Components
     }
 
     public struct RoomLoadout : IBufferElementData { public Entity Prefab; }
-    public struct FloorReady : IBufferElementData { public Entity Connection; public FloorReadyRequest Request; }
+    public struct FloorReady : IBufferElementData { public Entity Connection; public FloorAdmissionRpc Request; }
     public struct SpawnRequest : IBufferElementData { public Entity Connection; public int Id, Slot, Preset; }
     public struct RosterChange : IBufferElementData
     {
@@ -128,12 +148,13 @@ namespace Emberdelve.Components
     {
         public Entity Character;
         public int Player, Slot, Preset, Floor;
+        public uint Skills;
         public uint LastIntent;
         public NetworkTick LastRequest;
     }
     public struct SliceMetrics : IComponentData
     {
-        public int Swings, HistoricHits, Contacts, Applied, Replayed, Rejected;
+        public int Swings, SnapshotSwings, HistoricHits, Contacts, Applied, Replayed, Rejected;
         public uint LargestDelay;
         public int Blocks, Arrows, Neutral, Kills, WallHits, Casts;
         public float TotalDamage;

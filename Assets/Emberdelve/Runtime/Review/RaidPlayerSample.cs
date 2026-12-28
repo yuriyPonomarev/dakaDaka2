@@ -16,6 +16,8 @@ using Unity.Transforms;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
+using PlayerLoop = UnityEngine.LowLevel.PlayerLoop;
+using LoopNode = UnityEngine.LowLevel.PlayerLoopSystem;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 
@@ -26,7 +28,8 @@ namespace Emberdelve.Review
     internal sealed class RaidPlayerSample : MonoBehaviour
     {
         private const string Flag = "-ember-sample-raid";
-        private const double Warmup = 8, Duration = 20;
+        private const double Warmup = 8;
+        private int duration = 20;
         private struct SampleData
         {
             public int index, width, height, rendered, collections;
@@ -38,7 +41,84 @@ namespace Emberdelve.Review
         private readonly List<string> shots = new() { "frame,seconds,chapter" };
         private readonly FrameTiming[] timing = new FrameTiming[1];
         private ProfilerRecorder main, render, draws, tris, alloc;
-        private bool ecs, record, look, monsters;
+        private bool ecs, record, look, monsters, tracePhases, noCounters;
+        private LoopNode originalLoop;
+        private double phaseStamp;
+        private long phaseAllocated;
+        private sealed class Phase
+        {
+            public string Name;
+            public int Calls;
+            public double Seconds, Longest;
+            public long MainBytes;
+        }
+        private readonly List<Phase> phases = new();
+
+        private LoopNode Boundary(string name)
+        {
+            var phase = new Phase { Name = name };
+            phases.Add(phase);
+            return new LoopNode { type = typeof(RaidPlayerSample), updateDelegate = () => Mark(phase) };
+        }
+        private readonly List<(int frame,string name,double seconds)> slowPhases = new(256);
+
+        // Only in a diagnostic, isolated player. Preserve the active NetCode systems and their order.
+        private void TraceLoop()
+        {
+            originalLoop = PlayerLoop.GetCurrentPlayerLoop();
+            var loop = originalLoop;
+            var groups = loop.subSystemList = (LoopNode[])originalLoop.subSystemList.Clone();
+            for (int i = 0; i < groups.Length; ++i)
+            {
+                var entries = groups[i].subSystemList;
+                if (entries == null) continue;
+                var traced = new LoopNode[entries.Length*2+1];
+                var before = "Before "+groups[i].type?.Name;
+                traced[0] = Boundary(before);
+                for (int j = 0; j < entries.Length; ++j)
+                {
+                    traced[2*j+1] = entries[j];
+                    string name = groups[i].type?.Name+"."+(entries[j].type?.Name ?? "world");
+                    traced[2*j+2] = Boundary(name);
+                }
+                groups[i].subSystemList = traced;
+            }
+            PlayerLoop.SetPlayerLoop(loop);
+        }
+
+        private void Mark(Phase phase)
+        {
+            double now = Time.realtimeSinceStartupAsDouble;
+            long bytes = noCounters ? 0 : GC.GetAllocatedBytesForCurrentThread();
+            if (stage == 5 && phaseStamp > 0)
+            {
+                double elapsed = now-phaseStamp;
+                phase.Calls++;
+                phase.MainBytes += bytes-phaseAllocated;
+                phase.Seconds += elapsed;
+                phase.Longest = Math.Max(phase.Longest, elapsed);
+                if (elapsed > .011 && slowPhases.Count < 256)
+                    slowPhases.Add((Time.frameCount,phase.Name,elapsed));
+            }
+            phaseStamp = now;
+            phaseAllocated = bytes;
+        }
+
+        private void EndTrace()
+        {
+            if (originalLoop.subSystemList == null) return;
+            PlayerLoop.SetPlayerLoop(originalLoop);
+            originalLoop = default;
+            if (series.Count > 0)
+            {
+                using var costs = new StreamWriter(Path.Combine(folder,"phases.csv"));
+                costs.WriteLine("section,calls,msPerFrame,maxMs,mainThreadBytesPerFrame");
+                foreach (var p in phases)
+                    costs.WriteLine(FormattableString.Invariant($"{p.Name},{p.Calls},{p.Seconds*1000/series.Count:F5},{p.Longest*1000:F5},{(noCounters ? -1d : p.MainBytes/(double)series.Count):F2}"));
+            }
+            foreach (var sample in slowPhases)
+                Debug.Log($"[RaidPhase] frame={sample.frame} section={sample.name} ms={sample.seconds*1000:F2}");
+        }
         private Rules.CryptPostPlan.Kind[] tourRoles;
         private double chapterSeconds;
         private int lastRole = -1;
@@ -46,10 +126,10 @@ namespace Emberdelve.Review
         private string folder;
         private int stage, rendered, previous, firstRender;
         private double start, last, deadline, next, submission;
-        private int warmFrames;
+        private int warmFrames, visibilityChecks;
         private double updateAt, lateAt, previousProbe;
         private void Update() => updateAt = Time.realtimeSinceStartupAsDouble;
-        private readonly long[] managed = new long[(int)Duration+1], total = new long[(int)Duration+1];
+        private long[] managed, total;
         private int snapshots, remoteFlightFrames;
         private bool manual, timingValid;
         private SliceLauncher game;
@@ -83,13 +163,22 @@ namespace Emberdelve.Review
             var owner = new GameObject("Local raid sample");
             DontDestroyOnLoad(owner);
             var review = owner.AddComponent<RaidPlayerSample>();
-            review.ecs = args.Contains("-ember-ecs-raid");
+            review.ecs = Emberdelve.Core.NetLobbyBridge.UseEcs;
+            review.tracePhases = args.Contains("-ember-sample-phases");
+            review.noCounters = args.Contains("-ember-sample-no-counters");
             review.folder = Path.GetFullPath(args[at+1]);
             review.record = args.Contains("-ember-sample-video");
             review.look = args.Contains("-ember-sample-look");
             review.compareEffects = args.Contains("-ember-sample-effects");
             review.monsters = review.ecs && args.Contains("-ember-sample-monsters");
-            review.deadline = Time.realtimeSinceStartupAsDouble + 145;
+            if (args.Contains("-ember-sample-soak"))
+            {
+                review.duration = 120;
+                review.series.Capacity = 48000;
+            }
+            review.managed = new long[review.duration+1];
+            review.total = new long[review.duration+1];
+            review.deadline = Time.realtimeSinceStartupAsDouble + 125 + review.duration;
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = -1;
             Application.runInBackground = true;
@@ -138,11 +227,14 @@ namespace Emberdelve.Review
             keyboard = (Keyboard)InputSystem.AddDevice("SampleKeys");
             InputSystem.RegisterLayout("{\"name\":\"SampleMouse\",\"extend\":\"Mouse\",\"runInBackground\":\"enabled\"}");
             mouse = (Mouse)InputSystem.AddDevice("SampleMouse");
-            main = ProfilerRecorder.StartNew(ProfilerCategory.Internal,"Main Thread");
-            render = ProfilerRecorder.StartNew(ProfilerCategory.Internal,"Render Thread");
-            draws = ProfilerRecorder.StartNew(ProfilerCategory.Render,"Draw Calls Count");
-            tris = ProfilerRecorder.StartNew(ProfilerCategory.Render,"Triangles Count");
-            alloc = ProfilerRecorder.StartNew(ProfilerCategory.Memory,"GC Allocated In Frame");
+            if (!noCounters)
+            {
+                main = ProfilerRecorder.StartNew(ProfilerCategory.Internal,"Main Thread");
+                render = ProfilerRecorder.StartNew(ProfilerCategory.Internal,"Render Thread");
+                draws = ProfilerRecorder.StartNew(ProfilerCategory.Render,"Draw Calls Count");
+                tris = ProfilerRecorder.StartNew(ProfilerCategory.Render,"Triangles Count");
+                alloc = ProfilerRecorder.StartNew(ProfilerCategory.Memory,"GC Allocated In Frame");
+            }
             Debug.Log($"[RaidSample] ecs={ecs} screen={Screen.width}x{Screen.height} target={target.width}x{target.height} quality={QualitySettings.names[QualitySettings.GetQualityLevel()]} vsync={QualitySettings.vSyncCount} cap={Application.targetFrameRate} gpu={SystemInfo.graphicsDeviceName} api={SystemInfo.graphicsDeviceVersion} camera={view.name} fov={view.fieldOfView} actor={actor.name} time={Time.realtimeSinceStartupAsDouble}");
             return true;
         }
@@ -217,8 +309,8 @@ namespace Emberdelve.Review
         private static long Read(ProfilerRecorder counter) => counter.Valid ? counter.LastValue : -1;
         private void Measure(double now)
         {
-            FrameTimingManager.CaptureFrameTimings();
-            var gpu = FrameTimingManager.GetLatestTimings(1,timing) > 0 ? timing[0].gpuFrameTime : 0;
+            if (!noCounters) FrameTimingManager.CaptureFrameTimings();
+            var gpu = !noCounters && FrameTimingManager.GetLatestTimings(1,timing) > 0 ? timing[0].gpuFrameTime : 0;
             var pos = actor.position;
             float intended, actual;
             if (ecs)
@@ -235,7 +327,7 @@ namespace Emberdelve.Review
                 actual = Time.deltaTime > 0 && series.Count > 0 ?
                     Vector2.Distance(new Vector2(pos.x,pos.z),new Vector2(series[series.Count-1].x,series[series.Count-1].z))/Time.deltaTime : 0;
             }
-            if (snapshots < managed.Length && now-start >= snapshots)
+            if (!noCounters && snapshots < managed.Length && now-start >= snapshots)
             {
                 managed[snapshots] = GC.GetTotalMemory(false);
                 total[snapshots++] = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
@@ -594,11 +686,14 @@ namespace Emberdelve.Review
                 // Standalone batch mode can omit the automatic camera loop even on a graphics device.
                 if (stage >= 3)
                 {
-                    if (!view || !actor)
+                    // A scene change can dispose the ECS worlds one player loop
+                    // before Unity destroys the old camera and actor.
+                    if (!view || !actor || (ecs && (!game || game.Server == null || !game.Server.IsCreated ||
+                        (stage == 5 && !game.Server.EntityManager.Exists(owner)))))
                     {
                         // A legitimate elimination can return the raid to the lobby before
                         // the route completes. Never include lobby frames or accept a short run.
-                        Debug.LogWarning($"[RaidSample] raid ended during stage {stage}, rejected samples={series.Count}");
+                        Debug.LogWarning($"[RaidSample] raid ended during stage {stage}, rejected samples={series.Count} elapsed={now-start:F2}");
                         Stop(5);
                         return;
                     }
@@ -632,13 +727,22 @@ namespace Emberdelve.Review
                         if (Click("EnterRaid")) stage = 2;
                         break;
                     case 2:
+                        if (ecs && !Emberdelve.Items.OfflineProfileSession.HasRaid)
+                            throw new InvalidOperationException("Raid ended before the player was admitted");
                         if (!Bind()) return;
                         start = now;
                         stage = 3;
                         break;
                     case 3:
+                        if (tracePhases && ecs && warmFrames%30 == 0)
+                            visibilityChecks += DakaDaka.CryptDemo.CryptRoomSight.CheckClientVisibility(view);
                         Commands(-1);
                         if (now-start < (look ? 3 : Warmup) || rendered < 5) return;
+                        if (tracePhases && ecs)
+                        {
+                            if (visibilityChecks == 0) throw new InvalidOperationException("No visible room sample");
+                            Debug.Log($"[RaidSample] visibility comparisons={visibilityChecks}");
+                        }
                         Census("warm");
                         origin = actor.position;
                         if (!monsters) PrepareHud();
@@ -675,6 +779,7 @@ namespace Emberdelve.Review
                         }
                         break;
                     case 4:
+                        if (tracePhases) TraceLoop();
                         start = last = now;
                         firstRender = previous = rendered;
                         previousProbe = 0;
@@ -684,14 +789,17 @@ namespace Emberdelve.Review
                         Measure(now);
                         Commands(now-start);
                         previousProbe = (Time.realtimeSinceStartupAsDouble-now)*1000;
-                        if (now-start < Duration) return;
+                        if (now-start < duration) return;
                         Commands(-1);
                         Save();
+                        EndTrace();
                         Census("end");
                         start = Time.realtimeSinceStartupAsDouble;
                         stage = 6;
                         break;
                     case 6:
+                        if (tracePhases && ecs && !record)
+                            DakaDaka.CryptDemo.CryptRoomSight.CheckClientVisibility(view);
                         double t = now-start;
                         if (t < 6)
                         {
@@ -719,6 +827,7 @@ namespace Emberdelve.Review
         private void Stop(int code)
         {
             stopped = true;
+            EndTrace();
             RenderPipelineManager.endCameraRendering -= Count;
             if (view) view.targetTexture = null;
             if (overlay)

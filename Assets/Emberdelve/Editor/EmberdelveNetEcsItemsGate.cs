@@ -106,8 +106,9 @@ namespace Emberdelve.EditorTools
                 "Bounded merge");
             using var world = new World("Inventory commands", WorldFlags.GameServer);
             var em = world.EntityManager;
-            var singleton = em.CreateEntity(typeof(ItemUid));
-            em.AddBuffer<BagDeparture>(singleton);
+            var singleton = em.CreateEntity(typeof(ItemUid),typeof(NetworkTime));
+            em.SetComponentData(singleton,new NetworkTime { ServerTick = new NetworkTick(1u) });
+            em.AddBuffer<BagDeparture>(singleton).Add(default); // Empty departure must still drain at the end of the command phase.
             em.AddBuffer<InventoryIntent>(singleton);
             var identity = world.GetOrCreateSystem<ItemIdentitySystem>();
             var apply = world.GetOrCreateSystem<InventoryCommandSystem>();
@@ -124,6 +125,7 @@ namespace Emberdelve.EditorTools
                     em.GetBuffer<LootGrant>(grid).Length == 1, "Full container discarded grant " + kind);
                 em.DestroyEntity(grid);
             }
+            Check(em.GetBuffer<BagDeparture>(singleton).IsEmpty, "Command phase did not complete");
             var exhausted = Grid(em,ContainerKind.Bag,2,2);
             em.SetComponentData(singleton,new ItemUid { Last = ulong.MaxValue });
             em.GetBuffer<LootGrant>(exhausted).Add(Grant("EmberCoin",2));
@@ -430,6 +432,20 @@ namespace Emberdelve.EditorTools
                 foreach (var marker in owner.GetBuffer<NearbyLoot>(actor))
                     if (marker.Kind == ContainerKind.Ground) dropped = true;
                 if (!dropped) return false;
+                using var pending = em.CreateEntityQuery(typeof(PendingDrop));
+                Check(pending.IsEmptyIgnoreFilter,"Drop not finalized");
+                using var parcels = em.CreateEntityQuery(typeof(ContainerInfo),typeof(InventoryItem));
+                using var holders = parcels.ToEntityArray(Allocator.Temp);
+                int copies = 0;
+                foreach (var holder in holders)
+                foreach (var item in em.GetBuffer<InventoryItem>(holder,true))
+                {
+                    if (item.Uid != utility) continue;
+                    copies++;
+                    Check(em.GetComponentData<ContainerInfo>(holder).Kind == ContainerKind.Ground &&
+                        em.HasComponent<Interactable>(holder),"Dropped item has no reachable parcel");
+                }
+                Check(copies == 1,"Missing or duplicate drop");
                 Debug.Log("[Items] equipment, physical belt and ground transfer OK");
                 Send(winner,Request(winner,11,InventoryAction.Store,coins,0,0));
                 return true;

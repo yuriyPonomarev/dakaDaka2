@@ -52,10 +52,12 @@ namespace Emberdelve.Components
         public ulong Fill0, Fill1, Fill2;
     }
 
-    public struct FloorReadyRequest : IRpcCommand
+    // Protocol 18 has a new RPC identity. A six-word floor acknowledgement from
+    // earlier builds cannot be decoded as a loadout with a missing skill word.
+    public struct FloorAdmissionRpc : IRpcCommand
     {
         public int Version, Preset, Floor, Seed;
-        public uint ClassId, Fingerprint;
+        public uint ClassId, Fingerprint, Skills;
     }
 
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
