@@ -158,6 +158,7 @@ namespace Emberdelve.App
             SceneSystem.LoadSceneAsync(world.Unmanaged, Content.SceneGUID);
         }
 
+        private void OnApplicationQuit() => CloseSession();
         private void OnDestroy() => CloseSession();
 
         public void CloseSession()

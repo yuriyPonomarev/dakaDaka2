@@ -51,12 +51,16 @@ namespace Emberdelve.EditorTools
         public static void Run() => Begin(false);
         public static void RunRivals() => Begin(true);
 
-        private static void Begin(bool rivals)
+        private static bool DoorsOnly => SessionState.GetBool(Pending+".Doors",false);
+        public static void RunDoorQueue() => Begin(true,true);
+
+        private static void Begin(bool rivals, bool doors = false)
         {
             EcsProbeGates.RequireBatch();
             EditorSceneManager.OpenScene(EmberdelveEcsSliceBuilder.FloorScene);
             var launcher = Object.FindFirstObjectByType<SliceLauncher>();
             SessionState.SetBool(Pending+".Rivals",rivals);
+            SessionState.SetBool(Pending+".Doors",doors);
             launcher.Players = rivals ? 1 : 2;
             if (rivals) launcher.Port = 0;
             launcher.SimulateFloorTransport = true;
@@ -79,8 +83,9 @@ namespace Emberdelve.EditorTools
             profile?.Dispose();
             SessionState.EraseBool(Pending);
             EditorApplication.update -= Poll;
-            string name = RivalsOnly ? "NetEcsEscape.RunRivals" : "NetEcsEscape";
+            string name = DoorsOnly ? "NetEcsEscape.RunDoorQueue" : RivalsOnly ? "NetEcsEscape.RunRivals" : "NetEcsEscape";
             SessionState.EraseBool(Pending+".Rivals");
+            SessionState.EraseBool(Pending+".Doors");
             EcsProbeGates.Report(name,pass,checks);
         }
 
@@ -350,6 +355,80 @@ namespace Emberdelve.EditorTools
             return true;
         }
 
+        private static Entity testDoor, first, second;
+        private static bool opened, passedFirst, passedSecond, queued;
+        private static NetworkTick began;
+
+        private static void DoorQueue(EntityManager em)
+        {
+            if (stage == 0)
+            {
+                if (!Ready(em,1)) return;
+                // Fix only the destinations. Both rivals use the real route, controller,
+                // look ray, hold command, latch, hinge and collisions throughout.
+                server.Unmanaged.ResolveSystemStateRef(server.GetExistingSystem<BotPlanSystem>()).Enabled = false;
+                server.Unmanaged.ResolveSystemStateRef(server.GetExistingSystem<PerceptionSystem>()).Enabled = false;
+                server.Unmanaged.ResolveSystemStateRef(server.GetExistingSystem<BrainSystem>()).Enabled = false;
+                var grid = Read<NavGrid>(em);
+                using var population = em.CreateEntityQuery(typeof(PathRequest),typeof(LocalTransform));
+                using var actors = population.ToEntityArray(Allocator.Temp);
+                foreach (var actor in actors)
+                {
+                    var p = em.GetComponentData<LocalTransform>(actor).Position;
+                    em.SetComponentData(actor,new PathRequest { Goal = grid.Index(p) });
+                    em.GetBuffer<PathStep>(actor).Clear();
+                    if (em.HasComponent<AggroTarget>(actor)) em.SetComponentData(actor,default(AggroTarget));
+                    if (!em.HasComponent<BotBrain>(actor) || em.GetComponentData<Health>(actor).Value <= 0) continue;
+                    em.SetComponentData(actor,new BotBrain { Rival = true, Outfitted = true });
+                    if (first == Entity.Null) first = actor;
+                    else if (second == Entity.Null) second = actor;
+                }
+                Check(second != Entity.Null,"Missing rivals");
+                using var doors = em.CreateEntityQuery(typeof(DoorLatch),typeof(LocalTransform));
+                using var candidates = doors.ToEntityArray(Allocator.Temp);
+                foreach (var door in candidates)
+                {
+                    if (em.GetComponentData<DoorLatch>(door).Open) continue;
+                    var pose = em.GetComponentData<LocalTransform>(door);
+                    int a = grid.Index(pose.TransformPoint(new float3(-.5f,0,-2.5f)));
+                    int b = grid.Index(pose.TransformPoint(new float3(-.5f,0,2.5f)));
+                    if (a < 0 || b < 0 || !grid.Graph.Value.Nodes[a].Walkable || !grid.Graph.Value.Nodes[b].Walkable) continue;
+                    var route = em.GetBuffer<PathStep>(first);
+                    FloorNavigation.Search(grid,a,b,route);
+                    if (route.IsEmpty || route.Length*grid.Pitch > 7f) { route.Clear(); continue; }
+                    testDoor = door;
+                    em.SetComponentData(first,LocalTransform.FromPosition(grid.Center(a)+math.up()*.02f));
+                    em.SetComponentData(second,LocalTransform.FromPosition(grid.Center(b)+math.up()*.02f));
+                    em.SetComponentData(first,new PathRequest { Goal = b });
+                    em.SetComponentData(second,new PathRequest { Goal = a });
+                    break;
+                }
+                Check(testDoor != Entity.Null,"No short route through a closed door");
+                began = Read<NetworkTime>(em).ServerTick;
+                stage = 1;
+                return;
+            }
+
+            var frame = em.GetComponentData<LocalTransform>(testDoor);
+            var lane = em.GetComponentData<DoorLatch>(testDoor);
+            float3 left = frame.InverseTransformPoint(em.GetComponentData<LocalTransform>(first).Position);
+            float3 right = frame.InverseTransformPoint(em.GetComponentData<LocalTransform>(second).Position);
+            int elapsed = Read<NetworkTime>(em).ServerTick.TicksSince(began);
+            if (opened && !lane.Open) throw new InvalidOperationException("Bot closed the door on its peer");
+            opened |= lane.Open;
+            queued |= lane.Passing == first && math.abs(right.x) > .85f || lane.Passing == second && math.abs(left.x) > .85f;
+            passedFirst |= left.z > 1.65f;
+            passedSecond |= right.z < -1.65f;
+            if (elapsed > SliceRoom.Hz*8)
+                throw new TimeoutException($"Door open={opened} owner={lane.Passing} queued={queued} first={left} second={right}");
+            if (!passedFirst || !passedSecond) return;
+            Check(opened && queued && lane.Passing == Entity.Null,"Missing open, yield or release");
+            Debug.Log($"[Escape] door queue passed ticks={elapsed} first={left} second={right}");
+            game.CloseSession();
+            Check(!server.IsCreated && !clients[0].IsCreated,"Door test retained a world");
+            Finish(true);
+        }
+
         private static void Lifecycle(double now)
         {
             if (game.Failure != null || remote && remote.Failure != null)
@@ -388,6 +467,7 @@ namespace Emberdelve.EditorTools
             clients = remote ? remote.Clients : game.Clients;
             if (server == null || clients == null || clients.Length == 0) return;
             var em = server.EntityManager;
+            if (DoorsOnly) { DoorQueue(em); return; }
             if (now-phaseTime > 60 && (run != 0 || floor != 1 || stage != 0))
             {
                 var clock = Read<RaidClock>(em);

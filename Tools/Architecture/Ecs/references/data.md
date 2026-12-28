@@ -202,7 +202,7 @@
 | `EnemyProfile[]` | Буфер | — | Baker | параметры поведения и ссылка на CombatProfile каждого вида из EnemyData |
 | `EnemyPostCount` | Singleton | — | `FloorPopulateSystem` | сколько мобов нужно создать до запуска часов этажа |
 | `FloorProp` | Компонент | — | `FloorBuildSystem`, `NavGridBuildSystem` | вид объекта, номер и комната |
-| `DoorLatch` | Компонент | — | `DoorSystem` | открыта ли дверь на сервере |
+| `DoorLatch` | Компонент | — | `DoorSystem`, `BotCommandSystem` | открыта ли дверь, кто проходит, сторона входа и срок приоритета. Клиенту передаётся только состояние двери через `FloorChanges` |
 | `PropHit[]` | Входящий | — | `MeleeSweepSystem`, `ProjectileMoveSystem` | урон от попадания по бочке, разбирает BreakableSystem |
 | `PropState` | Компонент | — | `ColliderStateSystem` | применённое локально состояние объекта |
 | `FloorChanges` | Компонент | да | `FloorChangesSystem` | битовые маски дверей, разбитых бочек и погашенных ламп для владельца |
@@ -222,7 +222,7 @@
 | `NavGrid` | Компонент | — | `NavGridBuildSystem` | проходимая сетка этажа |
 | `NavBlocker` | Флаг | — | `DoorSystem` | закрывает ячейку сетки |
 | `PathRequest` | Компонент | — | `BrainSystem`, `BotPlanSystem`, `BotCommandSystem` | цель маршрута и временно занятая клетка для обхода |
-| `PathStep[]` | Буфер | — | `PathfindSystem` | точки пути |
+| `PathStep[]` | Буфер | — | `PathfindSystem`, `BotCommandSystem`, `BotPlanSystem`, `BrainSystem` | точки пути в обратном порядке |
 | `DoorState` | Компонент | да | `DoorSystem` | открыта, заперта |
 | `Breakable` | Компонент | — | `BreakableSystem` | прочность на сервере, разрушение передаётся в FloorChanges |
 | `WorldLight` | Компонент | — | `WorldLightSystem` | свет на сервере, состояние передаётся в FloorChanges |

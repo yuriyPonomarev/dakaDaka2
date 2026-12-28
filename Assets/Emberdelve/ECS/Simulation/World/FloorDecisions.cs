@@ -628,6 +628,74 @@ namespace Emberdelve.Simulation.World
             return FloorNavigation.Follow(grid,position,path);
         }
 
+        // Inspect the next segments, including shortcuts. A nearby route can run
+        // parallel to the wall or turn away without using this opening.
+        private static bool Crosses(NavGrid grid, LocalTransform door, float3 local, DynamicBuffer<PathStep> path)
+        {
+            if (math.abs(local.x) > 1.65f || math.abs(local.z) > 2.85f || math.abs(local.y) > 2.2f) return false;
+            for (int i = path.Length-1; i >= math.max(0,path.Length-8); --i)
+            {
+                float3 next = door.InverseTransformPoint(grid.Center(path[i].Cell));
+                if (local.z*next.z <= 0 && math.abs(next.z-local.z) > .001f)
+                    return math.abs(math.lerp(local.x,next.x,local.z/(local.z-next.z))) < 1f;
+                local = next;
+            }
+            return false;
+        }
+
+        private void ReserveDoors(ref SystemState state, NavGrid grid, NetworkTick tick)
+        {
+            foreach (var (door,pose) in SystemAPI.Query<RefRW<DoorLatch>,RefRO<LocalTransform>>())
+            {
+                ref var lane = ref door.ValueRW;
+                var frame = pose.ValueRO;
+                Entity best = Entity.Null;
+                float score = float.MaxValue, side = 0;
+                foreach (var (brain,body,hp,path,bot) in SystemAPI.Query<RefRO<BotBrain>,RefRO<LocalTransform>,
+                    RefRO<Health>,DynamicBuffer<PathStep>>().WithEntityAccess())
+                {
+                    if (!brain.ValueRO.Rival || brain.ValueRO.Leaving || hp.ValueRO.Value <= 0) continue;
+                    float3 local = frame.InverseTransformPoint(body.ValueRO.Position);
+                    bool owns = bot == lane.Passing;
+                    float depth = local.z*lane.Side;
+                    // Finish the exit even if the planner has already built a route
+                    // from the far cell. Never consume a waypoint on the way back.
+                    if (owns && depth <= -.95f)
+                    {
+                        path.Clear();
+                        continue;
+                    }
+                    if (!(owns && depth <= 0 && math.abs(local.x) < 1f) && !Crosses(grid,frame,local,path)) continue;
+                    if (owns && lane.Until.IsNewerThan(tick)) { best = bot; break; }
+                    float distance = math.lengthsq(local.xz) + (owns ? 16f : 0f);
+                    if (distance > score || (distance == score && bot.Index >= best.Index)) continue;
+                    best = bot;
+                    score = distance;
+                    side = owns ? lane.Side : math.select(-1f,1f,local.z >= 0);
+                }
+                if (best == lane.Passing && (best == Entity.Null || lane.Until.IsNewerThan(tick))) continue;
+                lane.Passing = best;
+                lane.Side = side;
+                lane.Until = tick;
+                lane.Until.Add(2*SliceRoom.Hz);
+            }
+        }
+
+        private static float3 WaitAside(NavGrid grid, CollisionWorld world, LocalTransform door, float3 p, float3 local)
+        {
+            float side = math.select(-1f,1f,local.z >= 0);
+            float lateral = math.select(-1.15f,1.15f,local.x >= 0);
+            float depth = math.max(1.35f,math.abs(local.z))*side;
+            for (int i = 0; i < 3; ++i)
+            {
+                float3 goal = door.TransformPoint(new float3(i == 2 ? local.x : lateral,local.y,depth));
+                if (math.distancesq(p,goal) < .12f*.12f) return default;
+                if (ClearWalk(grid,world,p,goal)) return math.normalizesafe(goal-p);
+                lateral = -lateral;
+            }
+            return default;
+        }
+
         private static void CheckProgress(NavGrid grid, float3 position, float3 travel, bool moving,
             NetworkTick now, ref BotBrain brain, ref PathRequest request, DynamicBuffer<PathStep> path)
         {
@@ -676,6 +744,7 @@ namespace Emberdelve.Simulation.World
             var grid = SystemAPI.GetSingleton<NavGrid>();
             var world = SystemAPI.GetSingleton<PhysicsWorldSingleton>().CollisionWorld;
             var now = SystemAPI.GetSingleton<NetworkTime>().ServerTick;
+            ReserveDoors(ref state,grid,now);
             foreach (var (bot,pose,cmd,path,hp,focus,weapon,self) in SystemAPI.Query<RefRW<BotBrain>,RefRO<LocalTransform>,
                 RefRW<PlayerCommand>,DynamicBuffer<PathStep>,RefRO<Health>,RefRO<InteractionTarget>,RefRO<WeaponState>>().WithEntityAccess())
             {
@@ -754,8 +823,34 @@ namespace Emberdelve.Simulation.World
                         }
                     }
                 }
+                bool waiting = false;
+                Entity passage = Entity.Null;
+                if (plan.Rival && !input.Interact && !input.AttackHeld && math.lengthsq(travel) > .01f)
+                {
+                    foreach (var (latch,frame,door) in SystemAPI.Query<RefRO<DoorLatch>,RefRO<LocalTransform>>().WithEntityAccess())
+                    {
+                        var lane = latch.ValueRO;
+                        if (lane.Passing == Entity.Null) continue;
+                        var doorway = frame.ValueRO;
+                        var local = doorway.InverseTransformPoint(p);
+                        if (lane.Passing != self && !Crosses(grid,doorway,local,path)) continue;
+                        passage = door;
+                        waiting = lane.Passing != self;
+                        if (waiting) travel = WaitAside(grid,world,doorway,p,local);
+                        else
+                        {
+                            // Align before entering. The open hinge still has a collider.
+                            float z = math.abs(local.x) > .2f && local.z*lane.Side > .5f ? .8f : -1.15f;
+                            float3 goal = doorway.TransformPoint(new float3(0,local.y,z*lane.Side));
+                            travel = math.normalizesafe(goal-p);
+                        }
+                        if (!engagement) direction = waiting || !lane.Open ? doorway.Position-p : travel;
+                        break;
+                    }
+                }
                 var facingObject = focus.ValueRO.Value;
-                if (SystemAPI.HasComponent<DoorLatch>(facingObject) && !SystemAPI.GetComponent<DoorLatch>(facingObject).Open)
+                if (!waiting && (passage == Entity.Null || passage == facingObject) &&
+                    SystemAPI.HasComponent<DoorLatch>(facingObject) && !SystemAPI.GetComponent<DoorLatch>(facingObject).Open)
                     input.Interact = true;
                 if (!engagement && SystemAPI.HasComponent<Breakable>(facingObject) && weapon.ValueRO.Phase == AttackPhase.Idle)
                 {
@@ -772,7 +867,7 @@ namespace Emberdelve.Simulation.World
                 else { input.Aim.x = angles.x; plan.YawVelocity = 0; }
                 const float pitchStep = 360f/SliceRoom.Hz;
                 input.Aim.y = angles.y+math.clamp(input.Aim.y-angles.y,-pitchStep,pitchStep);
-                bool moving = math.lengthsq(travel) > .01f && !input.Interact && !input.AttackHeld &&
+                bool moving = !waiting && math.lengthsq(travel) > .01f && !input.Interact && !input.AttackHeld &&
                     weapon.ValueRO.Phase == AttackPhase.Idle && !draw.Start.IsValid;
                 CheckProgress(grid,p,travel,moving,now,ref plan,ref request,path);
                 input.Move = math.rotate(quaternion.RotateY(math.radians(-input.Aim.x)),travel).xz;

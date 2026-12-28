@@ -15,7 +15,7 @@ namespace Emberdelve.Simulation.World
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            foreach (var events in SystemAPI.Query<DynamicBuffer<InteractionDone>>())
+            foreach (var (events,user) in SystemAPI.Query<DynamicBuffer<InteractionDone>>().WithEntityAccess())
             for (int i = events.Length-1; i >= 0; --i)
             {
                 var target = events[i].Target;
@@ -24,6 +24,8 @@ namespace Emberdelve.Simulation.World
                 events.RemoveAt(i);
                 if (latch.Open)
                 {
+                    // Bots request "open". Two requests in one tick must not re-latch it.
+                    if (SystemAPI.HasComponent<BotBrain>(user)) continue;
                     bool occupied = false;
                     var door = SystemAPI.GetComponent<LocalTransform>(target);
                     foreach (var actor in SystemAPI.Query<RefRO<LocalTransform>>().WithAll<PlayerIdentity>())
@@ -33,7 +35,8 @@ namespace Emberdelve.Simulation.World
                     }
                     if (occupied) continue;
                 }
-                SystemAPI.SetComponent(target,new DoorLatch { Open = !latch.Open });
+                latch.Open = !latch.Open;
+                SystemAPI.SetComponent(target,latch);
             }
             // A patrol may push open the next door on its path, never a wall or a hidden passage.
             foreach (var (door,pose) in SystemAPI.Query<RefRW<DoorLatch>,RefRO<LocalTransform>>())

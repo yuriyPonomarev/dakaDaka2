@@ -101,8 +101,8 @@ namespace DakaDaka.CryptDemo
 
         // Only the static floor belongs to this view. The ECS presentation group still
         // controls actors, interactable props, doors and their lifetime.
-        public static void InstallClient(Transform root, Camera camera, GameObject[] cells, float[] heights,
-            List<(int A, int B, Vector3 Centre, Vector3 IntoA)> passages)
+        public static CryptRoomSight InstallClient(Transform root, Camera camera, GameObject[] cells, float[] heights,
+            List<(int A, int B, Vector3 Centre, Vector3 IntoA)> passages, Transform fixtures)
         {
             var go = new GameObject("Room sight");
             go.SetActive(false);
@@ -113,7 +113,8 @@ namespace DakaDaka.CryptDemo
             // Scope the budget to the floor, excluding carried lights and interactive ECS props.
             lamps.AddRange(root.GetComponentsInChildren<Light>(true));
             sight._levelMask = LayerMask.GetMask(GameConfig.LevelLayerName);
-            sight._roots = new Transform[cells.Length];
+            sight._roots = new Transform[cells.Length + 1];
+            sight._roots[cells.Length] = fixtures;
             sight._centres = new Vector3[cells.Length];
             sight._ceilings = new float[cells.Length];
             sight._lit = new int[cells.Length];
@@ -133,6 +134,22 @@ namespace DakaDaka.CryptDemo
                     IntoA = p.IntoA, Along = Vector3.Cross(Vector3.up,p.IntoA) };
             }
             go.SetActive(true);
+            return sight;
+        }
+
+        // Camera cuts and gaps in rendering have no reliable visibility sample.
+        public bool HidesClientBody(Vector3 feet)
+        {
+            if (_all || !Enabled || !isActiveAndEnabled || Time.frameCount - _frame > 1 || !_clientCamera ||
+                _clientCamera.projectionMatrix * _clientCamera.worldToCameraMatrix != _lastView) return false;
+            return HiddenByRooms(feet, 3f);
+        }
+
+        private bool HiddenByRooms(Vector3 at, float radius)
+        {
+            Vector3 min = at + new Vector3(-radius, -radius, -radius), max = at + new Vector3(radius, radius + 1f, radius);
+            int rooms = Rooms(min, max);
+            return rooms != 0 && (rooms & _seen) == 0 && (Shades(min, max, rooms) & _seen) == 0;
         }
 
         /// <summary>Watches over an assembled map. <paramref name="rooms"/>: the placed modules in cell order; <paramref name="doorways"/>: the doors and plugs.</summary>
@@ -216,6 +233,7 @@ namespace DakaDaka.CryptDemo
         {
             RenderPipelineManager.beginCameraRendering -= Look;
             Live.Remove(this);
+            Found.Clear();
             ShowAll();
         }
 
@@ -638,11 +656,7 @@ namespace DakaDaka.CryptDemo
             bool hide = false;
             if (body.Rig == null || (!body.Rig.IsLocallyControlled && !body.Rig.IsInFloorTransit))
             {
-                Vector3 at = body.Owner.transform.position;
-                float radius = Mathf.Max(body.Radius, 2.5f);
-                Vector3 min = at + new Vector3(-radius, -radius, -radius), max = at + new Vector3(radius, radius + 1f, radius);
-                int rooms = Rooms(min, max);
-                hide = rooms != 0 && ((rooms | Shades(min, max, rooms)) & _seen) == 0;
+                hide = HiddenByRooms(body.Owner.transform.position, Mathf.Max(body.Radius, 2.5f));
             }
             if (!hide) body.Shown = Time.frameCount;
             if (hide == body.Hidden) return;

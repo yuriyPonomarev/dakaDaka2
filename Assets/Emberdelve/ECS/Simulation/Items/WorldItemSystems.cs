@@ -1,3 +1,4 @@
+using Unity.Burst;
 using Emberdelve.Components;
 using Unity.Collections;
 using Unity.Entities;
@@ -134,8 +135,10 @@ namespace Emberdelve.Simulation.Items
 
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
     [UpdateInGroup(typeof(SpawnStage)), UpdateAfter(typeof(ItemSpawnSystem))]
+    [BurstCompile]
     public partial struct NearbyLootSystem : ISystem
     {
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             using var markers = new NativeList<NearbyLoot>(Allocator.Temp);
@@ -153,7 +156,7 @@ namespace Emberdelve.Simulation.Items
                     Position = pos.ValueRO.Position, Open = SystemAPI.HasComponent<ChestState>(entity)
                         && SystemAPI.GetComponent<ChestState>(entity).Open });
             }
-            foreach (var (pose, nearby) in SystemAPI.Query<RefRO<LocalTransform>, DynamicBuffer<NearbyLoot>>())
+            foreach (var (pose, nearby) in SystemAPI.Query<RefRO<LocalTransform>, DynamicBuffer<NearbyLoot>>().WithNone<BotTag>())
             {
                 nearby.Clear();
                 foreach (var marker in markers)

@@ -355,6 +355,7 @@ namespace Emberdelve.Simulation.World
     }
 
     [BurstCompile]
+    [WithNone(typeof(Dead))]
     public partial struct RouteJob : IJobEntity
     {
         public NavGrid Grid;
@@ -373,9 +374,11 @@ namespace Emberdelve.Simulation.World
 
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
     [UpdateInGroup(typeof(CommandStage),OrderFirst = true)]
+    [BurstCompile]
     public partial struct PathfindSystem : ISystem
     {
         public void OnCreate(ref SystemState state) => state.RequireForUpdate<NavGrid>();
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             state.Dependency = new RouteJob { Grid = SystemAPI.GetSingleton<NavGrid>() }.ScheduleParallel(state.Dependency);

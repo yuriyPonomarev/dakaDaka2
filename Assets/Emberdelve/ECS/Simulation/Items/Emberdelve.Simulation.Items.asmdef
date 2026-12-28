@@ -4,6 +4,7 @@
     "Emberdelve.Rules",
     "Emberdelve.Components",
     "Unity.Entities",
+    "Unity.Burst",
     "Unity.NetCode",
     "Unity.Collections",
     "Unity.Mathematics",

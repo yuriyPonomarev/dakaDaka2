@@ -42,7 +42,14 @@ namespace Emberdelve.Components
 
     public enum PropKind : byte { Wall, Door, Barrel, Lamp, Closure }
     public struct FloorProp : IComponentData { public PropKind Kind; public int Index, Room; }
-    public struct DoorLatch : IComponentData { public bool Open; }
+    public struct DoorLatch : IComponentData
+    {
+        public bool Open;
+        // Server-only traffic, independent of the replicated door bit.
+        public Entity Passing;
+        public float Side;
+        public NetworkTick Until;
+    }
     public struct WorldLight : IComponentData { public bool Dark; }
     public struct Breakable : IComponentData { public float Remaining; }
     public struct PropHit : IBufferElementData { public float Amount; }

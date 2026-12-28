@@ -59,10 +59,10 @@
 | `PerceptionSystem` | Emberdelve.Simulation.World | выбирает цели по зрению и слуху |
 | `AttackChoiceSystem` | Emberdelve.Simulation.World | выбирает вариант удара по дистанции, фиксирует направление после выбора, отменяет замах при потере цели, выпускает стрелу или огненный шар с учётом потолка |
 | `BrainSystem` | Emberdelve.Simulation.World | управляет пробуждением, погоней и отступлением, передаёт тревогу по залу |
-| `PathfindSystem` | Emberdelve.Simulation.World | строит путь по сетке в фоновой задаче и учитывает временно занятую клетку конкретного бота |
+| `PathfindSystem` | Emberdelve.Simulation.World | строит путь по сетке для живых персонажей и учитывает временно занятую клетку конкретного бота |
 | `SteeringSystem` | Emberdelve.Simulation.World | ведёт моба по пути и применяет перемещение из кривой выпада с ограничением у цели |
 | `BotPlanSystem` | Emberdelve.Simulation.World | для соперников выбирает видимого игрока, вход в зону с прогнозом на 10 с, доступный портал, предмет на земле или патруль. Спутник отряда выбирает моба или сундук |
-| `BotCommandSystem` | Emberdelve.Simulation.World | проверяет ширину пути и связи клеток, отслеживает смещение при ходьбе и запрашивает обход. Сглаживает поворот, учитывает замах, управляет стрельбой и взаимодействием |
+| `BotCommandSystem` | Emberdelve.Simulation.World | проверяет ширину пути и связи клеток, отслеживает смещение при ходьбе и запрашивает обход. Выбирает одного бота для прохода по центру двери и отводит встречного в сторону. Сглаживает поворот, учитывает замах, управляет стрельбой и взаимодействием |
 
 ## 4. Движение
 
@@ -137,7 +137,7 @@
 | Система | Сборка | Что делает |
 |---|---|---|
 | `InteractionHoldSystem` | Emberdelve.Simulation.Player | считает удержание кнопки |
-| `DoorSystem` | Emberdelve.Simulation.World | открывает и закрывает двери |
+| `DoorSystem` | Emberdelve.Simulation.World | игрок открывает и закрывает дверь, повторная команда бота оставляет её открытой |
 | `ChestOpenSystem` | Emberdelve.Simulation.Items | открывает сундук после удержания |
 | `WorldLightSystem` | Emberdelve.Simulation.World | зажигает и гасит источники |
 | `FloorChangesSystem` | Emberdelve.Simulation.World | собирает маски состояний объектов этажа для владельца |
@@ -149,7 +149,7 @@
 
 | Система | Сборка | Что делает |
 |---|---|---|
-| `NearbyLootSystem` | Emberdelve.Simulation.Items | передаёт координаты контейнеров и модель открыто лежащего предмета без содержимого сундуков и тел |
+| `NearbyLootSystem` | Emberdelve.Simulation.Items | передаёт игрокам координаты контейнеров и модель открыто лежащего предмета без содержимого сундуков и тел |
 | `ChestViewSystem` | Emberdelve.View | отображает сундук по публичному состоянию |
 | `LootRollSystem` | Emberdelve.Simulation.Items | бросает добычу по таблице и seed |
 | `ItemIdentitySystem` | Emberdelve.Simulation.Items | выдаёт номера экземпляров |
@@ -231,12 +231,12 @@
 | Система | Сборка | Что делает |
 |---|---|---|
 | `ViewSpawnSystem` | Emberdelve.View | создаёт GameObject для сущности |
-| `ViewTransformSystem` | Emberdelve.View | сглаживает позицию владельца и скрывает дальние тела вне поля зрения и невидимые комнаты с учётом снарядов |
-| `ViewDespawnSystem` | Emberdelve.View | возвращает вид в пул |
+| `ViewTransformSystem` | Emberdelve.View | сглаживает позицию владельца и скрывает дальние тела вне поля зрения и за стенами с учётом видимости комнат и теней |
+| `ViewDespawnSystem` | Emberdelve.View | освобождает модели снарядов и возвращает вид в пул |
 | `HudBindSystem` | Emberdelve.UI | передаёт показатели локального игрока, пояса и рейда в общий HUD через `IRaidHud`, отправляет запросы инвентаря |
 | `CameraFollowSystem` | Emberdelve.View | привязывает камеру к высоте глаз. В сетевой комнате камера за плечом |
 | `PoseInputSystem` | Emberdelve.View | готовит вход для позы |
-| `WeaponViewSystem` | Emberdelve.View | меняет модель и хват |
+| `WeaponViewSystem` | Emberdelve.View | меняет модель и хват, показывает летящие снаряды независимо от видимости стрелка |
 | `EnemyViewSystem` | Emberdelve.View | передаёт скорость, вариант и фазы атаки, параметры предупреждения, пробуждение и смерть контроллеру модели |
 | `CombatFxSystem` | Emberdelve.View | проигрывает вспышки и искры |
 | `LightBudgetSystem` | Emberdelve.View | выбирает источники в видимых комнатах по расстоянию и радиусу света, ограничивает число теней |

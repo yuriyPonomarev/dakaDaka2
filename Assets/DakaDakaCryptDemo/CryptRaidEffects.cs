@@ -36,11 +36,14 @@ namespace DakaDaka.CryptDemo
             if (!secret) CryptRaidLighting.MarkOpening(transform,at,inward);
         }
 
-        public void Complete(GameObject[] cells)
+        CryptRoomSight sight;
+        public bool HidesBody(Vector3 feet) => sight && sight.HidesClientBody(feet);
+
+        public void Complete(GameObject[] cells, Transform fixtures)
         {
             var heights = new float[cells.Length];
             for (int i = 0; i < cells.Length; i++) heights[i] = rooms[cells[i].transform].wallHeight;
-            CryptRoomSight.InstallClient(transform,clientCamera,cells,heights,passages);
+            sight = CryptRoomSight.InstallClient(transform,clientCamera,cells,heights,passages,fixtures);
         }
 
         public Material stone;

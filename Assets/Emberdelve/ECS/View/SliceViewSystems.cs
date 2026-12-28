@@ -38,7 +38,7 @@ namespace Emberdelve.View
         void YieldToWall(Vector3 retreat);
         float CrouchDrop { get; }
         bool CameraEye(bool firstPerson, out Vector3 eye);
-        GameObject CreateArrow();
+        GameObject CreateArrow(int preset);
         bool Blade(out Vector3 grip, out Vector3 tip);
         void Brace(Vector3 offset);
     }
@@ -92,7 +92,16 @@ namespace Emberdelve.View
             public bool Fresh, Hidden;
             public SlicePoseFrame Frame;
             public ActiveWeapon Gear;
+            // Projectiles live in world space. A hidden shooter must not hide an
+            // arrow in the camera or wake a distant rig on every shot.
             public readonly List<GameObject> Arrows = new();
+
+            public void ClearProjectiles()
+            {
+                foreach (var arrow in Arrows)
+                    if (arrow) UnityEngine.Object.Destroy(arrow);
+                Arrows.Clear();
+            }
         }
         public readonly List<Instance> Instances = new();
         public int Rent(int prefab)
@@ -137,7 +146,10 @@ namespace Emberdelve.View
         {
             if (Pool == null) return;
             foreach (var item in Pool.Instances)
+            {
+                item.ClearProjectiles();
                 if (item.Object) UnityEngine.Object.Destroy(item.Object);
+            }
             Pool.Instances.Clear();
             Pool = null;
         }
@@ -162,7 +174,7 @@ namespace Emberdelve.View
         {
             var pool = World.GetExistingSystemManaged<ViewSpawnSystem>().Pool;
             if (pool == null) return;
-            var projectiles = SystemAPI.GetBufferLookup<ProjectileState>(true);
+            var rooms = World.GetExistingSystemManaged<RoomViewSystem>()?.Effects;
             if (pool.Camera) GeometryUtility.CalculateFrustumPlanes(pool.Camera,frustum);
             int visible = 0;
             if (SystemAPI.TryGetSingleton<NavGrid>(out var grid))
@@ -175,16 +187,15 @@ namespace Emberdelve.View
                 var root = item.Object.transform;
                 bool local = EntityManager.HasComponent<GhostOwnerIsLocal>(actor) &&
                     EntityManager.IsComponentEnabled<GhostOwnerIsLocal>(actor);
-                // Match room culling without returning an occupied view to the pool. Keep
-                // projectile owners active so arrows crossing into view never disappear.
+                // The pool keeps ownership of an occupied view even when its body is hidden.
                 int cell = !local && visible != 0 ? grid.Index(pose.ValueRO.Position) : -1;
                 // Keep nearby bodies and a generous margin for weapons and sudden turns.
                 Vector3 center = (Vector3)pose.ValueRO.Position + Vector3.up;
                 bool outside = !local && cell >= 0 && root != pool.ObserverTarget && pool.Camera &&
                     (center - pool.Camera.transform.position).sqrMagnitude > 64 &&
-                    !GeometryUtility.TestPlanesAABB(frustum,new Bounds(center,Vector3.one*6));
-                bool hidden = cell >= 0 && root != pool.ObserverTarget && ((visible & (1 << grid.Room(cell))) == 0 || outside) &&
-                    (!projectiles.HasBuffer(actor) || projectiles[actor].IsEmpty);
+                    (!GeometryUtility.TestPlanesAABB(frustum,new Bounds(center,Vector3.one*6)) ||
+                     rooms != null && rooms.HidesBody(pose.ValueRO.Position));
+                bool hidden = cell >= 0 && root != pool.ObserverTarget && ((visible & (1 << grid.Room(cell))) == 0 || outside);
                 if (hidden != item.Hidden)
                 {
                     item.Hidden = hidden;
@@ -349,10 +360,12 @@ namespace Emberdelve.View
             foreach (var (view, actor) in SystemAPI.Query<RefRO<ViewId>>().WithAll<ViewPrefabId>().WithEntityAccess())
             {
                 var item = pool.Instances[view.ValueRO.Value];
-                if (item.Hidden) continue;
-                if (item.Pose != null) item.Pose.Present(in item.Frame);
-                else item.Body?.Present(in item.Frame);
-                if (item.Pose != null && hasWorld)
+                if (!item.Hidden)
+                {
+                    if (item.Pose != null) item.Pose.Present(in item.Frame);
+                    else item.Body?.Present(in item.Frame);
+                }
+                if (!item.Hidden && item.Pose != null && hasWorld)
                 {
                     var world = physics.CollisionWorld;
                     if ((item.Frame.Swing || item.Frame.Recoiling) && item.Pose.Blade(out var grip, out var tip))
@@ -382,13 +395,15 @@ namespace Emberdelve.View
                 {
                     if (item.Arrows.Count <= i)
                     {
-                        var arrow = item.Monster != null ? item.Monster.CreateProjectile() : item.Pose.CreateArrow();
-                        arrow.transform.SetParent(item.Object.transform, true);
+                        var arrow = item.Monster != null ? item.Monster.CreateProjectile() :
+                            item.Pose.CreateArrow((int)SystemAPI.GetComponent<CombatKitRef>(actor).Value.Value.Preset);
                         item.Arrows.Add(arrow);
                     }
                     var model = item.Arrows[i];
                     model.SetActive(true);
-                    model.transform.SetPositionAndRotation(flight[i].Position, Quaternion.LookRotation(flight[i].Velocity));
+                    var velocity = flight[i].Velocity;
+                    model.transform.SetPositionAndRotation(flight[i].Position,
+                        math.lengthsq(velocity) > 1e-8f ? Quaternion.LookRotation(velocity) : Quaternion.identity);
                 }
                 for (int i = item.Arrows.Count-1; i >= flight.Length; --i)
                 {
@@ -443,6 +458,7 @@ namespace Emberdelve.View
             using var ecb = new EntityCommandBuffer(Unity.Collections.Allocator.Temp);
             foreach (var (view, actor) in SystemAPI.Query<RefRO<ViewId>>().WithNone<ViewPrefabId>().WithEntityAccess())
             {
+                pool.Instances[view.ValueRO.Value].ClearProjectiles();
                 pool.Instances[view.ValueRO.Value].Pose?.CameraEye(false, out _);
                 pool.Instances[view.ValueRO.Value].Hidden = false;
                 pool.Instances[view.ValueRO.Value].Object.SetActive(false);

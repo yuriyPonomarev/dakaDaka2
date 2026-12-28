@@ -1,3 +1,4 @@
+using Unity.Burst;
 using Emberdelve.Components;
 using Emberdelve.Core;
 using Unity.Collections;
@@ -10,8 +11,10 @@ namespace Emberdelve.Simulation.Player
 {
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
     [UpdateInGroup(typeof(DamageStage), OrderFirst = true)]
+    [BurstCompile]
     public partial struct VitalsRegenSystem : ISystem
     {
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             var now = SystemAPI.GetSingleton<NetworkTime>().ServerTick;

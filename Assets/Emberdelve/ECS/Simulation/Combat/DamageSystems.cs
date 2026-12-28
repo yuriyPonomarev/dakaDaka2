@@ -1,3 +1,4 @@
+using Unity.Burst;
 using Emberdelve.Components;
 using Emberdelve.Core;
 using Unity.Collections;
@@ -12,8 +13,10 @@ namespace Emberdelve.Simulation.Combat
 {
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
     [UpdateInGroup(typeof(DamageStage))]
+    [BurstCompile]
     public partial struct StatusTickSystem : ISystem
     {
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             var now = SystemAPI.GetSingleton<NetworkTime>().ServerTick;
@@ -83,9 +86,11 @@ namespace Emberdelve.Simulation.Combat
 
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
     [UpdateInGroup(typeof(DamageStage), OrderLast = true), UpdateAfter(typeof(StatusTickSystem))]
+    [BurstCompile]
     public partial struct DamageApplySystem : ISystem
     {
         public void OnCreate(ref SystemState state) => state.RequireForUpdate<SliceRoom>();
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             var room = SystemAPI.GetSingletonEntity<SliceRoom>();
@@ -128,8 +133,10 @@ namespace Emberdelve.Simulation.Combat
 
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
     [UpdateInGroup(typeof(DamageStage), OrderLast = true), UpdateAfter(typeof(DamageApplySystem))]
+    [BurstCompile]
     public partial struct DeathSystem : ISystem
     {
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             var tick = SystemAPI.GetSingleton<NetworkTime>().ServerTick;
@@ -147,8 +154,10 @@ namespace Emberdelve.Simulation.Combat
 
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
     [UpdateInGroup(typeof(DamageStage), OrderLast = true), UpdateAfter(typeof(DeathSystem))]
+    [BurstCompile]
     public partial struct HitReactionSystem : ISystem
     {
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             var now = SystemAPI.GetSingleton<NetworkTime>().ServerTick;

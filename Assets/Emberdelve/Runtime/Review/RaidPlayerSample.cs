@@ -30,7 +30,7 @@ namespace Emberdelve.Review
         private struct SampleData
         {
             public int index, width, height, rendered, collections;
-            public double ms, main, render, gpu, submit;
+            public double ms, main, render, gpu, submit, untilUpdate, late, probe;
             public long draws, triangles, allocated;
             public float x, y, z, intended, actual;
         }
@@ -47,6 +47,10 @@ namespace Emberdelve.Review
         private int stage, rendered, previous, firstRender;
         private double start, last, deadline, next, submission;
         private int warmFrames;
+        private double updateAt, lateAt, previousProbe;
+        private void Update() => updateAt = Time.realtimeSinceStartupAsDouble;
+        private readonly long[] managed = new long[(int)Duration+1], total = new long[(int)Duration+1];
+        private int snapshots, remoteFlightFrames;
         private bool manual, timingValid;
         private SliceLauncher game;
         private PlayerRig rig;
@@ -111,6 +115,7 @@ namespace Emberdelve.Review
                     owner.GetSingleton<Health>().Value <= 0) return false;
                 var pool = w.GetExistingSystemManaged<ViewSpawnSystem>().Pool;
                 actor = pool.Instances[owner.GetSingleton<ViewId>().Value].Object.transform;
+                if (!look && !record) watched = pool;
                 view = game.Camera;
                 using var controls = w.EntityManager.CreateEntityQuery(typeof(SliceControl));
                 var input = controls.GetSingleton<SliceControl>();
@@ -222,6 +227,7 @@ namespace Emberdelve.Review
                 var move = em.GetComponentData<MoveParams>(owner);
                 intended = move.Direction.Equals(default(Unity.Mathematics.float3)) ? 0 : move.Speed;
                 actual = em.GetComponentData<MoveState>(owner).Speed;
+                if (watched != null && HasIndependentProjectile()) remoteFlightFrames++;
             }
             else
             {
@@ -229,22 +235,43 @@ namespace Emberdelve.Review
                 actual = Time.deltaTime > 0 && series.Count > 0 ?
                     Vector2.Distance(new Vector2(pos.x,pos.z),new Vector2(series[series.Count-1].x,series[series.Count-1].z))/Time.deltaTime : 0;
             }
+            if (snapshots < managed.Length && now-start >= snapshots)
+            {
+                managed[snapshots] = GC.GetTotalMemory(false);
+                total[snapshots++] = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
+            }
             series.Add(new SampleData {
                 x = pos.x, y = pos.y, z = pos.z, intended = intended, actual = actual,
                 index = Time.frameCount, collections = GC.CollectionCount(0), rendered = rendered-previous, width = view.pixelWidth, height = view.pixelHeight,
                 ms = (now-last)*1000, main = Read(main)*.000001, render = Read(render)*.000001, gpu = gpu, submit = submission,
-                draws = Read(draws), triangles = Read(tris), allocated = Read(alloc)
+                draws = Read(draws), triangles = Read(tris), allocated = Read(alloc),
+                untilUpdate = (updateAt-last)*1000, late = (lateAt-updateAt)*1000, probe = previousProbe
             });
             previous = rendered;
             last = now;
         }
 
+        private bool HasIndependentProjectile()
+        {
+            foreach (var item in watched.Instances)
+            {
+                if (!item.Hidden) continue;
+                foreach (var arrow in item.Arrows)
+                    if (arrow && arrow.activeInHierarchy) return true;
+            }
+            return false;
+        }
+
         private void Save()
         {
             using var file = new StreamWriter(Path.Combine(folder,"frames.csv"));
-            file.WriteLine("frame,renders,width,height,ms,mainMs,renderMs,gpuMs,submitMs,draws,triangles,alloc,gcCount");
+            file.WriteLine("frame,renders,width,height,ms,mainMs,renderMs,gpuMs,submitMs,draws,triangles,alloc,gcCount,untilUpdateMs,lateMs,previousProbeMs");
             foreach (var s in series)
-                file.WriteLine(FormattableString.Invariant($"{s.index},{s.rendered},{s.width},{s.height},{s.ms:F6},{s.main:F6},{s.render:F6},{s.gpu:F6},{s.submit:F6},{s.draws},{s.triangles},{s.allocated},{s.collections}"));
+                file.WriteLine(FormattableString.Invariant($"{s.index},{s.rendered},{s.width},{s.height},{s.ms:F6},{s.main:F6},{s.render:F6},{s.gpu:F6},{s.submit:F6},{s.draws},{s.triangles},{s.allocated},{s.collections},{s.untilUpdate:F6},{s.late:F6},{s.probe:F6}"));
+            using var memory = new StreamWriter(Path.Combine(folder,"memory.csv"));
+            memory.WriteLine("second,managedBytes,unityAllocatedBytes");
+            for (int i = 0; i < snapshots; i++) memory.WriteLine($"{i},{managed[i]},{total[i]}");
+            Debug.Log($"[RaidSample] independentProjectileFrames={remoteFlightFrames} alloc={(alloc.Valid ? "recorder" : "unavailable")} incremental={UnityEngine.Scripting.GarbageCollector.isIncremental}");
             using var movement = new StreamWriter(Path.Combine(folder,"movement.csv"));
             movement.WriteLine("time,x,y,z,intent,actual");
             double time = 0;
@@ -562,7 +589,7 @@ namespace Emberdelve.Review
             if (stopped) return;
             try
             {
-                double now = Time.realtimeSinceStartupAsDouble;
+                double now = lateAt = Time.realtimeSinceStartupAsDouble;
                 if (now > deadline) throw new TimeoutException("Stage "+stage);
                 // Standalone batch mode can omit the automatic camera loop even on a graphics device.
                 if (stage >= 3)
@@ -650,11 +677,13 @@ namespace Emberdelve.Review
                     case 4:
                         start = last = now;
                         firstRender = previous = rendered;
+                        previousProbe = 0;
                         stage = 5;
                         break;
                     case 5:
                         Measure(now);
                         Commands(now-start);
+                        previousProbe = (Time.realtimeSinceStartupAsDouble-now)*1000;
                         if (now-start < Duration) return;
                         Commands(-1);
                         Save();
@@ -696,16 +725,28 @@ namespace Emberdelve.Review
             {
                 var result = overlay.targetTexture;
                 overlay.targetTexture = null;
-                if (result) result.Release();
+                if (result) { result.Release(); Destroy(result); }
                 Destroy(overlay.gameObject);
             }
-            if (target) target.Release();
+            if (target) { target.Release(); Destroy(target); }
+            if (texture) Destroy(texture);
+            if (keyboard != null && keyboard.added) InputSystem.RemoveDevice(keyboard);
+            if (mouse != null && mouse.added) InputSystem.RemoveDevice(mouse);
             if (main.Valid) main.Dispose();
             if (render.Valid) render.Dispose();
             if (draws.Valid) draws.Dispose();
             if (tris.Valid) tris.Dispose();
             if (alloc.Valid) alloc.Dispose();
             if (shots.Count > 1) File.WriteAllLines(Path.Combine(folder,"shots.csv"),shots);
+            if (game) game.CloseSession();
+            StartCoroutine(Finish(code));
+        }
+
+        private System.Collections.IEnumerator Finish(int code)
+        {
+            // Complete deferred GameObject destruction and drain rendering jobs outside
+            // the measured interval, before the standalone player shuts its workers down.
+            for (int i = 0; i < 5; i++) yield return null;
             Debug.Log($"[RaidSample] done={code}");
             Application.Quit(code);
         }

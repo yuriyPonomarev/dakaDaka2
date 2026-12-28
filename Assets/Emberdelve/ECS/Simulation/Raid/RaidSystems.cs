@@ -1,3 +1,4 @@
+using Unity.Burst;
 using Emberdelve.Components;
 using Unity.Entities;
 using Unity.NetCode;
@@ -9,10 +10,12 @@ namespace Emberdelve.Simulation.Raid
 {
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
     [UpdateInGroup(typeof(RaidStage),OrderFirst = true)]
+    [BurstCompile]
     public partial struct RosterSystem : ISystem
     {
         public void OnCreate(ref SystemState state) => state.RequireForUpdate<SliceRoom>();
 
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             var changes = SystemAPI.GetSingletonBuffer<RosterChange>();
@@ -168,10 +171,12 @@ namespace Emberdelve.Simulation.Raid
 
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
     [UpdateInGroup(typeof(RaidStage),OrderLast = true)]
+    [BurstCompile]
     public partial struct RaidSnapshotSystem : ISystem
     {
         public void OnCreate(ref SystemState state) => state.RequireForUpdate<RaidSettings>();
 
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             var clock = SystemAPI.GetSingleton<RaidClock>();

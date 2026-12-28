@@ -13,7 +13,8 @@ namespace Emberdelve.View
     {
         GameObject Rubble { get; }
         void Opening(int a, int b, Vector3 at, Vector3 inward, bool secret);
-        void Complete(GameObject[] rooms);
+        void Complete(GameObject[] rooms, Transform fixtures);
+        bool HidesBody(Vector3 feet);
         void Bind(Camera camera);
         void Register(GameObject module, Transform view, Vector3 chest);
         bool Menu(bool available, bool toggle, bool dismiss);
@@ -32,6 +33,7 @@ namespace Emberdelve.View
         private readonly Dictionary<Entity,bool> doorStates = new();
         internal readonly List<(Light Lamp, LightShadows Shadows)> Lamps = new();
         private GameObject root;
+        private Transform fixtures;
         private uint layout;
         private int loaded;
         public IRaidEffectsView Effects { get; private set; }
@@ -186,6 +188,8 @@ namespace Emberdelve.View
             if (!root)
             {
                 root = new GameObject("Crypt · client");
+                fixtures = new GameObject("Wall plugs").transform;
+                fixtures.SetParent(root.transform,false);
                 int floor = SystemAPI.GetSingleton<FloorMap>().Plan.Value.Message.Floor;
                 if (SystemAPI.GetSingleton<FloorCatalog>().Value.Value.Floors[floor-1].Mini &&
                     SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
@@ -243,7 +247,7 @@ namespace Emberdelve.View
                     var lights = go.transform.Find("Lights");
                     if (lights) foreach (var source in lights.GetComponentsInChildren<Light>())
                         Feedback.WorldLightAppearance.Configure(source);
-                    if (++loaded == rooms.Length) Effects.Complete(rooms);
+                    if (++loaded == rooms.Length) Effects.Complete(rooms,fixtures);
                 }
             }
             if (Effects == null)
@@ -278,7 +282,7 @@ namespace Emberdelve.View
                         var seam = map.Value.Seams[prop.ValueRO.Index];
                         var halfPlug = seam.Fill == Rules.SeamFill.Rubble && Effects.Rubble ? Effects.Rubble : Wall;
                         var at = p-Vector3.up*2.5f;
-                        go = Model(halfPlug,root.transform,at,rotation,false);
+                        go = Model(halfPlug,fixtures,at,rotation,false);
                         if (seam.B >= 0)
                             Model(halfPlug,go.transform,at,rotation*Quaternion.Euler(0,180,0),false);
                     }
@@ -287,7 +291,7 @@ namespace Emberdelve.View
                         var model = kind == PropKind.Door ? Door : kind == PropKind.Lamp ? Lamp : Wall;
                         if (!model) continue;
                         float half = kind == PropKind.Door ? 1.19f : kind == PropKind.Lamp ? .8f : 2.5f;
-                        go = Model(model,root.transform,p-Vector3.up*half,rotation,false);
+                        go = Model(model,kind == PropKind.Closure ? fixtures : root.transform,p-Vector3.up*half,rotation,false);
                         if (kind == PropKind.Closure) go.transform.localScale = new Vector3(2,1,1);
                     }
                     if (kind == PropKind.Lamp)

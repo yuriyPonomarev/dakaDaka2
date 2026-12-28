@@ -1,3 +1,4 @@
+using Unity.Burst;
 using Emberdelve.Components;
 using Unity.Entities;
 using Unity.NetCode;
@@ -7,9 +8,11 @@ namespace Emberdelve.Simulation.World
 {
     [WorldSystemFilter(WorldSystemFilterFlags.ClientSimulation)]
     [UpdateInGroup(typeof(SimulationSystemGroup),OrderLast = true)]
+    [BurstCompile]
     public partial struct RoomVisibilitySystem : ISystem
     {
         public void OnCreate(ref SystemState state) => state.RequireForUpdate<NavGrid>();
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             var grid = SystemAPI.GetSingleton<NavGrid>();

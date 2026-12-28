@@ -64,7 +64,6 @@ namespace Emberdelve.Player
         [System.Serializable] public struct SliceGear { public WeaponData Melee, Ranged; }
         [HideInInspector] public SliceGear[] Kits;
         [HideInInspector] public WeaponData SliceShield;
-        private WeaponData _sliceBow;
         private Emberdelve.View.SlicePoseFrame _sliceMotion;
         private BodyFirstPersonView _sliceView;
         bool Emberdelve.View.ISlicePose.TryEye(out Vector3 eye)
@@ -79,8 +78,11 @@ namespace Emberdelve.Player
             eye = default;
             return _sliceView != null && _sliceView.CameraEye(firstPerson, out eye);
         }
-        GameObject Emberdelve.View.ISlicePose.CreateArrow() =>
-            ProjectileVisual.CreateModel(_sliceBow, _sliceBow ? _sliceBow.projectileLength : .85f);
+        GameObject Emberdelve.View.ISlicePose.CreateArrow(int preset)
+        {
+            var bow = Kits != null && (uint)preset < (uint)Kits.Length ? Kits[preset].Ranged : null;
+            return ProjectileVisual.CreateModel(bow, bow ? bow.projectileLength : .85f);
+        }
         bool Emberdelve.View.ISlicePose.Blade(out Vector3 grip, out Vector3 tip)
         {
             grip = tip = default;
@@ -94,7 +96,6 @@ namespace Emberdelve.Player
             bool dead = input.Dead;
             if (Kits == null || (uint)input.Preset >= (uint)Kits.Length) return;
             var melee = Kits[input.Preset].Melee;
-            _sliceBow = Kits[input.Preset].Ranged;
             _sliceMotion = input;
             if (_model == null)
             {
@@ -120,7 +121,7 @@ namespace Emberdelve.Player
             bool striking = !dead && !input.Bow && (input.Swing || input.Recoiling);
             var pattern = striking ? melee.swingPatterns[input.Pattern].patternId : string.Empty;
             var timing = new SwingTiming(input.Windup, input.Active, input.Recovery, input.WallRecoil);
-            var held = input.Bow ? _sliceBow : melee;
+            var held = input.Bow ? Kits[input.Preset].Ranged : melee;
             var off = input.Shield && SliceShield ? SliceShield.weaponId : "";
             var frame = new SwingFrame(transform.position + Vector3.up * input.StandEye,
                 transform.rotation * Quaternion.Euler(input.Pitch, 0, 0));
