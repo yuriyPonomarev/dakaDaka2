@@ -83,7 +83,8 @@ namespace Emberdelve.Components
             Graph.Value.Nodes[i].Height,Origin+(i/Width+.5f)*Pitch);
         public int Room(int i) => i%Width/(Width/3) + i/Width/(Width/3)*3;
     }
-    public struct PathRequest : IComponentData { public int Goal; }
+    // Avoid is a temporary obstruction, encoded as cell + 1 (zero means none).
+    public struct PathRequest : IComponentData { public int Goal, Avoid; }
     public struct PathStep : IBufferElementData { public int Cell; }
     public struct AggroTarget : IComponentData { public Entity Actor; public float3 Position; public int Memory; public bool Visible; }
     public struct EnemyBrain : IComponentData
@@ -119,7 +120,8 @@ namespace Emberdelve.Components
     public struct BotBrain : IComponentData
     {
         public Entity Target;
-        public int Patrol, Gate, Hold, Failures;
+        public int Patrol, Gate, Hold, Failures, StalledTicks;
+        public float2 ProgressAnchor;
         public NetworkTick LootScan, Repath, Hurt;
         public float YawVelocity;
         public bool Searched, Rival, SeekingSafety, Leaving, Outfitted;

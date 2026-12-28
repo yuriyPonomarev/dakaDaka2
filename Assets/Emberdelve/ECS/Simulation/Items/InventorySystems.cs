@@ -17,7 +17,7 @@ namespace Emberdelve.Simulation.Items
             // Reserve a contiguous range for this update. Failed commands may leave gaps.
             // No ID is ever reissued, including when a stack is merged away.
             ulong count = 0;
-            foreach (var grants in SystemAPI.Query<DynamicBuffer<LootGrant>>()) count += (ulong)grants.Length;
+            foreach (var grants in SystemAPI.Query<DynamicBuffer<LootGrant>>().WithNone<RivalArrival>()) count += (ulong)grants.Length;
             foreach (var intent in SystemAPI.GetSingletonBuffer<InventoryIntent>(true))
                 if (intent.Validation == InventoryCode.Applied && intent.Request.Action == InventoryAction.Split) ++count;
             ref var counter = ref SystemAPI.GetSingletonRW<ItemUid>().ValueRW;

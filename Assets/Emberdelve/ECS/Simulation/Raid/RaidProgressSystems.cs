@@ -97,6 +97,7 @@ namespace Emberdelve.Simulation.Raid
             var grid = SystemAPI.GetSingleton<NavGrid>();
             var sites = SystemAPI.GetSingleton<GateSites>();
             int need = exit ? SystemAPI.GetSingleton<RaidSettings>().ExitTicks : RaidProgressRules.TeamSeconds*SliceRoom.Hz;
+            using var departures = new EntityCommandBuffer(Unity.Collections.Allocator.Temp);
             // A solo rival holds its own exit. It cannot satisfy a human's
             // hold, occupy a party slot or change the party destination.
             foreach (var (mind,position,input,health,identity,entity) in SystemAPI.Query<RefRW<BotBrain>,
@@ -116,7 +117,32 @@ namespace Emberdelve.Simulation.Raid
                 }
                 if (++bot.Hold < need) continue;
                 bot.Leaving = true;
-                SystemAPI.GetSingletonBuffer<BagDeparture>().Add(new BagDeparture { Actor = entity, Player = identity.ValueRO.Value });
+                if (exit)
+                {
+                    SystemAPI.GetSingletonBuffer<BagDeparture>().Add(new BagDeparture { Actor = entity, Player = identity.ValueRO.Value });
+                    continue;
+                }
+                // Do this in the successful hold tick, even if the party also
+                // descends now and the whole old floor retires next update.
+                var waiting = departures.CreateEntity();
+                var hands = SystemAPI.GetComponent<WeaponState>(entity);
+                var ammo = SystemAPI.GetComponent<AmmoState>(entity);
+                ammo.ReloadEnd = default;
+                departures.AddComponent(waiting,new RivalArrival
+                {
+                    Floor = clock.Floor+1, Slot = SystemAPI.GetComponent<PartyMember>(entity).Slot,
+                    Player = identity.ValueRO.Value, Preset = SystemAPI.GetComponent<CombatKitRef>(entity).Value.Value.Preset,
+                    Health = health.ValueRO, Mana = SystemAPI.GetComponent<Mana>(entity),
+                    Stats = SystemAPI.GetComponent<StatBlock>(entity), Ammo = ammo,
+                    Hands = new WeaponState { Weapon = hands.Weapon, Unshielded = hands.Unshielded, Swings = hands.Swings },
+                    Version = SystemAPI.GetComponent<InventoryVersion>(entity), Bag = SystemAPI.GetComponent<ContainerInfo>(entity)
+                });
+                departures.AddBuffer<InventoryItem>(waiting).CopyFrom(SystemAPI.GetBuffer<InventoryItem>(entity));
+                departures.AddBuffer<ItemAffix>(waiting).CopyFrom(SystemAPI.GetBuffer<ItemAffix>(entity));
+                departures.AddBuffer<LootGrant>(waiting).CopyFrom(SystemAPI.GetBuffer<LootGrant>(entity));
+                departures.AddBuffer<SkillSlot>(waiting).CopyFrom(SystemAPI.GetBuffer<SkillSlot>(entity));
+                departures.AddBuffer<Cooldown>(waiting).CopyFrom(SystemAPI.GetBuffer<Cooldown>(entity));
+                departures.DestroyEntity(entity);
             }
             int common = -1;
             bool ready = true;
@@ -148,6 +174,7 @@ namespace Emberdelve.Simulation.Raid
             holds.ResizeUninitialized(portal.Capacity);
             portal.Complete = portal.Capacity > 0 && ready;
             SystemAPI.SetSingleton(portal);
+            if (!departures.IsEmpty) departures.Playback(state.EntityManager);
         }
     }
 

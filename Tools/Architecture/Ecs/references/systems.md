@@ -59,10 +59,10 @@
 | `PerceptionSystem` | Emberdelve.Simulation.World | выбирает цели по зрению и слуху |
 | `AttackChoiceSystem` | Emberdelve.Simulation.World | выбирает вариант удара по дистанции, фиксирует направление после выбора, отменяет замах при потере цели, выпускает стрелу или огненный шар с учётом потолка |
 | `BrainSystem` | Emberdelve.Simulation.World | управляет пробуждением, погоней и отступлением, передаёт тревогу по залу |
-| `PathfindSystem` | Emberdelve.Simulation.World | ищет путь по сетке в фоновой задаче |
+| `PathfindSystem` | Emberdelve.Simulation.World | строит путь по сетке в фоновой задаче и учитывает временно занятую клетку конкретного бота |
 | `SteeringSystem` | Emberdelve.Simulation.World | ведёт моба по пути и применяет перемещение из кривой выпада с ограничением у цели |
 | `BotPlanSystem` | Emberdelve.Simulation.World | для соперников выбирает видимого игрока, вход в зону с прогнозом на 10 с, доступный портал, предмет на земле или патруль. Спутник отряда выбирает моба или сундук |
-| `BotCommandSystem` | Emberdelve.Simulation.World | сглаживает поворот, проверяет свободный проход, учитывает сближение за время замаха, управляет стрельбой и взаимодействием |
+| `BotCommandSystem` | Emberdelve.Simulation.World | проверяет ширину пути и связи клеток, отслеживает смещение при ходьбе и запрашивает обход. Сглаживает поворот, учитывает замах, управляет стрельбой и взаимодействием |
 
 ## 4. Движение
 
@@ -173,7 +173,7 @@
 | `RaidPhaseSystem` | Emberdelve.Simulation.Raid | переключает фазу матча |
 | `ZoneSystem` | Emberdelve.Simulation.Raid | сужает зону и наносит урон снаружи |
 | `FloorFlowSystem` | Emberdelve.Simulation.Raid | открывает и закрывает этажи |
-| `DescentSystem` | Emberdelve.Simulation.Raid | выпускает волны порталов, считает удержание команды и отдельно выводит соперников, завершивших своё удержание |
+| `DescentSystem` | Emberdelve.Simulation.Raid | открывает порталы и считает удержание команды. Прошедшему сопернику резервирует место и вещи на следующем этаже либо оформляет эвакуацию |
 | `FloorTransitSystem` | Emberdelve.Simulation.Raid | переводит отряд на следующий этаж |
 | `ExtractionSystem` | Emberdelve.Simulation.Raid | проверяет выход из рейда |
 | `RosterSystem` | Emberdelve.Simulation.Raid | ведёт список участников |
@@ -190,9 +190,9 @@
 | Система | Сборка | Что делает |
 |---|---|---|
 | `FloorPlanSystem` | Emberdelve.Simulation.World | рассчитывает план из seed |
-| `FloorBuildSystem` | Emberdelve.Simulation.World | создаёт комнаты, двери и столкновения |
+| `FloorBuildSystem` | Emberdelve.Simulation.World | при смене этажа удаляет старые комнаты, объекты и добычу, создаёт комнаты, двери и столкновения нового этажа |
 | `NavGridBuildSystem` | Emberdelve.Simulation.World | склеивает сетку этажа из комнат |
-| `FloorPopulateSystem` | Emberdelve.Simulation.World | выбирает роли и посты по плану склепа, разделяет позиции соперников по дистанции и видимости, назначает снаряжение и размещает сундуки |
+| `FloorPopulateSystem` | Emberdelve.Simulation.World | выбирает посты, размещает сундуки и соперников, восстанавливает участников спуска на их местах, выдаёт экипировку новым ботам |
 | `FloorReadySystem` | Emberdelve.Simulation.World | после сборки закрывает рукопожатие, сообщая версию, класс и контрольное значение этажа |
 | `EnemySpawnSystem` | Emberdelve.Simulation.World | задаёт профиль боя, здоровье, состояние и внешний вид моба при создании |
 | `PlayerSpawnSystem` | Emberdelve.Simulation.Player | создаёт игрока из префаба |

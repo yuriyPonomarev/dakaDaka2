@@ -206,8 +206,18 @@ namespace Emberdelve.Simulation.World
             return best;
         }
 
+        public static bool Linked(NavGrid grid, int from, int to)
+        {
+            if (from == to) return true;
+            int x = to%grid.Width-from%grid.Width, z = to/grid.Width-from/grid.Width;
+            if (math.abs(x) > 1 || math.abs(z) > 1) return false;
+            int d = z == 0 ? (x > 0 ? 0 : 1) : x == 0 ? (z > 0 ? 2 : 3) :
+                (x > 0 ? 4 : 6)+(z > 0 ? 0 : 1);
+            return (grid.Graph.Value.Nodes[from].Links & (1 << d)) != 0;
+        }
+
         // Reverse order so consuming a step never shifts a buffer.
-        public static void Search(NavGrid grid, int start, int goal, DynamicBuffer<PathStep> path)
+        public static void Search(NavGrid grid, int start, int goal, DynamicBuffer<PathStep> path, int avoid = -1)
         {
             path.Clear();
             if (goal < 0 || start < 0 || goal == start) return;
@@ -228,6 +238,8 @@ namespace Emberdelve.Simulation.World
                     int2 off = Offset(d);
                     int next = at+off.x+off.y*grid.Width;
                     if (parent[next] != 0 || !nodes[next].Walkable) continue;
+                    if (avoid >= 0 && (next == avoid || (d >= 4 &&
+                        (at+off.x == avoid || at+off.y*grid.Width == avoid)))) continue;
                     parent[next] = at+1;
                     if (next == goal)
                     {
@@ -350,7 +362,12 @@ namespace Emberdelve.Simulation.World
         {
             if (path.Length > 0 && path[0].Cell == request.Goal) return;
             if (path.IsEmpty && request.Goal == Grid.Index(pose.Position)) return;
-            FloorNavigation.Search(Grid,FloorNavigation.Nearest(Grid,pose.Position),request.Goal,path);
+            int start = FloorNavigation.Nearest(Grid,pose.Position);
+            int blocked = request.Avoid-1;
+            if (blocked == start || blocked == request.Goal) blocked = -1;
+            FloorNavigation.Search(Grid,start,request.Goal,path,blocked);
+            // A temporarily occupied doorway may be the only way through.
+            if (path.IsEmpty && blocked >= 0) FloorNavigation.Search(Grid,start,request.Goal,path);
         }
     }
 

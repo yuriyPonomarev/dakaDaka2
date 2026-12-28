@@ -31,7 +31,11 @@ namespace Emberdelve.EditorTools
             if (Application.isBatchMode && SessionState.GetBool(Pending,false)) EditorApplication.update += Poll;
         }
 
-        public static void Run()
+        private static bool RivalRoute => SessionState.GetBool(Pending+".Rival",false);
+        public static void Run() => Begin(false);
+        public static void RunRivalRoute() => Begin(true);
+
+        private static void Begin(bool rival)
         {
             EcsProbeGates.RequireBatch();
             EditorSceneManager.OpenScene(EmberdelveEcsSliceBuilder.FloorScene);
@@ -40,6 +44,7 @@ namespace Emberdelve.EditorTools
             launcher.SimulateFloorTransport = true;
             launcher.FloorNumber = 1;
             launcher.FloorSeedValue = Seed;
+            SessionState.SetBool(Pending+".Rival",rival);
             SessionState.SetBool(Pending,true);
             EditorApplication.update -= Poll;
             EditorApplication.update += Poll;
@@ -56,7 +61,9 @@ namespace Emberdelve.EditorTools
         {
             SessionState.EraseBool(Pending);
             EditorApplication.update -= Poll;
-            EcsProbeGates.Report("NetEcsFloor",pass,checks);
+            string name = RivalRoute ? "NetEcsFloor.RunRivalRoute" : "NetEcsFloor";
+            SessionState.EraseBool(Pending+".Rival");
+            EcsProbeGates.Report(name,pass,checks);
         }
 
         private static T Read<T>(EntityManager em) where T : unmanaged, IComponentData
@@ -343,14 +350,14 @@ namespace Emberdelve.EditorTools
                 post.Position.x += 1;
             }
             em.SetComponentData(runner,LocalTransform.FromPosition(start));
-            em.SetComponentData(runner,new BotBrain { Searched = true });
+            em.SetComponentData(runner,new BotBrain { Searched = true, Rival = RivalRoute });
             em.SetComponentData(runner,new PathRequest { Goal = grid.Goal });
             var path = em.GetBuffer<PathStep>(runner);
             FloorNavigation.Search(grid,grid.Start,grid.Goal,path);
             Check(path.Length > 30,"Disconnected floor");
             int routeLength = path.Length;
             path.Clear();
-            Debug.Log($"[Floor] full route start={grid.Start} end={grid.Goal} steps={routeLength}");
+            Debug.Log($"[Floor] full route rival={RivalRoute} start={grid.Start} end={grid.Goal} steps={routeLength}");
             var door = Fixture(em,PropKind.Door);
             var lamp = Fixture(em,PropKind.Lamp);
             var barrel = Fixture(em,PropKind.Barrel);
@@ -480,11 +487,14 @@ namespace Emberdelve.EditorTools
                 Inspect(em,message);
                 foreach (var client in game.Clients) Inspect(client.EntityManager,message);
                 Debug.Log($"[Floor] clients=2 RTT=150ms loss=1% hash={message.Layout:X8} server+clients=27 local rooms");
-                var catalog = Read<FloorCatalog>(em);
-                Isolated(catalog,em,2);
-                Isolated(catalog,em,3);
-                Parity(catalog);
-                CompareWalkability(em);
+                if (!RivalRoute)
+                {
+                    var catalog = Read<FloorCatalog>(em);
+                    Isolated(catalog,em,2);
+                    Isolated(catalog,em,3);
+                    Parity(catalog);
+                    CompareWalkability(em);
+                }
                 BeginRoute(game);
             }
             catch (Exception ex)

@@ -47,12 +47,18 @@ namespace Emberdelve.EditorTools
             if (Application.isBatchMode && SessionState.GetBool(Pending,false)) EditorApplication.update += Poll;
         }
 
-        public static void Run()
+        private static bool RivalsOnly => SessionState.GetBool(Pending+".Rivals",false);
+        public static void Run() => Begin(false);
+        public static void RunRivals() => Begin(true);
+
+        private static void Begin(bool rivals)
         {
             EcsProbeGates.RequireBatch();
             EditorSceneManager.OpenScene(EmberdelveEcsSliceBuilder.FloorScene);
             var launcher = Object.FindFirstObjectByType<SliceLauncher>();
-            launcher.Players = 2;
+            SessionState.SetBool(Pending+".Rivals",rivals);
+            launcher.Players = rivals ? 1 : 2;
+            if (rivals) launcher.Port = 0;
             launcher.SimulateFloorTransport = true;
             launcher.FloorNumber = 1;
             launcher.FloorSeedValue = Seed;
@@ -73,7 +79,9 @@ namespace Emberdelve.EditorTools
             profile?.Dispose();
             SessionState.EraseBool(Pending);
             EditorApplication.update -= Poll;
-            EcsProbeGates.Report("NetEcsEscape",pass,checks);
+            string name = RivalsOnly ? "NetEcsEscape.RunRivals" : "NetEcsEscape";
+            SessionState.EraseBool(Pending+".Rivals");
+            EcsProbeGates.Report(name,pass,checks);
         }
 
         private static T Read<T>(EntityManager em) where T : unmanaged, IComponentData
@@ -185,6 +193,163 @@ namespace Emberdelve.EditorTools
             }
         }
 
+        // Focused route and descent proof. Only this fixture isolates one rival,
+        // shortens the wave timer and positions participants for the holds.
+        private static Entity runner, obstruction;
+        private static int barrierCell, destination;
+        private static bool avoided;
+        private static float lateral;
+        private static InventoryItem[] gear;
+        private static ItemAffix[] properties;
+        private static int loaded, reserve;
+        private static uint weapon;
+        private const int Runner = -100;
+
+        private static void CheckBag(EntityManager em, Entity actor)
+        {
+            var items = em.GetBuffer<InventoryItem>(actor,true);
+            var affixes = em.GetBuffer<ItemAffix>(actor,true);
+            Check(items.Length == gear.Length && affixes.Length == properties.Length,"Extra or missing stacks/affixes");
+            for (int i = 0; i < items.Length; ++i) Check(items[i].Equals(gear[i]),"Changed stack "+i);
+            for (int i = 0; i < affixes.Length; ++i) Check(affixes[i].Equals(properties[i]),"Changed affix "+i);
+            using var bags = em.CreateEntityQuery(typeof(InventoryItem));
+            using var owners = bags.ToEntityArray(Allocator.Temp);
+            var ids = new System.Collections.Generic.HashSet<ulong>();
+            foreach (var owner in owners)
+                foreach (var item in em.GetBuffer<InventoryItem>(owner,true))
+                    if (item.Uid == 0 || !ids.Add(item.Uid)) throw new InvalidOperationException("Duplicate stack "+item.Uid);
+        }
+
+        private static void PrepareRunner(EntityManager em)
+        {
+            using var chests = em.CreateEntityQuery(typeof(ChestState));
+            using var transfers = em.CreateEntityQuery(typeof(RivalArrival));
+            Check(chests.CalculateEntityCount() == 9 && transfers.IsEmptyIgnoreFilter,"Stale loot or unclaimed reservation");
+            using var participants = em.CreateEntityQuery(typeof(PlayerIdentity),typeof(Health));
+            using var actors = participants.ToEntityArray(Allocator.Temp);
+            runner = Entity.Null;
+            foreach (var actor in actors)
+            {
+                if (em.GetComponentData<PlayerIdentity>(actor).Value == Runner) { runner = actor; continue; }
+                if (!em.HasComponent<BotTag>(actor) && !em.HasComponent<EnemyBrain>(actor)) continue;
+                if (em.HasComponent<BotTag>(actor) && floor > 1)
+                    Check(em.GetComponentData<PlayerIdentity>(actor).Value <= -100-(floor-1)*RoyaleRoster.MaxParticipants,
+                        "Dead rival identity reused");
+                em.GetBuffer<DamageEvent>(actor).Add(new DamageEvent { Tick = Read<NetworkTime>(em).ServerTick,
+                    Point = em.GetComponentData<LocalTransform>(actor).Position, Amount = 10000 });
+            }
+            Check(runner != Entity.Null && em.GetComponentData<PartyMember>(runner).Slot == 2 &&
+                em.GetComponentData<FloorResident>(runner).Floor == floor &&
+                em.GetComponentData<CombatKitRef>(runner).Value.Value.Preset == SliceLoadout.Archer,"Rival lost its seat or class");
+            var ammo = em.GetComponentData<AmmoState>(runner);
+            var hp = em.GetComponentData<Health>(runner);
+            if (floor > 1)
+            {
+                CheckBag(em,runner);
+                CheckVitals(hp,ammo,em.GetComponentData<WeaponState>(runner),"spawn");
+                Debug.Log($"[Rivals] floor={floor} restored={Runner} hp={hp.Value} ammo={ammo.Loaded}/{ammo.Reserve} stacks={gear.Length}");
+                return;
+            }
+            var grid = Read<NavGrid>(em);
+            // Put a real solid collider in an otherwise passable three-lane
+            // strip after the grid was baked. The planner still sees a straight path.
+            for (int c = grid.Width+2; c < grid.Width*grid.Width-grid.Width-2; ++c)
+            {
+                if (c%grid.Width < 2 || c%grid.Width >= grid.Width-2 ||
+                    math.distance(grid.Center(c),grid.Center(grid.Start)) < 32) continue;
+                bool clear = true;
+                for (int z = -1; z <= 1; ++z)
+                for (int x = -2; x <= 2; ++x)
+                {
+                    var node = grid.Graph.Value.Nodes[c+x+z*grid.Width];
+                    if (!node.Walkable || node.Links != 255 || math.abs(node.Height) > .05f) clear = false;
+                }
+                if (!clear) continue;
+                foreach (var actor in actors)
+                    if (math.distance(grid.Center(c),em.GetComponentData<LocalTransform>(actor).Position) < 4) clear = false;
+                if (!clear) continue;
+                barrierCell = c;
+                break;
+            }
+            Check(barrierCell > 0,"No clear strip for obstacle");
+            destination = barrierCell+2;
+            var at = grid.Center(barrierCell)+math.up()*.61f;
+            obstruction = em.CreateEntity();
+            em.AddComponentData(obstruction,LocalTransform.FromPosition(at));
+            em.AddComponentData(obstruction,new LocalToWorld { Value = float4x4.Translate(at) });
+            em.AddSharedComponent(obstruction,new Unity.Physics.PhysicsWorldIndex());
+            em.AddComponentData(obstruction,new Unity.Physics.PhysicsCollider { Value = Read<FloorShapes>(em).Barrel });
+            em.SetComponentData(runner,LocalTransform.FromPosition(grid.Center(barrierCell-2)+math.up()*.02f));
+            em.SetComponentData(runner,new BotBrain { Rival = true, Outfitted = true });
+            em.SetComponentData(runner,new PathRequest { Goal = destination });
+            em.GetBuffer<PathStep>(runner).Clear();
+            using var patrol = em.CreateEntityQuery(typeof(BotPatrolStop));
+            var stops = em.GetBuffer<BotPatrolStop>(patrol.GetSingletonEntity());
+            for (int i = 0; i < stops.Length; ++i) stops.ElementAt(i).Cell = destination;
+        }
+
+        private static void CheckVitals(Health hp, AmmoState ammo, WeaponState hands, string phase)
+        {
+            Debug.Log($"[Rivals] {phase} floor={floor} hp={hp.Value} ammo={ammo.Loaded}/{ammo.Reserve} weapon={hands.Weapon}");
+            Check(hp.Value == 41,$"{phase} HP {hp.Value} expected 41");
+            Check(ammo.Loaded == loaded && ammo.Reserve == reserve,$"{phase} ammo {ammo.Loaded}/{ammo.Reserve} expected {loaded}/{reserve}");
+            Check(hands.Weapon == weapon,$"{phase} weapon {hands.Weapon} expected {weapon}");
+        }
+
+        private static void StartRivalHold(EntityManager em)
+        {
+            var hp = em.GetComponentData<Health>(runner);
+            if (floor == 1)
+            {
+                hp.Value = 41;
+                var ammo = em.GetComponentData<AmmoState>(runner);
+                ammo.Loaded = loaded = 3;
+                ammo.Reserve = reserve = 5;
+                em.SetComponentData(runner,ammo);
+                weapon = em.GetComponentData<WeaponState>(runner).Weapon;
+                gear = em.GetBuffer<InventoryItem>(runner,true).AsNativeArray().ToArray();
+                Check(gear.Length > 0 && weapon != 0,"Empty runner loadout");
+                var affixes = em.GetBuffer<ItemAffix>(runner);
+                affixes.Add(new ItemAffix { Uid = gear[0].Uid, Stat = 6, Value = 1 });
+                properties = affixes.AsNativeArray().ToArray();
+            }
+            // Start the damage-free hold before advancing the zone. Otherwise
+            // the accelerated swarm can already have queued a hit at the old position.
+            hp.Hurt = Read<NetworkTime>(em).ServerTick;
+            em.SetComponentData(runner,hp);
+            int cell = Read<GateSites>(em).A;
+            em.SetComponentData(runner,LocalTransform.FromPosition(Read<NavGrid>(em).Center(cell)+math.up()*.02f));
+            em.SetComponentData(runner,new BotBrain { Rival = true, Outfitted = true });
+            em.SetComponentData(runner,new PathRequest { Goal = cell });
+            em.GetBuffer<PathStep>(runner).Clear();
+            em.SetComponentData(runner,default(PlayerCommand));
+        }
+
+        private static bool RivalDeparted(EntityManager em)
+        {
+            if (em.HasComponent<BotBrain>(runner)) return false;
+            using var transfers = em.CreateEntityQuery(typeof(RivalArrival));
+            if (floor < RaidProgressRules.FinalFloor)
+            {
+                var waiting = transfers.GetSingletonEntity();
+                var arrival = em.GetComponentData<RivalArrival>(waiting);
+                Check(arrival.Player == Runner && arrival.Floor == floor+1 && arrival.Slot == 2 &&
+                    !em.HasComponent<GhostInstance>(waiting),"Wrong destination or public reservation");
+                CheckVitals(arrival.Health,arrival.Ammo,arrival.Hands,"portal");
+                CheckBag(em,waiting);
+            }
+            else
+            {
+                using var extracted = em.CreateEntityQuery(typeof(RetainedBag));
+                var bag = extracted.GetSingletonEntity();
+                Check(transfers.IsEmptyIgnoreFilter && em.GetComponentData<RetainedBag>(bag).Player == Runner,"Bad final custody");
+                CheckBag(em,bag);
+            }
+            Check(!Read<FloorTransit>(em).Active && Read<DescentPortal>(em).Capacity == 1,"Rival changed the human hold");
+            Debug.Log($"[Rivals] floor={floor} independent departure={Runner} extracted={floor == 3}");
+            return true;
+        }
+
         private static void Lifecycle(double now)
         {
             if (game.Failure != null || remote && remote.Failure != null)
@@ -214,6 +379,7 @@ namespace Emberdelve.EditorTools
                     profile = null;
                 }
                 Debug.Log($"[Escape] run={run+1} {game.Mode} floor=3 items={game.Result.Units} extracted, worlds disposed");
+                if (RivalsOnly) { Finish(true); return; }
                 detached = true;
                 nextFrame = frame+4;
                 return;
@@ -243,29 +409,61 @@ namespace Emberdelve.EditorTools
                 {
                     using var rivals = em.CreateEntityQuery(typeof(BotBrain),typeof(BotTag),typeof(PartyMember));
                     using var bots = rivals.ToEntityArray(Allocator.Temp);
+                    using var room = em.CreateEntityQuery(typeof(RoomLoadout));
+                    var kits = room.GetSingletonBuffer<RoomLoadout>(true);
+                    uint archer = em.GetComponentData<ClassRef>(kits[(int)SliceLoadout.Archer].Prefab).Id;
+                    uint warrior = em.GetComponentData<ClassRef>(kits[(int)SliceLoadout.Warrior].Prefab).Id;
                     int archers = 0, warriors = 0;
                     var seats = new System.Collections.Generic.HashSet<int>();
                     var ids = new System.Collections.Generic.HashSet<int>();
                     foreach (var actor in bots)
                     {
-                        if (em.GetComponentData<CombatKitRef>(actor).Value.Value.Preset == SliceLoadout.Archer) archers++;
-                        if (em.GetComponentData<CombatKitRef>(actor).Value.Value.Preset == SliceLoadout.Warrior) warriors++;
+                        // A warrior can carry the short sword or the greatsword preset.
+                        uint role = em.GetComponentData<ClassRef>(actor).Id;
+                        if (role == archer) archers++;
+                        if (role == warrior) warriors++;
                         seats.Add(em.GetComponentData<PartyMember>(actor).Slot);
                         ids.Add(em.GetComponentData<PlayerIdentity>(actor).Value);
                     }
                     Check(bots.Length == 15 && seats.Count == 15 && ids.Count == 15 && archers == 8 && warriors == 7,
                         "Solo roster must contain fifteen distinct rivals, eight archers and seven warriors");
                 }
+                if (RivalsOnly) PrepareRunner(em);
+                phaseTime = now;
+                if (RivalsOnly && floor == 1) { stage = 4; return; }
+                if (RivalsOnly) StartRivalHold(em);
+                AdvanceToWave(em);
+                stage = 1;
+            }
+            else if (stage == 4)
+            {
+                var grid = Read<NavGrid>(em);
+                var pos = em.GetComponentData<LocalTransform>(runner).Position;
+                var request = em.GetComponentData<PathRequest>(runner);
+                avoided |= request.Avoid == barrierCell+1;
+                lateral = math.max(lateral,math.abs(pos.z-grid.Center(barrierCell).z));
+                if (now-phaseTime > 12)
+                    throw new TimeoutException($"Rival at {pos}, barrier={grid.Center(barrierCell)}, goal={request.Goal}, avoid={request.Avoid}");
+                if (math.distance(pos,grid.Center(destination)) > .45f) return;
+                Check(avoided && lateral > .65f,"No measured detour");
+                Debug.Log($"[Rivals] bot={Runner} bypassed cell={barrierCell} lateral={lateral} goal={destination}");
+                em.DestroyEntity(obstruction);
+                StartRivalHold(em);
                 AdvanceToWave(em);
                 stage = 1;
                 phaseTime = now;
             }
-            else if (stage == 1)
+            else if (stage == 1 || stage == 5)
             {
                 var portal = Read<DescentPortal>(em);
                 if (portal.Groups == 0) return;
-                Check(portal.Groups == (floor < 3 ? 2 : 1),"Wave timing");
-                if (run == 0 && floor == 1)
+                if (stage == 1) Check(portal.Groups == (floor < 3 ? 2 : 1),"Wave timing");
+                if (RivalsOnly)
+                {
+                    stage = 5;
+                    if (!RivalDeparted(em)) return;
+                }
+                else if (run == 0 && floor == 1)
                 {
                     using var members = em.CreateEntityQuery(typeof(ConnectionState));
                     using var rows = members.ToComponentDataArray<ConnectionState>(Allocator.Temp);

@@ -64,10 +64,24 @@ namespace Emberdelve.Simulation.World
                 var patrol = ecb.AddBuffer<BotPatrolStop>(owner);
                 if (target.Solo) patrol.Add(new BotPatrolStop { Cell = grid.Start });
                 var roomEntity = SystemAPI.GetSingletonEntity<SliceRoom>();
+                using var seatStorage = new NativeArray<Entity>(target.Bots,Allocator.Temp);
+                var reservations = seatStorage;
+                foreach (var (arrival,waiting) in SystemAPI.Query<RefRO<RivalArrival>>().WithEntityAccess())
+                {
+                    if (arrival.ValueRO.Floor != plan.Floor) continue;
+                    int seat = arrival.ValueRO.Slot-2;
+                    if (!target.Solo || (uint)seat >= (uint)target.Bots || reservations[seat] != Entity.Null)
+                        throw new System.InvalidOperationException("Invalid rival arrival seat");
+                    reservations[seat] = waiting;
+                }
                 for (int i = 0; i < target.Bots; i++)
                 {
                     bool solo = target.Solo;
-                    int id = -100-i;
+                    var transfer = reservations[i];
+                    bool returning = transfer != Entity.Null;
+                    var survivor = returning ? SystemAPI.GetComponent<RivalArrival>(transfer) : default;
+                    // Replacements can reuse seats, never a departed rival's identity.
+                    int id = returning ? survivor.Player : -100-i-(solo ? (plan.Floor-1)*RoyaleRoster.MaxParticipants : 0);
                     int cell = solo ? Landing(grid,world,sites,used,enemies,floor.Mini) : grid.Index(sites[0].Post);
                     used.Add(cell);
                     if (solo) patrol.Add(new BotPatrolStop { Cell = cell });
@@ -77,8 +91,25 @@ namespace Emberdelve.Simulation.World
                     {
                         1 => SliceLoadout.ShortSword, 2 => SliceLoadout.Greatsword, _ => SliceLoadout.Warrior
                     };
+                    if (returning) kit = survivor.Preset;
                     var bot = ecb.Instantiate(solo ? choices[(int)kit].Prefab : room.Player);
-                    if (solo)
+                    if (returning)
+                    {
+                        ecb.SetComponent(bot,survivor.Health);
+                        ecb.SetComponent(bot,survivor.Mana);
+                        ecb.SetComponent(bot,survivor.Stats);
+                        ecb.SetComponent(bot,survivor.Ammo);
+                        ecb.SetComponent(bot,survivor.Hands);
+                        ecb.SetComponent(bot,survivor.Version);
+                        ecb.SetComponent(bot,survivor.Bag);
+                        ecb.SetBuffer<InventoryItem>(bot).CopyFrom(SystemAPI.GetBuffer<InventoryItem>(transfer));
+                        ecb.SetBuffer<ItemAffix>(bot).CopyFrom(SystemAPI.GetBuffer<ItemAffix>(transfer));
+                        ecb.SetBuffer<LootGrant>(bot).CopyFrom(SystemAPI.GetBuffer<LootGrant>(transfer));
+                        ecb.SetBuffer<SkillSlot>(bot).CopyFrom(SystemAPI.GetBuffer<SkillSlot>(transfer));
+                        ecb.SetBuffer<Cooldown>(bot).CopyFrom(SystemAPI.GetBuffer<Cooldown>(transfer));
+                        ecb.DestroyEntity(transfer);
+                    }
+                    else if (solo)
                     {
                         var profile = SystemAPI.GetComponent<CombatKitRef>(choices[(int)kit].Prefab).Value;
                         Outfit(ecb,bot,ref recipes.Book.Value,ref profile.Value,ref random);
@@ -89,7 +120,7 @@ namespace Emberdelve.Simulation.World
                     ecb.SetComponent(bot,new PartyMember { Slot = i+2 });
                     ecb.SetComponent(bot,LocalTransform.FromPosition(grid.Center(cell)+math.up()*.02f));
                     ecb.AddComponent(bot,new BotTag());
-                    ecb.AddComponent(bot,new BotBrain { Rival = solo, Patrol = math.abs(id)%(target.Bots+1) });
+                    ecb.AddComponent(bot,new BotBrain { Rival = solo, Outfitted = returning, Patrol = (100+i)%(target.Bots+1) });
                     ecb.AddComponent(bot,new PathRequest { Goal = cell });
                     ecb.AddBuffer<PathStep>(bot);
                     ecb.AppendToBuffer(roomEntity,new RosterChange

@@ -462,6 +462,7 @@ namespace Emberdelve.Simulation.World
                     }
                     else plan.Failures = 0;
                     route.Clear();
+                    request.ValueRW.Avoid = 0;
                     plan.Repath = default;
                 }
                 if (rival && !plan.Repath.IsValid)
@@ -599,13 +600,16 @@ namespace Emberdelve.Simulation.World
             const float width = .42f;
             float3 side = math.cross(math.up(),dir)*width;
             ref var nodes = ref grid.Graph.Value.Nodes;
-            for (float d = 0; d < length; d += grid.Pitch*.5f)
+            int samples = (int)math.ceil(length/(grid.Pitch*.5f));
+            for (int line = -1; line <= 1; ++line)
             {
-                float3 point = from+dir*d;
-                for (int line = -1; line <= 1; ++line)
+                int previous = -1;
+                for (int i = 0; i <= samples; ++i)
                 {
-                    int cell = grid.Index(point+side*line);
-                    if (cell < 0 || !nodes[cell].Walkable || math.abs(nodes[cell].Height-from.y) > .35f) return false;
+                    int cell = grid.Index(from+side*line+dir*math.min(length,i*grid.Pitch*.5f));
+                    if (cell < 0 || !nodes[cell].Walkable || math.abs(nodes[cell].Height-from.y) > .35f ||
+                        (previous >= 0 && !FloorNavigation.Linked(grid,previous,cell))) return false;
+                    previous = cell;
                 }
             }
             return !world.CapsuleCast(from+math.up()*(width+.4f),from+math.up()*1.4f,width,dir,length,Sight.Level);
@@ -613,10 +617,8 @@ namespace Emberdelve.Simulation.World
 
         private static float3 Follow(NavGrid grid,CollisionWorld world,float3 position,DynamicBuffer<PathStep> path)
         {
-            while (path.Length > 0 && math.distancesq(position.xz,grid.Center(path[path.Length-1].Cell).xz) < .45f*.45f)
-                path.RemoveAt(path.Length-1);
-            // Check the farthest visible waypoint first. Keep intermediate
-            // corners when the character capsule cannot cut across them.
+            // Even within 45 cm of a corner, keep it until the next leg is
+            // actually clear. Follow consumes a precise point at 6.5 cm.
             for (int skip = math.min(8,path.Length-1); skip > 0; --skip)
             {
                 if (!ClearWalk(grid,world,position,grid.Center(path[path.Length-1-skip].Cell))) continue;
@@ -624,6 +626,32 @@ namespace Emberdelve.Simulation.World
                 break;
             }
             return FloorNavigation.Follow(grid,position,path);
+        }
+
+        private static void CheckProgress(NavGrid grid, float3 position, float3 travel, bool moving,
+            NetworkTick now, ref BotBrain brain, ref PathRequest request, DynamicBuffer<PathStep> path)
+        {
+            // A valid path does not imply progress. A pillar or another actor
+            // can stop the controller before it consumes the next waypoint.
+            if (!moving || brain.StalledTicks == 0 || math.distancesq(position.xz,brain.ProgressAnchor) >= .2f*.2f)
+            {
+                brain.ProgressAnchor = position.xz;
+                brain.StalledTicks = moving ? 1 : 0;
+                return;
+            }
+            if (++brain.StalledTicks < SliceRoom.Hz*2/3) return;
+            brain.StalledTicks = 0;
+            int start = FloorNavigation.Nearest(grid,position);
+            if (start < 0) return;
+            int cell = grid.Index(position+travel*(.75f*grid.Pitch));
+            if (cell < 0 || cell == start) cell = grid.Index(grid.Center(start)+travel*grid.Pitch);
+            if (cell < 0 || cell == start) return;
+            request.Avoid = cell+1;
+            path.Clear();
+            // Give the detour time to get around the obstacle before normal
+            // periodic replanning resumes. The shared floor graph stays intact.
+            brain.Repath = now;
+            brain.Repath.Add(2*SliceRoom.Hz);
         }
 
         // Critically damped turn, using the same response and speed limits as RoyaleBotController.
@@ -647,6 +675,7 @@ namespace Emberdelve.Simulation.World
         {
             var grid = SystemAPI.GetSingleton<NavGrid>();
             var world = SystemAPI.GetSingleton<PhysicsWorldSingleton>().CollisionWorld;
+            var now = SystemAPI.GetSingleton<NetworkTime>().ServerTick;
             foreach (var (bot,pose,cmd,path,hp,focus,weapon,self) in SystemAPI.Query<RefRW<BotBrain>,RefRO<LocalTransform>,
                 RefRW<PlayerCommand>,DynamicBuffer<PathStep>,RefRO<Health>,RefRO<InteractionTarget>,RefRO<WeaponState>>().WithEntityAccess())
             {
@@ -655,7 +684,8 @@ namespace Emberdelve.Simulation.World
                 input = default;
                 if (hp.ValueRO.Value <= 0 || plan.Leaving) continue;
                 var p = pose.ValueRO.Position;
-                var travel = plan.Rival ? Follow(grid,world,p,path) : FloorNavigation.Follow(grid,p,path);
+                ref var request = ref SystemAPI.GetComponentRW<PathRequest>(self).ValueRW;
+                var travel = plan.Rival && request.Avoid == 0 ? Follow(grid,world,p,path) : FloorNavigation.Follow(grid,p,path);
                 var direction = travel;
                 var angles = SystemAPI.GetComponent<LookAngles>(self).Degrees;
                 var target = plan.Target;
@@ -742,6 +772,9 @@ namespace Emberdelve.Simulation.World
                 else { input.Aim.x = angles.x; plan.YawVelocity = 0; }
                 const float pitchStep = 360f/SliceRoom.Hz;
                 input.Aim.y = angles.y+math.clamp(input.Aim.y-angles.y,-pitchStep,pitchStep);
+                bool moving = math.lengthsq(travel) > .01f && !input.Interact && !input.AttackHeld &&
+                    weapon.ValueRO.Phase == AttackPhase.Idle && !draw.Start.IsValid;
+                CheckProgress(grid,p,travel,moving,now,ref plan,ref request,path);
                 input.Move = math.rotate(quaternion.RotateY(math.radians(-input.Aim.x)),travel).xz;
             }
         }

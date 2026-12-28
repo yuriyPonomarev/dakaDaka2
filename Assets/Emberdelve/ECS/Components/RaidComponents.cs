@@ -22,6 +22,20 @@ namespace Emberdelve.Components
         public int Gate, Ticks, Floor;
         public NetworkTick Hurt;
     }
+    // Server-only reservation. The old ghost leaves immediately. Exactly one
+    // actor on the destination floor can claim its seat and inventory buffers.
+    public struct RivalArrival : IComponentData
+    {
+        public int Floor, Slot, Player;
+        public SliceLoadout Preset;
+        public Health Health;
+        public Mana Mana;
+        public StatBlock Stats;
+        public AmmoState Ammo;
+        public WeaponState Hands;
+        public InventoryVersion Version;
+        public ContainerInfo Bag;
+    }
     public struct FloorTransit : IComponentData
     {
         public int Destination;

@@ -71,16 +71,21 @@ namespace Emberdelve.Simulation.World
             {
                 using var mobs = em.CreateEntityQuery(typeof(EnemyBrain));
                 using var bots = em.CreateEntityQuery(typeof(BotTag));
+                // ItemPlacement is removed when a chest, corpse or drop gets
+                // its collider. Retire both pending and already placed loot.
                 using var loot = em.CreateEntityQuery(typeof(ItemPlacement));
+                using var placed = em.CreateEntityQuery(typeof(ContainerInfo),typeof(Interactable));
                 em.DestroyEntity(mobs);
                 em.DestroyEntity(bots);
                 em.DestroyEntity(loot);
+                em.DestroyEntity(placed);
                 em.RemoveComponent<EnemySpawn>(root);
                 em.RemoveComponent<EnemyPostCount>(root);
                 if (em.HasBuffer<BotPatrolStop>(root)) em.RemoveComponent<BotPatrolStop>(root);
             }
             em.RemoveComponent<FloorBuilt>(root);
             em.RemoveComponent<SpawnPoint>(root);
+            em.RemoveComponent<GateSites>(root);
             em.RemoveComponent<NavGrid>(root);
         }
 

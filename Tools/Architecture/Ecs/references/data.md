@@ -174,8 +174,8 @@
 | `InventoryVersion` | Компонент | да | `InventoryCommandSystem` | номер последнего изменения, у сумки передаётся только владельцу |
 | `InventoryIntent[]` | Входящий | — | `IntentGateSystem` | проверенная очередь с отправителем и статусом, разбирает InventoryCommandSystem |
 | `InventoryReply[]` | Буфер | — | `InventoryReplySystem` | последние адресные ответы на клиенте для экрана сумки |
-| `BagDeparture[]` | Входящий | — | `DisconnectSystem` | передача сумки при разрыве связи в InventoryCommandSystem |
-| `RetainedBag` | Компонент | — | `InventoryCommandSystem` | серверная копия сумки отключившегося участника |
+| `BagDeparture[]` | Входящий | — | `DisconnectSystem`, `DescentSystem` | передача сумки при разрыве связи или эвакуации соперника |
+| `RetainedBag` | Компонент | — | `InventoryCommandSystem` | серверное хранение сумки отключившегося участника или эвакуированного соперника |
 | `ItemAffix[]` | Буфер | да | `InventoryCommandSystem` | номер вещи, свойство, значение |
 | `ItemUid` | Singleton | — | `ItemIdentitySystem` | счётчик номеров вещей на сервере |
 | `ContainerInfo` | Компонент | да | Baker, `ItemSpawnSystem` | вид и размер задаёт шаблон, сервер назначает номер при размещении |
@@ -221,7 +221,7 @@
 | `FloorPhase` | Компонент | — | `FloorFlowSystem` | строится, готов, закрыт |
 | `NavGrid` | Компонент | — | `NavGridBuildSystem` | проходимая сетка этажа |
 | `NavBlocker` | Флаг | — | `DoorSystem` | закрывает ячейку сетки |
-| `PathRequest` | Компонент | — | `BrainSystem`, `BotPlanSystem` | нужен новый путь |
+| `PathRequest` | Компонент | — | `BrainSystem`, `BotPlanSystem`, `BotCommandSystem` | цель маршрута и временно занятая клетка для обхода |
 | `PathStep[]` | Буфер | — | `PathfindSystem` | точки пути |
 | `DoorState` | Компонент | да | `DoorSystem` | открыта, заперта |
 | `Breakable` | Компонент | — | `BreakableSystem` | прочность на сервере, разрушение передаётся в FloorChanges |
@@ -234,7 +234,7 @@
 | `EnemyTag` | Метка | да | Baker | это моб |
 | `SteerInput` | Входящий | — | `SteeringSystem` | желаемое направление моба; разбирает `CharacterMoveSystem` |
 | `BotTag` | Метка | — | `PopulationSystem` | участником управляет сервер |
-| `BotBrain` | Компонент | — | `FloorPopulateSystem`, `BotPlanSystem`, `BotCommandSystem`, `StatRecalcSystem`, `InventoryCommandSystem`, `DescentSystem` | роль, цель, патруль, скорость поворота, поиск добычи, уход из зоны и удержание портала |
+| `BotBrain` | Компонент | — | `FloorPopulateSystem`, `BotPlanSystem`, `BotCommandSystem`, `StatRecalcSystem`, `InventoryCommandSystem`, `DescentSystem` | роль, цель, патруль, замер смещения, поворот, поиск добычи, уход из зоны и удержание портала |
 | `BotPatrolStop[]` | Буфер | — | `FloorPopulateSystem`, `FloorBuildSystem` | ячейки старта участников для патруля, удаляются при смене этажа |
 | `BotGoal` | Компонент | — | `BotPlanSystem` | текущее намерение: добыча, бой, выход |
 | `RoomVisibility` | Флаг | — | `RoomVisibilitySystem` | комната видна игроку |
@@ -252,6 +252,7 @@
 | `DevSpawnRequest` | Компонент | — | разработчик | одноразовый запрос на моба локальному серверу в отладочной сборке |
 | `DescentPortal` | Singleton | — | `DescentSystem` | волна и вместимость |
 | `GroupHold[]` | Буфер | — | `DescentSystem` | кто из отряда удерживает портал |
+| `RivalArrival` | Компонент | — | `DescentSystem`, `FloorPopulateSystem` | запись спуска на сервере. Содержит место, идентификатор, комплект, здоровье, ману, боезапас и оружие. Буферы предметов, свойств и умений переходят к новому персонажу однократно |
 | `FloorTransit` | Singleton | — | `FloorTransitSystem` | целевой этаж, начало перехода и ожидание подтверждений |
 | `ZoneState` | Singleton | — | `ZoneSystem` | радиус и фаза зоны |
 | `PopulationTarget` | Singleton | — | `PopulationSystem` | режим заселения, этаж и число участников и мобов |
