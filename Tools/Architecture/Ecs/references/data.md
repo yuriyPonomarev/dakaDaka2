@@ -31,10 +31,10 @@
 | `SliceControl` | Компонент | — | `GatherPlayerInputSystem`, `UiFocusSystem` | локальный ввод и управление стендом до построения команды |
 | `MovementStats` | Компонент | — | `StatRecalcSystem` | скорости из Blob класса |
 | `Steering` | Компонент | — | `SteeringSystem` | направление патруля, известно только серверу |
-| `FootstepPhase` | Компонент | — | `FootstepSystem` | дистанция между слышимыми шагами у клиента |
+| `FootstepPhase` | Компонент | — | `FootstepSystem` | дистанция между слышимыми шагами, последние значения таймеров прыжка и приземления у клиента |
 | `DoorShape` | Компонент | — | Baker | исходная форма и состояние двери среза |
 | `SliceMetrics` | Singleton | — | `WeaponActionSystem`, `MeleeSweepSystem`, `HitResolveSystem`, `DamageApplySystem`, `IntentGateSystem`, `DeathSystem`, `SkillCastSystem`, `ProjectileSpawnSystem` | отдельные счётчики действий, контактов, урона и отказов, симуляция их не читает |
-| `PlayerCommand` | Команда | да | `GatherPlayerInputSystem`, `BotCommandSystem`, `CommandSanitizeSystem` | движение, взгляд, нажатие и отпускание атаки, удержание защиты, смена рук и оружия, две кнопки умений, перезарядка |
+| `PlayerCommand` | Команда | да | `GatherPlayerInputSystem`, `BotCommandSystem`, `CommandSanitizeSystem` | движение, взгляд, нажатие, удержание и отпускание атаки, удержание защиты, смена рук и оружия, две кнопки умений, перезарядка |
 | `InputLocked` | Флаг | — | `UiFocusSystem` | ввод закрыт открытым экраном |
 | `LookAngles` | Компонент | да | `LookSystem` | поворот и наклон взгляда |
 | `MoveState` | Компонент | да | `CharacterMoveSystem` | стойка, режим движения, поверхность под ногами |
@@ -62,7 +62,7 @@
 | `ConsumableUse` | Компонент | да | `ConsumableSystem` | предмет в применении и таймер |
 | `HealOverTime` | Компонент | — | `ConsumableSystem` | лечение, растянутое по времени |
 | `MoveImpulse[]` | Входящий | да | `DashSystem`, `HitReactionSystem` | рывок и отбрасывание; разбирает `CharacterMoveSystem` |
-| `ActionIntent[]` | Входящий | — | `ActionIntentSystem`, `ActionGateSystem`, `BrainSystem` | что персонаж хочет сделать; разбирают системы оружия, защиты и умений в группе 5 |
+| `ActionIntent[]` | Входящий | — | `ActionIntentSystem`, `ActionGateSystem`, `BrainSystem` | запросы оружия, защиты и умений, в том числе удержание для следующего удара в группе 5 |
 | `WeaponRef` | Компонент | — | `EquipSystem` | ссылка на Blob оружия |
 | `CombatKitRef` | Компонент | — | Baker | ссылка на CombatProfile с запечёнными данными класса, оружия и четырёх умений |
 | `CombatProfile` | Blob | — | Baker | параметры оружия, геометрия защиты, урон и характеристики |
@@ -166,7 +166,7 @@
 | `LootRoom` | Компонент | — | `ItemSpawnSystem` | seed комнаты и номер контейнера |
 | `ItemPlacement` | Компонент | — | `DropSystem`, `CorpseSpawnSystem`, `ItemSpawnSystem` | позиция ожидающего размещения контейнера |
 | `CorpseCreated` | Метка | — | `CorpseSpawnSystem` | исключает повторное создание тела |
-| `NearbyLoot[]` | Буфер | да | `NearbyLootSystem` | ближайшие цели без содержимого |
+| `NearbyLoot[]` | Буфер | да | `NearbyLootSystem` | ближайшие цели и ключ модели предмета на земле, без содержимого контейнеров |
 | `LootRoll` | Компонент | — | `ItemSpawnSystem`, `CorpseSpawnSystem` | однократное наполнение по таблице |
 | `EquipmentRevision` | Компонент | — | `EquipSystem` | применённая версия экипировки и рук |
 | `UseOrder[]` | Входящий | — | `InventoryCommandSystem` | применение проверенного предмета в ConsumableSystem |
@@ -185,7 +185,7 @@
 | `LootGrant[]` | Входящий | — | `ActorBaker`, `LootRollSystem`, `CorpseSpawnSystem`, `ItemSpawnSystem`, `DevSpawnSystem`, `LoadoutApplySystem` | вещи, которые нужно положить в контейнер; разбирает `InventoryCommandSystem` |
 | `EquipmentSlotRef[]` | Буфер | да | `EquipSystem` | номер вещи в каждом слоте |
 | `BeltSlot[]` | Буфер | да | `BeltSystem` | быстрые ячейки пояса |
-| `ActiveWeapon` | Компонент | да | `BeltSystem` | что сейчас в руках |
+| `ActiveWeapon` | Компонент | да | `BeltSystem` | оружие, щит и ключи видимой брони в шести слотах без UID и содержимого сумки |
 | `LootTableRef` | Компонент | — | `FloorPopulateSystem` | таблица добычи |
 | `LootSeed` | Компонент | — | `FloorPopulateSystem` | число, от которого зависит бросок |
 | `ChestState` | Компонент | да | `ChestOpenSystem` | закрыт, открыт |

@@ -21,9 +21,12 @@ namespace Emberdelve.View
     public partial class RoomViewSystem : SystemBase
     {
         public GameObject[] Modules;
-        public GameObject Door, Wall, Barrel, Lamp;
+        public GameObject Door, Wall, Lamp;
+        public Mesh BarrelMesh;
+        public Material BarrelSurface;
         private readonly GameObject[] rooms = new GameObject[9];
         private readonly Dictionary<Entity,GameObject> props = new();
+        private readonly Dictionary<Entity,bool> doorStates = new();
         internal readonly List<Light> Lamps = new();
         private GameObject root;
         private uint layout;
@@ -105,6 +108,7 @@ namespace Emberdelve.View
                 Effects = null;
                 System.Array.Clear(rooms,0,rooms.Length);
                 props.Clear();
+                doorStates.Clear();
                 Lamps.Clear();
             }
             layout = fingerprint;
@@ -151,22 +155,34 @@ namespace Emberdelve.View
                 bool changed = status.ValueRO.Changed;
                 if (!props.TryGetValue(entity,out var go))
                 {
-                    var model = kind == PropKind.Barrel ? Barrel : kind == PropKind.Door ? Door :
-                        kind == PropKind.Lamp ? Lamp : Wall;
-                    if (!model) continue;
-                    float half = kind == PropKind.Barrel ? .61f : kind == PropKind.Door ? 1.19f : kind == PropKind.Lamp ? .8f : 2.5f;
-                    go = Model(model,root.transform,p-Vector3.up*half,rotation,false);
-                    if (kind == PropKind.Closure) go.transform.localScale = new Vector3(2,1,1);
                     if (kind == PropKind.Barrel)
                     {
-                        var renderer = go.GetComponentInChildren<MeshRenderer>();
-                        if (renderer && renderer.bounds.size.y > 0) go.transform.localScale *= 1.22f/renderer.bounds.size.y;
+                        if (!BarrelMesh || !BarrelSurface) continue;
+                        go = new GameObject("RusticBarrel");
+                        go.transform.SetParent(root.transform,false);
+                        go.AddComponent<MeshFilter>().sharedMesh = BarrelMesh;
+                        go.AddComponent<MeshRenderer>().sharedMaterial = BarrelSurface;
+                        // The imported pivot is on the floor. Align the mesh bounds to the ECS shape.
+                        var b = BarrelMesh.bounds;
+                        var scale = new Vector3(.76f/b.size.x,1.22f/b.size.y,.76f/b.size.z);
+                        go.transform.localScale = scale;
+                        go.transform.SetPositionAndRotation(p-rotation*Vector3.Scale(b.center,scale),rotation);
+                    }
+                    else
+                    {
+                        var model = kind == PropKind.Door ? Door : kind == PropKind.Lamp ? Lamp : Wall;
+                        if (!model) continue;
+                        float half = kind == PropKind.Door ? 1.19f : kind == PropKind.Lamp ? .8f : 2.5f;
+                        go = Model(model,root.transform,p-Vector3.up*half,rotation,false);
+                        if (kind == PropKind.Closure) go.transform.localScale = new Vector3(2,1,1);
                     }
                     if (kind == PropKind.Lamp) AddLamp(go,Vector3.up*1.6f,new Color(1,.54f,.22f),3,8);
                     props.Add(entity,go);
                 }
                 if (kind == PropKind.Door)
                 {
+                    if (doorStates.TryGetValue(entity,out bool previous) && previous == changed) continue;
+                    doorStates[entity] = changed;
                     var turn = changed ? Quaternion.Euler(0,90,0) : Quaternion.identity;
                     var hinge = Vector3.left*.93f;
                     go.transform.SetPositionAndRotation(p-Vector3.up*1.19f+rotation*(hinge-turn*hinge),rotation*turn);
@@ -192,7 +208,11 @@ namespace Emberdelve.View
                     Object.Destroy(pieces,5);
                     go.SetActive(false);
                 }
-                if (kind == PropKind.Lamp) go.SetActive(!changed);
+                if (kind == PropKind.Lamp || kind == PropKind.Barrel)
+                {
+                    bool show = !changed && (visible & (1 << prop.ValueRO.Room)) != 0;
+                    if (go.activeSelf != show) go.SetActive(show);
+                }
             }
         }
     }

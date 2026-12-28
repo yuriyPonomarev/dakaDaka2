@@ -29,7 +29,8 @@ namespace Emberdelve.Feedback
         /// </summary>
         public static void PlayChoking(WorldSound cue, float gain, float pitch, System.Predicate<WorldSound> chokes, float fadeSeconds)
         {
-            if (!Application.isPlaying || Application.isBatchMode) return;
+            if (!Application.isPlaying || (Application.isBatchMode &&
+                SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)) return;
             bool ui = cue >= WorldSound.UiHover && cue <= WorldSound.ItemMove;
             if (!ui && cue != WorldSound.Death && cue != WorldSound.Extract && cue != WorldSound.Fail && Time.timeScale <= 0f) return;
             if (_instance == null)

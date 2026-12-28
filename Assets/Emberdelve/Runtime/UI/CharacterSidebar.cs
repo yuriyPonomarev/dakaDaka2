@@ -35,6 +35,45 @@ namespace Emberdelve.UI
         private CharacterClassData _displayClass;
         private static readonly string[] AttributeNames={"Strength","Dexterity","Constitution","Intelligence","Wisdom","Charisma"};
 
+        private bool _replicated;
+
+        internal void BuildReplicated(CharacterClassData hero)
+        {
+            _replicated = true;
+            _previewClass = hero;
+            Build();
+            _title.text = hero.displayName;
+            DisplaySkills(hero.activeSkills,hero.passiveSkills);
+        }
+
+        internal void SetAppearance(string[] gear)
+        {
+            if (_armor != null) _armor.BindVisualIds(gear[3],gear[4],gear[5],gear[7],gear[8],gear[6]);
+        }
+
+        internal void SetDetails(AttributeScores scores,float hp,float maxHp,float mana,float maxMana,float armor)
+        {
+            _text.Clear();
+            for(int i=0;i<AttributeRules.AttributeCount;i++)
+                _text.Append(AttributeNames[i]).Append("    ").Append(scores.Get((SixAttribute)i)).Append('\n');
+            _text.Append("Health   ").Append(hp.ToString("0")).Append(" / ").Append(maxHp.ToString("0"));
+            _text.Append("     Mana   ").Append(mana.ToString("0")).Append(" / ").Append(maxMana.ToString("0"));
+            _text.Append("\nArmour   ").Append(armor.ToString("0.#"));
+            _stats.text=_text.ToString();
+        }
+
+        private void DisplaySkills(IReadOnlyList<SkillData> active, IReadOnlyList<SkillData> passive)
+        {
+            for(int i=0;i<4;i++)
+            {
+                var list=i<2 ? active : passive; int index=i%2;
+                SkillData skill=list!=null && index<list.Count ? list[index] : null;
+                _icons[i].sprite=skill!=null ? SkillIconAtlas.Get(skill.skillId) : null;
+                _icons[i].enabled=_icons[i].sprite!=null;
+                _skills[i].text=skill==null ? "Empty slot" : skill.displayName+"\n"+(i<2 ? skill.EffectiveManaCost+" MP  /  "+skill.EffectiveCooldown.ToString("0.#")+"s" : skill.ShortSummary);
+            }
+        }
+
         public void Build()
         {
             var panel = UiFactory.CreateImage(transform, "CharacterPanel", LootPanelStyle.Ink,
@@ -75,7 +114,7 @@ namespace Emberdelve.UI
         private void OnDisable() { if(_stage!=null) _stage.SetActive(false); }
         private void Refresh()
         {
-            if(_title==null) return;
+            if(_replicated || _title==null) return;
             _title.text=_rig!=null && _rig.Class!=null ? _rig.Class.displayName : "CHARACTER";
             if(_rig!=null && _rig.Class!=_previewClass && _rig.Class!=null && _rig.Class.characterVisual!=null)
             {
@@ -92,14 +131,7 @@ namespace Emberdelve.UI
                 active=_rig.Class.activeSkills;
                 passive=_rig.Class.passiveSkills;
             }
-            for(int i=0;i<4;i++)
-            {
-                var list=i<2 ? active : passive; int index=i%2;
-                SkillData skill=list!=null && index<list.Count ? list[index] : null;
-                _icons[i].sprite=skill!=null ? SkillIconAtlas.Get(skill.skillId) : null;
-                _icons[i].enabled=_icons[i].sprite!=null;
-                _skills[i].text=skill==null ? "Empty slot" : skill.displayName+"\n"+(i<2 ? skill.EffectiveManaCost+" MP  /  "+skill.EffectiveCooldown.ToString("0.#")+"s" : skill.ShortSummary);
-            }
+            DisplaySkills(active,passive);
             _text.Clear();
             if(_rig!=null)
             {

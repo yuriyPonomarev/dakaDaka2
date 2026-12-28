@@ -139,10 +139,17 @@ namespace Emberdelve.Simulation.Items
         public void OnUpdate(ref SystemState state)
         {
             using var markers = new NativeList<NearbyLoot>(Allocator.Temp);
+            var contents = SystemAPI.GetBufferLookup<InventoryItem>(true);
             foreach (var (info, pos, entity) in SystemAPI.Query<RefRO<ContainerInfo>, RefRO<LocalTransform>>()
                          .WithAll<Interactable>().WithEntityAccess())
             {
-                markers.Add(new NearbyLoot { Kind = info.ValueRO.Kind, Number = info.ValueRO.Number,
+                uint model = 0;
+                if (info.ValueRO.Kind == ContainerKind.Ground)
+                {
+                    if (!contents.TryGetBuffer(entity,out var items) || items.IsEmpty) continue;
+                    model = items[0].Item;
+                }
+                markers.Add(new NearbyLoot { Kind = info.ValueRO.Kind, Number = info.ValueRO.Number, GroundModel = model,
                     Position = pos.ValueRO.Position, Open = SystemAPI.HasComponent<ChestState>(entity)
                         && SystemAPI.GetComponent<ChestState>(entity).Open });
             }

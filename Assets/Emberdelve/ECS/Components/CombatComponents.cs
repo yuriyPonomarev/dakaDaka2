@@ -88,7 +88,7 @@ namespace Emberdelve.Components
     [GhostComponent(PrefabType = GhostPrefabType.Server)] public struct BotTag : IComponentData { }
     public struct ActionIntent : IBufferElementData
     {
-        public bool Press, Release, Block, Reload, Swap, Offhand;
+        public bool Press, Held, Release, Block, Reload, Swap, Offhand;
         public int Skill;
     }
     public enum AttackPhase : byte { Idle, Windup, Active, Recovery, Recoil }

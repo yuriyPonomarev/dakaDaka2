@@ -149,7 +149,7 @@
 
 | Система | Сборка | Что делает |
 |---|---|---|
-| `NearbyLootSystem` | Emberdelve.Simulation.Items | передаёт местоположение ближайших контейнеров без содержимого |
+| `NearbyLootSystem` | Emberdelve.Simulation.Items | передаёт координаты контейнеров и модель открыто лежащего предмета без содержимого сундуков и тел |
 | `ChestViewSystem` | Emberdelve.View | отображает сундук по публичному состоянию |
 | `LootRollSystem` | Emberdelve.Simulation.Items | бросает добычу по таблице и seed |
 | `ItemIdentitySystem` | Emberdelve.Simulation.Items | выдаёт номера экземпляров |
@@ -241,11 +241,12 @@
 | `CombatFxSystem` | Emberdelve.View | проигрывает вспышки и искры |
 | `LightBudgetSystem` | Emberdelve.View | выбирает, какие лампы гореть |
 | `RoomViewSystem` | Emberdelve.View | включает детали видимых комнат |
-| `FootstepSystem` | Emberdelve.Audio | запускает шаги по скорости и поверхности |
+| `FootstepSystem` | Emberdelve.Audio | запускает шаги, прыжок и приземление по состоянию движения |
 | `CombatAudioSystem` | Emberdelve.Audio | озвучивает удары, блоки, умения |
 | `OwnerActionAudioSystem` | Emberdelve.Audio | озвучивает действия своего игрока |
 | `EnemyAudioSystem` | Emberdelve.Audio | ведёт длинные звуки мобов |
-| `WorldPropAudioSystem` | Emberdelve.Audio | озвучивает двери, сундуки, бочки |
+| `WorldPropAudioSystem` | Emberdelve.Audio | маршрутизирует звуки окружения из очереди |
+| `RaidSoundSystem` | Emberdelve.Audio | озвучивает изменения дверей, бочек, сундука, раскрытие добычи и ответы сервера на перенос |
 | `RaidGateViewSystem` | Emberdelve.View | рисует доступные порталы, выход и границу зоны |
 | `MusicMixSystem` | Emberdelve.Audio | смешивает фон и боевую музыку |
 | `AudioPlaySystem` | Emberdelve.Audio | выбирает клип, громкость и источник |

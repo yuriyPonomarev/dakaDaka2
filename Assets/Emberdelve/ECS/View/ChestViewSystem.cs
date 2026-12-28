@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Emberdelve.Components;
 using Emberdelve.Interaction;
 using Unity.Entities;
@@ -10,9 +11,18 @@ namespace Emberdelve.View
     [UpdateInGroup(typeof(PresentationSystemGroup))]
     public partial class ChestViewSystem : SystemBase
     {
-        private GameObject chest;
-        private Transform hinge;
-        private bool opened;
+        public static System.Func<string,GameObject> PickupPrefab;
+        private sealed class Model
+        {
+            public GameObject Root;
+            public Transform Hinge;
+            public bool Open;
+            public int Seen;
+        }
+
+        private readonly Dictionary<uint,Model> models = new();
+        private readonly List<uint> expired = new();
+        private int frame;
 
         private static Transform Hinge(Transform body)
         {
@@ -30,37 +40,76 @@ namespace Emberdelve.View
             return pivot;
         }
 
+        private static Model Spawn(GameObject prefab,in NearbyLoot marker)
+        {
+            var model = new Model { Open = marker.Open };
+            if (!prefab) return model;
+            var instance = model.Root = Object.Instantiate(prefab);
+            foreach (var collider in instance.GetComponentsInChildren<Collider>()) collider.enabled = false;
+            var t = instance.transform;
+            bool chest = marker.Kind == ContainerKind.Chest;
+            t.SetPositionAndRotation(Vector3.zero,chest ? Quaternion.identity : Quaternion.Euler(-90,0,0));
+            var parts = instance.GetComponentsInChildren<Renderer>();
+            if (parts.Length > 0)
+            {
+                var b = parts[0].bounds;
+                for (int i=1;i<parts.Length;++i) b.Encapsulate(parts[i].bounds);
+                // Fit the closed chest to the interaction box, keeping the lid pivot on its back edge.
+                if (chest && b.size.sqrMagnitude > .0001f)
+                {
+                    t.localScale = Vector3.Scale(t.localScale,new Vector3(1.05f/Mathf.Max(.01f,b.size.x),
+                        .85f/Mathf.Max(.01f,b.size.y),.72f/Mathf.Max(.01f,b.size.z)));
+                    b = parts[0].bounds;
+                    for (int i=1;i<parts.Length;++i) b.Encapsulate(parts[i].bounds);
+                }
+                var pivot = new Vector3(b.center.x,b.min.y,b.center.z);
+                t.position = (Vector3)marker.Position - Vector3.up*(chest ? .43f : .226f) - pivot;
+            }
+            else t.position = marker.Position;
+            if (chest)
+            {
+                model.Hinge = Hinge(t);
+                if (marker.Open) ChestLidDriver.Open(model.Hinge,true);
+            }
+            return model;
+        }
+
         protected override void OnUpdate()
         {
             var pool = World.GetExistingSystemManaged<ViewSpawnSystem>().Pool;
-            if (pool == null || !pool.Chest) return;
+            if (pool == null || !pool.Chest || !SystemAPI.TryGetSingleton<ItemRecipes>(out var recipes)) return;
+            ++frame;
             foreach (var markers in SystemAPI.Query<DynamicBuffer<NearbyLoot>>().WithAll<GhostOwnerIsLocal>())
             foreach (var marker in markers)
             {
-                if (marker.Kind != ContainerKind.Chest) continue;
-                if (!chest)
+                if (marker.Kind != ContainerKind.Chest && marker.Kind != ContainerKind.Ground) continue;
+                if (!models.TryGetValue(marker.Number,out var model))
                 {
-                    chest = Object.Instantiate(pool.Chest);
-                    hinge = Hinge(chest.transform);
-                    opened = marker.Open;
-                    if (opened) ChestLidDriver.Open(hinge, true);
-                    foreach (var collider in chest.GetComponentsInChildren<Collider>()) collider.enabled = false;
+                    var prefab = marker.Kind == ContainerKind.Chest ? pool.Chest :
+                        PickupPrefab?.Invoke(recipes.Book.Value.Lookup(marker.GroundModel).Key.ToString());
+                    models.Add(marker.Number,model = Spawn(prefab,marker));
                 }
-                chest.SetActive(true);
-                chest.transform.position = (Vector3)marker.Position - Vector3.up * .43f;
-                if (marker.Open && !opened)
+                model.Seen = frame;
+                if (marker.Open && !model.Open)
                 {
-                    ChestLidDriver.Open(hinge, false);
-                    opened = true;
+                    ChestLidDriver.Open(model.Hinge,false);
+                    model.Open = true;
                 }
-                return;
             }
-            if (chest) chest.SetActive(false);
+            expired.Clear();
+            foreach (var pair in models)
+                if (pair.Value.Seen != frame)
+                {
+                    if (pair.Value.Root) Object.Destroy(pair.Value.Root);
+                    expired.Add(pair.Key);
+                }
+            foreach (uint number in expired) models.Remove(number);
         }
 
         protected override void OnDestroy()
         {
-            if (chest) Object.Destroy(chest);
+            foreach (var model in models.Values)
+                if (model.Root) Object.Destroy(model.Root);
         }
     }
 }

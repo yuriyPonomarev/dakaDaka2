@@ -7,6 +7,15 @@ using UnityEngine.UI;
 
 namespace Emberdelve.UI
 {
+    // The full game supplies the original artwork. Standalone simulation fixtures have no catalog.
+    public interface IRaidInventoryPanel
+    {
+        void Hide();
+        InventoryRequest Draw(ref ItemBook book, uint version, bool open, bool pending, string feedback,
+            Health hp, Mana mana, StatBlock stats, int set, bool shield, ContainerAccess view, DynamicBuffer<InventoryItem> items,
+            DynamicBuffer<SearchProgress> external, DynamicBuffer<ItemAffix> properties);
+    }
+
     // One retained canvas for the local owner. All hit testing uses the same reference space as the grid.
     internal sealed class InventoryWindow
     {
@@ -31,24 +40,30 @@ namespace Emberdelve.UI
         private bool click, right;
         public bool Pending;
 
-        public InventoryWindow(Camera owner)
+        private readonly IRaidInventoryPanel panel;
+
+        public InventoryWindow(Camera owner, ScriptableObject catalog, ScriptableObject hero)
         {
             camera = owner;
             font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             var root = new GameObject("Raid inventory", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
             canvas = root.GetComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceCamera;
-            canvas.worldCamera = camera;
-            canvas.planeDistance = camera.nearClipPlane + .08f;
+            // An overlay keeps the menu out of world depth testing and dungeon post-processing.
+            // A capture targeting a RenderTexture needs its UI in that same camera pass.
+            bool offscreen = camera.targetTexture || Application.isBatchMode;
+            canvas.renderMode = offscreen ? RenderMode.ScreenSpaceCamera : RenderMode.ScreenSpaceOverlay;
+            canvas.worldCamera = offscreen ? camera : null;
+            canvas.planeDistance = camera.nearClipPlane + .001f;
             canvas.sortingOrder = 20;
             var scaler = root.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1280,720);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+            if (catalog) panel = HudBindSystem.CreatePanel?.Invoke(root.transform,canvas.worldCamera,catalog,hero);
         }
 
         public void Dispose() { if (canvas) Object.Destroy(canvas.gameObject); }
-        public void Hide() { if (canvas) canvas.enabled = false; }
+        public void Hide() { if (canvas) canvas.enabled = false; panel?.Hide(); }
 
         private T Element<T>(List<T> pool, ref int index, float x, float y, float w, float h, Color color) where T : Graphic
         {
@@ -107,15 +122,24 @@ namespace Emberdelve.UI
         public InventoryRequest Draw(ref ItemBook book, bool open, bool effectsOpen, Health hp, Mana mana,
             RaidSnapshot raid, Vector3 goal, int remaining, ActiveWeapon weapon, ConsumableUse use,
             HoldProgress hold, ContainerAccess view, DynamicBuffer<InventoryItem> items, DynamicBuffer<BeltSlot> belt,
-            DynamicBuffer<SearchProgress> external, DynamicBuffer<NearbyLoot> markers, DynamicBuffer<ItemAffix> properties, string result)
+            DynamicBuffer<SearchProgress> external, DynamicBuffer<NearbyLoot> markers, DynamicBuffer<ItemAffix> properties, string result, uint version, StatBlock stats, bool shield)
         {
             canvas.enabled = true;
             images = texts = 0;
+            if (panel != null)
+            {
+                if (effectsOpen || raid.Finished || raid.Phase == RaidPhase.Transit) panel.Hide();
+                else
+                {
+                    var input = panel.Draw(ref book,version,open,Pending,result,hp,mana,stats,weapon.Set,shield,view,items,external,properties);
+                    if (open) { Finish(); return input; }
+                }
+            }
             var pointer = Mouse.current;
             click = pointer != null && pointer.leftButton.wasPressedThisFrame;
             right = pointer != null && pointer.rightButton.wasPressedThisFrame;
             if (pointer != null && RectTransformUtility.ScreenPointToLocalPointInRectangle((RectTransform)canvas.transform,
-                    pointer.position.ReadValue(), camera, out var local)) mouse = new Vector2(local.x+640,360-local.y);
+                    pointer.position.ReadValue(), canvas.worldCamera, out var local)) mouse = new Vector2(local.x+640,360-local.y);
             InventoryRequest request = default;
             if (view.Number != container) { page = 0; container = view.Number; }
             Box(48,628,275,68,Ink);
@@ -195,7 +219,7 @@ namespace Emberdelve.UI
             Box(935,628,297,68,Ink);
             Label(950,635,261,23,weapon.Set == 0 ? "Ближний бой" : "Дальний бой",17,Gold);
             Label(950,660,261,25,"I   Сумка      G   Взаимодействие",15,Paper);
-            for (int n = 0; n < 6; n++)
+            for (int n = 0; panel == null && n < 6; n++)
             {
                 int x = 431 + n * 70;
                 ulong uid = 0;

@@ -22,6 +22,8 @@ namespace Emberdelve.Components
     public struct NearbyLoot : IBufferElementData
     {
         [GhostField] public uint Number;
+        // A loose pickup is visible before interaction. Container contents remain private.
+        [GhostField] public uint GroundModel;
         [GhostField] public ContainerKind Kind;
         [GhostField(Quantization = 100)] public float3 Position;
         [GhostField] public bool Open;
@@ -44,6 +46,8 @@ namespace Emberdelve.Components
     public struct ActiveWeapon : IComponentData
     {
         [GhostField] public uint Item, Weapon;
+        // Public appearance only. Instance ids, rolls and backpack contents stay owner-only.
+        [GhostField] public uint Head, Chest, Legs, Back, Hands, Feet;
         [GhostField] public int Set;
     }
 

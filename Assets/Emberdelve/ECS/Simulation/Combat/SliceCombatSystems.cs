@@ -35,7 +35,7 @@ namespace Emberdelve.Simulation.Combat
             {
                 ref readonly var input = ref cmd.ValueRO;
                 queue.Clear();
-                queue.Add(new ActionIntent { Press = input.Attack.IsSet, Release = input.Release.IsSet,
+                queue.Add(new ActionIntent { Press = input.Attack.IsSet, Held = input.AttackHeld && !input.Guard, Release = input.Release.IsSet,
                     Block = input.Guard, Reload = input.Reload.IsSet, Swap = input.Swap.IsSet,
                     Offhand = input.Offhand.IsSet, Skill = input.FirstSkill.IsSet ? 1 : input.SecondSkill.IsSet ? 2 : 0 });
             }
@@ -76,10 +76,10 @@ namespace Emberdelve.Simulation.Combat
                     bool canCounter = CombatClock.Waiting(time.ServerTick, riposte.Until) &&
                         (!hp.ValueRO.Hurt.IsValid || riposte.Granted.IsNewerThan(hp.ValueRO.Hurt));
                     if (reaction.ValueRO.Kind == 1 && CombatClock.Waiting(time.ServerTick, reaction.ValueRO.Until)
-                        && !canCounter) input.Press = false;
+                        && !canCounter) input.Press = input.Held = false;
                     if (input.Block && canCounter && input.Press) input.Block = false;
                 }
-                if (input.Block) input.Press = input.Reload = input.Swap = input.Offhand = false;
+                if (input.Block) input.Press = input.Held = input.Reload = input.Swap = input.Offhand = false;
                 if (input.Swap || input.Offhand || input.Block || input.Press) input.Skill = 0;
             }
         }
@@ -142,7 +142,8 @@ namespace Emberdelve.Simulation.Combat
                 }
                 if (w.Phase != AttackPhase.Idle) continue;
                 if (cmd.Block || !CombatClock.Waiting(now, chain.Until)) chain = default;
-                if (!cmd.Press && !chain.Queued.IsValid) continue;
+                // A held button repeats only at the ready boundary. Only an actual press can queue an extra swing.
+                if (!cmd.Press && !cmd.Held && !chain.Queued.IsValid) continue;
                 var grant = SystemAPI.GetComponent<RiposteWindow>(entity);
                 var hurt = SystemAPI.GetComponent<Health>(entity).Hurt;
                 bool counter = k.Riposte >= 0 && w.Unshielded && CombatClock.Waiting(now, grant.Until)

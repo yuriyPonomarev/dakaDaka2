@@ -26,7 +26,10 @@ namespace Emberdelve.App
         [HideInInspector] public bool SimulateFloorTransport;
 #endif
         public GameObject[] Modules;
-        public GameObject DoorView, WallView, LampView, BarrelView;
+        public GameObject DoorView, WallView, LampView;
+        public Mesh BarrelMesh;
+        public Material BarrelSurface;
+        public ScriptableObject InventoryCatalog, WarriorClass, ArcherClass;
         public bool SpawnChest = true;
         public GameObject PlayerView, EnemyView, ArcherView, ChestView;
         [Tooltip("Network slice test presets. Each client chooses its own kit before connecting.")]
@@ -36,6 +39,7 @@ namespace Emberdelve.App
         public World Server { get; private set; }
         public World[] Clients { get; private set; }
         private bool _oldBackground;
+        private EntityQuery clientPeers, clientReceipts;
 
         private void Start()
         {
@@ -71,7 +75,7 @@ namespace Emberdelve.App
             try
             {
                 ClientServerBootstrap.AutoConnectPort = 0;
-                var driver = new SliceDriver();
+                var driver = new SliceDriver { Offline = Mode == LaunchMode.Offline };
 #if UNITY_EDITOR
                 driver.Simulate = SimulateFloorTransport;
 #endif
@@ -100,9 +104,17 @@ namespace Emberdelve.App
                     manager.CreateSingleton(request);
                     manager.CreateSingleton(new RaidReceipt());
                     manager.CreateSingleton(new SliceControl { Automated = Application.isBatchMode || i > 0, Preset = (int)(i == 0 ? LocalKit : PartnerKit) });
+                    if (i == 0)
+                    {
+                        clientPeers = manager.CreateEntityQuery(typeof(NetworkId));
+                        clientReceipts = manager.CreateEntityQuery(typeof(RaidReceipt));
+                    }
                     if (i == 0 && Camera)
                     {
-                        world.GetExistingSystemManaged<Emberdelve.UI.HudBindSystem>().Camera = Camera;
+                        var hud = world.GetExistingSystemManaged<Emberdelve.UI.HudBindSystem>();
+                        hud.Camera = Camera;
+                        hud.Catalog = InventoryCatalog;
+                        hud.Hero = LocalKit == SliceLoadout.Archer ? ArcherClass : WarriorClass;
                         world.GetExistingSystemManaged<ViewSpawnSystem>().Pool = new SlicePresentation
                             { Chest = ChestView, Player = PlayerView, Archer = ArcherView, Enemy = EnemyView, Camera = Camera, FirstPerson = FirstPerson };
                         if (Modules != null && Modules.Length > 0)
@@ -112,7 +124,8 @@ namespace Emberdelve.App
                             views.Door = DoorView;
                             views.Wall = WallView;
                             views.Lamp = LampView;
-                            views.Barrel = BarrelView;
+                            views.BarrelMesh = BarrelMesh;
+                            views.BarrelSurface = BarrelSurface;
                         }
                         WorldAudio.BindListener(Camera.transform);
                     }
@@ -150,6 +163,13 @@ namespace Emberdelve.App
         {
             if (!Running) return;
             if (Profile != null && !settled && Result.Number == 0) Profile.Abort(staged);
+            // Unity can tear down the NetCode worlds before scene OnDestroy on Play mode exit.
+            if (Clients != null && Clients.Length > 0 && Clients[0]?.IsCreated == true)
+            {
+                if (clientPeers != default) clientPeers.Dispose();
+                if (clientReceipts != default) clientReceipts.Dispose();
+            }
+            clientPeers = clientReceipts = default;
             if (Clients != null) foreach (var world in Clients) DisposeWorld(world);
             DisposeWorld(Server);
             Clients = null;
@@ -165,16 +185,22 @@ namespace Emberdelve.App
             world.Dispose();
         }
 
-        // Force UDP rather than the in-process IPC shortcut. Simulator settings belong to
-        // these client drivers only and never change global Multiplayer Play Mode preferences.
+        // Local raids keep normal NetCode prediction and server authority on an in-process transport.
+        // Network sessions and simulated links still use UDP.
         private sealed class SliceDriver : INetworkStreamDriverConstructor
         {
 #if UNITY_EDITOR
             public bool Simulate;
 #endif
+            public bool Offline;
             public void CreateClientDriver(World world, ref NetworkDriverStore drivers, NetDebug debug)
             {
                 var settings = DefaultDriverBuilder.GetNetworkClientSettings();
+                if (Offline)
+                {
+                    DefaultDriverBuilder.RegisterClientIpcDriver(world,ref drivers,debug,settings);
+                    return;
+                }
 #if UNITY_EDITOR
                 settings.WithSimulatorStageParameters(256, packetDelayMs: Simulate ? 75 : 0,
                     packetDropPercentage: Simulate ? 1 : 0, randomSeed: (uint)world.SequenceNumber + 123);
@@ -188,8 +214,12 @@ namespace Emberdelve.App
 #endif
             }
 
-            public void CreateServerDriver(World world, ref NetworkDriverStore drivers, NetDebug debug) =>
-                DefaultDriverBuilder.RegisterServerUdpDriver(world, ref drivers, debug, DefaultDriverBuilder.GetNetworkServerSettings());
+            public void CreateServerDriver(World world, ref NetworkDriverStore drivers, NetDebug debug)
+            {
+                var settings = DefaultDriverBuilder.GetNetworkServerSettings();
+                if (Offline) DefaultDriverBuilder.RegisterServerIpcDriver(world,ref drivers,debug,settings);
+                else DefaultDriverBuilder.RegisterServerUdpDriver(world,ref drivers,debug,settings);
+            }
         }
     }
 }

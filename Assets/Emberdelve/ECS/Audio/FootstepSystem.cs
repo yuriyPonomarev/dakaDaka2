@@ -21,6 +21,15 @@ namespace Emberdelve.Audio
                 ref var local = ref phase.ValueRW;
                 var point = pose.ValueRO.Position;
                 float distance = math.distance(local.Previous.xz, point.xz);
+                if (local.Started && distance < 1)
+                {
+                    if (motion.ValueRO.JumpCooldown > local.Cooldown)
+                        WorldAudio.AtPoint(WorldSound.Jump,point,.6f,1);
+                    if (motion.ValueRO.LandingTicks > local.Landing)
+                        WorldAudio.AtPoint(WorldSound.Land,point,.62f,1);
+                }
+                local.Cooldown = motion.ValueRO.JumpCooldown;
+                local.Landing = motion.ValueRO.LandingTicks;
                 local.Previous = point;
                 if (!local.Started || !body.ValueRO.IsGrounded || distance >= 1)
                 {

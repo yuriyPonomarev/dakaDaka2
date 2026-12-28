@@ -11,13 +11,13 @@ namespace Emberdelve.Components
     public struct SliceRoom : IComponentData
     {
         public Entity Player, Enemy;
-        public const int Protocol = 13, Hz = 90, History = 32;
+        public const int Protocol = 14, Hz = 90, History = 32;
     }
 
     public struct PlayerCommand : IInputComponentData
     {
         public float2 Move, Aim;
-        public bool Sprint, Guard, Interact;
+        public bool Sprint, Guard, Interact, AttackHeld;
         public InputEvent Jump, Crouch, Attack, Release, Swap, Offhand, Reload, FirstSkill, SecondSkill;
     }
 
@@ -69,7 +69,7 @@ namespace Emberdelve.Components
     public struct Steering : IComponentData { public float3 Direction; public float Speed; }
     public struct ViewPrefabId : IComponentData { [GhostField] public int Value; }
     public struct ViewId : ICleanupComponentData { public int Value; }
-    public struct FootstepPhase : IComponentData { public float Distance; public float3 Previous; public bool Started; }
+    public struct FootstepPhase : IComponentData { public float Distance; public float3 Previous; public bool Started; public int Cooldown, Landing; }
     public struct Health : IComponentData
     {
         [GhostField] public float Value;

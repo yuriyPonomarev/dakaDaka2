@@ -17,12 +17,12 @@ namespace Emberdelve.Player
         // opening one foot and collecting the other around a stationary support.
         private void PoseStationaryTurn(float dt)
         {
-            if (_rig == null || _anatomy == null || !_anatomy.HasLeg(0) || !_anatomy.HasLeg(1) ||
+            if ((!_sliceBody && _rig == null) || _anatomy == null || !_anatomy.HasLeg(0) || !_anatomy.HasLeg(1) ||
                 _hips == null || !(dt > 0f) || dt > .12f) return;
             Vector3 root = transform.position;
             float yaw = transform.eulerAngles.y;
             Vector3 moved = root - _turnRoot;
-            if (_turnRig != _anatomy || moved.sqrMagnitude > .36f || !_rig.IsInPlay || _rig.IsDead)
+            if (_turnRig != _anatomy || moved.sqrMagnitude > .36f || (_sliceBody ? _sliceMotion.Dead : !_rig.IsInPlay || _rig.IsDead))
             {
                 _turnRig = _anatomy;
                 SeedTurn(root, yaw);
@@ -113,8 +113,8 @@ namespace Emberdelve.Player
 
         private float TurnFloor(Vector3 ankle)
         {
-            if (_rig.Movement != null && Physics.Raycast(ankle + Vector3.up * .32f, Vector3.down,
-                out var hit, .85f, _rig.Movement.GroundMask, QueryTriggerInteraction.Ignore) &&
+            if (HasGroundMotion && Physics.Raycast(ankle + Vector3.up * .32f, Vector3.down,
+                out var hit, .85f, GroundMask, QueryTriggerInteraction.Ignore) &&
                 !hit.transform.IsChildOf(transform)) return hit.point.y;
             return transform.position.y;
         }

@@ -56,8 +56,15 @@ namespace Emberdelve.EditorTools
                         game.WallView = AssetDatabase.LoadAssetAtPath<GameObject>(props+"Plug_Wall.prefab");
                         game.LampView = AssetDatabase.LoadAssetAtPath<GameObject>(
                             "Assets/Emberdelve/Art/Generated/PrimitiveProps/PH_StandingTorch.prefab");
-                        game.BarrelView = AssetDatabase.LoadAssetAtPath<GameObject>(
-                            "Assets/Emberdelve/Art/ThirdParty/KayKit/Dungeon/fbx/barrel_large.fbx");
+                        const string models = "Assets/Emberdelve/Art/Models/AI/Meshy/DownloadedArchitecture/";
+                        game.BarrelMesh = AssetDatabase.LoadAssetAtPath<Mesh>(
+                            models+"ae61d0e4407b1234da7e2fbf56c6005c_1588110511326799053_Game.asset");
+                        game.BarrelSurface = AssetDatabase.LoadAssetAtPath<Material>(models+"RusticBarrel/Surface.mat");
+                        game.InventoryCatalog = AssetDatabase.LoadAssetAtPath<ScriptableObject>("Assets/Emberdelve/Data/EmberdelveItemCatalog.asset");
+                        game.WarriorClass = AssetDatabase.LoadAssetAtPath<CharacterClassData>(Warrior);
+                        game.ArcherClass = Archer;
+                        game.LocalKit = SliceLoadout.Warrior;
+                        game.Players = 1;
                         game.FirstPerson = true;
                         game.SpawnChest = false;
                         game.FloorSeedValue = 2043687868;

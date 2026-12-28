@@ -34,7 +34,7 @@ namespace Emberdelve.Player
         private bool _runningEntry, _runLanding;
         private const float EntryLand = .525f, EntryRelease = .53f, Transfer = 1.27f, EntryEnd = 1.57f;
         private int _entrySupport, _firstToLand;
-        private bool _startLateral, _wasStrafing, _hasShoePose;
+        private bool _startLateral, _wasStrafing, _hasShoePose, _sliceStride;
         private readonly Pose[] _lastShoe = new Pose[2], _shoeAnchor = new Pose[2];
         private const float StepDownTime = .2f;
         private Vector3 _lateralFloor, _lateralNormal;
@@ -93,8 +93,17 @@ namespace Emberdelve.Player
                 _settleTime = 0f;
                 return;
             }
+            // The smoothed owner root travels a fraction of a millimetre after the
+            // last stride. Use the same still threshold as the idle transition.
+            bool level = _sliceBody && _sliceMotion.Grounded && !_sliceMotion.Crouched && !_sliceMotion.Dead &&
+                !_jumpPose && !_swing && !_recoil && !_greatWalking && !_greatSettling && _terrainWeight <= 0f;
+            bool straight = level && !_wasStrafing && _lateralWeight <= 0f;
+            float stillDistance = Emberdelve.AI.LocomotionGait.StandBelow * dt;
+            if (straight && _standing && displacement.sqrMagnitude < stillDistance * stillDistance) stationary = true;
+            bool finishStride = straight && _standing && stationary && _sliceStride && !_sliceMotion.Fresh;
+            _sliceStride = straight && !_standing;
             if (!stationary) _settleTime = 0f;
-            if (_hasShoePose && (_startLateral || (stationary && _wasStrafing)))
+            if (_hasShoePose && (_startLateral || (stationary && _wasStrafing) || finishStride))
             {
                 _shoeAnchor[0] = _lastShoe[0];
                 _shoeAnchor[1] = _lastShoe[1];
@@ -114,6 +123,13 @@ namespace Emberdelve.Player
                 }
                 if (stationary)
                 {
+                    if (finishStride)
+                    {
+                        // Crossfading Run directly to the armed stance spreads both
+                        // boots along the floor. Reuse the two separate landing arcs.
+                        _lateralFloor = transform.position;
+                        _lateralNormal = transform.up;
+                    }
                     _firstToLand = _lastShoe[0].position.y > _lastShoe[1].position.y ? 0 : 1;
                     _settleTime = 2f * StepDownTime;
                 }
@@ -126,10 +142,10 @@ namespace Emberdelve.Player
             // still say Walk when the root has already accelerated into a run.
             // Use the same class threshold on this tick's actual lateral travel
             // so the step and its cycle length change together, before touchdown.
-            if (!stationary && _entryDistance < EntryEnd && !running && dt > 0f && _rig.Movement != null)
+            if (!stationary && _entryDistance < EntryEnd && !running && dt > 0f && HasGroundMotion)
             {
-                float walk = _rig.Movement.ResolveGroundSpeed(false, false);
-                float sprint = _rig.Movement.ResolveGroundSpeed(true, false);
+                float walk = _sliceBody ? _sliceMotion.Walk : _rig.Movement.ResolveGroundSpeed(false, false);
+                float sprint = _sliceBody ? _sliceMotion.Sprint : _rig.Movement.ResolveGroundSpeed(true, false);
                 float speed = Mathf.Abs(Vector3.Dot(displacement, right)) / dt;
                 running = sprint > walk && speed > Mathf.Lerp(walk, sprint, .65f);
             }
@@ -155,8 +171,8 @@ namespace Emberdelve.Player
 
             Vector3 ground = transform.position;
             Vector3 normal = up;
-            if (_rig.Movement != null && Physics.Raycast(ground + up * .38f, -up, out var hit, .66f,
-                _rig.Movement.GroundMask, QueryTriggerInteraction.Ignore) && !hit.transform.IsChildOf(transform))
+            if (HasGroundMotion && Physics.Raycast(ground + up * .38f, -up, out var hit, .66f,
+                GroundMask, QueryTriggerInteraction.Ignore) && !hit.transform.IsChildOf(transform))
             {
                 ground = hit.point;
                 normal = hit.normal;

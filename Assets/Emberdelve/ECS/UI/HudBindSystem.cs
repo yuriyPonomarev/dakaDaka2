@@ -11,6 +11,8 @@ namespace Emberdelve.UI
     public partial class HudBindSystem : SystemBase
     {
         public Camera Camera;
+        public ScriptableObject Catalog, Hero;
+        public static System.Func<Transform,Camera,ScriptableObject,ScriptableObject,IRaidInventoryPanel> CreatePanel;
         private InventoryWindow window;
         private uint sequence;
         private string feedback = "";
@@ -26,7 +28,7 @@ namespace Emberdelve.UI
         protected override void OnUpdate()
         {
             if (!Camera) return;
-            window ??= new InventoryWindow(Camera);
+            window ??= new InventoryWindow(Camera,Catalog,Hero);
             var recipes = SystemAPI.GetSingleton<ItemRecipes>();
             var replies = SystemAPI.GetSingletonBuffer<InventoryReply>(true);
             if (!replies.IsEmpty && sequence > 0)
@@ -65,7 +67,10 @@ namespace Emberdelve.UI
                     SystemAPI.GetComponent<ActiveWeapon>(actor), SystemAPI.GetComponent<ConsumableUse>(actor),
                     SystemAPI.GetComponent<HoldProgress>(actor), view, items, belt, SystemAPI.GetBuffer<SearchProgress>(actor),
                     SystemAPI.GetBuffer<NearbyLoot>(actor), SystemAPI.GetBuffer<ItemAffix>(actor),
-                    UnityEngine.Time.unscaledTime < until ? feedback : "");
+                    UnityEngine.Time.unscaledTime < until ? feedback : "",revision.ValueRO.Value,
+                    SystemAPI.GetComponent<StatBlock>(actor),
+                    controls.BagOpen && !SystemAPI.GetComponent<WeaponState>(actor).Unshielded &&
+                    SystemAPI.GetComponent<CombatKitRef>(actor).Value.Value.HasShield);
                 if (!raid.Finished && !controls.BagOpen && !controls.EffectsOpen && !controls.Locked && !controls.Automated && Keyboard.current != null)
                     foreach (var entry in belt)
                         if (Keyboard.current[(Key)((int)Key.Digit1 + entry.Slot)].wasPressedThisFrame)

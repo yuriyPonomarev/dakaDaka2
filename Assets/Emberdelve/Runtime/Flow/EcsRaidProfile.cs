@@ -29,6 +29,11 @@ namespace Emberdelve.Flow
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Bind()
         {
+            View.ChestViewSystem.PickupPrefab = key =>
+            {
+                var catalog = ItemVisualCatalog.Load();
+                return catalog && catalog.TryGet(key,out var definition) ? definition.worldPrefab : null;
+            };
             SliceLauncher.OpenProfile = launcher =>
             {
                 if (!OfflineProfileSession.HasRaid || OfflineProfileSession.Current == null) return null;

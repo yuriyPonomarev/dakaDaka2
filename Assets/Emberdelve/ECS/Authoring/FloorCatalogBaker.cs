@@ -54,7 +54,10 @@ namespace Emberdelve.Authoring
                 {
                     Door = Shape(new float3(1.86f,2.38f,.16f)),
                     Jamb = Shape(new float3(.16f,2.38f,.18f),new float3(-.86f,0,0)),
-                    Wall = Shape(new float3(2,5,.36f)), Closure = Shape(new float3(4,5,.5f)),
+                    // Plug_Wall's pivot lies on the seam. The masonry projects 0.47 m into the
+                    // room and its authored box occupies [0, 0.5] along the local forward axis.
+                    Wall = Shape(new float3(2,5,.5f),new float3(0,0,.25f)),
+                    Closure = Shape(new float3(4,5,.5f),new float3(0,0,.25f)),
                     Barrel = Shape(new float3(.76f,1.22f,.76f)), Lamp = Shape(new float3(.24f,1.6f,.24f)),
                     Enemy = importer.Enemy(asset => DependsOn(asset))
                 });

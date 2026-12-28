@@ -155,6 +155,22 @@ namespace Emberdelve.Player
         /// <summary>The body is drawn in place of the camera arms and the camera weapon.</summary>
         public bool Covers => Enabled && isActiveAndEnabled && Application.isPlaying && _rig != null && _rig.IsLocallyControlled && !_rig.IsExtracted && _head != null;
 
+        // The ECS presentation group drives the same eye and headwear directly after posing.
+        internal bool CameraEye(bool firstPerson, out Vector3 eye)
+        {
+            eye = default;
+            if (firstPerson && TryEye(out eye)) { Fold(); return true; }
+            Unfold();
+            return false;
+        }
+
+        internal void RefreshHeadWear(Animator animator)
+        {
+            if (!_head || !_model || !animator) return;
+            Unfold();
+            FindHeadWear(_model.gameObject, animator.GetBoneTransform(HumanBodyBones.Neck));
+        }
+
         private void LateUpdate()
         {
             if (!Covers) { Release(); Unfold(); return; }

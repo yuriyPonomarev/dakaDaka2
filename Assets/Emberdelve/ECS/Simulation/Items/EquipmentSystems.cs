@@ -98,7 +98,21 @@ namespace Emberdelve.Simulation.Items
                 {
                     if (item.X >= grid.ValueRO.Width)
                         belt.Add(new BeltSlot { Slot = item.X - grid.ValueRO.Width, Uid = item.Uid });
-                    else if (item.X == -1 && item.Y == (set == 0 ? 1 : 12)) held.Item = item.Item;
+                    else if (item.X == -1)
+                    {
+                        if (item.Y == (set == 0 ? 1 : 12)) held.Item = item.Item;
+                        // EquipmentSlot values are serialized into the inventory. Build a full
+                        // snapshot each pass so an unequip also clears the corresponding mesh.
+                        switch (item.Y)
+                        {
+                            case 3: held.Head = item.Item; break;
+                            case 4: held.Chest = item.Item; break;
+                            case 5: held.Legs = item.Item; break;
+                            case 6: held.Back = item.Item; break;
+                            case 7: held.Hands = item.Item; break;
+                            case 8: held.Feet = item.Item; break;
+                        }
+                    }
                 }
                 active.ValueRW = held;
             }

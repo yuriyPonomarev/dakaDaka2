@@ -15,7 +15,9 @@ namespace Emberdelve.View
         public float Speed, Elapsed, Charge, Reload, ReactionTime, Recoil, Stop, Pitch;
         public int Pattern, Preset;
         public bool Loaded;
-        public float Eye;
+        public float StandEye, LowEye, Walk, Sprint;
+        public float Windup, Active, Recovery, WallRecoil;
+        public bool Local, Sprinting, Fresh;
         public byte Reaction, Strength;
         public float ReactionDuration;
         public bool EnemyAttack, Crouched, Grounded, Dead, Shield, Guard, Bow, Drawing, Reloading, Swing, Recoiling;
@@ -24,6 +26,11 @@ namespace Emberdelve.View
     public interface ISlicePose
     {
         void Present(in SlicePoseFrame frame);
+        void PresentArmor(string head, string chest, string legs, string hands, string feet, string back);
+        bool TryEye(out Vector3 eye);
+        void YieldToWall(Vector3 retreat);
+        float CrouchDrop { get; }
+        bool CameraEye(bool firstPerson, out Vector3 eye);
         GameObject CreateArrow();
         bool Blade(out Vector3 grip, out Vector3 tip);
         void Brace(Vector3 offset);
@@ -34,33 +41,12 @@ namespace Emberdelve.View
     {
         private readonly Animator animator;
         private readonly Animation animation;
-        private readonly Transform head;
-        private readonly Vector3 headScale, eye;
         private string state;
-        private bool folded;
 
         public SliceBody(GameObject root)
         {
             animator = root.GetComponentInChildren<Animator>(true);
             animation = root.GetComponentInChildren<Animation>(true);
-            if (!animator || !animator.isHuman) return;
-            head = animator.GetBoneTransform(HumanBodyBones.Head);
-            if (!head) return;
-            headScale = head.localScale;
-            var left = animator.GetBoneTransform(HumanBodyBones.LeftEye);
-            var right = animator.GetBoneTransform(HumanBodyBones.RightEye);
-            var at = left && right ? (left.position + right.position) * .5f : head.position + root.transform.up * .07f;
-            eye = Quaternion.Inverse(head.rotation) * (at + root.transform.forward * .08f - head.position);
-        }
-
-        public bool CameraEye(bool firstPerson, out Vector3 position)
-        {
-            position = default;
-            if (!head) return false;
-            if (firstPerson) position = head.position + head.rotation * eye;
-            if (firstPerson || folded) head.localScale = firstPerson ? headScale * .001f : headScale;
-            folded = firstPerson;
-            return firstPerson;
         }
 
         public void Present(in SlicePoseFrame frame)
@@ -95,6 +81,7 @@ namespace Emberdelve.View
             public int Prefab;
             public bool Fresh;
             public SlicePoseFrame Frame;
+            public ActiveWeapon Gear;
             public readonly List<GameObject> Arrows = new();
         }
         public readonly List<Instance> Instances = new();
@@ -110,7 +97,8 @@ namespace Emberdelve.View
             }
             var go = UnityEngine.Object.Instantiate(prefab == 1 ? Player : prefab == 3 ? Archer : Enemy);
             go.SetActive(true);
-            Instances.Add(new Instance { Object = go, Body = new SliceBody(go), Pose = go.GetComponent<ISlicePose>(),
+            var pose = go.GetComponent<ISlicePose>();
+            Instances.Add(new Instance { Object = go, Body = pose == null ? new SliceBody(go) : null, Pose = pose,
                 Prefab = prefab, Fresh = true });
             return Instances.Count - 1;
         }
@@ -159,10 +147,9 @@ namespace Emberdelve.View
                     EntityManager.IsComponentEnabled<GhostOwnerIsLocal>(actor);
                 // Remote LocalTransform already contains NetCode interpolation. Ease owner corrections only.
                 Vector3 goal = pose.ValueRO.Position;
-                float blend = item.Fresh || !local || (root.position - goal).sqrMagnitude > 1f
-                    ? 1f : 1f - Mathf.Exp(-42f * UnityEngine.Time.deltaTime);
+                item.Fresh |= (root.position - goal).sqrMagnitude > 1f;
+                float blend = item.Fresh || !local ? 1f : 1f - Mathf.Exp(-42f * UnityEngine.Time.deltaTime);
                 root.SetPositionAndRotation(Vector3.Lerp(root.position, goal, blend), pose.ValueRO.Rotation);
-                item.Fresh = false;
             }
         }
     }
@@ -171,11 +158,24 @@ namespace Emberdelve.View
     [UpdateInGroup(typeof(PresentationSystemGroup)), UpdateAfter(typeof(ViewTransformSystem))]
     public partial class PoseInputSystem : SystemBase
     {
+        private static string Key(ref ItemBook book, uint id) => id == 0 ? string.Empty : book.Lookup(id).Key.ToString();
+
+        private static void ApplyArmor(SlicePresentation.Instance item, in ActiveWeapon gear, ref ItemBook book)
+        {
+            ref var last = ref item.Gear;
+            if (!item.Fresh && gear.Head == last.Head && gear.Chest == last.Chest && gear.Legs == last.Legs &&
+                gear.Hands == last.Hands && gear.Feet == last.Feet && gear.Back == last.Back) return;
+            item.Pose.PresentArmor(Key(ref book, gear.Head), Key(ref book, gear.Chest), Key(ref book, gear.Legs),
+                Key(ref book, gear.Hands), Key(ref book, gear.Feet), Key(ref book, gear.Back));
+            last = gear;
+        }
+
         protected override void OnUpdate()
         {
             var pool = World.GetExistingSystemManaged<ViewSpawnSystem>().Pool;
             if (pool == null) return;
             var clock = SystemAPI.GetSingleton<NetworkTime>();
+            bool hasRecipes = SystemAPI.TryGetSingleton<ItemRecipes>(out var recipes) && recipes.Book.IsCreated;
             foreach (var (view, body, move, hp, reaction, actor) in SystemAPI.Query<RefRO<ViewId>, RefRO<KinematicCharacterBody>,
                          RefRO<MoveState>, RefRO<Health>, RefRO<HitReaction>>().WithEntityAccess())
             {
@@ -193,13 +193,34 @@ namespace Emberdelve.View
                     frame.Pitch = SystemAPI.GetComponent<LookAngles>(actor).Degrees.y;
                     frame.Bow = weapon.Weapon == k.Bow;
                     frame.Preset = (int)k.Preset;
-                    frame.Eye = frame.Crouched ? k.LowEye : k.Eye;
+                    frame.StandEye = k.Eye;
+                    frame.LowEye = k.LowEye;
                     frame.Loaded = ammo.Loaded > 0;
                     frame.Shield = k.HasShield && !frame.Bow && !weapon.Unshielded;
                     frame.Guard = SystemAPI.GetComponent<GuardState>(actor).Raised.IsValid;
                     frame.Drawing = draw.Start.IsValid;
                     frame.Charge = draw.Charge;
                     frame.Reloading = ammo.ReloadEnd.IsValid;
+                    if (item.Pose != null)
+                    {
+                        if (hasRecipes && SystemAPI.HasComponent<ActiveWeapon>(actor))
+                            ApplyArmor(item, SystemAPI.GetComponent<ActiveWeapon>(actor), ref recipes.Book.Value);
+                        frame.Local = own;
+                        frame.Fresh = item.Fresh;
+                        frame.Grounded = move.ValueRO.AirTicks == 0;
+                        frame.Sprinting = own && SystemAPI.HasComponent<PlayerCommand>(actor) && SystemAPI.GetComponent<PlayerCommand>(actor).Sprint;
+                        ref var cls = ref SystemAPI.GetComponent<CharacterTuning>(actor).Class.Value;
+                        float factor = SystemAPI.GetComponent<StatBlock>(actor).Movement;
+                        if (weapon.Weapon != 0)
+                        {
+                            factor *= frame.Bow ? k.BowMove : weapon.Unshielded ? k.UnshieldedMove : k.SwordMove;
+                            if (frame.Guard) factor *= k.GuardMove;
+                            else if (frame.Drawing) factor *= k.DrawMove;
+                            else if (frame.Reloading) factor *= k.ReloadMove;
+                        }
+                        frame.Walk = cls.moveSpeed * factor;
+                        frame.Sprint = cls.sprintSpeed * factor;
+                    }
                     if (frame.Reloading) frame.Reload = math.saturate(1f - ammo.ReloadEnd.TicksSince(tick) / (float)k.Reload);
                     if (reaction.ValueRO.Until.IsValid)
                     {
@@ -211,7 +232,14 @@ namespace Emberdelve.View
                     if (weapon.Started.IsValid && !frame.Bow && weapon.Phase != AttackPhase.Idle)
                     {
                         ref var step = ref k.Steps[weapon.Step];
+                        // Combo overrides and action speed are already baked into these
+                        // ticks. Drive the visible blade on the same clock as its sweep.
+                        const float seconds = 1f / SliceRoom.Hz;
                         frame.Pattern = step.Pattern;
+                        frame.Windup = step.Windup * seconds;
+                        frame.Active = (step.ActiveEnd - step.Windup) * seconds;
+                        frame.Recovery = (step.End - step.ActiveEnd) * seconds;
+                        frame.WallRecoil = step.Recoil * seconds;
                         frame.Elapsed = math.max(0, tick.TicksSince(weapon.Started)) / (float)SliceRoom.Hz;
                         frame.Recoiling = weapon.Stopped.IsValid;
                         frame.Swing = !frame.Recoiling;
@@ -223,6 +251,7 @@ namespace Emberdelve.View
                         }
                     }
                 }
+                if (item.Pose == null || tick.IsValid) item.Fresh = false;
                 item.Frame = frame;
             }
         }
@@ -257,18 +286,37 @@ namespace Emberdelve.View
         {
             var pool = World.GetExistingSystemManaged<ViewSpawnSystem>().Pool;
             if (pool == null) return;
+            bool hasWorld = SystemAPI.TryGetSingleton<PhysicsWorldSingleton>(out var physics);
+            var solids = new CollisionFilter
+                { BelongsTo = (uint)CollisionLayers.Projectile, CollidesWith = (uint)CollisionLayers.World };
             foreach (var (view, actor) in SystemAPI.Query<RefRO<ViewId>>().WithAll<ViewPrefabId>().WithEntityAccess())
             {
                 var item = pool.Instances[view.ValueRO.Value];
-                item.Body.Present(in item.Frame);
-                item.Pose?.Present(in item.Frame);
-                if (item.Pose != null && (item.Frame.Swing || item.Frame.Recoiling) &&
-                    item.Pose.Blade(out var grip, out var tip) && SystemAPI.TryGetSingleton<PhysicsWorldSingleton>(out var physics))
+                if (item.Pose != null) item.Pose.Present(in item.Frame);
+                else item.Body.Present(in item.Frame);
+                if (item.Pose != null && hasWorld)
                 {
-                    var ray = new RaycastInput { Start = grip, End = tip, Filter = new CollisionFilter
-                        { BelongsTo = (uint)CollisionLayers.Projectile, CollidesWith = (uint)CollisionLayers.World } };
-                    if (physics.CollisionWorld.CastRay(ray, out var hit))
-                        item.Pose.Brace((Vector3)(hit.Position + hit.SurfaceNormal * .005f) - tip);
+                    var world = physics.CollisionWorld;
+                    if ((item.Frame.Swing || item.Frame.Recoiling) && item.Pose.Blade(out var grip, out var tip))
+                    {
+                        var ray = new RaycastInput { Start = grip, End = tip, Filter = solids };
+                        if (world.CastRay(ray, out var hit))
+                            item.Pose.Brace((Vector3)(hit.Position + hit.SurfaceNormal * .005f) - tip);
+                    }
+
+                    // A lunge can carry the eyes beyond the character capsule, even
+                    // after the blade has rebounded. Sweep from inside that capsule
+                    // to the posed eyes, including helmet and near-plane clearance.
+                    if (!item.Frame.Dead && item.Pose.TryEye(out var eye))
+                    {
+                        const float clearance = .16f;
+                        float3 origin = item.Object.transform.position;
+                        origin.y = eye.y;
+                        float3 reach = (float3)eye - origin;
+                        float length = math.length(reach);
+                        if (length > .001f && world.SphereCast(origin, clearance, reach / length, length, out var wall, solids))
+                            item.Pose.YieldToWall((Vector3)(reach * (wall.Fraction - 1f)));
+                    }
                 }
                 if (!SystemAPI.HasBuffer<ProjectileState>(actor) || item.Pose == null) continue;
                 var flight = SystemAPI.GetBuffer<ProjectileState>(actor);
@@ -303,14 +351,16 @@ namespace Emberdelve.View
                 var root = pool.Instances[view.ValueRO.Value].Object.transform;
                 float2 aim = look.ValueRO.Degrees;
                 var instance = pool.Instances[view.ValueRO.Value];
-                if (instance.Body.CameraEye(pool.FirstPerson && !instance.Frame.Dead, out var eye))
+                if (instance.Pose != null && instance.Pose.CameraEye(pool.FirstPerson && !instance.Frame.Dead, out var eye))
                 {
                     pool.Camera.transform.SetPositionAndRotation(eye, Quaternion.Euler(aim.y, aim.x, 0));
                     continue;
                 }
                 var rotation = Quaternion.Euler(aim.y + 12, aim.x, 0);
                 ref var k = ref kit.ValueRO.Value.Value;
-                var center = root.position + Vector3.up * (move.ValueRO.Crouched ? k.LowEye : k.Eye);
+                float height = instance.Pose != null ? k.Eye - instance.Pose.CrouchDrop
+                    : move.ValueRO.Crouched ? k.LowEye : k.Eye;
+                var center = root.position + Vector3.up * height;
                 pool.Camera.transform.SetPositionAndRotation(center + rotation * new Vector3(.52f, 0, -2.7f), rotation);
             }
         }
@@ -327,7 +377,7 @@ namespace Emberdelve.View
             using var ecb = new EntityCommandBuffer(Unity.Collections.Allocator.Temp);
             foreach (var (view, actor) in SystemAPI.Query<RefRO<ViewId>>().WithNone<ViewPrefabId>().WithEntityAccess())
             {
-                pool.Instances[view.ValueRO.Value].Body.CameraEye(false, out _);
+                pool.Instances[view.ValueRO.Value].Pose?.CameraEye(false, out _);
                 pool.Instances[view.ValueRO.Value].Object.SetActive(false);
                 ecb.RemoveComponent<ViewId>(actor);
             }

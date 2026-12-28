@@ -445,16 +445,20 @@ MonoBehaviour:
   DoorView: {fileID: 3782109696159642528, guid: b167ef1296553384b92ff78a35f83479, type: 3}
   WallView: {fileID: 3702309040990756848, guid: a32028deafd6c914897f44b38c584d20, type: 3}
   LampView: {fileID: 1175023937619762042, guid: e8d5dcaaf3e574f4fbb49a9e54c842ed, type: 3}
-  BarrelView: {fileID: 919132149155446097, guid: 1f384bdbf03befc4fbfdef45c772b74e, type: 3}
+  BarrelMesh: {fileID: 4300000, guid: 6ce914e580ca91441ba799516a6eb58d, type: 2}
+  BarrelSurface: {fileID: 2100000, guid: 5c7d19288c12ed647bda00de9fa62777, type: 2}
+  InventoryCatalog: {fileID: 11400000, guid: f3859776d17eaa3448ab3ad4e93ce4d8, type: 2}
+  WarriorClass: {fileID: 11400000, guid: 79dd14208ad0fa34ba2edf3f6edb6047, type: 2}
+  ArcherClass: {fileID: 11400000, guid: 1da46fbad98b05d469dcbb2c8c5edf73, type: 2}
   SpawnChest: 0
   PlayerView: {fileID: 562030822}
   EnemyView: {fileID: 1932876420}
   ArcherView: {fileID: 1302097951}
   ChestView: {fileID: 4938561443651280130, guid: 39841c97b47e8874c88c157ea9c0e03f, type: 3}
-  LocalKit: 0
+  LocalKit: 1
   PartnerKit: 0
   FirstPerson: 1
-  Players: 2
+  Players: 1
 --- !u!4 &977334060
 Transform:
   m_ObjectHideFlags: 0

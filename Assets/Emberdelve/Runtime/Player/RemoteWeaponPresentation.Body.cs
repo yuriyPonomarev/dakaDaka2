@@ -5,11 +5,83 @@ namespace Emberdelve.Player
 {
     public sealed partial class RemoteWeaponPresentation
     {
+        // The network scene supplies kinematics and contact without a PlayerRig or
+        // a second CharacterController. Only visual foot placement uses the level layer.
+        private Emberdelve.View.SlicePoseFrame _sliceMotion;
+        private bool _sliceBody;
+        private int _sliceLevel;
+        private bool HasGroundMotion => _sliceBody || (_rig != null && _rig.Movement != null);
+        private int GroundMask => _sliceBody ? _sliceLevel : _rig.Movement.GroundMask.value;
+
+        internal void PresentSliceMotion(in Emberdelve.View.SlicePoseFrame frame)
+        {
+            if (!_sliceBody) _sliceLevel = LayerMask.GetMask(Emberdelve.Components.LegacyLayers.Level);
+            _sliceBody = true;
+            _sliceMotion = frame;
+            if (!frame.Fresh) return;
+            ResetPosture();
+            _turnRig = null;
+            _lateralPhase = _lateralWeight = _lateralJog = 0f;
+            _sliceStride = _wasStrafing = _hasShoePose = _runLanding = _runningEntry = false;
+            _settleTime = 0f;
+        }
+
+        internal bool TrySliceEye(out Vector3 eye)
+        {
+            eye = default;
+            if (!_sliceBody || !_eyeKnown || !_head || !_hips || !_lowerSpine || _anatomy == null ||
+                !_anatomy.HasLeg(0) || !_anatomy.HasLeg(1)) return false;
+            eye = _head.position + _head.rotation * _eyeInHead;
+            return true;
+        }
+
+        // Applied to the one visible skeleton, after the blade contact solve.
+        // Shift over planted ankles, then take the remaining reach out of the
+        // torso lean. Carry both grips rigidly with the shoulders.
+        internal void YieldToWall(Vector3 retreat)
+        {
+            if (!TrySliceEye(out Vector3 eye) || retreat.sqrMagnitude < 1e-8f) return;
+            Vector3 right = _rightFoot.position, left = _leftFoot.position;
+            Quaternion rightTurn = _rightFoot.rotation, leftTurn = _leftFoot.rotation;
+            Vector3 rightKnee = _rightLowerLeg.position, leftKnee = _leftLowerLeg.position;
+            Vector3 shift = PlantedTransfer(retreat * .55f, right, left);
+            Vector3 pivot = _lowerSpine.position, lever = eye - pivot;
+            Vector3 direction = retreat.normalized;
+            float advance = Vector3.Dot(lever, direction);
+            float reach = Mathf.Sqrt(advance * advance + lever.y * lever.y);
+            float target = advance + Vector3.Dot(retreat - shift, direction);
+            float wanted = Mathf.Asin(Mathf.Clamp(target / Mathf.Max(.001f, reach), -1f, 1f));
+            float lean = Mathf.Clamp((wanted - Mathf.Atan2(advance, lever.y)) * Mathf.Rad2Deg, 0f, 24f);
+            Quaternion turn = Quaternion.AngleAxis(lean, Vector3.Cross(Vector3.up, direction));
+            // An unusually deep lunge can exhaust the spine angle. Let the legs
+            // yield within their reach instead of moving a detached camera.
+            shift += direction * Mathf.Max(0f, target - Vector3.Dot(turn * lever, direction));
+            Remember(_hips);
+            Remember(_lowerSpine);
+            _hips.position += shift;
+            _lowerSpine.rotation = turn * _lowerSpine.rotation;
+            Carry(_mainObject);
+            Carry(_offObject);
+            Carry(_utilityObject);
+            Carry(_quiver);
+            StanceLeg(0, _rightUpperLeg, _rightLowerLeg, _rightFoot, right, rightKnee + shift * .5f, rightTurn);
+            StanceLeg(1, _leftUpperLeg, _leftLowerLeg, _leftFoot, left, leftKnee + shift * .5f, leftTurn);
+
+            void Carry(GameObject item)
+            {
+                if (!item || !item.activeSelf || item.transform.IsChildOf(_hips)) return;
+                Transform part = item.transform;
+                Remember(part);
+                part.SetPositionAndRotation(pivot + shift + turn * (part.position - pivot), turn * part.rotation);
+            }
+        }
+
         private CharacterController _postureController;
         private HumanJointRanges.Body _postureRig;
         private Vector3 _postureRoot;
         private bool _observerStance, _observerCrouched, _postureGrounded, _jumpPose;
         private float _crouchAmount, _airTime, _takeoffFloor, _landingTime;
+        internal float CrouchDrop { get; private set; }
 
         // A remote client has no running movement controller for the other player.
         public void PresentObserverStance(bool? crouched)
@@ -186,7 +258,7 @@ namespace Emberdelve.Player
             {
                 // A grounded controller rides above the floor on its skin. At
                 // touchdown the sole meets the floor, not the capsule origin.
-                if (_rig != null && _rig.Movement != null && _postureGrounded && !_jumpPose &&
+                if (HasGroundMotion && _postureGrounded && !_jumpPose &&
                     PostureFloor(_body.position, out float plate) && Mathf.Abs(plate - runway) <= .06f)
                     runway = plate;
                 float low = Mathf.Min(right.y, left.y);
@@ -578,24 +650,25 @@ namespace Emberdelve.Player
 
         private void PoseBodyMovement(float dt)
         {
-            if (_rig == null || !_rig.IsInPlay || _rig.IsDead || _rig.IsInFloorTransit)
+            CrouchDrop = 0f;
+            if (_sliceBody ? _sliceMotion.Dead : _rig == null || !_rig.IsInPlay || _rig.IsDead || _rig.IsInFloorTransit)
             {
                 ResetPosture();
                 return;
             }
-            if (_rig.Movement == null || _rig.Class == null || _anatomy == null ||
+            if ((!_sliceBody && (_rig.Movement == null || _rig.Class == null)) || _anatomy == null ||
                 !_anatomy.HasLeg(0) || !_anatomy.HasLeg(1) || !(dt > 0f) || dt > .12f) return;
             Vector3 root = transform.position;
             if (_postureRig != _anatomy || Vector3.SqrMagnitude(root - _postureRoot) > .64f)
             {
                 ResetPosture();
                 _postureRig = _anatomy;
-                _postureController = _rig.GetComponent<CharacterController>();
+                _postureController = _sliceBody ? null : _rig.GetComponent<CharacterController>();
                 _postureRoot = root;
                 _postureGrounded = true;
             }
             Vector3 travel = root - _postureRoot;
-            bool crouched = _observerStance ? _observerCrouched : _rig.Movement.IsCrouched;
+            bool crouched = _sliceBody ? _sliceMotion.Crouched : _observerStance ? _observerCrouched : _rig.Movement.IsCrouched;
             _crouchAmount = Mathf.MoveTowards(_crouchAmount, crouched ? 1f : 0f, dt / .38f);
             float vy = travel.y / dt;
             // Do not mistake a carried step up stairs for a jump. The owner uses actual
@@ -604,7 +677,7 @@ namespace Emberdelve.Player
             bool measuredFloor = false;
             if (_observerStance || _jumpPose || Mathf.Abs(travel.y) > .003f)
                 measuredFloor = PostureFloor(root, out floor);
-            bool grounded = _observerStance
+            bool grounded = _sliceBody ? _sliceMotion.Grounded : _observerStance
                 ? measuredFloor && root.y - floor <= .055f
                 : _postureController != null && _postureController.enabled &&
                     (_postureController.isGrounded || (_postureController.collisionFlags & CollisionFlags.Below) != 0);
@@ -693,7 +766,8 @@ namespace Emberdelve.Player
                 compression = leg * .19f * catchWeight;
                 _landingTime = Mathf.Max(0f, _landingTime - dt);
             }
-            float eyeDrop = Mathf.Max(0f, _rig.Class.standEyeHeight - _rig.Class.crouchEyeHeight);
+            float eyeDrop = Mathf.Max(0f, _sliceBody ? _sliceMotion.StandEye - _sliceMotion.LowEye
+                : _rig.Class.standEyeHeight - _rig.Class.crouchEyeHeight);
             Vector3 shift = -transform.forward * leg * (.135f * crouch + .030f * compression / leg);
             if (crouch > 0f && !_jumpPose) StepCrouched(travel, dt, leg);
             else { _crouchWalking = false; _crouchPlantsKnown = false; }
@@ -713,7 +787,9 @@ namespace Emberdelve.Player
                 float reserve = Mathf.Min(MaxDropInStride(0), MaxDropInStride(1));
                 limit = Mathf.Lerp(limit, Mathf.Min(limit, reserve), Mathf.SmoothStep(0f, 1f, _crouchClearance));
             }
-            float drop = Mathf.Min(limit, Mathf.Min(eyeDrop, limit) * crouch + compression);
+            // The chase camera follows the reachable squat, without jump compression or weapon sway.
+            CrouchDrop = Mathf.Max(0f, Mathf.Min(eyeDrop, limit) * crouch);
+            float drop = Mathf.Min(limit, CrouchDrop + compression);
             shift -= Vector3.up * Mathf.Max(0f, drop);
             Remember(_hips);
             _hips.position += shift;
@@ -877,8 +953,8 @@ namespace Emberdelve.Player
         private readonly RaycastHit[] _postureHits = new RaycastHit[8];
         // A remote rig is initialized as a view. Its disabled motor has not been
         // assigned movement parameters and can retain the prefab's empty ground mask.
-        private int PostureFloorMask => _observerStance && _rig.ClientLevelMask.value != 0
-            ? _rig.ClientLevelMask.value : _rig.Movement.GroundMask.value;
+        private int PostureFloorMask => !_sliceBody && _observerStance && _rig.ClientLevelMask.value != 0
+            ? _rig.ClientLevelMask.value : GroundMask;
 
         private bool PostureFloor(Vector3 point, out float y)
         {

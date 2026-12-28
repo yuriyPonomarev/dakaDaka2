@@ -231,6 +231,11 @@ namespace Emberdelve.Player
             Quaternion grip = hilt.rotation;
             var right = Capture(_rightShoulder, _rightElbow, _right);
             var left = Capture(_leftShoulder, _leftElbow, _left);
+            // PoseShield has already closed the left hand on the strap. With a
+            // shield only the right arm constrains the sword at wall contact.
+            Transform shield = _sliceBody && HoldsShield && _offObject ? _offObject.transform : null;
+            Vector3 shieldInHand = shield ? _left.InverseTransformPoint(shield.position) : default;
+            Quaternion shieldTurn = shield ? Quaternion.Inverse(_left.rotation) * shield.rotation : default;
 
             float advance = Vector3.Dot(offset, _body.forward);
             float weight = Mathf.Clamp01(advance / .50f);
@@ -247,7 +252,7 @@ namespace Emberdelve.Player
                 Quaternion.AngleAxis(square * .5f, Vector3.up) * _lowerSpine.rotation;
             if (_head != null) _head.rotation = look;
             Protract(_rightClavicle, _rightShoulder);
-            Protract(_leftClavicle, _leftShoulder);
+            if (!shield) Protract(_leftClavicle, _leftShoulder);
 
             // With the point fixed, each wrist describes a sphere. Intersect it with
             // arm reach and rotate the entire grip by the smallest necessary angle.
@@ -255,18 +260,27 @@ namespace Emberdelve.Player
             for (int pass = 0; pass < 6; pass++)
             {
                 bool moved = Fit(_rightShoulder, right.ray, right.reach);
-                if (!Fit(_leftShoulder, left.ray, left.reach) && !moved) break;
+                if (!shield) moved |= Fit(_leftShoulder, left.ray, left.reach);
+                if (!moved) break;
             }
             // Yield if a requested point is outside even the extended stance.
             for (int pass = 0; pass < 3; pass++)
             {
                 Limit(_rightShoulder, right.ray, right.reach);
-                Limit(_leftShoulder, left.ray, left.reach);
+                if (!shield) Limit(_leftShoulder, left.ray, left.reach);
             }
             ReachArm(_rightShoulder, _rightElbow, _right, target - turn * right.ray, turn * right.pole, 1f);
-            ReachArm(_leftShoulder, _leftElbow, _left, target - turn * left.ray, turn * left.pole, 1f);
             _right.rotation = turn * right.rotation;
-            _left.rotation = turn * left.rotation;
+            if (shield)
+            {
+                Remember(shield);
+                shield.SetPositionAndRotation(_left.TransformPoint(shieldInHand), _left.rotation * shieldTurn);
+            }
+            else
+            {
+                ReachArm(_leftShoulder, _leftElbow, _left, target - turn * left.ray, turn * left.pole, 1f);
+                _left.rotation = turn * left.rotation;
+            }
             hilt.SetPositionAndRotation(target + turn * prop, turn * grip);
             StanceLeg(0, _rightUpperLeg, _rightLowerLeg, _rightFoot, ankleR, kneeR + shift * .5f, footR);
             StanceLeg(1, _leftUpperLeg, _leftLowerLeg, _leftFoot, ankleL, kneeL + shift * .5f, footL);

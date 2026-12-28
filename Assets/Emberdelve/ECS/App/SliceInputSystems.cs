@@ -73,7 +73,8 @@ namespace Emberdelve.App
                         input = controls.Next;
                         input.Aim.x += party.ValueRO.Slot == 1 ? 180 : 0;
                         controls.Next = new PlayerCommand { Aim = controls.Next.Aim, Move = controls.Next.Move,
-                            Sprint = controls.Next.Sprint, Guard = controls.Next.Guard, Interact = controls.Next.Interact };
+                            Sprint = controls.Next.Sprint, Guard = controls.Next.Guard, Interact = controls.Next.Interact,
+                            AttackHeld = controls.Next.AttackHeld };
                     }
                     else
                     {
@@ -98,6 +99,7 @@ namespace Emberdelve.App
                             var delta = mouse.delta.ReadValue();
                             controls.Aim += new float2(delta.x, -delta.y) * .1f;
                             controls.Aim.y = math.clamp(controls.Aim.y, -85f, 85f);
+                            input.AttackHeld = mouse.leftButton.isPressed;
                             if (mouse.leftButton.wasPressedThisFrame) input.Attack.Set();
                             if (mouse.leftButton.wasReleasedThisFrame) input.Release.Set();
                             input.Guard = mouse.rightButton.isPressed;

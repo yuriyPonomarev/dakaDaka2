@@ -58,6 +58,7 @@ namespace Emberdelve.App
                 Players = 1;
                 return;
             }
+            if (Mode == LaunchMode.Host && Players == 1 && Port == 0) Mode = LaunchMode.Offline;
         }
 
         private void LateUpdate()
@@ -74,16 +75,13 @@ namespace Emberdelve.App
             if (now < retryAt) return;
             if (Clients.Length > 0)
             {
-                var client = Clients[0].EntityManager;
-                using var peers = client.CreateEntityQuery(typeof(NetworkId));
-                using var replies = client.CreateEntityQuery(typeof(RaidReceipt));
-                var received = replies.GetSingleton<RaidReceipt>().Result;
+                var received = clientReceipts.GetSingleton<RaidReceipt>().Result;
                 if (received.Number != 0 && Result.Number == 0)
                 {
                     Result = received;
                     receiptAt = now;
                 }
-                if (peers.TryGetSingleton<NetworkId>(out var id))
+                if (clientPeers.TryGetSingleton<NetworkId>(out var id))
                 {
                     connected = true;
                     if (Profile != null && !staged) StageProfile(id.Value);
