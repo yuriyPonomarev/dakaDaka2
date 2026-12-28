@@ -53,7 +53,7 @@ namespace DakaDaka.CryptDemo
         internal bool ClientMenu(bool available, bool toggle, bool dismiss)
         {
             if (panel == null || !panel.Canvas) return false;
-            panel.Canvas.enabled = available;
+            panel.SetAvailable(available);
             if (closeRequested || !available || dismiss || (toggle && open))
             {
                 closeRequested = false;
@@ -90,13 +90,13 @@ namespace DakaDaka.CryptDemo
             if (water) mist = water.mist.GetComponent<Renderer>();
             if (classicFloor) raidDetail = classicFloor.GetTexture("_Relief");
             panel = new CisternPanel(transform, Apply, HideButton, water != null, rooms != null);
-            if (clientCamera)
+            if (clientCamera && (Application.isBatchMode || clientCamera.targetTexture))
             {
                 panel.Canvas.renderMode = RenderMode.ScreenSpaceCamera;
                 panel.Canvas.worldCamera = clientCamera;
                 panel.Canvas.planeDistance = clientCamera.nearClipPlane+.06f;
-                panel.Canvas.enabled = false;
             }
+            if (clientCamera) panel.Canvas.enabled = false;
             Apply();
         }
 
@@ -140,7 +140,7 @@ namespace DakaDaka.CryptDemo
             }
             bool available = running && !director.InventoryOpen && !InventoryInputFocus.OwnsEscape
                 && director.Player != null && director.Player.Input.GameplayInputEnabled;
-            panel.Canvas.enabled = available;
+            panel.SetAvailable(available);
             if (!available || !toggle) return;
             open = true;
             InventoryInputFocus.Open(this);

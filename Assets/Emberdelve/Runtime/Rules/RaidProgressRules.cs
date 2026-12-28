@@ -9,11 +9,16 @@ namespace Emberdelve.Rules
         public const int TeamSeconds = 2;
         public const float Reach = 2.45f;
 
+        public const float FirstShrink = .2f, FirstStop = .45f, SecondShrink = .55f, FinalStop = .8f;
+
+        private static long WaveWindow(int duration, int hz) => Math.Max(0,duration - 60L*hz);
+        public static int FirstWaveTick(int duration, int hz) => (int)((WaveWindow(duration,hz)+1)/2);
+
         public static int Waves(int elapsed, int duration, int hz)
         {
             if (duration <= 0) return 3;
             if (elapsed < 0 || elapsed >= duration) return 0;
-            long last = Math.Max(0,duration - 60L*hz);
+            long last = WaveWindow(duration,hz);
             return elapsed >= last ? 3 : elapsed*5L >= last*4 ? 2 : elapsed*2L >= last ? 1 : 0;
         }
 
@@ -22,11 +27,11 @@ namespace Emberdelve.Rules
             float initial = side*.70710678f + 2;
             float final = Math.Min(initial*.65f,Math.Max(12f,side*.28f));
             float t = duration > 0 ? (float)elapsed/duration : 0;
-            phase = t < .45f ? 1 : t < .8f ? 2 : 3;
-            if (t <= .2f) return initial;
-            if (t < .45f) return initial*(1-.3f*(t-.2f)*4);
-            if (t <= .55f) return initial*.7f;
-            if (t < .8f) return initial*.7f+(final-initial*.7f)*(t-.55f)*4;
+            phase = t < FirstStop ? 1 : t < FinalStop ? 2 : 3;
+            if (t <= FirstShrink) return initial;
+            if (t < FirstStop) return initial*(1-.3f*(t-FirstShrink)*4);
+            if (t <= SecondShrink) return initial*.7f;
+            if (t < FinalStop) return initial*.7f+(final-initial*.7f)*(t-SecondShrink)*4;
             return final;
         }
     }

@@ -46,9 +46,11 @@ namespace DakaDaka.CryptDemo
             }
         }
 
-        public static void PrepareRoom(MiniMapModuleData room)
+        public static void PrepareRoom(MiniMapModuleData room) => PrepareRoom(room.transform,room.moduleId);
+
+        public static void PrepareRoom(Transform root, string moduleId)
         {
-            Transform lights = room.transform.Find("Lights"), fires = room.transform.Find("Fire");
+            Transform lights = root.Find("Lights"), fires = root.Find("Fire");
             if (lights != null && fires != null)
             {
                 // Raid prefabs bake the emitters separately. Several nearby flames can share a
@@ -78,7 +80,7 @@ namespace DakaDaka.CryptDemo
             }
             // Each carved sarcophagus carries eight small flames in its shared mesh.
             // Their reflected light is decorative like the gallery lanterns.
-            Transform props = room.transform.Find("Props");
+            Transform props = root.Find("Props");
             if (props != null)
                 foreach (Transform prop in props)
                 {
@@ -88,7 +90,7 @@ namespace DakaDaka.CryptDemo
                     Fill(prop, "Votive reflection", prop.TransformPoint(centre + Vector3.up * .16f),
                         new Color(1f, .63f, .30f), .48f, 2.45f);
                 }
-            GuideLights(room.transform,room.moduleId);
+            GuideLights(root,moduleId);
         }
 
         // The ECS view owns a render-only transform with the same local coordinates.
@@ -104,10 +106,13 @@ namespace DakaDaka.CryptDemo
             }
         }
 
-        public static void MarkOpening(Transform parent, PlannedSocket socket)
+        public static void MarkOpening(Transform parent, PlannedSocket socket) =>
+            MarkOpening(parent, socket.position, socket.intoA);
+
+        public static void MarkOpening(Transform parent, Vector3 position, Vector3 inward)
         {
             foreach (int side in new[] { -1, 1 })
-                Fill(parent, "Arch bounce", socket.position + side * socket.intoA * 1.65f + Vector3.up * 1.85f,
+                Fill(parent, "Arch bounce", position + side * inward * 1.65f + Vector3.up * 1.85f,
                     new Color(1f, .65f, .38f), 1.15f, 4.4f);
         }
 

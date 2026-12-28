@@ -10,9 +10,10 @@ namespace DakaDaka.CryptDemo
         public GameObject books, prisoner, statue, cage, chains, skulls, bench;
         public Material iron, gold, wood;
 
-        public void Dress(MiniMapModuleData room)
+        public void Dress(MiniMapModuleData room) => Dress(room.transform,room.moduleId,true);
+
+        public void Dress(Transform t, string moduleId, bool collision)
         {
-            var t = room.transform;
             void Place(GameObject source, float x, float y, float z, float yaw, float scale = 1f)
             {
                 if (source == null) return;
@@ -24,7 +25,7 @@ namespace DakaDaka.CryptDemo
             void Accent(float x, float y, float z, Color color, float power, float radius = 5f) =>
                 CryptRaidLighting.Fill(t, "Reflected light", t.TransformPoint(x,y,z), color, power, radius);
             Color ice = new Color(.36f,.61f,1f), amber = new Color(1f,.57f,.19f);
-            switch (room.moduleId)
+            switch (moduleId)
             {
                 case "Chapel":
                     Rose(t);
@@ -32,7 +33,7 @@ namespace DakaDaka.CryptDemo
                     Accent(0,2.8f,11.7f,new Color(1f,.32f,.16f),2,5);
                     break;
                 case "Library":
-                    GalleryStep(t);
+                    GalleryStep(t,collision);
                     // Follow the fallen shelf to the reading well.
                     Place(books,-1.7f,0,-9.05f,33,1.3f);
                     Place(books,-1.15f,0,-8.7f,94,.85f);
@@ -85,7 +86,7 @@ namespace DakaDaka.CryptDemo
 
         // The west balustrade is 1.1 m high. A broad reading bench gives a player a
         // foothold to vault into the aisle between the lectern and the south statue.
-        void GalleryStep(Transform room)
+        void GalleryStep(Transform room, bool collision)
         {
             if (bench == null) return;
             var step = Object.Instantiate(bench, room, false).transform;
@@ -93,9 +94,12 @@ namespace DakaDaka.CryptDemo
             step.localRotation = Quaternion.Euler(0,90,0);
             step.localScale = new Vector3(1f,1f,2.1f);
             step.gameObject.layer = LayerMask.NameToLayer(Emberdelve.Core.GameConfig.LevelLayerName);
-            var seat = step.gameObject.AddComponent<BoxCollider>();
-            seat.center = new Vector3(-.092f,.273f,-.094f);
-            seat.size = new Vector3(1.8f,.51f,.45f);
+            if (collision)
+            {
+                var seat = step.gameObject.AddComponent<BoxCollider>();
+                seat.center = new Vector3(-.092f,.273f,-.094f);
+                seat.size = new Vector3(1.8f,.51f,.45f);
+            }
             CryptRaidLighting.Fill(room,"Gallery sconce bounce",room.TransformPoint(-8.1f,6.65f,-2.2f),
                 new Color(1f,.57f,.24f),2.65f,4.5f);
         }

@@ -1343,6 +1343,7 @@
     "Assets/Emberdelve/Runtime/UI/DeveloperSpawnPanel.cs": "UI",
     "Assets/Emberdelve/Runtime/UI/DungeonUiStyle.cs": "UI",
     "Assets/Emberdelve/Runtime/UI/HudController.cs": "UI",
+    "Assets/Emberdelve/Runtime/UI/HudController.Raid.cs": "UI",
     "Assets/Emberdelve/Runtime/UI/EcsInventoryPanel.cs": "UI",
     "Assets/Emberdelve/Runtime/UI/InventoryScreenController.cs": "UI",
     "Assets/Emberdelve/Runtime/UI/InventoryScreenModel.cs": "UI",

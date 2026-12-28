@@ -19,7 +19,7 @@ namespace Emberdelve.UI
     /// widgets in code so the dungeon scene stays small.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class HudController : MonoBehaviour
+    public sealed partial class HudController : MonoBehaviour
     {
         private const float ToastDuration = 2.6f;
         private const float HitMarkerDuration = 0.28f;
@@ -194,7 +194,7 @@ namespace Emberdelve.UI
             GameEvents.PauseChanged -= OnPause;
         }
 
-        private void Update()
+        private void TickIndicators()
         {
             if (_toastTimer > 0f)
             {
@@ -220,6 +220,11 @@ namespace Emberdelve.UI
                 if (_vignette != null) UiFactory.SetAlphaMask(_vignette, 0.42f * Mathf.Clamp01(_vignetteTimer / VignetteDuration));
             }
 
+        }
+
+        private void Update()
+        {
+            TickIndicators();
             // The caster only raises an event when a slot changes state; the cooldown wedge unwinds every frame.
             SkillCaster liveCaster = _director != null && _director.Player != null ? _director.Player.Skills : null;
             if (liveCaster != null)
@@ -449,6 +454,8 @@ namespace Emberdelve.UI
             _inventoryScreen.HandlePointer();
         }
 
+        private static string Heading(float yaw) => DungeonWayfinding.Heading(yaw);
+
         private void UpdateWayfinding()
         {
             if (_roomLabel == null || Time.unscaledTime < _nextWayfinding) return;
@@ -467,7 +474,7 @@ namespace Emberdelve.UI
             _roomLabel.rectTransform.anchoredPosition = offset;
             _roomBack.rectTransform.anchoredPosition = offset;
             float yaw = player.Look != null ? player.Look.AimTransform.eulerAngles.y : player.transform.eulerAngles.y;
-            string label = DungeonWayfinding.Heading(yaw) + "  |  " + DungeonWayfinding.RoomAt(layout, player.transform.position);
+            string label = Heading(yaw) + "  |  " + DungeonWayfinding.RoomAt(layout, player.transform.position);
             if (_roomLabel.text != label) _roomLabel.text = label;
         }
 
@@ -477,7 +484,7 @@ namespace Emberdelve.UI
             _root = UiFactory.CreateGroup(_canvas.transform, "HudRoot");
             UiFactory.Stretch(_root);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            _developerSpawn = new DeveloperSpawnPanel(_root);
+            if (!_snapshotOnly) _developerSpawn = new DeveloperSpawnPanel(_root);
 #endif
 
             Color ink = new Color(0.92f, 0.88f, 0.8f, 1f);
@@ -626,7 +633,7 @@ namespace Emberdelve.UI
             _vignette = UiFactory.CreateImage(_root, "DamageVignette", new Color(0.65f, 0.05f, 0.05f, 0f),
                 new Vector2(2400f, 1400f), Vector2.zero, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
 
-            BuildInventoryScreen();
+            if (!_snapshotOnly) BuildInventoryScreen();
         }
 
         private void UpdateRaidCountdown()
@@ -654,12 +661,17 @@ namespace Emberdelve.UI
                     : descend ? "Find a red portal and press [F] to descend.\n" + DescentObjective(clock.Floor)
                     : "Recover loot, then hold [F] at the final escape.\nStay inside the zone until you leave.";
             UpdateRoyaleZone(royale && !waiting ? clock.Floor : 0);
+            ApplyClock(remaining,expired,royale,clock.Floor,waiting,descend);
+        }
+
+        private void ApplyClock(float remaining,bool expired,bool royale,int floor,bool waiting,bool descend)
+        {
             bool urgent = !waiting && (expired || remaining <= 10f);
             bool warning = !waiting && remaining <= 60f;
-            _raidCountdownLabel.text = waiting ? "PREPARING FLOOR " + clock.Floor : expired ? "RAID EXPIRED" :
+            _raidCountdownLabel.text = waiting ? "PREPARING FLOOR " + floor : expired ? "RAID EXPIRED" :
                 urgent ? "FINAL SECONDS  " + FormatRaidClock(remaining) :
                 warning ? (descend ? "DESCEND  " : "EXTRACT  ") + FormatRaidClock(remaining) :
-                (royale ? "FLOOR " + clock.Floor + "  " : "RAID  ") + FormatRaidClock(remaining);
+                (royale ? "FLOOR " + floor + "  " : "RAID  ") + FormatRaidClock(remaining);
             _raidCountdownLabel.color = urgent ? new Color(1f, 0.72f, 0.58f, 1f) :
                 warning ? new Color(1f, 0.87f, 0.56f, 1f) : new Color(0.92f, 0.88f, 0.8f, 1f);
             _raidCountdownBack.color = urgent ? new Color(0.28f, 0.06f, 0.04f, 0.94f) :
@@ -670,8 +682,13 @@ namespace Emberdelve.UI
         {
             var encounter = _director.FloorCoordinator.EncounterFor(floor);
             if (encounter == null || !encounter.TryGetPortalStatus(out int open, out double nextWave)) return "";
+            return PortalStatus(open,(float)nextWave);
+        }
+
+        private static string PortalStatus(int open, float nextWave)
+        {
             if (open > 0) return open == 1 ? "1 portal group open inside the safe zone." : open + " portal groups open inside the safe zone.";
-            return nextWave > 0 ? "Next portal wave in " + FormatRaidClock((float)nextWave) + "."
+            return nextWave > 0 ? "Next portal wave in " + FormatRaidClock(nextWave) + "."
                 : "All portal slots on this floor have been used.";
         }
 
@@ -690,10 +707,15 @@ namespace Emberdelve.UI
             Vector3 position = actor.transform.position;
             float distance = Vector2.Distance(new Vector2(position.x, position.z), new Vector2((float)sample.X, (float)sample.Z));
             float outside = distance - (float)sample.Radius;
-            _royaleZoneLabel.text = outside > 0 ? "OUTSIDE ZONE  " + Mathf.CeilToInt(outside) + " m to safety"
-                : sample.Completed ? "FINAL ZONE" : sample.Shrinking ? "ZONE SHRINKING"
-                : "ZONE CLOSES IN " + Mathf.CeilToInt((float)sample.SecondsToBoundary) + " s";
-            _royaleZoneLabel.color = outside > 0 ? new Color(1f, .65f, .45f) : new Color(.92f, .88f, .8f);
+            ApplyZone(outside > 0, outside, sample.Completed, sample.Shrinking, (float)sample.SecondsToBoundary);
+        }
+
+        private void ApplyZone(bool outside, float distance, bool completed, bool shrinking, float until)
+        {
+            _royaleZoneLabel.text = outside ? distance > 0 ? "OUTSIDE ZONE  " + Mathf.CeilToInt(distance) + " m to safety" : "OUTSIDE ZONE"
+                : completed ? "FINAL ZONE" : shrinking ? "ZONE SHRINKING"
+                : "ZONE CLOSES IN " + Mathf.CeilToInt(until) + " s";
+            _royaleZoneLabel.color = outside ? new Color(1f, .65f, .45f) : new Color(.92f, .88f, .8f);
         }
 
         private static string FormatRaidClock(float seconds)
@@ -902,7 +924,7 @@ namespace Emberdelve.UI
             UiFactory.SetRect(_bagSummaryLabel.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
                 new Vector2(BagSummaryWidth, BagSummaryHeight), new Vector2(0f, BagSummaryCentre));
 
-            RebuildInventory();
+            if (!_snapshotOnly) RebuildInventory();
         }
 
         /// <summary>
@@ -940,14 +962,21 @@ namespace Emberdelve.UI
             // fixed pixel inset while this strip is bottom-centred, so the same offsets keep the same clearances
             // at 1920x1080 (chips x 750..1170 y 1008..1052, summary x 700..1220 y 979..1001, against a skill bar
             // that starts at x 1522, an ammo label that starts at x 1572 and a mana label that ends at x 598).
+            DrawChips(inventory,null,null);
+            UpdateBagSummary(inventory);
+        }
+
+        private void DrawChips(Inventory inventory, ItemData[] slots, int[] counts)
+        {
             float total = HotbarCapacity * HotbarChipWidth + (HotbarCapacity - 1) * HotbarChipGap;
 
             for (int i = 0; i < HotbarCapacity; i++)
             {
                 float x = -total * 0.5f + (HotbarChipWidth + HotbarChipGap) * i + HotbarChipWidth * 0.5f;
 
-                bool filled = inventory.Hotbar.TryGetStack(i, out InventorySlot slot);
-                ItemData item = filled ? slot.Item : null;
+                InventorySlot slot = default;
+                bool filled = inventory != null && inventory.Hotbar.TryGetStack(i, out slot);
+                ItemData item = slots != null ? slots[i] : filled ? slot.Item : null;
 
                 Image chip = UiFactory.CreateImage(_inventoryRow, "Slot" + (i + 1),
                     new Color(0.07f, 0.06f, 0.055f, item != null ? 0.93f : 0.6f),
@@ -956,7 +985,7 @@ namespace Emberdelve.UI
                 chip.raycastTarget = false;
 
                 // The key glyph is the hint, and it is the key HotbarController reads for this hotbar slot.
-                Text key = UiFactory.CreateText(chip.transform, "Key", (i / 3 + 3) + "." + (i % 3 + 1), 12,
+                Text key = UiFactory.CreateText(chip.transform, "Key", slots != null ? (i + 1).ToString() : (i / 3 + 3) + "." + (i % 3 + 1), 12,
                     item != null ? new Color(1f, 0.9f, 0.72f, 1f) : new Color(0.55f, 0.52f, 0.46f, 0.85f),
                     TextAnchor.MiddleCenter, FontStyle.Bold);
                 UiFactory.SetRect(key.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 0f),
@@ -987,7 +1016,7 @@ namespace Emberdelve.UI
 
                 // Long names wrap inside the chip rather than being cut to fourteen characters; the full name,
                 // footprint and summary stay in the satchel screen.
-                Text label = UiFactory.CreateText(chip.transform, "Label", HotbarLabel(item, slot.Count), 12,
+                Text label = UiFactory.CreateText(chip.transform, "Label", HotbarLabel(item, counts != null ? counts[i] : slot.Count), 12,
                     new Color(0.93f, 0.89f, 0.81f, 1f), TextAnchor.MiddleCenter);
                 UiFactory.SetRect(label.rectTransform, Vector2.zero, Vector2.one,
                     new Vector2(-30f, -8f), new Vector2(12f, 0f));
@@ -999,8 +1028,6 @@ namespace Emberdelve.UI
                 label.verticalOverflow = VerticalWrapMode.Truncate;
                 label.raycastTarget = false;
             }
-
-            UpdateBagSummary(inventory);
         }
 
         /// <summary>Stack name plus count, hard-cut only when a name is long enough to overflow the chip.</summary>
@@ -1255,6 +1282,11 @@ namespace Emberdelve.UI
         private void OnHold(int playerId, float progress)
         {
             if (!PlayerView.Shows(playerId)) return;
+            ApplyHold(progress);
+        }
+
+        private void ApplyHold(float progress)
+        {
             _holdProgress = Mathf.Clamp01(progress);
             if (_holdFill == null) return;
 

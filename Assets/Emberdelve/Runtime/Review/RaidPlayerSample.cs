@@ -37,7 +37,7 @@ namespace Emberdelve.Review
         private readonly List<string> shots = new() { "frame,seconds,chapter" };
         private readonly FrameTiming[] timing = new FrameTiming[1];
         private ProfilerRecorder main, render, draws, tris, alloc;
-        private bool ecs, record;
+        private bool ecs, record, look;
         private string folder;
         private int stage, rendered, previous, firstRender;
         private double start, last, deadline, next, submission;
@@ -76,6 +76,7 @@ namespace Emberdelve.Review
             review.ecs = args.Contains("-ember-ecs-raid");
             review.folder = Path.GetFullPath(args[at+1]);
             review.record = args.Contains("-ember-sample-video");
+            review.look = args.Contains("-ember-sample-look");
             review.deadline = Time.realtimeSinceStartupAsDouble + 145;
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = -1;
@@ -197,12 +198,13 @@ namespace Emberdelve.Review
         private void Capture(double elapsed, string chapter)
         {
             if (elapsed < next) return;
+            if (overlay) overlay.Render();
             next = elapsed+1.0/15;
             var prior = RenderTexture.active;
             try
             {
                 if (!texture) texture = new Texture2D(target.width,target.height,TextureFormat.RGB24,false);
-                RenderTexture.active = target;
+                RenderTexture.active = overlay ? overlay.targetTexture : target;
                 texture.ReadPixels(new Rect(0,0,target.width,target.height),0,0,false);
                 int number = shots.Count-1;
                 File.WriteAllBytes(Path.Combine(folder,$"image-{number:D4}.jpg"),texture.EncodeToJPG(90));
@@ -284,6 +286,81 @@ namespace Emberdelve.Review
             }
         }
 
+        // A separate graphics-only pass. Start at the real spawn before combat can
+        // change the route. Apply the same heading via each game's mouse input.
+        private float yaw;
+        private Camera overlay;
+        private void PrepareHud()
+        {
+            var canvases = FindObjectsByType<Canvas>(FindObjectsSortMode.None);
+            Canvas hud = canvases.FirstOrDefault(c => c.name == "Emberdelve_Hud" && c.enabled);
+            if (!hud || !hud.transform.Find("HudRoot/ClassLabel") || !hud.transform.Find("HudRoot/SkillBar"))
+                throw new InvalidOperationException("The shared raid HUD is missing");
+            // Camera.Render in batch omits screen-space overlays. For screenshots draw
+            // both UI canvases after the dungeon's post-processing, as in a desktop window.
+            // Timed runs keep a single render and include the widgets in both modes.
+            if (look)
+            {
+                overlay = new GameObject("Sample HUD").AddComponent<Camera>();
+                overlay.enabled = false;
+                overlay.clearFlags = CameraClearFlags.SolidColor;
+                overlay.backgroundColor = Color.black;
+                overlay.cullingMask = LayerMask.GetMask("UI");
+                overlay.targetTexture = new RenderTexture(target.descriptor);
+                overlay.allowHDR = overlay.allowMSAA = false;
+                overlay.farClipPlane = 2;
+                overlay.transform.position = Vector3.down*500;
+                // URP may discard the previous colour buffer between separate base cameras.
+                // Present the original camera texture as the bottom canvas at native resolution.
+                var background = new GameObject("Sample camera image",typeof(RectTransform),typeof(Canvas));
+                background.layer = LayerMask.NameToLayer("UI");
+                background.transform.SetParent(overlay.transform,false);
+                var canvas = background.GetComponent<Canvas>();
+                canvas.renderMode = RenderMode.ScreenSpaceCamera;
+                canvas.worldCamera = overlay;
+                canvas.sortingOrder = -1000;
+                canvas.planeDistance = 1.5f;
+                var image = new GameObject("Game",typeof(RectTransform),typeof(RawImage)).GetComponent<RawImage>();
+                image.gameObject.layer = background.layer;
+                image.transform.SetParent(canvas.transform,false);
+                image.rectTransform.anchorMin = image.rectTransform.offsetMin = Vector2.zero;
+                image.rectTransform.anchorMax = Vector2.one;
+                image.rectTransform.offsetMax = Vector2.zero;
+                image.texture = target;
+            }
+            foreach (var canvas in canvases)
+            {
+                if (canvas != hud && canvas.name != "CisternControls") continue;
+                if (look) foreach (var child in canvas.GetComponentsInChildren<Transform>(true))
+                    child.gameObject.layer = LayerMask.NameToLayer("UI");
+                canvas.renderMode = RenderMode.ScreenSpaceCamera;
+                canvas.worldCamera = look ? overlay : view;
+                canvas.planeDistance = look ? 1f : view.nearClipPlane+.002f;
+            }
+            if (!look) return;
+            Canvas.ForceUpdateCanvases();
+            yaw = view.transform.eulerAngles.y;
+            var effects = FindObjectsByType<ParticleSystem>(FindObjectsSortMode.None);
+            Debug.Log($"[RaidSample] look yaw={yaw} eye={view.transform.position} hud={hud.name} particles={effects.Length} fog={effects.Count(x=>x.name.Contains("fog"))} fires={effects.Count(x=>x.name.Contains("Flame"))}");
+        }
+
+        private void Walk(double t)
+        {
+            var keys = new KeyboardState();
+            if (t >= 1.5 && t < 2.45) keys.Press(Key.D);
+            if (t >= 2.45 && t < 3.40) keys.Press(Key.A);
+            if (t >= 3.4 && t < 4.25) keys.Press(Key.W);
+            float turn = t < 6 ? 0 : 84*Mathf.SmoothStep(0,1,(float)(t-6)/3)
+                - 84*Mathf.SmoothStep(0,1,(float)(t-9)/3);
+            float delta = Mathf.DeltaAngle(view.transform.eulerAngles.y,yaw+turn);
+            InputSystem.QueueStateEvent(keyboard,keys);
+            InputSystem.QueueStateEvent(mouse,new MouseState {
+                position = new Vector2(Screen.width/2f,Screen.height/2f),
+                delta = new Vector2(Mathf.Clamp(delta*4,-36,36),0),
+                buttons = (ushort)(t >= 4.45 && t < 6 ? 1 : 0)
+            });
+        }
+
         private void LateUpdate()
         {
             if (stopped) return;
@@ -337,10 +414,28 @@ namespace Emberdelve.Review
                         break;
                     case 3:
                         Commands(-1);
-                        if (now-start < Warmup) return;
+                        if (now-start < (look ? 3 : Warmup)) return;
                         Census("warm");
                         origin = actor.position;
-                        stage = 4;
+                        PrepareHud();
+                        if (look)
+                        {
+                            firstRender = rendered;
+                            stage = 8;
+                            start = now;
+                        }
+                        else stage = 4;
+                        break;
+                    case 8:
+                        double tour = now-start;
+                        Walk(tour);
+                        Capture(tour,tour < 1.5 ? "spawn" : tour < 4.45 ? "walk" : tour < 6 ? "attack" : "turn");
+                        if (tour >= 12)
+                        {
+                            Census("end");
+                            Debug.Log($"[RaidSample] look frames={shots.Count-1} renders={rendered-firstRender} eye={view.transform.position}");
+                            Stop(shots.Count > 60 && rendered-firstRender >= shots.Count-1 ? 0 : 4);
+                        }
                         break;
                     case 4:
                         start = last = now;
@@ -387,6 +482,13 @@ namespace Emberdelve.Review
             stopped = true;
             RenderPipelineManager.endCameraRendering -= Count;
             if (view) view.targetTexture = null;
+            if (overlay)
+            {
+                var result = overlay.targetTexture;
+                overlay.targetTexture = null;
+                if (result) result.Release();
+                Destroy(overlay.gameObject);
+            }
             if (target) target.Release();
             if (main.Valid) main.Dispose();
             if (render.Valid) render.Dispose();

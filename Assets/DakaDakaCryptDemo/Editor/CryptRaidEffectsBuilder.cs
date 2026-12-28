@@ -25,6 +25,10 @@ namespace DakaDaka.CryptDemo.EditorTools
             try
             {
                 var fx = go.AddComponent<CryptRaidEffects>();
+                fx.details = RaidRoomDetails();
+                fx.rubble = AssetDatabase.LoadAssetAtPath<GameObject>(Root + "/MiniMapModules_Raid/Plug_Rubble.prefab");
+                foreach (var asset in AssetDatabase.LoadAllAssetsAtPath(Root + "/CryptMiniMap_RaidLook_Generated.asset"))
+                    if (asset is Material dust && dust.name == "CryptMiniMap_Raid_Dust") fx.dust = dust;
                 CryptRaidEffects.Finish Finish(string material, string texture, Color tint) => new()
                 {
                     source = AssetDatabase.LoadAssetAtPath<Material>("Assets/Emberdelve/Art/"+material+".mat"),

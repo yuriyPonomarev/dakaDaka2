@@ -114,6 +114,7 @@ namespace Emberdelve.App
                         var hud = world.GetExistingSystemManaged<Emberdelve.UI.HudBindSystem>();
                         hud.Camera = Camera;
                         hud.Catalog = InventoryCatalog;
+                        hud.Modules = Modules;
                         hud.Hero = LocalKit == SliceLoadout.Archer ? ArcherClass : WarriorClass;
                         world.GetExistingSystemManaged<ViewSpawnSystem>().Pool = new SlicePresentation
                             { Chest = ChestView, Player = PlayerView, Archer = ArcherView, Enemy = EnemyView, Camera = Camera, FirstPerson = FirstPerson };

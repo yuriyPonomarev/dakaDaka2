@@ -5,6 +5,7 @@ param(
     [ValidateRange(1,6)][int]$Pairs = 1,
     [int]$Seed = 2043687868,
     [switch]$Video,
+    [switch]$Look,
     [switch]$Single
 )
 $ErrorActionPreference = 'Stop'
@@ -43,12 +44,14 @@ try {
                 '-ember-sample-raid','--ember-profile-dir',('"'+$profile+'"'),'-emberdelveRaidSeed',([string]([int64]$Seed -band 4294967295L)),'-logFile',('"'+$log+'"'))
             $options += @(Get-VerificationAudioArguments)
             if ($mode -eq 'ECS') { $options += '-ember-ecs-raid' }
+            if ($Look) { $options += '-ember-sample-look' }
             if ($Video -and $i -eq 1) { $options += '-ember-sample-video' }
             $player = Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -ArgumentList $options -WindowStyle Hidden -PassThru
             try {
                 if (!$player.WaitForExit(185000)) { throw "$name timeout" }
                 $player.Refresh()
-                if ($player.ExitCode -ne 0 -or !(Test-Path -LiteralPath "$profile/frames.csv") -or
+                $evidence = if ($Look) { "shots.csv" } else { "frames.csv" }
+                if ($player.ExitCode -ne 0 -or !(Test-Path -LiteralPath "$profile/$evidence") -or
                     !(Test-Path -LiteralPath "$profile/warrior.json") -or
                     !(Select-String -Quiet -LiteralPath $log -SimpleMatch '[RaidSample] done=0')) { throw "$name failed, see $log" }
                 Write-Output "$name OK"

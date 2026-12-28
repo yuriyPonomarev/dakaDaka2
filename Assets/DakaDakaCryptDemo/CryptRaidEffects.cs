@@ -22,6 +22,13 @@ namespace DakaDaka.CryptDemo
         }
 
         public Finish[] finishes;
+        public CryptRoomDetails details;
+        public GameObject rubble;
+        public Material dust;
+        public GameObject Rubble => rubble;
+
+        public void Opening(Vector3 at, Vector3 inward) =>
+            CryptRaidLighting.MarkOpening(transform, at, inward);
         public Material stone;
         public Renderer mist;
         public MeshRenderer candleCluster;
@@ -40,13 +47,25 @@ namespace DakaDaka.CryptDemo
         public void Bind(Camera camera)
         {
             clientCamera = camera;
+            if (dust)
+            {
+                var motes = new GameObject("Dust_Motes");
+                motes.transform.SetParent(transform,false);
+                motes.transform.position = camera.transform.position;
+                var ps = motes.AddComponent<ParticleSystem>();
+                ps.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+                CryptRaidDust.Configure(ps,dust);
+                motes.AddComponent<CryptRaidDust>();
+                ps.Play();
+            }
             Configure(camera,null);
         }
 
         public void Register(GameObject module, Transform view, Vector3 chest)
         {
             if (!module.TryGetComponent<MiniMapModuleData>(out var data) || rooms.ContainsKey(view)) return;
-            CryptRaidLighting.GuideLights(view,data.moduleId);
+            CryptRaidLighting.PrepareRoom(view,data.moduleId);
+            details?.Dress(view,data.moduleId,false);
             Dress(data,view,null,chest);
             TextureProps(view);
             if (controls) controls.SetRooms(masonry.ToArray(),candles.ToArray());

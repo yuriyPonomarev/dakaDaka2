@@ -20,6 +20,22 @@ namespace DakaDaka.CryptDemo.EditorTools
         // raid's floor catalog; DungeonModulePlanner and DungeonModuleSceneAssembler see the MiniMapModuleData on them and
         // plan and build the floor through the mini-map (MiniMapRaidPlan, MiniMapAssembler.AssembleForRaid).
         // ===================================================================================================================
+        private static CryptRoomDetails RaidRoomDetails()
+        {
+            var details = new CryptRoomDetails();
+            details.bench = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Art/Generated/PrimitiveProps/PH_StoneBench.prefab");
+            details.books = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Art/Generated/PrimitiveProps/PH_BookPile.prefab");
+            details.prisoner = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Art/Generated/PrimitiveProps/PH_SkeletonSitting_Wall.prefab");
+            details.statue = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Art/Generated/PrimitiveProps/PH_RobedStatue.prefab");
+            details.cage = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Art/Generated/PrimitiveProps/PH_Cage_Hanging.prefab");
+            details.chains = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Art/Generated/PrimitiveProps/PH_Chains_Wall.prefab");
+            details.skulls = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Art/Generated/PrimitiveProps/PH_SkullHeap_Small.prefab");
+            details.iron = AssetDatabase.LoadAssetAtPath<Material>("Assets/Emberdelve/Art/Materials/Iron_Dark.mat");
+            details.gold = AssetDatabase.LoadAssetAtPath<Material>("Assets/Emberdelve/Art/Materials/Loot_Coin.mat");
+            details.wood = AssetDatabase.LoadAssetAtPath<Material>("Assets/Emberdelve/Art/Materials/Wood_Planks.mat");
+            return details;
+        }
+
         public const string RaidCatalogPath = "Assets/Emberdelve/Resources/Emberdelve/DungeonModuleCatalog.asset";
         public const string RaidScenePathModular = "Assets/Emberdelve/Scenes/Emberdelve_ModularCrypts.unity";
 
@@ -127,16 +143,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                 SceneManager.MoveGameObjectToScene(hostGo, scene);
                 var asm = hostGo.AddComponent<MiniMapAssembler>();
                 asm.raidHosted = true;
-                asm.details.bench = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Art/Generated/PrimitiveProps/PH_StoneBench.prefab");
-                asm.details.books = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Art/Generated/PrimitiveProps/PH_BookPile.prefab");
-                asm.details.prisoner = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Art/Generated/PrimitiveProps/PH_SkeletonSitting_Wall.prefab");
-                asm.details.statue = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Art/Generated/PrimitiveProps/PH_RobedStatue.prefab");
-                asm.details.cage = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Art/Generated/PrimitiveProps/PH_Cage_Hanging.prefab");
-                asm.details.chains = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Art/Generated/PrimitiveProps/PH_Chains_Wall.prefab");
-                asm.details.skulls = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Art/Generated/PrimitiveProps/PH_SkullHeap_Small.prefab");
-                asm.details.iron = AssetDatabase.LoadAssetAtPath<Material>("Assets/Emberdelve/Art/Materials/Iron_Dark.mat");
-                asm.details.gold = AssetDatabase.LoadAssetAtPath<Material>("Assets/Emberdelve/Art/Materials/Loot_Coin.mat");
-                asm.details.wood = AssetDatabase.LoadAssetAtPath<Material>("Assets/Emberdelve/Art/Materials/Wood_Planks.mat");
+                asm.details = RaidRoomDetails();
                 asm.modules = data.ToArray();
                 asm.plugWall = AssetDatabase.LoadAssetAtPath<GameObject>(folder + "/Plug_Wall.prefab");
                 asm.plugRubble = AssetDatabase.LoadAssetAtPath<GameObject>(folder + "/Plug_Rubble.prefab");

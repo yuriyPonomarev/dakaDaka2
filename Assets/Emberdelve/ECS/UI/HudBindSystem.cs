@@ -6,6 +6,33 @@ using UnityEngine.InputSystem;
 
 namespace Emberdelve.UI
 {
+    // The client owns the widgets, ECS owns their values. Buffers are read only
+    // for the duration of Present and must never be retained by the canvas.
+    public struct RaidHudFrame
+    {
+        public Health Health;
+        public Mana Mana;
+        public WeaponState Weapon;
+        public ActiveWeapon Gear;
+        public AmmoState Ammo;
+        public ComboState Combo;
+        public CombatKitRef Kit;
+        public NetworkTick Now;
+        public RaidSnapshot Raid;
+        public int Remaining;
+        public uint Inventory;
+        public float Progress;
+        public string Room, Prompt, Notice;
+    }
+
+    public interface IRaidHud
+    {
+        void Present(in RaidHudFrame frame, ref ItemBook book, DynamicBuffer<InventoryItem> items,
+            DynamicBuffer<BeltSlot> belt, DynamicBuffer<Cooldown> timers);
+        void Hide();
+        void Dispose();
+    }
+
     [WorldSystemFilter(WorldSystemFilterFlags.ClientSimulation)]
     [UpdateInGroup(typeof(PresentationSystemGroup))]
     public partial class HudBindSystem : SystemBase
@@ -13,6 +40,11 @@ namespace Emberdelve.UI
         public Camera Camera;
         public ScriptableObject Catalog, Hero;
         public static System.Func<Transform,Camera,ScriptableObject,ScriptableObject,IRaidInventoryPanel> CreatePanel;
+        public static System.Func<Camera,ScriptableObject,ScriptableObject,IRaidHud> CreateHud;
+        public GameObject[] Modules;
+        private int cachedRoom = -1, cachedFloor, cachedModule;
+        private string roomName;
+        private IRaidHud hud;
         private InventoryWindow window;
         private uint sequence;
         private string feedback = "";
@@ -29,6 +61,8 @@ namespace Emberdelve.UI
         {
             if (!Camera) return;
             window ??= new InventoryWindow(Camera,Catalog,Hero);
+            if (Catalog && Hero && Modules != null && Modules.Length > 0)
+                hud ??= CreateHud?.Invoke(Camera,Catalog,Hero);
             var recipes = SystemAPI.GetSingleton<ItemRecipes>();
             var replies = SystemAPI.GetSingletonBuffer<InventoryReply>(true);
             if (!replies.IsEmpty && sequence > 0)
@@ -62,15 +96,40 @@ namespace Emberdelve.UI
                             goal = candidate;
                     }
                 }
-                var intent = window.Draw(ref recipes.Book.Value, controls.BagOpen, controls.EffectsOpen, hp.ValueRO, mana.ValueRO,
-                    raid,goal,raid.SecondsLeft(SystemAPI.GetSingleton<NetworkTime>().ServerTick),
-                    SystemAPI.GetComponent<ActiveWeapon>(actor), SystemAPI.GetComponent<ConsumableUse>(actor),
-                    SystemAPI.GetComponent<HoldProgress>(actor), view, items, belt, SystemAPI.GetBuffer<SearchProgress>(actor),
-                    SystemAPI.GetBuffer<NearbyLoot>(actor), SystemAPI.GetBuffer<ItemAffix>(actor),
-                    UnityEngine.Time.unscaledTime < until ? feedback : "",revision.ValueRO.Value,
-                    SystemAPI.GetComponent<StatBlock>(actor),
-                    controls.BagOpen && !SystemAPI.GetComponent<WeaponState>(actor).Unshielded &&
-                    SystemAPI.GetComponent<CombatKitRef>(actor).Value.Value.HasShield);
+                InventoryRequest intent = default;
+                if (hud != null && !controls.BagOpen && !raid.Finished && raid.Phase != RaidPhase.Transit)
+                {
+                    window.Hide();
+                    if (controls.EffectsOpen) { hud.Hide(); return; }
+                    var tick = SystemAPI.GetSingleton<NetworkTime>().ServerTick;
+                    var use = SystemAPI.GetComponent<ConsumableUse>(actor);
+                    var frame = new RaidHudFrame {
+                        Health = hp.ValueRO, Mana = mana.ValueRO, Raid = raid, Now = tick,
+                        Remaining = raid.SecondsLeft(tick), Inventory = revision.ValueRO.Value,
+                        Weapon = SystemAPI.GetComponent<WeaponState>(actor), Gear = SystemAPI.GetComponent<ActiveWeapon>(actor),
+                        Ammo = SystemAPI.GetComponent<AmmoState>(actor), Combo = SystemAPI.GetComponent<ComboState>(actor),
+                        Kit = SystemAPI.GetComponent<CombatKitRef>(actor),
+                        Progress = raid.Held > 0 ? raid.Held/(float)Mathf.Max(1,raid.Required) :
+                            SystemAPI.GetComponent<HoldProgress>(actor).Ticks/36f,
+                        Room = RoomName(), Prompt = Prompt(raid,goal,SystemAPI.GetBuffer<NearbyLoot>(actor)),
+                        Notice = use.Uid != 0 ? $"Healing  {use.Remaining/(float)SliceRoom.Hz:0.0} s" :
+                            window.Pending ? "Waiting for server" : UnityEngine.Time.unscaledTime < until ? feedback : ""
+                    };
+                    hud.Present(frame,ref recipes.Book.Value,items,belt,SystemAPI.GetBuffer<Cooldown>(actor));
+                }
+                else
+                {
+                    hud?.Hide();
+                    intent = window.Draw(ref recipes.Book.Value, controls.BagOpen, controls.EffectsOpen, hp.ValueRO, mana.ValueRO,
+                        raid,goal,raid.SecondsLeft(SystemAPI.GetSingleton<NetworkTime>().ServerTick),
+                        SystemAPI.GetComponent<ActiveWeapon>(actor), SystemAPI.GetComponent<ConsumableUse>(actor),
+                        SystemAPI.GetComponent<HoldProgress>(actor), view, items, belt, SystemAPI.GetBuffer<SearchProgress>(actor),
+                        SystemAPI.GetBuffer<NearbyLoot>(actor), SystemAPI.GetBuffer<ItemAffix>(actor),
+                        UnityEngine.Time.unscaledTime < until ? feedback : "",revision.ValueRO.Value,
+                        SystemAPI.GetComponent<StatBlock>(actor),
+                        controls.BagOpen && !SystemAPI.GetComponent<WeaponState>(actor).Unshielded &&
+                        SystemAPI.GetComponent<CombatKitRef>(actor).Value.Value.HasShield);
+                }
                 if (!raid.Finished && !controls.BagOpen && !controls.EffectsOpen && !controls.Locked && !controls.Automated && Keyboard.current != null)
                     foreach (var entry in belt)
                         if (Keyboard.current[(Key)((int)Key.Digit1 + entry.Slot)].wasPressedThisFrame)
@@ -86,7 +145,7 @@ namespace Emberdelve.UI
                 request = intent;
                 break;
             }
-            if (request.Source == 0) { window.Hide(); return; }
+            if (request.Source == 0) { hud?.Hide(); window.Hide(); return; }
             var rpc = EntityManager.CreateEntity();
             EntityManager.AddComponentData(rpc, request);
             EntityManager.AddComponentData(rpc, new SendRpcCommandRequest());
@@ -105,6 +164,57 @@ namespace Emberdelve.UI
             _ => "Действие отклонено"
         };
 
-        protected override void OnDestroy() => window?.Dispose();
+        private string RoomName()
+        {
+            if (Modules == null || !SystemAPI.TryGetSingleton<NavGrid>(out var grid) ||
+                !SystemAPI.TryGetSingleton<FloorMap>(out var floor) ||
+                !SystemAPI.TryGetSingleton<FloorCatalog>(out var catalog)) return "";
+            int cell = grid.Index(Camera.transform.position);
+            if (cell < 0) return "";
+            int room = grid.Room(cell);
+            if (room != cachedRoom || floor.Plan.Value.Message.Floor != cachedFloor ||
+                cachedModule != floor.Plan.Value.Cells[room].Module)
+            {
+                cachedRoom = room;
+                cachedFloor = floor.Plan.Value.Message.Floor;
+                cachedModule = floor.Plan.Value.Cells[room].Module;
+                int index = catalog.Value.Value.Floors[cachedFloor-1].FirstTemplate + cachedModule;
+                roomName = index >= 0 && index < Modules.Length && Modules[index] ? Modules[index].name : "";
+            }
+            return roomName;
+        }
+
+        private string Prompt(in RaidSnapshot raid, Vector3 goal, DynamicBuffer<NearbyLoot> markers)
+        {
+            if (raid.Held > 0 && raid.Held >= raid.Required && raid.Waiting > 0)
+                return "Hold [G]  ·  Waiting for party";
+            float nearest = float.MaxValue;
+            string prompt = "";
+            foreach (var marker in markers)
+            {
+                Vector3 p = Camera.WorldToViewportPoint((Vector3)marker.Position + Vector3.up*.5f);
+                if (p.z <= 0 || p.x < 0 || p.x > 1 || p.y < .1f || p.y > .95f) continue;
+                float d = (p.x-.5f)*(p.x-.5f)+(p.y-.5f)*(p.y-.5f);
+                if (d >= nearest) continue;
+                nearest = d;
+                prompt = marker.Kind == ContainerKind.Chest ? (marker.Open ? "[G]  Search chest" : "[G]  Open chest")
+                    : marker.Kind == ContainerKind.Corpse ? "[G]  Search" : "[G]  Pick up";
+            }
+            if (raid.Gates <= 0) return prompt;
+            var delta = goal-Camera.transform.position;
+            int distance = Mathf.RoundToInt(new Vector2(delta.x,delta.z).magnitude);
+            string action = raid.Floor == 3 ? "Escape" : "Descend";
+            if (distance <= 2 || raid.Held > 0) return "Hold [G]  ·  " + action;
+            if (prompt.Length > 0) return prompt;
+            var dir = Camera.transform.InverseTransformDirection(delta);
+            string side = dir.z < 0 ? "behind" : Mathf.Abs(dir.x) < dir.z*.25f ? "ahead" : dir.x < 0 ? "left" : "right";
+            return $"{action}  ·  {side}  ·  {distance} m";
+        }
+
+        protected override void OnDestroy()
+        {
+            hud?.Dispose();
+            window?.Dispose();
+        }
     }
 }

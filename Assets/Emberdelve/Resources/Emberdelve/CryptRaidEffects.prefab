@@ -46,6 +46,19 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c80f5b7660bc6c44a8c1631af833eaef, type: 3}
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::DakaDaka.CryptDemo.CryptRaidEffects
+  details:
+    bench: {fileID: 287270906597950180, guid: 961135033f107d0438ce877aebf89452, type: 3}
+    books: {fileID: 1488325049398326456, guid: e91c63b5bace7c24399f4349502d9f27, type: 3}
+    prisoner: {fileID: 7329049191869779484, guid: eb76c9ca70f10de4e9741cf71360af28, type: 3}
+    statue: {fileID: 9162002955615377705, guid: 1391e004db4c4d442badb7547aa12d6a, type: 3}
+    cage: {fileID: 6549229525144491802, guid: 4b2493172b2258e41a8a8ff417032043, type: 3}
+    chains: {fileID: 932951409186203162, guid: 3a0d9919843585242b53c83ea6fb07e3, type: 3}
+    skulls: {fileID: 3041194013626674946, guid: 2f7bf5563b4cf754ebda3e6769064da8, type: 3}
+    iron: {fileID: 2100000, guid: 01cc216b4fd1f9246b090e2d279b4370, type: 2}
+    gold: {fileID: 2100000, guid: bb4bb87301a6e7548a68c21267be309a, type: 2}
+    wood: {fileID: 2100000, guid: 707bd41659efc674da17a6e0d70d1d02, type: 2}
+  rubble: {fileID: 1398812311125564005, guid: 8ea4c9237e0a999429d4e1e7d36c23a8, type: 3}
+  dust: {fileID: 5068270234885501448, guid: ffc716380b3b0cf4b96e8fbda7687b73, type: 2}
   finishes:
   - source: {fileID: 2100000, guid: 01cc216b4fd1f9246b090e2d279b4370, type: 2}
     albedo: {fileID: 2800000, guid: 762ba84e9a029ac4d918de3fd1c2baf9, type: 3}

@@ -233,14 +233,14 @@
 | `ViewSpawnSystem` | Emberdelve.View | создаёт GameObject для сущности |
 | `ViewTransformSystem` | Emberdelve.View | сглаживает позицию владельца и скрывает дальние тела вне поля зрения и невидимые комнаты с учётом снарядов |
 | `ViewDespawnSystem` | Emberdelve.View | возвращает вид в пул |
-| `HudBindSystem` | Emberdelve.UI | передаёт в HUD изменившиеся значения, а из экранов — запросы |
+| `HudBindSystem` | Emberdelve.UI | передаёт показатели локального игрока, пояса и рейда в общий HUD через `IRaidHud`, отправляет запросы инвентаря |
 | `CameraFollowSystem` | Emberdelve.View | привязывает камеру к высоте глаз. В сетевой комнате камера за плечом |
 | `PoseInputSystem` | Emberdelve.View | готовит вход для позы |
 | `WeaponViewSystem` | Emberdelve.View | меняет модель и хват |
 | `EnemyViewSystem` | Emberdelve.View | ведёт походку, замах и распад |
 | `CombatFxSystem` | Emberdelve.View | проигрывает вспышки и искры |
 | `LightBudgetSystem` | Emberdelve.View | выбирает источники в видимых комнатах по расстоянию и радиусу света, ограничивает число теней |
-| `RoomViewSystem` | Emberdelve.View | включает детали видимых комнат |
+| `RoomViewSystem` | Emberdelve.View | создаёт видимые комнаты, сохраняет ветки света и огня, подключает обстановку склепа и заполнение проёмов через `IRaidEffectsView` |
 | `FootstepSystem` | Emberdelve.Audio | запускает шаги, прыжок и приземление по состоянию движения |
 | `CombatAudioSystem` | Emberdelve.Audio | озвучивает удары, блоки, умения |
 | `OwnerActionAudioSystem` | Emberdelve.Audio | озвучивает действия своего игрока |

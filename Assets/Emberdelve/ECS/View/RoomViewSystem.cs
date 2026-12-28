@@ -11,6 +11,8 @@ namespace Emberdelve.View
     // The existing graphics prefab can also run without an NGO player or a RunDirector.
     public interface IRaidEffectsView
     {
+        GameObject Rubble { get; }
+        void Opening(Vector3 at, Vector3 inward);
         void Bind(Camera camera);
         void Register(GameObject module, Transform view, Vector3 chest);
         bool Menu(bool available, bool toggle, bool dismiss);
@@ -39,13 +41,69 @@ namespace Emberdelve.View
             if (root) Object.Destroy(root);
         }
 
-        // Copy renderers only. Neither legacy behaviours nor their gameplay colliders are instantiated.
+        // Keep authored local transforms, particle links, materials and light settings.
+        // Never enable a classic gameplay component when constructing a client view.
+        private readonly List<Component> inspect = new();
+        private void CopyBranch(Transform source, Transform parent)
+        {
+            source.GetComponentsInChildren(true,inspect);
+            bool visualOnly = true, draws = false;
+            foreach (var c in inspect)
+            {
+                if (c is Renderer || c is Light) draws = true;
+                if (!(c is Transform || c is MeshFilter || c is MeshRenderer || c is ParticleSystem ||
+                    c is ParticleSystemRenderer || c is Light || c is Feedback.TorchFlicker ||
+                    c is UnityEngine.Rendering.Universal.UniversalAdditionalLightData))
+                    visualOnly = false;
+            }
+            inspect.Clear();
+            if (!draws) return;
+            if (visualOnly)
+            {
+                var copy = Object.Instantiate(source,parent,false);
+                copy.name = source.name;
+                return;
+            }
+
+            // Props can share a parent with a rat nest or a breakable. Copy just
+            // the rendering data on that node and keep its descendants in place.
+            var group = new GameObject(source.name);
+            group.layer = source.gameObject.layer;
+            group.transform.SetParent(parent,false);
+            group.transform.SetLocalPositionAndRotation(source.localPosition,source.localRotation);
+            group.transform.localScale = source.localScale;
+            group.SetActive(source.gameObject.activeSelf);
+            CopySurface(source,group);
+            foreach (Transform child in source) CopyBranch(child,group.transform);
+        }
+
+        private static void CopySurface(Transform source, GameObject group)
+        {
+            if (source.TryGetComponent<MeshRenderer>(out var mesh) && source.TryGetComponent<MeshFilter>(out var filter))
+            {
+                group.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
+                var renderer = group.AddComponent<MeshRenderer>();
+                renderer.sharedMaterials = mesh.sharedMaterials;
+                renderer.shadowCastingMode = mesh.shadowCastingMode;
+                renderer.receiveShadows = mesh.receiveShadows;
+                renderer.enabled = mesh.enabled;
+            }
+        }
+
+        // Other floors still use the renderer-only conversion.
         private GameObject Model(GameObject source, Transform parent, Vector3 position, Quaternion rotation, bool terrain)
         {
             var go = new GameObject(source.name);
             go.transform.SetParent(parent,false);
             var prefab = source.transform;
-            foreach (var renderer in source.GetComponentsInChildren<MeshRenderer>())
+            go.transform.SetPositionAndRotation(position,rotation);
+            bool original = Effects != null && source != Lamp;
+            if (original)
+            {
+                CopySurface(prefab,go);
+                foreach (Transform child in prefab) CopyBranch(child,go.transform);
+            }
+            else foreach (var renderer in source.GetComponentsInChildren<MeshRenderer>())
             {
                 if (!renderer.enabled || !renderer.TryGetComponent<MeshFilter>(out var filter) || !filter.sharedMesh) continue;
                 var mesh = new GameObject(renderer.name);
@@ -72,6 +130,7 @@ namespace Emberdelve.View
                     debris.size = new Vector3(Mathf.Abs(size.x),Mathf.Abs(size.y),Mathf.Abs(size.z));
                 }
                 go.layer = layer;
+                if (original) return go;
                 foreach (var sourceLight in source.GetComponentsInChildren<Light>())
                 {
                     if (sourceLight.type != LightType.Point) continue;
@@ -87,7 +146,6 @@ namespace Emberdelve.View
                     Feedback.WorldLightAppearance.Configure(lamp);
                 }
             }
-            go.transform.SetPositionAndRotation(position,rotation);
             return go;
         }
 
@@ -137,6 +195,17 @@ namespace Emberdelve.View
                         Effects?.Bind(World.GetExistingSystemManaged<ViewSpawnSystem>().Pool.Camera);
                     }
                     if (Effects == null) Debug.LogError("Missing crypt effects view");
+                    else
+                    {
+                        var map = SystemAPI.GetSingleton<FloorMap>().Plan;
+                        ref var seams = ref map.Value.Seams;
+                        for (int i = 0; i < seams.Length; ++i)
+                        {
+                            var seam = seams[i];
+                            if (seam.Through && map.Value.Message.Passage != i)
+                                Effects.Opening(new Vector3(seam.X,0,seam.Z),new Vector3(seam.IntoX,0,seam.IntoZ));
+                        }
+                    }
                 }
             }
             int visible = 0;
@@ -150,7 +219,16 @@ namespace Emberdelve.View
                 var module = Modules[first+room.ValueRO.Choice.Module];
                 rooms[c] = Model(module,root.transform,pose.ValueRO.Position,pose.ValueRO.Rotation,true);
                 if (Effects != null)
-                    Effects.Register(module,rooms[c].transform,SystemAPI.GetSingletonBuffer<SpawnPoint>(true)[c].Chest);
+                {
+                    var view = rooms[c].transform;
+                    Effects.Register(module,view,SystemAPI.GetSingletonBuffer<SpawnPoint>(true)[c].Chest);
+                    var lights = view.Find("Lights");
+                    if (lights) foreach (var source in lights.GetComponentsInChildren<Light>())
+                    {
+                        Feedback.WorldLightAppearance.Configure(source);
+                        Lamps.Add((source,source.shadows));
+                    }
+                }
                 created = true;
             }
             for (int c = 0; c < rooms.Length; ++c)
@@ -177,6 +255,16 @@ namespace Emberdelve.View
                         var scale = new Vector3(.76f/b.size.x,1.22f/b.size.y,.76f/b.size.z);
                         go.transform.localScale = scale;
                         go.transform.SetPositionAndRotation(p-rotation*Vector3.Scale(b.center,scale),rotation);
+                    }
+                    else if (kind == PropKind.Wall && Effects != null)
+                    {
+                        var map = SystemAPI.GetSingleton<FloorMap>().Plan;
+                        var seam = map.Value.Seams[prop.ValueRO.Index];
+                        var halfPlug = seam.Fill == Rules.SeamFill.Rubble && Effects.Rubble ? Effects.Rubble : Wall;
+                        var at = p-Vector3.up*2.5f;
+                        go = Model(halfPlug,root.transform,at,rotation,false);
+                        if (seam.B >= 0)
+                            Model(halfPlug,go.transform,at,rotation*Quaternion.Euler(0,180,0),false);
                     }
                     else
                     {

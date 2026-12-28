@@ -27,6 +27,8 @@ namespace DakaDaka.CryptDemo
         readonly UI.Text allLabel, currentFloor, classicFloor;
         public bool ClassicFloor { get; private set; }
         readonly RectTransform window, hint;
+        readonly bool raid;
+        float hintScale;
         readonly Action apply;
         readonly string preferencePrefix = PreferencePrefix();
         bool dirty;
@@ -59,6 +61,7 @@ namespace DakaDaka.CryptDemo
 
             hint = Surface(Canvas.transform,"Shortcut",Ink,0,0,151,35);
             Dock(hint);
+            raid = raidStone;
             Surface(hint,"Edge",Brass,0,0,3,35);
             Text(hint,"Key","J",Brass,17,14,0,19,35,true);
             Text(hint,"Hint","Эффекты",Paper,16,42,0,103,35);
@@ -116,6 +119,16 @@ namespace DakaDaka.CryptDemo
             int i = (int)effect;
             if (toggles[i] && toggles[i].isOn) return sliders[i].value;
             return effect == Effect.Brightness ? 100f : 0f;
+        }
+
+        public void SetAvailable(bool available)
+        {
+            Canvas.enabled = available;
+            // The raid clock and zone occupy the top 104 screen pixels.
+            // Our own CanvasScaler uses a different reference resolution.
+            if (!available || !raid || hintScale == Canvas.scaleFactor || Canvas.scaleFactor <= 0) return;
+            hintScale = Canvas.scaleFactor;
+            hint.anchoredPosition = new Vector2(-14,-14-104/hintScale);
         }
 
         public void Show(bool visible)
