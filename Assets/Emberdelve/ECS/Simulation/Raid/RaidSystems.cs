@@ -76,7 +76,9 @@ namespace Emberdelve.Simulation.Raid
             if (players == 0) return;
             if (!target.Requested)
             {
-                target.Bots = SystemAPI.GetSingleton<RaidSettings>().Bots;
+                target.Solo = SystemAPI.TryGetSingleton<LaunchRequest>(out var launch) && launch.Mode == LaunchMode.Offline;
+                target.Bots = target.Solo ? math.max(0,RoyaleRoster.MaxParticipants-players)
+                    : SystemAPI.GetSingleton<RaidSettings>().Bots;
                 target.Enemies = SystemAPI.GetSingletonBuffer<SpawnPoint>(true).Length-1;
                 target.Requested = true;
             }

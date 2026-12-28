@@ -1,3 +1,4 @@
+using Unity.Burst;
 using Emberdelve.Components;
 using Emberdelve.Core;
 using Unity.Collections;
@@ -12,8 +13,10 @@ namespace Emberdelve.Simulation.Combat
 {
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
     [UpdateInGroup(typeof(StrikeStage)), UpdateAfter(typeof(GuardSystem))]
+    [BurstCompile]
     public partial struct ReloadSystem : ISystem
     {
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             var time = SystemAPI.GetSingleton<NetworkTime>();
@@ -48,8 +51,10 @@ namespace Emberdelve.Simulation.Combat
 
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
     [UpdateInGroup(typeof(StrikeStage)), UpdateAfter(typeof(SkillEffectSystem))]
+    [BurstCompile]
     public partial struct RangedActionSystem : ISystem
     {
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             var time = SystemAPI.GetSingleton<NetworkTime>();
@@ -62,7 +67,10 @@ namespace Emberdelve.Simulation.Combat
                 ref var d = ref draw.ValueRW;
                 ref var k = ref kit.ValueRO.Value.Value;
                 ref var a = ref ammo.ValueRW;
-                if (weapon.ValueRO.Weapon != k.Bow || requests.IsEmpty || requests[0].Block ||
+                // An AI archer losing sight cancels the draw instead of firing down an unrelated path.
+                bool cancel = d.Start.IsValid && !requests.IsEmpty && !requests[0].Held && !requests[0].Release &&
+                    state.WorldUnmanaged.IsServer() && SystemAPI.HasComponent<BotTag>(actor);
+                if (cancel || weapon.ValueRO.Weapon != k.Bow || requests.IsEmpty || requests[0].Block ||
                     a.ReloadEnd.IsValid || CombatClock.Waiting(tick, d.Ready))
                 {
                     d.Start = default;
@@ -98,8 +106,10 @@ namespace Emberdelve.Simulation.Combat
 
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
     [UpdateInGroup(typeof(ContactStage))]
+    [BurstCompile]
     public partial struct ProjectileSpawnSystem : ISystem
     {
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             var time = SystemAPI.GetSingleton<NetworkTime>();
@@ -132,6 +142,7 @@ namespace Emberdelve.Simulation.Combat
 
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
     [UpdateInGroup(typeof(ContactStage)), UpdateAfter(typeof(ProjectileSpawnSystem))]
+    [BurstCompile]
     public partial struct ProjectileMoveSystem : ISystem
     {
         public void OnCreate(ref SystemState state)
@@ -153,6 +164,7 @@ namespace Emberdelve.Simulation.Combat
             return previous.y;
         }
 
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             var time = SystemAPI.GetSingleton<NetworkTime>();
@@ -216,8 +228,10 @@ namespace Emberdelve.Simulation.Combat
 
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
     [UpdateInGroup(typeof(ContactStage)), UpdateAfter(typeof(HitResolveSystem))]
+    [BurstCompile]
     public partial struct ProjectileEndSystem : ISystem
     {
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             foreach (var (arrows, hits) in SystemAPI.Query<DynamicBuffer<ProjectileState>, DynamicBuffer<ProjectileHit>>().WithAll<Simulate>())

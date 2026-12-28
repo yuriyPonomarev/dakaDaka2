@@ -61,8 +61,8 @@
 | `BrainSystem` | Emberdelve.Simulation.World | переключает состояние моба |
 | `PathfindSystem` | Emberdelve.Simulation.World | ищет путь по сетке в фоновой задаче |
 | `SteeringSystem` | Emberdelve.Simulation.World | ведёт моба по точкам пути |
-| `BotPlanSystem` | Emberdelve.Simulation.World | ставит боту цель: добыча, бой, выход |
-| `BotCommandSystem` | Emberdelve.Simulation.World | превращает план бота в команду игрока |
+| `BotPlanSystem` | Emberdelve.Simulation.World | в одиночном рейде ищет видимых соперников, патрулирует точки появления, ведёт внутрь зоны и к сундукам, в отряде выбирает моба |
+| `BotCommandSystem` | Emberdelve.Simulation.World | задаёт движение, прицел, удержание атаки, выстрел, перезарядку, смену оружия и взаимодействие |
 
 ## 4. Движение
 
@@ -177,7 +177,7 @@
 | `FloorTransitSystem` | Emberdelve.Simulation.Raid | переводит отряд на следующий этаж |
 | `ExtractionSystem` | Emberdelve.Simulation.Raid | проверяет выход из рейда |
 | `RosterSystem` | Emberdelve.Simulation.Raid | ведёт список участников |
-| `PopulationSystem` | Emberdelve.Simulation.Raid | добирает ботов и мобов |
+| `PopulationSystem` | Emberdelve.Simulation.Raid | задаёт число мобов и ботов, в одиночном рейде заполняет свободные места до лимита RoyaleRoster |
 | `RaidResultSystem` | Emberdelve.Simulation.Raid | собирает итог |
 | `DevSpawnSystem` | Emberdelve.Simulation.Raid | создаёт сущности по команде разработчика |
 
@@ -231,7 +231,7 @@
 | Система | Сборка | Что делает |
 |---|---|---|
 | `ViewSpawnSystem` | Emberdelve.View | создаёт GameObject для сущности |
-| `ViewTransformSystem` | Emberdelve.View | передаёт виду сглаженную позицию |
+| `ViewTransformSystem` | Emberdelve.View | сглаживает позицию владельца и скрывает дальние тела вне поля зрения и невидимые комнаты с учётом снарядов |
 | `ViewDespawnSystem` | Emberdelve.View | возвращает вид в пул |
 | `HudBindSystem` | Emberdelve.UI | передаёт в HUD изменившиеся значения, а из экранов — запросы |
 | `CameraFollowSystem` | Emberdelve.View | привязывает камеру к высоте глаз. В сетевой комнате камера за плечом |
@@ -239,7 +239,7 @@
 | `WeaponViewSystem` | Emberdelve.View | меняет модель и хват |
 | `EnemyViewSystem` | Emberdelve.View | ведёт походку, замах и распад |
 | `CombatFxSystem` | Emberdelve.View | проигрывает вспышки и искры |
-| `LightBudgetSystem` | Emberdelve.View | выбирает, какие лампы гореть |
+| `LightBudgetSystem` | Emberdelve.View | выбирает источники в видимых комнатах по расстоянию и радиусу света, ограничивает число теней |
 | `RoomViewSystem` | Emberdelve.View | включает детали видимых комнат |
 | `FootstepSystem` | Emberdelve.Audio | запускает шаги, прыжок и приземление по состоянию движения |
 | `CombatAudioSystem` | Emberdelve.Audio | озвучивает удары, блоки, умения |

@@ -145,6 +145,23 @@ namespace Emberdelve.Simulation.World
                 if (labels[i] != best) cells[i] = new FloorNode { Height = cells[i].Height };
         }
 
+        // Use the first legal landing in room/row order like TryPlaceRoyaleParties.
+        // The module's authoring anchor can face a sealed exit after rotation.
+        public static int FirstLanding(NavGrid grid, float3 chest, int fallback)
+        {
+            int side = grid.Width/3;
+            ref var cells = ref grid.Graph.Value.Nodes;
+            for (int z = 1; z < side-1; z += 2)
+            for (int x = 1; x < side-1; x += 2)
+            {
+                int i = z*grid.Width+x;
+                if (!cells[i].Walkable || cells[i].Links == 0 || math.abs(cells[i].Height) > .1f ||
+                    math.distancesq(chest,grid.Center(i)) < 4) continue;
+                if (cells[i+grid.Width].Walkable) return i;
+            }
+            return fallback;
+        }
+
         public static int Nearest(NavGrid grid, float3 point, int room = -1)
         {
             int index = grid.Index(point);
@@ -263,6 +280,8 @@ namespace Emberdelve.Simulation.World
             for (int i = 0; i < cells.Length; ++i) nodes[i] = cells[i];
             graph = grid.Graph = builder.CreateBlobAssetReference<FloorGraph>(Allocator.Persistent);
             grid.Start = FloorNavigation.Nearest(grid,entry,0);
+            if (floor.Mini)
+                grid.Start = FloorNavigation.FirstLanding(grid,spawns[0].Chest,grid.Start);
             grid.Goal = FloorNavigation.Nearest(grid,exit,8);
             if (grid.Start < 0 || grid.Goal < 0) throw new System.InvalidOperationException("Entry or exit disconnected");
             var owner = SystemAPI.GetSingletonEntity<FloorMap>();

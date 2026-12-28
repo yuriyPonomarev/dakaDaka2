@@ -38,7 +38,7 @@ namespace Emberdelve.Items
             if (Current != null && Current.ClassId == character.classId) { reason = null; return true; }
             if (!ItemIdentityRules.IsStableItemId(character.classId, out reason)) return false;
             string root = Path.Combine(Application.persistentDataPath, "OfflineProfiles");
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || EMBER_RAID_SAMPLE
             // An isolated disk directory for lifecycle acceptance; never affects a normal player's save.
             var args = Environment.GetCommandLineArgs();
             for (int i = 0; i + 1 < args.Length; i++)

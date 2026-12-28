@@ -50,20 +50,63 @@ namespace Emberdelve.Simulation.World
 
             if (target.Bots > 0)
             {
-                var bot = ecb.Instantiate(room.Player);
-                ecb.SetComponent(bot,new GhostOwner { NetworkId = -1 });
-                ecb.SetComponent(bot,new FloorResident { Floor = plan.Floor });
-                ecb.SetComponent(bot,new PlayerIdentity { Value = -100 });
-                ecb.SetComponent(bot,new PartyMember { Slot = 2 });
-                ecb.SetComponent(bot,LocalTransform.FromPosition(sites[0].Post+math.up()*.02f));
-                ecb.AddComponent(bot,new BotTag());
-                ecb.AddComponent(bot,new BotBrain());
-                ecb.AddComponent(bot,new PathRequest { Goal = grid.Goal });
-                ecb.AddBuffer<PathStep>(bot);
-                ecb.AppendToBuffer(SystemAPI.GetSingletonEntity<SliceRoom>(),new RosterChange
-                    { Player = -100, Joined = true, Bot = true, Slot = 2, Actor = bot });
+                var choices = SystemAPI.GetSingletonBuffer<RoomLoadout>(true);
+                var used = new FixedList128Bytes<int>();
+                var patrol = ecb.AddBuffer<BotPatrolStop>(owner);
+                if (target.Solo) patrol.Add(new BotPatrolStop { Cell = grid.Start });
+                var roomEntity = SystemAPI.GetSingletonEntity<SliceRoom>();
+                for (int i = 0; i < target.Bots; i++)
+                {
+                    bool solo = target.Solo;
+                    int id = -100-i;
+                    int cell = solo ? Landing(grid,sites,used,i) : grid.Index(sites[0].Post);
+                    used.Add(cell);
+                    if (solo) patrol.Add(new BotPatrolStop { Cell = cell });
+                    // The solo roster fills seats after the owner, alternating archer and warrior.
+                    var kit = (i & 1) == 0 ? SliceLoadout.Archer : SliceLoadout.Warrior;
+                    var bot = ecb.Instantiate(solo ? choices[(int)kit].Prefab : room.Player);
+                    ecb.SetComponent(bot,new GhostOwner { NetworkId = -1 });
+                    ecb.SetComponent(bot,new FloorResident { Floor = plan.Floor });
+                    ecb.SetComponent(bot,new PlayerIdentity { Value = id });
+                    ecb.SetComponent(bot,new PartyMember { Slot = i+2 });
+                    ecb.SetComponent(bot,LocalTransform.FromPosition(grid.Center(cell)+math.up()*.02f));
+                    ecb.AddComponent(bot,new BotTag());
+                    ecb.AddComponent(bot,new BotBrain { Rival = solo, Patrol = (i+2)%(target.Bots+1) });
+                    ecb.AddComponent(bot,new PathRequest { Goal = cell });
+                    ecb.AddBuffer<PathStep>(bot);
+                    ecb.AppendToBuffer(roomEntity,new RosterChange
+                        { Player = id, Joined = true, Bot = true, Slot = i+2, Actor = bot });
+                }
             }
             ecb.Playback(state.EntityManager);
+        }
+
+        // Use the connected component already validated for the character capsule.
+        // Spread the first wave across rooms, then use the furthest free cells in each.
+        private static int Landing(NavGrid grid, DynamicBuffer<SpawnPoint> sites, FixedList128Bytes<int> used, int seat)
+        {
+            int best = -1;
+            float clearance = -1;
+            ref var nodes = ref grid.Graph.Value.Nodes;
+            for (int offset = 0; offset < sites.Length; ++offset)
+            {
+                int room = (seat+1+offset)%sites.Length;
+                for (int j = 0; j < nodes.Length; ++j)
+                {
+                    if (!nodes[j].Walkable || nodes[j].Links == 0 || grid.Room(j) != room) continue;
+                    var p = grid.Center(j);
+                    float space = math.min(math.distancesq(p,sites[room].Chest), math.distancesq(p,sites[room].Post));
+                    space = math.min(space,math.distancesq(p,grid.Center(grid.Start))*.12f);
+                    for (int n = 0; n < used.Length; ++n)
+                        space = math.min(space,math.distancesq(p,grid.Center(used[n])));
+                    if (space <= clearance) continue;
+                    clearance = space;
+                    best = j;
+                }
+                if (clearance >= 4) return best;
+            }
+            if (best < 0 || clearance < 1) throw new System.InvalidOperationException("No free bot landing");
+            return best;
         }
     }
 

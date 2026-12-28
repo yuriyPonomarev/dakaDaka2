@@ -71,6 +71,7 @@ namespace Emberdelve.View
     {
         public GameObject Player, Archer, Enemy;
         public Camera Camera;
+        public Transform ObserverTarget;
         public GameObject Chest;
         public bool FirstPerson;
         public sealed class Instance
@@ -79,7 +80,7 @@ namespace Emberdelve.View
             public ISlicePose Pose;
             public SliceBody Body;
             public int Prefab;
-            public bool Fresh;
+            public bool Fresh, Hidden;
             public SlicePoseFrame Frame;
             public ActiveWeapon Gear;
             public readonly List<GameObject> Arrows = new();
@@ -90,7 +91,7 @@ namespace Emberdelve.View
             for (int i = 0; i < Instances.Count; i++)
             {
                 var item = Instances[i];
-                if (item.Prefab != prefab || item.Object.activeSelf) continue;
+                if (item.Prefab != prefab || item.Hidden || item.Object.activeSelf) continue;
                 item.Fresh = true;
                 item.Object.SetActive(true);
                 return i;
@@ -134,10 +135,17 @@ namespace Emberdelve.View
     [UpdateInGroup(typeof(PresentationSystemGroup)), UpdateAfter(typeof(ViewSpawnSystem))]
     public partial class ViewTransformSystem : SystemBase
     {
+        private readonly UnityEngine.Plane[] frustum = new UnityEngine.Plane[6];
         protected override void OnUpdate()
         {
             var pool = World.GetExistingSystemManaged<ViewSpawnSystem>().Pool;
             if (pool == null) return;
+            var projectiles = SystemAPI.GetBufferLookup<ProjectileState>(true);
+            if (pool.Camera) GeometryUtility.CalculateFrustumPlanes(pool.Camera,frustum);
+            int visible = 0;
+            if (SystemAPI.TryGetSingleton<NavGrid>(out var grid))
+                foreach (var room in SystemAPI.Query<RefRO<RoomPlacement>>().WithAll<RoomVisibility>())
+                    visible |= 1 << room.ValueRO.Cell;
             foreach (var (view, pose, body, move, hp, actor) in SystemAPI.Query<RefRO<ViewId>, RefRO<LocalTransform>,
                          RefRO<KinematicCharacterBody>, RefRO<MoveState>, RefRO<Health>>().WithEntityAccess())
             {
@@ -145,6 +153,23 @@ namespace Emberdelve.View
                 var root = item.Object.transform;
                 bool local = EntityManager.HasComponent<GhostOwnerIsLocal>(actor) &&
                     EntityManager.IsComponentEnabled<GhostOwnerIsLocal>(actor);
+                // Match room culling without returning an occupied view to the pool. Keep
+                // projectile owners active so arrows crossing into view never disappear.
+                int cell = !local && visible != 0 ? grid.Index(pose.ValueRO.Position) : -1;
+                // Keep nearby bodies and a generous margin for weapons and sudden turns.
+                Vector3 center = (Vector3)pose.ValueRO.Position + Vector3.up;
+                bool outside = !local && cell >= 0 && root != pool.ObserverTarget && pool.Camera &&
+                    (center - pool.Camera.transform.position).sqrMagnitude > 64 &&
+                    !GeometryUtility.TestPlanesAABB(frustum,new Bounds(center,Vector3.one*6));
+                bool hidden = cell >= 0 && ((visible & (1 << grid.Room(cell))) == 0 || outside) &&
+                    (!projectiles.HasBuffer(actor) || projectiles[actor].IsEmpty);
+                if (hidden != item.Hidden)
+                {
+                    item.Hidden = hidden;
+                    item.Fresh = true;
+                    item.Object.SetActive(!hidden);
+                }
+                if (hidden) continue;
                 // Remote LocalTransform already contains NetCode interpolation. Ease owner corrections only.
                 Vector3 goal = pose.ValueRO.Position;
                 item.Fresh |= (root.position - goal).sqrMagnitude > 1f;
@@ -180,6 +205,7 @@ namespace Emberdelve.View
                          RefRO<MoveState>, RefRO<Health>, RefRO<HitReaction>>().WithEntityAccess())
             {
                 var item = pool.Instances[view.ValueRO.Value];
+                if (item.Hidden) continue;
                 var frame = new SlicePoseFrame { Speed = math.length(body.ValueRO.RelativeVelocity.xz),
                     Crouched = move.ValueRO.Crouched, Grounded = body.ValueRO.IsGrounded, Dead = hp.ValueRO.Value <= 0 };
                 bool own = EntityManager.HasComponent<GhostOwnerIsLocal>(actor) && EntityManager.IsComponentEnabled<GhostOwnerIsLocal>(actor);
@@ -292,6 +318,7 @@ namespace Emberdelve.View
             foreach (var (view, actor) in SystemAPI.Query<RefRO<ViewId>>().WithAll<ViewPrefabId>().WithEntityAccess())
             {
                 var item = pool.Instances[view.ValueRO.Value];
+                if (item.Hidden) continue;
                 if (item.Pose != null) item.Pose.Present(in item.Frame);
                 else item.Body.Present(in item.Frame);
                 if (item.Pose != null && hasWorld)
@@ -378,6 +405,7 @@ namespace Emberdelve.View
             foreach (var (view, actor) in SystemAPI.Query<RefRO<ViewId>>().WithNone<ViewPrefabId>().WithEntityAccess())
             {
                 pool.Instances[view.ValueRO.Value].Pose?.CameraEye(false, out _);
+                pool.Instances[view.ValueRO.Value].Hidden = false;
                 pool.Instances[view.ValueRO.Value].Object.SetActive(false);
                 ecb.RemoveComponent<ViewId>(actor);
             }

@@ -1,3 +1,4 @@
+using Unity.Burst;
 using Emberdelve.Components;
 using Emberdelve.Core;
 using Unity.Collections;
@@ -12,6 +13,7 @@ namespace Emberdelve.Simulation.Combat
 {
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
     [UpdateInGroup(typeof(ContactStage), OrderFirst = true)]
+    [BurstCompile]
     public partial struct MeleeSweepSystem : ISystem
     {
         public void OnCreate(ref SystemState state)
@@ -20,6 +22,7 @@ namespace Emberdelve.Simulation.Combat
             state.RequireForUpdate<PhysicsWorldSingleton>();
         }
 
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             var time = SystemAPI.GetSingleton<NetworkTime>();

@@ -138,7 +138,7 @@ namespace Emberdelve.EditorTools
             {
                 using var owner = client.EntityManager.CreateEntityQuery(typeof(GhostOwnerIsLocal),typeof(RaidSnapshot));
                 if (!owner.TryGetSingleton<RaidSnapshot>(out var view) || view.Floor != number ||
-                    view.Phase != RaidPhase.Running || view.Members != clients.Length+1) return false;
+                    view.Phase != RaidPhase.Running || view.Members != (game.Mode == LaunchMode.Offline ? 16 : clients.Length+1)) return false;
                 if (Read<FloorBuilt>(client.EntityManager).Fingerprint != Read<FloorBuilt>(em).Fingerprint) return false;
             }
             return true;
@@ -160,7 +160,12 @@ namespace Emberdelve.EditorTools
             var grid = Read<NavGrid>(em);
             var point = grid.Center(Read<GateSites>(em).A);
             // The fixture starts the hold after room combat. Use the same damage queue as a lethal hit.
-            using var nearby = em.CreateEntityQuery(typeof(EnemyBrain),typeof(DamageEvent));
+            using var nearby = em.CreateEntityQuery(new EntityQueryDesc {
+                All = new [] { ComponentType.ReadOnly<DamageEvent>() },
+                Any = game.Mode == LaunchMode.Offline
+                    ? new [] { ComponentType.ReadOnly<EnemyBrain>(), ComponentType.ReadOnly<BotTag>() }
+                    : new [] { ComponentType.ReadOnly<EnemyBrain>() }
+            });
             using var threats = nearby.ToEntityArray(Allocator.Temp);
             foreach (var actor in threats)
             {
@@ -234,6 +239,23 @@ namespace Emberdelve.EditorTools
                 using var rooms = em.CreateEntityQuery(typeof(RoomPlacement));
                 using var mobs = em.CreateEntityQuery(typeof(EnemyBrain));
                 Check(rooms.CalculateEntityCount() == 9 && mobs.CalculateEntityCount() == 8,"Floor duplicated or incomplete");
+                if (game.Mode == LaunchMode.Offline)
+                {
+                    using var rivals = em.CreateEntityQuery(typeof(BotBrain),typeof(BotTag),typeof(PartyMember));
+                    using var bots = rivals.ToEntityArray(Allocator.Temp);
+                    int archers = 0, warriors = 0;
+                    var seats = new System.Collections.Generic.HashSet<int>();
+                    var ids = new System.Collections.Generic.HashSet<int>();
+                    foreach (var actor in bots)
+                    {
+                        if (em.GetComponentData<CombatKitRef>(actor).Value.Value.Preset == SliceLoadout.Archer) archers++;
+                        if (em.GetComponentData<CombatKitRef>(actor).Value.Value.Preset == SliceLoadout.Warrior) warriors++;
+                        seats.Add(em.GetComponentData<PartyMember>(actor).Slot);
+                        ids.Add(em.GetComponentData<PlayerIdentity>(actor).Value);
+                    }
+                    Check(bots.Length == 15 && seats.Count == 15 && ids.Count == 15 && archers == 8 && warriors == 7,
+                        "Solo roster must contain fifteen distinct rivals, eight archers and seven warriors");
+                }
                 AdvanceToWave(em);
                 stage = 1;
                 phaseTime = now;

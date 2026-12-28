@@ -67,7 +67,7 @@ namespace Emberdelve.Core
 
         // ------------------------------------------------------------------ raid seed (R5)
 
-        /// <summary>Command-line switch (development builds and the editor only): <c>-emberdelveRaidSeed 12345</c>.</summary>
+        /// <summary>Command-line switch (development builds, the editor and isolated raid samples only): <c>-emberdelveRaidSeed 12345</c>.</summary>
         public const string RaidSeedArgument = "-emberdelveRaidSeed";
 
         private static bool _hasPendingRaidSeed;
@@ -93,7 +93,7 @@ namespace Emberdelve.Core
 
         /// <summary>
         /// The seed for the raid that is starting now, and where it came from. Order: 1. the seed set with
-        /// <see cref="SetNextRaidSeed"/> (consumed); 2. in the editor and development builds only, the
+        /// <see cref="SetNextRaidSeed"/> (consumed); 2. in the editor, development builds and isolated raid samples only, the
         /// <c>-emberdelveRaidSeed N</c> argument or the <c>EMBERDELVE_RAID_SEED</c> environment variable once per process
         /// (a fixed first seed for reproducing a bug or a gate); 3. a high-entropy default from <see cref="DefaultRaidSeed"/>.
         /// </summary>
@@ -106,7 +106,7 @@ namespace Emberdelve.Core
                 return _pendingRaidSeed;
             }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || EMBER_RAID_SAMPLE
             if (!_raidSeedOverrideConsumed)
             {
                 string[] args = Environment.GetCommandLineArgs();

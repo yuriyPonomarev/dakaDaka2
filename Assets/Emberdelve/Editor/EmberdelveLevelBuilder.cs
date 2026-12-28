@@ -137,7 +137,7 @@ namespace Emberdelve.EditorTools
 
         // ---------------------------------------------------------------- environment
 
-        private static void SetupEnvironment()
+        internal static void SetupEnvironment()
         {
             // An underground crypt opens into a broken-roof court over the Ember Gate.
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;

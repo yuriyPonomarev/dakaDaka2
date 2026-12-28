@@ -1268,6 +1268,7 @@
     "Assets/Emberdelve/Runtime/Player/WornClothSimulation.cs": "View",
     "Assets/Emberdelve/Runtime/Review/AssemblyInfo.cs": "Retire",
     "Assets/Emberdelve/Runtime/Review/EmberdelveReviewBridge.cs": "Editor",
+    "Assets/Emberdelve/Runtime/Review/RaidPlayerSample.cs": "Editor",
     "Assets/Emberdelve/Runtime/Review/SkeletonStage.cs": "Editor",
     "Assets/Emberdelve/Runtime/Rules/ActionSpeedRules.cs": "Rules",
     "Assets/Emberdelve/Runtime/Rules/AttributeRules.cs": "Rules",

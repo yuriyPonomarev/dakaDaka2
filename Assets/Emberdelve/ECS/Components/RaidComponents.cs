@@ -57,7 +57,7 @@ namespace Emberdelve.Components
     public struct PopulationTarget : IComponentData
     {
         public int Floor, Bots, Enemies;
-        public bool Requested, Ready;
+        public bool Requested, Ready, Solo;
     }
     public struct RosterEntry : IBufferElementData
     {

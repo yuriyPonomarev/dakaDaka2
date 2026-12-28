@@ -1,3 +1,4 @@
+using Unity.Burst;
 using Emberdelve.Components;
 using Emberdelve.Core;
 using Unity.Collections;
@@ -26,8 +27,10 @@ namespace Emberdelve.Simulation.Combat
 
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
     [UpdateInGroup(typeof(StrikeStage), OrderFirst = true)]
+    [BurstCompile]
     public partial struct ActionIntentSystem : ISystem
     {
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             if (SystemAPI.GetSingleton<NetworkTime>().IsPartialTick) return;
@@ -44,8 +47,10 @@ namespace Emberdelve.Simulation.Combat
 
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
     [UpdateInGroup(typeof(StrikeStage)), UpdateAfter(typeof(ActionIntentSystem))]
+    [BurstCompile]
     public partial struct ActionGateSystem : ISystem
     {
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             var time = SystemAPI.GetSingleton<NetworkTime>();
@@ -87,8 +92,10 @@ namespace Emberdelve.Simulation.Combat
 
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
     [UpdateInGroup(typeof(StrikeStage)), UpdateAfter(typeof(ActionGateSystem))]
+    [BurstCompile]
     public partial struct WeaponActionSystem : ISystem
     {
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             var time = SystemAPI.GetSingleton<NetworkTime>();
@@ -168,8 +175,10 @@ namespace Emberdelve.Simulation.Combat
 
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
     [UpdateInGroup(typeof(StrikeStage)), UpdateAfter(typeof(WeaponActionSystem))]
+    [BurstCompile]
     public partial struct GuardSystem : ISystem
     {
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             var time = SystemAPI.GetSingleton<NetworkTime>();
@@ -208,8 +217,10 @@ namespace Emberdelve.Simulation.Combat
 
     [UpdateInGroup(typeof(ContactStage)), UpdateAfter(typeof(HitResolveSystem))]
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
+    [BurstCompile]
     public partial struct RiposteSystem : ISystem
     {
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             var now = SystemAPI.GetSingleton<NetworkTime>().ServerTick;

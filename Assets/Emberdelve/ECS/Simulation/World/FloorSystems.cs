@@ -76,6 +76,7 @@ namespace Emberdelve.Simulation.World
                 em.DestroyEntity(bots);
                 em.DestroyEntity(loot);
                 em.RemoveComponent<EnemySpawn>(root);
+                if (em.HasBuffer<BotPatrolStop>(root)) em.RemoveComponent<BotPatrolStop>(root);
             }
             em.RemoveComponent<FloorBuilt>(root);
             em.RemoveComponent<SpawnPoint>(root);

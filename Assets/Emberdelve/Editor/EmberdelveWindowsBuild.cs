@@ -200,7 +200,10 @@ namespace Emberdelve.EditorTools
                 bool measure = Array.IndexOf(Environment.GetCommandLineArgs(), "--ember-measure-release-build") >= 0;
                 if (measure && (!release || !Application.isBatchMode || Environment.GetEnvironmentVariable("EMBER_BUILD_CACHE") != "0"))
                     throw new InvalidOperationException("Use Run-All -Build -Release -NoBuildCache -MeasureReleaseBuild.");
-                bool ok = BuildNetFinalPlayer(location, out string error, release);
+                bool sample = Array.IndexOf(Environment.GetCommandLineArgs(), "--ember-build-raid-sample") >= 0;
+                if (sample && (measure || !release || !Application.isBatchMode || Environment.GetEnvironmentVariable("EMBER_BUILD_CACHE") != "0"))
+                    throw new InvalidOperationException("Use Run-All -Build -Release -NoBuildCache -RaidSample.");
+                bool ok = BuildNetFinalPlayer(location, out string error, release, sample: sample);
                 if (measure && ok) ok = TimeReleasePairs(location, out error);
                 if (ok) Debug.Log(Tag + " net-playable PASS output=" + location);
                 else Debug.LogError(Tag + " net-playable FAIL " + error);
@@ -237,7 +240,7 @@ namespace Emberdelve.EditorTools
         /// network layer needs at run time (the generated player prefab and its Resources catalog; the Net assembly is auto-referenced).
         /// Used by the final proof gate and by BuildNetPlayable. Does not touch the editor build settings and never exits the Editor.
         /// </summary>
-        internal static bool BuildNetFinalPlayer(string exePath, out string error, bool release = false, bool clean = false)
+        internal static bool BuildNetFinalPlayer(string exePath, out string error, bool release = false, bool clean = false, bool sample = false)
         {
             error = null;
             try
@@ -268,9 +271,12 @@ namespace Emberdelve.EditorTools
                     options = release ? BuildOptions.None : BuildOptions.Development
                 };
 
+                // Compile only the camera sampler and isolated profile/seed switches in this
+                // private performance variant. Never write these symbols to project settings.
+                if (sample) options.extraScriptingDefines = new[] { "EMBER_RAID_SAMPLE" };
                 if (clean) options.options |= BuildOptions.CleanBuildCache;
                 Debug.Log(Tag + " net-final options=" + options.options + " scenes=[" + string.Join(", ", options.scenes) + "] output=" + exePath);
-                return EmberdelvePlayerBuildCache.Build(options, "net-final", out error);
+                return EmberdelvePlayerBuildCache.Build(options, sample ? "raid-sample" : "net-final", out error);
             }
             catch (Exception exception)
             {

@@ -46,6 +46,7 @@ namespace DakaDaka.CryptDemo
         public void Register(GameObject module, Transform view, Vector3 chest)
         {
             if (!module.TryGetComponent<MiniMapModuleData>(out var data) || rooms.ContainsKey(view)) return;
+            CryptRaidLighting.GuideLights(view,data.moduleId);
             Dress(data,view,null,chest);
             TextureProps(view);
             if (controls) controls.SetRooms(masonry.ToArray(),candles.ToArray());

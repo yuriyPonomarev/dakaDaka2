@@ -1,3 +1,4 @@
+using Unity.Burst;
 using Emberdelve.Components;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -8,8 +9,10 @@ namespace Emberdelve.Simulation.World
 {
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
     [UpdateInGroup(typeof(InteractionStage))]
+    [BurstCompile]
     public partial struct DoorSystem : ISystem
     {
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             foreach (var events in SystemAPI.Query<DynamicBuffer<InteractionDone>>())
@@ -52,8 +55,10 @@ namespace Emberdelve.Simulation.World
 
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
     [UpdateInGroup(typeof(InteractionStage))]
+    [BurstCompile]
     public partial struct WorldLightSystem : ISystem
     {
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             foreach (var events in SystemAPI.Query<DynamicBuffer<InteractionDone>>())
@@ -70,8 +75,10 @@ namespace Emberdelve.Simulation.World
 
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
     [UpdateInGroup(typeof(DamageStage))]
+    [BurstCompile]
     public partial struct BreakableSystem : ISystem
     {
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             foreach (var (barrel,hits) in SystemAPI.Query<RefRW<Breakable>,DynamicBuffer<PropHit>>())
@@ -87,9 +94,11 @@ namespace Emberdelve.Simulation.World
 
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
     [UpdateInGroup(typeof(InteractionStage),OrderLast = true)]
+    [BurstCompile]
     public partial struct FloorChangesSystem : ISystem
     {
         public void OnCreate(ref SystemState state) => state.RequireForUpdate<NavGrid>();
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             var snapshot = new FloorChanges();

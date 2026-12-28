@@ -88,13 +88,19 @@ namespace DakaDaka.CryptDemo
                     Fill(prop, "Votive reflection", prop.TransformPoint(centre + Vector3.up * .16f),
                         new Color(1f, .63f, .30f), .48f, 2.45f);
                 }
-            MarkStairs(room);
-            foreach (var fixture in Fixtures(room.moduleId))
+            GuideLights(room.transform,room.moduleId);
+        }
+
+        // The ECS view owns a render-only transform with the same local coordinates.
+        public static void GuideLights(Transform room, string moduleId)
+        {
+            MarkStairs(room,moduleId);
+            foreach (var fixture in Fixtures(moduleId))
             {
                 // Keep the emitter above the oil and clear of the reflector's backplate.
                 Vector3 p = fixture.Wick + Vector3.up * .12f + fixture.normal * .12f;
-                Fill(room.transform, fixture.Wall ? "Votive bowl" : "Gallery lantern",
-                    room.transform.TransformPoint(p), new Color(1f, .63f, .30f), fixture.power, fixture.reach);
+                Fill(room, fixture.Wall ? "Votive bowl" : "Gallery lantern",
+                    room.TransformPoint(p), new Color(1f, .63f, .30f), fixture.power, fixture.reach);
             }
         }
 
@@ -119,15 +125,15 @@ namespace DakaDaka.CryptDemo
             light.shadows = LightShadows.None;
         }
 
-        static void MarkStairs(MiniMapModuleData room)
+        static void MarkStairs(Transform room, string moduleId)
         {
             // Local foot and landing positions from the ten authored room plans, before rotation.
             void Step(float x, float y, float z, float power=1.45f)
             {
-                Fill(room.transform, "Landing bounce", room.transform.TransformPoint(x, y + 1.55f, z),
+                Fill(room, "Landing bounce", room.TransformPoint(x, y + 1.55f, z),
                     new Color(.64f, .77f, 1f), power, 4.8f);
             }
-            switch (room.moduleId)
+            switch (moduleId)
             {
                 case "Library": Step(5.5f,0,-6.57f,2.7f); Step(6.65f,5,.06f,4.2f); Step(10.8f,0,-8.65f,2.4f); break;
                 case "Chapel": Step(-7,0,-6.15f); Step(-6.93f,2,-10.83f,3.3f); Step(-11.8f,4,-10.4f,2.7f); break;
@@ -140,7 +146,7 @@ namespace DakaDaka.CryptDemo
                 case "Vault":
                     Step(0,0,-7); Step(0,-.6f,-4);
                     // The divider blocks the lower torch at the turn of the stair.
-                    Fill(room.transform, "Stair return", room.transform.TransformPoint(14.25f,4.38f,10.18f),
+                    Fill(room, "Stair return", room.TransformPoint(14.25f,4.38f,10.18f),
                         new Color(.93f,.73f,.52f), 1.92f, 3.85f);
                     break;
                 case "Cemetery": Step(4.5f,0,5.6f); Step(-4.5f,0,-5.6f); Step(3.6f,0,14); Step(-2,4.2f,14); break;

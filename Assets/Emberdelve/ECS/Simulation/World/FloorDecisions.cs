@@ -1,3 +1,4 @@
+using Unity.Burst;
 using Emberdelve.Components;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -18,6 +19,7 @@ namespace Emberdelve.Simulation.World
 
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
     [UpdateInGroup(typeof(CommandStage),OrderFirst = true),UpdateBefore(typeof(BrainSystem))]
+    [BurstCompile]
     public partial struct PerceptionSystem : ISystem
     {
         public void OnCreate(ref SystemState state)
@@ -25,6 +27,7 @@ namespace Emberdelve.Simulation.World
             state.RequireForUpdate<NavGrid>();
             state.RequireForUpdate<PhysicsWorldSingleton>();
         }
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             var stats = SystemAPI.GetSingleton<FloorShapes>().Enemy;
@@ -58,9 +61,11 @@ namespace Emberdelve.Simulation.World
 
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
     [UpdateInGroup(typeof(CommandStage),OrderFirst = true),UpdateBefore(typeof(PathfindSystem))]
+    [BurstCompile]
     public partial struct BrainSystem : ISystem
     {
         public void OnCreate(ref SystemState state) => state.RequireForUpdate<NavGrid>();
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             var grid = SystemAPI.GetSingleton<NavGrid>();
@@ -82,6 +87,7 @@ namespace Emberdelve.Simulation.World
 
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
     [UpdateInGroup(typeof(StrikeStage))]
+    [BurstCompile]
     public partial struct AttackChoiceSystem : ISystem
     {
         public void OnCreate(ref SystemState state)
@@ -89,6 +95,7 @@ namespace Emberdelve.Simulation.World
             state.RequireForUpdate<NavGrid>();
             state.RequireForUpdate<PhysicsWorldSingleton>();
         }
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             var stats = SystemAPI.GetSingleton<FloorShapes>().Enemy;
@@ -135,79 +142,172 @@ namespace Emberdelve.Simulation.World
 
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
     [UpdateInGroup(typeof(CommandStage),OrderFirst = true),UpdateBefore(typeof(PathfindSystem))]
+    [BurstCompile]
     public partial struct BotPlanSystem : ISystem
     {
         public void OnCreate(ref SystemState state) => state.RequireForUpdate<NavGrid>();
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             var grid = SystemAPI.GetSingleton<NavGrid>();
-            foreach (var (bot,request,pose,floor) in SystemAPI.Query<RefRW<BotBrain>,RefRW<PathRequest>,
-                RefRO<LocalTransform>,RefRO<FloorResident>>())
+            uint tick = SystemAPI.GetSingleton<NetworkTime>().ServerTick.TickIndexForValidTick;
+            var world = SystemAPI.GetSingleton<PhysicsWorldSingleton>().CollisionWorld;
+            SystemAPI.TryGetSingleton<ZoneState>(out var zone);
+            bool hasRoute = SystemAPI.TryGetSingletonBuffer<BotPatrolStop>(out var stops,true) && !stops.IsEmpty;
+            foreach (var (bot,request,pose,floor,health,self) in SystemAPI.Query<RefRW<BotBrain>,RefRW<PathRequest>,
+                RefRO<LocalTransform>,RefRO<FloorResident>,RefRO<Health>>().WithEntityAccess())
             {
-                Entity target = Entity.Null;
-                float best = 8*8;
-                foreach (var (enemy,life,other,actor) in SystemAPI.Query<RefRO<LocalTransform>,RefRO<Health>,
-                    RefRO<FloorResident>>().WithAll<EnemyBrain>().WithEntityAccess())
+                if (health.ValueRO.Value <= 0) continue;
+                bool rival = bot.ValueRO.Rival;
+                // Stagger the classic quarter-second decision. Movement and aim still run every tick.
+                if (rival && (tick+(uint)self.Index)%(SliceRoom.Hz/4) != 0) continue;
+                float3 from = pose.ValueRO.Position;
+                float center = grid.Origin+grid.Width*grid.Pitch*.5f;
+                if (rival && zone.Radius > 0 && math.length(from.xz-center) > zone.Radius-2)
                 {
-                    if (life.ValueRO.Value <= 0 || floor.ValueRO.Floor != other.ValueRO.Floor) continue;
-                    float distance = math.distancesq(enemy.ValueRO.Position,pose.ValueRO.Position);
-                    if (distance < best) { target = actor; best = distance; }
+                    bot.ValueRW.Target = Entity.Null;
+                    request.ValueRW.Goal = FloorNavigation.Nearest(grid,new float3(center,0,center),4);
+                    continue;
                 }
+                Entity target = Entity.Null;
+                float best = 24*24;
+                if (rival)
+                {
+                    foreach (var (candidate,hp,resident,player) in SystemAPI.Query<RefRO<LocalTransform>,RefRO<Health>,
+                        RefRO<FloorResident>>().WithAll<PartyMember>().WithEntityAccess())
+                    {
+                        if (player == self || hp.ValueRO.Value <= 0 || floor.ValueRO.Floor != resident.ValueRO.Floor) continue;
+                        float dist = math.distancesq(candidate.ValueRO.Position,from);
+                        if (dist >= best || !Sight.Clear(world,from,candidate.ValueRO.Position)) continue;
+                        target = player;
+                        best = dist;
+                    }
+                }
+                else
+                {
+                    // A party companion engages monsters. Solo rivals pursue other entrants
+                    // like RoyaleBotController, without automatically clearing every room.
+                    best = 8*8;
+                    foreach (var (enemy,life,other,actor) in SystemAPI.Query<RefRO<LocalTransform>,RefRO<Health>,
+                        RefRO<FloorResident>>().WithAll<EnemyBrain>().WithEntityAccess())
+                    {
+                        if (life.ValueRO.Value <= 0 || floor.ValueRO.Floor != other.ValueRO.Floor) continue;
+                        float distance = math.distancesq(enemy.ValueRO.Position,from);
+                        if (distance >= best) continue;
+                        target = actor;
+                        best = distance;
+                    }
+                }
+                int room = rival ? grid.Room(grid.Index(from)) : 0;
                 if (target == Entity.Null && !bot.ValueRO.Searched)
                 {
                     foreach (var (chest,location,entity) in SystemAPI.Query<RefRO<ChestState>,RefRO<LocalTransform>>().WithEntityAccess())
                     {
-                        if (grid.Room(grid.Index(location.ValueRO.Position)) != 0) continue;
+                        if (grid.Room(grid.Index(location.ValueRO.Position)) != room) continue;
                         if (chest.ValueRO.Open) bot.ValueRW.Searched = true;
                         else target = entity;
                         break;
                     }
                 }
                 bot.ValueRW.Target = target;
-                request.ValueRW.Goal = target == Entity.Null ? grid.Goal :
-                    FloorNavigation.Nearest(grid,SystemAPI.GetComponent<LocalTransform>(target).Position);
+                if (target != Entity.Null)
+                    request.ValueRW.Goal = FloorNavigation.Nearest(grid,SystemAPI.GetComponent<LocalTransform>(target).Position);
+                else if (rival && hasRoute)
+                {
+                    // RoyaleFloorCoordinator patrols the player landings in seat order.
+                    int next = bot.ValueRO.Patrol;
+                    if (math.distancesq(from.xz,grid.Center(stops[next].Cell).xz) < .8f*.8f)
+                        bot.ValueRW.Patrol = next = (next+1)%stops.Length;
+                    request.ValueRW.Goal = stops[next].Cell;
+                }
+                else request.ValueRW.Goal = grid.Goal;
             }
         }
     }
 
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
     [UpdateInGroup(typeof(CommandStage),OrderFirst = true),UpdateAfter(typeof(PathfindSystem))]
+    [BurstCompile]
     public partial struct BotCommandSystem : ISystem
     {
         public void OnCreate(ref SystemState state) => state.RequireForUpdate<NavGrid>();
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             var grid = SystemAPI.GetSingleton<NavGrid>();
-            foreach (var (bot,pose,cmd,path,hp,focus,weapon) in SystemAPI.Query<RefRO<BotBrain>,RefRO<LocalTransform>,
-                RefRW<PlayerCommand>,DynamicBuffer<PathStep>,RefRO<Health>,RefRO<InteractionTarget>,RefRO<WeaponState>>())
+            var world = SystemAPI.GetSingleton<PhysicsWorldSingleton>().CollisionWorld;
+            foreach (var (bot,pose,cmd,path,hp,focus,weapon,self) in SystemAPI.Query<RefRO<BotBrain>,RefRO<LocalTransform>,
+                RefRW<PlayerCommand>,DynamicBuffer<PathStep>,RefRO<Health>,RefRO<InteractionTarget>,RefRO<WeaponState>>().WithEntityAccess())
             {
                 ref var input = ref cmd.ValueRW;
                 input = default;
                 if (hp.ValueRO.Value <= 0) continue;
                 var p = pose.ValueRO.Position;
                 var direction = FloorNavigation.Follow(grid,p,path);
+                var travel = direction;
+                var angles = SystemAPI.GetComponent<LookAngles>(self).Degrees;
                 var target = bot.ValueRO.Target;
                 bool moving = math.lengthsq(direction) > 0;
-                if (SystemAPI.HasComponent<LocalTransform>(target))
+                var profile = SystemAPI.GetComponent<CombatKitRef>(self).Value;
+                ref var kit = ref profile.Value;
+                bool bow = weapon.ValueRO.Weapon == kit.Bow && kit.Bow != 0;
+                var draw = SystemAPI.GetComponent<DrawState>(self);
+                bool shot = false;
+                if (SystemAPI.HasComponent<LocalTransform>(target) &&
+                    (!SystemAPI.HasComponent<Health>(target) || SystemAPI.GetComponent<Health>(target).Value > 0))
                 {
                     var delta = SystemAPI.GetComponent<LocalTransform>(target).Position-p;
                     bool loot = SystemAPI.HasComponent<ChestState>(target);
-                    if (math.lengthsq(delta.xz) < (loot ? 1.6f : 1.4f)*(loot ? 1.6f : 1.4f))
+                    float reach = loot ? 1.6f : bow ? 9f : 1.4f;
+                    bool clear = loot || !bot.ValueRO.Rival || Sight.Clear(world,p,p+delta);
+                    if (bot.ValueRO.Rival && clear && !loot) direction = delta;
+                    if (math.lengthsq(delta.xz) < reach*reach && clear)
                     {
                         direction = delta;
                         moving = false;
-                        input.Aim.y = math.degrees(math.atan2(loot ? 1.2f : .28f,math.length(delta.xz)));
+                        float distance = math.length(delta.xz);
+                        float drop = bow && !loot ? .5f*kit.Gravity*math.pow(distance/math.max(kit.Speed,1),2) : 0;
+                        input.Aim.y = math.degrees(math.atan2((loot ? 1.2f : .28f)-delta.y-drop,distance));
                         if (loot) input.Interact = true;
-                        else if (weapon.ValueRO.Phase == AttackPhase.Idle) input.Attack.Set();
+                        else if (!bow) input.AttackHeld = !bot.ValueRO.Rival ||
+                            math.dot(math.forward(pose.ValueRO.Rotation).xz,math.normalizesafe(delta.xz)) >= .9f;
+                        else
+                        {
+                            shot = true;
+                            input.AttackHeld = true;
+                            var ammo = SystemAPI.GetComponent<AmmoState>(self);
+                            if (draw.Start.IsValid)
+                            {
+                                if (draw.Charge >= .95f) input.Release.Set();
+                            }
+                            else if (kit.Magazine == 0 || ammo.Loaded > 0) input.Attack.Set();
+                            else if (ammo.Reserve > 0) input.Reload.Set();
+                            else input.Swap.Set();
+                        }
                     }
                 }
                 var facing = focus.ValueRO.Value;
                 if (SystemAPI.HasComponent<DoorLatch>(facing) && !SystemAPI.GetComponent<DoorLatch>(facing).Open)
                     input.Interact = true;
-                if (SystemAPI.HasComponent<Breakable>(facing) && weapon.ValueRO.Phase == AttackPhase.Idle)
-                    input.Attack.Set();
+                if (!shot && SystemAPI.HasComponent<Breakable>(facing) && weapon.ValueRO.Phase == AttackPhase.Idle)
+                {
+                    if (bow && !draw.Start.IsValid) input.Swap.Set();
+                    else if (!bow) input.AttackHeld = true;
+                }
                 input.Aim.x = math.degrees(math.atan2(direction.x,direction.z));
-                input.Move.y = moving ? 1 : 0;
+                if (!bot.ValueRO.Rival)
+                {
+                    input.Move.y = moving ? 1 : 0;
+                    continue;
+                }
+                // Follow the route independently of the view as in RoyaleBotController.
+                // Keep the last heading at rest and turn through the shorter arc.
+                float turn = math.lengthsq(direction.xz) > .0001f ? input.Aim.x-angles.x : 0;
+                turn -= 360f*math.round(turn/360f);
+                const float yawStep = 540f/SliceRoom.Hz, pitchStep = 360f/SliceRoom.Hz;
+                input.Aim.x = angles.x+math.clamp(turn,-yawStep,yawStep);
+                input.Aim.y = angles.y+math.clamp(input.Aim.y-angles.y,-pitchStep,pitchStep);
+                if (moving) input.Move = math.rotate(quaternion.RotateY(math.radians(-input.Aim.x)),travel).xz;
             }
         }
     }

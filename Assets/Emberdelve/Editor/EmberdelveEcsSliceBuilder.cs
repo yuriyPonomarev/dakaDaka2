@@ -47,6 +47,11 @@ namespace Emberdelve.EditorTools
                     else
                     {
                         Object.DestroyImmediate(roots.Single(x => x.name == "Practice hall"));
+                        Object.DestroyImmediate(roots.Single(x => x.name == "Vault light"));
+                        var previous = SceneManager.GetActiveScene();
+                        if (!SceneManager.SetActiveScene(scene)) throw new IOException("Unable to activate " + path);
+                        try { EmberdelveLevelBuilder.SetupEnvironment(); }
+                        finally { SceneManager.SetActiveScene(previous); }
                         var game = scene.GetRootGameObjects().Select(x => x.GetComponent<SliceLauncher>()).Single(x => x);
                         game.Content.SceneAsset = AssetDatabase.LoadAssetAtPath<SceneAsset>(TerrainScene);
                         game.Modules = Enumerable.Range(1,3).SelectMany(f => FloorCatalogImporter.Catalog(f).Modules)
@@ -66,8 +71,11 @@ namespace Emberdelve.EditorTools
                         game.LocalKit = SliceLoadout.Warrior;
                         game.Players = 1;
                         game.FirstPerson = true;
+                        game.Camera.fieldOfView = AssetDatabase.LoadAssetAtPath<Emberdelve.Core.GameConfig>(
+                            "Assets/Emberdelve/Data/EmberdelveGameConfig.asset").fieldOfView;
                         game.SpawnChest = false;
                         game.FloorSeedValue = 2043687868;
+                        EmberdelveVisualSetup.ConfigureCamera(game.Camera);
                         game.Camera.clearFlags = CameraClearFlags.SolidColor;
                         game.Camera.backgroundColor = new Color(.036f,.048f,.07f);
                     }

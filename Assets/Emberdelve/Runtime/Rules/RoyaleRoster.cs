@@ -21,7 +21,8 @@ namespace Emberdelve.Rules
         private readonly Dictionary<int, Entry> _entries = new Dictionary<int, Entry>();
         public RoyalePartyMode Mode { get; }
         public int PartySize => (int)Mode;
-        public int Capacity => 16 / PartySize * PartySize;
+        public const int MaxParticipants = 16;
+        public int Capacity => MaxParticipants / PartySize * PartySize;
         public int PartyCapacity => Capacity / PartySize;
 
         public RoyaleRoster(RoyalePartyMode mode = RoyalePartyMode.Solo)

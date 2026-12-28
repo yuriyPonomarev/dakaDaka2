@@ -232,7 +232,8 @@
 | `EnemyTag` | Метка | да | Baker | это моб |
 | `SteerInput` | Входящий | — | `SteeringSystem` | желаемое направление моба; разбирает `CharacterMoveSystem` |
 | `BotTag` | Метка | — | `PopulationSystem` | участником управляет сервер |
-| `BotBrain` | Компонент | — | `BotPlanSystem` | цель и план бота |
+| `BotBrain` | Компонент | — | `FloorPopulateSystem`, `BotPlanSystem` | роль соперника или спутника, цель, номер остановки и состояние поиска |
+| `BotPatrolStop[]` | Буфер | — | `FloorPopulateSystem`, `FloorBuildSystem` | ячейки старта участников для патруля, удаляются при смене этажа |
 | `BotGoal` | Компонент | — | `BotPlanSystem` | текущее намерение: добыча, бой, выход |
 | `RoomVisibility` | Флаг | — | `RoomVisibilitySystem` | комната видна игроку |
 | `RaidSettings` | Singleton | — | `FloorCatalogBaker` | длительность рейда в тиках и число ботов |
@@ -251,7 +252,7 @@
 | `GroupHold[]` | Буфер | — | `DescentSystem` | кто из отряда удерживает портал |
 | `FloorTransit` | Singleton | — | `FloorTransitSystem` | целевой этаж, начало перехода и ожидание подтверждений |
 | `ZoneState` | Singleton | — | `ZoneSystem` | радиус и фаза зоны |
-| `PopulationTarget` | Singleton | — | `PopulationSystem` | сколько участников и мобов нужно |
+| `PopulationTarget` | Singleton | — | `PopulationSystem` | режим заселения, этаж и число участников и мобов |
 | `SpawnRequest[]` | Входящий | — | `PopulationSystem`, `FloorPopulateSystem`, `DevSpawnSystem`, `PlayerJoinSystem`, `DropSystem` | кого создать и где; разбирают `EnemySpawnSystem`, `PlayerSpawnSystem` и `ItemSpawnSystem`, каждая свой вид |
 | `ExtractionPoint` | Singleton | — | `ExtractionSystem` | выход открыт или закрыт |
 | `RunResultData` | RPC | да | `RaidResultSystem` | номер, исход, время, этаж и количество вынесенных вещей |

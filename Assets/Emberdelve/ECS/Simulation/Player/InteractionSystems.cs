@@ -1,3 +1,4 @@
+using Unity.Burst;
 using Emberdelve.Components;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -9,6 +10,7 @@ namespace Emberdelve.Simulation.Player
 {
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
     [UpdateInGroup(typeof(StrikeStage))]
+    [BurstCompile]
     public partial struct InteractionTargetSystem : ISystem
     {
         public void OnCreate(ref SystemState state)
@@ -17,6 +19,7 @@ namespace Emberdelve.Simulation.Player
             state.RequireForUpdate<PhysicsWorldSingleton>();
         }
 
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             var world = SystemAPI.GetSingleton<PhysicsWorldSingleton>().CollisionWorld;
@@ -43,8 +46,10 @@ namespace Emberdelve.Simulation.Player
 
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
     [UpdateInGroup(typeof(InteractionStage), OrderFirst = true)]
+    [BurstCompile]
     public partial struct InteractionHoldSystem : ISystem
     {
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             foreach (var (intent, focus, progress, events, hp) in SystemAPI.Query<RefRO<PlayerCommand>,

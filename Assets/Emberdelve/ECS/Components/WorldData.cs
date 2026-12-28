@@ -84,6 +84,7 @@ namespace Emberdelve.Components
         public int Cooldown;
         public Entity Victim;
     }
-    public struct BotBrain : IComponentData { public Entity Target; public bool Searched; }
+    public struct BotBrain : IComponentData { public Entity Target; public int Patrol; public bool Searched, Rival; }
+    public struct BotPatrolStop : IBufferElementData { public int Cell; }
     public struct EnemySpawn : IBufferElementData { public int Home, Patrol, Identity; }
 }

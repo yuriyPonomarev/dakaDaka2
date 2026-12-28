@@ -3,6 +3,12 @@
   "references": [
     "Emberdelve.Runtime",
     "Emberdelve.Components",
+    "Emberdelve.App",
+    "Unity.Entities",
+    "Unity.Collections",
+    "Unity.NetCode",
+    "Unity.Mathematics",
+    "Unity.Transforms",
     "Emberdelve.Rules",
     "Unity.InputSystem",
     "Emberdelve.View",
@@ -15,7 +21,7 @@
   "overrideReferences": false,
   "autoReferenced": true,
   "defineConstraints": [
-    "DEVELOPMENT_BUILD || UNITY_EDITOR"
+    "DEVELOPMENT_BUILD || UNITY_EDITOR || EMBER_RAID_SAMPLE"
   ],
   "versionDefines": [],
   "noEngineReferences": false

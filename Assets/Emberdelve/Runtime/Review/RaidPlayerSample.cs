@@ -1,0 +1,402 @@
+#if (DEVELOPMENT_BUILD || EMBER_RAID_SAMPLE) && !UNITY_EDITOR
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Emberdelve.AI;
+using Emberdelve.App;
+using Emberdelve.Components;
+using Emberdelve.Player;
+using Emberdelve.View;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.NetCode;
+using Unity.Profiling;
+using Unity.Transforms;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.Rendering;
+using UnityEngine.UI;
+
+namespace Emberdelve.Review
+{
+    // A standalone graphics Player. No Editor, desktop input or network peers.
+    [DefaultExecutionOrder(31000)]
+    internal sealed class RaidPlayerSample : MonoBehaviour
+    {
+        private const string Flag = "-ember-sample-raid";
+        private const double Warmup = 8, Duration = 20;
+        private struct SampleData
+        {
+            public int index, width, height, rendered, collections;
+            public double ms, main, render, gpu, submit;
+            public long draws, triangles, allocated;
+        }
+        private readonly List<SampleData> series = new(16000);
+        private readonly List<string> shots = new() { "frame,seconds,chapter" };
+        private readonly FrameTiming[] timing = new FrameTiming[1];
+        private ProfilerRecorder main, render, draws, tris, alloc;
+        private bool ecs, record;
+        private string folder;
+        private int stage, rendered, previous, firstRender;
+        private double start, last, deadline, next, submission;
+        private int warmFrames;
+        private bool manual, timingValid;
+        private SliceLauncher game;
+        private PlayerRig rig;
+        private RenderTexture target;
+        private Texture2D texture;
+        private Camera view;
+        private Keyboard keyboard;
+        private Mouse mouse;
+        private bool stopped;
+        private Transform actor;
+        private Vector3 origin;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void StartReview()
+        {
+            var args = Environment.GetCommandLineArgs();
+            if (!Application.isBatchMode || !args.Contains(Flag)) return;
+            int at = Array.IndexOf(args,"--ember-profile-dir");
+            if (at < 0 || at + 1 >= args.Length || args.Count(a => a == "--ember-profile-dir") != 1 ||
+                !Path.IsPathRooted(args[at+1]) || !Directory.Exists(args[at+1]) ||
+                Directory.EnumerateFileSystemEntries(args[at+1]).Any() || !args.Contains("-disableaudio") ||
+                args.Any(a => a == "-ember-ecs-client" || a == "-ember-ecs-host" || a == "-ember-ecs-server") ||
+                SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+            {
+                Debug.LogError("[RaidSample] Requires a fresh isolated profile and offline graphics");
+                Application.Quit(2);
+                return;
+            }
+            var owner = new GameObject("Local raid sample");
+            DontDestroyOnLoad(owner);
+            var review = owner.AddComponent<RaidPlayerSample>();
+            review.ecs = args.Contains("-ember-ecs-raid");
+            review.folder = Path.GetFullPath(args[at+1]);
+            review.record = args.Contains("-ember-sample-video");
+            review.deadline = Time.realtimeSinceStartupAsDouble + 145;
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = -1;
+            Application.runInBackground = true;
+        }
+
+        private static bool Click(string name)
+        {
+            var go = GameObject.Find(name);
+            if (!go || !go.TryGetComponent<Button>(out var button) || !button.IsInteractable()) return false;
+            button.onClick.Invoke();
+            return true;
+        }
+
+        private bool Bind()
+        {
+            if (ecs)
+            {
+                if (!game) game = FindFirstObjectByType<SliceLauncher>();
+                if (!game || game.Clients == null || game.Clients.Length != 1 || game.Mode != LaunchMode.Offline) return false;
+                var w = game.Clients[0];
+                using var owner = w.EntityManager.CreateEntityQuery(typeof(GhostOwnerIsLocal),typeof(RaidSnapshot),typeof(ViewId),typeof(Health));
+                if (!owner.TryGetSingleton<RaidSnapshot>(out var raid) || raid.Phase != RaidPhase.Running ||
+                    owner.GetSingleton<Health>().Value <= 0) return false;
+                var pool = w.GetExistingSystemManaged<ViewSpawnSystem>().Pool;
+                actor = pool.Instances[owner.GetSingleton<ViewId>().Value].Object.transform;
+                view = game.Camera;
+                using var controls = w.EntityManager.CreateEntityQuery(typeof(SliceControl));
+                var input = controls.GetSingleton<SliceControl>();
+                input.Automated = false;
+                controls.SetSingleton(input);
+            }
+            else
+            {
+                rig = FindObjectsByType<PlayerRig>(FindObjectsSortMode.None).FirstOrDefault(x => x.IsLocallyControlled);
+                if (!rig || !rig.IsInPlay || rig.IsDead || !rig.Look) return false;
+                actor = rig.transform;
+                view = rig.Look.AimTransform.GetComponentInChildren<Camera>();
+                if (!view) view = Camera.main;
+            }
+            if (!view || !view.isActiveAndEnabled) return false;
+            target = new RenderTexture(1920,1080,24,RenderTextureFormat.ARGB32);
+            view.targetTexture = target;
+            RenderPipelineManager.endCameraRendering += Count;
+            InputSystem.RegisterLayout("{\"name\":\"SampleKeys\",\"extend\":\"Keyboard\",\"runInBackground\":\"enabled\"}");
+            keyboard = (Keyboard)InputSystem.AddDevice("SampleKeys");
+            InputSystem.RegisterLayout("{\"name\":\"SampleMouse\",\"extend\":\"Mouse\",\"runInBackground\":\"enabled\"}");
+            mouse = (Mouse)InputSystem.AddDevice("SampleMouse");
+            main = ProfilerRecorder.StartNew(ProfilerCategory.Internal,"Main Thread");
+            render = ProfilerRecorder.StartNew(ProfilerCategory.Internal,"Render Thread");
+            draws = ProfilerRecorder.StartNew(ProfilerCategory.Render,"Draw Calls Count");
+            tris = ProfilerRecorder.StartNew(ProfilerCategory.Render,"Triangles Count");
+            alloc = ProfilerRecorder.StartNew(ProfilerCategory.Memory,"GC Allocated In Frame");
+            Debug.Log($"[RaidSample] ecs={ecs} screen={Screen.width}x{Screen.height} target={target.width}x{target.height} quality={QualitySettings.names[QualitySettings.GetQualityLevel()]} vsync={QualitySettings.vSyncCount} cap={Application.targetFrameRate} gpu={SystemInfo.graphicsDeviceName} api={SystemInfo.graphicsDeviceVersion} camera={view.name} fov={view.fieldOfView} actor={actor.name} time={Time.realtimeSinceStartupAsDouble}");
+            return true;
+        }
+
+        private void Count(ScriptableRenderContext context, Camera camera)
+        {
+            if (camera == view) rendered++;
+        }
+
+        private void Census(string name)
+        {
+            if (!ecs)
+            {
+                var enemies = FindObjectsByType<EnemyAgent>(FindObjectsSortMode.None);
+                var bots = FindObjectsByType<RoyaleBotController>(FindObjectsSortMode.None);
+                string types = string.Join(" ",enemies.GroupBy(x => x.Data ? x.Data.name : x.name).Select(x => $"{x.Key}={x.Count()}"));
+                Debug.Log($"[RaidSample] {name} pos={actor.position} hp={rig.CurrentHealth} bots={bots.Length} mobs={enemies.Length} live={enemies.Count(x=>!x.IsDead)} awake={enemies.Count(x=>!x.IsDormant)} {types}");
+                return;
+            }
+            var em = game.Server.EntityManager;
+            using var ai = em.CreateEntityQuery(typeof(Emberdelve.Components.EnemyBrain),typeof(Health));
+            using var botsQuery = em.CreateEntityQuery(typeof(BotBrain));
+            using var human = em.CreateEntityQuery(typeof(PartyMember),typeof(Health),ComponentType.Exclude<BotTag>());
+            using var mobs = ai.ToEntityArray(Allocator.Temp);
+            int alive = 0, chasing = 0;
+            foreach (var m in mobs)
+            {
+                if (em.GetComponentData<Health>(m).Value > 0) ++alive;
+                if (em.GetComponentData<AggroTarget>(m).Actor != Entity.Null) ++chasing;
+            }
+            var player = human.GetSingletonEntity();
+            var weapon = em.GetComponentData<WeaponState>(player);
+            Debug.Log($"[RaidSample] {name} pos={actor.position} hp={em.GetComponentData<Health>(player).Value} swings={weapon.Swings} bots={botsQuery.CalculateEntityCount()} mobs={mobs.Length} live={alive} chasing={chasing} seed={game.FloorSeedValue}");
+            using var agents = botsQuery.ToEntityArray(Allocator.Temp);
+            foreach (var bot in agents)
+                Debug.Log($"[RaidSample] bot id={em.GetComponentData<PlayerIdentity>(bot).Value} ammo={em.GetComponentData<AmmoState>(bot).Loaded} pos={em.GetComponentData<LocalTransform>(bot).Position} hp={em.GetComponentData<Health>(bot).Value} swings={em.GetComponentData<WeaponState>(bot).Swings} search={em.GetComponentData<BotBrain>(bot).Searched}");
+        }
+
+        private static long Read(ProfilerRecorder counter) => counter.Valid ? counter.LastValue : -1;
+        private void Measure(double now)
+        {
+            FrameTimingManager.CaptureFrameTimings();
+            var gpu = FrameTimingManager.GetLatestTimings(1,timing) > 0 ? timing[0].gpuFrameTime : 0;
+            series.Add(new SampleData {
+                index = Time.frameCount, collections = GC.CollectionCount(0), rendered = rendered-previous, width = view.pixelWidth, height = view.pixelHeight,
+                ms = (now-last)*1000, main = Read(main)*.000001, render = Read(render)*.000001, gpu = gpu, submit = submission,
+                draws = Read(draws), triangles = Read(tris), allocated = Read(alloc)
+            });
+            previous = rendered;
+            last = now;
+        }
+
+        private void Save()
+        {
+            using var file = new StreamWriter(Path.Combine(folder,"frames.csv"));
+            file.WriteLine("frame,renders,width,height,ms,mainMs,renderMs,gpuMs,submitMs,draws,triangles,alloc,gcCount");
+            foreach (var s in series)
+                file.WriteLine(FormattableString.Invariant($"{s.index},{s.rendered},{s.width},{s.height},{s.ms:F6},{s.main:F6},{s.render:F6},{s.gpu:F6},{s.submit:F6},{s.draws},{s.triangles},{s.allocated},{s.collections}"));
+            Debug.Log($"[RaidSample] samples={series.Count} renders={rendered-firstRender} duration={last-start} displacement={Vector3.Distance(origin,actor.position)}");
+            timingValid = rendered-firstRender == series.Count && target.IsCreated() &&
+                series.TrueForAll(s => s.rendered == 1 && s.width == target.width && s.height == target.height);
+            if (!timingValid)
+                Debug.LogError("[RaidSample] invalid render count, reject timing data");
+        }
+
+        private void Capture(double elapsed, string chapter)
+        {
+            if (elapsed < next) return;
+            next = elapsed+1.0/15;
+            var prior = RenderTexture.active;
+            try
+            {
+                if (!texture) texture = new Texture2D(target.width,target.height,TextureFormat.RGB24,false);
+                RenderTexture.active = target;
+                texture.ReadPixels(new Rect(0,0,target.width,target.height),0,0,false);
+                int number = shots.Count-1;
+                File.WriteAllBytes(Path.Combine(folder,$"image-{number:D4}.jpg"),texture.EncodeToJPG(90));
+                shots.Add(FormattableString.Invariant($"{number},{elapsed:F6},{chapter}"));
+            }
+            finally { RenderTexture.active = prior; }
+        }
+
+        private void Commands(double t)
+        {
+            var keys = new KeyboardState();
+            double phase = t % 10;
+            if (t >= 0)
+            {
+                if (phase < 1.15) keys.Press(Key.S);
+                else if (phase < 2.15) keys.Press(Key.D);
+                else if (phase < 3.15) keys.Press(Key.A);
+                else if (phase < 4.30) keys.Press(Key.W);
+            }
+            InputSystem.QueueStateEvent(keyboard,keys);
+            InputSystem.QueueStateEvent(mouse,new MouseState {
+                position = new Vector2(Screen.width/2f,Screen.height/2f),
+                buttons = (ushort)(t >= 0 && phase > 4.55 && phase < 8.3 ? 1 : 0)
+            });
+        }
+
+        private Transform mob, bot;
+        private SlicePresentation watched;
+        private void Observe()
+        {
+            if (ecs)
+            {
+                var client = game.Clients[0];
+                var em = client.EntityManager;
+                watched = client.GetExistingSystemManaged<ViewSpawnSystem>().Pool;
+                using var nav = em.CreateEntityQuery(typeof(NavGrid));
+                using var rooms = em.CreateEntityQuery(typeof(RoomPlacement),typeof(RoomVisibility));
+                using var actors = em.CreateEntityQuery(typeof(ViewId),typeof(LocalTransform),typeof(Health));
+                var grid = nav.GetSingleton<NavGrid>();
+                using var active = rooms.ToComponentDataArray<RoomPlacement>(Allocator.Temp);
+                using var bodies = actors.ToEntityArray(Allocator.Temp);
+                int visible = 0;
+                foreach (var room in active) visible |= 1 << room.Cell;
+                float mobDistance = float.MaxValue, botDistance = float.MaxValue;
+                foreach (var body in bodies)
+                {
+                    if (em.GetComponentData<Health>(body).Value <= 0) continue;
+                    var item = watched.Instances[em.GetComponentData<ViewId>(body).Value];
+                    if (!item.Object || item.Object.transform == actor) continue;
+                    var position = em.GetComponentData<LocalTransform>(body).Position;
+                    int cell = grid.Index(position);
+                    if (cell < 0 || (visible & (1 << grid.Room(cell))) == 0) continue;
+                    float distance = ((Vector3)position-actor.position).sqrMagnitude;
+                    if (item.Prefab == 2 && distance < mobDistance) { mobDistance = distance; mob = item.Object.transform; }
+                    if ((item.Prefab == 1 || item.Prefab == 3) && distance < botDistance)
+                    { botDistance = distance; bot = item.Object.transform; }
+                }
+                watched.ObserverTarget = bot;
+            }
+            else
+            {
+                mob = FindObjectsByType<EnemyAgent>(FindObjectsSortMode.None).Where(x => !x.IsDead)
+                    .OrderBy(x => (x.transform.position-actor.position).sqrMagnitude).FirstOrDefault()?.transform;
+                bot = FindObjectsByType<RoyaleBotController>(FindObjectsSortMode.None)
+                    .OrderBy(x => (x.transform.position-actor.position).sqrMagnitude).FirstOrDefault()?.transform;
+            }
+            Debug.Log($"[RaidSample] observer mob={mob?.name} at={mob?.position} bot={bot?.name} at={bot?.position}");
+        }
+
+        private void FrameSubject(Transform subject)
+        {
+            if (subject)
+            {
+                var at = subject.position+Vector3.up*1.1f;
+                var delta = subject.forward*1.95f + subject.right*1.9f + Vector3.up*.46f;
+                if (Physics.Raycast(at,delta.normalized,out var hit,delta.magnitude,~0,QueryTriggerInteraction.Ignore) &&
+                    hit.distance > .75f) delta = delta.normalized*(hit.distance-.12f);
+                view.transform.SetPositionAndRotation(at+delta,Quaternion.LookRotation(-delta));
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (stopped) return;
+            try
+            {
+                double now = Time.realtimeSinceStartupAsDouble;
+                if (now > deadline) throw new TimeoutException("Stage "+stage);
+                // Standalone batch mode can omit the automatic camera loop even on a graphics device.
+                if (stage >= 3)
+                {
+                    if (!view || !actor)
+                    {
+                        // A legitimate elimination can return the raid to the lobby before
+                        // the route completes. Never include lobby frames or accept a short run.
+                        Debug.LogWarning($"[RaidSample] raid ended during stage {stage}, rejected samples={series.Count}");
+                        Stop(5);
+                        return;
+                    }
+                    if (++warmFrames == 5 && rendered == 0)
+                    {
+                        manual = true;
+                        Debug.Log("[RaidSample] submitting the game camera explicitly");
+                    }
+                    if (manual)
+                    {
+                        if (view.targetTexture != target) view.targetTexture = target;
+                        double before = Time.realtimeSinceStartupAsDouble;
+                        var position = view.transform.position;
+                        var rotation = view.transform.rotation;
+                        if (stage == 7) FrameSubject(now-start < 9 ? bot : mob);
+                        try { view.Render(); }
+                        finally { if (stage == 7) view.transform.SetPositionAndRotation(position,rotation); }
+                        now = Time.realtimeSinceStartupAsDouble;
+                        submission = (now-before)*1000;
+                    }
+                }
+                switch (stage)
+                {
+                    case 0:
+                        if (!Click("ModeSolo")) return;
+                        if (!Click("Card_warrior") || !Click("DescendButton")) throw new InvalidOperationException("Lobby selection");
+                        stage = 1;
+                        break;
+                    case 1:
+                        if (Click("EnterRaid")) stage = 2;
+                        break;
+                    case 2:
+                        if (!Bind()) return;
+                        start = now;
+                        stage = 3;
+                        break;
+                    case 3:
+                        Commands(-1);
+                        if (now-start < Warmup) return;
+                        Census("warm");
+                        origin = actor.position;
+                        stage = 4;
+                        break;
+                    case 4:
+                        start = last = now;
+                        firstRender = previous = rendered;
+                        stage = 5;
+                        break;
+                    case 5:
+                        Measure(now);
+                        Commands(now-start);
+                        if (now-start < Duration) return;
+                        Commands(-1);
+                        Save();
+                        Census("end");
+                        start = Time.realtimeSinceStartupAsDouble;
+                        stage = 6;
+                        break;
+                    case 6:
+                        double t = now-start;
+                        if (t < 6)
+                        {
+                            Commands(t);
+                            Capture(t,"player");
+                            if (!record) Stop(timingValid ? 0 : 4);
+                            return;
+                        }
+                        Commands(-1); Observe(); stage = 7;
+                        break;
+                    case 7:
+                        double elapsed = now-start;
+                        var subject = elapsed < 9 ? bot : mob;
+                        if (watched != null) watched.ObserverTarget = subject;
+                        if (subject && !subject.gameObject.activeInHierarchy) subject = null;
+                        if (!manual) FrameSubject(subject);
+                        Capture(elapsed,subject ? elapsed < 9 ? "bot" : "enemy" : "absent");
+                        if (elapsed >= 12) Stop(timingValid ? 0 : 4);
+                        break;
+                }
+            }
+            catch (Exception ex) { Debug.LogError("[RaidSample] "+ex); Stop(3); }
+        }
+
+        private void Stop(int code)
+        {
+            stopped = true;
+            RenderPipelineManager.endCameraRendering -= Count;
+            if (view) view.targetTexture = null;
+            if (target) target.Release();
+            if (main.Valid) main.Dispose();
+            if (render.Valid) render.Dispose();
+            if (draws.Valid) draws.Dispose();
+            if (tris.Valid) tris.Dispose();
+            if (alloc.Valid) alloc.Dispose();
+            if (shots.Count > 1) File.WriteAllLines(Path.Combine(folder,"shots.csv"),shots);
+            Debug.Log($"[RaidSample] done={code}");
+            Application.Quit(code);
+        }
+    }
+}
+#endif

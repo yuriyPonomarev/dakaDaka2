@@ -27,7 +27,7 @@ namespace Emberdelve.View
         private readonly GameObject[] rooms = new GameObject[9];
         private readonly Dictionary<Entity,GameObject> props = new();
         private readonly Dictionary<Entity,bool> doorStates = new();
-        internal readonly List<Light> Lamps = new();
+        internal readonly List<(Light Lamp, LightShadows Shadows)> Lamps = new();
         private GameObject root;
         private uint layout;
         public IRaidEffectsView Effects { get; private set; }
@@ -75,15 +75,24 @@ namespace Emberdelve.View
                 foreach (var sourceLight in source.GetComponentsInChildren<Light>())
                 {
                     if (sourceLight.type != LightType.Point) continue;
-                    AddLamp(go,prefab.InverseTransformPoint(sourceLight.transform.position),
-                        sourceLight.color,sourceLight.intensity,sourceLight.range);
+                    bool flickers = sourceLight.TryGetComponent<Feedback.TorchFlicker>(out _);
+                    float power = sourceLight.intensity;
+                    if (flickers && power > 7f) power = 7f+(power-7f)*.32f;
+                    var lamp = AddLamp(go,prefab.InverseTransformPoint(sourceLight.transform.position),
+                        sourceLight.color,power,sourceLight.range,sourceLight.shadows);
+                    lamp.shadowStrength = sourceLight.shadowStrength;
+                    lamp.shadowBias = sourceLight.shadowBias;
+                    lamp.shadowNormalBias = sourceLight.shadowNormalBias;
+                    if (flickers) lamp.gameObject.AddComponent<Feedback.TorchFlicker>();
+                    Feedback.WorldLightAppearance.Configure(lamp);
                 }
             }
             go.transform.SetPositionAndRotation(position,rotation);
             return go;
         }
 
-        private void AddLamp(GameObject parent, Vector3 at, Color color, float intensity, float range)
+        private Light AddLamp(GameObject parent, Vector3 at, Color color, float intensity, float range,
+            LightShadows shadows = LightShadows.None)
         {
             var light = new GameObject("Light").AddComponent<Light>();
             light.transform.SetParent(parent.transform,false);
@@ -93,7 +102,8 @@ namespace Emberdelve.View
             light.intensity = intensity;
             light.range = range;
             light.enabled = false;
-            Lamps.Add(light);
+            Lamps.Add((light,shadows));
+            return light;
         }
 
         protected override void OnUpdate()
@@ -176,7 +186,8 @@ namespace Emberdelve.View
                         go = Model(model,root.transform,p-Vector3.up*half,rotation,false);
                         if (kind == PropKind.Closure) go.transform.localScale = new Vector3(2,1,1);
                     }
-                    if (kind == PropKind.Lamp) AddLamp(go,Vector3.up*1.6f,new Color(1,.54f,.22f),3,8);
+                    if (kind == PropKind.Lamp)
+                        Feedback.WorldLightAppearance.Configure(AddLamp(go,Vector3.up*1.6f,new Color(1,.54f,.22f),3,8));
                     props.Add(entity,go);
                 }
                 if (kind == PropKind.Door)
@@ -221,18 +232,38 @@ namespace Emberdelve.View
     [UpdateInGroup(typeof(PresentationSystemGroup)),UpdateAfter(typeof(RoomViewSystem))]
     public partial class LightBudgetSystem : SystemBase
     {
+        // CryptLightBudget reserves eight URP lights for weapons, skills and enemies.
+        private const int Around = 256-8, Shadows = 5;
+        private readonly List<(float Score,int Index)> order = new();
         private double next;
+        private int lastCount;
         protected override void OnUpdate()
         {
             var pool = World.GetExistingSystemManaged<ViewSpawnSystem>().Pool;
-            if (pool == null || !pool.Camera || SystemAPI.Time.ElapsedTime < next) return;
-            next = SystemAPI.Time.ElapsedTime+.2;
+            if (pool == null || !pool.Camera) return;
             var lights = World.GetExistingSystemManaged<RoomViewSystem>().Lamps;
-            var focus = pool.Camera.transform.position;
-            float Distance(Light l) => l.gameObject.activeInHierarchy ?
-                (l.transform.position-focus).sqrMagnitude : float.MaxValue;
-            lights.Sort((a,b) => Distance(a).CompareTo(Distance(b)));
-            for (int i = 0; i < lights.Count; ++i) lights[i].enabled = i < 12 && Distance(lights[i]) < 22*22;
+            if (SystemAPI.Time.ElapsedTime < next && lastCount == lights.Count) return;
+            lastCount = lights.Count;
+            next = SystemAPI.Time.ElapsedTime+.2;
+            var focus = pool.ObserverTarget ? pool.ObserverTarget.position : pool.Camera.transform.position;
+            order.Clear();
+            for (int i = 0; i < lights.Count; ++i)
+            {
+                var lamp = lights[i].Lamp;
+                if (!lamp || !lamp.gameObject.activeInHierarchy) continue;
+                order.Add((Vector3.Distance(focus,lamp.transform.position)-.6f*lamp.range,i));
+            }
+            order.Sort();
+            int shadowed = 0;
+            for (int i = 0; i < order.Count; ++i)
+            {
+                var (lamp,shadows) = lights[order[i].Index];
+                bool lit = i < Around;
+                if (lamp.enabled != lit) lamp.enabled = lit;
+                if (!lit || shadows == LightShadows.None) continue;
+                var mode = shadowed++ < Shadows ? shadows : LightShadows.None;
+                if (lamp.shadows != mode) lamp.shadows = mode;
+            }
         }
     }
 }
