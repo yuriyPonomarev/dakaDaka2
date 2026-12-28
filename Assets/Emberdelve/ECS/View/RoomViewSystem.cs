@@ -12,7 +12,8 @@ namespace Emberdelve.View
     public interface IRaidEffectsView
     {
         GameObject Rubble { get; }
-        void Opening(Vector3 at, Vector3 inward);
+        void Opening(int a, int b, Vector3 at, Vector3 inward, bool secret);
+        void Complete(GameObject[] rooms);
         void Bind(Camera camera);
         void Register(GameObject module, Transform view, Vector3 chest);
         bool Menu(bool available, bool toggle, bool dismiss);
@@ -32,6 +33,7 @@ namespace Emberdelve.View
         internal readonly List<(Light Lamp, LightShadows Shadows)> Lamps = new();
         private GameObject root;
         private uint layout;
+        private int loaded;
         public IRaidEffectsView Effects { get; private set; }
 
         protected override void OnCreate() => RequireForUpdate<NavGrid>();
@@ -175,6 +177,7 @@ namespace Emberdelve.View
                 root = null;
                 Effects = null;
                 System.Array.Clear(rooms,0,rooms.Length);
+                loaded = 0;
                 props.Clear();
                 doorStates.Clear();
                 Lamps.Clear();
@@ -202,37 +205,50 @@ namespace Emberdelve.View
                         for (int i = 0; i < seams.Length; ++i)
                         {
                             var seam = seams[i];
-                            if (seam.Through && map.Value.Message.Passage != i)
-                                Effects.Opening(new Vector3(seam.X,0,seam.Z),new Vector3(seam.IntoX,0,seam.IntoZ));
+                            bool secret = map.Value.Message.Passage == i;
+                            if (seam.B >= 0 && (seam.Through || secret))
+                                Effects.Opening(seam.A,seam.B,new Vector3(seam.X,0,seam.Z),
+                                    new Vector3(seam.IntoX,0,seam.IntoZ),secret);
                         }
                     }
                 }
             }
             int visible = 0;
-            bool created = false;
-            foreach (var (room,pose) in SystemAPI.Query<RefRO<RoomPlacement>,RefRO<LocalTransform>>().WithAll<RoomVisibility>())
+            // Draw the starting rooms first, then prepare the rest one per frame.
+            // Static crypt lights and mist must survive room changes, including
+            // shadows and light spilling from a room behind the player.
+            int pending = -1;
+            RoomPlacement placement = default;
+            LocalTransform transform = default;
+            bool priority = false;
+            foreach (var (room,pose,flag) in SystemAPI.Query<RefRO<RoomPlacement>,RefRO<LocalTransform>,EnabledRefRO<RoomVisibility>>()
+                .WithOptions(EntityQueryOptions.IgnoreComponentEnabledState))
             {
-                int c = room.ValueRO.Cell;
-                visible |= 1 << c;
-                if (rooms[c] || created) continue;
-                int first = SystemAPI.GetSingleton<FloorCatalog>().Value.Value.Floors[room.ValueRO.Floor-1].FirstTemplate;
-                var module = Modules[first+room.ValueRO.Choice.Module];
-                rooms[c] = Model(module,root.transform,pose.ValueRO.Position,pose.ValueRO.Rotation,true);
+                int cell = room.ValueRO.Cell;
+                if (flag.ValueRO) visible |= 1 << cell;
+                if (rooms[cell] || priority || (!flag.ValueRO && (Effects == null || pending >= 0))) continue;
+                priority = flag.ValueRO;
+                pending = cell;
+                placement = room.ValueRO;
+                transform = pose.ValueRO;
+            }
+            if (pending >= 0)
+            {
+                int first = SystemAPI.GetSingleton<FloorCatalog>().Value.Value.Floors[placement.Floor-1].FirstTemplate;
+                var module = Modules[first+placement.Choice.Module];
+                var go = rooms[pending] = Model(module,root.transform,transform.Position,transform.Rotation,true);
                 if (Effects != null)
                 {
-                    var view = rooms[c].transform;
-                    Effects.Register(module,view,SystemAPI.GetSingletonBuffer<SpawnPoint>(true)[c].Chest);
-                    var lights = view.Find("Lights");
+                    Effects.Register(module,go.transform,SystemAPI.GetSingletonBuffer<SpawnPoint>(true)[pending].Chest);
+                    var lights = go.transform.Find("Lights");
                     if (lights) foreach (var source in lights.GetComponentsInChildren<Light>())
-                    {
                         Feedback.WorldLightAppearance.Configure(source);
-                        Lamps.Add((source,source.shadows));
-                    }
+                    if (++loaded == rooms.Length) Effects.Complete(rooms);
                 }
-                created = true;
             }
-            for (int c = 0; c < rooms.Length; ++c)
-                if (rooms[c] && rooms[c].activeSelf != ((visible & (1 << c)) != 0)) rooms[c].SetActive(!rooms[c].activeSelf);
+            if (Effects == null)
+                for (int c = 0; c < rooms.Length; ++c)
+                    if (rooms[c] && rooms[c].activeSelf != ((visible & (1 << c)) != 0)) rooms[c].SetActive(!rooms[c].activeSelf);
 
             foreach (var (prop,pose,status,entity) in SystemAPI.Query<RefRO<FloorProp>,RefRO<LocalTransform>,
                 RefRO<PropState>>().WithEntityAccess())

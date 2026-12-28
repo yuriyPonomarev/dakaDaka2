@@ -27,8 +27,22 @@ namespace DakaDaka.CryptDemo
         public Material dust;
         public GameObject Rubble => rubble;
 
-        public void Opening(Vector3 at, Vector3 inward) =>
-            CryptRaidLighting.MarkOpening(transform, at, inward);
+        readonly List<(int A, int B, Vector3 Centre, Vector3 IntoA)> passages = new();
+        float previousFar;
+
+        public void Opening(int a, int b, Vector3 at, Vector3 inward, bool secret)
+        {
+            passages.Add((a,b,at,inward));
+            if (!secret) CryptRaidLighting.MarkOpening(transform,at,inward);
+        }
+
+        public void Complete(GameObject[] cells)
+        {
+            var heights = new float[cells.Length];
+            for (int i = 0; i < cells.Length; i++) heights[i] = rooms[cells[i].transform].wallHeight;
+            CryptRoomSight.InstallClient(transform,clientCamera,cells,heights,passages);
+        }
+
         public Material stone;
         public Renderer mist;
         public MeshRenderer candleCluster;
@@ -47,6 +61,9 @@ namespace DakaDaka.CryptDemo
         public void Bind(Camera camera)
         {
             clientCamera = camera;
+            // Match the dungeon camera's depth projection for the mist and contact AO.
+            previousFar = camera.farClipPlane;
+            camera.farClipPlane = 240f;
             if (dust)
             {
                 var motes = new GameObject("Dust_Motes");
@@ -270,12 +287,12 @@ namespace DakaDaka.CryptDemo
             data.renderShadows = data.requiresDepthTexture = data.renderPostProcessing = true;
         }
 
-        void LateUpdate()
+        void OnEnable() => RenderPipelineManager.beginCameraRendering += BeforeView;
+
+        void BeforeView(ScriptableRenderContext context, Camera camera)
         {
-            if (!haze) return;
-            var camera = clientCamera ? clientCamera : Camera.main;
-            mist.enabled = camera;
-            if (!camera) return;
+            // The final eye pose can change after LateUpdate in an ECS client.
+            if (!haze || camera != (clientCamera ? clientCamera : Camera.main)) return;
             if (camera != source) UseCamera(camera);
             // Keep the fullscreen fog quad in view without parenting it to the player camera.
             var t = camera.transform;
@@ -306,6 +323,8 @@ namespace DakaDaka.CryptDemo
 
         void OnDisable()
         {
+            RenderPipelineManager.beginCameraRendering -= BeforeView;
+            if (clientCamera) clientCamera.farClipPlane = previousFar;
             restoreLight?.Invoke();
             restoreLight = null;
         }

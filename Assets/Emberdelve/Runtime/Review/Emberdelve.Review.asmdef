@@ -11,6 +11,8 @@
     "Unity.Transforms",
     "Emberdelve.Rules",
     "Unity.InputSystem",
+    "Unity.RenderPipelines.Core.Runtime",
+    "Unity.RenderPipelines.Universal.Runtime",
     "Emberdelve.View",
     "Emberdelve.Audio",
     "Emberdelve.UI"

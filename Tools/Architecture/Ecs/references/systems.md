@@ -240,7 +240,7 @@
 | `EnemyViewSystem` | Emberdelve.View | ведёт походку, замах и распад |
 | `CombatFxSystem` | Emberdelve.View | проигрывает вспышки и искры |
 | `LightBudgetSystem` | Emberdelve.View | выбирает источники в видимых комнатах по расстоянию и радиусу света, ограничивает число теней |
-| `RoomViewSystem` | Emberdelve.View | создаёт видимые комнаты, сохраняет ветки света и огня, подключает обстановку склепа и заполнение проёмов через `IRaidEffectsView` |
+| `RoomViewSystem` | Emberdelve.View | готовит комнаты склепа по одной, начиная с видимых, передаёт проёмы и освещение в `CryptRoomSight` через `IRaidEffectsView` |
 | `FootstepSystem` | Emberdelve.Audio | запускает шаги, прыжок и приземление по состоянию движения |
 | `CombatAudioSystem` | Emberdelve.Audio | озвучивает удары, блоки, умения |
 | `OwnerActionAudioSystem` | Emberdelve.Audio | озвучивает действия своего игрока |

@@ -6,9 +6,11 @@ param(
     [int]$Seed = 2043687868,
     [switch]$Video,
     [switch]$Look,
+    [switch]$Effects,
     [switch]$Single
 )
 $ErrorActionPreference = 'Stop'
+if ($Effects) { $Look = $true }
 $root = git rev-parse --show-toplevel
 if ($LASTEXITCODE -ne 0 -or $root -ne 'C:/Users/yrapa/OneDrive/Desktop/Unity_DakaDaka/DakaDaka_clean_handoff' -or
     [IO.Path]::GetFullPath($root) -ne (Get-Location).ProviderPath) { throw 'Unexpected development root' }
@@ -45,6 +47,7 @@ try {
             $options += @(Get-VerificationAudioArguments)
             if ($mode -eq 'ECS') { $options += '-ember-ecs-raid' }
             if ($Look) { $options += '-ember-sample-look' }
+            if ($Effects) { $options += '-ember-sample-effects' }
             if ($Video -and $i -eq 1) { $options += '-ember-sample-video' }
             $player = Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -ArgumentList $options -WindowStyle Hidden -PassThru
             try {

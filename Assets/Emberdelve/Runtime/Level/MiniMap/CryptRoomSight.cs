@@ -94,6 +94,46 @@ namespace DakaDaka.CryptDemo
         private Matrix4x4 _lastView;
         private bool _all = true, _stale = true;
         private CryptLightBudget _lamps;
+        private Camera _clientCamera;
+        private Light[] _clientLights;
+        private float _nextChoice;
+        private bool Client => _clientLights != null;
+
+        // Only the static floor belongs to this view. The ECS presentation group still
+        // controls actors, interactable props, doors and their lifetime.
+        public static void InstallClient(Transform root, Camera camera, GameObject[] cells, float[] heights,
+            List<(int A, int B, Vector3 Centre, Vector3 IntoA)> passages)
+        {
+            var go = new GameObject("Room sight");
+            go.SetActive(false);
+            go.transform.SetParent(root,false);
+            var sight = go.AddComponent<CryptRoomSight>();
+            sight._clientCamera = camera;
+            var lamps = new List<Light>();
+            // Scope the budget to the floor, excluding carried lights and interactive ECS props.
+            lamps.AddRange(root.GetComponentsInChildren<Light>(true));
+            sight._levelMask = LayerMask.GetMask(GameConfig.LevelLayerName);
+            sight._roots = new Transform[cells.Length];
+            sight._centres = new Vector3[cells.Length];
+            sight._ceilings = new float[cells.Length];
+            sight._lit = new int[cells.Length];
+            for (int c = 0; c < cells.Length; c++)
+            {
+                lamps.AddRange(cells[c].GetComponentsInChildren<Light>(true));
+                sight._roots[c] = cells[c].transform;
+                sight._centres[c] = cells[c].transform.position;
+                sight._ceilings[c] = heights[c] - .2f;
+            }
+            sight._clientLights = lamps.ToArray();
+            sight._doorways = new Doorway[passages.Count];
+            for (int i = 0; i < passages.Count; i++)
+            {
+                var p = passages[i];
+                sight._doorways[i] = new Doorway { A = p.A, B = p.B, Centre = p.Centre,
+                    IntoA = p.IntoA, Along = Vector3.Cross(Vector3.up,p.IntoA) };
+            }
+            go.SetActive(true);
+        }
 
         /// <summary>Watches over an assembled map. <paramref name="rooms"/>: the placed modules in cell order; <paramref name="doorways"/>: the doors and plugs.</summary>
         public static CryptRoomSight Install(Transform root, MiniMapPlan plan, MiniMapModuleData[] rooms, Transform doorways)
@@ -181,6 +221,7 @@ namespace DakaDaka.CryptDemo
 
         private void Look(ScriptableRenderContext context, Camera camera)
         {
+            if (Client && camera != _clientCamera) return;
             if (camera.cameraType == CameraType.Preview || (camera.cullingMask & _levelMask) == 0) return;
             if (!Enabled || camera.cameraType != CameraType.Game || camera.orthographic) { ShowAll(); return; }
             Vector3 eye = camera.cameraToWorldMatrix.GetColumn(3);
@@ -205,6 +246,15 @@ namespace DakaDaka.CryptDemo
             else
                 foreach (Piece piece in _pieces) if (piece.Moves) Draw(piece, Wanted(piece));
             foreach (Body body in _bodies) Draw(body);
+            if (Client && (moved || Time.unscaledTime >= _nextChoice))
+            {
+                _nextChoice = Time.unscaledTime + .2f;
+                foreach (var source in _clientLights)
+                {
+                    if (!source || (source.type != LightType.Point && source.type != LightType.Spot)) continue;
+                    ChooseLight(source,true);
+                }
+            }
             if (_lamps != null && CryptLightBudget.ByRooms && camera.CompareTag("MainCamera") && (moved || _lamps.IsDue)) _lamps.Choose(this);
         }
 
@@ -221,6 +271,13 @@ namespace DakaDaka.CryptDemo
             foreach (View view in _views)
                 if (Near(view.Room, lamp, reach) && Within(_planes, view.First, view.Count, lamp, reach)) return true;
             return false;
+        }
+
+        internal void ChooseLight(Light lamp, bool lit)
+        {
+            // Allow for the wobble in the reach of a flame between samples.
+            bool on = lit && Reaches(lamp.transform.position,lamp.range * 1.1f);
+            if (lamp.enabled != on) lamp.enabled = on;
         }
 
         private bool Near(int room, Vector3 at, float reach)
@@ -361,6 +418,8 @@ namespace DakaDaka.CryptDemo
         {
             if (_all) return;
             _all = true;
+            if (Client)
+                foreach (var source in _clientLights) if (source) source.enabled = true;
             foreach (Piece piece in _pieces) Draw(piece, Drawn.Whole);
             foreach (Body body in _bodies) Show(body);
         }
@@ -371,7 +430,7 @@ namespace DakaDaka.CryptDemo
             if (_scan == 0)
             {
                 for (int i = 0; i < _roots.Length; i++) Scan(_roots[i]);
-                ScanChests();
+                if (!Client) ScanChests();
                 foreach (Piece piece in _pieces) if (piece.Rooms != -1 && !piece.Particles) _floor = Mathf.Min(_floor, piece.Min.y);
                 _floor = Mathf.Max(_floor, Deepest);
                 MarkLight();
@@ -381,7 +440,7 @@ namespace DakaDaka.CryptDemo
             {
                 int turn = _scan / FramesPerScan % _roots.Length;
                 Scan(_roots[turn]);
-                if (turn == 1) { ScanChests(); MarkLight(); }
+                if (turn == 1) { if (!Client) ScanChests(); MarkLight(); }
                 for (int i = _pieces.Count - 1; i >= 0; i--)
                 {
                     if (_pieces[i].Renderer != null) continue;
@@ -389,7 +448,7 @@ namespace DakaDaka.CryptDemo
                     _pieces.RemoveAt(i);
                 }
             }
-            if (_scan % FramesPerScan == 0) FindBodies();
+            if (!Client && _scan % FramesPerScan == 0) FindBodies();
             _scan++;
             for (int i = 0; i < RefreshedPerFrame && i < _pieces.Count; i++)
             {

@@ -36,9 +36,13 @@ namespace DakaDaka.CryptDemo
         static string PreferencePrefix()
         {
             const string prefix = "Emberdelve.SceneEffects.v1.";
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            // Keep verification profiles separate from the user's graphics preferences.
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || EMBER_RAID_SAMPLE
+            // Automated Release runs get their own keys too. Both interactive
+            // routes keep the player's same graphics choices, independent of character.
             var args = Environment.GetCommandLineArgs();
+#if !UNITY_EDITOR && !DEVELOPMENT_BUILD
+            if (!Application.isBatchMode || Array.IndexOf(args,"-ember-sample-raid") < 0) return prefix;
+#endif
             int profile = Array.IndexOf(args, "--ember-profile-dir");
             if (profile >= 0 && profile + 1 < args.Length)
                 return prefix + Hash128.Compute(args[profile + 1]) + ".";

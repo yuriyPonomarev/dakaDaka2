@@ -61,9 +61,7 @@ namespace DakaDaka.CryptDemo
             {
                 Light l = _lights[i];
                 if (l == null) continue;
-                // a flame's reach breathes by a few per cent
-                bool on = (_switches[i] == null || _switches[i].IsLit) && sight.Reaches(l.transform.position, l.range * 1.1f);
-                if (l.enabled != on) l.enabled = on;
+                sight.ChooseLight(l,_switches[i] == null || _switches[i].IsLit);
             }
         }
 

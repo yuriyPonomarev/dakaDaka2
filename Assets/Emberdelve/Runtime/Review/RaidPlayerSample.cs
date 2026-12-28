@@ -77,6 +77,7 @@ namespace Emberdelve.Review
             review.folder = Path.GetFullPath(args[at+1]);
             review.record = args.Contains("-ember-sample-video");
             review.look = args.Contains("-ember-sample-look");
+            review.compareEffects = args.Contains("-ember-sample-effects");
             review.deadline = Time.realtimeSinceStartupAsDouble + 145;
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = -1;
@@ -344,6 +345,73 @@ namespace Emberdelve.Review
             Debug.Log($"[RaidSample] look yaw={yaw} eye={view.transform.position} hud={hud.name} particles={effects.Length} fog={effects.Count(x=>x.name.Contains("fog"))} fires={effects.Count(x=>x.name.Contains("Flame"))}");
         }
 
+        // Exercise the same menu and capture the values the camera actually drew.
+        private bool compareEffects;
+        private int effectStep;
+        private void Observe(string phase)
+        {
+            var data = view.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
+            var stack = VolumeManager.instance.stack;
+            var grain = stack.GetComponent<UnityEngine.Rendering.Universal.FilmGrain>();
+            var bloom = stack.GetComponent<UnityEngine.Rendering.Universal.Bloom>();
+            var grade = stack.GetComponent<UnityEngine.Rendering.Universal.ColorAdjustments>();
+            var tone = stack.GetComponent<UnityEngine.Rendering.Universal.Tonemapping>();
+            var lights = FindObjectsByType<Light>(FindObjectsSortMode.None);
+            var active = lights.Where(l=> l.enabled && l.type == LightType.Point).ToArray();
+            var surfaces = FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None);
+            var fog = surfaces.First(r=>r.name == "Mist" && r.enabled && r.sharedMaterial.HasProperty("_Raid"));
+            var block = new MaterialPropertyBlock();
+            fog.GetPropertyBlock(block);
+            float mist = block.GetFloat("_FogAmount");
+            var wall = surfaces.First(r=>r.name == "Architecture" && r.sharedMaterials.Length > 1);
+            wall.GetPropertyBlock(block,0);
+            float noise = block.GetFloat("_NoiseAmount");
+            var moon = lights.First(l=>l.type == LightType.Directional && l.enabled);
+            var beam = fog.sharedMaterial.GetVector("_Beam");
+            var glow = fog.sharedMaterial.GetVector("_Glow");
+            string prefix = "Emberdelve.SceneEffects.v1."+UnityEngine.Hash128.Compute(folder)+".";
+            int saved = PlayerPrefs.GetInt(prefix+"Fog.on",-1);
+            Debug.Log($"[RaidFX] {phase} hdr={view.allowHDR} post={data.renderPostProcessing} depth={data.requiresDepthTexture} dither={data.dithering} far={view.farClipPlane} lights={active.Length} shadowCasters={active.Count(l=>l.shadows!=LightShadows.None)} moon={moon.shadowStrength} fog={mist} noise={noise} beam={beam} glow={glow} grain={grain.intensity.value}/{grain.response.value} bloom={bloom.intensity.value} exposure={grade.postExposure.value} tone={tone.mode.value} fogSaved={saved}");
+        }
+
+        private void EffectsTour(double t)
+        {
+            if (t >= 6) { Walk(t); return; }
+            var keys = new KeyboardState();
+            switch (effectStep)
+            {
+                case 0 when t >= .9:
+                    Observe("base");
+                    effectStep++;
+                    break;
+                case 1 when t >= 1.35:
+                case 3 when t >= 2.85:
+                case 5 when t >= 4.2:
+                case 7 when t >= 5.25:
+                    keys.Press(Key.J);
+                    effectStep++;
+                    break;
+                case 2 when t >= 2:
+                    foreach (var name in new[] {"Fog","Noise","Shadows","Bloom"})
+                        GameObject.Find("CisternControls/EffectsPanel/"+name+"/Toggle").GetComponent<Toggle>().isOn = false;
+                    effectStep++;
+                    break;
+                case 4 when t >= 3.65:
+                    Observe("off");
+                    effectStep++;
+                    break;
+                case 6 when t >= 4.8:
+                    if (!Click("CisternControls/EffectsPanel/Reset")) throw new InvalidOperationException("Effects reset");
+                    effectStep++;
+                    break;
+                case 8 when t >= 5.85:
+                    Observe("restored");
+                    effectStep++;
+                    break;
+            }
+            InputSystem.QueueStateEvent(keyboard,keys);
+        }
+
         private void Walk(double t)
         {
             var keys = new KeyboardState();
@@ -414,7 +482,7 @@ namespace Emberdelve.Review
                         break;
                     case 3:
                         Commands(-1);
-                        if (now-start < (look ? 3 : Warmup)) return;
+                        if (now-start < (look ? 3 : Warmup) || rendered < 5) return;
                         Census("warm");
                         origin = actor.position;
                         PrepareHud();
@@ -428,11 +496,20 @@ namespace Emberdelve.Review
                         break;
                     case 8:
                         double tour = now-start;
-                        Walk(tour);
-                        Capture(tour,tour < 1.5 ? "spawn" : tour < 4.45 ? "walk" : tour < 6 ? "attack" : "turn");
+                        if (compareEffects)
+                        {
+                            EffectsTour(tour);
+                            Capture(tour,tour < 1.35 ? "base" : tour < 2.95 ? "J" : tour < 4.2 ? "off" : tour < 5.5 ? "reset" : "turn");
+                        }
+                        else
+                        {
+                            Walk(tour);
+                            Capture(tour,tour < 1.5 ? "spawn" : tour < 4.45 ? "walk" : tour < 6 ? "attack" : "turn");
+                        }
                         if (tour >= 12)
                         {
                             Census("end");
+                            if (compareEffects) Observe("end");
                             Debug.Log($"[RaidSample] look frames={shots.Count-1} renders={rendered-firstRender} eye={view.transform.position}");
                             Stop(shots.Count > 60 && rendered-firstRender >= shots.Count-1 ? 0 : 4);
                         }
