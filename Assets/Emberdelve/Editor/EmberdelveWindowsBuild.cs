@@ -56,7 +56,7 @@ namespace Emberdelve.EditorTools
                     return;
                 }
 
-                string[] scenes = { lobby, modularDungeon };
+                string[] scenes = { lobby, modularDungeon, EmberdelveEcsSliceBuilder.FloorScene };
 
                 string parent = Path.GetDirectoryName(location);
                 if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
@@ -262,7 +262,7 @@ namespace Emberdelve.EditorTools
 
                 BuildPlayerOptions options = new BuildPlayerOptions
                 {
-                    scenes = new[] { lobby, modularDungeon },
+                    scenes = new[] { lobby, modularDungeon, EmberdelveEcsSliceBuilder.FloorScene },
                     locationPathName = exePath,
                     target = BuildTarget.StandaloneWindows64,
                     options = release ? BuildOptions.None : BuildOptions.Development

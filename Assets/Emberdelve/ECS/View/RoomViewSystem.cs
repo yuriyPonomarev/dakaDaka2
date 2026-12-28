@@ -26,6 +26,7 @@ namespace Emberdelve.View
         private readonly Dictionary<Entity,GameObject> props = new();
         internal readonly List<Light> Lamps = new();
         private GameObject root;
+        private uint layout;
         public IRaidEffectsView Effects { get; private set; }
 
         protected override void OnCreate() => RequireForUpdate<NavGrid>();
@@ -95,6 +96,18 @@ namespace Emberdelve.View
         protected override void OnUpdate()
         {
             if (Modules == null) return;
+            uint fingerprint = SystemAPI.GetSingleton<FloorBuilt>().Fingerprint;
+            if (root && layout != fingerprint)
+            {
+                root.SetActive(false);
+                Object.Destroy(root);
+                root = null;
+                Effects = null;
+                System.Array.Clear(rooms,0,rooms.Length);
+                props.Clear();
+                Lamps.Clear();
+            }
+            layout = fingerprint;
             if (!root)
             {
                 root = new GameObject("Crypt · client");

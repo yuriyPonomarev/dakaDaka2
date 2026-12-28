@@ -94,6 +94,12 @@ class SelectionTests(unittest.TestCase):
             self.assertEqual(self.plan("Assets/Emberdelve/" + path)["gates"], ["NetEcsFloor"])
         self.assertIn("NetEcsFloor", SETS["all"])
 
+    def test_ecs_extraction(self):
+        for path in ("ECS/Simulation/Raid/RaidProgressSystems.cs", "ECS/App/RaidSession.cs",
+                     "Runtime/Flow/EcsRaidProfile.cs", "Editor/EmberdelveNetEcsEscapeGate.cs"):
+            self.assertEqual(self.plan("Assets/Emberdelve/" + path)["gates"], ["NetEcsEscape"])
+        self.assertIn("NetEcsEscape", SETS["all"])
+
     def test_ecs_raid(self):
         for path in ("ECS/Components/RaidComponents.cs", "ECS/Simulation/Raid/RaidSystems.cs",
                      "Editor/EmberdelveNetEcsRaidGate.cs"):

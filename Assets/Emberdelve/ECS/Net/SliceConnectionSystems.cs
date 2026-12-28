@@ -66,9 +66,22 @@ namespace Emberdelve.Net
             foreach (var entry in ready)
             {
                 var conn = entry.Connection;
-                if (!SystemAPI.HasComponent<NetworkId>(conn) || SystemAPI.HasComponent<ConnectionState>(conn) ||
-                    !seen.Add(conn)) continue;
+                if (!SystemAPI.HasComponent<NetworkId>(conn) || !seen.Add(conn)) continue;
+                if (SystemAPI.HasComponent<ConnectionState>(conn))
+                {
+                    var existing = SystemAPI.GetComponent<ConnectionState>(conn);
+                    if (entry.Request.Floor != existing.Floor+1 || entry.Request.Preset != existing.Preset ||
+                        !SystemAPI.TryGetSingleton<FloorMap>(out var active) ||
+                        !FloorPlanCodec.Matches(active.Plan.Value.Message,entry.Request) ||
+                        !SystemAPI.HasComponent<FloorPlanSent>(conn) ||
+                        SystemAPI.GetComponent<FloorPlanSent>(conn).Fingerprint != entry.Request.Fingerprint) continue;
+                    existing.Floor = entry.Request.Floor;
+                    SystemAPI.SetComponent(conn,existing);
+                    continue;
+                }
                 if ((SystemAPI.TryGetSingleton<RaidState>(out var raid) && raid.Finished) ||
+                    (SystemAPI.HasSingleton<PreparedRaid>() && !SystemAPI.HasComponent<EntryLoadout>(conn)) ||
+                    (SystemAPI.TryGetSingleton<FloorTransit>(out var transfer) && transfer.Active) ||
                     taken == 3 || !SystemAPI.HasComponent<FloorPlanSent>(conn) ||
                     SystemAPI.GetComponent<FloorPlanSent>(conn).Fingerprint != entry.Request.Fingerprint ||
                     !SystemAPI.TryGetSingleton<FloorMap>(out var map) ||
@@ -136,7 +149,7 @@ namespace Emberdelve.Net
                     else member.LastRequest = tick;
                     SystemAPI.SetComponent(conn, member);
                 }
-                if (SystemAPI.TryGetSingleton<RaidState>(out var raid) && raid.Finished)
+                if (SystemAPI.TryGetSingleton<RaidState>(out var raid) && (raid.Finished || raid.Phase == RaidPhase.Transit))
                     code = InventoryCode.Unavailable;
                 if (code != InventoryCode.Applied) SystemAPI.GetSingletonRW<SliceMetrics>().ValueRW.Rejected++;
                 SystemAPI.GetSingletonBuffer<InventoryIntent>().Add(new InventoryIntent
@@ -176,7 +189,7 @@ namespace Emberdelve.Net
         public void OnUpdate(ref SystemState state)
         {
             bool closed = state.WorldUnmanaged.IsServer() &&
-                SystemAPI.TryGetSingleton<RaidState>(out var raid) && raid.Finished;
+                SystemAPI.TryGetSingleton<RaidState>(out var raid) && (raid.Finished || raid.Phase == RaidPhase.Transit);
             foreach (var command in SystemAPI.Query<RefRW<PlayerCommand>>().WithAll<Simulate>())
             {
                 ref var cmd = ref command.ValueRW;

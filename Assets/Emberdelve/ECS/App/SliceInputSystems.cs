@@ -39,7 +39,8 @@ namespace Emberdelve.App
                 if (!controls.Automated && number != 0 && lastContainer != number) controls.BagOpen = true;
                 lastContainer = number;
                 local = actor;
-                alive = hp.ValueRO.Value > 0 && !SystemAPI.GetComponent<RaidSnapshot>(actor).Finished;
+                var raid = SystemAPI.GetComponent<RaidSnapshot>(actor);
+                alive = hp.ValueRO.Value > 0 && !raid.Finished && raid.Phase != RaidPhase.Transit;
                 if (!alive) controls.BagOpen = false;
             }
             var effects = state.World.GetExistingSystemManaged<RoomViewSystem>()?.Effects;

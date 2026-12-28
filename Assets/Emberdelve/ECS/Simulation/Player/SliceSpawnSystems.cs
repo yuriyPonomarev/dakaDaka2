@@ -36,6 +36,19 @@ namespace Emberdelve.Simulation.Player
         }
         public void OnUpdate(ref SystemState state)
         {
+            if (SystemAPI.TryGetSingleton<FloorTransit>(out var transit) && transit.Active &&
+                SystemAPI.TryGetSingleton<NavGrid>(out var next) &&
+                SystemAPI.GetSingleton<FloorMap>().Plan.Value.Message.Floor == transit.Destination)
+            {
+                foreach (var (member, resident, pose) in SystemAPI.Query<RefRO<PartyMember>, RefRW<FloorResident>,
+                             RefRW<LocalTransform>>().WithNone<BotTag>())
+                {
+                    if (resident.ValueRO.Floor == transit.Destination) continue;
+                    int spawnCell = member.ValueRO.Slot == 0 ? next.Start : PartnerSpawn(next);
+                    pose.ValueRW.Position = next.Center(spawnCell)+math.up()*.02f;
+                    resident.ValueRW.Floor = transit.Destination;
+                }
+            }
             var requests = SystemAPI.GetSingletonBuffer<SpawnRequest>();
             if (requests.IsEmpty) return;
             var room = SystemAPI.GetSingleton<SliceRoom>();
@@ -58,7 +71,9 @@ namespace Emberdelve.Simulation.Player
                 {
                     var grants = SystemAPI.GetBuffer<LootGrant>(request.Connection);
                     ecb.SetBuffer<LootGrant>(actor).CopyFrom(grants);
-                    ecb.AddComponent(actor, SystemAPI.GetComponent<EntryLoadout>(request.Connection));
+                    var loadout = SystemAPI.GetComponent<EntryLoadout>(request.Connection);
+                    ecb.AddComponent(actor,loadout);
+                    if (loadout.PreparedAmmo) ecb.SetComponent(actor,new AmmoState { Loaded = loadout.Loaded, Reserve = loadout.Reserve });
                     ecb.RemoveComponent<LootGrant>(request.Connection);
                     ecb.RemoveComponent<EntryLoadout>(request.Connection);
                 }

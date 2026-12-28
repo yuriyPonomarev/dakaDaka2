@@ -4,7 +4,13 @@ using Unity.NetCode;
 
 namespace Emberdelve.Components
 {
-    public struct EntryLoadout : IComponentData { public int Preset; public uint Weapon; }
+    public struct EntryLoadout : IComponentData
+    {
+        public int Preset;
+        public uint Weapon;
+        public bool PreparedAmmo;
+        public int Loaded, Reserve;
+    }
 
     public struct LootRoom : IComponentData { public ulong Seed; public uint Serial; }
     public struct ItemPlacement : IComponentData { public float3 Position; }

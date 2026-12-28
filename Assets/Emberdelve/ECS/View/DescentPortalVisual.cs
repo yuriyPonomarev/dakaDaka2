@@ -46,7 +46,7 @@ namespace Emberdelve.Interaction
             {
                 int swap = triangles[i + 1]; triangles[i + 1] = triangles[i + 2]; triangles[i + 2] = swap;
             }
-            View(gameObject, "Descent_Arch", vertices, triangles, material,
+            _arch = View(gameObject, "Descent_Arch", vertices, triangles, material,
                 new Color(.3f, .018f, .008f), new Color(1.1f, .025f, .008f));
             vertices.Clear(); triangles.Clear();
             for (int i = 0; i < inner.Length; i++)
@@ -60,7 +60,7 @@ namespace Emberdelve.Interaction
                 triangles.Add(offset); triangles.Add(offset + 1); triangles.Add(offset + 2);
             }
             var veil = new GameObject("Descent_EmberVeil"); veil.transform.SetParent(transform, false);
-            View(veil, "Descent_EmberVeil", vertices, triangles, material,
+            _veil = View(veil, "Descent_EmberVeil", vertices, triangles, material,
                 new Color(.075f, .002f, .001f), new Color(.3f, .003f, .001f));
             vertices.Clear(); triangles.Clear();
             foreach (float y in new[] { .14f, -.10f })
@@ -72,7 +72,7 @@ namespace Emberdelve.Interaction
                         new Vector3(.24f,y-.06f,z), new Vector3(0,y-.18f,z), true);
                 }
             var glyph = new GameObject("Descent_DownwardSigil"); glyph.transform.SetParent(transform, false);
-            View(glyph, "Descent_DownwardSigil", vertices, triangles, material,
+            _glyph = View(glyph, "Descent_DownwardSigil", vertices, triangles, material,
                 new Color(1f, .12f, .025f), new Color(3f, .2f, .025f));
         }
 
@@ -89,7 +89,17 @@ namespace Emberdelve.Interaction
             triangles.Add(i + 3); triangles.Add(i + 2); triangles.Add(i);
         }
 
-        private void View(GameObject target, string meshName, List<Vector3> vertices, List<int> triangles,
+        private MeshRenderer _arch, _veil, _glyph;
+
+        internal void ShowExit()
+        {
+            _glyph.transform.localRotation = Quaternion.Euler(0, 0, 180);
+            Tint(_arch, new Color(.06f, .52f, .78f), new Color(.12f, .9f, 1.3f));
+            Tint(_veil, new Color(.015f, .13f, .24f), new Color(.02f, .18f, .32f));
+            Tint(_glyph, new Color(.48f, 1.6f, 2.8f), new Color(.6f, 2f, 3f));
+        }
+
+        private MeshRenderer View(GameObject target, string meshName, List<Vector3> vertices, List<int> triangles,
             Material material, Color color, Color emission)
         {
             var mesh = new Mesh { name = meshName };
@@ -98,6 +108,12 @@ namespace Emberdelve.Interaction
             target.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = target.AddComponent<MeshRenderer>(); renderer.sharedMaterial = material;
             renderer.shadowCastingMode = ShadowCastingMode.Off; renderer.receiveShadows = false;
+            Tint(renderer, color, emission);
+            return renderer;
+        }
+
+        private static void Tint(MeshRenderer renderer, Color color, Color emission)
+        {
             var tint = new MaterialPropertyBlock(); tint.SetColor("_BaseColor", color); tint.SetColor("_Color", color);
             tint.SetColor("_EmissionColor", emission); renderer.SetPropertyBlock(tint);
         }

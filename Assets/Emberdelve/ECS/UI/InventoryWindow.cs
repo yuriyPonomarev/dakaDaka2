@@ -105,7 +105,7 @@ namespace Emberdelve.UI
             new() { Action = action, Source = uid, X = x, Y = y };
 
         public InventoryRequest Draw(ref ItemBook book, bool open, bool effectsOpen, Health hp, Mana mana,
-            RaidSnapshot raid, int remaining, ActiveWeapon weapon, ConsumableUse use,
+            RaidSnapshot raid, Vector3 goal, int remaining, ActiveWeapon weapon, ConsumableUse use,
             HoldProgress hold, ContainerAccess view, DynamicBuffer<InventoryItem> items, DynamicBuffer<BeltSlot> belt,
             DynamicBuffer<SearchProgress> external, DynamicBuffer<NearbyLoot> markers, DynamicBuffer<ItemAffix> properties, string result)
         {
@@ -130,6 +130,8 @@ namespace Emberdelve.UI
                 {
                     string clock = raid.Phase switch
                     {
+                        RaidPhase.Transit => "Спуск…",
+                        RaidPhase.Extracted => "Выход",
                         RaidPhase.Expired => "Время вышло",
                         RaidPhase.Defeated => "Отряд погиб",
                         RaidPhase.Running => raid.DurationTicks > 0 ? $"{remaining/60:00}:{remaining%60:00}" : "Без таймера",
@@ -143,6 +145,39 @@ namespace Emberdelve.UI
                 }
                 // The effects panel owns the right edge. Keep only vitals and raid time.
                 if (effectsOpen) { Finish(); return request; }
+                if (raid.Finished || raid.Phase == RaidPhase.Transit)
+                {
+                    string outcome = raid.Phase switch
+                    {
+                        RaidPhase.Transit => "Переход на следующий этаж",
+                        RaidPhase.Extracted => "Эвакуация завершена",
+                        RaidPhase.Expired => "Время вышло",
+                        _ => "Отряд погиб"
+                    };
+                    Box(437,298,406,62,Ink);
+                    Label(445,305,390,48,outcome,22,Gold,true);
+                    Finish();
+                    return request;
+                }
+                if (raid.Outside)
+                {
+                    Box(488,26,304,38,Ink);
+                    Label(488,26,304,38,"Вне зоны · идёт урон",17,Gold,true);
+                }
+                if (raid.Phase == RaidPhase.Running && raid.Gates > 0)
+                {
+                    var offset = goal-camera.transform.position;
+                    float distance = new Vector2(offset.x,offset.z).magnitude;
+                    string verb = raid.Floor == 3 ? "Эвакуация" : "Спуск";
+                    var direction = camera.transform.InverseTransformDirection(offset);
+                    string turn = direction.z < 0 ? "позади" : Mathf.Abs(direction.x) < direction.z*.25f
+                        ? "впереди" : direction.x < 0 ? "слева" : "справа";
+                    string prompt = raid.Held >= raid.Required && raid.Waiting > 0 ? "Удерживайте G · ждём отряд" :
+                        distance <= 2.45f ? verb+" · удерживайте G" : $"{verb} {turn} · {distance:0} м";
+                    Box(458,548,364,38,Ink);
+                    Label(458,548,364,34,prompt,17,Gold,true);
+                    if (raid.Held > 0) Box(458,583,364f*raid.Held/raid.Required,3,Gold);
+                }
                 foreach (var marker in markers)
                 {
                     Vector3 pos = camera.WorldToViewportPoint((Vector3)marker.Position + Vector3.up * .5f);

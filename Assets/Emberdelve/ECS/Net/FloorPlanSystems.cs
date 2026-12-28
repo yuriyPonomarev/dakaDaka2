@@ -17,8 +17,12 @@ namespace Emberdelve.Net
             var built = SystemAPI.GetSingleton<FloorBuilt>();
             using var ecb = new EntityCommandBuffer(Allocator.Temp);
             foreach (var (_, connection) in SystemAPI.Query<RefRO<NetworkId>>()
-                         .WithNone<FloorPlanSent,NetworkStreamRequestDisconnect>().WithEntityAccess())
+                         .WithNone<NetworkStreamRequestDisconnect>().WithEntityAccess())
             {
+                if (SystemAPI.HasComponent<FloorPlanSent>(connection) &&
+                    SystemAPI.GetComponent<FloorPlanSent>(connection).Fingerprint == built.Fingerprint) continue;
+                if (SystemAPI.HasSingleton<PreparedRaid>() && !SystemAPI.HasComponent<Emberdelve.Components.ConnectionState>(connection) &&
+                    !SystemAPI.HasComponent<EntryLoadout>(connection)) continue;
                 var rpc = ecb.CreateEntity();
                 ecb.AddComponent(rpc,message);
                 ecb.AddComponent(rpc,new SendRpcCommandRequest { TargetConnection = connection });
@@ -47,17 +51,20 @@ namespace Emberdelve.Net
                 ecb.DestroyEntity(rpc);
                 var connection = origin.ValueRO.SourceConnection;
                 if (!SystemAPI.HasComponent<NetworkId>(connection)) continue;
-                if (allocation.IsCreated)
-                {
-                    if (FloorPlanCodec.Fingerprint(message.ValueRO) != FloorPlanCodec.Fingerprint(allocation.Value.Message))
-                        ecb.AddComponent<NetworkStreamRequestDisconnect>(connection);
-                    continue;
-                }
-                if (!FloorPlanCodec.Decode(ref catalog.Value.Value,message.ValueRO,out allocation))
+                if (allocation.IsCreated &&
+                    FloorPlanCodec.Fingerprint(message.ValueRO) == FloorPlanCodec.Fingerprint(allocation.Value.Message)) continue;
+                if ((allocation.IsCreated && message.ValueRO.Floor != allocation.Value.Message.Floor+1) ||
+                    !FloorPlanCodec.Decode(ref catalog.Value.Value,message.ValueRO,out var next))
                 {
                     ecb.AddComponent<NetworkStreamRequestDisconnect>(connection);
                     continue;
                 }
+                if (allocation.IsCreated)
+                {
+                    state.EntityManager.CompleteAllTrackedJobs();
+                    allocation.Dispose();
+                }
+                allocation = next;
                 ecb.AddComponent(root,new FloorMap { Plan = allocation });
             }
             if (!ecb.IsEmpty) ecb.Playback(state.EntityManager);

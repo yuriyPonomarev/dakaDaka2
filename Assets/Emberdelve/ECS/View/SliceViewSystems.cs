@@ -121,6 +121,16 @@ namespace Emberdelve.View
     public partial class ViewSpawnSystem : SystemBase
     {
         public SlicePresentation Pool { get; set; }
+
+        protected override void OnDestroy()
+        {
+            if (Pool == null) return;
+            foreach (var item in Pool.Instances)
+                if (item.Object) UnityEngine.Object.Destroy(item.Object);
+            Pool.Instances.Clear();
+            Pool = null;
+        }
+
         protected override void OnUpdate()
         {
             var pool = Pool;

@@ -23,15 +23,29 @@ namespace Emberdelve.Simulation.World
 
         public void OnUpdate(ref SystemState state)
         {
-            if (allocation.IsCreated) return;
-            var catalog = SystemAPI.GetSingleton<FloorCatalog>();
             var seed = SystemAPI.GetSingleton<FloorSeed>();
-            if (!FloorPlanCodec.Create(ref catalog.Value.Value, seed, out allocation))
+            if (allocation.IsCreated)
+            {
+                if (!SystemAPI.TryGetSingleton<FloorTransit>(out var travel) || !travel.Active ||
+                    travel.Destination != allocation.Value.Message.Floor+1) return;
+                seed.Floor = travel.Destination;
+            }
+            var catalog = SystemAPI.GetSingleton<FloorCatalog>();
+            if (!FloorPlanCodec.Create(ref catalog.Value.Value, seed, out var next))
             {
                 state.Enabled = false;
                 throw new System.InvalidOperationException("No valid layout for the selected floor");
             }
-            state.EntityManager.AddComponentData(SystemAPI.GetSingletonEntity<FloorCatalog>(), new FloorMap { Plan = allocation });
+            var root = SystemAPI.GetSingletonEntity<FloorCatalog>();
+            var old = allocation;
+            allocation = next;
+            if (old.IsCreated)
+            {
+                state.EntityManager.CompleteAllTrackedJobs();
+                state.EntityManager.SetComponentData(root,new FloorMap { Plan = allocation });
+                old.Dispose();
+            }
+            else state.EntityManager.AddComponentData(root,new FloorMap { Plan = allocation });
         }
 
         public void OnDestroy(ref SystemState state)
@@ -46,9 +60,35 @@ namespace Emberdelve.Simulation.World
     {
         public void OnCreate(ref SystemState state) => state.RequireForUpdate<FloorMap>();
 
+        private static void Retire(EntityManager em, Entity root, bool server)
+        {
+            // The party keeps its entities, connection and inventory. All other floor objects expire together.
+            using var rooms = em.CreateEntityQuery(typeof(RoomPlacement));
+            using var props = em.CreateEntityQuery(typeof(FloorProp));
+            em.DestroyEntity(rooms);
+            em.DestroyEntity(props);
+            if (server)
+            {
+                using var mobs = em.CreateEntityQuery(typeof(EnemyBrain));
+                using var bots = em.CreateEntityQuery(typeof(BotTag));
+                using var loot = em.CreateEntityQuery(typeof(ItemPlacement));
+                em.DestroyEntity(mobs);
+                em.DestroyEntity(bots);
+                em.DestroyEntity(loot);
+                em.RemoveComponent<EnemySpawn>(root);
+            }
+            em.RemoveComponent<FloorBuilt>(root);
+            em.RemoveComponent<SpawnPoint>(root);
+            em.RemoveComponent<NavGrid>(root);
+        }
+
         public void OnUpdate(ref SystemState state)
         {
-            if (SystemAPI.HasSingleton<FloorBuilt>()) return;
+            if (SystemAPI.TryGetSingleton<FloorBuilt>(out var old))
+            {
+                if (old.Fingerprint == FloorPlanCodec.Fingerprint(SystemAPI.GetSingleton<FloorMap>().Plan.Value.Message)) return;
+                Retire(state.EntityManager,SystemAPI.GetSingletonEntity<FloorBuilt>(),state.WorldUnmanaged.IsServer());
+            }
             var root = SystemAPI.GetSingletonEntity<FloorMap>();
             var templates = SystemAPI.GetSingletonBuffer<RoomTemplate>(true);
             var catalog = SystemAPI.GetSingleton<FloorCatalog>();
@@ -117,13 +157,16 @@ namespace Emberdelve.Simulation.World
             var built = SystemAPI.GetSingleton<FloorBuilt>();
             using var ecb = new EntityCommandBuffer(Allocator.Temp);
             foreach (var (_, connection) in SystemAPI.Query<RefRO<NetworkId>>()
-                         .WithNone<NetworkStreamInGame, NetworkStreamRequestDisconnect>().WithEntityAccess())
+                         .WithNone<NetworkStreamRequestDisconnect>().WithEntityAccess())
             {
+                if (SystemAPI.HasComponent<FloorPlanSent>(connection) &&
+                    SystemAPI.GetComponent<FloorPlanSent>(connection).Fingerprint == built.Fingerprint) continue;
+                ecb.AddComponent(connection,new FloorPlanSent { Fingerprint = built.Fingerprint });
                 var rpc = ecb.CreateEntity();
                 ecb.AddComponent(rpc,new FloorReadyRequest { Version = SliceRoom.Protocol, Preset = preset, ClassId = id,
                     Floor = plan.Floor, Seed = plan.Seed, Fingerprint = built.Fingerprint });
                 ecb.AddComponent(rpc,new SendRpcCommandRequest { TargetConnection = connection });
-                ecb.AddComponent<NetworkStreamInGame>(connection);
+                if (!SystemAPI.HasComponent<NetworkStreamInGame>(connection)) ecb.AddComponent<NetworkStreamInGame>(connection);
             }
             if (!ecb.IsEmpty) ecb.Playback(state.EntityManager);
         }

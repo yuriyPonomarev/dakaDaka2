@@ -88,6 +88,21 @@ namespace Emberdelve.Items
             }
             return RetrySettlement(out reason);
         }
+        internal static LoadoutSnapshot Departing => _departing;
+        internal static OfflineAmmunition DepartingAmmo => _departingAmmo;
+
+        internal static bool SettleEcs(string raidId, LoadoutSnapshot kit, OfflineAmmunition ammo, out string reason)
+        {
+            if (!HasRaid || raidId != _raidId) { reason = "Wrong raid"; return false; }
+            if (!_pendingSettlement)
+            {
+                _returning = kit;
+                _returningAmmo = ammo;
+                _pendingSettlement = true;
+            }
+            return RetrySettlement(out reason);
+        }
+
         public static bool CancelDeparture(out string reason)
         {
             if (!HasRaid) { reason = null; return true; }

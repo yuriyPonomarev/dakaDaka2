@@ -51,7 +51,7 @@ namespace Emberdelve.Simulation.World
             if (target.Bots > 0)
             {
                 var bot = ecb.Instantiate(room.Player);
-                ecb.SetComponent(bot,new GhostOwner());
+                ecb.SetComponent(bot,new GhostOwner { NetworkId = -1 });
                 ecb.SetComponent(bot,new FloorResident { Floor = plan.Floor });
                 ecb.SetComponent(bot,new PlayerIdentity { Value = -100 });
                 ecb.SetComponent(bot,new PartyMember { Slot = 2 });
@@ -86,7 +86,7 @@ namespace Emberdelve.Simulation.World
             {
                 var job = orders[i];
                 var actor = ecb.Instantiate(room.Enemy);
-                ecb.SetComponent(actor,new PlayerIdentity { Value = -1-i });
+                ecb.SetComponent(actor,new PlayerIdentity { Value = job.Identity != 0 ? job.Identity : -1-i });
                 ecb.SetComponent(actor,new FloorResident { Floor = floor });
                 ecb.SetComponent(actor,LocalTransform.FromPosition(grid.Center(job.Home)+math.up()*.02f));
                 ecb.AddComponent(actor,new EnemyBrain { Home = job.Home, Patrol = job.Patrol });

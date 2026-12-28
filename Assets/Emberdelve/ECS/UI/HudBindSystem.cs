@@ -48,8 +48,20 @@ namespace Emberdelve.UI
                 var items = SystemAPI.GetBuffer<InventoryItem>(actor);
                 var belt = SystemAPI.GetBuffer<BeltSlot>(actor);
                 var raid = SystemAPI.GetComponent<RaidSnapshot>(actor);
+                Vector3 goal = default;
+                if (raid.Gates > 0 && SystemAPI.TryGetSingleton<GateSites>(out var sites))
+                {
+                    var grid = SystemAPI.GetSingleton<NavGrid>();
+                    goal = grid.Center(sites.A);
+                    for (int i = 1; i < raid.Gates; ++i)
+                    {
+                        Vector3 candidate = grid.Center(sites.Cell(i));
+                        if ((candidate-Camera.transform.position).sqrMagnitude < (goal-Camera.transform.position).sqrMagnitude)
+                            goal = candidate;
+                    }
+                }
                 var intent = window.Draw(ref recipes.Book.Value, controls.BagOpen, controls.EffectsOpen, hp.ValueRO, mana.ValueRO,
-                    raid,raid.SecondsLeft(SystemAPI.GetSingleton<NetworkTime>().ServerTick),
+                    raid,goal,raid.SecondsLeft(SystemAPI.GetSingleton<NetworkTime>().ServerTick),
                     SystemAPI.GetComponent<ActiveWeapon>(actor), SystemAPI.GetComponent<ConsumableUse>(actor),
                     SystemAPI.GetComponent<HoldProgress>(actor), view, items, belt, SystemAPI.GetBuffer<SearchProgress>(actor),
                     SystemAPI.GetBuffer<NearbyLoot>(actor), SystemAPI.GetBuffer<ItemAffix>(actor),

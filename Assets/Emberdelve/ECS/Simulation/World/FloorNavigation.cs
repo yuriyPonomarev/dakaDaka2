@@ -224,7 +224,8 @@ namespace Emberdelve.Simulation.World
 
         public void OnUpdate(ref SystemState state)
         {
-            if (graph.IsCreated) return;
+            if (SystemAPI.HasSingleton<NavGrid>()) return;
+            if (graph.IsCreated) graph.Dispose();
             var map = SystemAPI.GetSingleton<FloorMap>();
             ref var plan = ref map.Plan.Value;
             ref var floor = ref SystemAPI.GetSingleton<FloorCatalog>().Value.Value.Floors[plan.Message.Floor-1];
@@ -283,6 +284,12 @@ namespace Emberdelve.Simulation.World
                 if (light >= 0 && light != edge) FloorFixtures.Put(ecb,PropKind.Lamp,c,c,grid.Center(light)+math.up()*.8f,
                     quaternion.identity,shapes.Lamp);
             }
+            float center = grid.Origin+grid.Width*grid.Pitch*.5f;
+            float offset = grid.Width*grid.Pitch*.14f;
+            ecb.AddComponent(owner,new GateSites {
+                A = FloorNavigation.Nearest(grid,new float3(center,0,center),4),
+                B = FloorNavigation.Nearest(grid,new float3(center-offset,0,center-offset),4),
+                C = FloorNavigation.Nearest(grid,new float3(center+offset,0,center+offset),4) });
             ecb.AddComponent(owner,grid);
             ecb.Playback(state.EntityManager);
         }

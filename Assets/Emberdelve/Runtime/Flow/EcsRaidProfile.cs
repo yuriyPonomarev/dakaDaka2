@@ -1,0 +1,204 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Emberdelve.App;
+using Emberdelve.Components;
+using Emberdelve.Core;
+using Emberdelve.Data;
+using Emberdelve.Items;
+using Unity.Entities;
+using Unity.NetCode;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace Emberdelve.Flow
+{
+    // Adapter to the existing profile lease and schema. Never stage a loadout supplied by a remote client.
+    public sealed class EcsRaidProfile : IRaidProfile
+    {
+        private readonly OfflineProfile profile;
+        private readonly string raid;
+        private readonly LoadoutSnapshot entry;
+        private readonly OfflineAmmunition ammo;
+        private readonly bool lobby;
+        private readonly ItemIdentityIssuer issuer = ItemIdentityIssuer.CreateLocalTrusted();
+        private LoadoutSnapshot returning;
+        private OfflineAmmunition reserves;
+        private ulong committed;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void Bind()
+        {
+            SliceLauncher.OpenProfile = launcher =>
+            {
+                if (!OfflineProfileSession.HasRaid || OfflineProfileSession.Current == null) return null;
+                var profile = OfflineProfileSession.Current;
+                launcher.LocalKit = profile.ClassId == "archer" ? SliceLoadout.Archer : SliceLoadout.Warrior;
+                launcher.LootSeed = launcher.FloorSeedValue = unchecked((int)RunContext.ResolveRaidSeed(out _));
+                return new EcsRaidProfile(profile,OfflineProfileSession.Departing,OfflineProfileSession.DepartingAmmo,true);
+            };
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void NetworkEntry()
+        {
+            var args = Environment.GetCommandLineArgs();
+            if (SceneManager.GetActiveScene().name != SliceLauncher.SceneName &&
+                args.Any(a => a == "-ember-ecs-server" || a == "-ember-ecs-client" || a == "-ember-ecs-host"))
+                SceneManager.LoadScene(SliceLauncher.SceneName);
+        }
+
+        public EcsRaidProfile(OfflineProfile current, LoadoutSnapshot loadout, OfflineAmmunition ammunition, bool fromLobby = false)
+        {
+            profile = current;
+            raid = current.ActiveRaid;
+            entry = loadout;
+            ammo = ammunition;
+            lobby = fromLobby;
+        }
+
+        public bool Stage(EntityManager server, Entity connection, int preset, out string error)
+        {
+            error = "No active offline lease";
+            if (string.IsNullOrEmpty(raid) || profile.ActiveRaid != raid || entry == null || ammo == null) return false;
+            if (!EcsLoadoutSnapshot.TryStage(server,connection,preset,entry.ToJson(),profile.Catalog,null,out error)) return false;
+            var kit = server.GetComponentData<EntryLoadout>(connection);
+            kit.PreparedAmmo = true;
+            foreach (var row in entry.equipment.entries)
+            {
+                if (!profile.Catalog.TryResolveItem(row.item.itemId,out var definition,out error)) return false;
+                var weapon = definition.grantedWeapon;
+                if (!weapon || !weapon.IsRanged) continue;
+                kit.Loaded = ammo.LoadedCount(row.item.uid);
+                kit.Reserve = ammo.CarriedCount(weapon.weaponId);
+            }
+            server.SetComponentData(connection,kit);
+            return true;
+        }
+
+        public void Abort(bool admitted)
+        {
+            if (committed != 0 || profile.ActiveRaid != raid) return;
+            if (lobby)
+            {
+                if (admitted) OfflineProfileSession.Complete(false,null,out _);
+                else OfflineProfileSession.CancelDeparture(out _);
+            }
+            else profile.FinishRaid(raid,admitted ? null : entry,admitted ? new OfflineAmmunition() : ammo,out _,!admitted);
+        }
+
+        public bool Finish(EntityManager server, Entity connection, RunResultData result, out string error)
+        {
+            error = "Unknown raid result";
+            if (result.Number == 0) return false;
+            if (committed != 0) return committed == result.Number;
+            if (profile.ActiveRaid != raid || !server.WorldUnmanaged.IsServer() ||
+                !server.HasComponent<ResultSent>(connection)) return false;
+            var snapshot = server.GetComponentData<ResultSent>(connection);
+            if (snapshot.Result.Number != result.Number || snapshot.Result.Player != result.Player) return false;
+            result = snapshot.Result;
+            bool extracted = result.Outcome == RaidPhase.Extracted;
+            if (reserves == null)
+            {
+                if (extracted)
+                {
+                    if (!Restore(server,connection,snapshot,out var cargo,out var ammoOut,out error)) return false;
+                    returning = cargo;
+                    reserves = ammoOut;
+                }
+                else reserves = new OfflineAmmunition();
+            }
+            bool saved = lobby ? OfflineProfileSession.SettleEcs(raid,returning,reserves,out error)
+                : profile.FinishRaid(raid,returning,reserves,out error);
+            if (!saved) return false;
+            committed = result.Number;
+            if (lobby)
+            {
+                float value = 0;
+                if (extracted)
+                    foreach (var row in returning.bag.entries)
+                        if (profile.Catalog.TryResolveItem(row.item.itemId,out var item,out _))
+                            value += item.value*row.item.quantity;
+                RunContext.CompleteRun(new RunResult(extracted ? RunState.Extracted : RunState.Dead,
+                    RunContext.SelectedClass.displayName,value,result.Units,0,result.ElapsedTicks/(float)SliceRoom.Hz,result.Player));
+            }
+            return true;
+        }
+
+        private bool Restore(EntityManager em, Entity connection, ResultSent result,
+            out LoadoutSnapshot kit, out OfflineAmmunition returned, out string error)
+        {
+            kit = OfflineProfile.EmptyLoadout();
+            returned = new OfflineAmmunition();
+            error = null;
+            var bag = new List<ContainerEntry>();
+            var gear = new List<ContainerEntry>();
+            var properties = em.GetBuffer<ExtractedStat>(connection,true);
+            using var query = em.CreateEntityQuery(typeof(ItemRecipes));
+            var recipes = query.GetSingleton<ItemRecipes>();
+            foreach (var row in em.GetBuffer<ExtractedStack>(connection,true))
+            {
+                var stack = row.Value;
+                string key = recipes.Book.Value.Lookup(stack.Item).Key.ToString();
+                if (!profile.Catalog.TryResolveItem(key,out var definition,out error)) return false;
+                var snapshot = new ItemSnapshot { uid = "", itemId = key, quantity = stack.Count, affixes = Array.Empty<AffixSnapshot>() };
+                if (definition.IsEquippable)
+                {
+                    if (stack.ProfileHigh != 0 || stack.ProfileLow != 0)
+                        snapshot.uid = stack.ProfileHigh.ToString("x16")+stack.ProfileLow.ToString("x16");
+                    else
+                    {
+                        if (!issuer.TryMintUid(out var uid,out error)) return false;
+                        snapshot.uid = ItemIdentityRules.CanonicalUid(uid);
+                    }
+                    snapshot.rarity = stack.Rarity;
+                    var affixes = new List<AffixSnapshot>();
+                    foreach (var property in properties)
+                    {
+                        var p = property.Value;
+                        if (p.Uid != stack.Uid) continue;
+                        var source = profile.Catalog.Affixes.SingleOrDefault(a => a && Key(a.id) == p.Property && (int)a.statKey == p.Stat);
+                        if (!source) { error = "Unknown extracted modifier"; return false; }
+                        affixes.Add(new AffixSnapshot(source.id,AffixStatKeys.Key(source.statKey),p.Value));
+                    }
+                    snapshot.affixes = affixes.ToArray();
+                }
+                if (stack.X == -1)
+                {
+                    var slot = (EquipmentSlot)stack.Y;
+                    if (EquipmentSlots.IsMainHand(slot))
+                    {
+                        // ECS groups by melee/ranged. The profile keeps primary/secondary, reversed for Archer.
+                        var original = entry.equipment.entries.FirstOrDefault(e => e.item.uid == snapshot.uid);
+                        if (original != null) slot = (EquipmentSlot)Enum.Parse(typeof(EquipmentSlot),original.slot);
+                        if (stack.Y == (result.WeaponSet == 1 ? 12 : 1)) kit.weaponSet = slot == EquipmentSlot.AltWeapon ? 1 : 0;
+                        if (definition.grantedWeapon && definition.grantedWeapon.IsRanged)
+                        {
+                            string id = definition.grantedWeapon.weaponId;
+                            returned.SetLoaded(snapshot.uid,id,result.Ammo.Loaded);
+                            returned.SetReserve(id,result.Ammo.Reserve,false);
+                        }
+                    }
+                    gear.Add(new ContainerEntry { slot = slot.ToString(), item = snapshot });
+                }
+                else
+                {
+                    bag.Add(new ContainerEntry { x = stack.X, y = stack.Y, item = snapshot });
+                    if (stack.X >= kit.bag.width) kit.belt[stack.X-kit.bag.width] =
+                        string.IsNullOrEmpty(snapshot.uid) ? "i:"+key : "u:"+snapshot.uid;
+                }
+            }
+            kit.bag.entries = bag.ToArray();
+            kit.equipment.entries = gear.ToArray();
+            kit.Seal();
+            return true;
+        }
+
+        private static uint Key(string id)
+        {
+            uint hash = 2166136261;
+            foreach (char c in id) hash = unchecked((hash ^ c)*16777619);
+            return hash;
+        }
+    }
+}

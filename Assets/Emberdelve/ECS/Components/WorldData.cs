@@ -85,5 +85,5 @@ namespace Emberdelve.Components
         public Entity Victim;
     }
     public struct BotBrain : IComponentData { public Entity Target; public bool Searched; }
-    public struct EnemySpawn : IBufferElementData { public int Home, Patrol; }
+    public struct EnemySpawn : IBufferElementData { public int Home, Patrol, Identity; }
 }

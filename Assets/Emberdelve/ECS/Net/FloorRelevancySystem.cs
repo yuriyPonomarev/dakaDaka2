@@ -23,9 +23,11 @@ namespace Emberdelve.Net
             var pairs = filter.GhostRelevancySet;
             pairs.Clear();
             foreach (var member in SystemAPI.Query<RefRO<ConnectionState>>().WithAll<NetworkStreamInGame>())
-            foreach (var (resident,ghost) in SystemAPI.Query<RefRO<FloorResident>,RefRO<GhostInstance>>())
+            foreach (var (resident,ghost,entity) in SystemAPI.Query<RefRO<FloorResident>,RefRO<GhostInstance>>().WithEntityAccess())
             {
-                if (resident.ValueRO.Floor != member.ValueRO.Floor || ghost.ValueRO.ghostId <= 0) continue;
+                if (ghost.ValueRO.ghostId <= 0 || resident.ValueRO.Floor != member.ValueRO.Floor &&
+                        (!SystemAPI.HasComponent<GhostOwner>(entity) ||
+                         SystemAPI.GetComponent<GhostOwner>(entity).NetworkId != member.ValueRO.Player)) continue;
                 pairs.TryAdd(new RelevantGhostForConnection(member.ValueRO.Player,ghost.ValueRO.ghostId),1);
             }
         }

@@ -112,7 +112,13 @@ namespace Emberdelve.Flow
             }
 
             const string modularScenePath = "Assets/Emberdelve/Scenes/Emberdelve_ModularCrypts.unity";
-            if (SceneUtility.GetBuildIndexByScenePath(modularScenePath) < 0)
+            bool ecs = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ember-ecs-raid") >= 0;
+            if (ecs && SceneUtility.GetBuildIndexByScenePath("Assets/Emberdelve/ECS/Scenes/NetworkFloor.unity") < 0)
+            {
+                GameEvents.RaiseToast("NetworkFloor is not included in this build");
+                return;
+            }
+            if (!ecs && SceneUtility.GetBuildIndexByScenePath(modularScenePath) < 0)
             {
                 GameEvents.RaiseToast("The crypt map is unavailable in this build. Rebuild with Emberdelve_ModularCrypts included.");
                 Debug.LogError("[Emberdelve][Lobby] cannot start raid: required modular scene is missing from Build Settings");
@@ -120,7 +126,7 @@ namespace Emberdelve.Flow
             }
 
             DungeonModuleCatalog catalog = Resources.Load<DungeonModuleCatalog>("Emberdelve/DungeonModuleCatalog");
-            if (catalog == null || catalog.Modules == null || catalog.Modules.Length == 0)
+            if (!ecs && (catalog == null || catalog.Modules == null || catalog.Modules.Length == 0))
             {
                 GameEvents.RaiseToast("The required modular crypt catalog is missing. No raid was started.");
                 Debug.LogError("[Emberdelve][Lobby] cannot start raid: required Resources/Emberdelve/DungeonModuleCatalog is missing or empty");
@@ -137,7 +143,7 @@ namespace Emberdelve.Flow
                 return;
             }
             Debug.Log("[Emberdelve][Lobby] starting Squire Royale offline mode=" + RunContext.SelectedRoyaleMode);
-            try { SceneManager.LoadScene(NetTuning.ModularDungeonSceneName); }
+            try { SceneManager.LoadScene(ecs ? "NetworkFloor" : NetTuning.ModularDungeonSceneName); }
             catch (System.Exception)
             {
                 Emberdelve.Items.OfflineProfileSession.CancelDeparture(out _);

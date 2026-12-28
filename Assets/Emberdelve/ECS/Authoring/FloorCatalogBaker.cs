@@ -45,6 +45,11 @@ namespace Emberdelve.Authoring
                 AddComponent<PopulationTarget>(room);
                 AddComponent<FloorPhase>(room);
                 AddBuffer<RosterEntry>(room);
+                AddComponent<ZoneState>(room);
+                AddComponent<FloorTransit>(room);
+                AddComponent<DescentPortal>(room);
+                AddComponent<ExtractionPoint>(room);
+                AddBuffer<GroupHold>(room);
                 AddComponent(room,new FloorShapes
                 {
                     Door = Shape(new float3(1.86f,2.38f,.16f)),

@@ -2,6 +2,7 @@
   "name": "Emberdelve.Runtime",
   "references": [
     "OpenIK.Runtime",
+    "Emberdelve.App",
     "Emberdelve.Rules",
     "Emberdelve.Components",
     "Unity.InputSystem",

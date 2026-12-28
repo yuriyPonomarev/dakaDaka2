@@ -26,7 +26,8 @@ namespace Emberdelve.EditorTools
             if (!config) throw new InvalidOperationException("Raid configuration missing");
             track(config);
             int seconds = Rules.RaidCountdownRules.NormalizeDurationSeconds(config.raidDurationSeconds);
-            return new RaidSettings { DurationTicks = config.enableRaidCountdown ? checked(seconds*SliceRoom.Hz) : 0, Bots = 1 };
+            return new RaidSettings { DurationTicks = config.enableRaidCountdown ? checked(seconds*SliceRoom.Hz) : 0,
+                ExitTicks = Mathf.Max(1,Mathf.CeilToInt(config.extractionHoldDuration*SliceRoom.Hz)), Bots = 1 };
         }
 
         public AxemanStats Enemy(Action<Object> track)

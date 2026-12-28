@@ -6,7 +6,9 @@
     "Unity.Entities",
     "Unity.NetCode",
     "Unity.Collections",
-    "Unity.Mathematics"
+    "Unity.Mathematics",
+    "Unity.Transforms",
+    "Unity.Networking.Transport"
   ],
   "autoReferenced": false
 }

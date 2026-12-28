@@ -246,6 +246,7 @@
 | `OwnerActionAudioSystem` | Emberdelve.Audio | озвучивает действия своего игрока |
 | `EnemyAudioSystem` | Emberdelve.Audio | ведёт длинные звуки мобов |
 | `WorldPropAudioSystem` | Emberdelve.Audio | озвучивает двери, сундуки, бочки |
+| `RaidGateViewSystem` | Emberdelve.View | рисует доступные порталы, выход и границу зоны |
 | `MusicMixSystem` | Emberdelve.Audio | смешивает фон и боевую музыку |
 | `AudioPlaySystem` | Emberdelve.Audio | выбирает клип, громкость и источник |
 | `AttachedAudioSystem` | Emberdelve.Audio | ведёт источник за сущностью |

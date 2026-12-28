@@ -27,6 +27,14 @@ namespace Emberdelve.Simulation.Player
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
+            if (SystemAPI.TryGetSingleton<FloorTransit>(out var travel) && travel.Active)
+            {
+                foreach (var body in SystemAPI.Query<RefRW<KinematicCharacterBody>>().WithAll<PartyMember,Simulate>())
+                {
+                    body.ValueRW.RelativeVelocity = float3.zero;
+                    body.ValueRW.IsGrounded = false;
+                }
+            }
             _context.OnSystemUpdate(ref state, SystemAPI.Time, SystemAPI.GetSingleton<PhysicsWorldSingleton>());
             state.Dependency = new MoveJob { Context = _context }.Schedule(state.Dependency);
         }

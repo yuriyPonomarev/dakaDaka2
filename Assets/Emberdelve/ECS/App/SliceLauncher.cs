@@ -15,7 +15,7 @@ using World = Unity.Entities.World;
 namespace Emberdelve.App
 {
     // Only the standalone slice scene owns these worlds. Keep the existing bootstrap untouched.
-    public sealed class SliceLauncher : MonoBehaviour
+    public sealed partial class SliceLauncher : MonoBehaviour
     {
         public SubScene Content;
         public Camera Camera;
@@ -40,11 +40,32 @@ namespace Emberdelve.App
         private void Start()
         {
             _oldBackground = Application.runInBackground;
+            if (Modules != null && Modules.Length > 0) ConfigureRaid();
+            StartSession();
+        }
+
+        public void StartSession()
+        {
+            if (Running) throw new InvalidOperationException("The session already owns worlds");
+            Result = default;
+            Failure = null;
+            receiptAt = retryAt = 0;
+            staged = connected = settled = false;
             Application.runInBackground = true;
-            ushort port;
-            using (var socket = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0)))
+            ushort port = Port;
+            if (port == 0)
+            {
+                if (Mode == LaunchMode.Client) throw new ArgumentException("Client port required");
+                using var socket = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
                 port = (ushort)((IPEndPoint)socket.Client.LocalEndPoint).Port;
-            var endpoint = NetworkEndpoint.LoopbackIpv4.WithPort(port);
+            }
+            if (!NetworkEndpoint.TryParse(HostAddress,port,out var endpoint,NetworkFamily.Ipv4))
+                throw new ArgumentException("IPv4 address required");
+            var request = new LaunchRequest { Mode = Mode, Address = endpoint, Seed = unchecked((uint)FloorSeedValue),
+                RaidNumber = Mode == LaunchMode.Client ? 0 : (BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(),0) | 1UL),
+                SquadSize = (byte)(Mode == LaunchMode.Offline ? 1 : 2) };
+            Launch = request;
+            startedAt = Time.realtimeSinceStartupAsDouble;
             var original = NetworkStreamReceiveSystem.DriverConstructor;
             var auto = ClientServerBootstrap.AutoConnectPort;
             try
@@ -55,35 +76,45 @@ namespace Emberdelve.App
                 driver.Simulate = SimulateFloorTransport;
 #endif
                 NetworkStreamReceiveSystem.DriverConstructor = driver;
-                Server = ClientServerBootstrap.CreateServerWorld("Slice server");
-                Load(Server);
-                var manager = Server.EntityManager;
-                manager.CreateSingleton(new FloorSeed { Floor = FloorNumber, Seed = FloorSeedValue });
-                manager.CreateSingleton(new LootRoom { Seed = unchecked((uint)LootSeed), Serial = SpawnChest ? 0u : 1u });
-                manager.SetComponentData(manager.CreateEntity(typeof(NetworkStreamRequestListen)),
-                    new NetworkStreamRequestListen { Endpoint = endpoint });
-                Clients = new World[Mathf.Clamp(Players, 1, 2)];
+                EntityManager manager;
+                if (Mode != LaunchMode.Client)
+                {
+                    Server = ClientServerBootstrap.CreateServerWorld("Slice server");
+                    Load(Server);
+                    manager = Server.EntityManager;
+                    manager.CreateSingleton(request);
+                    if (Profile != null) manager.CreateEntity(typeof(PreparedRaid));
+                    manager.CreateSingleton(new FloorSeed { Floor = FloorNumber, Seed = FloorSeedValue });
+                    manager.CreateSingleton(new LootRoom { Seed = unchecked((uint)LootSeed), Serial = SpawnChest ? 0u : 1u });
+                    var listen = ListenExternal ? NetworkEndpoint.AnyIpv4.WithPort(port) : endpoint;
+                    manager.SetComponentData(manager.CreateEntity(typeof(NetworkStreamRequestListen)),
+                        new NetworkStreamRequestListen { Endpoint = listen });
+                }
+                Clients = new World[Mode == LaunchMode.Dedicated ? 0 :
+                    Mode == LaunchMode.Offline || Mode == LaunchMode.Client ? 1 : Mathf.Clamp(Players,1,2)];
                 for (int i = 0; i < Clients.Length; i++)
                 {
                     var world = Clients[i] = ClientServerBootstrap.CreateClientWorld("Slice client " + (i + 1));
                     Load(world);
                     manager = world.EntityManager;
+                    manager.CreateSingleton(request);
+                    manager.CreateSingleton(new RaidReceipt());
                     manager.CreateSingleton(new SliceControl { Automated = Application.isBatchMode || i > 0, Preset = (int)(i == 0 ? LocalKit : PartnerKit) });
-                    if (i == 0)
+                    if (i == 0 && Camera)
                     {
                         world.GetExistingSystemManaged<Emberdelve.UI.HudBindSystem>().Camera = Camera;
                         world.GetExistingSystemManaged<ViewSpawnSystem>().Pool = new SlicePresentation
                             { Chest = ChestView, Player = PlayerView, Archer = ArcherView, Enemy = EnemyView, Camera = Camera, FirstPerson = FirstPerson };
                         if (Modules != null && Modules.Length > 0)
-                    {
-                        var views = world.GetExistingSystemManaged<RoomViewSystem>();
-                        views.Modules = Modules;
-                        views.Door = DoorView;
-                        views.Wall = WallView;
-                        views.Lamp = LampView;
-                        views.Barrel = BarrelView;
-                    }
-                    WorldAudio.BindListener(Camera.transform);
+                        {
+                            var views = world.GetExistingSystemManaged<RoomViewSystem>();
+                            views.Modules = Modules;
+                            views.Door = DoorView;
+                            views.Wall = WallView;
+                            views.Lamp = LampView;
+                            views.Barrel = BarrelView;
+                        }
+                        WorldAudio.BindListener(Camera.transform);
                     }
                     else manager.CreateEntity(typeof(ObserverClient));
                     manager.SetComponentData(manager.CreateEntity(typeof(NetworkStreamRequestConnect)),
@@ -113,13 +144,25 @@ namespace Emberdelve.App
             SceneSystem.LoadSceneAsync(world.Unmanaged, Content.SceneGUID);
         }
 
-        private void OnDestroy()
+        private void OnDestroy() => CloseSession();
+
+        public void CloseSession()
         {
-            if (Clients != null)
-                foreach (var world in Clients)
-                    if (world != null && world.IsCreated) world.Dispose();
-            if (Server != null && Server.IsCreated) Server.Dispose();
+            if (!Running) return;
+            if (Profile != null && !settled && Result.Number == 0) Profile.Abort(staged);
+            if (Clients != null) foreach (var world in Clients) DisposeWorld(world);
+            DisposeWorld(Server);
+            Clients = null;
+            Server = null;
+            Profile = null;
             Application.runInBackground = _oldBackground;
+        }
+
+        private static void DisposeWorld(World world)
+        {
+            if (world == null || !world.IsCreated) return;
+            ScriptBehaviourUpdateOrder.RemoveWorldFromCurrentPlayerLoop(world);
+            world.Dispose();
         }
 
         // Force UDP rather than the in-process IPC shortcut. Simulator settings belong to

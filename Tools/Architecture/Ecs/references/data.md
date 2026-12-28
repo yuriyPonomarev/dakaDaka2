@@ -162,7 +162,7 @@
 | `InventoryItem[]` | Буфер | да | `InventoryCommandSystem` | стопки, размеры и позиции в контейнере, содержимое сумки получает владелец |
 | `ItemRecipes` | Компонент | — | Baker | таблицы и определения для комнаты |
 | `ItemShapes` | Компонент | — | Baker | коллайдеры взаимодействия |
-| `EntryLoadout` | Компонент | — | EcsLoadoutSnapshot | проверенный комплект соединения и выбранное оружие |
+| `EntryLoadout` | Компонент | — | EcsLoadoutSnapshot | проверенный комплект соединения, оружие и боеприпасы |
 | `LootRoom` | Компонент | — | `ItemSpawnSystem` | seed комнаты и номер контейнера |
 | `ItemPlacement` | Компонент | — | `DropSystem`, `CorpseSpawnSystem`, `ItemSpawnSystem` | позиция ожидающего размещения контейнера |
 | `CorpseCreated` | Метка | — | `CorpseSpawnSystem` | исключает повторное создание тела |
@@ -205,10 +205,10 @@
 | `PropState` | Компонент | — | `ColliderStateSystem` | применённое локально состояние объекта |
 | `FloorChanges` | Компонент | да | `FloorChangesSystem` | битовые маски дверей, разбитых бочек и погашенных ламп для владельца |
 | `FloorResident` | Компонент | да | `PlayerSpawnSystem`, `EnemySpawnSystem`, `FloorPopulateSystem` | этаж персонажа, фильтр перед отправкой |
-| `EnemySpawn[]` | Входящий | — | `FloorPopulateSystem` | точки появления и патруля для EnemySpawnSystem |
+| `EnemySpawn[]` | Входящий | — | `FloorPopulateSystem`, `DevSpawnSystem` | точки появления и патруля для EnemySpawnSystem |
 | `FloorMap` | Компонент | — | `FloorPlanSystem`, `FloorPlanReceiveSystem` | собранный план текущего мира |
 | `FloorBuilt` | Компонент | — | `FloorBuildSystem` | метка готовности и контрольное значение плана |
-| `FloorPlanSent` | Компонент | — | `FloorPlanSendSystem` | соединению уже отправлен план |
+| `FloorPlanSent` | Компонент | — | `FloorPlanSendSystem`, `FloorReadySystem` | сервер отправил план, клиент подтвердил сборку в своём мире |
 | `FloorPlanMessage` | RPC | да | `FloorPlanSendSystem` | разовый план, индексы, повороты, связи, заполнения проёмов |
 | `FloorPlan` | Blob | план этажа | `FloorPlanSystem`, `FloorPlanReceiveSystem` | какие комнаты где стоят; сервер считает, клиент получает |
 | `RoomPlacement` | Компонент | — | `FloorBuildSystem` | модуль, позиция, поворот |
@@ -236,7 +236,7 @@
 | `BotGoal` | Компонент | — | `BotPlanSystem` | текущее намерение: добыча, бой, выход |
 | `RoomVisibility` | Флаг | — | `RoomVisibilitySystem` | комната видна игроку |
 | `RaidSettings` | Singleton | — | `FloorCatalogBaker` | длительность рейда в тиках и число ботов |
-| `RaidSnapshot` | Компонент | да | `RaidSnapshotSystem` | только владельцу игрока, фаза, номер этажа, старт, длительность и счётчики группы |
+| `RaidSnapshot` | Компонент | да | `RaidSnapshotSystem` | только владельцу игрока, фаза, номер этажа, старт, длительность, счётчики группы, радиус зоны, порталы и ход удержания |
 | `RaidState` | Singleton | — | `RaidPhaseSystem` | фаза матча |
 | `RaidSeed` | Singleton | — | `RaidPhaseSystem` | число, из которого строится весь рейд |
 | `RaidClock` | Singleton | — | `RaidClockSystem` | обратный отсчёт в тиках сервера |
@@ -245,14 +245,23 @@
 | `PartyMember` | Компонент | да | `PlayerSpawnSystem` | номер отряда |
 | `FloorReady[]` | Входящий | — | `RpcReceiveSystem` | подтверждения и комплект для входа в комнату, разбирает `ConnectApprovalSystem` |
 | `FloorReadyRequest` | RPC | да | `FloorReadySystem` | клиент подтверждает сборку, передаёт версию и выбранный комплект |
-| `DescentPortal` | Компонент | да | `DescentSystem` | волна и вместимость |
-| `GroupHold[]` | Буфер | да | `DescentSystem` | кто из отряда удерживает портал |
-| `FloorTransit` | Флаг | да | `FloorTransitSystem` | персонаж между этажами |
-| `ZoneState` | Singleton | да | `ZoneSystem` | радиус и фаза зоны |
+| `GateSites` | Компонент | — | `NavGridBuildSystem` | три достижимые позиции в центральной комнате |
+| `DevSpawnRequest` | Компонент | — | разработчик | одноразовый запрос на моба локальному серверу в отладочной сборке |
+| `DescentPortal` | Singleton | — | `DescentSystem` | волна и вместимость |
+| `GroupHold[]` | Буфер | — | `DescentSystem` | кто из отряда удерживает портал |
+| `FloorTransit` | Singleton | — | `FloorTransitSystem` | целевой этаж, начало перехода и ожидание подтверждений |
+| `ZoneState` | Singleton | — | `ZoneSystem` | радиус и фаза зоны |
 | `PopulationTarget` | Singleton | — | `PopulationSystem` | сколько участников и мобов нужно |
 | `SpawnRequest[]` | Входящий | — | `PopulationSystem`, `FloorPopulateSystem`, `DevSpawnSystem`, `PlayerJoinSystem`, `DropSystem` | кого создать и где; разбирают `EnemySpawnSystem`, `PlayerSpawnSystem` и `ItemSpawnSystem`, каждая свой вид |
-| `ExtractionPoint` | Компонент | да | `ExtractionSystem` | выход открыт или закрыт |
-| `RunResultData` | RPC | да | `RaidResultSystem` | исход и вынесенная добыча |
+| `ExtractionPoint` | Singleton | — | `ExtractionSystem` | выход открыт или закрыт |
+| `RunResultData` | RPC | да | `RaidResultSystem` | номер, исход, время, этаж и количество вынесенных вещей |
+| `ResultAck` | RPC | да | `RaidTeardownSystem` | номер принятого итога |
+| `ResultSent` | Компонент | — | `RaidResultSystem` | неизменяемый итог на сервере и остаток боеприпасов |
+| `ExtractedStack[]` | Буфер | — | `RaidResultSystem` | серверная копия предметов на момент выхода |
+| `ExtractedStat[]` | Буфер | — | `RaidResultSystem` | свойства вынесенных предметов |
+| `ResultAccepted` | Метка | — | `RaidResultSystem` | подтверждение получено с того же соединения |
+| `RaidReceipt` | Singleton | — | `RaidTeardownSystem` | первый итог на клиенте до закрытия мира |
+| `PreparedRaid` | Метка | — | SliceLauncher | допуск после проверки местного комплекта |
 | `NetworkId` | Компонент | да | Netcode | номер клиента |
 | `PlayerIdentity` | Компонент | да | `ConnectApprovalSystem` | постоянный идентификатор игрока |
 | `CommandTarget` | Компонент | — | `PlayerJoinSystem` | чей ввод принимать от этого клиента |
@@ -263,7 +272,7 @@
 | `FreshCue[]` | Буфер | — | `CueCollectSystem` | новые реакции этого кадра |
 | `ViewPrefabId` | Компонент | да | Baker | какой вид создать |
 | `ViewId` | Компонент | — | `ViewSpawnSystem` | номер созданного вида |
-| `LaunchRequest` | Singleton | — | `GameBootstrap` | режим, адрес, размер отряда, seed |
+| `LaunchRequest` | Singleton | — | `GameBootstrap`, SliceLauncher | режим, адрес, размер отряда, seed и номер рейда |
 | `BootstrapProbe` | Компонент | — | `BootstrapProbeAuthoring` | версия маркера пробной SubScene |
 | `ProbeReadyRpc` | RPC | да | `ProbeJoinSystem` | клиент загрузил пробную SubScene |
 | `MovementConfig` | Singleton | — | `WorldSetupSystem` | ссылка на Blob движения |
