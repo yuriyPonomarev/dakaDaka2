@@ -1,7 +1,9 @@
 using System;
 using Emberdelve.App;
 using Emberdelve.Components;
+using Emberdelve.Simulation.Combat;
 using Emberdelve.Simulation.World;
+using Unity.Mathematics;
 using Unity.Entities;
 using Unity.NetCode;
 using UnityEditor;
@@ -67,6 +69,20 @@ namespace Emberdelve.EditorTools
             return snapshot.Members == members && snapshot.Phase == phase;
         }
 
+        private static bool ReachesBody(ref SwingStep step, float eye, int lead, float distance, DynamicBuffer<HitVolume> volumes)
+        {
+            var target = new RigidTransform(quaternion.identity,new float3(0,0,distance));
+            for (int i = 0; i < step.Path.Length; ++i)
+            {
+                var edge = step.Path[i];
+                float travel = step.Travel.Length == 0 ? 0 : math.min(step.Travel[lead+edge.Tick],distance-step.TravelStop);
+                var origin = new float3(0,eye,travel);
+                if (CombatTrace.Touch(target,volumes,origin+edge.A,origin+edge.B,step.Radius,out var zone,out _,out _) &&
+                    zone == Core.HitLocation.Body) return true;
+            }
+            return false;
+        }
+
         private static void Poll()
         {
             if (!EditorApplication.isPlaying || !Application.isPlaying || frame == Time.frameCount) return;
@@ -113,7 +129,21 @@ namespace Emberdelve.EditorTools
                                     "Travel timeline "+role+" "+i);
                             }
                             if (role == Rules.CryptPostPlan.Kind.Widow)
+                            {
                                 Check(kit.Steps[2].PassThrough && kit.Steps[2].FollowUp == 0 && kit.Steps[2].Warning.Length == 130,"Widow spin and follow-up");
+                                using var party = em.CreateEntityQuery(typeof(PartyMember),typeof(HitVolume));
+                                using var members = party.ToEntityArray(Unity.Collections.Allocator.Temp);
+                                var volumes = em.GetBuffer<HitVolume>(members[0],true);
+                                ref var hook = ref kit.Steps[0];
+                                ref var leap = ref kit.Steps[1];
+                                Debug.Log($"[Raid] Widow melee={tuning.Reach} hook={hook.StartBand.y} leap={leap.StartBand.x} stop={leap.TravelStop}");
+                                Check(tuning.Reach == hook.StartBand.y && tuning.Reach >= 1.1f && leap.StartBand.x >= 2.6f,
+                                    "Widow must close to the hook instead of leaping from point blank");
+                                Check(ReachesBody(ref hook,kit.Eye,tuning.Windup,tuning.Reach,volumes) &&
+                                    !ReachesBody(ref hook,kit.Eye,tuning.Windup,1.4f,volumes),"Widow hook contact boundary");
+                                Check(!leap.PassThrough && leap.TravelStop >= 1f &&
+                                    ReachesBody(ref leap,kit.Eye,tuning.Windup,3.2f,volumes),"Widow landing and dagger contact");
+                            }
                         }
                         if (role == Rules.CryptPostPlan.Kind.Mage)
                             Check(tuning.Underhand > tuning.Angle && tuning.UnderhandChance > 0 && tuning.UnderhandChance < 1,

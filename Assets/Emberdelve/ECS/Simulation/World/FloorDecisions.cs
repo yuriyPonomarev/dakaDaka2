@@ -110,7 +110,7 @@ namespace Emberdelve.Simulation.World
                 if (!hunting)
                 {
                     mind.Retreating = mind.Cornered = mind.Approaching = false;
-                    mind.Pending = mind.TravelBands = 0;
+                    mind.Pending = mind.TravelBands = mind.RetreatTicks = 0;
                     mind.RingIn = 0;
                     if (mind.Patrol != mind.Home && math.distancesq(position.xz,grid.Center(goal).xz) < .16f)
                     {
@@ -326,6 +326,17 @@ namespace Emberdelve.Simulation.World
                 }
                 if (!charging)
                 {
+                    if (stats.Kind == CryptPostPlan.Kind.Widow)
+                    {
+                        // A spin can finish against the other capsule with no cooldown.
+                        // Preserve the queued hook, but never let a wall stall it indefinitely.
+                        if (distance < WidowSpacing.Minimum && mind.RetreatTicks < SliceRoom.Hz*2/5)
+                        {
+                            ++mind.RetreatTicks;
+                            continue;
+                        }
+                        mind.RetreatTicks = 0;
+                    }
                     uint key = math.hash(new int2(seed.Value,SystemAPI.GetComponent<PlayerIdentity>(actor).Value));
                     int variant = 0, lead = stats.Windup, active = (int)math.ceil(.08f*SliceRoom.Hz), recovery = stats.Recovery;
                     if (stats.Ranged)

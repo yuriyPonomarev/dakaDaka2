@@ -49,6 +49,28 @@ namespace Emberdelve.Simulation.World
         }
     }
 
+    internal static class WidowSpacing
+    {
+        public const float Minimum = 1.05f;
+
+        public static float3 Backstep(CollisionWorld world, float3 position, float3 aim, float room)
+        {
+            float3 back = -math.normalizesafe(aim);
+            float3 side = math.cross(math.up(),back);
+            // Prefer a straight step, then try the two diagonals. Use the actual
+            // floor and walls here because the step can be shorter than a grid cell.
+            for (int i = 0; i < 3; ++i)
+            {
+                float3 dir = i == 0 ? back : math.normalizesafe(back+(i == 1 ? side : -side));
+                if (world.SphereCast(position+math.up()*.85f,.33f,dir,room,Sight.Level)) continue;
+                float3 end = position+dir*room;
+                if (world.CastRay(new RaycastInput { Start = end+math.up()*.25f,
+                    End = end-math.up()*.25f, Filter = Sight.Level },out var hit) && hit.SurfaceNormal.y > .7f) return dir;
+            }
+            return default;
+        }
+    }
+
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
     [BurstCompile, UpdateInGroup(typeof(CommandStage))]
     public partial struct SteeringSystem : ISystem
@@ -77,6 +99,24 @@ namespace Emberdelve.Simulation.World
                     bool close = stats.Ranged ? !mind.Approaching : math.lengthsq(aim) < stats.Reach*stats.Reach*.5625f;
                     if (idle || striking || swing.Windup > 0 || (hunting && !mind.Retreating &&
                         (stats.Alarm > 0 || (close && focus.ValueRO.Visible)))) dir = default;
+                    if (!idle && !striking && swing.Windup == 0 && hunting && focus.ValueRO.Visible &&
+                        stats.Kind == Rules.CryptPostPlan.Kind.Widow && SystemAPI.HasComponent<LocalTransform>(focus.ValueRO.Actor))
+                    {
+                        // The perception position can be six ticks old. Brake against the
+                        // live target and leave a small margin inside the hook's range.
+                        aim = SystemAPI.GetComponent<LocalTransform>(focus.ValueRO.Actor).Position-pose.ValueRO.Position;
+                        aim.y = 0;
+                        float distance = math.length(aim);
+                        float stop = stats.Reach-.04f;
+                        if (distance > stop) speed = math.min(speed,(distance-stop)*SliceRoom.Hz);
+                        else dir = default;
+                        if (distance < WidowSpacing.Minimum && distance > .001f)
+                        {
+                            var world = SystemAPI.GetSingleton<PhysicsWorldSingleton>().CollisionWorld;
+                            dir = WidowSpacing.Backstep(world,pose.ValueRO.Position,aim,stop-distance);
+                            speed = math.min(stats.Patrol,(stop-distance)*SliceRoom.Hz);
+                        }
+                    }
                     Entity pass = Entity.Null;
                     if (!idle && striking && !swing.Recoil.IsValid)
                     {

@@ -38,6 +38,12 @@ namespace Emberdelve.Authoring
             AddComponent(room,new FloorCatalog { Value = definitions });
             if (source.Dungeon)
             {
+                // The profiles come from editor adapters discovered by reflection.
+                // Their assembly is outside the baker's automatic version tracking.
+                DependsOn(UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEditor.MonoScript>(
+                    "Assets/Emberdelve/Editor/FloorTerrainImporter.cs"));
+                DependsOn(UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEditor.MonoScript>(
+                    "Assets/Emberdelve/Editor/CombatProfileImporter.cs"));
                 AddComponent(room,importer.Raid(asset => DependsOn(asset)));
                 AddComponent<RaidState>(room);
                 AddComponent<RaidSeed>(room);

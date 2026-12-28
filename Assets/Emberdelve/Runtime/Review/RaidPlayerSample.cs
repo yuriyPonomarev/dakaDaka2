@@ -178,6 +178,14 @@ namespace Emberdelve.Review
             {
                 if (counts.Count == 0) throw new InvalidOperationException("No monsters to inspect");
                 tourRoles = counts.Keys.OrderBy(kind => kind).ToArray();
+                var args = Environment.GetCommandLineArgs();
+                int filter = Array.IndexOf(args,"-ember-sample-role");
+                if (filter >= 0)
+                {
+                    if (filter+1 >= args.Length || !Enum.TryParse(args[filter+1],true,out Rules.CryptPostPlan.Kind role) ||
+                        !counts.ContainsKey(role)) throw new InvalidOperationException("Requested monster absent from this raid");
+                    tourRoles = new[] { role };
+                }
                 chapterSeconds = 12d/tourRoles.Length;
             }
             using var agents = botsQuery.ToEntityArray(Allocator.Temp);
@@ -355,6 +363,13 @@ namespace Emberdelve.Review
                         if (entry.Monster != null && ViewPrefabId.Role(entry.Prefab) == kind && entry.Object &&
                             entry.Object.activeInHierarchy && entry.Object.transform.Find("Attack_Telegraph") is Transform warning &&
                             warning.gameObject.activeInHierarchy) Mark("client warning");
+                }
+                if (tourRoles.Length == 1 && kind == Rules.CryptPostPlan.Kind.Widow && attack.Swing.IsValid &&
+                    em.HasComponent<LocalTransform>(attack.Victim))
+                {
+                    var delta = em.GetComponentData<LocalTransform>(attack.Victim).Position-em.GetComponentData<LocalTransform>(enemy).Position;
+                    float gap = Mathf.Sqrt(delta.x*delta.x+delta.z*delta.z);
+                    Debug.Log($"[RaidSample] Widow move={attack.Variant} windup={attack.Windup} committed={attack.Committed} gap={gap:F3}m");
                 }
                 if (attack.Alarmed) Mark("alarm");
                 if (attack.Windup > 0) Mark("windup "+attack.Variant);

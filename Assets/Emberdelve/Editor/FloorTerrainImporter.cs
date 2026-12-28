@@ -62,6 +62,9 @@ namespace Emberdelve.EditorTools
                 Underhand = a.castUnderhandAngle*Mathf.Deg2Rad, UnderhandChance = a.castUnderhandChance,
                 Recovery = Ticks(a.IsCaster ? a.castRecoverySeconds : EnemyAttackPhase.ArcherRecoverySeconds)
             };
+            // The point-blank fallback must end at the hook's reach. In the gap
+            // before the leap band, keep closing instead of jumping from melee.
+            if (kind == Mob.Widow) stats.Reach = kit.Value.Steps[0].StartBand.y;
             if (a.IsArcher)
             {
                 stats.MinSpeed = a.attackWeapon.projectileSpeedMin;

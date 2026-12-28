@@ -244,6 +244,13 @@ namespace Emberdelve.EditorTools
                     step.TravelStop = pattern.enemyTravelStop;
                     step.PassThrough = pattern.enemyPassThrough;
                     step.FollowUp = pattern.enemyFollowUp;
+                    if (skeleton.enemyId == EnemyData.TempleWidowId)
+                    {
+                        // Root spacing against a standing torso. Leave clearance for both
+                        // daggers on landing, without extending either blade's hit volume.
+                        if (!pattern.HasEnemyTravel) step.StartBand.y = Mathf.Min(skeleton.attackRange,1.15f);
+                        else if (!step.PassThrough) step.TravelStop = 1.04f;
+                    }
                     if (pattern.HasEnemyTravel)
                     {
                         step.TravelLength = pattern.enemyTravel.Evaluate(1f);

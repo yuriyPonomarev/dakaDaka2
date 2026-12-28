@@ -8,9 +8,11 @@ param(
     [switch]$Look,
     [switch]$Effects,
     [switch]$Monsters,
+    [ValidateSet('Archer','Mage','Widow','Axeman','Knight')][string]$MonsterRole,
     [switch]$Single
 )
 $ErrorActionPreference = 'Stop'
+if ($MonsterRole) { $Monsters = $true }
 if ($Monsters -and (!$Single -or $First -ne 'ECS' -or $Effects)) { throw 'Use -Monsters with -First ECS -Single' }
 if ($Effects -or $Monsters) { $Look = $true }
 $root = git rev-parse --show-toplevel
@@ -51,6 +53,7 @@ try {
             if ($Look) { $options += '-ember-sample-look' }
             if ($Effects) { $options += '-ember-sample-effects' }
             if ($Monsters) { $options += '-ember-sample-monsters' }
+            if ($MonsterRole) { $options += @('-ember-sample-role',$MonsterRole) }
             if ($Video -and $i -eq 1) { $options += '-ember-sample-video' }
             $player = Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -ArgumentList $options -WindowStyle Hidden -PassThru
             try {
