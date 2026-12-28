@@ -1,17 +1,30 @@
 using Emberdelve.Components;
 using Unity.Entities;
 using Unity.Transforms;
+using Unity.Mathematics;
+using Unity.Physics;
 using UnityEngine;
 
 namespace Emberdelve.Authoring
 {
     public interface IFloorImporter
     {
+        RoomTerrain Terrain(int floor, int module, System.Action<Object> track);
+        AxemanStats Enemy(System.Action<Object> track);
         BlobAssetReference<FloorDefinitions> Build(System.Action<Object> track);
     }
 
     public sealed class FloorCatalogBaker : Baker<SliceRoomAuthoring>
     {
+        private BlobAssetReference<Unity.Physics.Collider> Shape(float3 size, float3 offset = default)
+        {
+            var shape = Unity.Physics.BoxCollider.Create(new BoxGeometry
+            { Size = size, Center = offset, Orientation = quaternion.identity, BevelRadius = 0 },
+                CollisionMatrix.For(CollisionLayers.World));
+            AddBlobAsset(ref shape,out _);
+            return shape;
+        }
+
         public override void Bake(SliceRoomAuthoring source)
         {
 #if UNITY_EDITOR
@@ -22,6 +35,17 @@ namespace Emberdelve.Authoring
             AddBlobAsset(ref definitions,out _);
             var room = GetEntity(TransformUsageFlags.None);
             AddComponent(room,new FloorCatalog { Value = definitions });
+            if (source.Dungeon)
+            {
+                AddComponent(room,new FloorShapes
+                {
+                    Door = Shape(new float3(1.86f,2.38f,.16f)),
+                    Jamb = Shape(new float3(.16f,2.38f,.18f),new float3(-.86f,0,0)),
+                    Wall = Shape(new float3(2,5,.36f)), Closure = Shape(new float3(4,5,.5f)),
+                    Barrel = Shape(new float3(.76f,1.22f,.76f)), Lamp = Shape(new float3(.24f,1.6f,.24f)),
+                    Enemy = importer.Enemy(asset => DependsOn(asset))
+                });
+            }
             var templates = AddBuffer<RoomTemplate>(room);
             for (int i = 0; i < definitions.Value.Floors.Length; ++i)
             {
@@ -33,6 +57,14 @@ namespace Emberdelve.Authoring
                     AddComponent(template,new RoomPlacement { Module = floor.Modules[j].Id, Floor = i+1, Cell = -1 });
                     AddComponent(template,LocalTransform.Identity);
                     AddComponent<LocalToWorld>(template);
+                    if (source.Dungeon)
+                    {
+                        var terrain = importer.Terrain(i+1,j,asset => DependsOn(asset));
+                        AddBlobAsset(ref terrain.Surface,out _);
+                        AddBlobAsset(ref terrain.Solid,out _);
+                        AddComponent(template,terrain);
+                        AddComponent<RoomVisibility>(template);
+                    }
                     AddBuffer<RoomLink>(template);
                     templates.Add(new RoomTemplate { Prefab = template });
                 }

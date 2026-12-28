@@ -140,6 +140,7 @@
 | `DoorSystem` | Emberdelve.Simulation.World | открывает и закрывает двери |
 | `ChestOpenSystem` | Emberdelve.Simulation.Items | открывает сундук после удержания |
 | `WorldLightSystem` | Emberdelve.Simulation.World | зажигает и гасит источники |
+| `FloorChangesSystem` | Emberdelve.Simulation.World | собирает маски состояний объектов этажа для владельца |
 
 ## 9. Предметы
 

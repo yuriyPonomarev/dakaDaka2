@@ -24,6 +24,53 @@ namespace Emberdelve.EditorTools
     public static class EmberdelveEcsSliceBuilder
     {
         private const string Root = "Assets/Emberdelve/ECS/Scenes/";
+        public const string FloorScene = Root + "NetworkFloor.unity";
+        public const string TerrainScene = Root + "FloorContent.unity";
+
+        public static void InstallFloor()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode ||
+                new[] { MainScene, RoomScene, FloorScene, TerrainScene }.Any(p => SceneManager.GetSceneByPath(p).isLoaded))
+                throw new InvalidOperationException("Slice scene in use");
+            foreach (var path in new[] { RoomScene, MainScene })
+            {
+                var scene = EditorSceneManager.OpenScene(path,OpenSceneMode.Additive);
+                try
+                {
+                    var roots = scene.GetRootGameObjects();
+                    if (path == RoomScene)
+                    {
+                        var room = roots.Select(x => x.GetComponent<SliceRoomAuthoring>()).Single(x => x);
+                        room.Geometry = Array.Empty<Box>();
+                        room.Dungeon = true;
+                    }
+                    else
+                    {
+                        Object.DestroyImmediate(roots.Single(x => x.name == "Practice hall"));
+                        var game = scene.GetRootGameObjects().Select(x => x.GetComponent<SliceLauncher>()).Single(x => x);
+                        game.Content.SceneAsset = AssetDatabase.LoadAssetAtPath<SceneAsset>(TerrainScene);
+                        game.Modules = Enumerable.Range(1,3).SelectMany(f => FloorCatalogImporter.Catalog(f).Modules)
+                            .Select(x => x.gameObject).ToArray();
+                        const string props = "Assets/DakaDakaCryptDemo/MiniMapModules_Raid/";
+                        game.DoorView = AssetDatabase.LoadAssetAtPath<GameObject>(props+"Plug_Door.prefab");
+                        game.WallView = AssetDatabase.LoadAssetAtPath<GameObject>(props+"Plug_Wall.prefab");
+                        game.LampView = AssetDatabase.LoadAssetAtPath<GameObject>(
+                            "Assets/Emberdelve/Art/Generated/PrimitiveProps/PH_StandingTorch.prefab");
+                        game.BarrelView = AssetDatabase.LoadAssetAtPath<GameObject>(
+                            "Assets/Emberdelve/Art/ThirdParty/KayKit/Dungeon/fbx/barrel_large.fbx");
+                        game.FirstPerson = true;
+                        game.SpawnChest = false;
+                        game.FloorSeedValue = 2043687868;
+                        game.Camera.clearFlags = CameraClearFlags.SolidColor;
+                        game.Camera.backgroundColor = new Color(.036f,.048f,.07f);
+                    }
+                    string destination = path == RoomScene ? TerrainScene : FloorScene;
+                    if (!EditorSceneManager.SaveScene(scene,destination,true)) throw new IOException(destination);
+                }
+                finally { EditorSceneManager.CloseScene(scene,true); }
+            }
+        }
+
         public const string MainScene = Root + "NetworkSlice.unity";
         public const string RoomScene = Root + "SliceRoom.unity";
         public const string Warrior = "Assets/Emberdelve/Data/Class_Warrior.asset";

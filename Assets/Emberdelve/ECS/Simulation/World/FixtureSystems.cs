@@ -1,0 +1,106 @@
+using Emberdelve.Components;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.NetCode;
+using Unity.Transforms;
+
+namespace Emberdelve.Simulation.World
+{
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
+    [UpdateInGroup(typeof(InteractionStage))]
+    public partial struct DoorSystem : ISystem
+    {
+        public void OnUpdate(ref SystemState state)
+        {
+            foreach (var events in SystemAPI.Query<DynamicBuffer<InteractionDone>>())
+            for (int i = events.Length-1; i >= 0; --i)
+            {
+                var target = events[i].Target;
+                if (!SystemAPI.HasComponent<DoorLatch>(target)) continue;
+                var latch = SystemAPI.GetComponent<DoorLatch>(target);
+                events.RemoveAt(i);
+                if (latch.Open)
+                {
+                    bool occupied = false;
+                    var door = SystemAPI.GetComponent<LocalTransform>(target);
+                    foreach (var actor in SystemAPI.Query<RefRO<LocalTransform>>().WithAll<PlayerIdentity>())
+                    {
+                        var local = math.abs(door.InverseTransformPoint(actor.ValueRO.Position));
+                        if (local.x < 1.27f && local.z < .46f && local.y < 2) { occupied = true; break; }
+                    }
+                    if (occupied) continue;
+                }
+                SystemAPI.SetComponent(target,new DoorLatch { Open = !latch.Open });
+            }
+            // A patrol may push open the next door on its path, never a wall or a hidden passage.
+            foreach (var (door,pose) in SystemAPI.Query<RefRW<DoorLatch>,RefRO<LocalTransform>>())
+            {
+                if (door.ValueRO.Open) continue;
+                foreach (var (enemy,steer) in SystemAPI.Query<RefRO<LocalTransform>,RefRO<Steering>>().WithAll<EnemyBrain>())
+                {
+                    var local = pose.ValueRO.InverseTransformPoint(enemy.ValueRO.Position);
+                    if (math.abs(local.x) < 1 && math.abs(local.z) < 1.1f &&
+                        local.z*math.dot(steer.ValueRO.Direction,math.forward(pose.ValueRO.Rotation)) < 0)
+                    {
+                        door.ValueRW.Open = true;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
+    [UpdateInGroup(typeof(InteractionStage))]
+    public partial struct WorldLightSystem : ISystem
+    {
+        public void OnUpdate(ref SystemState state)
+        {
+            foreach (var events in SystemAPI.Query<DynamicBuffer<InteractionDone>>())
+            for (int i = events.Length-1; i >= 0; --i)
+            {
+                var target = events[i].Target;
+                if (!SystemAPI.HasComponent<WorldLight>(target)) continue;
+                bool dark = SystemAPI.GetComponent<WorldLight>(target).Dark;
+                SystemAPI.SetComponent(target,new WorldLight { Dark = !dark });
+                events.RemoveAt(i);
+            }
+        }
+    }
+
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
+    [UpdateInGroup(typeof(DamageStage))]
+    public partial struct BreakableSystem : ISystem
+    {
+        public void OnUpdate(ref SystemState state)
+        {
+            foreach (var (barrel,hits) in SystemAPI.Query<RefRW<Breakable>,DynamicBuffer<PropHit>>())
+            {
+                if (hits.IsEmpty) continue;
+                foreach (var hit in hits)
+                    if (hit.Amount > 0 && math.isfinite(hit.Amount))
+                        barrel.ValueRW.Remaining = math.max(0,barrel.ValueRO.Remaining-hit.Amount);
+                hits.Clear();
+            }
+        }
+    }
+
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
+    [UpdateInGroup(typeof(InteractionStage),OrderLast = true)]
+    public partial struct FloorChangesSystem : ISystem
+    {
+        public void OnCreate(ref SystemState state) => state.RequireForUpdate<NavGrid>();
+        public void OnUpdate(ref SystemState state)
+        {
+            var snapshot = new FloorChanges();
+            foreach (var (prop,latch) in SystemAPI.Query<RefRO<FloorProp>,RefRO<DoorLatch>>())
+                if (latch.ValueRO.Open) snapshot.Doors |= 1ul << prop.ValueRO.Index;
+            foreach (var (prop,light) in SystemAPI.Query<RefRO<FloorProp>,RefRO<WorldLight>>())
+                if (light.ValueRO.Dark) snapshot.Dark |= 1u << prop.ValueRO.Index;
+            foreach (var (prop,barrel) in SystemAPI.Query<RefRO<FloorProp>,RefRO<Breakable>>())
+                if (barrel.ValueRO.Remaining <= 0) snapshot.Broken |= 1u << prop.ValueRO.Index;
+            foreach (var changes in SystemAPI.Query<RefRW<FloorChanges>>())
+                changes.ValueRW = snapshot;
+        }
+    }
+}

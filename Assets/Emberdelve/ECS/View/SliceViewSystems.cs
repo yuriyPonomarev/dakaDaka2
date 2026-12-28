@@ -18,7 +18,7 @@ namespace Emberdelve.View
         public float Eye;
         public byte Reaction, Strength;
         public float ReactionDuration;
-        public bool Crouched, Grounded, Dead, Shield, Guard, Bow, Drawing, Reloading, Swing, Recoiling;
+        public bool EnemyAttack, Crouched, Grounded, Dead, Shield, Guard, Bow, Drawing, Reloading, Swing, Recoiling;
     }
 
     public interface ISlicePose
@@ -67,7 +67,7 @@ namespace Emberdelve.View
         {
             float speed = frame.Speed;
             bool crouched = frame.Crouched, grounded = frame.Grounded, dead = frame.Dead;
-            string gait = dead ? "Death" : !grounded ? "Jump" : crouched ? "Crouch" :
+            string gait = dead ? "Death" : frame.EnemyAttack ? "Attack" : !grounded ? "Jump" : crouched ? "Crouch" :
                 speed < Emberdelve.AI.LocomotionGait.StandBelow ? "Idle" : speed > Emberdelve.AI.LocomotionGait.RunFrom ? "Run" : "Walk";
             if (animator != null && animator.runtimeAnimatorController != null)
             {
@@ -214,6 +214,27 @@ namespace Emberdelve.View
                     }
                 }
                 item.Frame = frame;
+            }
+        }
+    }
+
+    [WorldSystemFilter(WorldSystemFilterFlags.ClientSimulation)]
+    [UpdateInGroup(typeof(PresentationSystemGroup)), UpdateAfter(typeof(PoseInputSystem))]
+    [UpdateBefore(typeof(WeaponViewSystem))]
+    public partial class EnemyViewSystem : SystemBase
+    {
+        protected override void OnUpdate()
+        {
+            var pool = World.GetExistingSystemManaged<ViewSpawnSystem>().Pool;
+            if (pool == null) return;
+            var tick = SystemAPI.GetSingleton<NetworkTime>().InterpolationTick;
+            if (!tick.IsValid) return;
+            foreach (var (view,attack) in SystemAPI.Query<RefRO<ViewId>,RefRO<AttackChoice>>())
+            {
+                var swing = attack.ValueRO.Swing;
+                var item = pool.Instances[view.ValueRO.Value];
+                item.Frame.EnemyAttack = swing.IsValid && tick.TicksSince(swing) >= 0 &&
+                    (attack.ValueRO.Windup > 0 || tick.TicksSince(swing) < SliceRoom.Hz);
             }
         }
     }

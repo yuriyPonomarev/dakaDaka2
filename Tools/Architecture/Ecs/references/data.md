@@ -197,6 +197,15 @@
 | `FloorCatalog` | Компонент | — | `FloorCatalogBaker` | ссылка на описания этажей |
 | `FloorDefinitions` | Blob | — | `FloorCatalogBaker` | порядок модулей, доступные стороны и размеры |
 | `RoomTemplate[]` | Буфер | — | `FloorCatalogBaker` | локальные префабы комнат в порядке каталога |
+| `RoomTerrain` | Компонент | — | Baker | поверхность модуля и общий составной коллайдер |
+| `FloorShapes` | Компонент | — | Baker | формы объектов и параметры скелета с топором |
+| `FloorProp` | Компонент | — | `FloorBuildSystem`, `NavGridBuildSystem` | вид объекта, номер и комната |
+| `DoorLatch` | Компонент | — | `DoorSystem` | открыта ли дверь на сервере |
+| `PropHit[]` | Входящий | — | `MeleeSweepSystem`, `ProjectileMoveSystem` | урон от попадания по бочке, разбирает BreakableSystem |
+| `PropState` | Компонент | — | `ColliderStateSystem` | применённое локально состояние объекта |
+| `FloorChanges` | Компонент | да | `FloorChangesSystem` | битовые маски дверей, разбитых бочек и погашенных ламп для владельца |
+| `FloorResident` | Компонент | да | `PlayerSpawnSystem`, `EnemySpawnSystem`, `FloorPopulateSystem` | этаж персонажа, фильтр перед отправкой |
+| `EnemySpawn[]` | Входящий | — | `FloorPopulateSystem` | точки появления и патруля для EnemySpawnSystem |
 | `FloorMap` | Компонент | — | `FloorPlanSystem`, `FloorPlanReceiveSystem` | собранный план текущего мира |
 | `FloorBuilt` | Компонент | — | `FloorBuildSystem` | метка готовности и контрольное значение плана |
 | `FloorPlanSent` | Компонент | — | `FloorPlanSendSystem` | соединению уже отправлен план |
@@ -204,21 +213,21 @@
 | `FloorPlan` | Blob | план этажа | `FloorPlanSystem`, `FloorPlanReceiveSystem` | какие комнаты где стоят; сервер считает, клиент получает |
 | `RoomPlacement` | Компонент | — | `FloorBuildSystem` | модуль, позиция, поворот |
 | `RoomLink[]` | Буфер | — | `FloorBuildSystem` | проходы в соседние комнаты |
-| `SpawnPoint[]` | Буфер | — | Baker | где появляются мобы и вещи |
+| `SpawnPoint[]` | Буфер | — | `NavGridBuildSystem` | где появляются мобы и вещи |
 | `EncounterRef` | Компонент | — | `FloorBuildSystem` | набор мобов для комнаты |
 | `FloorId` | Компонент | да | `FloorTransitSystem` | на каком этаже сущность |
 | `FloorPhase` | Компонент | да | `FloorFlowSystem` | строится, готов, закрыт |
-| `NavGrid` | Blob | — | `NavGridBuildSystem` | проходимая сетка этажа |
+| `NavGrid` | Компонент | — | `NavGridBuildSystem` | проходимая сетка этажа |
 | `NavBlocker` | Флаг | — | `DoorSystem` | закрывает ячейку сетки |
-| `PathRequest` | Флаг | — | `BrainSystem`, `BotPlanSystem` | нужен новый путь |
+| `PathRequest` | Компонент | — | `BrainSystem`, `BotPlanSystem` | нужен новый путь |
 | `PathStep[]` | Буфер | — | `PathfindSystem` | точки пути |
 | `DoorState` | Компонент | да | `DoorSystem` | открыта, заперта |
-| `Breakable` | Компонент | да | `BreakableSystem` | прочность |
-| `WorldLight` | Компонент | да | `WorldLightSystem` | источник горит или потушен |
+| `Breakable` | Компонент | — | `BreakableSystem` | прочность на сервере, разрушение передаётся в FloorChanges |
+| `WorldLight` | Компонент | — | `WorldLightSystem` | свет на сервере, состояние передаётся в FloorChanges |
 | `Perception` | Компонент | — | `PerceptionSystem` | радиус, угол, очередь обновления |
 | `AggroTarget` | Компонент | — | `PerceptionSystem` | текущая цель |
-| `EnemyBrain` | Компонент | да | `BrainSystem` | состояние и таймер |
-| `AttackChoice` | Компонент | — | `AttackChoiceSystem` | выбранная атака |
+| `EnemyBrain` | Компонент | — | `BrainSystem` | серверный маршрут патруля |
+| `AttackChoice` | Компонент | да | `AttackChoiceSystem` | начало и замах для вида и звука, цель остаётся на сервере |
 | `EnemyRef` | Компонент | да | `EnemySpawnSystem` | ссылка на Blob моба |
 | `EnemyTag` | Метка | да | Baker | это моб |
 | `SteerInput` | Входящий | — | `SteeringSystem` | желаемое направление моба; разбирает `CharacterMoveSystem` |

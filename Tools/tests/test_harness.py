@@ -88,6 +88,8 @@ class SelectionTests(unittest.TestCase):
     def test_network_floor_plan_has_a_focused_gate(self):
         for path in ("ECS/Components/FloorPlanCodec.cs", "ECS/Net/FloorPlanSystems.cs",
                      "Runtime/Rules/FloorLayoutRules.cs", "ECS/Simulation/World/FloorSystems.cs",
+                     "ECS/Scenes/NetworkFloor.unity", "ECS/Simulation/World/FloorNavigation.cs",
+                     "ECS/Net/FloorRelevancySystem.cs", "ECS/View/RoomViewSystem.cs",
                      "Editor/EmberdelveNetEcsFloorGate.cs"):
             self.assertEqual(self.plan("Assets/Emberdelve/" + path)["gates"], ["NetEcsFloor"])
         self.assertIn("NetEcsFloor", SETS["all"])

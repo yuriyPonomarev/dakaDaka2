@@ -34,7 +34,7 @@ namespace Emberdelve.EditorTools
         public static void Run()
         {
             EcsProbeGates.RequireBatch();
-            EditorSceneManager.OpenScene(EmberdelveEcsSliceBuilder.MainScene);
+            EditorSceneManager.OpenScene(EmberdelveEcsSliceBuilder.FloorScene);
             var launcher = Object.FindFirstObjectByType<SliceLauncher>();
             launcher.Players = 2;
             launcher.SimulateFloorTransport = true;
@@ -104,13 +104,16 @@ namespace Emberdelve.EditorTools
             }
         }
 
-        private static void Isolated(FloorCatalog catalog)
+        private static void Isolated(FloorCatalog catalog, EntityManager source, int number)
         {
             using var world = new World("Floor assembly proof", WorldFlags.GameServer);
             var em = world.EntityManager;
             var root = em.CreateEntity(typeof(FloorCatalog),typeof(FloorSeed));
             em.SetComponentData(root,catalog);
-            em.SetComponentData(root,new FloorSeed { Floor = 3, Seed = -13, Mode = 2 });
+            em.SetComponentData(root,new FloorSeed { Floor = number, Seed = -13, Mode = 2 });
+            em.AddComponentData(root,Read<FloorShapes>(source));
+            using var sourceRooms = source.CreateEntityQuery(typeof(RoomTemplate));
+            var templates = source.GetBuffer<RoomTemplate>(sourceRooms.GetSingletonEntity(),true);
             em.AddBuffer<RoomTemplate>(root);
             for (int i = 0; i < catalog.Value.Value.Floors.Length; ++i)
             {
@@ -120,6 +123,8 @@ namespace Emberdelve.EditorTools
                     var template = em.CreateEntity(typeof(Prefab),typeof(RoomPlacement),typeof(RoomLink),
                         typeof(LocalTransform),typeof(LocalToWorld));
                     em.SetComponentData(template,new RoomPlacement { Module = floor.Modules[j].Id, Floor = i+1, Cell = -1 });
+                    var originalRoom = templates[floor.FirstTemplate+j].Prefab;
+                    em.AddComponentData(template,source.GetComponentData<RoomTerrain>(originalRoom));
                     em.GetBuffer<RoomTemplate>(root).Add(new RoomTemplate { Prefab = template });
                 }
             }
@@ -128,6 +133,13 @@ namespace Emberdelve.EditorTools
             plan.Update(world.Unmanaged);
             build.Update(world.Unmanaged);
             var original = Read<FloorMap>(em).Plan.Value.Message;
+            world.GetOrCreateSystem<NavGridBuildSystem>().Update(world.Unmanaged);
+            var grid = Read<NavGrid>(em);
+            var path = em.AddBuffer<PathStep>(root);
+            FloorNavigation.Search(grid,grid.Start,grid.Goal,path);
+            Check(!path.IsEmpty,"No physical route on floor "+number);
+            Debug.Log($"[Floor] floor={number} seed=-13 steps={path.Length}");
+            if (number == 2) return;
             plan.Update(world.Unmanaged);
             build.Update(world.Unmanaged);
             Inspect(em,original);
@@ -225,6 +237,199 @@ namespace Emberdelve.EditorTools
             Debug.Log($"[Floor] parity plans={plans} rooms={plans*9} sockets={seams} modes=0..3");
         }
 
+        private static Entity runner, walker, foreign;
+        private static int doorIndex, barrelIndex, lampIndex, bestBot, bestMob;
+        private static double progressBot, progressMob;
+        private static bool moved, botDone, delayedJoin;
+
+        private static void CompareWalkability(EntityManager em)
+        {
+            int samples = 0, links = 0;
+            using var q = em.CreateEntityQuery(typeof(RoomTerrain),typeof(RoomPlacement));
+            using var rooms = q.ToEntityArray(Allocator.Temp);
+            foreach (var actor in rooms)
+            {
+                var place = em.GetComponentData<RoomPlacement>(actor);
+                var prefab = FloorCatalogImporter.Catalog(1).Modules[place.Choice.Module];
+                var contents = PrefabUtility.LoadPrefabContents(AssetDatabase.GetAssetPath(prefab));
+                var old = ScriptableObject.CreateInstance<Core.NavGridData>();
+                try
+                {
+                    contents.transform.SetPositionAndRotation(Vector3.zero,Quaternion.identity);
+                    old.width = old.height = (int)MiniMapPlanner.ModuleSize;
+                    old.cellSize = 1;
+                    old.origin = new Vector3(-16,0,-16);
+                    old.mask = new string('.',old.width*old.height);
+                    Physics.SyncTransforms();
+                    AI.NavGridSurface.Bake(old,contents.transform,LayerMask.GetMask(LegacyLayers.Level));
+                    var terrain = em.GetComponentData<RoomTerrain>(actor);
+                    ref var data = ref terrain.Surface.Value;
+                    for (int i = 0; i < old.mask.Length; ++i)
+                    {
+                        var cell = data.Cells[i];
+                        if ((old.mask[i] == '.') != cell.Walkable || old.surfaceLinks[i] != cell.Links ||
+                            math.abs(old.surfaceHeights[i]-cell.Height) > .001f)
+                            throw new InvalidOperationException($"Nav mismatch {prefab.name} at {i}");
+                        ++samples;
+                        links += math.countbits((uint)cell.Links);
+                    }
+                }
+                finally
+                {
+                    Object.DestroyImmediate(old);
+                    PrefabUtility.UnloadPrefabContents(contents);
+                }
+            }
+            Check(samples == 9*32*32 && links > 0,"Navigation coverage");
+            Debug.Log($"[Floor] legacy passability, heights and links match cells={samples} directedLinks={links}");
+        }
+
+        private static Entity Fixture(EntityManager em, PropKind kind, int index = -1)
+        {
+            using var q = em.CreateEntityQuery(typeof(FloorProp));
+            using var ids = q.ToEntityArray(Allocator.Temp);
+            foreach (var id in ids)
+            {
+                var prop = em.GetComponentData<FloorProp>(id);
+                if (prop.Kind == kind && (index < 0 || prop.Index == index)) return id;
+            }
+            throw new InvalidOperationException("Missing " + kind);
+        }
+
+        private static bool Synced(EntityManager em)
+        {
+            var door = Fixture(em,PropKind.Door,doorIndex);
+            var barrel = Fixture(em,PropKind.Barrel,barrelIndex);
+            var lamp = Fixture(em,PropKind.Lamp,lampIndex);
+            return em.GetComponentData<PropState>(door).Changed && em.GetComponentData<PropState>(lamp).Changed &&
+                em.GetComponentData<Unity.Physics.PhysicsCollider>(door).Value == Read<FloorShapes>(em).Jamb &&
+                !em.GetComponentData<Unity.Physics.PhysicsCollider>(barrel).Value.IsCreated;
+        }
+
+        private static void BeginRoute(SliceLauncher game)
+        {
+            var world = game.Server;
+            var em = world.EntityManager;
+            var grid = Read<NavGrid>(em);
+            using var bots = em.CreateEntityQuery(typeof(BotBrain));
+            using var enemies = em.CreateEntityQuery(typeof(EnemyBrain));
+            using var mobs = enemies.ToEntityArray(Allocator.Temp);
+            Check(mobs.Length == 8 && bots.CalculateEntityCount() == 1,"Population");
+            using var loot = em.CreateEntityQuery(typeof(ChestState));
+            Check(loot.CalculateEntityCount() == 9,"Missing chests");
+            runner = bots.GetSingletonEntity();
+            walker = mobs[0];
+            // Isolate traversal from combat and looting. Leave control, validation, collision, doors and KCC live.
+            world.Unmanaged.ResolveSystemStateRef(world.GetExistingSystem<BotPlanSystem>()).Enabled = false;
+            world.Unmanaged.ResolveSystemStateRef(world.GetExistingSystem<PerceptionSystem>()).Enabled = false;
+            world.Unmanaged.ResolveSystemStateRef(world.GetExistingSystem<BrainSystem>()).Enabled = false;
+            var start = grid.Center(grid.Start)+math.up()*.02f;
+            foreach (var mob in mobs)
+            {
+                em.SetComponentData(mob,new AggroTarget());
+                em.SetComponentData(mob,new PathRequest { Goal = grid.Index(em.GetComponentData<LocalTransform>(mob).Position) });
+                em.GetBuffer<PathStep>(mob).Clear();
+            }
+            using var clients = em.CreateEntityQuery(typeof(ConnectionState),typeof(NetworkStreamInGame));
+            using var members = clients.ToComponentDataArray<ConnectionState>(Allocator.Temp);
+            var post = em.GetComponentData<LocalTransform>(runner);
+            foreach (var member in members)
+            {
+                em.SetComponentData(member.Character,post);
+                post.Position.x += 1;
+            }
+            em.SetComponentData(runner,LocalTransform.FromPosition(start));
+            em.SetComponentData(runner,new BotBrain { Searched = true });
+            em.SetComponentData(runner,new PathRequest { Goal = grid.Goal });
+            var path = em.GetBuffer<PathStep>(runner);
+            FloorNavigation.Search(grid,grid.Start,grid.Goal,path);
+            Check(path.Length > 30,"Disconnected floor");
+            int routeLength = path.Length;
+            path.Clear();
+            Debug.Log($"[Floor] full route start={grid.Start} end={grid.Goal} steps={routeLength}");
+            var door = Fixture(em,PropKind.Door);
+            var lamp = Fixture(em,PropKind.Lamp);
+            var barrel = Fixture(em,PropKind.Barrel);
+            doorIndex = em.GetComponentData<FloorProp>(door).Index;
+            lampIndex = em.GetComponentData<FloorProp>(lamp).Index;
+            barrelIndex = em.GetComponentData<FloorProp>(barrel).Index;
+            em.GetBuffer<InteractionDone>(members[0].Character).Add(new InteractionDone { Target = door });
+            em.GetBuffer<InteractionDone>(members[0].Character).Add(new InteractionDone { Target = lamp });
+            em.GetBuffer<PropHit>(barrel).Add(new PropHit { Amount = 24 });
+            foreign = em.Instantiate(Read<SliceRoom>(em).Enemy);
+            em.SetComponentData(foreign,new FloorResident { Floor = 2 });
+            em.SetComponentData(foreign,new PlayerIdentity { Value = -999 });
+            em.SetComponentData(foreign,LocalTransform.FromPosition(new float3(-100,0,-100)));
+            bestMob = bestBot = int.MaxValue;
+            progressBot = Time.realtimeSinceStartupAsDouble;
+            deadline = progressBot+180;
+            Time.timeScale = 3;
+        }
+
+        private static bool Arrived(EntityManager em, Entity actor, NavGrid grid, ref int best, ref double progress)
+        {
+            double now = Time.realtimeSinceStartupAsDouble;
+            var point = em.GetComponentData<LocalTransform>(actor).Position;
+            var path = em.GetBuffer<PathStep>(actor);
+            if (path.Length == 0 && math.distancesq(point,grid.Center(grid.Goal)) < .36f) return true;
+            if (path.Length > 0 && path.Length < best) { best = path.Length; progress = now; }
+            if (now-progress > 8)
+            {
+                int next = path.IsEmpty ? -1 : path[path.Length-1].Cell;
+                string detail = next < 0 ? "no route" : grid.Center(next).ToString();
+                throw new InvalidOperationException($"Stuck {em.GetComponentData<PlayerIdentity>(actor).Value} at {point} cell={grid.Index(point)} next={next} {detail}, remaining={path.Length}");
+            }
+            return false;
+        }
+
+        private static bool Traverse(SliceLauncher game)
+        {
+            var em = game.Server.EntityManager;
+            var grid = Read<NavGrid>(em);
+            foreach (var client in game.Clients)
+            {
+                using var q = client.EntityManager.CreateEntityQuery(typeof(FloorResident));
+                using var visible = q.ToComponentDataArray<FloorResident>(Allocator.Temp);
+                foreach (var resident in visible)
+                    if (resident.Floor == 2) throw new InvalidOperationException("Foreign floor leaked");
+            }
+            if (!botDone && Arrived(em,runner,grid,ref bestBot,ref progressBot))
+            {
+                botDone = true;
+                em.SetComponentData(runner,LocalTransform.FromPosition(grid.Center(grid.Start)));
+                em.SetComponentData(runner,new PathRequest { Goal = grid.Start });
+            }
+            if (!moved && math.distance(em.GetComponentData<LocalTransform>(runner).Position,grid.Center(grid.Start)) > 2)
+            {
+                em.SetComponentData(walker,LocalTransform.FromPosition(grid.Center(grid.Start)+math.up()*.02f));
+                var shapes = Read<FloorShapes>(em);
+                shapes.Enemy.Patrol = shapes.Enemy.Chase;
+                using var settings = em.CreateEntityQuery(typeof(FloorShapes));
+                settings.SetSingleton(shapes);
+                em.SetComponentData(walker,new PathRequest { Goal = grid.Goal });
+                moved = true;
+                progressMob = Time.realtimeSinceStartupAsDouble;
+                return false;
+            }
+            if (!moved) return false;
+            bool mob = Arrived(em,walker,grid,ref bestMob,ref progressMob);
+            if (!botDone || !mob) return false;
+            Check(Synced(em),"Server fixture state");
+            Check(em.GetComponentData<GhostInstance>(foreign).ghostId > 0,"No off-floor test ghost");
+            foreach (var client in game.Clients)
+            {
+                var manager = client.EntityManager;
+                Check(Synced(manager),"Client fixture mismatch");
+                using var visible = manager.CreateEntityQuery(typeof(FloorResident));
+                Check(visible.CalculateEntityCount() == 11,"Missing same-floor actor");
+                using var rooms = manager.CreateEntityQuery(typeof(RoomVisibility));
+                Check(rooms.CalculateEntityCount() > 1 && rooms.CalculateEntityCount() < 9,"No room culling");
+            }
+            Time.timeScale = 1;
+            Debug.Log("[Floor] KCC bot + axeman arrived, matching door/barrel/lamp states, 11 local ghosts, floor 2 excluded");
+            return true;
+        }
+
         private static void Poll()
         {
             if (!EditorApplication.isPlaying || !Application.isPlaying || frame == Time.frameCount) return;
@@ -232,29 +437,52 @@ namespace Emberdelve.EditorTools
             try
             {
                 double now = Time.realtimeSinceStartupAsDouble;
-                if (deadline == 0) deadline = now + 90;
-                if (now > deadline) throw new TimeoutException("Floor loading or handshake");
+                if (deadline == 0) deadline = now + 180;
+                if (now > deadline) throw new TimeoutException(runner == Entity.Null ? "Floor loading or handshake" : "Traversal");
                 var game = Object.FindFirstObjectByType<SliceLauncher>();
                 if (!game || game.Clients == null || game.Clients.Length != 2) return;
                 var em = game.Server.EntityManager;
+                if (runner != Entity.Null)
+                {
+                    if (Traverse(game)) Finish(true);
+                    return;
+                }
+                if (!delayedJoin)
+                {
+                    var second = game.Clients[1];
+                    ref var ready = ref second.Unmanaged.ResolveSystemStateRef(second.GetExistingSystem<FloorReadySystem>());
+                    using var population = em.CreateEntityQuery(typeof(EnemyBrain));
+                    delayedJoin = population.CalculateEntityCount() == 8;
+                    ready.Enabled = delayedJoin;
+                    if (!delayedJoin) return;
+                    using var early = em.CreateEntityQuery(typeof(ConnectionState),typeof(NetworkStreamInGame));
+                    Check(early.CalculateEntityCount() == 1,"Late arrival was not isolated");
+                }
                 using var members = em.CreateEntityQuery(typeof(ConnectionState),typeof(NetworkStreamInGame),typeof(FloorPlanSent));
                 using var players = em.CreateEntityQuery(typeof(PartyMember));
-                if (members.CalculateEntityCount() != 2 || players.CalculateEntityCount() != 2) return;
+                if (members.CalculateEntityCount() != 2 || players.CalculateEntityCount() != 3) return;
                 foreach (var world in game.Clients)
                 {
                     using var visible = world.EntityManager.CreateEntityQuery(typeof(PartyMember));
-                    if (visible.CalculateEntityCount() != 2) return;
+                    if (visible.CalculateEntityCount() != 3) return;
                 }
                 if (++stable < 6) return;
+                using var joined = members.ToComponentDataArray<ConnectionState>(Allocator.Temp);
+                float spacing = math.distance(em.GetComponentData<LocalTransform>(joined[0].Character).Position,
+                    em.GetComponentData<LocalTransform>(joined[1].Character).Position);
+                Check(spacing >= 1.9f,"Blocked party entrance");
+                Debug.Log($"[Floor] second player admitted after eight mobs, spawn spacing={spacing:F2} m");
                 var message = Read<FloorMap>(em).Plan.Value.Message;
                 Check(game.SimulateFloorTransport && message.Floor == 1 && message.Seed == Seed,"Missing simulator or wrong seed");
                 Inspect(em,message);
                 foreach (var client in game.Clients) Inspect(client.EntityManager,message);
                 Debug.Log($"[Floor] clients=2 RTT=150ms loss=1% hash={message.Layout:X8} server+clients=27 local rooms");
                 var catalog = Read<FloorCatalog>(em);
-                Isolated(catalog);
+                Isolated(catalog,em,2);
+                Isolated(catalog,em,3);
                 Parity(catalog);
-                Finish(true);
+                CompareWalkability(em);
+                BeginRoute(game);
             }
             catch (Exception ex)
             {

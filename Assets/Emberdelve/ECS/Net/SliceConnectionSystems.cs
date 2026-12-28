@@ -81,7 +81,7 @@ namespace Emberdelve.Net
                 }
                 int slot = (taken & 1) == 0 ? 0 : 1;
                 taken |= 1 << slot;
-                ecb.AddComponent(conn, new ConnectionState { Slot = slot, Preset = entry.Request.Preset, Player = SystemAPI.GetComponent<NetworkId>(conn).Value });
+                ecb.AddComponent(conn, new ConnectionState { Floor = entry.Request.Floor, Slot = slot, Preset = entry.Request.Preset, Player = SystemAPI.GetComponent<NetworkId>(conn).Value });
                 ecb.AddComponent<NetworkStreamInGame>(conn);
             }
             ready.Clear();

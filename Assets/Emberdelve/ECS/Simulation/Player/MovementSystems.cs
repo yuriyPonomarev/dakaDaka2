@@ -112,7 +112,7 @@ namespace Emberdelve.Simulation.Player
             }
             foreach (var (steer, stats, block, reaction, output) in SystemAPI.Query<RefRO<Steering>, RefRO<MovementStats>, RefRO<StatBlock>, RefRO<HitReaction>, RefRW<MoveParams>>()
                          .WithAll<Simulate>())
-                output.ValueRW = new MoveParams { Direction = steer.ValueRO.Direction, Speed = reaction.ValueRO.Kind == 3 ? 0 : stats.ValueRO.Walk * block.ValueRO.Movement };
+                output.ValueRW = new MoveParams { Direction = steer.ValueRO.Direction, Speed = reaction.ValueRO.Kind == 3 ? 0 : (steer.ValueRO.Speed > 0 ? steer.ValueRO.Speed : stats.ValueRO.Walk) * block.ValueRO.Movement };
         }
     }
 

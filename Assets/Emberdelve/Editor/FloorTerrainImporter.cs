@@ -1,0 +1,180 @@
+using System;
+using System.Collections.Generic;
+using DakaDaka.CryptDemo;
+using Emberdelve.AI;
+using Emberdelve.Components;
+using Emberdelve.Core;
+using Emberdelve.Data;
+using Emberdelve.Level;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.Physics;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using Object = UnityEngine.Object;
+using Solid = Unity.Entities.BlobAssetReference<Unity.Physics.Collider>;
+
+namespace Emberdelve.EditorTools
+{
+    internal sealed partial class FloorCatalogImporter
+    {
+        public AxemanStats Enemy(Action<Object> track)
+        {
+            var a = AssetDatabase.LoadAssetAtPath<EnemyData>("Assets/Emberdelve/Data/Enemy_SkeletonAxeman.asset");
+            track(a);
+            return new AxemanStats
+            {
+                Reach = a.attackRange, Patrol = a.patrolSpeed, Chase = a.chaseSpeed,
+                Hearing = a.hearingRange, Sight = a.sightRange, Cone = Mathf.Cos(a.sightCone*Mathf.Deg2Rad*.5f),
+                Arc = Mathf.Cos(a.attackTelegraphCone*Mathf.Deg2Rad*.5f),
+                Memory = Mathf.CeilToInt(a.memoryDuration*SliceRoom.Hz),
+                Windup = Mathf.CeilToInt(a.attackWindup*SliceRoom.Hz),
+                Cooldown = Mathf.CeilToInt(a.attackCooldown*SliceRoom.Hz)
+            };
+        }
+
+        public static DungeonModuleCatalog Catalog(int floor) => AssetDatabase.LoadAssetAtPath<DungeonModuleCatalog>(
+            "Assets/Emberdelve/Resources/" + RoyaleFloorCatalogs.ResourceFor(floor) + ".asset");
+
+        // Keep the legacy surface for comparison. An edge must also admit the full standing
+        // capsule, including contact offset. A thin point probe may pass next to a niche.
+        private static byte Clearance(PhysicsScene scene, NavGridData grid, int i, int mask,
+            UnityEngine.Collider[] overlaps, out bool fits)
+        {
+            const float radius = .37f;
+            int x = i%grid.width, z = i/grid.width;
+            var center = grid.CellCenter(x,z);
+            var low = center+Vector3.up*.62f;
+            var high = center+Vector3.up*1.43f;
+            fits = grid.mask[i] == '.' && scene.OverlapCapsule(low,high,radius,overlaps,mask,
+                QueryTriggerInteraction.Ignore) == 0;
+            if (!fits) return 0;
+            int links = grid.surfaceLinks[i];
+            for (int d = 0; d < 8; ++d)
+            {
+                if ((links & (1 << d)) == 0) continue;
+                int dx = d == 0 || d == 4 || d == 5 ? 1 : d == 1 || d >= 6 ? -1 : 0;
+                int dz = d == 2 || d == 4 || d == 6 ? 1 : d == 3 || d == 5 || d == 7 ? -1 : 0;
+                var delta = grid.CellCenter(x+dx,z+dz)-center;
+                if (scene.CapsuleCast(low,high,radius,delta.normalized,out _,delta.magnitude,mask,
+                    QueryTriggerInteraction.Ignore)) links &= ~(1 << d);
+            }
+            return (byte)links;
+        }
+
+        public RoomTerrain Terrain(int floor, int module, Action<Object> track)
+        {
+            string path = AssetDatabase.GetAssetPath(Catalog(floor).Modules[module]);
+            var root = PrefabUtility.LoadPrefabContents(path);
+            var grid = ScriptableObject.CreateInstance<NavGridData>();
+            var shapes = new List<CompoundCollider.ColliderBlobInstance>();
+            try
+            {
+                if (root.scene.GetPhysicsScene() == UnityEngine.Physics.defaultPhysicsScene)
+                    throw new InvalidOperationException(path);
+                root.transform.SetPositionAndRotation(Vector3.zero,Quaternion.identity);
+                var room = root.GetComponent<DungeonModuleDefinition>();
+                var mini = root.GetComponent<MiniMapModuleData>();
+                if (!mini)
+                    for (int i = 0; i < 4; ++i)
+                    {
+                        var plug = room.Closure((DungeonModuleSockets)(1 << i));
+                        if (plug) plug.gameObject.SetActive(false);
+                    }
+                UnityEngine.Physics.SyncTransforms();
+                int level = LayerMask.NameToLayer(LegacyLayers.Level);
+                foreach (var c in root.GetComponentsInChildren<UnityEngine.Collider>())
+                {
+                    if (!c.enabled || c.isTrigger || c.gameObject.layer != level) continue;
+                    var original = PrefabUtility.GetCorrespondingObjectFromSource(c);
+                    if (original) track(original);
+                    var t = c.transform;
+                    var size = math.abs((float3)t.lossyScale);
+                    var filter = CollisionMatrix.For(CollisionLayers.World);
+                    Solid shape;
+                    if (c is UnityEngine.BoxCollider box)
+                        shape = Unity.Physics.BoxCollider.Create(new BoxGeometry
+                        {
+                            Center = default, Orientation = quaternion.identity,
+                            Size = size * (float3)box.size, BevelRadius = 0
+                        },filter);
+                    else if (c is UnityEngine.CapsuleCollider cap)
+                    {
+                        float radius = cap.radius * math.max(size[(cap.direction+1)%3],size[(cap.direction+2)%3]);
+                        float3 axis = default;
+                        axis[cap.direction] = math.max(0,cap.height*size[cap.direction]*.5f-radius);
+                        shape = Unity.Physics.CapsuleCollider.Create(new CapsuleGeometry
+                        { Radius = radius, Vertex0 = -axis, Vertex1 = axis },filter);
+                    }
+                    else if (c is UnityEngine.SphereCollider ball)
+                        shape = Unity.Physics.SphereCollider.Create(new SphereGeometry { Radius = ball.radius*math.cmax(size) },filter);
+                    else if (c is UnityEngine.MeshCollider mesh && mesh.sharedMesh)
+                    {
+                        var model = mesh.sharedMesh;
+                        track(model);
+                        var points = model.vertices;
+                        using var vertices = new NativeArray<float3>(points.Length,Allocator.Temp);
+                        var coords = vertices;
+                        for (int i = 0; i < points.Length; ++i)
+                            coords[i] = t.TransformPoint(points[i])-c.bounds.center;
+                        if (mesh.convex || model.name == "Cylinder")
+                        {
+                            var settings = ConvexHullGenerationParameters.Default;
+                            settings.BevelRadius = settings.SimplificationTolerance = 0;
+                            shape = Unity.Physics.ConvexCollider.Create(vertices,settings,filter);
+                        }
+                        else
+                        {
+                            // Preserve the passage through a small arch. Never cook the room render mesh.
+                            var triangles = model.triangles;
+                            if (triangles.Length > 3*512) throw new InvalidOperationException(path+" oversized collision "+model.name);
+                            using var indices = new NativeArray<int>(triangles,Allocator.Temp);
+                            shape = Unity.Physics.MeshCollider.Create(vertices,indices.Reinterpret<int3>(sizeof(int)),filter);
+                        }
+                        shapes.Add(new CompoundCollider.ColliderBlobInstance
+                        { Collider = shape, CompoundFromChild = new RigidTransform(quaternion.identity,c.bounds.center) });
+                        continue;
+                    }
+                    else throw new InvalidOperationException(path + " unsupported " + c.name + " " + c.GetType());
+                    shapes.Add(new CompoundCollider.ColliderBlobInstance
+                    { Collider = shape, CompoundFromChild = new RigidTransform(t.rotation,c.bounds.center) });
+                }
+                var layout = AssetDatabase.LoadAssetAtPath<DungeonLayoutData>("Assets/Emberdelve/Data/DungeonLayout_AshenHalls.asset");
+                grid.cellSize = mini ? 1 : layout.CellSize;
+                grid.width = grid.height = mini ? (int)MiniMapPlanner.ModuleSize : room.WidthCells;
+                grid.origin = new Vector3(-1,0,-1) * (grid.width*grid.cellSize*.5f);
+                grid.mask = new string('.',grid.width*grid.height);
+                UnityEngine.Physics.SyncTransforms();
+                NavGridSurface.Bake(grid,root.transform,1 << level);
+                using var builder = new BlobBuilder(Allocator.Temp);
+                ref var surface = ref builder.ConstructRoot<RoomSurface>();
+                surface.Width = grid.width;
+                surface.Pitch = grid.cellSize;
+                surface.Entry = mini && mini.hasStart ? mini.start : room.PlayerSpawnAnchor.position;
+                surface.Exit = mini && mini.hasExit ? mini.exit : Vector3.zero;
+                surface.Post = mini && mini.posts.Length > 0 ? mini.posts[0].position : Vector3.right*4;
+                surface.Chest = mini && mini.chests.Length > 0 ? mini.chests[0] : Vector3.left*4;
+                var cells = builder.Allocate(ref surface.Cells,grid.mask.Length);
+                var scene = root.scene.GetPhysicsScene();
+                var overlaps = new UnityEngine.Collider[1];
+                for (int i = 0; i < cells.Length; ++i)
+                {
+                    var links = Clearance(scene,grid,i,1 << level,overlaps,out bool fits);
+                    cells[i] = new TerrainSample { Walkable = grid.mask[i] == '.', Links = grid.surfaceLinks[i],
+                        Height = grid.surfaceHeights[i], Fits = fits, BodyLinks = links };
+                }
+                using var children = new NativeArray<CompoundCollider.ColliderBlobInstance>(shapes.ToArray(),Allocator.Temp);
+                return new RoomTerrain { Solid = CompoundCollider.Create(children),
+                    Surface = builder.CreateBlobAssetReference<RoomSurface>(Allocator.Persistent) };
+            }
+            finally
+            {
+                foreach (var part in shapes) part.Collider.Dispose();
+                Object.DestroyImmediate(grid);
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+        }
+    }
+}

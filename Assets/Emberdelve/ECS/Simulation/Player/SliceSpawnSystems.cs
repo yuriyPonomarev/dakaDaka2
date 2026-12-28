@@ -13,6 +13,27 @@ namespace Emberdelve.Simulation.Player
     public partial struct PlayerSpawnSystem : ISystem
     {
         public void OnCreate(ref SystemState state) => state.RequireForUpdate<SliceRoom>();
+
+        private static int PartnerSpawn(NavGrid grid)
+        {
+            // Keep the entry lane clear. Prefer a spot behind the leader, away from the room centre.
+            int best = -1;
+            var first = grid.Center(grid.Start);
+            float score = float.MaxValue;
+            float2 inward = math.normalizesafe(new float2(grid.Origin+grid.Width*grid.Pitch/6)-first.xz);
+            for (int z = -4; z <= 4; ++z)
+            for (int x = -4; x <= 4; ++x)
+            {
+                float2 offset = new float2(x,z)*grid.Pitch;
+                int index = grid.Index(first+new float3(offset.x,0,offset.y));
+                if (index < 0 || grid.Room(index) != 0 || !grid.Graph.Value.Nodes[index].Walkable ||
+                    math.lengthsq(offset) < 4 || math.abs(grid.Center(index).y-first.y) > .5f) continue;
+                float cost = math.abs(math.length(offset)-2.5f)+math.dot(math.normalize(offset),inward);
+                if (cost < score) { score = cost; best = index; }
+            }
+            if (best < 0) throw new System.InvalidOperationException("No free party spawn in entry room");
+            return best;
+        }
         public void OnUpdate(ref SystemState state)
         {
             var requests = SystemAPI.GetSingletonBuffer<SpawnRequest>();
@@ -20,8 +41,8 @@ namespace Emberdelve.Simulation.Player
             var room = SystemAPI.GetSingleton<SliceRoom>();
             var choices = SystemAPI.GetSingletonBuffer<RoomLoadout>(true);
             using var ecb = new EntityCommandBuffer(Allocator.Temp);
-            bool enemyExists = SystemAPI.HasSingleton<EnemyTag>();
-            if (!enemyExists)
+            bool dungeon = SystemAPI.TryGetSingleton<NavGrid>(out var grid);
+            if (!dungeon && !SystemAPI.HasSingleton<EnemyTag>())
                 ecb.SetComponent(ecb.Instantiate(room.Enemy), LocalTransform.FromPosition(new float3(0, .02f, 0)));
             foreach (var request in requests)
             {
@@ -42,8 +63,14 @@ namespace Emberdelve.Simulation.Player
                     ecb.RemoveComponent<EntryLoadout>(request.Connection);
                 }
                 float side = request.Slot == 0 ? -1 : 1;
-                ecb.SetComponent(actor, LocalTransform.FromPositionRotation(new float3(0, .02f, 1.65f * side),
-                    quaternion.RotateY(side > 0 ? math.PI : 0)));
+                var spawn = new float3(0,.02f,1.65f*side);
+                if (dungeon)
+                {
+                    spawn = grid.Center(side > 0 ? PartnerSpawn(grid) : grid.Start)+math.up()*.02f;
+                    ecb.SetComponent(actor,new FloorResident { Floor = SystemAPI.GetSingleton<FloorMap>().Plan.Value.Message.Floor });
+                }
+                ecb.SetComponent(actor, LocalTransform.FromPositionRotation(spawn,
+                    quaternion.RotateY(!dungeon && side > 0 ? math.PI : 0)));
                 ecb.SetComponent(actor, new PlayerIdentity { Value = request.Id });
                 ecb.SetComponent(actor, new PartyMember { Slot = request.Slot });
                 ecb.SetComponent(actor, new GhostOwner { NetworkId = request.Id });

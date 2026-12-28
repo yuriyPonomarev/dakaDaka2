@@ -13,7 +13,7 @@ using Object = UnityEngine.Object;
 
 namespace Emberdelve.EditorTools
 {
-    internal sealed class FloorCatalogImporter : IFloorImporter
+    internal sealed partial class FloorCatalogImporter : IFloorImporter
     {
         public BlobAssetReference<FloorDefinitions> Build(Action<Object> track)
         {

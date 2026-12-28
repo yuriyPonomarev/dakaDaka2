@@ -25,6 +25,8 @@ namespace Emberdelve.App
 #if UNITY_EDITOR
         [HideInInspector] public bool SimulateFloorTransport;
 #endif
+        public GameObject[] Modules;
+        public GameObject DoorView, WallView, LampView, BarrelView;
         public bool SpawnChest = true;
         public GameObject PlayerView, EnemyView, ArcherView, ChestView;
         [Tooltip("Network slice test presets. Each client chooses its own kit before connecting.")]
@@ -72,7 +74,16 @@ namespace Emberdelve.App
                         world.GetExistingSystemManaged<Emberdelve.UI.HudBindSystem>().Camera = Camera;
                         world.GetExistingSystemManaged<ViewSpawnSystem>().Pool = new SlicePresentation
                             { Chest = ChestView, Player = PlayerView, Archer = ArcherView, Enemy = EnemyView, Camera = Camera, FirstPerson = FirstPerson };
-                        WorldAudio.BindListener(Camera.transform);
+                        if (Modules != null && Modules.Length > 0)
+                    {
+                        var views = world.GetExistingSystemManaged<RoomViewSystem>();
+                        views.Modules = Modules;
+                        views.Door = DoorView;
+                        views.Wall = WallView;
+                        views.Lamp = LampView;
+                        views.Barrel = BarrelView;
+                    }
+                    WorldAudio.BindListener(Camera.transform);
                     }
                     else manager.CreateEntity(typeof(ObserverClient));
                     manager.SetComponentData(manager.CreateEntity(typeof(NetworkStreamRequestConnect)),

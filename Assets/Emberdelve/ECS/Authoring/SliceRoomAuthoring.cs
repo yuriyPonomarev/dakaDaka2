@@ -22,6 +22,7 @@ namespace Emberdelve.Authoring
             public bool Door;
         }
         public Box[] Geometry;
+        public bool Dungeon;
         public GameObject Player, Enemy;
         public GameObject[] Loadouts = System.Array.Empty<GameObject>();
 

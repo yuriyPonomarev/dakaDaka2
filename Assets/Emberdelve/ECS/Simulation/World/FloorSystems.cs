@@ -5,6 +5,7 @@ using Unity.Entities;
 using Unity.Mathematics;
 using Unity.NetCode;
 using Unity.Transforms;
+using Unity.Physics;
 
 namespace Emberdelve.Simulation.World
 {
@@ -66,6 +67,12 @@ namespace Emberdelve.Simulation.World
                     throw new System.InvalidOperationException("Room template mismatch");
                 var instance = ecb.Instantiate(prefab);
                 rooms.Add(instance);
+                if (SystemAPI.HasComponent<RoomTerrain>(prefab))
+                {
+                    var terrain = SystemAPI.GetComponent<RoomTerrain>(prefab);
+                    ecb.AddSharedComponent(instance,new PhysicsWorldIndex());
+                    ecb.AddComponent(instance,new PhysicsCollider { Value = terrain.Solid });
+                }
                 placement.Cell = c;
                 placement.Choice = cell;
                 var position = new float3(floor.Offset + c%3 * floor.Size, 0, floor.Offset + c/3 * floor.Size);
@@ -81,6 +88,8 @@ namespace Emberdelve.Simulation.World
                     if ((plan.Cells[c].Open & (1 << d)) != 0)
                         links.Add(new RoomLink { Side = d, Other = rooms[FloorLayoutRules.Neighbor(c,d)] });
             }
+            if (SystemAPI.TryGetSingleton<FloorShapes>(out var shapes))
+                FloorFixtures.Seams(ecb,shapes,ref plan,ref floor);
             // Publish readiness last. Failed validation above leaves the world untouched.
             ecb.AddComponent(root,new FloorBuilt { Fingerprint = FloorPlanCodec.Fingerprint(plan.Message) });
             ecb.Playback(state.EntityManager);
@@ -99,6 +108,7 @@ namespace Emberdelve.Simulation.World
 
         public void OnUpdate(ref SystemState state)
         {
+            if (SystemAPI.HasSingleton<FloorShapes>() && !SystemAPI.HasSingleton<NavGrid>()) return;
             var choices = SystemAPI.GetSingletonBuffer<RoomLoadout>(true);
             int preset = SystemAPI.GetSingleton<SliceControl>().Preset;
             if ((uint)preset >= (uint)choices.Length) preset = 0;

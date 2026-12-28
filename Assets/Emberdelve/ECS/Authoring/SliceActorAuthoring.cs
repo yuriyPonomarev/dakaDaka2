@@ -123,16 +123,20 @@ namespace Emberdelve.Authoring
                 AddComponent<MoveState>(entity);
                 AddComponent<MoveParams>(entity);
                 AddComponent<LookAngles>(entity);
+                AddComponent<FloorResident>(entity);
                 AddComponent<FootstepPhase>(entity);
                 AddBuffer<CueEvent>(entity);
                 AddBuffer<DamageEvent>(entity);
                 if (a.Enemy)
                 {
                     AddComponent<EnemyTag>(entity);
+                    AddComponent<AttackChoice>(entity);
+                    AddBuffer<HitCandidate>(entity);
                     AddComponent<Steering>(entity);
                     AddComponent(entity, new PlayerIdentity { Value = -1 });
                     return;
                 }
+                AddComponent<FloorChanges>(entity);
                 AddComponent<PlayerCommand>(entity);
                 AddComponent<InputLocked>(entity);
                 AddComponent<PlayerIdentity>(entity);

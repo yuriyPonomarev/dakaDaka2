@@ -179,7 +179,7 @@ namespace Emberdelve.Simulation.Combat
                     var flight = new Ballistics.BallisticState(a.x, a.y, a.z, v.x, v.y, v.z);
                     var next = Ballistics.ProjectileBallistics.Advance(in flight, arrow.Gravity, 1f / SliceRoom.Hz);
                     float3 b = new float3(next.PX, next.PY, next.PZ);
-                    bool wall = CombatTrace.ClipWall(world, a, ref b, k.Radius);
+                    bool wall = CombatTrace.ClipWall(world, a, ref b, k.Radius,out var obstacle);
                     arrow.Position = b;
                     arrow.Velocity = new float3(next.VX, next.VY, next.VZ);
                     arrow.Range += math.distance(a,b);
@@ -204,6 +204,8 @@ namespace Emberdelve.Simulation.Combat
                                 Damage = arrow.Power * k.Location[(int)zone],
                             Falloff = Scale(ref k, (age + 1f) / SliceRoom.Hz) } });
                     }
+                    if (wall && server && arrow.Remaining > 0 && SystemAPI.HasBuffer<PropHit>(obstacle))
+                        SystemAPI.GetBuffer<PropHit>(obstacle).Add(new PropHit { Amount = arrow.Power });
                     if (wall || arrow.Range >= k.Range || age + 1 >= k.Lifetime) arrow.Remaining = 0;
                     missiles.ElementAt(i) = arrow;
                 }

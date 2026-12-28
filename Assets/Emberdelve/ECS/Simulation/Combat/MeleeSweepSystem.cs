@@ -52,7 +52,7 @@ namespace Emberdelve.Simulation.Combat
                     float3 a = eye + math.rotate(aim, step.Path[j].A);
                     float3 tip = eye + math.rotate(aim, step.Path[j].B);
                     float3 b = tip;
-                    bool wall = CombatTrace.ClipWall(world, a, ref b, step.Radius);
+                    bool wall = CombatTrace.ClipWall(world, a, ref b, step.Radius,out var obstacle);
                     CombatTrace.Bodies(world, a, b, step.Radius, ref bodies);
                     for (int index = 0; index < bodies.Length; ++index)
                     {
@@ -89,6 +89,9 @@ namespace Emberdelve.Simulation.Combat
                         queue.Add(pending.Hit);
                     }
                     if (!wall) continue;
+                    if (server && SystemAPI.HasBuffer<PropHit>(obstacle))
+                        SystemAPI.GetBuffer<PropHit>(obstacle).Add(new PropHit
+                            { Amount = (k.SwordDamage * step.PatternScale * step.ComboScale + stats.Flat)*stats.Melee });
                     SystemAPI.GetBuffer<StrikeStop>(actor).Add(new StrikeStop { Tick = now });
                     if (CombatClock.Fresh(time, server))
                     {

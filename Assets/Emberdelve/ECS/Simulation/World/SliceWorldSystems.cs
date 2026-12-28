@@ -17,6 +17,35 @@ namespace Emberdelve.Simulation.World
         {
             foreach (var (door, shape) in SystemAPI.Query<RefRO<DoorShape>, RefRW<PhysicsCollider>>())
                 shape.ValueRW.Value = door.ValueRO.Open ? default : door.ValueRO.Closed;
+            if (!SystemAPI.TryGetSingleton<FloorShapes>(out var shapes)) return;
+            FloorChanges snapshot = default;
+            if (state.WorldUnmanaged.IsServer())
+            {
+                foreach (var changes in SystemAPI.Query<RefRO<FloorChanges>>())
+                { snapshot = changes.ValueRO; break; }
+            }
+            else
+            {
+                foreach (var changes in SystemAPI.Query<RefRO<FloorChanges>>().WithAll<GhostOwnerIsLocal>())
+                    snapshot = changes.ValueRO;
+            }
+            foreach (var (prop,status,collider) in SystemAPI.Query<RefRO<FloorProp>,RefRW<PropState>,RefRW<PhysicsCollider>>())
+            {
+                int i = prop.ValueRO.Index;
+                bool changed = prop.ValueRO.Kind switch
+                {
+                    PropKind.Door => (snapshot.Doors & (1ul << i)) != 0,
+                    PropKind.Barrel => (snapshot.Broken & (1u << i)) != 0,
+                    PropKind.Lamp => (snapshot.Dark & (1u << i)) != 0,
+                    _ => false
+                };
+                if (status.ValueRO.Changed == changed) continue;
+                status.ValueRW.Changed = changed;
+                if (prop.ValueRO.Kind == PropKind.Door)
+                    collider.ValueRW.Value = changed ? shapes.Jamb : shapes.Door;
+                if (prop.ValueRO.Kind == PropKind.Barrel)
+                    collider.ValueRW.Value = changed ? default : shapes.Barrel;
+            }
         }
     }
 
@@ -27,7 +56,25 @@ namespace Emberdelve.Simulation.World
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            // Patrol a short lane between the two duellists. The client only interpolates this ghost.
+            if (SystemAPI.TryGetSingleton<NavGrid>(out var grid))
+            {
+                var stats = SystemAPI.GetSingleton<FloorShapes>().Enemy;
+                foreach (var (pose, steer, hp, path, focus, attack) in SystemAPI.Query<RefRW<LocalTransform>,
+                    RefRW<Steering>, RefRO<Health>, DynamicBuffer<PathStep>, RefRO<AggroTarget>, RefRO<AttackChoice>>())
+                {
+                    var dir = FloorNavigation.Follow(grid,pose.ValueRO.Position,path);
+                    bool hunting = focus.ValueRO.Actor != Entity.Null;
+                    var aim = hunting ? focus.ValueRO.Position-pose.ValueRO.Position : dir;
+                    if (hp.ValueRO.Value <= 0 || attack.ValueRO.Windup > 0 ||
+                        (hunting && math.lengthsq(aim) < stats.Reach*stats.Reach*.65f)) dir = default;
+                    steer.ValueRW = new Steering { Direction = dir, Speed = hunting ? stats.Chase : stats.Patrol };
+                    aim.y = 0;
+                    if (attack.ValueRO.Windup == 0 && math.lengthsq(aim) > .001f)
+                        pose.ValueRW.Rotation = quaternion.LookRotationSafe(aim,math.up());
+                }
+                return;
+            }
+            // Training room only.
             foreach (var (pose, steer, hp) in SystemAPI.Query<RefRW<LocalTransform>, RefRW<Steering>, RefRO<Health>>()
                          .WithAll<EnemyTag, Simulate>())
             {

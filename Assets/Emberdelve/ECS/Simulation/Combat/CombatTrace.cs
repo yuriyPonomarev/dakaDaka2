@@ -99,13 +99,15 @@ namespace Emberdelve.Simulation.Combat
             return best >= 0;
         }
 
-        public static bool ClipWall(CollisionWorld world, float3 a, ref float3 b, float radius)
+        public static bool ClipWall(CollisionWorld world, float3 a, ref float3 b, float radius, out Entity obstacle)
         {
             var filter = new CollisionFilter { BelongsTo = (uint)CollisionLayers.Projectile,
                 CollidesWith = (uint)CollisionLayers.World };
+            obstacle = Entity.Null;
             float3 delta = b - a;
             float length = math.length(delta);
             if (length < 1e-6f || !world.SphereCast(a, radius, delta / length, length, out var hit, filter)) return false;
+            obstacle = hit.Entity;
             b = a + hit.Fraction * delta;
             return true;
         }

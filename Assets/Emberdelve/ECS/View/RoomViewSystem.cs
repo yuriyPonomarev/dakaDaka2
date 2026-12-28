@@ -1,0 +1,176 @@
+using System.Collections.Generic;
+using Emberdelve.Components;
+using Unity.Entities;
+using Unity.NetCode;
+using Unity.Transforms;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace Emberdelve.View
+{
+    [WorldSystemFilter(WorldSystemFilterFlags.ClientSimulation)]
+    [UpdateInGroup(typeof(PresentationSystemGroup))]
+    public partial class RoomViewSystem : SystemBase
+    {
+        public GameObject[] Modules;
+        public GameObject Door, Wall, Barrel, Lamp;
+        private readonly GameObject[] rooms = new GameObject[9];
+        private readonly Dictionary<Entity,GameObject> props = new();
+        internal readonly List<Light> Lamps = new();
+        private GameObject root;
+
+        protected override void OnCreate() => RequireForUpdate<NavGrid>();
+        protected override void OnDestroy()
+        {
+            if (root) Object.Destroy(root);
+        }
+
+        // Copy renderers only. Neither legacy behaviours nor their gameplay colliders are instantiated.
+        private GameObject Model(GameObject source, Transform parent, Vector3 position, Quaternion rotation, bool terrain)
+        {
+            var go = new GameObject(source.name);
+            go.transform.SetParent(parent,false);
+            var prefab = source.transform;
+            foreach (var renderer in source.GetComponentsInChildren<MeshRenderer>())
+            {
+                if (!renderer.enabled || !renderer.TryGetComponent<MeshFilter>(out var filter) || !filter.sharedMesh) continue;
+                var mesh = new GameObject(renderer.name);
+                mesh.transform.SetParent(go.transform,false);
+                var t = renderer.transform;
+                mesh.transform.SetLocalPositionAndRotation(prefab.InverseTransformPoint(t.position),
+                    Quaternion.Inverse(prefab.rotation)*t.rotation);
+                mesh.transform.localScale = t.lossyScale;
+                mesh.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
+                var view = mesh.AddComponent<MeshRenderer>();
+                view.sharedMaterials = renderer.sharedMaterials;
+                view.shadowCastingMode = renderer.shadowCastingMode;
+            }
+            if (terrain)
+            {
+                int layer = LayerMask.NameToLayer(LegacyLayers.Level);
+                foreach (var box in source.GetComponentsInChildren<BoxCollider>())
+                {
+                    if (!box.enabled || box.isTrigger || box.gameObject.layer != layer) continue;
+                    var size = Vector3.Scale(box.size,box.transform.lossyScale);
+                    if (Mathf.Abs(size.x*size.z) < 3 || box.transform.rotation != prefab.rotation) continue;
+                    var debris = go.AddComponent<BoxCollider>();
+                    debris.center = prefab.InverseTransformPoint(box.transform.TransformPoint(box.center));
+                    debris.size = new Vector3(Mathf.Abs(size.x),Mathf.Abs(size.y),Mathf.Abs(size.z));
+                }
+                go.layer = layer;
+                foreach (var sourceLight in source.GetComponentsInChildren<Light>())
+                {
+                    if (sourceLight.type != LightType.Point) continue;
+                    AddLamp(go,prefab.InverseTransformPoint(sourceLight.transform.position),
+                        sourceLight.color,sourceLight.intensity,sourceLight.range);
+                }
+            }
+            go.transform.SetPositionAndRotation(position,rotation);
+            return go;
+        }
+
+        private void AddLamp(GameObject parent, Vector3 at, Color color, float intensity, float range)
+        {
+            var light = new GameObject("Light").AddComponent<Light>();
+            light.transform.SetParent(parent.transform,false);
+            light.transform.localPosition = at;
+            light.type = LightType.Point;
+            light.color = color;
+            light.intensity = intensity;
+            light.range = range;
+            light.enabled = false;
+            Lamps.Add(light);
+        }
+
+        protected override void OnUpdate()
+        {
+            if (Modules == null) return;
+            if (!root) root = new GameObject("Crypt · client");
+            int visible = 0;
+            bool created = false;
+            foreach (var (room,pose) in SystemAPI.Query<RefRO<RoomPlacement>,RefRO<LocalTransform>>().WithAll<RoomVisibility>())
+            {
+                int c = room.ValueRO.Cell;
+                visible |= 1 << c;
+                if (rooms[c] || created) continue;
+                int first = SystemAPI.GetSingleton<FloorCatalog>().Value.Value.Floors[room.ValueRO.Floor-1].FirstTemplate;
+                rooms[c] = Model(Modules[first+room.ValueRO.Choice.Module],root.transform,pose.ValueRO.Position,pose.ValueRO.Rotation,true);
+                created = true;
+            }
+            for (int c = 0; c < rooms.Length; ++c)
+                if (rooms[c] && rooms[c].activeSelf != ((visible & (1 << c)) != 0)) rooms[c].SetActive(!rooms[c].activeSelf);
+
+            foreach (var (prop,pose,status,entity) in SystemAPI.Query<RefRO<FloorProp>,RefRO<LocalTransform>,
+                RefRO<PropState>>().WithEntityAccess())
+            {
+                var kind = prop.ValueRO.Kind;
+                Vector3 p = pose.ValueRO.Position;
+                Quaternion rotation = pose.ValueRO.Rotation;
+                bool changed = status.ValueRO.Changed;
+                if (!props.TryGetValue(entity,out var go))
+                {
+                    var model = kind == PropKind.Barrel ? Barrel : kind == PropKind.Door ? Door :
+                        kind == PropKind.Lamp ? Lamp : Wall;
+                    if (!model) continue;
+                    float half = kind == PropKind.Barrel ? .61f : kind == PropKind.Door ? 1.19f : kind == PropKind.Lamp ? .8f : 2.5f;
+                    go = Model(model,root.transform,p-Vector3.up*half,rotation,false);
+                    if (kind == PropKind.Closure) go.transform.localScale = new Vector3(2,1,1);
+                    if (kind == PropKind.Barrel)
+                    {
+                        var renderer = go.GetComponentInChildren<MeshRenderer>();
+                        if (renderer && renderer.bounds.size.y > 0) go.transform.localScale *= 1.22f/renderer.bounds.size.y;
+                    }
+                    if (kind == PropKind.Lamp) AddLamp(go,Vector3.up*1.6f,new Color(1,.54f,.22f),3,8);
+                    props.Add(entity,go);
+                }
+                if (kind == PropKind.Door)
+                {
+                    var turn = changed ? Quaternion.Euler(0,90,0) : Quaternion.identity;
+                    var hinge = Vector3.left*.93f;
+                    go.transform.SetPositionAndRotation(p-Vector3.up*1.19f+rotation*(hinge-turn*hinge),rotation*turn);
+                }
+                if (kind == PropKind.Barrel && changed && go.activeSelf)
+                {
+                    var pieces = new GameObject("Staves");
+                    pieces.transform.SetParent(root.transform,false);
+                    pieces.transform.position = p;
+                    var renderer = go.GetComponentInChildren<MeshRenderer>();
+                    for (int i = 0; i < 6; ++i)
+                    {
+                        var board = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                        board.transform.SetParent(pieces.transform,false);
+                        var turn = Quaternion.Euler(0,i*60,0);
+                        board.transform.localRotation = turn;
+                        board.transform.localPosition = turn*Vector3.forward*.28f;
+                        board.transform.localScale = new Vector3(.28f,.8f,.05f);
+                        if (renderer) board.GetComponent<Renderer>().sharedMaterial = renderer.sharedMaterial;
+                        Object.Destroy(board.GetComponent<BoxCollider>());
+                    }
+                    Interaction.PropDebris.ThrowBoards(pieces,rotation*Vector3.forward);
+                    Object.Destroy(pieces,5);
+                    go.SetActive(false);
+                }
+                if (kind == PropKind.Lamp) go.SetActive(!changed);
+            }
+        }
+    }
+
+    [WorldSystemFilter(WorldSystemFilterFlags.ClientSimulation)]
+    [UpdateInGroup(typeof(PresentationSystemGroup)),UpdateAfter(typeof(RoomViewSystem))]
+    public partial class LightBudgetSystem : SystemBase
+    {
+        private double next;
+        protected override void OnUpdate()
+        {
+            var pool = World.GetExistingSystemManaged<ViewSpawnSystem>().Pool;
+            if (pool == null || !pool.Camera || SystemAPI.Time.ElapsedTime < next) return;
+            next = SystemAPI.Time.ElapsedTime+.2;
+            var lights = World.GetExistingSystemManaged<RoomViewSystem>().Lamps;
+            var focus = pool.Camera.transform.position;
+            float Distance(Light l) => l.gameObject.activeInHierarchy ?
+                (l.transform.position-focus).sqrMagnitude : float.MaxValue;
+            lights.Sort((a,b) => Distance(a).CompareTo(Distance(b)));
+            for (int i = 0; i < lights.Count; ++i) lights[i].enabled = i < 12 && Distance(lights[i]) < 22*22;
+        }
+    }
+}
