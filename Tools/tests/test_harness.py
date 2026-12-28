@@ -94,6 +94,12 @@ class SelectionTests(unittest.TestCase):
             self.assertEqual(self.plan("Assets/Emberdelve/" + path)["gates"], ["NetEcsFloor"])
         self.assertIn("NetEcsFloor", SETS["all"])
 
+    def test_ecs_raid(self):
+        for path in ("ECS/Components/RaidComponents.cs", "ECS/Simulation/Raid/RaidSystems.cs",
+                     "Editor/EmberdelveNetEcsRaidGate.cs"):
+            self.assertEqual(self.plan("Assets/Emberdelve/" + path)["gates"], ["NetEcsRaid"])
+        self.assertIn("NetEcsRaid", SETS["all"])
+
     def test_ecs_measurements_use_explicit_mirror_checks(self):
         plan = self.plan("Assets/Emberdelve/Editor/EmberdelveEcsIterationGate.cs",
                          "Assets/Emberdelve/Editor/R8aSavedSerializationGate.cs",

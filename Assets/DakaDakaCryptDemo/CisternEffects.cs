@@ -36,11 +36,51 @@ namespace DakaDaka.CryptDemo
         TonePass tone;
         float fullBloom, fullShadow;
         bool open;
+        internal Camera clientCamera;
+        CursorLockMode previousLock;
+        bool previousCursor, closeRequested;
+
+        internal void SetRooms((Renderer mesh, Vector4 room, Material floor)[] surfaces, Renderer[] wax)
+        {
+            rooms = surfaces;
+            candles = wax;
+            if (panel == null) return;
+            // A room may be created after the player has selected classic paving.
+            usingClassicFloor = !panel.ClassicFloor;
+            Apply();
+        }
+
+        internal bool ClientMenu(bool available, bool toggle, bool dismiss)
+        {
+            if (panel == null || !panel.Canvas) return false;
+            panel.Canvas.enabled = available;
+            if (closeRequested || !available || dismiss || (toggle && open))
+            {
+                closeRequested = false;
+                Close();
+            }
+            else if (toggle)
+            {
+                previousLock = Cursor.lockState;
+                previousCursor = Cursor.visible;
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+                open = true;
+                panel.Show(true);
+            }
+            return open;
+        }
+
+        void HideButton()
+        {
+            if (clientCamera) closeRequested = true;
+            else Close();
+        }
 
         void Start()
         {
             block = new MaterialPropertyBlock();
-            if (!director) director = GetComponent<RunDirector>();
+            if (!clientCamera && !director) director = GetComponent<RunDirector>();
             grading.profile.TryGet(out bloom);
             grading.profile.TryGet(out tonemap);
             if (!grading.profile.TryGet(out colors)) colors = grading.profile.Add<ColorAdjustments>();
@@ -49,7 +89,14 @@ namespace DakaDaka.CryptDemo
             tone = new TonePass(toneShader);
             if (water) mist = water.mist.GetComponent<Renderer>();
             if (classicFloor) raidDetail = classicFloor.GetTexture("_Relief");
-            panel = new CisternPanel(transform, Apply, Close, water != null, rooms != null);
+            panel = new CisternPanel(transform, Apply, HideButton, water != null, rooms != null);
+            if (clientCamera)
+            {
+                panel.Canvas.renderMode = RenderMode.ScreenSpaceCamera;
+                panel.Canvas.worldCamera = clientCamera;
+                panel.Canvas.planeDistance = clientCamera.nearClipPlane+.06f;
+                panel.Canvas.enabled = false;
+            }
             Apply();
         }
 
@@ -75,7 +122,7 @@ namespace DakaDaka.CryptDemo
 
         void BeforeCamera(ScriptableRenderContext context, Camera camera)
         {
-            if (tone != null && tone.amount > 0 && tone.amount < 1 && camera == (water ? water.source : Camera.main))
+            if (tone != null && tone.amount > 0 && tone.amount < 1 && camera == (water ? water.source : clientCamera ? clientCamera : Camera.main))
                 camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(tone);
         }
 
@@ -107,8 +154,16 @@ namespace DakaDaka.CryptDemo
         {
             if (!open) return;
             open = false;
-            InventoryInputFocus.Close(this);
-            if (director && director.InventoryOpen) director.SetInventoryOpen(false);
+            if (!director)
+            {
+                Cursor.lockState = previousLock;
+                Cursor.visible = previousCursor;
+            }
+            else
+            {
+                InventoryInputFocus.Close(this);
+                if (director.InventoryOpen) director.SetInventoryOpen(false);
+            }
             if (panel.Canvas) panel.Show(false);
         }
 

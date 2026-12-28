@@ -20,7 +20,8 @@ namespace Emberdelve.Simulation.World
         public void OnUpdate(ref SystemState state)
         {
             var owner = SystemAPI.GetSingletonEntity<NavGrid>();
-            if (SystemAPI.HasBuffer<EnemySpawn>(owner)) return;
+            var target = SystemAPI.GetSingleton<PopulationTarget>();
+            if (!target.Requested || SystemAPI.HasBuffer<EnemySpawn>(owner)) return;
             var grid = SystemAPI.GetSingleton<NavGrid>();
             var plan = SystemAPI.GetSingleton<FloorMap>().Plan.Value.Message;
             var sites = state.EntityManager.GetBuffer<SpawnPoint>(owner,true);
@@ -31,7 +32,7 @@ namespace Emberdelve.Simulation.World
             var enemies = ecb.AddBuffer<EnemySpawn>(owner);
             foreach (var site in sites)
             {
-                if (site.Room != 0)
+                if (site.Room != 0 && enemies.Length < target.Enemies)
                 {
                     enemies.Add(new EnemySpawn { Home = grid.Index(site.Post), Patrol = grid.Index(site.Chest) });
                 }
@@ -47,16 +48,21 @@ namespace Emberdelve.Simulation.World
                 ecb.AddBuffer<LootGrant>(chest);
             }
 
-            var bot = ecb.Instantiate(room.Player);
-            ecb.SetComponent(bot,new GhostOwner());
-            ecb.SetComponent(bot,new FloorResident { Floor = plan.Floor });
-            ecb.SetComponent(bot,new PlayerIdentity { Value = -100 });
-            ecb.SetComponent(bot,new PartyMember { Slot = 2 });
-            ecb.SetComponent(bot,LocalTransform.FromPosition(sites[0].Post+math.up()*.02f));
-            ecb.AddComponent(bot,new BotTag());
-            ecb.AddComponent(bot,new BotBrain());
-            ecb.AddComponent(bot,new PathRequest { Goal = grid.Goal });
-            ecb.AddBuffer<PathStep>(bot);
+            if (target.Bots > 0)
+            {
+                var bot = ecb.Instantiate(room.Player);
+                ecb.SetComponent(bot,new GhostOwner());
+                ecb.SetComponent(bot,new FloorResident { Floor = plan.Floor });
+                ecb.SetComponent(bot,new PlayerIdentity { Value = -100 });
+                ecb.SetComponent(bot,new PartyMember { Slot = 2 });
+                ecb.SetComponent(bot,LocalTransform.FromPosition(sites[0].Post+math.up()*.02f));
+                ecb.AddComponent(bot,new BotTag());
+                ecb.AddComponent(bot,new BotBrain());
+                ecb.AddComponent(bot,new PathRequest { Goal = grid.Goal });
+                ecb.AddBuffer<PathStep>(bot);
+                ecb.AppendToBuffer(SystemAPI.GetSingletonEntity<SliceRoom>(),new RosterChange
+                    { Player = -100, Joined = true, Bot = true, Slot = 2, Actor = bot });
+            }
             ecb.Playback(state.EntityManager);
         }
     }

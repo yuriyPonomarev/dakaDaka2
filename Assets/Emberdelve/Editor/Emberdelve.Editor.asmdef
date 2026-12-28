@@ -36,7 +36,8 @@
     "Emberdelve.Simulation.Player",
     "Emberdelve.Simulation.Combat",
     "Emberdelve.Simulation.Items",
-    "Emberdelve.Simulation.World"
+    "Emberdelve.Simulation.World",
+    "Emberdelve.Simulation.Raid"
   ],
   "includePlatforms": [
     "Editor"

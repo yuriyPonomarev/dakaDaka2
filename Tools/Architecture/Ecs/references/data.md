@@ -216,7 +216,7 @@
 | `SpawnPoint[]` | Буфер | — | `NavGridBuildSystem` | где появляются мобы и вещи |
 | `EncounterRef` | Компонент | — | `FloorBuildSystem` | набор мобов для комнаты |
 | `FloorId` | Компонент | да | `FloorTransitSystem` | на каком этаже сущность |
-| `FloorPhase` | Компонент | да | `FloorFlowSystem` | строится, готов, закрыт |
+| `FloorPhase` | Компонент | — | `FloorFlowSystem` | строится, готов, закрыт |
 | `NavGrid` | Компонент | — | `NavGridBuildSystem` | проходимая сетка этажа |
 | `NavBlocker` | Флаг | — | `DoorSystem` | закрывает ячейку сетки |
 | `PathRequest` | Компонент | — | `BrainSystem`, `BotPlanSystem` | нужен новый путь |
@@ -235,11 +235,13 @@
 | `BotBrain` | Компонент | — | `BotPlanSystem` | цель и план бота |
 | `BotGoal` | Компонент | — | `BotPlanSystem` | текущее намерение: добыча, бой, выход |
 | `RoomVisibility` | Флаг | — | `RoomVisibilitySystem` | комната видна игроку |
-| `RaidState` | Singleton | да | `RaidPhaseSystem` | фаза матча |
-| `RaidSeed` | Singleton | да | `RaidPhaseSystem` | число, из которого строится весь рейд |
-| `RaidClock` | Singleton | да | `RaidClockSystem` | обратный отсчёт в тиках сервера |
-| `RosterEntry[]` | Буфер | да | `RosterSystem` | участники и их статус |
-| `RosterChange[]` | Входящий | — | `ExtractionSystem`, `PlayerJoinSystem`, `DisconnectSystem`, `DeathSystem` | вышел, погиб, подключился; разбирает `RosterSystem` |
+| `RaidSettings` | Singleton | — | `FloorCatalogBaker` | длительность рейда в тиках и число ботов |
+| `RaidSnapshot` | Компонент | да | `RaidSnapshotSystem` | только владельцу игрока, фаза, номер этажа, старт, длительность и счётчики группы |
+| `RaidState` | Singleton | — | `RaidPhaseSystem` | фаза матча |
+| `RaidSeed` | Singleton | — | `RaidPhaseSystem` | число, из которого строится весь рейд |
+| `RaidClock` | Singleton | — | `RaidClockSystem` | обратный отсчёт в тиках сервера |
+| `RosterEntry[]` | Буфер | — | `RosterSystem` | участники и их статус |
+| `RosterChange[]` | Входящий | — | `PlayerSpawnSystem`, `FloorPopulateSystem`, `DisconnectSystem` | появление игрока или бота, отключение игрока. Смерть `RosterSystem` видит по `Health` |
 | `PartyMember` | Компонент | да | `PlayerSpawnSystem` | номер отряда |
 | `FloorReady[]` | Входящий | — | `RpcReceiveSystem` | подтверждения и комплект для входа в комнату, разбирает `ConnectApprovalSystem` |
 | `FloorReadyRequest` | RPC | да | `FloorReadySystem` | клиент подтверждает сборку, передаёт версию и выбранный комплект |

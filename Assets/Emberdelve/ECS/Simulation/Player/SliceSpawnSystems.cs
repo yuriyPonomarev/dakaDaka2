@@ -78,7 +78,8 @@ namespace Emberdelve.Simulation.Player
                 member.Character = actor;
                 ecb.SetComponent(request.Connection, member);
                 ecb.SetComponent(request.Connection, new CommandTarget { targetEntity = actor });
-                ecb.AppendToBuffer(SystemAPI.GetSingletonEntity<SliceRoom>(), new RosterChange { Joined = true, Player = request.Id });
+                ecb.AppendToBuffer(SystemAPI.GetSingletonEntity<SliceRoom>(), new RosterChange
+                    { Joined = true, Player = request.Id, Actor = actor, Slot = request.Slot });
             }
             requests.Clear();
             ecb.Playback(state.EntityManager);

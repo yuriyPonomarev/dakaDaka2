@@ -11,6 +11,7 @@ namespace Emberdelve.Authoring
     {
         RoomTerrain Terrain(int floor, int module, System.Action<Object> track);
         AxemanStats Enemy(System.Action<Object> track);
+        RaidSettings Raid(System.Action<Object> track);
         BlobAssetReference<FloorDefinitions> Build(System.Action<Object> track);
     }
 
@@ -37,6 +38,13 @@ namespace Emberdelve.Authoring
             AddComponent(room,new FloorCatalog { Value = definitions });
             if (source.Dungeon)
             {
+                AddComponent(room,importer.Raid(asset => DependsOn(asset)));
+                AddComponent<RaidState>(room);
+                AddComponent<RaidSeed>(room);
+                AddComponent<RaidClock>(room);
+                AddComponent<PopulationTarget>(room);
+                AddComponent<FloorPhase>(room);
+                AddBuffer<RosterEntry>(room);
                 AddComponent(room,new FloorShapes
                 {
                     Door = Shape(new float3(1.86f,2.38f,.16f)),

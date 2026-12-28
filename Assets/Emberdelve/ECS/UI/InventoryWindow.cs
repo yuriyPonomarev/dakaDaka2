@@ -104,7 +104,8 @@ namespace Emberdelve.UI
         private static InventoryRequest Action(InventoryAction action, ulong uid, int x = 0, int y = 0) =>
             new() { Action = action, Source = uid, X = x, Y = y };
 
-        public InventoryRequest Draw(ref ItemBook book, bool open, Health hp, Mana mana, ActiveWeapon weapon, ConsumableUse use,
+        public InventoryRequest Draw(ref ItemBook book, bool open, bool effectsOpen, Health hp, Mana mana,
+            RaidSnapshot raid, int remaining, ActiveWeapon weapon, ConsumableUse use,
             HoldProgress hold, ContainerAccess view, DynamicBuffer<InventoryItem> items, DynamicBuffer<BeltSlot> belt,
             DynamicBuffer<SearchProgress> external, DynamicBuffer<NearbyLoot> markers, DynamicBuffer<ItemAffix> properties, string result)
         {
@@ -117,9 +118,31 @@ namespace Emberdelve.UI
                     pointer.position.ReadValue(), camera, out var local)) mouse = new Vector2(local.x+640,360-local.y);
             InventoryRequest request = default;
             if (view.Number != container) { page = 0; container = view.Number; }
+            Box(48,628,275,68,Ink);
+            Label(62,631,246,27,$"Здоровье  {Mathf.CeilToInt(hp.Value)} / {hp.Max:0}",16,Paper);
+            Box(62,662,246,8,Tile);
+            Box(62,662,246*Mathf.Clamp01(hp.Value/Mathf.Max(1,hp.Max)),8,new Color(.79f,.24f,.2f));
+            Box(62,677,246*Mathf.Clamp01(mana.Value/Mathf.Max(1,mana.Max)),5,new Color(.22f,.62f,.85f));
             if (!open)
             {
                 selected = 0;
+                if (raid.Floor > 0)
+                {
+                    string clock = raid.Phase switch
+                    {
+                        RaidPhase.Expired => "Время вышло",
+                        RaidPhase.Defeated => "Отряд погиб",
+                        RaidPhase.Running => raid.DurationTicks > 0 ? $"{remaining/60:00}:{remaining%60:00}" : "Без таймера",
+                        _ => "Ожидание"
+                    };
+                    Box(48,24,268,42,Ink);
+                    Box(48,24,3,42,Gold);
+                    Label(64,29,79,31,$"Этаж {raid.Floor}",16,Gold);
+                    Label(139,29,108,31,clock,19,Paper,true);
+                    Label(246,29,58,31,$"{raid.Alive}/{raid.Members}",15,Muted,true);
+                }
+                // The effects panel owns the right edge. Keep only vitals and raid time.
+                if (effectsOpen) { Finish(); return request; }
                 foreach (var marker in markers)
                 {
                     Vector3 pos = camera.WorldToViewportPoint((Vector3)marker.Position + Vector3.up * .5f);
@@ -134,11 +157,6 @@ namespace Emberdelve.UI
                 Label(630,350,20,20,"+",19,Paper,true);
                 if (hold.Ticks > 0 && view.Number == 0) Box(575,383,130*Mathf.Clamp01(hold.Ticks/36f),4,Gold);
             }
-            Box(48,628,275,68,Ink);
-            Label(62,631,246,27,$"Здоровье  {Mathf.CeilToInt(hp.Value)} / {hp.Max:0}",16,Paper);
-            Box(62,662,246,8,Tile);
-            Box(62,662,246*Mathf.Clamp01(hp.Value/Mathf.Max(1,hp.Max)),8,new Color(.79f,.24f,.2f));
-            Box(62,677,246*Mathf.Clamp01(mana.Value/Mathf.Max(1,mana.Max)),5,new Color(.22f,.62f,.85f));
             Box(935,628,297,68,Ink);
             Label(950,635,261,23,weapon.Set == 0 ? "Ближний бой" : "Дальний бой",17,Gold);
             Label(950,660,261,25,"I   Сумка      G   Взаимодействие",15,Paper);

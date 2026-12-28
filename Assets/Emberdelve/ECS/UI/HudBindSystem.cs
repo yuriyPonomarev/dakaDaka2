@@ -47,12 +47,14 @@ namespace Emberdelve.UI
                 var view = access.ValueRO;
                 var items = SystemAPI.GetBuffer<InventoryItem>(actor);
                 var belt = SystemAPI.GetBuffer<BeltSlot>(actor);
-                var intent = window.Draw(ref recipes.Book.Value, controls.BagOpen, hp.ValueRO, mana.ValueRO,
+                var raid = SystemAPI.GetComponent<RaidSnapshot>(actor);
+                var intent = window.Draw(ref recipes.Book.Value, controls.BagOpen, controls.EffectsOpen, hp.ValueRO, mana.ValueRO,
+                    raid,raid.SecondsLeft(SystemAPI.GetSingleton<NetworkTime>().ServerTick),
                     SystemAPI.GetComponent<ActiveWeapon>(actor), SystemAPI.GetComponent<ConsumableUse>(actor),
                     SystemAPI.GetComponent<HoldProgress>(actor), view, items, belt, SystemAPI.GetBuffer<SearchProgress>(actor),
                     SystemAPI.GetBuffer<NearbyLoot>(actor), SystemAPI.GetBuffer<ItemAffix>(actor),
                     UnityEngine.Time.unscaledTime < until ? feedback : "");
-                if (!controls.BagOpen && !controls.Locked && !controls.Automated && Keyboard.current != null)
+                if (!raid.Finished && !controls.BagOpen && !controls.EffectsOpen && !controls.Locked && !controls.Automated && Keyboard.current != null)
                     foreach (var entry in belt)
                         if (Keyboard.current[(Key)((int)Key.Digit1 + entry.Slot)].wasPressedThisFrame)
                             intent = new InventoryRequest { Action = InventoryAction.Use, Source = entry.Uid };

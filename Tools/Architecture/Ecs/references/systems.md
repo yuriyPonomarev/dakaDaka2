@@ -168,6 +168,7 @@
 
 | Система | Сборка | Что делает |
 |---|---|---|
+| `RaidSnapshotSystem` | Emberdelve.Simulation.Raid | выдаёт владельцу сводку без серверных ссылок на участников |
 | `RaidClockSystem` | Emberdelve.Simulation.Raid | ведёт часы и расписание |
 | `RaidPhaseSystem` | Emberdelve.Simulation.Raid | переключает фазу матча |
 | `ZoneSystem` | Emberdelve.Simulation.Raid | сужает зону и наносит урон снаружи |

@@ -20,6 +20,15 @@ namespace Emberdelve.EditorTools
 {
     internal sealed partial class FloorCatalogImporter
     {
+        public RaidSettings Raid(Action<Object> track)
+        {
+            var config = AssetDatabase.LoadAssetAtPath<GameConfig>("Assets/Emberdelve/Data/EmberdelveGameConfig.asset");
+            if (!config) throw new InvalidOperationException("Raid configuration missing");
+            track(config);
+            int seconds = Rules.RaidCountdownRules.NormalizeDurationSeconds(config.raidDurationSeconds);
+            return new RaidSettings { DurationTicks = config.enableRaidCountdown ? checked(seconds*SliceRoom.Hz) : 0, Bots = 1 };
+        }
+
         public AxemanStats Enemy(Action<Object> track)
         {
             var a = AssetDatabase.LoadAssetAtPath<EnemyData>("Assets/Emberdelve/Data/Enemy_SkeletonAxeman.asset");

@@ -16,7 +16,6 @@ namespace Emberdelve.Net
         public void OnUpdate(ref SystemState state)
         {
             var events = SystemAPI.GetSingletonBuffer<RosterChange>();
-            events.Clear();
             using var ecb = new EntityCommandBuffer(Allocator.Temp);
             foreach (var (member, connection) in SystemAPI.Query<RefRO<ConnectionState>>()
                          .WithNone<NetworkStreamConnection>().WithEntityAccess())
@@ -69,7 +68,8 @@ namespace Emberdelve.Net
                 var conn = entry.Connection;
                 if (!SystemAPI.HasComponent<NetworkId>(conn) || SystemAPI.HasComponent<ConnectionState>(conn) ||
                     !seen.Add(conn)) continue;
-                if (taken == 3 || !SystemAPI.HasComponent<FloorPlanSent>(conn) ||
+                if ((SystemAPI.TryGetSingleton<RaidState>(out var raid) && raid.Finished) ||
+                    taken == 3 || !SystemAPI.HasComponent<FloorPlanSent>(conn) ||
                     SystemAPI.GetComponent<FloorPlanSent>(conn).Fingerprint != entry.Request.Fingerprint ||
                     !SystemAPI.TryGetSingleton<FloorMap>(out var map) ||
                     !FloorPlanCodec.Matches(map.Plan.Value.Message, entry.Request) ||
@@ -136,6 +136,8 @@ namespace Emberdelve.Net
                     else member.LastRequest = tick;
                     SystemAPI.SetComponent(conn, member);
                 }
+                if (SystemAPI.TryGetSingleton<RaidState>(out var raid) && raid.Finished)
+                    code = InventoryCode.Unavailable;
                 if (code != InventoryCode.Applied) SystemAPI.GetSingletonRW<SliceMetrics>().ValueRW.Rejected++;
                 SystemAPI.GetSingletonBuffer<InventoryIntent>().Add(new InventoryIntent
                 {
@@ -173,9 +175,12 @@ namespace Emberdelve.Net
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
+            bool closed = state.WorldUnmanaged.IsServer() &&
+                SystemAPI.TryGetSingleton<RaidState>(out var raid) && raid.Finished;
             foreach (var command in SystemAPI.Query<RefRW<PlayerCommand>>().WithAll<Simulate>())
             {
                 ref var cmd = ref command.ValueRW;
+                if (closed) { cmd = new PlayerCommand { Aim = cmd.Aim }; }
                 if (!math.all(math.isfinite(cmd.Move))) cmd.Move = default;
                 cmd.Move = math.clamp(cmd.Move, -1f, 1f);
                 if (math.lengthsq(cmd.Move) > 1f) cmd.Move = math.normalize(cmd.Move);

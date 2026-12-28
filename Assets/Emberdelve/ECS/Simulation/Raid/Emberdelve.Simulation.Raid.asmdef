@@ -2,7 +2,11 @@
   "name": "Emberdelve.Simulation.Raid",
   "references": [
     "Emberdelve.Rules",
-    "Emberdelve.Components"
+    "Emberdelve.Components",
+    "Unity.Entities",
+    "Unity.NetCode",
+    "Unity.Collections",
+    "Unity.Mathematics"
   ],
   "autoReferenced": false
 }

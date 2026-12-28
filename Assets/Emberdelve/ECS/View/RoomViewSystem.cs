@@ -8,6 +8,14 @@ using Object = UnityEngine.Object;
 
 namespace Emberdelve.View
 {
+    // The existing graphics prefab can also run without an NGO player or a RunDirector.
+    public interface IRaidEffectsView
+    {
+        void Bind(Camera camera);
+        void Register(GameObject module, Transform view, Vector3 chest);
+        bool Menu(bool available, bool toggle, bool dismiss);
+    }
+
     [WorldSystemFilter(WorldSystemFilterFlags.ClientSimulation)]
     [UpdateInGroup(typeof(PresentationSystemGroup))]
     public partial class RoomViewSystem : SystemBase
@@ -18,10 +26,12 @@ namespace Emberdelve.View
         private readonly Dictionary<Entity,GameObject> props = new();
         internal readonly List<Light> Lamps = new();
         private GameObject root;
+        public IRaidEffectsView Effects { get; private set; }
 
         protected override void OnCreate() => RequireForUpdate<NavGrid>();
         protected override void OnDestroy()
         {
+            Effects = null;
             if (root) Object.Destroy(root);
         }
 
@@ -85,7 +95,23 @@ namespace Emberdelve.View
         protected override void OnUpdate()
         {
             if (Modules == null) return;
-            if (!root) root = new GameObject("Crypt · client");
+            if (!root)
+            {
+                root = new GameObject("Crypt · client");
+                int floor = SystemAPI.GetSingleton<FloorMap>().Plan.Value.Message.Floor;
+                if (SystemAPI.GetSingleton<FloorCatalog>().Value.Value.Floors[floor-1].Mini &&
+                    SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
+                {
+                    var prefab = Resources.Load<GameObject>("Emberdelve/CryptRaidEffects");
+                    if (prefab)
+                    {
+                        var instance = Object.Instantiate(prefab,root.transform,false);
+                        Effects = instance.GetComponent<IRaidEffectsView>();
+                        Effects?.Bind(World.GetExistingSystemManaged<ViewSpawnSystem>().Pool.Camera);
+                    }
+                    if (Effects == null) Debug.LogError("Missing crypt effects view");
+                }
+            }
             int visible = 0;
             bool created = false;
             foreach (var (room,pose) in SystemAPI.Query<RefRO<RoomPlacement>,RefRO<LocalTransform>>().WithAll<RoomVisibility>())
@@ -94,7 +120,10 @@ namespace Emberdelve.View
                 visible |= 1 << c;
                 if (rooms[c] || created) continue;
                 int first = SystemAPI.GetSingleton<FloorCatalog>().Value.Value.Floors[room.ValueRO.Floor-1].FirstTemplate;
-                rooms[c] = Model(Modules[first+room.ValueRO.Choice.Module],root.transform,pose.ValueRO.Position,pose.ValueRO.Rotation,true);
+                var module = Modules[first+room.ValueRO.Choice.Module];
+                rooms[c] = Model(module,root.transform,pose.ValueRO.Position,pose.ValueRO.Rotation,true);
+                if (Effects != null)
+                    Effects.Register(module,rooms[c].transform,SystemAPI.GetSingletonBuffer<SpawnPoint>(true)[c].Chest);
                 created = true;
             }
             for (int c = 0; c < rooms.Length; ++c)

@@ -1,4 +1,5 @@
 using Emberdelve.Components;
+using Emberdelve.View;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.NetCode;
@@ -15,24 +16,38 @@ namespace Emberdelve.App
         public void OnUpdate(ref SystemState state)
         {
             ref var controls = ref SystemAPI.GetSingletonRW<SliceControl>().ValueRW;
-            if (!controls.Automated && Keyboard.current != null)
+            var keys = controls.Automated ? null : Keyboard.current;
+            bool bag = keys != null && keys.iKey.wasPressedThisFrame;
+            bool escape = keys != null && keys.escapeKey.wasPressedThisFrame;
+            bool toggle = keys != null && keys.jKey.wasPressedThisFrame;
+            bool wasOpen = controls.EffectsOpen;
+            if (!wasOpen)
             {
-                if (Keyboard.current.iKey.wasPressedThisFrame) controls.BagOpen = !controls.BagOpen;
-                if (Keyboard.current.escapeKey.wasPressedThisFrame)
+                if (bag) controls.BagOpen = !controls.BagOpen;
+                if (escape)
                 {
                     if (controls.BagOpen) controls.BagOpen = false;
                     else controls.Locked = !controls.Locked;
                 }
             }
+            Entity local = Entity.Null;
+            bool alive = false;
             foreach (var (access, hp, actor) in SystemAPI.Query<RefRO<ContainerAccess>,RefRO<Health>>()
                          .WithAll<GhostOwnerIsLocal>().WithEntityAccess())
             {
                 uint number = access.ValueRO.Number;
                 if (!controls.Automated && number != 0 && lastContainer != number) controls.BagOpen = true;
                 lastContainer = number;
-                if (hp.ValueRO.Value <= 0) controls.BagOpen = false;
-                SystemAPI.SetComponentEnabled<InputLocked>(actor, controls.Locked || controls.BagOpen);
+                local = actor;
+                alive = hp.ValueRO.Value > 0 && !SystemAPI.GetComponent<RaidSnapshot>(actor).Finished;
+                if (!alive) controls.BagOpen = false;
             }
+            var effects = state.World.GetExistingSystemManaged<RoomViewSystem>()?.Effects;
+            controls.EffectsOpen = effects != null && effects.Menu(alive && !controls.Locked && !controls.BagOpen,
+                toggle,bag || escape);
+            if (local != Entity.Null)
+                SystemAPI.SetComponentEnabled<InputLocked>(local,
+                    !alive || controls.Locked || controls.BagOpen || controls.EffectsOpen || wasOpen);
         }
     }
 

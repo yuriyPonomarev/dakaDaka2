@@ -137,6 +137,7 @@ namespace Emberdelve.Authoring
                     return;
                 }
                 AddComponent<FloorChanges>(entity);
+                AddComponent<RaidSnapshot>(entity);
                 AddComponent<PlayerCommand>(entity);
                 AddComponent<InputLocked>(entity);
                 AddComponent<PlayerIdentity>(entity);

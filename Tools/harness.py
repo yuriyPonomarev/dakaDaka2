@@ -84,6 +84,10 @@ def select(paths, sets):
             harness_tests, why = True, "harness tooling tests"
         elif p.startswith("Assets/Emberdelve/ECS/Tests/") and p.endswith(".cs"):
             file_edit, why = True, "ECS EditMode tests"
+        elif p in ("Assets/Emberdelve/ECS/Components/RaidComponents.cs",
+                   "Assets/Emberdelve/ECS/Simulation/Raid/RaidSystems.cs",
+                   "Assets/Emberdelve/Editor/EmberdelveNetEcsRaidGate.cs"):
+            gates, why = ["NetEcsRaid"], "server clock, population, owner snapshots, late join, disconnect and timeout"
         elif p in ("Assets/Emberdelve/Runtime/Rules/FloorLayoutRules.cs",
                    "Assets/Emberdelve/ECS/Components/FloorComponents.cs",
                    "Assets/Emberdelve/ECS/Components/FloorPlanCodec.cs",

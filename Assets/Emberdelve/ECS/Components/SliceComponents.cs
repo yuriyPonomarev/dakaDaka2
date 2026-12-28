@@ -11,7 +11,7 @@ namespace Emberdelve.Components
     public struct SliceRoom : IComponentData
     {
         public Entity Player, Enemy;
-        public const int Protocol = 11, Hz = 90, History = 32;
+        public const int Protocol = 12, Hz = 90, History = 32;
     }
 
     public struct PlayerCommand : IInputComponentData
@@ -26,7 +26,7 @@ namespace Emberdelve.Components
     public struct SliceControl : IComponentData
     {
         public PlayerCommand Next;
-        public bool Automated, Locked, BagOpen;
+        public bool Automated, Locked, BagOpen, EffectsOpen;
         public int Preset;
         public float2 Aim;
     }
@@ -110,7 +110,12 @@ namespace Emberdelve.Components
     public struct RoomLoadout : IBufferElementData { public Entity Prefab; }
     public struct FloorReady : IBufferElementData { public Entity Connection; public FloorReadyRequest Request; }
     public struct SpawnRequest : IBufferElementData { public Entity Connection; public int Id, Slot, Preset; }
-    public struct RosterChange : IBufferElementData { public int Player; public bool Joined; }
+    public struct RosterChange : IBufferElementData
+    {
+        public Entity Actor;
+        public int Player, Slot;
+        public bool Joined, Bot;
+    }
     public struct ConnectionState : ICleanupComponentData
     {
         public Entity Character;

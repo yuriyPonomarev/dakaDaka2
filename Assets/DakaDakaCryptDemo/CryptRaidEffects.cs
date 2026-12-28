@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using Emberdelve.Flow;
+using Emberdelve.View;
 using Emberdelve.Level;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -10,7 +11,7 @@ namespace DakaDaka.CryptDemo
 {
     // One instance under the live modular floor. No scene scans or allocations per rendered room.
     [DefaultExecutionOrder(9000)]
-    public sealed class CryptRaidEffects : MonoBehaviour
+    public sealed class CryptRaidEffects : MonoBehaviour, IRaidEffectsView
     {
         [System.Serializable]
         public struct Finish
@@ -29,9 +30,29 @@ namespace DakaDaka.CryptDemo
         readonly List<Material> instances = new();
         readonly List<(Renderer mesh, Vector4 room, Material floor)> masonry = new();
         readonly List<Renderer> candles = new();
-        readonly Dictionary<MiniMapModuleData,Vector4> glows = new();
-        MiniMapModuleData[] rooms;
-        MiniMapModuleData current;
+        readonly Dictionary<Transform,Vector4> glows = new();
+        readonly Dictionary<Transform,MiniMapModuleData> rooms = new();
+        readonly Dictionary<Material,Material> replacements = new();
+        Transform current;
+        Camera clientCamera;
+        CisternEffects controls;
+
+        public void Bind(Camera camera)
+        {
+            clientCamera = camera;
+            Configure(camera,null);
+        }
+
+        public void Register(GameObject module, Transform view, Vector3 chest)
+        {
+            if (!module.TryGetComponent<MiniMapModuleData>(out var data) || rooms.ContainsKey(view)) return;
+            Dress(data,view,null,chest);
+            TextureProps(view);
+            if (controls) controls.SetRooms(masonry.ToArray(),candles.ToArray());
+        }
+
+        public bool Menu(bool available, bool toggle, bool dismiss) =>
+            controls && controls.ClientMenu(available,toggle,dismiss);
         Material haze;
         Camera source;
         System.Action restoreLight;
@@ -39,22 +60,34 @@ namespace DakaDaka.CryptDemo
 
         IEnumerator Start()
         {
+            if (clientCamera) yield break;
             var director = FindFirstObjectByType<RunDirector>();
             if (!director) yield break;
             // A client can receive the plan before its local player object has spawned.
             while (director && (!director.Player || !Camera.main)) yield return null;
             if (!director) yield break;
+            foreach (var room in transform.parent.GetComponentsInChildren<MiniMapModuleData>())
+                Dress(room,room.transform,director.Layout,null);
+            if (rooms.Count == 0) yield break;
+            TextureProps(transform.parent);
+            Configure(Camera.main,director);
+        }
+
+        void Configure(Camera camera, RunDirector director)
+        {
             var moon = RenderSettings.sun;
             if (!moon)
+                foreach (var light in FindObjectsByType<Light>(FindObjectsSortMode.None))
+                    if (light.type == LightType.Directional && light.isActiveAndEnabled && light.gameObject.scene == camera.gameObject.scene)
+                    {
+                        moon = light;
+                        break;
+                    }
+            if (!moon)
             {
-                Debug.LogWarning("Crypt lighting requires the raid sun",this);
-                yield break;
+                Debug.LogError("Crypt lighting requires a directional light",this);
+                return;
             }
-
-            rooms = transform.parent.GetComponentsInChildren<MiniMapModuleData>();
-            foreach (var room in rooms) Dress(room,director.Layout);
-            if (rooms.Length == 0) yield break;
-            TextureProps();
 
             // The first royale floor can be retired without unloading the raid scene.
             // Its temporary grading volume follows this object, while the shared sun needs restoring.
@@ -67,7 +100,7 @@ namespace DakaDaka.CryptDemo
             var fall = new Vector3(-.18f,-1,-.14f).normalized;
             restoreLight = () =>
             {
-                if (!moon || RenderSettings.sun != moon || moon.transform.forward != fall)
+                if (!moon || moon.transform.forward != fall)
                     return;
                 moon.transform.rotation = direction;
                 moon.color = tint;
@@ -101,13 +134,13 @@ namespace DakaDaka.CryptDemo
             haze = Copy(mist.sharedMaterial);
             mist.sharedMaterial = haze;
             mist.enabled = true;
-            UseCamera(Camera.main);
+            UseCamera(camera);
 
-            var controls = gameObject.AddComponent<CisternEffects>();
+            controls = gameObject.AddComponent<CisternEffects>();
+            controls.clientCamera = clientCamera;
             controls.director = director;
-            controls.rooms = masonry.ToArray();
+            controls.SetRooms(masonry.ToArray(),candles.ToArray());
             controls.classicFloor = stone;
-            controls.candles = candles.ToArray();
             controls.mist = mist;
             controls.grading = grading;
             controls.moon = moon;
@@ -123,11 +156,10 @@ namespace DakaDaka.CryptDemo
 
         // The extra set dressing uses single-material primitives. Only replace known
         // untextured finishes under this floor, sharing one instance per source.
-        void TextureProps()
+        void TextureProps(Transform root)
         {
             if (finishes == null || finishes.Length == 0) return;
-            var replacements = new Dictionary<Material,Material>();
-            foreach (var finish in finishes)
+            if (replacements.Count == 0) foreach (var finish in finishes)
             {
                 if (!finish.source || !finish.albedo || finish.source.GetTexture("_BaseMap")) continue;
                 var mat = Copy(finish.source);
@@ -135,7 +167,7 @@ namespace DakaDaka.CryptDemo
                 mat.SetColor("_BaseColor",finish.tint);
                 replacements[finish.source] = mat;
             }
-            foreach (var mesh in transform.parent.GetComponentsInChildren<MeshRenderer>(true))
+            foreach (var mesh in root.GetComponentsInChildren<MeshRenderer>(true))
             {
                 var source = mesh.sharedMaterial;
                 if (source && replacements.TryGetValue(source,out var replacement))
@@ -143,9 +175,9 @@ namespace DakaDaka.CryptDemo
             }
         }
 
-        void Dress(MiniMapModuleData room,DungeonLayoutData layout)
+        void Dress(MiniMapModuleData room,Transform root,DungeonLayoutData layout,Vector3? chest)
         {
-            var root = room.transform;
+            rooms.Add(root,room);
             var mesh = root.Find("Architecture")?.GetComponent<MeshRenderer>();
             if (!mesh) return;
             // Keep each room's own paving so a style change is fully reversible.
@@ -153,7 +185,7 @@ namespace DakaDaka.CryptDemo
             masonry.Add((mesh,new Vector4(p.x,p.z,p.y + room.wallHeight,0),mesh.sharedMaterials[1]));
             if (room.moduleId == "Library")
             {
-                PlaceCandles(room,layout,new Vector3(2.1f,0,0),1.82f);
+                PlaceCandles(root,layout,chest,new Vector3(2.1f,0,0),1.82f);
                 for (int i=-1;i<=1;i+=2)
                 {
                     var lamp = new GameObject("Reading table light").AddComponent<Light>();
@@ -167,22 +199,27 @@ namespace DakaDaka.CryptDemo
                 }
             }
             else if (room.moduleId == "Cemetery")
-                PlaceCandles(room,layout,new Vector3(-11.5f,0,-4.43f),1.26f);
+                PlaceCandles(root,layout,chest,new Vector3(-11.5f,0,-4.43f),1.26f);
         }
 
         // Position the five wax feet on level paving, clear of rubble and sunken tiles.
-        void PlaceCandles(MiniMapModuleData room,DungeonLayoutData layout,Vector3 centre,float halfWidth)
+        void PlaceCandles(Transform root,DungeonLayoutData layout,Vector3? chest,Vector3 centre,float halfWidth)
         {
             const float halfDepth = 2.15f;
-            var root = room.transform;
             var p = root.TransformPoint(centre);
             bool swapped = Mathf.Abs(root.forward.x) > .5f;
-            glows.Add(room,new Vector4(p.x,p.z,swapped ? halfDepth : halfWidth,swapped ? halfWidth : halfDepth));
+            glows.Add(root,new Vector4(p.x,p.z,swapped ? halfDepth : halfWidth,swapped ? halfWidth : halfDepth));
             for (int x = -1; x <= 1; x += 2)
             for (int z = -1; z <= 1; z += 2)
             {
                 var local = centre + new Vector3(x*halfWidth,0,z*halfDepth);
-                if (OverlapsChest(layout,root.TransformPoint(local))) continue;
+                var point = root.TransformPoint(local);
+                if (OverlapsChest(layout,point)) continue;
+                if (chest.HasValue)
+                {
+                    var gap = chest.Value-point;
+                    if (Mathf.Abs(gap.y) < 1.5f && Mathf.Abs(gap.x) < .825f && Mathf.Abs(gap.z) < .66f) continue;
+                }
                 var group = Instantiate(candleCluster,root,false);
                 group.transform.localPosition = local;
                 group.transform.localRotation = z < 0 ? Quaternion.identity : Quaternion.Euler(0,180,0);
@@ -216,7 +253,7 @@ namespace DakaDaka.CryptDemo
         void LateUpdate()
         {
             if (!haze) return;
-            var camera = Camera.main;
+            var camera = clientCamera ? clientCamera : Camera.main;
             mist.enabled = camera;
             if (!camera) return;
             if (camera != source) UseCamera(camera);
@@ -225,22 +262,23 @@ namespace DakaDaka.CryptDemo
             mist.transform.SetPositionAndRotation(t.position + t.forward,t.rotation);
             // Change the fog anchors only on crossing a room boundary.
             Vector3 eye = camera.transform.position;
-            MiniMapModuleData nearest = null;
+            Transform nearest = null;
             float best = float.PositiveInfinity;
-            foreach (var room in rooms)
+            foreach (var room in rooms.Keys)
             {
-                float distance = (room.transform.position-eye).sqrMagnitude;
+                float distance = (room.position-eye).sqrMagnitude;
                 if (distance < best) { nearest = room; best = distance; }
             }
-            if (current == nearest) return;
+            if (!nearest || current == nearest) return;
             current = nearest;
+            var data = rooms[current];
             Vector4 beam = Vector4.zero;
-            if (current.shafts.Length > 0)
+            if (data.shafts.Length > 0)
             {
-                var shaft = current.shafts[0];
-                var p = current.transform.TransformPoint(shaft.centre);
+                var shaft = data.shafts[0];
+                var p = current.TransformPoint(shaft.centre);
                 beam = new Vector4(p.x,p.y+shaft.radii.y,p.z,shaft.radii.x);
-                if (current.moduleId == "Library") beam = new Vector4(p.x,6.2f,p.z,3.8f);
+                if (data.moduleId == "Library") beam = new Vector4(p.x,6.2f,p.z,3.8f);
             }
             haze.SetVector("_Beam",beam);
             haze.SetVector("_Glow",glows.TryGetValue(current,out var glow) ? glow : new Vector4(1000,1000,0,0));
