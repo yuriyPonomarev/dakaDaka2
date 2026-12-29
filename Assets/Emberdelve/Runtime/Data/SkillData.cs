@@ -72,6 +72,11 @@ namespace Emberdelve.Data
 
         public override string ToString()
         {
+            if (stat == SkillStat.BlockReduction)
+            {
+                float reduction = mode == SkillModifierMode.Multiplier ? value - 1f : value;
+                return $"{-100f * reduction:0.#}% block recoil";
+            }
             return mode == SkillModifierMode.Multiplier
                 ? $"{stat} x{value:F2}"
                 : $"{stat} +{value:F2}";
@@ -223,7 +228,11 @@ namespace Emberdelve.Data
                     {
                         if (i > 0) builder.Append(", ");
                         StatModifier modifier = modifiers[i];
-                        if (modifier.mode == SkillModifierMode.Multiplier)
+                        if (modifier.stat == SkillStat.BlockReduction)
+                        {
+                            builder.Append(modifier);
+                        }
+                        else if (modifier.mode == SkillModifierMode.Multiplier)
                         {
                             builder.Append($"+{Mathf.RoundToInt((modifier.value - 1f) * 100f)}% {HumanStat(modifier.stat)}");
                         }
@@ -248,7 +257,6 @@ namespace Emberdelve.Data
                 case SkillStat.CrouchSpeed: return "crouch speed";
                 case SkillStat.MeleeDamage: return "melee damage";
                 case SkillStat.RangedDamage: return "ranged damage";
-                case SkillStat.BlockReduction: return "block reduction";
                 case SkillStat.MaxMana: return "max mana";
                 case SkillStat.ManaRegen: return "mana regen";
                 case SkillStat.MaxHealth: return "max health";

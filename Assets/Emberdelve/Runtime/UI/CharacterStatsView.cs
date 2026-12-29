@@ -148,12 +148,13 @@ namespace Emberdelve.UI
             float reference = ranged ? (damage + stats.ArrowFlat) * stats.Ranged :
                 Rules.CombatMath.Swing(damage, 1, 1, 1, stats.Flat, stats.Melee, 1);
             // ECS tests the guard geometry and cancels all damage on contact.
-            // Skills use their baked magnitudes and chests their fixed hold time.
+            // The search multiplier applies to successive item reveals in chests and corpses.
             Details(Pool(hp.Value, hp.Max, kit.Regen), Pool(mana.Value, mana.Max, kit.ManaRegen + stats.BonusRegen),
-                blocks ? "blocks 100% on contact" + (shield ? "   shield" : "") : "no block with the kit in hand",
+                blocks ? (shield ? "shield" : "block") + " 100%" + (stats.BlockRecoilReduction > 0f
+                    ? $"   -{stats.BlockRecoilReduction * 100f:0.#}% recoil" : " on contact") : "no block with the kit in hand",
                 DescribeArmor(stats.Armor), speed.ToString("0.00") + " m/s",
                 hands.Weapon == 0 ? "nothing in hand" : $"{ShortName(weaponName)}  {damage:0.#} -> {reference:0.#} before armour",
-                "1x (base skill)", "1x");
+                "1x (base skill)", (stats.SearchSpeed > 0f ? stats.SearchSpeed : 1f).ToString("0.##") + "x", "Loot search speed");
             _building = false;
         }
 
@@ -189,7 +190,7 @@ namespace Emberdelve.UI
         }
 
         private void Details(string health, string mana, string guard, string armour, string walk,
-            string damage, string skillPower, string opening)
+            string damage, string skillPower, string interaction, string interactionLabel = "Chest opening")
         {
             Section("VITALS   current / maximum");
             Row("Health", health);
@@ -203,7 +204,7 @@ namespace Emberdelve.UI
             Row("Walk speed", walk);
             Row("Weapon damage", damage);
             Row("Skill power", skillPower);
-            Row("Chest opening", opening);
+            Row(interactionLabel, interaction);
         }
 
         // ------------------------------------------------------------ lines

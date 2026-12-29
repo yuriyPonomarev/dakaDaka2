@@ -276,23 +276,33 @@ namespace Emberdelve.EditorTools
                 case 4:
                     Check(metrics.Arrows == 1 && ammo.Loaded == kit.Magazine - 1, "Draw and release");
                     cmd.FirstSkill.Set();
+                    _nextAction = now + 1.8;
                     break;
                 case 5:
+                    Check(metrics.Arrows == 1 && metrics.Casts == 1 && ammo.Loaded == kit.Magazine - 1, "Volley fired before click");
+                    cmd.Attack.Set();
+                    break;
+                case 6:
                     Check(metrics.Arrows == 4 && ammo.Loaded == kit.Magazine - 4, "Spread shot");
                     // Holding the cooldown must reject a second request.
                     cmd.FirstSkill.Set();
                     break;
-                case 6:
+                case 7:
                     Check(metrics.Arrows == 4 && metrics.Casts == 2, "Duplicate skill");
                     cmd.SecondSkill.Set();
+                    _nextAction = now + 1.8;
                     break;
-                case 7:
+                case 8:
+                    Check(metrics.Arrows == 4 && metrics.Casts == 2 && ammo.Loaded == kit.Magazine - 4, "Piercing shot fired before click");
+                    cmd.Attack.Set();
+                    break;
+                case 9:
                     Check(metrics.Arrows == 5 && ammo.Loaded == kit.Magazine - 5 && metrics.Casts == 3, "Piercing shot");
                     Check(metrics.Applied > _startDamage + 1, "No projectile hit the target");
                     cmd.Reload.Set();
                     _nextAction = now + 3.2;
                     break;
-                case 8:
+                case 10:
                 {
                     using var secondInput = clients[1].EntityManager.CreateEntityQuery(typeof(SliceControl));
                     var other = Owner(clients[1]);
@@ -302,7 +312,7 @@ namespace Emberdelve.EditorTools
                     secondInput.SetSingleton(new SliceControl { Automated = true, Next = dash });
                     break;
                 }
-                case 9:
+                case 11:
                 {
                     using var secondInput = clients[1].EntityManager.CreateEntityQuery(typeof(SliceControl));
                     var other = Owner(clients[1]);

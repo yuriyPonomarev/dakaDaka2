@@ -13,7 +13,7 @@ namespace Emberdelve.Data
         [Tooltip("DEX score to swept-melee, reload and local ordinary draw rate. Positive finite factors; no skill scaling.")]
         public CurvePoint[] action = ActionSpeedCurveDefaults.CreatePoints();
 
-        [Tooltip("CHA score to chest-opening rate. Positive finite factors; extraction and other holds are unchanged.")]
+        [Tooltip("CHA controls the discovery rate of individual items in chests and corpses. Use positive finite factors. Opening and extraction holds stay unchanged.")]
         public CurvePoint[] interaction = InteractionCurveDefaults.CreatePoints();
 
         [Tooltip("CHA score to skill cooldown duration multiplier. Positive finite values; minimum.4 enforces at most60% reduction.")]

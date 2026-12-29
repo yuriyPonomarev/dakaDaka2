@@ -21,7 +21,7 @@ namespace Emberdelve.Components
         public float PitchStep;
         public BlobArray<WarningSegment> Warning;
         public float2 ClipWindow;
-        public float BotReach;
+        public float BotReach, PropReach;
         public float2 StartBand;
         public int FollowUp;
         public float TravelStop, TravelLength;
@@ -57,7 +57,14 @@ namespace Emberdelve.Components
     {
         public Stats.AttributeScores BaseAttributes;
         public MovementStats Ground;
-        public BlobArray<MovementStats> SpeedsByDexterity;
+        public MovementBonuses DefaultMovement;
+        public BlobArray<float2> SpeedsByDexterity;
+        public BlobArray<float> SearchByCharisma;
+        public BlobArray<int2> ActionTicksByDexterity;
+        public int DrawTicks(StatBlock stats) => stats.Dexterity > 0 && stats.Dexterity < ActionTicksByDexterity.Length
+            ? ActionTicksByDexterity[stats.Dexterity].x : Draw;
+        public int ReloadTicks(StatBlock stats) => stats.Dexterity > 0 && stats.Dexterity < ActionTicksByDexterity.Length
+            ? ActionTicksByDexterity[stats.Dexterity].y : Reload;
         public StatBlock Stats;
         public float Regen, ManaRegen, Eye, LowEye, Arc, GuardMove, GuardResist;
         public int RegenDelay, ManaDelay, GuardDelay, Deflect, Stagger, Immunity;
@@ -103,13 +110,39 @@ namespace Emberdelve.Components
         [GhostField] public float Armor;
         [GhostField] public float Movement;
         [GhostField] public float GearPenalty;
+        [GhostField] public int Dexterity;
+        [GhostField] public float BlockRecoilReduction;
         [GhostField] public float3 SpeedBonus;
         [GhostField] public float BonusRegen;
+        [GhostField] public float SearchSpeed;
     }
+    // Components are walk, sprint and crouch. A zero-initialized modifier is neutral.
+    public struct MovementBonuses
+    {
+        public float3 Percent, Flat;
+
+        public void Add(MovementBonuses other)
+        {
+            Percent = (1f + Percent) * (1f + other.Percent) - 1f;
+            Flat += other.Flat;
+        }
+
+        public readonly float3 Delta(float2 speeds, MovementStats baseline)
+        {
+            float walk = Stats.AttributeRules.ClampMoveSpeed(speeds.x * (1f + Percent.x) + Flat.x);
+            float sprint = speeds.y * (1f + Percent.y) + Flat.y;
+            float crouch = walk * Stats.MovementModifierRules.Crouch * (1f + Percent.z) + Flat.z;
+            return new float3(walk - baseline.Walk, sprint - baseline.Sprint, crouch - baseline.Crouch);
+        }
+    }
+
     public struct StatModifier : IBufferElementData
     {
-        public float Health, Mana, Melee, Ranged, Flat, ArrowFlat, Armor, Speed, Regen, GearPenalty;
-        public float3 DexteritySpeed;
+        public const uint PassiveSource = 0x5045524b;
+        public float Health, Mana, Melee, Ranged, Flat, ArrowFlat, Armor, Regen, GearPenalty, BlockRecoilReduction;
+        public int Dexterity;
+        public float SearchSpeed;
+        public MovementBonuses Movement;
         public uint Source;
     }
     public struct StatsDirty : IBufferElementData { }
@@ -124,7 +157,7 @@ namespace Emberdelve.Components
     [GhostComponent(PrefabType = GhostPrefabType.Server)] public struct BotTag : IComponentData { }
     public struct ActionIntent : IBufferElementData
     {
-        public bool Press, Held, Release, Block, Reload, Swap, Offhand;
+        public bool Press, Held, Release, Block, Reload, Swap, Offhand, CancelDraw;
         public int Skill;
     }
     public enum AttackPhase : byte { Idle, Windup, Active, Recovery, Recoil }
@@ -195,14 +228,19 @@ namespace Emberdelve.Components
         [GhostField] public NetworkTick Start;
         [GhostField] public NetworkTick Ready;
         [GhostField] public float Charge;
+        [GhostField] public int DrawTicks;
         // A new press during shot recovery remains armed only while held, including on prediction replay.
         [GhostField] public bool Pending;
+        // Zero means ordinary fire. Keep the ability index + 1 across predicted ticks.
+        [GhostField] public int PreparedSkill;
+        [GhostField] public bool ReleaseQueued;
     }
     public struct AmmoState : IComponentData
     {
         [GhostField] public int Loaded;
         [GhostField] public int Reserve;
         [GhostField] public NetworkTick ReloadEnd;
+        [GhostField] public int ReloadTicks;
     }
     public struct FireRequest : IBufferElementData { public AbilitySpec Shot; public float Charge; }
     // A volley is owned by its shooter. Replicated entries are restored atomically at rollback.

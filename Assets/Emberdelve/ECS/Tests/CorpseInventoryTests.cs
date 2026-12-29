@@ -38,10 +38,13 @@ namespace Emberdelve.Tests
             search = world.GetOrCreateSystem<LootSearchSystem>();
             using var builder = new BlobBuilder(Allocator.Temp);
             ref var root = ref builder.ConstructRoot<ItemBook>();
-            var specs = builder.Allocate(ref root.Items,3);
+            root.Arrow = 3;
+            root.Bolt = 4;
+            var specs = builder.Allocate(ref root.Items,4);
             specs[0] = new ItemSpec { Stack = new InventoryItem { Item = 1 }, Slot = 3 };
             specs[1] = new ItemSpec { Stack = new InventoryItem { Item = 2 }, BeltLimit = 5 };
             specs[2] = new ItemSpec { Stack = new InventoryItem { Item = 3 } };
+            specs[3] = new ItemSpec { Stack = new InventoryItem { Item = 4 } };
             book = builder.CreateBlobAssetReference<ItemBook>(Allocator.Persistent);
             queue = em.CreateEntity(typeof(SliceRoom),typeof(NetworkTime),typeof(ItemRecipes),typeof(ItemUid),
                 typeof(BagDeparture),typeof(InventoryIntent));
@@ -175,6 +178,105 @@ namespace Emberdelve.Tests
 
         private static InventoryItem Arrows(ulong uid,int x,int count) => new() {
             Uid = uid, Item = 3, X = x, Y = 0, Count = count, Limit = 40, Width = 1, Height = 3 };
+
+        [TestCase(ContainerKind.Chest)]
+        [TestCase(ContainerKind.Corpse)]
+        public void SearchScalesEachRevealAndDoesNotRestartTheCurrentItem(ContainerKind kind)
+        {
+            em.AddComponentData(actor, new StatBlock { SearchSpeed = .95f });
+            var first = Stack(31,1,0,0);
+            first.SearchTicks = 41;
+            OpenWith(kind,first);
+            var second = Stack(32,2,1,0);
+            second.SearchTicks = 54;
+            em.GetBuffer<InventoryItem>(corpse).Add(second);
+            // Common at 0.95x takes 44 ticks. A gear swap must not shorten a running search.
+            em.SetComponentData(actor, new StatBlock { SearchSpeed = 1.12f });
+            void Advance(uint tick)
+            {
+                em.SetComponentData(queue,new NetworkTime { ServerTick = new NetworkTick(tick) });
+                search.Update(world.Unmanaged);
+            }
+            Advance(53);
+            Assert.AreEqual(InventoryCode.Unavailable,Take(31,-1,-1));
+            Advance(54);
+            Assert.AreEqual(31UL,em.GetBuffer<SearchProgress>(actor)[0].Uid);
+            Assert.AreEqual(InventoryCode.Applied,Take(31,-1,-1));
+            // Uncommon at 1.12x takes 49 more ticks, even when the previous item is removed.
+            Advance(102);
+            Assert.AreEqual(InventoryCode.Unavailable,Take(32,-1,-1));
+            Advance(103);
+            Assert.AreEqual(InventoryCode.Applied,Take(32,-1,-1));
+        }
+
+        private void Interact()
+        {
+            em.SetComponentData(actor,new HoldProgress { Target = corpse, Completed = true,
+                CompletedAt = em.GetComponentData<NetworkTime>(queue).ServerTick });
+            search.Update(world.Unmanaged);
+            apply.Update(world.Unmanaged);
+        }
+
+        [TestCase(3u)]
+        [TestCase(4u)]
+        public void InteractPicksUpLooseAmmunitionOnceWithoutOpeningTheBag(uint item)
+        {
+            var stack = Arrows(13,0,1);
+            stack.Item = item;
+            stack.SearchTicks = 41;
+            OpenWith(ContainerKind.Ground,stack);
+            var carried = Arrows(21,0,9);
+            carried.Item = item;
+            em.GetBuffer<InventoryItem>(actor).Add(carried);
+            apply.Update(world.Unmanaged);
+            Assert.AreEqual(9,em.GetBuffer<InventoryItem>(actor)[0].Count);
+            Interact();
+            Assert.IsFalse(em.Exists(corpse));
+            Assert.AreEqual(0u,em.GetComponentData<ContainerAccess>(actor).Number);
+            Assert.IsTrue(em.GetBuffer<SearchProgress>(actor).IsEmpty);
+            apply.Update(world.Unmanaged);
+            var bag = em.GetBuffer<InventoryItem>(actor);
+            Assert.AreEqual(1,bag.Length);
+            Assert.AreEqual((21UL,10),(bag[0].Uid,bag[0].Count));
+            Assert.AreEqual(1u,em.GetComponentData<InventoryVersion>(actor).Value);
+        }
+
+        [TestCase(38,6)]
+        [TestCase(40,8)]
+        public void InteractPreservesLooseAmmoThatDoesNotFit(int carried, int left)
+        {
+            OpenWith(ContainerKind.Ground,Arrows(13,0,8));
+            em.GetBuffer<InventoryItem>(actor).Add(Arrows(21,0,carried));
+            var filler = Stack(22,1,1,0);
+            filler.Width = 9;
+            filler.Height = 5;
+            em.GetBuffer<InventoryItem>(actor).Add(filler);
+            Interact();
+            Assert.AreEqual(40,em.GetBuffer<InventoryItem>(actor)[0].Count);
+            var remainder = em.GetBuffer<InventoryItem>(corpse)[0];
+            Assert.AreEqual((13UL,left),(remainder.Uid,remainder.Count));
+            Assert.AreEqual(left,em.GetBuffer<SearchProgress>(actor)[0].Count);
+            Assert.AreEqual(7u,em.GetComponentData<ContainerAccess>(actor).Number);
+            em.GetBuffer<InventoryItem>(actor).RemoveAt(1);
+            em.SetComponentData(queue,new NetworkTime { ServerTick = new NetworkTick(11) });
+            search.Update(world.Unmanaged);
+            apply.Update(world.Unmanaged);
+            Assert.AreEqual(left,em.GetBuffer<InventoryItem>(corpse)[0].Count);
+            Assert.AreEqual(InventoryCode.Applied,Take(13,-1,-1));
+        }
+
+        [TestCase(ContainerKind.Chest,3u)]
+        [TestCase(ContainerKind.Corpse,4u)]
+        [TestCase(ContainerKind.Ground,1u)]
+        public void InteractStillOpensOtherLootForManualTransfer(ContainerKind kind,uint item)
+        {
+            OpenWith(kind,Stack(31,item,0,0));
+            Interact();
+            Assert.IsTrue(em.GetBuffer<InventoryItem>(actor).IsEmpty);
+            Assert.AreEqual(31UL,em.GetBuffer<InventoryItem>(corpse)[0].Uid);
+            Assert.AreEqual(7u,em.GetComponentData<ContainerAccess>(actor).Number);
+            Assert.AreEqual(InventoryCode.Applied,Take(31,-1,-1));
+        }
 
         [TestCase(ContainerKind.Ground)]
         [TestCase(ContainerKind.Chest)]

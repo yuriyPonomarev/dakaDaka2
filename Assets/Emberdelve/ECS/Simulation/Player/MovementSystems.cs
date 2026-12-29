@@ -22,7 +22,10 @@ namespace Emberdelve.Simulation.Player
                              DynamicBuffer<StatModifier>, DynamicBuffer<StatsDirty>, DynamicBuffer<StatusEffect>>().WithAll<Simulate>().WithEntityAccess())
                 {
                     if (dirty.IsEmpty) continue;
-                    var value = kit.ValueRO.Value.Value.Stats;
+                    ref var profile = ref kit.ValueRO.Value.Value;
+                    var value = profile.Stats;
+                    var movement = profile.DefaultMovement;
+                    var gear = default(MovementBonuses);
                     foreach (var m in mods)
                     {
                         value.MaxHealth += m.Health;
@@ -33,8 +36,18 @@ namespace Emberdelve.Simulation.Player
                         value.Flat += m.Flat;
                         value.ArrowFlat += m.ArrowFlat;
                         value.GearPenalty += m.GearPenalty;
-                        value.SpeedBonus += m.DexteritySpeed + new float3(m.Speed,0,m.Speed*MovementModifierRules.Crouch);
+                        value.Dexterity += m.Dexterity;
+                        value.BlockRecoilReduction += m.BlockRecoilReduction;
+                        if (m.Source == StatModifier.PassiveSource) movement = m.Movement;
+                        else gear.Add(m.Movement);
                         value.BonusRegen += m.Regen;
+                        value.SearchSpeed += m.SearchSpeed;
+                    }
+                    value.BlockRecoilReduction = math.saturate(value.BlockRecoilReduction);
+                    if (value.Dexterity > 0 && value.Dexterity < profile.SpeedsByDexterity.Length)
+                    {
+                        movement.Add(gear);
+                        value.SpeedBonus = movement.Delta(profile.SpeedsByDexterity[value.Dexterity], profile.Ground);
                     }
                     foreach (var effect in statuses)
                     {

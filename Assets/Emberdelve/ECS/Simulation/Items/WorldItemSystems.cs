@@ -146,7 +146,7 @@ namespace Emberdelve.Simulation.Items
                 {
                     var target = events[i].Target;
                     if (SystemAPI.HasComponent<ContainerInfo>(target) && !SystemAPI.HasComponent<ChestState>(target))
-                        events.RemoveAt(i); // Actual transfer requires an owner Take request and both versions.
+                        events.RemoveAt(i); // InventoryCommandSystem commits eligible pickups after the server reveal.
                 }
         }
     }

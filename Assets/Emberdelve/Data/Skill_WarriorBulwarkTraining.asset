@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Emberdelve.Data.SkillData
   skillId: warrior_bulwark_training
   displayName: Bulwark Training
-  description: A shield held properly. Guard blocks 12% more of what it is facing.
+  description: Reduces recoil from successful blocks by 12%.
   iconColor: {r: 0.55, g: 0.5, b: 0.42, a: 1}
   slot: 1
   effect: 5

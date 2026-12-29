@@ -2,7 +2,6 @@ using Emberdelve.Components;
 using Emberdelve.Stats;
 using Unity.Burst;
 using Unity.Entities;
-using Unity.Mathematics;
 using Unity.NetCode;
 
 namespace Emberdelve.Simulation.Items
@@ -166,7 +165,7 @@ namespace Emberdelve.Simulation.Items
                             case 6: mod.Armor += value; break;
                             case 7: mod.Health += value; break;
                             case 8: mod.Mana += value; break;
-                            case 9: mod.Speed += value; break;
+                            case 9: mod.Movement.Flat.x += value; break;
                             case 10: mod.Flat += value; break;
                             case 11: mod.ArrowFlat += value; break;
                             case 12: mod.Regen += value; break;
@@ -181,16 +180,16 @@ namespace Emberdelve.Simulation.Items
                 }
                 var basis = profile.Value.BaseAttributes;
                 var effective = basis.WithBonuses(bonus);
-                var speeds = profile.Value.SpeedsByDexterity[effective.Dexterity];
-                var initial = profile.Value.Ground;
                 int Delta(SixAttribute key) => effective.Modifier(key) - basis.Modifier(key);
                 mods.Add(new StatModifier { Source = EquipmentSource,
                     Health = Delta(SixAttribute.Constitution) * AttributeRules.HealthPerConstitutionModifier,
                     Mana = Delta(SixAttribute.Intelligence) * AttributeRules.ManaPerIntelligenceModifier,
                     Regen = Delta(SixAttribute.Wisdom) * AttributeRules.ManaRegenPerWisdomModifier,
+                    SearchSpeed = effective.Charisma < profile.Value.SearchByCharisma.Length
+                        ? profile.Value.SearchByCharisma[effective.Charisma] - profile.Value.Stats.SearchSpeed : 0,
                     Melee = Delta(SixAttribute.Strength) * AttributeRules.DamagePerModifier,
                     Ranged = Delta(SixAttribute.Dexterity) * AttributeRules.DamagePerModifier,
-                    DexteritySpeed = new float3(speeds.Walk-initial.Walk,speeds.Sprint-initial.Sprint,speeds.Crouch-initial.Crouch) });
+                    Dexterity = effective.Dexterity - basis.Dexterity });
                 SystemAPI.GetBuffer<StatsDirty>(actor).Add(default);
             }
         }

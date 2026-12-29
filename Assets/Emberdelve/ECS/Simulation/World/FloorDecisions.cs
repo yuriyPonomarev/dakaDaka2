@@ -332,11 +332,13 @@ namespace Emberdelve.Simulation.World
                 }
                 if (!charging)
                 {
-                    if (stats.Kind == CryptPostPlan.Kind.Widow)
+                    if (stats.Kind == CryptPostPlan.Kind.Widow || stats.Kind == CryptPostPlan.Kind.Axeman)
                     {
-                        // A spin can finish against the other capsule with no cooldown.
-                        // Preserve the queued hook, but never let a wall stall it indefinitely.
-                        if (distance < WidowSpacing.Minimum && mind.RetreatTicks < SliceRoom.Hz*2/5)
+                        // Give the backstep a bounded window, including after a widow spin.
+                        // A corner must never prevent an enemy from fighting back.
+                        var guard = SystemAPI.HasComponent<GuardState>(victim)
+                            ? SystemAPI.GetComponent<GuardState>(victim) : default;
+                        if (distance < MeleeSpacing.Minimum(stats.Kind,guard) && mind.RetreatTicks < SliceRoom.Hz*2/5)
                         {
                             ++mind.RetreatTicks;
                             continue;

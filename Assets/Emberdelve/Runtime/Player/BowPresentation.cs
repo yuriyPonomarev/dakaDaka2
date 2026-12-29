@@ -29,7 +29,16 @@ namespace Emberdelve.Player
         public const float ArrowTakenAt = .07f, ArrowNockedAt = .25f;
         /// <summary>How far the string is pulled at a draw progress (the first part of the draw is the nocking).</summary>
         public static float StringDraw(float progress) => Mathf.InverseLerp(ArrowNockedAt, 1f, Mathf.Clamp01(progress));
-        Transform _bundle;
+        Transform _bundle, _volley;
+        // The extra shafts follow the same quiver hand, nock and string as the centre arrow.
+        const float NockSpacing = .015f, FanAngle = 3f;
+        public void ShowVolley(bool visible)
+        {
+            if (_volley && _volley.gameObject.activeSelf != visible) _volley.gameObject.SetActive(visible);
+        }
+        public Vector3 WingTipOffset => _volley && _volley.gameObject.activeInHierarchy
+            ? _arrow.rotation * new Vector3(Mathf.Sin(FanAngle * Mathf.Deg2Rad) * Emberdelve.Combat.AmmunitionGeometry.NockedArrowLength,
+                NockSpacing, 0f) : Vector3.zero;
         /// <summary>Rotation (world) of an arrow lying on the string as drawn now.</summary>
         public Quaternion ArrowOnStringRotation => transform.rotation * Quaternion.LookRotation(new Vector3(.024f, .015f, .14f) - Nock, Vector3.up);
         /// <summary>The arrow in the string hand on its way to the string: its nock end and its direction (world).</summary>
@@ -103,6 +112,17 @@ namespace Emberdelve.Player
             bow._arrow = new GameObject("NockedArrow").transform; bow._arrow.SetParent(root.transform, false);
             Emberdelve.Combat.AmmunitionGeometry.CreateModel(bow._arrow, Emberdelve.Combat.AmmunitionKind.Arrow,
                 Emberdelve.Combat.AmmunitionGeometry.NockedArrowLength, weapon.shaftMaterial);
+            bow._volley = new GameObject("Volley").transform;
+            bow._volley.SetParent(bow._arrow, false);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var wing = new GameObject(side < 0 ? "LeftArrow" : "RightArrow").transform;
+                wing.SetParent(bow._volley, false);
+                wing.localPosition = Vector3.up * (NockSpacing * side);
+                wing.localRotation = Quaternion.Euler(0, FanAngle * side, 0);
+                Emberdelve.Combat.AmmunitionGeometry.CreateModel(wing, Emberdelve.Combat.AmmunitionKind.Arrow,
+                    Emberdelve.Combat.AmmunitionGeometry.NockedArrowLength, weapon.shaftMaterial);
+            }
             bow._bundle = new GameObject("ReloadArrows").transform; bow._bundle.SetParent(root.transform, false);
             for (int i = 0; i < 4; i++)
             {
@@ -113,6 +133,7 @@ namespace Emberdelve.Player
                     Emberdelve.Combat.AmmunitionGeometry.NockedArrowLength, weapon.shaftMaterial);
             }
             foreach (var t in root.GetComponentsInChildren<Transform>()) t.gameObject.layer = parent.gameObject.layer;
+            bow.ShowVolley(false);
             bow._bundle.gameObject.SetActive(false);
             bow.SetDraw(0); return bow;
         }

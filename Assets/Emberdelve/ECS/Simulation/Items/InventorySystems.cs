@@ -150,25 +150,52 @@ namespace Emberdelve.Simulation.Items
             }
             queue.Clear();
 
-            // Local rivals have no connection. Use the same reveal, version,
-            // space and identity checks as a human Take after the ray/hold.
+            // A completed G on loose ammunition is already the owner's pickup intent.
+            // Reuse the same reveal, identity, version and placement checks as a manual Take.
             var now = SystemAPI.GetSingleton<NetworkTime>().ServerTick;
-            foreach (var (brain,access,found,hp,actor) in SystemAPI.Query<RefRW<BotBrain>,RefRO<ContainerAccess>,
+            foreach (var (access,found,hp,actor) in SystemAPI.Query<RefRW<ContainerAccess>,
                          DynamicBuffer<SearchProgress>,RefRO<Health>>().WithEntityAccess())
             {
-                ref var bot = ref brain.ValueRW;
                 var view = access.ValueRO;
-                if (!bot.Rival || hp.ValueRO.Value <= 0 || bot.Target == Entity.Null ||
-                    bot.Target != view.Target || view.Kind != ContainerKind.Ground || found.IsEmpty) continue;
+                if (hp.ValueRO.Value <= 0 || view.Kind != ContainerKind.Ground ||
+                    view.Target == Entity.Null || found.IsEmpty) continue;
+                bool rival = SystemAPI.HasComponent<BotBrain>(actor);
+                if (rival)
+                {
+                    var bot = SystemAPI.GetComponent<BotBrain>(actor);
+                    if (!bot.Rival || bot.Target != view.Target) continue;
+                }
+                else if (!SystemAPI.HasComponent<GhostOwner>(actor) || !view.Opened.IsValid ||
+                    view.Opened != now || found.Length != 1 || !recipes.Book.IsCreated ||
+                    !recipes.Book.Value.IsAmmo(found[0].Item)) continue;
                 var request = new InventoryRequest { Action = InventoryAction.Take, Source = found[0].Uid,
                     Container = view.Number, OtherVersion = view.Version, X = -1, Y = -1,
                     BagVersion = em.GetComponentData<InventoryVersion>(actor).Value };
                 InventoryResult result = default;
                 var code = Apply(em,ecb,recipes,actor,request,0,ref result);
-                bot.Searched |= code == InventoryCode.Applied;
-                bot.Target = Entity.Null;
-                bot.LootScan = now;
-                bot.LootScan.Add(2*SliceRoom.Hz);
+                if (rival)
+                {
+                    ref var bot = ref SystemAPI.GetComponentRW<BotBrain>(actor).ValueRW;
+                    bot.Searched |= code == InventoryCode.Applied;
+                    bot.Target = Entity.Null;
+                    bot.LootScan = now;
+                    bot.LootScan.Add(2*SliceRoom.Hz);
+                    continue;
+                }
+                // Suppress the loot window for a consumed parcel, including one another
+                // viewer just won. A full bag keeps the remainder available for manual pickup.
+                var remaining = em.GetBuffer<InventoryItem>(view.Target);
+                if (remaining.IsEmpty)
+                {
+                    access.ValueRW = default;
+                    found.Clear();
+                    SystemAPI.GetBuffer<RevealedAffix>(actor).Clear();
+                }
+                else if (code == InventoryCode.Applied)
+                {
+                    access.ValueRW.Version = result.OtherVersion;
+                    found.ElementAt(0).Count = remaining[0].Count;
+                }
             }
 
             var leaving = SystemAPI.GetSingletonBuffer<BagDeparture>();

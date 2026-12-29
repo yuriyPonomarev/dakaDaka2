@@ -37,16 +37,6 @@ MonoBehaviour:
       localPosition: {x: 0, y: 0, z: 0}
       localEuler: {x: 0, y: 0, z: 0}
       localScale: {x: 1, y: 1, z: 1}
-    - bone: 9
-      mesh: {fileID: 4300000, guid: 0f1296698a67e174b9272e08def20b00, type: 2}
-      materials:
-      - {fileID: 2100000, guid: 320fbf81132ad8f43b3bad54977374cf, type: 2}
-      - {fileID: 2100000, guid: 1c59b2e46fbb8964a8a24edecc37c6b1, type: 2}
-      - {fileID: 2100000, guid: d75f700ee0d8c1d43ab306efe7c8b9e1, type: 2}
-      - {fileID: 2100000, guid: 69b5159547f3d2a48a3b26edfa1906e3, type: 2}
-      localPosition: {x: 0, y: 0, z: 0}
-      localEuler: {x: 0, y: 0, z: 0}
-      localScale: {x: 1, y: 1, z: 1}
     skin:
       rendererName: 
       mesh: {fileID: 0}

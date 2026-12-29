@@ -16,6 +16,20 @@ namespace Emberdelve.Simulation.Combat
     {
         public void OnCreate(ref SystemState state) => state.RequireForUpdate<SliceRoom>();
 
+        // A real contact still absorbs the whole hit. Gear and passives reduce
+        // the kick and the time spent reacting, never widening the guard or granting parry.
+        public static ReactionRequest BlockReaction(ref CombatProfile kit, float power, float resist, float recoilReduction)
+        {
+            float remaining = 1f - math.saturate(recoilReduction);
+            float ratio = resist > 0 ? power * remaining / resist : 0;
+            int force = ratio >= kit.BlockThresholds.y ? 2 : ratio >= kit.BlockThresholds.x ? 1 : 0;
+            return new ReactionRequest
+            {
+                Kind = 1, Strength = (byte)(force + 1),
+                Duration = math.max(1, (int)math.round(kit.BlockTicks[force] * remaining))
+            };
+        }
+
         public void OnUpdate(ref SystemState state)
         {
             bool server = state.WorldUnmanaged.IsServer();
@@ -78,10 +92,9 @@ namespace Emberdelve.Simulation.Combat
                             if (hit.Arrow >= 0 && hit.Arrow < arrows.Length) arrows.ElementAt(hit.Arrow).Remaining = 0;
                         }
                         float resist = guard.Shield ? k.ShieldResist : guard.Bow ? k.BowResist : k.GuardResist;
-                        float ratio = resist > 0 ? hit.Payload.Power / resist : 0;
-                        int force = ratio >= k.BlockThresholds.y ? 2 : ratio >= k.BlockThresholds.x ? 1 : 0;
-                        SystemAPI.GetBuffer<ReactionRequest>(target).Add(new ReactionRequest
-                            { Kind = 1, Strength = (byte)(force + 1), Duration = k.BlockTicks[force] });
+                        var defender = SystemAPI.GetComponent<StatBlock>(target);
+                        SystemAPI.GetBuffer<ReactionRequest>(target).Add(
+                            BlockReaction(ref k, hit.Payload.Power, resist, defender.BlockRecoilReduction));
                     }
                     else
                     {

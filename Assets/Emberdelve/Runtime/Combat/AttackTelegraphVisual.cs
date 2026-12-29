@@ -423,7 +423,7 @@ namespace Emberdelve.Combat
         {
             if (line == null)
             {
-                line = Emberdelve.Player.SwingTrail.Create();
+                line = Emberdelve.Player.SwingTrail.Create(Resources.Load<Shader>("Emberdelve/AttackRibbon"));
                 line.Tint = new Color(1f,.12f,.08f);
                 line.PeakAlpha = .6f;
                 continuing = false;

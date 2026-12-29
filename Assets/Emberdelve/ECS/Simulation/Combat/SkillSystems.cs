@@ -29,16 +29,44 @@ namespace Emberdelve.Simulation.Combat
                     if (tick.TicksSince(cast.ValueRO.Start) < k.Abilities[cast.ValueRO.Index].Duration) continue;
                     cast.ValueRW = default;
                 }
-                if (cmd.IsEmpty || cmd[0].Skill < 1 || cmd[0].Skill > 2 || cmd[0].Reload) continue;
+                if (cmd.IsEmpty || cmd[0].CancelDraw || cmd[0].Block || cmd[0].Reload) continue;
                 bool ranged = weapon.ValueRO.Weapon == k.Bow;
-                int index = AbilitySpec.IndexForSlot(ref k,SystemAPI.GetBufferLookup<SkillSlot>(true)[actor],cmd[0].Skill-1,ranged);
-                if (index >= k.Abilities.Length || index >= cooldown.Length || CombatClock.Waiting(tick, cooldown[index].Ready)) continue;
+                ref var draw = ref SystemAPI.GetComponentRW<DrawState>(actor).ValueRW;
+                bool prepared = draw.PreparedSkill != 0;
+                if (!prepared && (cmd[0].Skill < 1 || cmd[0].Skill > 2)) continue;
+                int index = prepared ? draw.PreparedSkill - 1 :
+                    AbilitySpec.IndexForSlot(ref k,SystemAPI.GetBufferLookup<SkillSlot>(true)[actor],cmd[0].Skill-1,ranged);
+                if ((uint)index >= k.Abilities.Length || index >= cooldown.Length || CombatClock.Waiting(tick, cooldown[index].Ready))
+                {
+                    if (prepared) draw = new DrawState { Ready = draw.Ready };
+                    continue;
+                }
                 var skill = k.Abilities[index];
-                bool projectile = skill.UsesBow;
-                if (projectile && !ranged) continue;
-                if (mana.ValueRO.Value < skill.Cost) continue;
-                if (projectile && (SystemAPI.GetComponent<AmmoState>(actor).Loaded < skill.Count ||
-                    CombatClock.Waiting(tick, SystemAPI.GetComponent<DrawState>(actor).Ready))) continue;
+                if (mana.ValueRO.Value < skill.Cost || (prepared && !skill.UsesBow))
+                {
+                    if (prepared) draw = new DrawState { Ready = draw.Ready };
+                    continue;
+                }
+                if (skill.UsesBow)
+                {
+                    var ammo = SystemAPI.GetComponent<AmmoState>(actor);
+                    if (!ranged || ammo.ReloadEnd.IsValid || ammo.Loaded < skill.Count || CombatClock.Waiting(tick, draw.Ready))
+                    {
+                        if (prepared) draw = new DrawState { Ready = draw.Ready };
+                        continue;
+                    }
+                    if (!prepared)
+                    {
+                        draw = new DrawState { PreparedSkill = index + 1, Start = tick, Ready = draw.Ready,
+                            DrawTicks = k.DrawTicks(SystemAPI.GetComponent<StatBlock>(actor)) };
+                    }
+                    // Buffer a short click during nocking. Cancel, death and stowing discard
+                    // the buffered edge without spending ammunition, cooldown or mana.
+                    draw.ReleaseQueued |= cmd[0].Press;
+                    draw.Charge = math.saturate(tick.TicksSince(draw.Start) / (float)math.max(1, draw.DrawTicks));
+                    if (!draw.ReleaseQueued || draw.Charge < 1) continue;
+                    draw = new DrawState { Ready = draw.Ready };
+                }
                 cast.ValueRW = new SkillCast { Index = index, Start = tick,
                     Direction = SystemAPI.GetComponent<LocalTransform>(actor).Forward() };
                 cooldown.ElementAt(index) = new Cooldown { Ready = CombatClock.After(tick, skill.Cooldown) };

@@ -199,7 +199,9 @@ namespace Emberdelve.EditorTools
                 p.enemyClipSeconds = SkeletonAxemanTimeline.ClipSeconds[i];
                 p.enemyStartDistance = start[i];
                 p.enemyTravel = TravelCurve(SkeletonAxemanTimeline.States[i]);
-                p.enemyTravelStop = .7f;
+                // The leading hand reaches 1.04 m on the chop and 0.82 m on the sweeps.
+                // Leave room for the raised shield, while keeping the edge in striking range.
+                p.enemyTravelStop = i == 0 ? 1.68f : 1.48f;
                 p.enemyPassThrough = false;
                 p.enemyFollowUp = -1;
                 // the measured axe path: the head swept from the grip, the reach covering its farthest edge

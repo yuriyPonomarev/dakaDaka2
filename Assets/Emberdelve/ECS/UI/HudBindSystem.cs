@@ -123,7 +123,7 @@ namespace Emberdelve.UI
                         Kit = SystemAPI.GetComponent<CombatKitRef>(actor),
                         Progress = raid.Held > 0 ? raid.Held/(float)Mathf.Max(1,raid.Required) :
                             hold.Ticks/36f,
-                        Room = RoomName(), Prompt = Prompt(raid,goal,SystemAPI.GetBufferLookup<NearbyLoot>(true)[actor],
+                        Room = RoomName(), Prompt = Prompt(raid,goal,ref recipes.Book.Value,SystemAPI.GetBufferLookup<NearbyLoot>(true)[actor],
                             SystemAPI.IsComponentEnabled<InputLocked>(actor) ? 0u : hold.FocusNumber),
                         Notice = use.Uid != 0 ? $"Healing  {use.Remaining/(float)SliceRoom.Hz:0.0} s" :
                             window.Pending ? "Waiting for server" : UnityEngine.Time.unscaledTime < until ? feedback : ""
@@ -135,7 +135,10 @@ namespace Emberdelve.UI
                         bool ranged = frame.Weapon.Weapon == kit.Bow;
                         frame.FirstSkill = AbilitySpec.IndexForSlot(ref kit,selected,0,ranged);
                         frame.SecondSkill = AbilitySpec.IndexForSlot(ref kit,selected,1,ranged);
-                        frame.DrawReady = SystemAPI.GetComponent<DrawState>(actor).Ready;
+                        var draw = SystemAPI.GetComponent<DrawState>(actor);
+                        frame.DrawReady = draw.Ready;
+                        if (draw.PreparedSkill != 0 && frame.Progress <= 0f)
+                            frame.Prompt = draw.ReleaseQueued ? "Drawing...   [RMB] cancel" : "[LMB] fire   [RMB] cancel";
                     }
                     hud.Present(frame,ref recipes.Book.Value,items,belt,SystemAPI.GetBuffer<Cooldown>(actor));
                 }
@@ -217,7 +220,7 @@ namespace Emberdelve.UI
             return roomName;
         }
 
-        private string Prompt(in RaidSnapshot raid, Vector3 goal, DynamicBuffer<NearbyLoot> markers, uint focusNumber)
+        private string Prompt(in RaidSnapshot raid, Vector3 goal, ref ItemBook book, DynamicBuffer<NearbyLoot> markers, uint focusNumber)
         {
             if (raid.Held > 0 && raid.Held >= raid.Required && raid.Waiting > 0)
                 return "Hold [G]  ·  Waiting for party";
@@ -226,7 +229,8 @@ namespace Emberdelve.UI
             {
                 if (marker.Number != focusNumber) continue;
                 prompt = marker.Kind == ContainerKind.Chest ? (marker.Open ? "[G]  Search chest" : "[G]  Open chest")
-                    : marker.Kind == ContainerKind.Corpse ? "[G]  Search" : "[G]  Pick up";
+                    : marker.Kind == ContainerKind.Corpse ? "[G]  Search"
+                    : book.IsAmmo(marker.GroundModel) ? "[G]  Pick up" : "[G]  Inspect item";
                 break;
             }
             if (raid.Gates <= 0) return prompt;

@@ -90,9 +90,9 @@ namespace Emberdelve.Player
         }
         // Read the posed launch point while the string is still drawn. During pickup the
         // loose arrow rides the quiver hand, so an early shot uses the bow's shelf line.
-        internal bool TryReleaseTip(out Vector3 tip)
+        internal bool TryReleaseTip(out Vector3 tip, out Vector3 wing)
         {
-            tip = default;
+            tip = wing = default;
             if (!_mainObject || !_mainObject.activeInHierarchy || !_main || !_main.IsRanged) return false;
             if (BodyRangedMotion.IsCrossbow(_main))
             {
@@ -102,17 +102,19 @@ namespace Emberdelve.Player
                 return true;
             }
             if (!_drawing || !_guardBow || !_guardBow.isActiveAndEnabled) return false;
+            wing = _guardBow.WingTipOffset;
             tip = _guardBow.transform.TransformPoint(_guardBow.Nock)
                 + _guardBow.ArrowOnStringRotation * Vector3.forward * AmmunitionGeometry.NockedArrowLength;
             return true;
         }
 
-        public void PresentDraw(string weapon, bool drawing, float progress, bool? bowShot = null)
+        public void PresentDraw(string weapon, bool drawing, float progress, bool? bowShot = null, bool volley = false)
         {
             _drawing = drawing && weapon == _mainId && !_guard && !_swing && !_recoil
                 && !float.IsNaN(progress) && !float.IsInfinity(progress) && progress >= 0f && progress <= 1f;
             _drawProgress = _drawing ? progress : 0f;
             _bowShot = weapon == _mainId ? bowShot : null;
+            if (_guardBow) _guardBow.ShowVolley(_drawing && volley);
         }
         private bool _soundPlayed;
         private float _elapsed,_modelLength=1;

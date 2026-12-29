@@ -55,9 +55,15 @@ namespace Emberdelve.Simulation.World
         }
     }
 
-    internal static class WidowSpacing
+    internal static class MeleeSpacing
     {
-        public const float Minimum = 1.05f;
+        // If a raised shield is already inside the axeman's swing, make room for the
+        // short sweep before committing. Other enemies keep their usual close attacks.
+        public static float Minimum(Rules.CryptPostPlan.Kind kind, in GuardState guard)
+        {
+            if (kind == Rules.CryptPostPlan.Kind.Widow) return 1.05f;
+            return kind == Rules.CryptPostPlan.Kind.Axeman && guard.Shield && guard.Raised.IsValid ? 1.46f : 0f;
+        }
 
         public static float3 Backstep(CollisionWorld world, float3 position, float3 aim, float room)
         {
@@ -114,21 +120,26 @@ namespace Emberdelve.Simulation.World
                     if (idle || striking || swing.Windup > 0 || (hunting && !mind.Retreating &&
                         (stats.Alarm > 0 || (close && focus.ValueRO.Visible)))) dir = default;
                     if (!idle && !striking && swing.Windup == 0 && hunting && focus.ValueRO.Visible &&
-                        stats.Kind == Rules.CryptPostPlan.Kind.Widow && SystemAPI.HasComponent<LocalTransform>(focus.ValueRO.Actor))
+                        (stats.Kind == Rules.CryptPostPlan.Kind.Widow || stats.Kind == Rules.CryptPostPlan.Kind.Axeman) &&
+                        SystemAPI.HasComponent<LocalTransform>(focus.ValueRO.Actor))
                     {
                         // The perception position can be six ticks old. Brake against the
-                        // live target and leave a small margin inside the hook's range.
+                        // live target and leave a small margin inside the attack's range.
                         aim = SystemAPI.GetComponent<LocalTransform>(focus.ValueRO.Actor).Position-pose.ValueRO.Position;
                         aim.y = 0;
                         float distance = math.length(aim);
-                        float stop = stats.Reach-.04f;
+                        var guard = SystemAPI.HasComponent<GuardState>(focus.ValueRO.Actor)
+                            ? SystemAPI.GetComponent<GuardState>(focus.ValueRO.Actor) : default;
+                        float minimum = MeleeSpacing.Minimum(stats.Kind,guard);
+                        bool axe = stats.Kind == Rules.CryptPostPlan.Kind.Axeman;
+                        float stop = axe ? stats.Reach*.75f : stats.Reach-.04f;
                         if (distance > stop) speed = math.min(speed,(distance-stop)*SliceRoom.Hz);
                         else dir = default;
-                        if (distance < WidowSpacing.Minimum && distance > .001f)
+                        if (distance < minimum && distance > .001f)
                         {
                             var world = SystemAPI.GetSingleton<PhysicsWorldSingleton>().CollisionWorld;
-                            dir = WidowSpacing.Backstep(world,pose.ValueRO.Position,aim,stop-distance);
-                            speed = math.min(stats.Patrol,(stop-distance)*SliceRoom.Hz);
+                            dir = MeleeSpacing.Backstep(world,pose.ValueRO.Position,aim,stop-distance);
+                            speed = math.min(axe ? stats.Chase : stats.Patrol,(stop-distance)*SliceRoom.Hz);
                         }
                     }
                     Entity pass = Entity.Null;

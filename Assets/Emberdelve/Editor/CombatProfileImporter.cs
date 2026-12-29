@@ -22,6 +22,14 @@ namespace Emberdelve.EditorTools
         private static int Ticks(float seconds) => Mathf.CeilToInt(seconds * SliceRoom.Hz - .0001f);
         private static uint Id(Object obj) => AssetIdentity.Number(AssetIdentity.Key(obj));
 
+        internal static MovementBonuses Movement(CharacterStatStack stack) => new MovementBonuses
+        {
+            Percent = new float3(stack.Multiplier(SkillStat.MoveSpeed), stack.Multiplier(SkillStat.SprintSpeed),
+                stack.Multiplier(SkillStat.CrouchSpeed)) - 1f,
+            Flat = new float3(stack.Flat(SkillStat.MoveSpeed), stack.Flat(SkillStat.SprintSpeed),
+                stack.Flat(SkillStat.CrouchSpeed))
+        };
+
         internal static (WeaponData melee, WeaponData ranged) Equipment(SliceLoadout preset, CharacterClassData hero)
         {
             WeaponData Load(string name) =>
@@ -121,22 +129,29 @@ namespace Emberdelve.EditorTools
             ref var k = ref builder.ConstructRoot<CombatProfile>();
             k.BaseAttributes = hero.BaseAttributes;
             k.Ground = new MovementStats { Walk = stats.WalkSpeed, Sprint = stats.SprintSpeed, Crouch = stats.CrouchSpeed };
+            var interaction = AttributeCurveProfile.CaptureInteraction(hero.attributeCurveProfile);
+            var search = builder.Allocate(ref k.SearchByCharisma,AttributeLimits.MaxScore+1);
+            for (int cha = AttributeLimits.MinScore; cha < search.Length; ++cha)
+                search[cha] = interaction.Evaluate(cha);
+            k.DefaultMovement = Movement(stack);
             var curve = AttributeCurveProfile.CaptureMovement(hero.attributeCurveProfile);
-            var speeds = builder.Allocate(ref k.SpeedsByDexterity,AttributeLimits.MaxScore+1);
+            var action = AttributeCurveProfile.CaptureAction(hero.attributeCurveProfile);
+            var speeds = builder.Allocate(ref k.SpeedsByDexterity, AttributeLimits.MaxScore + 1);
+            var actions = builder.Allocate(ref k.ActionTicksByDexterity, AttributeLimits.MaxScore + 1);
             for (int dex = AttributeLimits.MinScore; dex < speeds.Length; dex++)
             {
-                float walk = AttributeRules.MoveSpeedFromScore(stat.Bases.MoveSpeed,dex,curve,
-                    stack.Multiplier(SkillStat.MoveSpeed),stack.Flat(SkillStat.MoveSpeed));
-                speeds[dex] = new MovementStats
-                {
-                    Walk = walk,
-                    Sprint = hero.sprintSpeed*curve.Evaluate(dex)*stack.Multiplier(SkillStat.SprintSpeed)+stack.Flat(SkillStat.SprintSpeed),
-                    Crouch = walk*MovementModifierRules.Crouch*stack.Multiplier(SkillStat.CrouchSpeed)+stack.Flat(SkillStat.CrouchSpeed)
-                };
+                // Keep the unmodified speeds. The selected passives and worn items stack before clamping walk.
+                speeds[dex] = new float2(stat.Bases.MoveSpeed, hero.sprintSpeed) * curve.Evaluate(dex);
+                float factor = action.Evaluate(dex);
+                actions[dex] = new int2(Ticks(ActionSpeedRules.DrawDuration(bow.drawTime, factor)),
+                    Ticks(ActionSpeedRules.ReloadDuration(bow.reloadTime, factor)));
             }
             k.Stats = new StatBlock
             {
                 MaxHealth = enemy ? skeleton.maxHealth : stats.MaxHealth, MaxMana = enemy ? 0 : stats.MaxMana,
+                Dexterity = hero.BaseAttributes.Dexterity,
+                BlockRecoilReduction = enemy ? 0 : stack.Flat(SkillStat.BlockReduction),
+                SearchSpeed = stats.InteractionSpeedFactor,
                 Melee = enemy ? 1 : stats.GetOutgoingDamageMultiplier(sword),
                 Ranged = enemy ? 1 : stats.GetOutgoingDamageMultiplier(bow),
                 Flat = enemy ? 0 : stats.GetFlatWeaponDamageBonus(sword),
@@ -192,8 +207,8 @@ namespace Emberdelve.EditorTools
             k.Magazine = bow.magazineSize;
             k.Reserve = bow == warrior.secondaryWeapon ? warrior.secondaryStartingReserveAmmo :
                 k.Magazine > 0 ? archer.startingReserveAmmo : 0;
-            k.Draw = Ticks(ActionSpeedRules.DrawDuration(bow.drawTime, stats.ActionSpeedFactor));
-            k.Reload = Ticks(ActionSpeedRules.ReloadDuration(bow.reloadTime, stats.ActionSpeedFactor));
+            k.Draw = actions[k.Stats.Dexterity].x;
+            k.Reload = actions[k.Stats.Dexterity].y;
             k.FireDelay = Ticks(Mathf.Max(bow.cooldown, bow.releaseRecoverySeconds));
             k.ReloadWhileHeld = bow.reloadWhileHeld;
             k.Speed = bow.projectileSpeed;
@@ -267,6 +282,7 @@ namespace Emberdelve.EditorTools
                 bool axe = creature && sword.weaponId == "skeleton_great_axe";
                 var contact = WeaponContactPath.Find(sword, pattern, axe);
                 step.BotReach = Mathf.Max(.7f,sword.reach*.75f);
+                step.PropReach = step.BotReach;
                 if (contact != null) step.BotReach = Mathf.Clamp(contact.Forward*.8f,.65f,step.BotReach);
                 if (creature)
                 {
@@ -390,14 +406,14 @@ namespace Emberdelve.EditorTools
                         var selected = EffectiveStatsResolver.Capture(hero,stat,stack,null,null,default);
                         var change = new Emberdelve.Components.StatModifier
                         {
-                            Source = 0x5045524b, Health = selected.MaxHealth-stats.MaxHealth,
+                            Source = Emberdelve.Components.StatModifier.PassiveSource, Health = selected.MaxHealth-stats.MaxHealth,
                             Mana = selected.MaxMana-stats.MaxMana,
                             Armor = selected.ArmorRating-stats.ArmorRating,
                             Regen = selected.ManaRegenPerSecond-stats.ManaRegenPerSecond,
                             Melee = selected.GetOutgoingDamageMultiplier(sword)-k.Stats.Melee,
                             Ranged = selected.GetOutgoingDamageMultiplier(bow)-k.Stats.Ranged,
-                            DexteritySpeed = new float3(selected.WalkSpeed-k.Ground.Walk,
-                                selected.SprintSpeed-k.Ground.Sprint,selected.CrouchSpeed-k.Ground.Crouch)
+                            BlockRecoilReduction = stack.Flat(SkillStat.BlockReduction) - k.Stats.BlockRecoilReduction,
+                            Movement = Movement(stack)
                         };
                         pairs[i*count+j] = pairs[j*count+i] = change;
                     }

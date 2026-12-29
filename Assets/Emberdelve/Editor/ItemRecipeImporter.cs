@@ -4,6 +4,7 @@ using Emberdelve.Authoring;
 using Emberdelve.Components;
 using Emberdelve.Data;
 using Emberdelve.Items;
+using Emberdelve.Skills;
 using Unity.Collections;
 using Unity.Entities;
 using UnityEditor;
@@ -32,6 +33,7 @@ namespace Emberdelve.EditorTools
                 search[i] = Mathf.CeilToInt(LootSearchRules.SecondsFor(i) * SliceRoom.Hz);
             var definitions = authority.Items.OrderBy(item => Key(item)).ToArray();
             var items = builder.Allocate(ref book.Items, definitions.Length);
+            var stack = new CharacterStatStack();
             for (int i = 0; i < items.Length; i++)
             {
                 var item = definitions[i];
@@ -48,6 +50,7 @@ namespace Emberdelve.EditorTools
                     if (weapon.rangedGuardShape == RangedGuardShape.Crossbow) book.Bolt = Key(item);
                     else if (weapon.rangedGuardShape == RangedGuardShape.Bow) book.Arrow = Key(item);
                 }
+                stack.SetSource(CharacterStatStack.EquipmentSourceKey, item.statModifiers, null);
                 items[i] = new ItemSpec
                 {
                     Key = new FixedString128Bytes(item.itemId),
@@ -63,7 +66,8 @@ namespace Emberdelve.EditorTools
                     Bonus = new Components.StatModifier
                     {
                         Regen = item.StatTotal(SkillStat.ManaRegen), Armor = item.StatTotal(SkillStat.Armor), Mana = item.StatTotal(SkillStat.MaxMana),
-                        Health = item.StatTotal(SkillStat.MaxHealth), Speed = item.StatTotal(SkillStat.MoveSpeed),
+                        Health = item.StatTotal(SkillStat.MaxHealth), Movement = CombatProfileImporter.Movement(stack),
+                        BlockRecoilReduction = stack.Flat(SkillStat.BlockReduction),
                         GearPenalty = item.GrantsWeapon ? 0f : Mathf.Max(0,item.moveSpeedPenalty)/Combat.CombatFlowRules.PenaltyPointScale,
                         Melee = item.StatTotal(SkillStat.MeleeDamage), Ranged = item.StatTotal(SkillStat.RangedDamage)
                     }

@@ -111,12 +111,15 @@ namespace Emberdelve.EditorTools
         }
         static void Part(string name, HumanBodyBones bone, Geometry geo, Material[] materials, Matrix4x4 displayMatrix)
         {
-            var anchor=Bone(bone);
-            var worn=SaveMesh(geo.Mesh(anchor.worldToLocalMatrix),id+"_"+name+"_Worn");
+            DisplayPart(name,geo,materials,displayMatrix);
+            var worn=SaveMesh(geo.Mesh(Bone(bone).worldToLocalMatrix),id+"_"+name+"_Worn");
+            parts.Add(new ItemVisualCatalog.WearPart{bone=bone,mesh=worn,materials=materials,localScale=Vector3.one});
+        }
+        static void DisplayPart(string name, Geometry geo, Material[] materials, Matrix4x4 displayMatrix)
+        {
             var shown=SaveMesh(geo.Mesh(displayMatrix),id+"_"+name+"_Display");
             var obj=new GameObject(name,typeof(MeshFilter),typeof(MeshRenderer));obj.transform.SetParent(display.transform,false);
             obj.GetComponent<MeshFilter>().sharedMesh=shown;obj.GetComponent<MeshRenderer>().sharedMaterials=materials;
-            parts.Add(new ItemVisualCatalog.WearPart{bone=bone,mesh=worn,materials=materials,localScale=Vector3.one});
         }
         static Material[] LeatherPalette => new[]{leather,edge,metal,thread};
         static void Cuirass()
@@ -222,11 +225,12 @@ namespace Emberdelve.EditorTools
             }
             Part("ArticulatedFauld",HumanBodyBones.Hips,fauld,palette,Matrix4x4.identity);
 
-            // Low quilted neck lining covers the existing body boundary, without the previous tall tube.
+            // The empty cuirass shows its lining. Both class meshes already have a continuous
+            // neck and undershirt. A rigid lining on the neck bone protrudes through the nape.
             var lining=new Geometry();
             lining.Loft(new Vector3(0,top-.055f,0),Quaternion.identity,
                 new[]{0f,.045f,.075f},new[]{.106f,.092f,.087f},new[]{.10f,.086f,.082f},3,32,false);
-            Part("PaddedNeckLining",HumanBodyBones.Neck,lining,palette,Matrix4x4.identity);
+            DisplayPart("PaddedNeckLining",lining,palette,Matrix4x4.identity);
         }
 
         static Material SteelSurface(string name,Color color,float metallic,float smoothness)

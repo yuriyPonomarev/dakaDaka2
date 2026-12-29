@@ -693,7 +693,7 @@ namespace Emberdelve.EditorTools
             {
                 s.skillId = "warrior_bulwark_training";
                 s.displayName = "Bulwark Training";
-                s.description = "A shield held properly. Guard blocks 12% more of what it is facing.";
+                s.description = "Reduces recoil from successful blocks by 12%.";
                 s.iconColor = new Color(0.55f, 0.5f, 0.42f);
                 s.slot = SkillSlot.Passive;
                 s.effect = SkillEffectKind.PassiveStat;

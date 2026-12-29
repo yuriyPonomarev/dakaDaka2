@@ -25,6 +25,8 @@ namespace Emberdelve.Components
         public int ChestTable, EnemyTable;
         public uint Arrow, Bolt;
 
+        public readonly bool IsAmmo(uint id) => id != 0 && (id == Arrow || id == Bolt);
+
         public ItemSpec Lookup(uint id)
         {
             int lo = 0, hi = Items.Length - 1;

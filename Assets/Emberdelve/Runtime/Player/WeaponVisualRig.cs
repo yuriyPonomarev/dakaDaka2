@@ -850,13 +850,16 @@ namespace Emberdelve.Player
         /// <summary>Current opacity 0..1 (1 while the stroke is open, fading to 0 after it ends).</summary>
         public float Opacity => _open ? 1f : (_endedAt < 0f ? 0f : Mathf.Clamp01(1f - (Time.time - _endedAt) / FadeSeconds));
 
-        public static SwingTrail Create()
+        private Shader _fallbackShader;
+
+        public static SwingTrail Create(Shader fallbackShader = null)
         {
             GameObject go = new GameObject("Swing_Trail");
             int ignoreLayer = LayerMask.NameToLayer("Ignore Raycast");
             if (ignoreLayer >= 0) go.layer = ignoreLayer;
 
             SwingTrail trail = go.AddComponent<SwingTrail>();
+            trail._fallbackShader = fallbackShader;
             trail._mesh = new Mesh { name = "Emberdelve_SwingTrail" };
             trail._mesh.MarkDynamic();
             go.AddComponent<MeshFilter>().sharedMesh = trail._mesh;
@@ -879,7 +882,7 @@ namespace Emberdelve.Player
             }
             else
             {
-                Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+                Shader shader = _fallbackShader != null ? _fallbackShader : Shader.Find("Universal Render Pipeline/Unlit");
                 if (shader == null) shader = Shader.Find("Standard");
                 if (shader != null)
                 {

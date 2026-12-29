@@ -1,5 +1,6 @@
 using Emberdelve.Components;
 using Unity.Entities;
+using Unity.Mathematics;
 using Unity.NetCode;
 
 namespace Emberdelve.Simulation.Items
@@ -32,8 +33,8 @@ namespace Emberdelve.Simulation.Items
         public void OnUpdate(ref SystemState state)
         {
             var now = SystemAPI.GetSingleton<NetworkTime>().ServerTick;
-            foreach (var (focus, hold, access, found, shown, hp) in SystemAPI.Query<RefRO<InteractionTarget>,
-                         RefRO<HoldProgress>, RefRW<ContainerAccess>, DynamicBuffer<SearchProgress>, DynamicBuffer<RevealedAffix>, RefRO<Health>>())
+            foreach (var (focus, hold, access, found, shown, hp, actor) in SystemAPI.Query<RefRO<InteractionTarget>,
+                         RefRO<HoldProgress>, RefRW<ContainerAccess>, DynamicBuffer<SearchProgress>, DynamicBuffer<RevealedAffix>, RefRO<Health>>().WithEntityAccess())
             {
                 ref var view = ref access.ValueRW;
                 var target = focus.ValueRO.Value;
@@ -81,7 +82,15 @@ namespace Emberdelve.Simulation.Items
                         {
                             view.Searching = stack.Uid;
                             view.Next = now;
-                            if (SystemAPI.GetComponent<ContainerInfo>(target).Kind != ContainerKind.Ground && stack.SearchTicks > 0) view.Next.Add((uint)stack.SearchTicks);
+                            // Capture the viewer's speed at the start of each item. A gear change
+                            // affects the next reveal without restarting this one or the opening hold.
+                            if (view.Kind != ContainerKind.Ground && stack.SearchTicks > 0)
+                            {
+                                float speed = SystemAPI.HasComponent<StatBlock>(actor)
+                                    ? SystemAPI.GetComponent<StatBlock>(actor).SearchSpeed : 1f;
+                                if (!(speed > 0f) || !math.isfinite(speed)) speed = 1f;
+                                view.Next.Add((uint)math.max(1f, math.ceil(stack.SearchTicks / speed)));
+                            }
                         }
                         if (view.Next.IsNewerThan(now)) { waiting = true; continue; }
                         if (SystemAPI.HasBuffer<ItemAffix>(target))

@@ -79,10 +79,10 @@ namespace Emberdelve.Player
             eye = default;
             return _sliceView != null && _sliceView.CameraEye(firstPerson, out eye);
         }
-        bool Emberdelve.View.ISlicePose.ReleaseTip(out Vector3 tip)
+        bool Emberdelve.View.ISlicePose.ReleaseTip(out Vector3 tip, out Vector3 wing)
         {
-            tip = default;
-            return _weapons && _weapons.TryReleaseTip(out tip);
+            tip = wing = default;
+            return _weapons && _weapons.TryReleaseTip(out tip, out wing);
         }
 
         GameObject Emberdelve.View.ISlicePose.CreateArrow(int preset)
@@ -178,7 +178,7 @@ namespace Emberdelve.Player
                 striking && input.Swing,
                 WeaponVisualRig.BodySwingTime(input.Elapsed, input.HitStopAt, timing.Total, input.Recoiling),
                 timing, frame, striking && input.Recoiling, input.Stop, input.Recoil, bot: true, hitStopAt: input.HitStopAt);
-            _weapons.PresentDraw(held.weaponId, input.Drawing, input.Charge, input.BowShot);
+            _weapons.PresentDraw(held.weaponId, input.Drawing, input.Charge, input.BowShot, input.Volley);
             _weapons.PresentReload(held.weaponId, input.Reloading, input.Reload);
             _weapons.PresentCrossbowLoaded(held.weaponId, input.Loaded);
             UpdateLocomotion();

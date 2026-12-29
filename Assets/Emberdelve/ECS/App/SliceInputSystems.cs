@@ -198,6 +198,7 @@ namespace Emberdelve.App
                         if (party.ValueRO.Slot == 1) input.Aim.x += 180;
                     }
                 }
+                input.CancelDraw = SystemAPI.IsComponentEnabled<InputLocked>(actor) || controls.HeldUid != 0;
                 // Keep the hand selection through captured frames (wheel release or bag open).
                 // Cancelling a bandage costs neither a swing nor a dose.
                 if (controls.ChangeUtility) input.ChangeUtility.Set();

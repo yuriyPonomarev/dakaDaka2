@@ -26,7 +26,7 @@ namespace Emberdelve.View
         public uint UtilityItem;
         public string UtilityKey;
         public float UtilityProgress;
-        public bool EnemyAttack, Crouched, Grounded, Dead, Shield, Guard, Bow, Drawing, BowShot, Reloading, Swing, Recoiling;
+        public bool EnemyAttack, Crouched, Grounded, Dead, Shield, Guard, Bow, Drawing, Volley, BowShot, Reloading, Swing, Recoiling;
     }
 
     public interface ISliceMonster
@@ -45,7 +45,7 @@ namespace Emberdelve.View
         void YieldToWall(Vector3 retreat);
         float CrouchDrop { get; }
         bool CameraEye(bool firstPerson, out Vector3 eye);
-        bool ReleaseTip(out Vector3 tip);
+        bool ReleaseTip(out Vector3 tip, out Vector3 wing);
         GameObject CreateArrow(int preset);
         bool Blade(out Vector3 grip, out Vector3 tip);
         void Brace(Vector3 offset);
@@ -100,7 +100,7 @@ namespace Emberdelve.View
             public bool Fresh, Hidden;
             public SlicePoseFrame Frame;
             public NetworkTick StoppedSwing, TipTick, Launched;
-            public Vector3 ReadyTip, LaunchShift;
+            public Vector3 ReadyTip, ReadyWing, LaunchShift, LaunchWing;
 #if DEVELOPMENT_BUILD || EMBER_RAID_SAMPLE
             public float BraceEyeStep;
             public bool Braced;
@@ -284,6 +284,8 @@ namespace Emberdelve.View
                     frame.Shield = k.HasShield && !frame.Bow && !weapon.Unshielded;
                     frame.Guard = SystemAPI.GetComponent<GuardState>(actor).Raised.IsValid;
                     frame.Drawing = draw.Start.IsValid;
+                    frame.Volley = draw.PreparedSkill > 0 && draw.PreparedSkill <= k.Abilities.Length &&
+                        k.Abilities[draw.PreparedSkill - 1].Count == 3;
                     frame.BowShot = draw.Ready.IsValid && draw.Ready.IsNewerThan(tick);
                     frame.Charge = draw.Charge;
                     frame.Reloading = ammo.ReloadEnd.IsValid;
@@ -326,7 +328,7 @@ namespace Emberdelve.View
                         frame.Walk = cls.moveSpeed * factor;
                         frame.Sprint = cls.sprintSpeed * factor;
                     }
-                    if (frame.Reloading) frame.Reload = math.saturate(1f - ammo.ReloadEnd.TicksSince(tick) / (float)k.Reload);
+                    if (frame.Reloading) frame.Reload = math.saturate(1f - ammo.ReloadEnd.TicksSince(tick) / (float)math.max(1, ammo.ReloadTicks > 0 ? ammo.ReloadTicks : k.Reload));
                     if (frame.Dead && hp.ValueRO.Hurt.IsValid)
                         frame.DeathAge = math.max(0, tick.TicksSince(hp.ValueRO.Hurt)) / (float)SliceRoom.Hz;
                     frame.HurtAge = reaction.ValueRO.Impact.IsValid
@@ -490,8 +492,16 @@ namespace Emberdelve.View
                 Vector3 offset = item.ReadyTip - (Vector3)shot.Origin;
                 item.LaunchShift = item.TipTick.IsValid && math.abs(shot.Born.TicksSince(item.TipTick)) <= SliceRoom.Hz / 5
                     && offset.sqrMagnitude < 2.25f ? offset : Vector3.zero;
+                item.LaunchWing = item.LaunchShift != Vector3.zero ? item.ReadyWing : Vector3.zero;
             }
-            Vector3 shift = item.Launched == shot.Born ? item.LaunchShift : Vector3.zero;
+            Vector3 shift = item.Launched == shot.Born ? item.LaunchShift + (shot.Lane - 1) * item.LaunchWing : Vector3.zero;
+            // A missing pose sample (e.g. a newly visible shooter) must not put
+            // the fletching on the near plane of the shooter's camera.
+            if (item.Frame.Local && shift == Vector3.zero && shot.Range < .7f)
+            {
+                model.SetActive(false);
+                return;
+            }
             float range = shot.Range;
             float speed = Mathf.Max(1f, velocity.magnitude);
             float gravity = shot.Gravity;
@@ -589,11 +599,12 @@ namespace Emberdelve.View
                 if (!SystemAPI.HasBuffer<ProjectileState>(actor) || (item.Pose == null && item.Monster == null)) continue;
                 var flight = SystemAPI.GetBuffer<ProjectileState>(actor);
                 if (!item.Hidden && item.Pose != null && item.Frame.Bow && item.Frame.Loaded &&
-                    item.Pose.ReleaseTip(out var tipPosition))
+                    item.Pose.ReleaseTip(out var tipPosition, out var wing))
                 {
                     var clock = SystemAPI.GetSingleton<NetworkTime>();
                     item.TipTick = item.Frame.Local ? clock.ServerTick : clock.InterpolationTick;
                     item.ReadyTip = tipPosition;
+                    item.ReadyWing = wing;
                 }
                 for (int i = 0; i < flight.Length; i++)
                 {

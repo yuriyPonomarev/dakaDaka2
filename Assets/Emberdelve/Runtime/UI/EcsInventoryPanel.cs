@@ -365,6 +365,8 @@ namespace Emberdelve.UI
                 Rebuild(ref book,view,items,external,revealed,properties);
             }
             hint.text = pending ? "Ожидание ответа" : !string.IsNullOrEmpty(feedback) ? feedback :
+                view.Kind == ContainerKind.Ground && external.Length == 1 && book.IsAmmo(external[0].Item) ?
+                "Освободите место для боеприпасов" :
                 "ПКМ  ·  перенести     Shift  ·  разделить     Q  ·  выбросить";
             if (!kit.Value.IsCreated) return default;
             ref var profile = ref kit.Value.Value;

@@ -81,7 +81,7 @@ namespace Emberdelve.Simulation.Combat
                     swap = input.WeaponOne.IsSet != (equipped ? hands.Set == 0 : kit.IsPrimary(hands.Weapon));
                 }
                 queue.Add(new ActionIntent { Press = input.Attack.IsSet, Held = input.AttackHeld && !input.Guard, Release = input.Release.IsSet,
-                    Block = input.Guard, Reload = input.Reload.IsSet, Swap = swap,
+                    Block = input.Guard, Reload = input.Reload.IsSet, Swap = swap, CancelDraw = input.CancelDraw,
                     Offhand = input.Offhand.IsSet, Skill = input.FirstSkill.IsSet ? 1 : input.SecondSkill.IsSet ? 2 : 0 });
             }
         }
@@ -114,14 +114,18 @@ namespace Emberdelve.Simulation.Combat
                     if (use.Start.IsValid)
                     {
                         // Only changing hands can interrupt a bandage here.
-                        input = use.Interruptible ? new ActionIntent { Swap = input.Swap, Offhand = input.Offhand } : default;
+                        input = new ActionIntent { CancelDraw = true, Swap = use.Interruptible && input.Swap,
+                            Offhand = use.Interruptible && input.Offhand };
                     }
                 }
                 if (SystemAPI.HasComponent<WeaponState>(entity))
                 {
                     var weapon = SystemAPI.GetComponent<WeaponState>(entity);
                     bool occupied = weapon.Phase != AttackPhase.Idle;
-                    if (occupied || SystemAPI.GetComponent<DrawState>(entity).Start.IsValid ||
+                    var draw = SystemAPI.GetComponent<DrawState>(entity);
+                    if (draw.PreparedSkill != 0 && (input.Swap || input.Offhand || input.Reload))
+                        input.CancelDraw = true;
+                    if (occupied || (draw.Start.IsValid && !input.CancelDraw) ||
                         SystemAPI.GetComponent<AmmoState>(entity).ReloadEnd.IsValid)
                     {
                         input.Swap = input.Offhand = false;

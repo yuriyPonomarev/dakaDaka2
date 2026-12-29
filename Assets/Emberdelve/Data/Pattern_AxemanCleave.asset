@@ -761,7 +761,7 @@ MonoBehaviour:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
-  enemyTravelStop: 0.7
+  enemyTravelStop: 1.68
   enemyPassThrough: 0
   enemyFollowUp: -1
   enemyClipWindows: {x: 0.32476366, y: 0.3736003, z: 0.39557678, w: 0.47162244}

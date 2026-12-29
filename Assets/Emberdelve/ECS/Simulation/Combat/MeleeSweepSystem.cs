@@ -161,6 +161,20 @@ namespace Emberdelve.Simulation.Combat
                         break;
                     }
                     if (!wall) continue;
+                    // A descending slash can clip the rack or paving at the side of
+                    // a low cask. Only assist the first solid under the reticle,
+                    // within this weapon's reach. Never trace through another prop.
+                    if (delayed && pitch > 0 && contacts.IsEmpty && !SystemAPI.HasBuffer<PropHit>(obstacle))
+                    {
+                        float3 aimed = eye + math.forward(aim) * step.PropReach;
+                        if (CombatTrace.ClipWall(world, eye, ref aimed, .025f, out var direct) &&
+                            SystemAPI.HasComponent<FloorProp>(direct) && SystemAPI.HasBuffer<PropHit>(direct) &&
+                            !SystemAPI.GetComponent<FloorProp>(direct).Pottery)
+                        {
+                            obstacle = direct;
+                            b = aimed;
+                        }
+                    }
                     if (server && SystemAPI.HasBuffer<PropHit>(obstacle))
                         SystemAPI.GetBuffer<PropHit>(obstacle).Add(new PropHit
                             { Amount = (k.SwordDamage * step.PatternScale * step.ComboScale + stats.Flat)*stats.Melee });

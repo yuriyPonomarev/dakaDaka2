@@ -12,13 +12,13 @@ namespace Emberdelve.Components
     {
         public Entity Player, Enemy;
         public bool FreezeEnemies;
-        public const int Protocol = 21, Hz = 90, History = 32;
+        public const int Protocol = 22, Hz = 90, History = 32;
     }
 
     public struct PlayerCommand : IInputComponentData
     {
         public float2 Move, Aim;
-        public bool Sprint, Guard, Interact, AttackHeld;
+        public bool Sprint, Guard, Interact, AttackHeld, CancelDraw;
         // A belt selection is persistent. The server verifies ownership and the actual pocket.
         public ulong BeltWeapon;
         public InputEvent Jump, Crouch, Attack, Release, Swap, WeaponOne, WeaponTwo, ChangeUtility, Offhand, Reload, FirstSkill, SecondSkill;

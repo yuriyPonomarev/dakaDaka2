@@ -51,7 +51,8 @@ namespace Emberdelve.Simulation.Combat
                     a.ReloadEnd = default;
                 }
                 if (!requests[0].Reload || draw.ValueRO.Start.IsValid || a.Loaded >= k.Magazine || a.Reserve <= 0) continue;
-                a.ReloadEnd = CombatClock.After(time.ServerTick, k.Reload);
+                a.ReloadTicks = k.ReloadTicks(SystemAPI.GetComponent<StatBlock>(entity));
+                a.ReloadEnd = CombatClock.After(time.ServerTick, a.ReloadTicks);
                 if (CombatClock.Fresh(time, state.WorldUnmanaged.IsServer()))
                     cues.Add(CombatClock.Cue(CueKind.Reload, time.ServerTick, SystemAPI.GetComponent<PlayerIdentity>(entity).Value,
                         SystemAPI.GetComponent<LocalTransform>(entity).Position));
@@ -78,7 +79,7 @@ namespace Emberdelve.Simulation.Combat
                 ref var k = ref kit.ValueRO.Value.Value;
                 ref var a = ref ammo.ValueRW;
                 if (weapon.ValueRO.Weapon != k.Bow || requests.IsEmpty || requests[0].Block ||
-                    a.ReloadEnd.IsValid || (k.Magazine > 0 && a.Loaded <= 0))
+                    requests[0].CancelDraw || a.ReloadEnd.IsValid || (k.Magazine > 0 && a.Loaded <= 0))
                 {
                     d = new DrawState { Ready = d.Ready };
                     fire.Clear();
@@ -91,6 +92,9 @@ namespace Emberdelve.Simulation.Combat
                     fire.Clear();
                     continue;
                 }
+                // A skill holds its nock without a held mouse button. SkillCastSystem
+                // owns the release and the cost, ordinary draw still fires on mouse-up.
+                if (d.PreparedSkill != 0) continue;
                 if (fire.IsEmpty)
                 {
                     // Within one input tick mouse-up can end the old draw and mouse-down
@@ -110,8 +114,9 @@ namespace Emberdelve.Simulation.Combat
                     {
                         if (!begin) continue;
                         d.Start = tick;
+                        d.DrawTicks = k.DrawTicks(SystemAPI.GetComponent<StatBlock>(actor));
                     }
-                    d.Charge = math.saturate(tick.TicksSince(d.Start) / (float)math.max(k.Draw, 1));
+                    d.Charge = math.saturate(tick.TicksSince(d.Start) / (float)math.max(d.DrawTicks > 0 ? d.DrawTicks : k.Draw, 1));
                     if (!cmd.Release || (!drawing && repressed)) continue;
                     d.Start = default;
                     d.Pending = repressed;

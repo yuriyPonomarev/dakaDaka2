@@ -311,6 +311,7 @@ namespace Emberdelve.UI
 
         private static string DescribeModifier(StatModifier modifier)
         {
+            if (modifier.stat == SkillStat.BlockReduction) return modifier.ToString();
             string name = modifier.stat == SkillStat.Armor ? "Armour" : Words(modifier.stat.ToString());
             string number = modifier.value.ToString("0.##", CultureInfo.InvariantCulture);
             return modifier.mode == SkillModifierMode.Multiplier ? name + " x" + number : name + (modifier.value < 0f ? " " : " +") + number;
