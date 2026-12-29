@@ -13,7 +13,7 @@ namespace Emberdelve.UI
     /// What an item tooltip says, as plain data: the rarity (name and colour), the FIXED properties the base
     /// definition always carries (armour, weapon damage, authored modifiers, authored attribute bonuses) and,
     /// separately, the ROLLED AFFIXES this one instance rolled. It is built from an <see cref="IItemDescription"/>,
-    /// not from an <see cref="ItemData"/>: two drops of the same base item share every fixed line and differ
+    /// not from an <see cref="IItemCard"/>: two drops of the same base item share every fixed line and differ
     /// in the rolled lines and in the short uid, which is what lets a player tell them apart. A Common
     /// instance has no rolled section at all (no header, no empty list).
     ///
@@ -60,7 +60,7 @@ namespace Emberdelve.UI
         }
 
         /// <summary>Shared player-facing text for inventory panels. Only rolled stats use the item's rarity colour.</summary>
-        internal string ToRichText(out int lines)
+        public string ToRichText(out int lines)
         {
             string sectionColor = ColorUtility.ToHtmlStringRGB(new Color(0.84f, 0.72f, 0.5f, 1f));
             string rarityColor = ColorUtility.ToHtmlStringRGB(RarityColor);
@@ -166,7 +166,7 @@ namespace Emberdelve.UI
         {
             if (instance == null || instance.Definition == null) return null;
 
-            ItemData definition = instance.Definition;
+            IItemCard definition = instance.Definition;
             ItemTooltipModel model = new ItemTooltipModel
             {
                 Title = definition.displayName,
@@ -190,7 +190,7 @@ namespace Emberdelve.UI
         }
 
         /// <summary>A carried item with no identity of its own (coins, potions, ammo): fixed lines only, no rarity.</summary>
-        public static ItemTooltipModel ForDefinition(ItemData definition)
+        public static ItemTooltipModel ForDefinition(IItemCard definition)
         {
             if (definition == null) return null;
 
@@ -261,11 +261,11 @@ namespace Emberdelve.UI
             return 0.2126f * Mathf.GammaToLinearSpace(c.r) + 0.7152f * Mathf.GammaToLinearSpace(c.g) + 0.0722f * Mathf.GammaToLinearSpace(c.b);
         }
 
-        private static void AddFixedLines(ItemData definition, List<string> lines)
+        private static void AddFixedLines(IItemCard definition, List<string> lines)
         {
             if (definition.GrantsWeapon && definition.grantedWeapon != null)
             {
-                WeaponData weapon = definition.grantedWeapon;
+                IWeaponCard weapon = definition.grantedWeapon;
                 lines.Add("Damage " + weapon.baseDamage.ToString("0.##", CultureInfo.InvariantCulture) +
                           " " + weapon.damageType.ToString().ToLowerInvariant());
             }

@@ -27,7 +27,7 @@ namespace Emberdelve.Items
             _raid = null;
         }
 
-        public static bool Select(GameConfig config, CharacterClassData character, out string reason)
+        public static bool Select(ItemCatalog catalog, CharacterClassData character, out string reason)
         {
             if (PlayerView.SceneMode != LaunchMode.Offline) { reason = "Persistent preparation is available offline"; return false; }
             if (PendingSettlement && !RetrySettlement(out reason)) return false;
@@ -45,7 +45,7 @@ namespace Emberdelve.Items
             for (int i = 0; i + 1 < args.Length; i++)
                 if (args[i] == "--ember-profile-dir") root = Path.GetFullPath(args[i + 1]);
 #endif
-            if (!OfflineProfile.TryOpen(Path.Combine(root, character.classId + ".json"), config.itemCatalog, character, out var profile, out reason))
+            if (!OfflineProfile.TryOpen(Path.Combine(root, character.classId + ".json"), catalog, character, out var profile, out reason))
             { LastError = reason; return false; }
             Current?.Dispose(); Current = profile; LastError = null; return true;
         }

@@ -1,7 +1,5 @@
-using LaunchMode = Emberdelve.Components.LaunchMode;
 using Emberdelve.Core;
 using Emberdelve.Data;
-using Emberdelve.Items;
 using UnityEngine;
 
 namespace Emberdelve.UI
@@ -14,10 +12,23 @@ namespace Emberdelve.UI
         private readonly WheelSectorGraphic[] _sectors = new WheelSectorGraphic[3];
         private readonly UnityEngine.UI.Image[] _cards = new UnityEngine.UI.Image[3];
         private readonly UnityEngine.UI.Text[] _names = new UnityEngine.UI.Text[3];
-        private readonly ItemData[] _items = new ItemData[3];
+        private readonly IItemCard[] _items = new IItemCard[3];
         private bool _wasOpen;
         internal static QuickAccessWheelView Active { get; private set; }
         private int _raidFrame = -1;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        public interface IPreviewBelt
+        {
+            bool TryReadOpen();
+            bool ShowStrip { get; }
+            string Held { get; }
+            int Group { get; }
+            int Selection { get; }
+            bool Assigning { get; }
+            void Read(int slot, out IItemCard item, out int count, out IItemDescription instance);
+        }
+        public static IPreviewBelt Preview;
+#endif
         private void OnDestroy() { if (Active == this) Active = null; }
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Install()
@@ -66,7 +77,7 @@ namespace Emberdelve.UI
             _clientStrip.raycastTarget = false;
             _wheel.gameObject.SetActive(false);
         }
-        internal void ShowBelt(int group, int selection, ItemData[] items, int[] counts)
+        internal void ShowBelt(int group, int selection, IItemCard[] items, int[] counts)
         {
             _raidFrame = Time.frameCount;
             _clientStrip.gameObject.SetActive(false);
@@ -85,32 +96,24 @@ namespace Emberdelve.UI
         {
             if (_raidFrame == Time.frameCount) return;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            var controller = HotbarController.Local;
-            var actor = controller != null ? controller.GetComponent<Emberdelve.Player.PlayerRig>() : null;
-            bool available = controller != null && controller.isActiveAndEnabled && controller.Bag != null
-                && actor != null && actor.IsAlive && actor.IsInPlay;
-            bool open = available && controller.WheelOpen;
+            var controller = Preview;
+            bool open = controller != null && controller.TryReadOpen();
             _wheel.gameObject.SetActive(open);
-            bool showStrip = PlayerView.SceneMode == LaunchMode.Client && available && !InventoryInputFocus.OwnsEscape;
+            bool showStrip = controller != null && controller.ShowStrip;
             _clientStrip.gameObject.SetActive(showStrip);
             if (showStrip)
-            {
-                var bag = controller.Bag;
-                string held = bag.HeldItem != null ? bag.HeldItem.displayName : "weapon";
-                _clientStrip.text = "1 / 2  Weapons     3  Quick wheel I     4  Quick wheel II\nIn hand: " + held + "   |   LMB: use held item";
-            }
+                _clientStrip.text = "1 / 2  Weapons     3  Quick wheel I     4  Quick wheel II\nIn hand: " + controller.Held + "   |   LMB: use held item";
             if (!open) { _wasOpen = false; return; }
-            _title.text = (controller.WheelGroup + 3) + "\nQUICK " + (controller.WheelGroup + 1);
+            _title.text = (controller.Group + 3) + "\nQUICK " + (controller.Group + 1);
             _hint.text = controller.Assigning
-                ? "Choose one of three slots. Release " + (controller.WheelGroup + 3) + " to move into the belt. Esc cancels."
-                : "Choose an item. Release " + (controller.WheelGroup + 3) + " to hold. LMB uses it; 1 / 2 return to weapons.";
+                ? "Choose one of three slots. Release " + (controller.Group + 3) + " to move into the belt. Esc cancels."
+                : "Choose an item. Release " + (controller.Group + 3) + " to hold. LMB uses it; 1 / 2 return to weapons.";
             for (int i = 0; i < 3; i++)
             {
-                int slot = controller.WheelGroup * 3 + i;
-                bool found = controller.Bag.Hotbar.TryGetStack(slot, out var stack);
-                ItemData item = found ? stack.Item : null;
-                if (DrawSector(i, controller.WheelSelection, item, found ? stack.Count : 0))
-                    LootPanelStyle.Decorate(_cards[i], item, found ? stack.Instance : null);
+                int slot = controller.Group * 3 + i;
+                controller.Read(slot, out var item, out int count, out var instance);
+                if (DrawSector(i, controller.Selection, item, count))
+                    LootPanelStyle.Decorate(_cards[i], item, instance);
             }
             _wasOpen = true;
 #else
@@ -120,7 +123,7 @@ namespace Emberdelve.UI
 #endif
         }
 
-        private bool DrawSector(int i, int selection, ItemData item, int count)
+        private bool DrawSector(int i, int selection, IItemCard item, int count)
         {
             var color = selection == i ? new Color(.30f,.23f,.12f,.97f) : new Color(.055f,.055f,.05f,.95f);
             if (_sectors[i].color != color) _sectors[i].color = color;

@@ -96,7 +96,7 @@ namespace Emberdelve.UI
             outline.useGraphicAlpha = false;
         }
 
-        public static void Decorate(Image image, ItemData item, IItemDescription instance = null, bool showName = true)
+        public static void Decorate(Image image, IItemCard item, IItemDescription instance = null, bool showName = true)
         {
             if (item == null) { Frame(image, new Color(.24f, .24f, .22f)); return; }
             Color rarity = instance != null ? ItemTooltip.RarityColor(instance.Rarity) : Gold;
@@ -104,7 +104,7 @@ namespace Emberdelve.UI
             Frame(image, Color.Lerp(Ink, rarity, .65f));
             Image icon = UiFactory.CreateImage(image.transform, "ItemIcon", Color.Lerp(item.iconColor, Color.white, .38f),
                 Vector2.zero, Vector2.zero, new Vector2(.5f, .5f), new Vector2(.5f, .5f));
-            var sprite = Emberdelve.Interaction.ItemPresentation.Icon(item.itemId);
+            var sprite = Emberdelve.Core.LobbyAccess.Icon(item.itemId);
             bool authored = sprite != null;
             icon.sprite = authored ? sprite : Icon(item);
             if (authored) icon.color = Color.white;
@@ -116,11 +116,11 @@ namespace Emberdelve.UI
         }
 
         // Original small silhouette icons. Cached by equipment family; no per-frame textures or external artwork.
-        private static Sprite Icon(ItemData item)
+        private static Sprite Icon(IItemCard item)
         {
             string key = item.IsEquippable ? item.equipSlot.ToString() : item.kind.ToString();
             if (item.grantedWeapon != null && item.grantedWeapon.IsRanged) key = "Crossbow";
-            if (item.grantedWeapon != null && item.grantedWeapon.weaponId == WeaponData.TorchId) key = "Torch";
+            if (item.grantedWeapon != null && item.grantedWeapon.weaponId == Emberdelve.Components.TorchState.WeaponId) key = "Torch";
             return IconForKey(key);
         }
 

@@ -3,72 +3,19 @@ using Emberdelve.Core;
 
 namespace Emberdelve.Data
 {
-    public enum SkillSlot
-    {
-        Active = 0,
-        Passive = 1,
-    }
-
-    /// <summary>
-    /// Which runtime behavior consumes this asset. The behavior is looked up in SkillBehaviorCatalog,
-    /// so a new skill that reuses an existing effect kind is a new asset with no new code, and a new
-    /// effect kind is one small behavior class plus one catalog line. Nothing branches on the class,
-    /// the skill id or the display name anywhere in the runtime.
-    /// </summary>
-    public enum SkillEffectKind
-    {
-        None = 0,
-        Dash = 1,
-        AreaCry = 2,
-        SpreadShot = 3,
-        PiercingShot = 4,
-        PassiveStat = 5,
-    }
-
-    public enum SkillModifierMode
-    {
-        /// <summary>value = 1.2 means +20% of the base value.</summary>
-        Multiplier = 0,
-        /// <summary>value = 0.12 means add 0.12 to the base value.</summary>
-        Flat = 1,
-    }
-
-    /// <summary>One stat change a passive makes. A passive may carry several of them.</summary>
-    [System.Serializable]
-    public struct StatModifier
-    {
-        public SkillStat stat;
-        public SkillModifierMode mode;
-        public float value;
-
-        public StatModifier(SkillStat stat, SkillModifierMode mode, float value)
-        {
-            this.stat = stat;
-            this.mode = mode;
-            this.value = value;
-        }
-
-        public override string ToString()
-        {
-            if (stat == SkillStat.BlockReduction)
-            {
-                float reduction = mode == SkillModifierMode.Multiplier ? value - 1f : value;
-                return $"{-100f * reduction:0.#}% block recoil";
-            }
-            return mode == SkillModifierMode.Multiplier
-                ? $"{stat} x{value:F2}"
-                : $"{stat} +{value:F2}";
-        }
-    }
-
     /// <summary>
     /// One skill of a class kit: its cost, its cooldown, what it requires, and the tuning its behavior
     /// reads. Active and passive skills share this asset so the kit is one list of data assets, and no
     /// component hard-codes a single skill.
     /// </summary>
     [CreateAssetMenu(menuName = "Emberdelve/07 Skill", fileName = "SkillData")]
-    public class SkillData : ScriptableObject
+    public class SkillData : ScriptableObject, ISkillCard
     {
+        string ISkillCard.displayName => displayName;
+        string ISkillCard.skillId => skillId;
+        string ISkillCard.description => description;
+        Color ISkillCard.iconColor => iconColor;
+
         [Header("Identity")]
         public string skillId = "skill";
         public string displayName = "Skill";

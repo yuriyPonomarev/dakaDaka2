@@ -3,19 +3,6 @@ using Emberdelve.Stats;
 
 namespace Emberdelve.Data
 {
-    /// <summary>Read-only attributes needed by a tooltip or equipment slot.</summary>
-    public interface IItemDescription
-    {
-        ItemData Definition { get; }
-        string UidText { get; }
-        AffixRarity Rarity { get; }
-        System.Collections.Generic.IReadOnlyList<Emberdelve.Items.AffixRecord> Affixes { get; }
-    }
-
-    public enum ConsumableUseKind { Potion = 0, Bandage = 1 }
-
-    public enum ItemKind { Currency, Consumable, Relic, AmmoPack, Weapon, Armor }
-
     /// <summary>
     /// One authored ability-score bonus on an item definition: a typed attribute plus a bounded amount.
     /// Deliberately separate from StatModifier, which keeps its own documented vocabulary and is not
@@ -65,8 +52,23 @@ namespace Emberdelve.Data
 
     /// <summary>Loot and consumable definition. Value feeds the extraction score.</summary>
     [CreateAssetMenu(menuName = "Emberdelve/04 Item", fileName = "ItemData")]
-    public class ItemData : ScriptableObject, Emberdelve.Items.IBeltItem
+    public class ItemData : ScriptableObject, Emberdelve.Items.IBeltItem, IItemCard
     {
+        string IItemCard.displayName => displayName;
+        string IItemCard.itemId => itemId;
+        string IItemCard.description => description;
+        EquipmentSlot IItemCard.equipSlot => equipSlot;
+        IWeaponCard IItemCard.grantedWeapon => grantedWeapon;
+        StatModifier[] IItemCard.statModifiers => statModifiers;
+        ItemKind IItemCard.kind => kind;
+        int IItemCard.value => value;
+        int IItemCard.healAmount => healAmount;
+        int IItemCard.ammoGrant => ammoGrant;
+        float IItemCard.moveSpeedPenalty => moveSpeedPenalty;
+        float IItemCard.useChannelSeconds => useChannelSeconds;
+        float IItemCard.healOverTimeSeconds => healOverTimeSeconds;
+        Color IItemCard.iconColor => iconColor;
+
         bool Emberdelve.Items.IBeltItem.IsHealingItem => this && healAmount > 0;
         bool Emberdelve.Items.IBeltItem.IsTorch => this && grantedWeapon != null && grantedWeapon.weaponId == WeaponData.TorchId;
 
@@ -103,7 +105,7 @@ namespace Emberdelve.Data
         [Tooltip("Empty accepts the legacy ammo supply; otherwise only this weapon can use it.")]
         public string ammoWeaponId = "";
         public bool IsRecoveredAmmo => ammoGrant == 1 && !string.IsNullOrEmpty(ammoWeaponId);
-        public bool MatchesAmmo(WeaponData weapon) => weapon != null && weapon.IsRanged &&
+        public bool MatchesAmmo(IWeaponCard weapon) => weapon != null && weapon.IsRanged &&
             (string.IsNullOrEmpty(ammoWeaponId) || ammoWeaponId == weapon.weaponId);
 
         [Header("Move penalty and timed use (D3c)")]

@@ -37,7 +37,7 @@ namespace Emberdelve.Flow
 
             Canvas canvas = UiFactory.EnsureCanvas("Emberdelve_Lobby", 20);
             LobbyAccess.Flow.SelectMode(LobbyAccess.Flow.Mode ?? RoyalePartyMode.Solo);
-            _view.Build(canvas, classes, HandleSelect, HandleStart, LobbyAccess.Flow.LastResult, LobbyAccess.Flow.HasResult, HandleMode, HandleSkills);
+            _view.Build(canvas, classes, card => HandleSelect((CharacterClassData)card), HandleStart, LobbyAccess.Flow.LastResult, LobbyAccess.Flow.HasResult, HandleMode, HandleSkills);
 
             if (classes != null && classes.Length > 0) HandleSelect(classes[0]);
 
@@ -82,7 +82,7 @@ namespace Emberdelve.Flow
         {
             RaidPreparationScreen preparation = GetComponent<RaidPreparationScreen>();
             if (preparation == null) preparation = gameObject.AddComponent<RaidPreparationScreen>();
-            preparation.Open(config, _selected, StartOfflineRun);
+            preparation.Open(config.itemCatalog, _selected, StartOfflineRun);
         }
 
         private void StartOfflineRun()

@@ -10,8 +10,21 @@ namespace Emberdelve.Data
     /// asset through ClassLoadout, so new classes only need a new asset plus a weapon asset.
     /// </summary>
     [CreateAssetMenu(menuName = "Emberdelve/02 Character Class", fileName = "CharacterClassData")]
-    public class CharacterClassData : ScriptableObject, IAmmoCarrier
+    public class CharacterClassData : ScriptableObject, IAmmoCarrier, IClassCard
     {
+        string IClassCard.displayName => displayName;
+        string IClassCard.classId => classId;
+        string IClassCard.description => description;
+        Color IClassCard.accentColor => accentColor;
+        int IClassCard.maxHealth => maxHealth;
+        int IClassCard.maxReserveAmmo => maxReserveAmmo;
+        float IClassCard.moveSpeed => moveSpeed;
+        float IClassCard.sprintSpeed => sprintSpeed;
+        float IClassCard.blockReduction => blockReduction;
+        IWeaponCard IClassCard.primaryWeapon => primaryWeapon;
+        IWeaponCard IClassCard.secondaryWeapon => secondaryWeapon;
+        System.Collections.Generic.IReadOnlyList<ISkillCard> IClassCard.Options(SkillSlot slot) => SkillPool.Options(this, slot);
+
         bool IAmmoCarrier.HasAmmoConfiguration => this != null;
         string IAmmoCarrier.PrimaryId => primaryWeapon ? primaryWeapon.weaponId : null;
         string IAmmoCarrier.SecondaryId => secondaryWeapon ? secondaryWeapon.weaponId : null;

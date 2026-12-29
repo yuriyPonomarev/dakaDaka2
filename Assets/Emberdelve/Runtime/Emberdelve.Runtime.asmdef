@@ -7,6 +7,7 @@
     "Emberdelve.Profile",
     "Emberdelve.Components",
     "Unity.InputSystem",
+    "UnityEngine.UI",
     "Unity.RenderPipelines.Core.Runtime",
     "Unity.RenderPipelines.Universal.Runtime",
     "Emberdelve.View",

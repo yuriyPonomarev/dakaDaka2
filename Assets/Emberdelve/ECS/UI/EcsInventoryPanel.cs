@@ -32,8 +32,8 @@ namespace Emberdelve.UI
         private const float Step = LootPanelStyle.Step;
         private readonly Camera camera;
         private readonly RectTransform canvas, hotbar;
-        private readonly CharacterClassData hero;
-        private readonly ItemCatalog catalog;
+        private readonly IClassCard hero;
+        private readonly IItemCards catalog;
         private readonly List<Hit> hits = new();
         private readonly Dictionary<ulong,float> reveals = new();
         private readonly string[] gear = new string[14];
@@ -42,7 +42,7 @@ namespace Emberdelve.UI
         private RectTransform tabs, statsPane;
         private Image bagTab, characterTab;
         private Text header;
-        private CharacterStatsView statsView;
+        private CharacterStatRows statsView;
         private int usedCells;
         private Text hint, details;
         private uint bag, number, revision;
@@ -58,9 +58,9 @@ namespace Emberdelve.UI
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Register() => HudBindSystem.CreatePanel = (parent,cam,items,hero) =>
-            new EcsInventoryPanel((RectTransform)parent,cam,(ItemCatalog)items,(CharacterClassData)hero);
+            new EcsInventoryPanel((RectTransform)parent,cam,(IItemCards)items,(IClassCard)hero);
 
-        private EcsInventoryPanel(RectTransform parent, Camera cam, ItemCatalog items, CharacterClassData character)
+        private EcsInventoryPanel(RectTransform parent, Camera cam, IItemCards items, IClassCard character)
         {
             canvas = parent;
             camera = cam;
@@ -152,7 +152,7 @@ namespace Emberdelve.UI
             var rows = Group(statsPane,"StatsGroup");
             rows.anchoredPosition = new Vector2(-228,268);
             rows.localScale = Vector3.one * 1.13f;
-            statsView = new CharacterStatsView(rows,403);
+            statsView = new CharacterStatRows(rows,403);
             SelectTab(false);
         }
 
@@ -201,11 +201,11 @@ namespace Emberdelve.UI
             }
         }
 
-        private Image Decorate(Transform parent,ItemData item,Vector2 at,Vector2 size,int amount,Color tier)
+        private Image Decorate(Transform parent,IItemCard item,Vector2 at,Vector2 size,int amount,Color tier)
         {
-            var image = Box(parent,item ? item.itemId : "Item",size,at);
+            var image = Box(parent,item != null ? item.itemId : "Item",size,at);
             LootPanelStyle.Decorate(image,item);
-            if (item && item.IsEquippable) LootPanelStyle.Frame(image,tier);
+            if (item != null && item.IsEquippable) LootPanelStyle.Frame(image,tier);
             if (amount > 1)
                 Label(image.transform,amount.ToString(),new Vector2(0,2),size-Vector2.one*4,14).alignment = TextAnchor.LowerRight;
             return image;
@@ -215,10 +215,10 @@ namespace Emberdelve.UI
         {
             var spec = book.Lookup(row.Item);
             string id = spec.Key.ToString();
-            catalog.TryResolveItem(id,out var item,out _);
+            var item = catalog.FindCard(id);
             var tier = ItemTooltip.RarityColor((AffixRarity)row.Rarity);
             var icon = Decorate(content,item,at,size,row.Count,tier);
-            var model = item ? ItemTooltip.ForDefinition(item) : null;
+            var model = item != null ? ItemTooltip.ForDefinition(item) : null;
             if (model != null && item.IsEquippable)
             {
                 model.HasRarity = true;
@@ -337,7 +337,7 @@ namespace Emberdelve.UI
                 foreach (var row in items)
                 {
                     if (row.X < 10) continue;
-                    catalog.TryResolveItem(book.Lookup(row.Item).Key.ToString(),out var item,out _);
+                    var item = catalog.FindCard(book.Lookup(row.Item).Key.ToString());
                     Decorate(hotbar,item,new Vector2(-176+(row.X-10)*70,-311),new Vector2(48,40),row.Count,LootPanelStyle.Gold);
                 }
                 bag = version;

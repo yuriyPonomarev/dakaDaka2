@@ -26,7 +26,7 @@ namespace Emberdelve.EditorTools
         private const string Tag = "[Emberdelve][R8aSavedSerialization]";
         private const string DataRoot = "Assets/Emberdelve/Data";
         private const string RuntimeAssemblyName = "Emberdelve.Runtime";
-        private const string UiAssemblyName = "Emberdelve.UI.Legacy";
+        private const string UiAssemblyName = "Emberdelve.UI";
         private const string RulesAssemblyName = "Emberdelve.Rules";
         private const string EditorAssemblyName = "Emberdelve.Editor";
         private const string LobbyScene = "Assets/Emberdelve/Scenes/Lobby.unity";
@@ -52,7 +52,7 @@ namespace Emberdelve.EditorTools
                 Assembly editorAssembly = typeof(R8aSavedSerializationGate).Assembly;
                 Check(rulesAssembly.GetName().Name == RulesAssemblyName, "Rules identity is " + RulesAssemblyName);
                 Check(runtimeAssembly.GetName().Name == RuntimeAssemblyName, "Runtime identity is " + RuntimeAssemblyName);
-                Check(uiAssembly != null, "UI identity is " + UiAssemblyName);
+                Check(uiAssembly != null && typeof(UI.RaidHud).Assembly == uiAssembly, "Raid HUD identity is " + UiAssemblyName);
                 Check(editorAssembly.GetName().Name == EditorAssemblyName, "Editor identity is " + EditorAssemblyName);
 
                 string[] guids = AssetDatabase.FindAssets("t:ScriptableObject", new[] { DataRoot });
@@ -112,12 +112,12 @@ namespace Emberdelve.EditorTools
                     Check(missing == 0, path + " has no missing MonoBehaviour scripts (" + missing + ")");
                 }
 
-                CheckComponent(loaded, LobbyScene, "Emberdelve.Flow.LobbyController", UiAssemblyName);
+                CheckComponent(loaded, LobbyScene, "Emberdelve.Flow.LobbyController", RuntimeAssemblyName);
                 CheckComponent(loaded, LobbyScene, "Emberdelve.UI.LobbyOnlinePanel", UiAssemblyName);
                 foreach (string path in levels)
                 {
-                    CheckComponent(loaded, path, "Emberdelve.UI.HudController", UiAssemblyName);
-                    CheckComponent(loaded, path, "Emberdelve.UI.ResultScreenController", UiAssemblyName);
+                    CheckComponent(loaded, path, "Emberdelve.UI.HudController", RuntimeAssemblyName);
+                    CheckComponent(loaded, path, "Emberdelve.UI.ResultScreenController", RuntimeAssemblyName);
                 }
 
                 GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(GhostPath);

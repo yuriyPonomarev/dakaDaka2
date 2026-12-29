@@ -35,7 +35,7 @@ namespace Emberdelve.UI
         private static readonly Color Muted = new Color(.67f,.67f,.62f);
         public bool IsOpen => _root != null && _root.gameObject.activeSelf;
 
-        public void Open(GameConfig config, CharacterClassData character, Action depart)
+        public void Open(IItemCards catalog, IClassCard character, Action depart)
         {
             Build(); _root.gameObject.SetActive(true); _root.SetAsLastSibling(); _onDepart = depart;
             _selected = -1; _stockPage = 0; _profile = null; _snapshot = null;
@@ -43,7 +43,7 @@ namespace Emberdelve.UI
             RenderDetail();
             Clear(_stock); Clear(_stash); Clear(_bag); Clear(_belt); Clear(_gear);
             string reason = null;
-            if (!LobbyAccess.Flow.TryPrepare(config, character, out _profile, out reason))
+            if (!LobbyAccess.Flow.TryPrepare(catalog, character, out _profile, out reason))
             {
                 ShowFailure(reason);
                 _depart.interactable = false; return;
@@ -167,7 +167,7 @@ namespace Emberdelve.UI
         {
             Clear(_ammoRows);
             bool selected = Selected(out var entry, out var item);
-            WeaponData weapon = selected ? item.grantedWeapon : null;
+            IWeaponCard weapon = selected ? item.grantedWeapon : null;
             bool ranged = weapon != null && weapon.IsRanged;
             string text = ranged ? item.displayName + "  |  Loaded " + _snapshot.Ammunition.LoadedCount(entry.item.uid)
                 + " / " + weapon.magazineSize + "  |  " + _selectedArea : selected ? item.displayName + "  x" + entry.item.quantity : "No item selected";
@@ -389,7 +389,7 @@ namespace Emberdelve.UI
                 buy.interactable=_snapshot.Gold>=price;
             }
         }
-        private bool Selected(out ContainerEntry entry,out ItemData item)
+        private bool Selected(out ContainerEntry entry,out IItemCard item)
         {
             entry=null;item=null;if(_snapshot==null || _selected<0)return false;
             var entries=_snapshot.Container(_selectedArea).entries;if(_selected>=entries.Length)return false;

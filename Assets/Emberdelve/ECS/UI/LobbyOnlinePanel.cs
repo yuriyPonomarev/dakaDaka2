@@ -23,7 +23,7 @@ namespace Emberdelve.UI
         private const int MaxChars = 32;
         private const string LogPrefix = "[Emberdelve][Lobby] ";
 
-        private Func<CharacterClassData> _classProvider;
+        private Func<IClassCard> _classProvider;
         private string _address = DefaultAddressText;
         private bool _built;
         private bool _focused;
@@ -47,7 +47,7 @@ namespace Emberdelve.UI
         public bool IsBuilt => _built;
 
         /// <summary>Builds the panel into <paramref name="canvas"/>. A no-op (nothing is created) when networking is not in this build.</summary>
-        public void Build(Canvas canvas, Func<CharacterClassData> classProvider)
+        public void Build(Canvas canvas, Func<IClassCard> classProvider)
         {
             if (_built || canvas == null || !LobbyAccess.Online.IsAvailable) return;
             _built = true;
@@ -229,7 +229,7 @@ namespace Emberdelve.UI
             SetFocus(false);
 
             var selected = _classProvider?.Invoke();
-            LobbyAccess.Online.StartSession(host, _address, selected ? selected.classId : null);
+            LobbyAccess.Online.StartSession(host, _address, selected?.classId);
         }
 
         // ---- view ----------------------------------------------------------------------------------------------
@@ -266,8 +266,8 @@ namespace Emberdelve.UI
 
         private void OpenKitScreen()
         {
-            CharacterClassData cls = _classProvider != null ? _classProvider() : null;
-            if (cls == null) { GameEvents.RaiseToast("Choose a class first"); return; }
+            IClassCard cls = _classProvider != null ? _classProvider() : null;
+            if (cls == null) { LobbyAccess.Flow.Toast("Choose a class first"); return; }
             SetFocus(false);
             SkillLoadoutScreen screen = GetComponent<SkillLoadoutScreen>();
             if (screen == null) screen = gameObject.AddComponent<SkillLoadoutScreen>();
@@ -277,13 +277,13 @@ namespace Emberdelve.UI
         private void RefreshKit()
         {
             if (_kitText == null) return;
-            CharacterClassData cls = _classProvider != null ? _classProvider() : null;
+            IClassCard cls = _classProvider != null ? _classProvider() : null;
             if (cls == null) { _kitText.text = ""; return; }
-            LobbyAccess.Flow.ReadSkills(cls, out SkillData[] actives, out SkillData[] passives);
-            string Names(SkillData[] list)
+            LobbyAccess.Flow.ReadSkills(cls, out ISkillCard[] actives, out ISkillCard[] passives);
+            string Names(ISkillCard[] list)
             {
                 var names = new System.Collections.Generic.List<string>();
-                foreach (SkillData skill in list) if (skill != null) names.Add(skill.displayName);
+                foreach (ISkillCard skill in list) if (skill != null) names.Add(skill.displayName);
                 return string.Join(", ", names);
             }
             _kitText.text = "Active: " + Names(actives) + "\nPassive: " + Names(passives);

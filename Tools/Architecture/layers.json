@@ -897,7 +897,6 @@
     "Assets/Emberdelve/Runtime/Core/InventoryInputFocus.cs": "App",
     "Assets/Emberdelve/Runtime/Core/NavGridData.cs": "Simulation.World",
     "Assets/Emberdelve/Runtime/Core/RunContext.cs": "Simulation.Raid",
-    "Assets/Emberdelve/Runtime/Core/LobbyContracts.cs": "Components",
     "Assets/Emberdelve/Runtime/Core/SceneAudio.cs": "Components",
     "Assets/Emberdelve/Runtime/Core/SceneState.cs": "Components",
     "Assets/Emberdelve/Runtime/Data/AffixCatalog.cs": "Components",
@@ -1096,23 +1095,13 @@
     "Assets/Emberdelve/Runtime/Skills/SkillLoadoutStore.cs": "Profile",
     "Assets/Emberdelve/Runtime/Stats/EffectiveStatsSnapshot.cs": "Simulation.Player",
     "Assets/Emberdelve/Runtime/Stats/StatsComponent.cs": "Simulation.Player",
-    "Assets/Emberdelve/Runtime/UI/CharacterSidebar.cs": "UI",
     "Assets/Emberdelve/Runtime/UI/CharacterStatsView.cs": "UI",
     "Assets/Emberdelve/Runtime/UI/DeveloperSpawnPanel.cs": "UI",
-    "Assets/Emberdelve/Runtime/UI/EcsInventoryPanel.cs": "UI",
-    "Assets/Emberdelve/Runtime/UI/HudController.Raid.cs": "UI",
     "Assets/Emberdelve/Runtime/UI/HudController.cs": "UI",
     "Assets/Emberdelve/Runtime/UI/InventoryScreenController.cs": "UI",
     "Assets/Emberdelve/Runtime/UI/InventoryScreenModel.cs": "UI",
-    "Assets/Emberdelve/Runtime/UI/ItemTooltip.cs": "UI",
-    "Assets/Emberdelve/Runtime/UI/LobbyClassPortrait.cs": "UI",
-    "Assets/Emberdelve/Runtime/UI/LobbyController.cs": "UI",
-    "Assets/Emberdelve/Runtime/UI/LobbyOnlinePanel.cs": "UI",
-    "Assets/Emberdelve/Runtime/UI/LobbyScreenView.cs": "UI",
-    "Assets/Emberdelve/Runtime/UI/LootPanelStyle.cs": "UI",
-    "Assets/Emberdelve/Runtime/UI/QuickAccessWheelView.cs": "UI",
-    "Assets/Emberdelve/Runtime/UI/RaidPreparationScreen.cs": "UI",
     "Assets/Emberdelve/Runtime/UI/ResultScreenController.cs": "UI",
-    "Assets/Emberdelve/Runtime/UI/SkillLoadoutScreen.cs": "UI"
+    "Assets/Emberdelve/Runtime/Flow/LobbyController.cs": "App",
+    "Assets/Emberdelve/Runtime/Flow/PreviewBelt.cs": "App"
   }
 }

@@ -13,17 +13,6 @@ namespace Emberdelve.UI
 
 namespace Emberdelve.Core
 {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-    /// <summary>Read-only character data for the non-ECS preview fixtures.</summary>
-    public interface ICharacterSheetSource
-    {
-        Emberdelve.Data.CharacterClassData Class { get; }
-        Components.IArmorSource Worn { get; }
-        Components.CharacterDetails ReadDetails();
-        void ReadSkills(out System.Collections.Generic.IReadOnlyList<Emberdelve.Data.SkillData> active,
-            out System.Collections.Generic.IReadOnlyList<Emberdelve.Data.SkillData> passive);
-    }
-#endif
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
     /// <summary>The interaction host owns the bag. Interactables inspect totals and the authored catalog only.</summary>

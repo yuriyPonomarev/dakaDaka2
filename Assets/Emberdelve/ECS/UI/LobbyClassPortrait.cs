@@ -9,14 +9,14 @@ namespace Emberdelve.UI
         private GameObject _stage;
         private RenderTexture _texture;
 
-        public void Build(CharacterClassData character, int index)
+        public void Build(IClassCard character, int index)
         {
-            if (character == null || character.characterVisual == null) return;
+            if (character == null || Emberdelve.Core.LobbyAccess.Model(character) == null) return;
             var image = gameObject.AddComponent<UnityEngine.UI.RawImage>();
             image.raycastTarget = false;
             _stage = new GameObject("LobbyPortrait_" + character.classId);
             _stage.transform.position = new Vector3(100 + index * 30, -10000, 0);
-            var model = Instantiate(character.characterVisual, _stage.transform);
+            var model = Instantiate(Emberdelve.Core.LobbyAccess.Model(character), _stage.transform);
             model.transform.localPosition = Vector3.zero;
             model.transform.localRotation = Quaternion.Euler(0, 15, 0);
             foreach (var child in model.GetComponentsInChildren<Transform>(true)) child.gameObject.layer = 31;

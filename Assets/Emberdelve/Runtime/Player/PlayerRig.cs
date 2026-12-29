@@ -409,9 +409,10 @@ namespace Emberdelve.Player
         public Equipment Equipment => equipment;
         public ClassLoadout Loadout => loadout;
         public CharacterClassData Class => _class;
+        IClassCard ICharacterSheetSource.Class => Class;
         Components.IArmorSource ICharacterSheetSource.Worn => Equipment;
 
-        void ICharacterSheetSource.ReadSkills(out IReadOnlyList<SkillData> active, out IReadOnlyList<SkillData> passive)
+        void ICharacterSheetSource.ReadSkills(out IReadOnlyList<ISkillCard> active, out IReadOnlyList<ISkillCard> passive)
         {
             bool remote = PlayerView.SceneMode == LaunchMode.Client && Class != null;
             active = remote ? Class.activeSkills : Skills != null ? Skills.ActiveSkills : null;

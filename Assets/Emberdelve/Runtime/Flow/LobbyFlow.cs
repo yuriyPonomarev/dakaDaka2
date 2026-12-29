@@ -19,8 +19,10 @@ namespace Emberdelve.Flow
         private static void Install()
         {
             var flow = new LobbyFlow();
-            LobbyAccess.Flow = flow;
-            LobbyAccess.Online = flow;
+            LobbyAccess.Bind(flow, flow, hero => ((CharacterClassData)hero).characterVisual,
+                id => Interaction.ItemPresentation.Icon(id),
+                (GameObject prefab, Components.IArmorSource source, out RenderTexture texture) =>
+                    Interaction.ItemPresentation.Portrait(prefab, source, out texture));
         }
 
         public bool IsAvailable => NetLobbyBridge.IsAvailable;
@@ -70,24 +72,32 @@ namespace Emberdelve.Flow
         public RunResult LastResult => RunContext.LastResult;
         public bool HasResult => RunContext.HasResult;
         public void SelectMode(RoyalePartyMode mode) => RunContext.SelectRoyaleMode(mode);
-        public void SelectClass(CharacterClassData character) => RunContext.SelectClass(character);
+        public void Toast(string message) => GameEvents.RaiseToast(message);
+        public void SelectClass(IClassCard character) => RunContext.SelectClass((CharacterClassData)character);
 
-        public void ReadSkills(CharacterClassData character, out SkillData[] active, out SkillData[] passive) =>
-            SkillLoadoutStore.Get(character, out active, out passive);
-        public void SaveSkills(CharacterClassData character, SkillData[] active, SkillData[] passive) =>
-            SkillLoadoutStore.Save(character, active, passive);
-        public void ResetSkills(CharacterClassData character) => SkillLoadoutStore.Reset(character);
+        public void ReadSkills(IClassCard character, out ISkillCard[] active, out ISkillCard[] passive)
+        {
+            SkillLoadoutStore.Get((CharacterClassData)character, out var a, out var p);
+            active = a;
+            passive = p;
+        }
 
-        public bool TryPrepare(GameConfig config, CharacterClassData character, out IPreparation profile, out string reason)
+        public void SaveSkills(IClassCard character, ISkillCard[] active, ISkillCard[] passive) =>
+            SkillLoadoutStore.Save((CharacterClassData)character, System.Array.ConvertAll(active, s => (SkillData)s),
+                System.Array.ConvertAll(passive, s => (SkillData)s));
+
+        public void ResetSkills(IClassCard character) => SkillLoadoutStore.Reset((CharacterClassData)character);
+
+        public bool TryPrepare(IItemCards catalog, IClassCard character, out IPreparation profile, out string reason)
         {
             profile = null;
             if (character == null) { reason = "Choose a class first"; return false; }
-            if (!OfflineProfileSession.Select(config, character, out reason)) return false;
+            if (!OfflineProfileSession.Select((ItemCatalog)catalog, (CharacterClassData)character, out reason)) return false;
             profile = OfflineProfileSession.Current;
             return true;
         }
 
-        public bool TryDepart(CharacterClassData character, out string reason)
+        public bool TryDepart(IClassCard character, out string reason)
         {
             if (character == null) { reason = "Choose a class first"; return false; }
             if (!NetLobbyBridge.AllowsOfflineTools)
@@ -101,7 +111,7 @@ namespace Emberdelve.Flow
                 return false;
             }
 
-            SelectClass(SkillLoadoutStore.Apply(character));
+            SelectClass(SkillLoadoutStore.Apply((CharacterClassData)character));
             SelectMode(Mode ?? RoyalePartyMode.Solo);
             RunContext.ClearNextRaidSeed();
             if (!OfflineProfileSession.DepartEcs(Mode.HasValue, out reason)) return false;

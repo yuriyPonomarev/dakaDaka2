@@ -35,10 +35,16 @@ namespace Emberdelve.Items
         public string ClassId => _class.classId;
         public int AmmoCapacity(string weaponId) => AmmoCarryRules.Capacity(_class, weaponId);
         public ItemCatalog Catalog => _catalog;
-        int IPreparation.Price(ItemData item) => BuyPrice(item);
-        int IPreparation.Lot(ItemData item) => BuyLot(item);
-        bool IPreparation.TryResolve(string id, out ItemData definition) =>
-            _catalog.TryResolveItem(id, out definition, out _);
+        IReadOnlyList<IItemCard> IPreparation.Stock => Stock;
+        IReadOnlyList<IWeaponCard> IPreparation.AmmoWeapons => AmmoWeapons;
+        int IPreparation.Price(IItemCard item) => BuyPrice(item);
+        int IPreparation.Lot(IItemCard item) => BuyLot(item);
+        bool IPreparation.TryResolve(string id, out IItemCard definition)
+        {
+            bool found = _catalog.TryResolveItem(id, out var item, out _);
+            definition = item;
+            return found;
+        }
         bool IPreparation.TryDescribe(ItemSnapshot snapshot, out IItemDescription description) =>
             _items.TryDescribe(snapshot, out description);
 
@@ -143,14 +149,14 @@ namespace Emberdelve.Items
         }
 
         /// <summary>Units one purchase gives: loose arrows and bolts come as one stack of ten, anything else alone.</summary>
-        public static int BuyLot(ItemData item) =>
+        public static int BuyLot(IItemCard item) =>
             item != null && item.kind == ItemKind.AmmoPack && !item.IsEquippable ? Math.Min(10, item.EffectiveMaxStack) : 1;
-        public static int BuyPrice(ItemData item) => Math.Max(5, Math.Min(1000000, item.value) * 2 * BuyLot(item));
-        public static int SellPrice(ItemData item, int quantity) => (int)Math.Min(int.MaxValue, (long)Math.Max(1, Math.Min(1000000, item.value) / 2) * Math.Max(0, quantity));
+        public static int BuyPrice(IItemCard item) => Math.Max(5, Math.Min(1000000, item.value) * 2 * BuyLot(item));
+        public static int SellPrice(IItemCard item, int quantity) => (int)Math.Min(int.MaxValue, (long)Math.Max(1, Math.Min(1000000, item.value) / 2) * Math.Max(0, quantity));
 
         public bool IsSupplied(ItemSnapshot item) => !string.IsNullOrEmpty(item.uid) &&
             (_state.Supplied ?? "").Split(',').Contains(item.uid);
-        public int SaleValue(ItemData item, ItemSnapshot snapshot) => IsSupplied(snapshot) ? 0 : SellPrice(item, snapshot.quantity);
+        public int SaleValue(IItemCard item, ItemSnapshot snapshot) => IsSupplied(snapshot) ? 0 : SellPrice(item, snapshot.quantity);
         public bool EquipBaseWeapons(long revision, out string reason)
         {
             if (!CanEdit(revision, out reason)) return false;

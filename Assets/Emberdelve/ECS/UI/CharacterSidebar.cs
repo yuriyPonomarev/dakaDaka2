@@ -19,15 +19,15 @@ namespace Emberdelve.UI
         private float _refreshAt;
         private bool _replicated;
 #endif
-        private CharacterClassData _previewClass;
+        private IClassCard _previewClass;
         private UnityEngine.UI.RawImage _portrait;
         private readonly UnityEngine.UI.Image[] _icons = new UnityEngine.UI.Image[4];
         private static readonly string[] AttributeNames={"Strength","Dexterity","Constitution","Intelligence","Wisdom","Charisma"};
 
-        private List<SkillData> _activeOptions, _passiveOptions;
-        private readonly SkillData[] _chosenActive = new SkillData[2], _chosenPassive = new SkillData[2];
+        private IReadOnlyList<ISkillCard> _activeOptions, _passiveOptions;
+        private readonly ISkillCard[] _chosenActive = new ISkillCard[2], _chosenPassive = new ISkillCard[2];
 
-        internal void BuildReplicated(CharacterClassData hero)
+        internal void BuildReplicated(IClassCard hero)
         {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             _replicated = true;
@@ -35,8 +35,8 @@ namespace Emberdelve.UI
             _previewClass = hero;
             Build();
             _title.text = hero.displayName;
-            _activeOptions = SkillPool.Options(hero,SkillSlot.Active);
-            _passiveOptions = SkillPool.Options(hero,SkillSlot.Passive);
+            _activeOptions = hero.Options(SkillSlot.Active);
+            _passiveOptions = hero.Options(SkillSlot.Passive);
         }
 
         internal void SetSkills(ref Components.CombatProfile kit,
@@ -88,12 +88,12 @@ namespace Emberdelve.UI
             _stats.text = _text.ToString();
         }
 
-        private void DisplaySkills(IReadOnlyList<SkillData> active, IReadOnlyList<SkillData> passive)
+        private void DisplaySkills(IReadOnlyList<ISkillCard> active, IReadOnlyList<ISkillCard> passive)
         {
             for(int i=0;i<4;i++)
             {
                 var list=i<2 ? active : passive; int index=i%2;
-                SkillData skill=list!=null && index<list.Count ? list[index] : null;
+                ISkillCard skill=list!=null && index<list.Count ? list[index] : null;
                 _icons[i].sprite=skill!=null ? SkillIconAtlas.Get(skill.skillId) : null;
                 _icons[i].enabled=_icons[i].sprite!=null;
                 _skills[i].text=skill==null ? "Empty slot" : skill.displayName+"\n"+(i<2 ? skill.EffectiveManaCost+" MP  /  "+skill.EffectiveCooldown.ToString("0.#")+"s" : skill.ShortSummary);
@@ -150,8 +150,8 @@ namespace Emberdelve.UI
             if (_replicated || !_title) return;
             if (_source is Object owner && !owner) _source = null;
             var hero = _source?.Class;
-            _title.text = hero ? hero.displayName : "CHARACTER";
-            if (hero && hero != _previewClass && hero.characterVisual)
+            _title.text = hero != null ? hero.displayName : "CHARACTER";
+            if (hero != null && hero != _previewClass && LobbyAccess.Model(hero))
             {
                 _previewClass = hero;
                 BuildPreview(_portrait);
@@ -173,14 +173,14 @@ namespace Emberdelve.UI
 
         private void BuildPreview(UnityEngine.UI.RawImage image)
         {
-            var prefab = _previewClass != null ? _previewClass.characterVisual : Resources.Load<GameObject>("Emberdelve/UI/CharacterPreview");
+            var prefab = _previewClass != null ? LobbyAccess.Model(_previewClass) : Resources.Load<GameObject>("Emberdelve/UI/CharacterPreview");
             if (!prefab) { Label("PreviewUnavailable","Preview unavailable",14,new Vector2(0,160),new Vector2(300,40)); return; }
             _preview?.Dispose();
             Components.IArmorSource worn = null;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             worn = _source?.Worn;
 #endif
-            _preview = Emberdelve.Interaction.ItemPresentation.Portrait(prefab, worn, out var texture);
+            _preview = Emberdelve.Core.LobbyAccess.Portrait(prefab, worn, out var texture);
             image.texture = texture;
             _preview.SetVisible(gameObject.activeInHierarchy);
         }

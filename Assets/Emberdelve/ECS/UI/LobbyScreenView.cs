@@ -13,9 +13,9 @@ namespace Emberdelve.UI
     /// </summary>
     public sealed class LobbyScreenView
     {
-        private readonly Dictionary<CharacterClassData, Image> _cardBackgrounds = new Dictionary<CharacterClassData, Image>();
-        private readonly Dictionary<CharacterClassData, Text> _statLabels = new Dictionary<CharacterClassData, Text>();
-        private CharacterClassData _selected;
+        private readonly Dictionary<IClassCard, Image> _cardBackgrounds = new Dictionary<IClassCard, Image>();
+        private readonly Dictionary<IClassCard, Text> _statLabels = new Dictionary<IClassCard, Text>();
+        private IClassCard _selected;
         private Text _lastResultLabel;
         private readonly Dictionary<RoyalePartyMode, UnityEngine.UI.Button> _modes = new Dictionary<RoyalePartyMode, UnityEngine.UI.Button>();
         private UnityEngine.UI.Text _modeDescription;
@@ -27,8 +27,8 @@ namespace Emberdelve.UI
                 + "\nOffline: bots fill the match";
         }
 
-        public void Build(Canvas canvas, IReadOnlyList<CharacterClassData> classes,
-            System.Action<CharacterClassData> onSelected, System.Action onStart, RunResult lastResult, bool hasResult, System.Action<RoyalePartyMode> onModeSelected = null, System.Action onSkills = null)
+        public void Build(Canvas canvas, IReadOnlyList<IClassCard> classes,
+            System.Action<IClassCard> onSelected, System.Action onStart, RunResult lastResult, bool hasResult, System.Action<RoyalePartyMode> onModeSelected = null, System.Action onSkills = null)
         {
             RectTransform root = UiFactory.CreateGroup(canvas.transform, "LobbyRoot");
             root.sizeDelta = new Vector2(1440,800);
@@ -83,7 +83,7 @@ namespace Emberdelve.UI
 
             for (int i = 0; i < classes.Count; i++)
             {
-                CharacterClassData classData = classes[i];
+                IClassCard classData = classes[i];
                 if (classData == null) continue;
 
                 float x = 180f -totalWidth * 0.5f + cardWidth * (i + 0.5f) + gap * i;
@@ -152,7 +152,7 @@ namespace Emberdelve.UI
                 new Vector2(1400f, 60f), new Vector2(0f, 30f));
         }
 
-        private static string BuildStatsText(CharacterClassData data)
+        private static string BuildStatsText(IClassCard data)
         {
             System.Text.StringBuilder builder = new System.Text.StringBuilder();
             builder.AppendLine($"Health  {data.maxHealth}");
@@ -176,11 +176,11 @@ namespace Emberdelve.UI
             return builder.ToString();
         }
 
-        public void SetSelected(CharacterClassData selected)
+        public void SetSelected(IClassCard selected)
         {
             _selected = selected;
 
-            foreach (KeyValuePair<CharacterClassData, Image> pair in _cardBackgrounds)
+            foreach (KeyValuePair<IClassCard, Image> pair in _cardBackgrounds)
             {
                 bool active = pair.Key == _selected;
                 Color accent = pair.Key.accentColor;
@@ -190,6 +190,6 @@ namespace Emberdelve.UI
             }
         }
 
-        public CharacterClassData Selected => _selected;
+        public IClassCard Selected => _selected;
     }
 }

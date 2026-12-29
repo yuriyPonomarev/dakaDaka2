@@ -9,19 +9,15 @@ using C = Emberdelve.Components;
 
 namespace Emberdelve.UI
 {
-    // One widget tree for the two raid modes. This instance stays on an inactive
-    // host, so the classic controller never registers events or runs its Update.
-    public sealed partial class HudController : IRaidHud
+    // Raid widgets are driven directly by the owner snapshot from HudBindSystem.
+    public sealed class RaidHud : HudWidgets, IRaidHud
     {
-        private bool _snapshotOnly;
         private NetworkTick _lastMarker;
         private Camera _raidCamera;
-        private CharacterClassData _raidClass;
-        private SkillData[] _raidSkills;
+        private IClassCard _raidClass;
+        private System.Collections.Generic.IReadOnlyList<ISkillCard> _raidSkills;
         private (bool initialised, int index, int ticks, bool castable, float cost, int duration)[] _raidSkillState;
-        private ItemCatalog _raidCatalog;
-        private readonly ItemData[] _beltItems = new ItemData[HotbarCapacity];
-        private readonly int[] _beltCounts = new int[HotbarCapacity];
+        private IItemCards _raidCatalog;
         private uint _bagRevision, _weaponId, _heldWeapon;
         private float _hpShown = -1, _maxShown, _manaShown = -1, _maxManaShown;
         private int _secondsShown = -1, _floorShown, _survivors = -1, _ammoShown = -1, _reserveShown = -1;
@@ -36,15 +32,14 @@ namespace Emberdelve.UI
 
         private static IRaidHud FromRaid(Camera camera, ScriptableObject catalog, ScriptableObject hero)
         {
-            if (!(catalog is ItemCatalog items) || !(hero is CharacterClassData character)) return null;
+            if (!(catalog is IItemCards items) || !(hero is IClassCard character)) return null;
             var host = new GameObject("Raid HUD binding");
             host.SetActive(false);
-            var view = host.AddComponent<HudController>();
-            view._snapshotOnly = true;
+            var view = host.AddComponent<RaidHud>();
             view._raidCamera = camera;
             view._raidCatalog = items;
             view._raidClass = character;
-            view._raidSkills = SkillPool.Options(character,SkillSlot.Active).ToArray();
+            view._raidSkills = character.Options(SkillSlot.Active);
             view.BuildHud();
             view._raidSkillState = new (bool, int, int, bool, float, int)[view._skillSlots.Length];
             host.transform.SetParent(view._canvas.transform,false);
@@ -70,10 +65,10 @@ namespace Emberdelve.UI
             if (_canvas) Destroy(_canvas.gameObject);
         }
 
-        private ItemData Resolve(ref C.ItemBook book, uint id)
+        private IItemCard Resolve(ref C.ItemBook book, uint id)
         {
             if (id == 0) return null;
-            _raidCatalog.TryResolveItem(book.Lookup(id).Key.ToString(),out var value,out _);
+            var value = _raidCatalog.FindCard(book.Lookup(id).Key.ToString());
             return value;
         }
 
@@ -186,18 +181,18 @@ namespace Emberdelve.UI
                 bool primary = frame.Gear.Equipped ? frame.Weapon.Set == 0 : kit.IsPrimary(_heldWeapon);
                 var item = frame.Gear.Weapon == _heldWeapon ? Resolve(ref book,_weaponId) : null;
                 bool empty = frame.Gear.Equipped && frame.Gear.Weapon == _heldWeapon && _weaponId == 0;
-                var weapon = empty ? null : item && item.grantedWeapon ? item.grantedWeapon :
+                var weapon = empty ? null : item?.grantedWeapon != null ? item.grantedWeapon :
                     primary ? _raidClass.primaryWeapon : _raidClass.secondaryWeapon;
                 _heldUtility = frame.HeldItem;
                 var utility = Resolve(ref book, _heldUtility);
-                _weaponLabel.text = utility ? utility.displayName + (utility.healAmount > 0 ? "   [LMB] use" : "   [1/2] weapons") :
-                    (weapon ? weapon.displayName : "Unarmed") + (primary ? "" : "  (II)");
-                if (utility) bow = false;
+                _weaponLabel.text = utility != null ? utility.displayName + (utility.healAmount > 0 ? "   [LMB] use" : "   [1/2] weapons") :
+                    (weapon != null ? weapon.displayName : "Unarmed") + (primary ? "" : "  (II)");
+                if (utility != null) bow = false;
                 _ammoLabel.gameObject.SetActive(bow);
                 _ammoFill.gameObject.SetActive(bow);
                 if (bow)
                 {
-                    string label = weapon && !string.IsNullOrEmpty(weapon.ammoDisplayName) ? weapon.ammoDisplayName : "Ammo";
+                    string label = weapon != null && !string.IsNullOrEmpty(weapon.ammoDisplayName) ? weapon.ammoDisplayName : "Ammo";
                     _ammoLabel.text = $"{label}  {_ammoShown} / {_reserveShown}";
                     _ammoFillRect.sizeDelta = new Vector2(220*Mathf.Clamp01((float)_ammoShown/Mathf.Max(1,kit.Magazine)),10);
                 }
@@ -210,9 +205,9 @@ namespace Emberdelve.UI
                 int index = i == 0 ? frame.FirstSkill : frame.SecondSkill;
                 // The profile stores both class pairs before the universal pair.
                 int option = index < 2 ? index : index-2;
-                var data = i < 2 && (uint)option < (uint)_raidSkills.Length ? _raidSkills[option] : null;
+                var data = i < 2 && (uint)option < (uint)_raidSkills.Count ? _raidSkills[option] : null;
                 ref var previous = ref _raidSkillState[i];
-                if (!data || index >= timers.Length || index >= kit.Abilities.Length)
+                if (data == null || index >= timers.Length || index >= kit.Abilities.Length)
                 {
                     if (previous.initialised && previous.index == -1) continue;
                     previous = (true, -1, 0, false, 0, 0);

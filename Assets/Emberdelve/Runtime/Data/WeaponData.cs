@@ -67,8 +67,16 @@ namespace Emberdelve.Data
     /// hard-code damage, ranges or timings.
     /// </summary>
     [CreateAssetMenu(menuName = "Emberdelve/03 Weapon", fileName = "WeaponData")]
-    public class WeaponData : ScriptableObject
+    public class WeaponData : ScriptableObject, IWeaponCard
     {
+        string IWeaponCard.displayName => displayName;
+        string IWeaponCard.weaponId => weaponId;
+        string IWeaponCard.ammoDisplayName => ammoDisplayName;
+        float IWeaponCard.baseDamage => baseDamage;
+        float IWeaponCard.reach => reach;
+        int IWeaponCard.magazineSize => magazineSize;
+        DamageType IWeaponCard.damageType => damageType;
+
         [Header("Identity")]
         public string weaponId = "weapon";
         public const string TorchId = Components.TorchState.WeaponId;

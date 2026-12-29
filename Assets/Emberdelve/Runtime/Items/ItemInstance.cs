@@ -203,6 +203,7 @@ namespace Emberdelve.Items
         public Guid Uid => _uid;
         public string UidText => _uidText;
         public ItemData Definition => _definition;
+        IItemCard IItemDescription.Definition => _definition;
         public string DefinitionId => _definitionId;
         public int Quantity => _quantity;
         public AffixRarity Rarity => _rarity;

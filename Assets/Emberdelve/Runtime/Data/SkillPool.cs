@@ -10,8 +10,8 @@ namespace Emberdelve.Data
     [CreateAssetMenu(menuName = "Emberdelve/08 Skill Pool", fileName = "SkillPool")]
     public sealed class SkillPool : ScriptableObject
     {
-        public const int ActiveSlots = 2;
-        public const int PassiveSlots = 2;
+        public const int ActiveSlots = SkillSockets.Active;
+        public const int PassiveSlots = SkillSockets.Passive;
         public const string ResourcePath = "Emberdelve/SkillPool";
 
         public SkillData[] universalActives = new SkillData[0];

@@ -5,7 +5,6 @@
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner",
     "Emberdelve.Runtime",
-    "Emberdelve.UI.Legacy",
     "Emberdelve.Rules",
     "Emberdelve.Profile",
     "Emberdelve.Components",

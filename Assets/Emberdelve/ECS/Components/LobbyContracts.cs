@@ -12,14 +12,14 @@ namespace Emberdelve.Core
         PreparationState Snapshot { get; }
         long Revision { get; }
         string ActiveRaid { get; }
-        IReadOnlyList<ItemData> Stock { get; }
-        IReadOnlyList<WeaponData> AmmoWeapons { get; }
-        bool TryResolve(string id, out ItemData definition);
+        IReadOnlyList<IItemCard> Stock { get; }
+        IReadOnlyList<IWeaponCard> AmmoWeapons { get; }
+        bool TryResolve(string id, out IItemCard definition);
         bool TryDescribe(ItemSnapshot snapshot, out IItemDescription description);
-        int Price(ItemData item);
-        int Lot(ItemData item);
+        int Price(IItemCard item);
+        int Lot(IItemCard item);
         int AmmoCapacity(string weaponId);
-        int SaleValue(ItemData item, ItemSnapshot snapshot);
+        int SaleValue(IItemCard item, ItemSnapshot snapshot);
         bool EquipBaseWeapons(long revision, out string reason);
         bool Buy(string itemId, long revision, out string reason);
         bool Sell(PreparationArea area, int index, long revision, out string reason);
@@ -37,18 +37,25 @@ namespace Emberdelve.Core
         RoyalePartyMode? Mode { get; }
         RunResult LastResult { get; }
         bool HasResult { get; }
+        void Toast(string message);
         void SelectMode(RoyalePartyMode mode);
-        void SelectClass(CharacterClassData character);
-        void ReadSkills(CharacterClassData character, out SkillData[] active, out SkillData[] passive);
-        void SaveSkills(CharacterClassData character, SkillData[] active, SkillData[] passive);
-        void ResetSkills(CharacterClassData character);
-        bool TryPrepare(GameConfig config, CharacterClassData character, out IPreparation profile, out string reason);
-        bool TryDepart(CharacterClassData character, out string reason);
+        void SelectClass(IClassCard character);
+        void ReadSkills(IClassCard character, out ISkillCard[] active, out ISkillCard[] passive);
+        void SaveSkills(IClassCard character, ISkillCard[] active, ISkillCard[] passive);
+        void ResetSkills(IClassCard character);
+        bool TryPrepare(IItemCards catalog, IClassCard character, out IPreparation profile, out string reason);
+        bool TryDepart(IClassCard character, out string reason);
     }
 
-    public static class LobbyAccess
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    /// <summary>Read-only character data for the non-ECS preview fixtures.</summary>
+    public interface ICharacterSheetSource
     {
-        public static ILobbyFlow Flow { get; internal set; }
-        public static ILobbySession Online { get; internal set; }
+        Emberdelve.Data.IClassCard Class { get; }
+        Components.IArmorSource Worn { get; }
+        Components.CharacterDetails ReadDetails();
+        void ReadSkills(out System.Collections.Generic.IReadOnlyList<Emberdelve.Data.ISkillCard> active,
+            out System.Collections.Generic.IReadOnlyList<Emberdelve.Data.ISkillCard> passive);
     }
+#endif
 }

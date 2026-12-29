@@ -21,31 +21,31 @@ namespace Emberdelve.UI
         private static readonly Color Muted = new Color(.67f, .65f, .6f);
         private static readonly Color Gold = new Color(.89f, .77f, .51f);
 
-        private sealed class Tile { public RectTransform Rect; public SkillData Skill; public int SlotIndex = -1; public SkillSlot Kind; }
+        private sealed class Tile { public RectTransform Rect; public ISkillCard Skill; public int SlotIndex = -1; public SkillSlot Kind; }
         private sealed class Socket { public RectTransform Rect; public SkillSlot Kind; public int Index; }
 
         private RectTransform _root, _poolRoot, _slotRoot;
         private Image _ghost;
         private Text _title, _name, _summary, _description, _status;
-        private CharacterClassData _class;
-        private readonly SkillData[] _actives = new SkillData[SkillPool.ActiveSlots];
-        private readonly SkillData[] _passives = new SkillData[SkillPool.PassiveSlots];
+        private IClassCard _class;
+        private readonly ISkillCard[] _actives = new ISkillCard[SkillSockets.Active];
+        private readonly ISkillCard[] _passives = new ISkillCard[SkillSockets.Passive];
         private readonly List<Tile> _tiles = new List<Tile>();
         private readonly List<Socket> _sockets = new List<Socket>();
         private Action _onClosed;
         private Tile _dragging;
         private Vector2 _dragStart;
-        private SkillData _shown;
+        private ISkillCard _shown;
 
         public bool IsOpen => _root != null && _root.gameObject.activeSelf;
 
-        public void Open(CharacterClassData cls, Action onClosed)
+        public void Open(IClassCard cls, Action onClosed)
         {
             if (cls == null) return;
             Build();
             _class = cls;
             _onClosed = onClosed;
-            LobbyAccess.Flow.ReadSkills(cls, out SkillData[] actives, out SkillData[] passives);
+            LobbyAccess.Flow.ReadSkills(cls, out ISkillCard[] actives, out ISkillCard[] passives);
             Array.Copy(actives, _actives, _actives.Length);
             Array.Copy(passives, _passives, _passives.Length);
             _title.text = "PERKS & SKILLS  /  " + cls.displayName.ToUpperInvariant();
@@ -114,8 +114,8 @@ namespace Emberdelve.UI
                 return;
             }
 
-            SkillData[] slots = source.Kind == SkillSlot.Active ? _actives : _passives;
-            SkillData replaced = slots[target.Index];
+            ISkillCard[] slots = source.Kind == SkillSlot.Active ? _actives : _passives;
+            ISkillCard replaced = slots[target.Index];
             if (source.SlotIndex == target.Index) return;
 
             if (source.SlotIndex >= 0) slots[source.SlotIndex] = replaced; // socket to socket: swap
@@ -131,7 +131,7 @@ namespace Emberdelve.UI
         {
             if (_class == null) return;
             LobbyAccess.Flow.ResetSkills(_class);
-            LobbyAccess.Flow.ReadSkills(_class, out SkillData[] actives, out SkillData[] passives);
+            LobbyAccess.Flow.ReadSkills(_class, out ISkillCard[] actives, out ISkillCard[] passives);
             Array.Copy(actives, _actives, _actives.Length);
             Array.Copy(passives, _passives, _passives.Length);
             SetStatus("Back to the class kit.", false);
@@ -192,12 +192,12 @@ namespace Emberdelve.UI
             _ghost.transform.SetAsLastSibling();
         }
 
-        private void BuildPool(SkillSlot kind, string label, float top, SkillData[] equipped)
+        private void BuildPool(SkillSlot kind, string label, float top, ISkillCard[] equipped)
         {
             var heading = Label(_poolRoot, label + "Heading", label, 15, Muted, new Vector2(-250, top + 26), new Vector2(120, 24));
             heading.alignment = TextAnchor.MiddleLeft;
-            var available = new List<SkillData>();
-            foreach (SkillData skill in SkillPool.Options(_class, kind))
+            var available = new List<ISkillCard>();
+            foreach (ISkillCard skill in _class.Options(kind))
                 if (Array.IndexOf(equipped, skill) < 0) available.Add(skill);
             if (available.Count == 0)
             {
@@ -215,7 +215,7 @@ namespace Emberdelve.UI
             }
         }
 
-        private void BuildSockets(SkillSlot kind, string label, float top, SkillData[] slots, string[] keys)
+        private void BuildSockets(SkillSlot kind, string label, float top, ISkillCard[] slots, string[] keys)
         {
             var heading = Label(_slotRoot, label + "Heading", label, 15, Muted, new Vector2(0, top + 52), new Vector2(380, 24));
             for (int i = 0; i < slots.Length; i++)
@@ -232,7 +232,7 @@ namespace Emberdelve.UI
             }
         }
 
-        private RectTransform Frame(RectTransform parent, string name, SkillData skill, Vector2 position, float size, bool socket = false)
+        private RectTransform Frame(RectTransform parent, string name, ISkillCard skill, Vector2 position, float size, bool socket = false)
         {
             Image frame = UiFactory.CreateImage(parent, name, socket ? new Color(.09f, .08f, .07f, 1f) : Ink, new Vector2(size, size), position, Vector2.one * .5f, Vector2.one * .5f);
             if (socket) DungeonUiStyle.Surface(frame);
@@ -256,7 +256,7 @@ namespace Emberdelve.UI
             return null;
         }
 
-        private void BeginGhost(SkillData skill)
+        private void BeginGhost(ISkillCard skill)
         {
             Sprite sprite = SkillIconAtlas.Get(skill.skillId);
             _ghost.sprite = sprite;
@@ -266,7 +266,7 @@ namespace Emberdelve.UI
             Show(skill);
         }
 
-        private void Show(SkillData skill)
+        private void Show(ISkillCard skill)
         {
             if (skill == _shown && skill != null) return;
             _shown = skill;
