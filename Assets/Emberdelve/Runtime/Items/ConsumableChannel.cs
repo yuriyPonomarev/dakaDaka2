@@ -24,7 +24,7 @@ namespace Emberdelve.Items
     ///  - One drink at a time; any number of heals over time may overlap.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class ConsumableChannel : MonoBehaviour
+    public sealed class ConsumableChannel : MonoBehaviour, Emberdelve.Combat.IPreviewChannel
     {
         private sealed class ActiveHeal
         {

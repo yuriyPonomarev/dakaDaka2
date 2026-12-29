@@ -74,7 +74,7 @@ namespace Emberdelve.Tests.Visual
                         bones[i].SetLocalPositionAndRotation(positions[i], rotations[i]);
                     var guard = new MeleeSwingStatus(18, 1, default, SwingEndReason.GuardStop,
                         .6416664f + k / 120f, 50, 92, 49, null, comboStep: 2, timing: timing, presentationFrame: frame);
-                    recover.Invoke(view, new object[] { hilt, guard });
+                    recover.Invoke(view, new object[] { hilt, guard.Pose });
                     var now = Points();
                     for (int i = 0; i < now.Length; i++)
                     {
@@ -142,7 +142,7 @@ namespace Emberdelve.Tests.Visual
                 {
                     var status = new MeleeSwingStatus(1, 1, default, default, sample, 0, count, -1,
                         null, timing: timing, presentationFrame: aim);
-                    return (bool)predict.Invoke(view, new object[] { status });
+                    return (bool)predict.Invoke(view, new object[] { status.Pose });
                 }
                 Assert.That(Forecast(new SwingFrame(frame.Eye + Vector3.forward * 3f, frame.Rotation)), Is.False);
                 Assert.That(Forecast(frame), Is.True);

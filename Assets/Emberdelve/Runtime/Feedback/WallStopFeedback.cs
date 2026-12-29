@@ -70,7 +70,7 @@ namespace Emberdelve.Feedback
         }
 
         /// <summary>Plays the spark at the status' wall point and the camera kick. Call once per wall-stopped swing.</summary>
-        public void Play(MeleeSwingStatus status)
+        public void Play(PreviewSwing status)
         {
             if (_pool == null) BuildPool();
 

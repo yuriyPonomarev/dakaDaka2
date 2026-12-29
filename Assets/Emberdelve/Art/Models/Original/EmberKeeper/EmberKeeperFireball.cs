@@ -56,7 +56,7 @@ namespace Emberdelve.Art
         /// so its tongues curl up; on a floor the floor itself hides the lower half.</summary>
         public void Burst(Vector3 point, Collider met = null, bool onGround = true)
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            => BurstAt(point, met, onGround, !onGround && met && met.GetComponentInParent<Emberdelve.Combat.HealthComponent>());
+            => BurstAt(point, met, onGround, !onGround && met && met.GetComponentInParent<Emberdelve.Player.IPreviewHealth>() != null);
 #else
             => BurstAt(point, met, onGround, false);
 #endif

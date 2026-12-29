@@ -5,7 +5,7 @@ namespace Emberdelve.Player
 {
     public sealed partial class RemoteWeaponPresentation
     {
-        // The network scene supplies kinematics and contact without a PlayerRig or
+        // The network scene supplies kinematics and contact without a preview actor or
         // a second CharacterController. Only visual foot placement uses the level layer.
         private Emberdelve.View.SlicePoseFrame _sliceMotion;
         private bool _sliceBody;
@@ -714,7 +714,7 @@ namespace Emberdelve.Player
                 ResetPosture();
                 _postureRig = _anatomy;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-                _postureController = _sliceBody ? null : _rig.GetComponent<CharacterController>();
+                _postureController = _sliceBody ? null : _rig.Actor.GetComponent<CharacterController>();
 #endif
                 _postureRoot = root;
                 _postureGrounded = true;

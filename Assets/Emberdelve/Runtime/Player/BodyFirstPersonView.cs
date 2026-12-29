@@ -41,7 +41,8 @@ namespace Emberdelve.Player
         private readonly List<ShadowCastingMode> _headWearShadows = new List<ShadowCastingMode>();
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        private PlayerRig _rig;
+        private IPreviewBody _preview;
+        private IPreviewBody _rig => _preview?.Actor != null ? _preview : null;
 #endif
         private Transform _model, _head;
         private Vector3 _eyeInHead = new Vector3(0f, .07f, EyeForward);
@@ -57,7 +58,7 @@ namespace Emberdelve.Player
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         /// <summary>Whether a body is drawn for this rig: every rig but the local one, and the local one too while this view is on.</summary>
-        public static bool ShowsBody(PlayerRig rig) => rig != null && (!rig.IsLocallyControlled || (Enabled && Application.isPlaying));
+        public static bool ShowsBody(IPreviewBody rig) => rig != null && (!rig.IsLocallyControlled || (Enabled && Application.isPlaying));
 #endif
 
         /// <summary>Leaves the head drawn (a review renders the body from outside with it; skinning reads the bones once a frame).</summary>
@@ -80,9 +81,9 @@ namespace Emberdelve.Player
         }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        public void Bind(PlayerRig rig, GameObject model)
+        public void Bind(IPreviewBody rig, GameObject model)
         {
-            _rig = rig;
+            _preview = rig;
             BindModel(model, rig != null && rig.Class != null ? rig.Class.standEyeHeight : 1.68f);
         }
 #endif
@@ -190,7 +191,7 @@ namespace Emberdelve.Player
         private void LateUpdate()
         {
             if (!Covers) { Release(); Unfold(); return; }
-            Camera camera = _rig.Look != null ? _rig.Look.AimTransform.GetComponent<Camera>() : null;
+            Camera camera = _rig.AimTransform != null ? _rig.AimTransform.GetComponent<Camera>() : null;
             HideCameraRig(camera);
             if (camera == null || !TryEye(out Vector3 eye)) return;
             Transform cam = camera.transform;
@@ -243,11 +244,9 @@ namespace Emberdelve.Player
         private void HideCameraRig(Camera camera)
         {
             Hidden = 0;
-            ClassLoadout loadout = _rig.Loadout;
             Hide(camera != null ? camera.transform : null);
-            if (loadout == null) return;
-            Hide(loadout.Arms != null ? loadout.Arms.transform : null);
-            Hide(loadout.Visual != null ? loadout.Visual.transform : null);
+            Hide(_rig.CameraArms);
+            Hide(_rig.CameraWeapon);
         }
 
         /// <summary>How many camera-rig renderers were drawn and turned off this frame (observability for the review).</summary>
@@ -257,11 +256,11 @@ namespace Emberdelve.Player
         public int StillDrawn()
         {
             int drawn = 0;
-            Camera camera = _rig != null && _rig.Look != null ? _rig.Look.AimTransform.GetComponent<Camera>() : null;
+            Camera camera = _rig != null && _rig.AimTransform != null ? _rig.AimTransform.GetComponent<Camera>() : null;
             var roots = new List<Transform>();
             if (camera != null) roots.Add(camera.transform);
-            if (_rig != null && _rig.Loadout != null && _rig.Loadout.Arms != null) roots.Add(_rig.Loadout.Arms.transform);
-            if (_rig != null && _rig.Loadout != null && _rig.Loadout.Visual != null) roots.Add(_rig.Loadout.Visual.transform);
+            if (_rig != null && _rig.CameraArms != null) roots.Add(_rig.CameraArms);
+            if (_rig != null && _rig.CameraWeapon != null) roots.Add(_rig.CameraWeapon);
             foreach (Transform root in roots)
                 foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(false))
                     if (renderer.enabled) drawn++;

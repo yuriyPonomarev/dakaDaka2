@@ -78,7 +78,7 @@ namespace Emberdelve.Player
             PosedFromTable && _table.State == "ready";
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        private bool CanTouchWall(bool includeCombat = false) => _rig && _rig.Movement && _body && _rig.IsInPlay && !_rig.IsDead &&
+        private bool CanTouchWall(bool includeCombat = false) => _rig != null && _rig.Movement != null && _body && _rig.IsInPlay && !_rig.IsDead &&
             HasHandFrame && (includeCombat || (!_guard && !_swing && !_recoil)) && !_reaction.IsActive && !_jumpPose &&
             _greatChange == GreatChange.None && !_utilityObject && _returnTime <= 0f && PostureFloorMask != 0;
 #else

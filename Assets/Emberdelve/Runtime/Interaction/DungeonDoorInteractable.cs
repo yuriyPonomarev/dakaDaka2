@@ -17,6 +17,9 @@ namespace Emberdelve.Interaction
     /// <summary>A server-authoritative hinged doorway. Its stable id is derived from the two adjacent plan cells.</summary>
     [DisallowMultipleComponent]
     public sealed class DungeonDoorInteractable : MonoBehaviour, IInteractable, ISceneDoor
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        , Player.IPreviewSealDoor
+#endif
     {
         [SerializeField] private string doorId;
         [SerializeField] private Transform hinge;

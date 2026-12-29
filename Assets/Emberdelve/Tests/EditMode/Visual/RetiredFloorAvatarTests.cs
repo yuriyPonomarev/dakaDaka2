@@ -28,7 +28,7 @@ namespace Emberdelve.Tests.Visual
             var avatar = carrier.AddComponent<PlayerAvatar>();
             var model = GameObject.CreatePrimitive(PrimitiveType.Cube); model.transform.SetParent(carrier.transform, false);
             var renderer = model.GetComponent<Renderer>();
-            Set(avatar, "_rig", rig); Set(avatar, "_model", model); Set(avatar, "_renderers", new[] { renderer });
+            Set(avatar, "_preview", rig); Set(avatar, "_model", model); Set(avatar, "_renderers", new[] { renderer });
             return (avatar, renderer, rig);
         }
         private static void Frame(PlayerAvatar avatar) => typeof(PlayerAvatar).GetMethod("LateUpdate", Private).Invoke(avatar, null);

@@ -24,7 +24,7 @@ namespace Emberdelve.Combat
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(PlayerRig))]
-    public sealed class RangedCombat : MonoBehaviour
+    public sealed class RangedCombat : MonoBehaviour, Emberdelve.Player.IPreviewRanged
     {
         private const int MaxRayResults = 16;
         private static readonly RaycastHit[] _rayBuffer = new RaycastHit[MaxRayResults];

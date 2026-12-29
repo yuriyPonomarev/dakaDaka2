@@ -72,7 +72,7 @@ namespace Emberdelve.Level
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         private static void Dress(GameObject body, GameObject lid, ChestVariant variant, Vector3 size, float yaw, bool alternate)
         {
-            Attach(body.GetComponent<ChestInteractable>(), body, lid, variant, size, yaw, alternate);
+            Attach(body.GetComponent<Player.IPreviewChest>(), body, lid, variant, size, yaw, alternate);
         }
 #endif
 
@@ -98,10 +98,10 @@ namespace Emberdelve.Level
         /// <paramref name="yawDegrees"/> turns the model (0 or 180: the collider box stays axis aligned). Returns the model
         /// root, or null when no model is configured (the blockout cubes then stay visible).
         /// </summary>
-        public static GameObject Attach(ChestInteractable chest, GameObject body, GameObject lid, ChestVariant variant, Vector3 size,
+        public static GameObject Attach(Player.IPreviewChest chest, GameObject body, GameObject lid, ChestVariant variant, Vector3 size,
             float yawDegrees, bool? useAlternate = null)
         {
-            if (chest == null || body == null) return null;
+            if (chest?.Actor == null || body == null) return null;
 
             ChestVisualSet set = Load();
             Entry entry = set != null ? set.Find(variant) : null;

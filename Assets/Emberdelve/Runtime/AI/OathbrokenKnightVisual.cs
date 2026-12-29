@@ -20,7 +20,8 @@ namespace Emberdelve.AI
         [SerializeField] private Vector2[] contactWindows;
         [SerializeField] private float hitSeconds = 1.27f;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        private EnemyAgent _agent;
+        private Player.IPreviewEnemy _source;
+        private Player.IPreviewEnemy _agent => _source?.Actor != null ? _source : null;
 #endif
         private Animator _animator;
         private Vector3 _lastPosition;
@@ -49,9 +50,9 @@ namespace Emberdelve.AI
             _animator.applyRootMotion = false;
             SkeletonBreak.Warm(_animator);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            _agent = GetComponentInParent<EnemyAgent>();
+            _source = GetComponentInParent<Player.IPreviewEnemy>();
             if (_agent == null || _animator.runtimeAnimatorController == null) { enabled = false; return; }
-            _lastPosition = _agent.transform.position;
+            _lastPosition = _agent.Actor.transform.position;
             ReadClipLengths();
 #else
             enabled = false;
@@ -154,10 +155,10 @@ namespace Emberdelve.AI
         {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (_agent == null) { if (_proxyBody != null) ProxyFrame(); return; }
-            if (_agent.Brain == null) return;
+            if (!_agent.HasTimeline) return;
             float dt = Time.deltaTime;
-            Vector3 moved = _agent.transform.position - _lastPosition;
-            _lastPosition = _agent.transform.position;
+            Vector3 moved = _agent.Actor.transform.position - _lastPosition;
+            _lastPosition = _agent.Actor.transform.position;
 
             if (_agent.IsDead)
             {
@@ -175,7 +176,7 @@ namespace Emberdelve.AI
             if (_agent.IsWaking)
             {
                 _animator.speed = 1f;
-                float progress = _agent.Brain.WakeElapsed / Mathf.Max(.02f, _agent.Data.wakeDurationOverride);
+                float progress = _agent.WakeElapsed / Mathf.Max(.02f, _agent.Data.wakeDurationOverride);
                 _animator.Play(Aggro, 0, Mathf.Clamp01(progress));
                 _state = Aggro;
                 return;
@@ -188,7 +189,7 @@ namespace Emberdelve.AI
                 return;
             }
 
-            PlayRest(moved, _agent.transform.forward, dt);
+            PlayRest(moved, _agent.Actor.transform.forward, dt);
 #else
             if (_proxyBody != null) ProxyFrame();
 #endif

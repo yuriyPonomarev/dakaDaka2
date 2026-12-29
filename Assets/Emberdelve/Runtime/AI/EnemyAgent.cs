@@ -22,7 +22,7 @@ namespace Emberdelve.AI
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(HealthComponent))]
-    public sealed class EnemyAgent : MonoBehaviour, Components.IClothOwner, ICombatEntity, IStatusTarget, IDamageOutgoingProvider, IActiveWeaponProvider, IHitShapeProvider, IAimPoseProvider,
+    public sealed class EnemyAgent : MonoBehaviour, Player.IPreviewEnemy, Components.IClothOwner, ICombatEntity, IStatusTarget, IDamageOutgoingProvider, IActiveWeaponProvider, IHitShapeProvider, IAimPoseProvider,
         IGuardBreakDefender, IStaggerable
     {
         [Header("Data")]
@@ -100,6 +100,12 @@ namespace Emberdelve.AI
         public int CombatId => _combatId;
         public int TeamId => CombatTeams.MonsterTeam;
         // Only actors with these clips substitute the axe for the old claw or maul.
+        Component Player.IPreviewEnemy.Actor => this;
+        Player.IPreviewHealth Player.IPreviewEnemy.Vitals => _health != null ? _health : GetComponent<Player.IPreviewHealth>();
+        bool Player.IPreviewEnemy.HasTimeline => _brain != null;
+        float Player.IPreviewEnemy.WakeElapsed => _brain != null ? _brain.WakeElapsed : 0f;
+        void Player.IPreviewEnemy.BindAxeClips(bool present) => HasAxeClips = present;
+
         internal bool HasAxeClips { get; set; }
         public bool UsesCinderClub => data != null && data.IsCinderWarden;
         public Vector3 CombatCenter => _restHitPose && _restShapes.Count > 1

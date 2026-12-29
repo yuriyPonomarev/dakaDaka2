@@ -1,9 +1,7 @@
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
 using LaunchMode = Emberdelve.Components.LaunchMode;
 using Emberdelve.Core;
-using Emberdelve.Level;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace Emberdelve.Player
 {
@@ -12,7 +10,7 @@ namespace Emberdelve.Player
     public sealed class PortalSpectatorCamera : MonoBehaviour
     {
         private readonly RaycastHit[] _hits = new RaycastHit[24];
-        private PlayerRig _owner;
+        private IPreviewBody _owner;
         private Camera _camera;
         private Vector3 _localPosition;
         private Quaternion _localRotation;
@@ -21,25 +19,25 @@ namespace Emberdelve.Player
         private Color _background;
         private bool _tracking;
         private float _nextScan;
-        private DungeonModuleSceneAssembler _observedMap;
+        private Component _observedMap;
         private float _nextMapSearch;
         public bool IsDeathSpectating { get; private set; }
         public bool HasLivingAllies { get; private set; }
-        public PlayerRig Target { get; private set; }
-        public PlayerRig VisibleTarget { get; private set; }
+        public IPreviewBody Target { get; private set; }
+        public IPreviewBody VisibleTarget { get; private set; }
         public int TargetCount { get; private set; }
 
-        public static bool HasLivingAlly(PlayerRig owner)
+        public static bool HasLivingAlly(IPreviewBody owner)
         {
-            if (owner == null || owner.RoyaleFloor == 0) return false;
-            foreach (var candidate in FindObjectsByType<PlayerRig>(FindObjectsSortMode.None))
+            if (owner?.Actor == null || owner.RoyaleFloor == 0) return false;
+            foreach (var candidate in PreviewScene.Players())
                 if (IsLivingAlly(owner, candidate)) return true;
             return false;
         }
 
-        public bool WatchAfterDeath(PlayerRig rig)
+        public bool WatchAfterDeath(IPreviewBody rig)
         {
-            if (rig == null || !rig.IsLocallyControlled || !HasLivingAlly(rig)) return false;
+            if (rig?.Actor == null || !rig.IsLocallyControlled || !HasLivingAlly(rig)) return false;
             IsDeathSpectating = true;
             Refresh(rig);
             if (_tracking) { SelectTarget(false); return true; }
@@ -54,9 +52,9 @@ namespace Emberdelve.Player
             Refresh(_owner);
         }
 
-        public void Refresh(PlayerRig rig)
+        public void Refresh(IPreviewBody rig)
         {
-            if (rig == null || !rig.IsLocallyControlled || (!rig.IsPortalSpectating && !IsDeathSpectating))
+            if (rig?.Actor == null || !rig.IsLocallyControlled || (!rig.IsPortalSpectating && !IsDeathSpectating))
             {
                 Restore();
                 enabled = false;
@@ -64,7 +62,7 @@ namespace Emberdelve.Player
             }
             _owner = rig;
             if (_tracking) return;
-            foreach (var camera in rig.GetComponentsInChildren<Camera>())
+            foreach (var camera in rig.Actor.GetComponentsInChildren<Camera>())
                 if (camera.enabled && camera.CompareTag("MainCamera")) { _camera = camera; break; }
             if (_camera == null) return;
             _localPosition = _camera.transform.localPosition;
@@ -80,9 +78,9 @@ namespace Emberdelve.Player
 
         private void LateUpdate()
         {
-            if (!_tracking || _camera == null || _owner == null || (!_owner.IsPortalSpectating && !IsDeathSpectating))
+            if (!_tracking || _camera == null || _owner?.Actor == null || (!_owner.IsPortalSpectating && !IsDeathSpectating))
             { Restore(); enabled = false; return; }
-            bool cycle = Keyboard.current?.tabKey.wasPressedThisFrame == true;
+            bool cycle = PreviewScene.CycleTarget();
             if (cycle || (VisibleTarget != null && !Eligible(VisibleTarget)) || Time.unscaledTime >= _nextScan)
                 SelectTarget(cycle);
 
@@ -93,7 +91,7 @@ namespace Emberdelve.Player
             _camera.backgroundColor = visible ? _background : new Color(.045f, .04f, .035f);
             if (!visible) return;
 
-            Transform followed = Target.transform;
+            Transform followed = Target.Actor.transform;
             Vector3 focus = followed.position + Vector3.up * 1.45f;
             Vector3 offset = Vector3.up * .9f - followed.forward * 3.8f + followed.right * .65f;
             Vector3 direction = offset.normalized;
@@ -101,7 +99,7 @@ namespace Emberdelve.Player
             int hits = Physics.SphereCastNonAlloc(focus, .18f, direction, _hits, distance,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < hits; i++)
-                if (_hits[i].collider != null && _hits[i].collider.GetComponentInParent<PlayerRig>() == null)
+                if (_hits[i].collider != null && _hits[i].collider.GetComponentInParent<IPreviewBody>() == null)
                     distance = Mathf.Min(distance, Mathf.Max(.12f, _hits[i].distance - .12f));
             _camera.transform.SetPositionAndRotation(focus + direction * distance, Quaternion.LookRotation(-direction));
         }
@@ -109,11 +107,11 @@ namespace Emberdelve.Player
         private void SelectTarget(bool cycle)
         {
             _nextScan = Time.unscaledTime + .25f;
-            PlayerRig first = null, next = null;
-            int currentId = Target != null ? Target.PlayerId : -1;
+            IPreviewBody first = null, next = null;
+            int currentId = Target?.Actor != null ? Target.PlayerId : -1;
             TargetCount = 0;
             HasLivingAllies = false;
-            foreach (var candidate in FindObjectsByType<PlayerRig>(FindObjectsSortMode.None))
+            foreach (var candidate in PreviewScene.Players())
             {
                 if (!IsLivingAlly(_owner, candidate)) continue;
                 HasLivingAllies = true;
@@ -129,26 +127,21 @@ namespace Emberdelve.Player
             }
         }
 
-        private bool Eligible(PlayerRig candidate) => IsLivingAlly(_owner, candidate) && candidate.IsInPlay
+        private bool Eligible(IPreviewBody candidate) => IsLivingAlly(_owner, candidate) && candidate.IsInPlay
             && (IsDeathSpectating || candidate.RoyaleFloor == _owner.RoyaleFloor);
 
-        private static bool IsLivingAlly(PlayerRig owner, PlayerRig candidate) => candidate != null && candidate != owner
+        private static bool IsLivingAlly(IPreviewBody owner, IPreviewBody candidate) => candidate?.Actor != null && candidate != owner
             && candidate.PartyId == owner.PartyId && candidate.RoyaleFloor > 0 && !candidate.IsDead && !candidate.IsExtracted;
 
-        private bool HasTargetMap(PlayerRig target)
+        private bool HasTargetMap(IPreviewBody target)
         {
             if (!IsDeathSpectating || PlayerView.SceneMode != LaunchMode.Client) return true;
-            var position = target.transform.position;
-            bool Contains(DungeonModuleSceneAssembler map)
-            {
-                var layout = map != null && map.RuntimeMapValidationComplete && !map.RuntimeContentRetired ? map.RuntimeLayout : null;
-                return layout != null && new Rect(layout.origin.x, layout.origin.z, layout.gridWidth * layout.CellSize,
-                    layout.gridHeight * layout.CellSize).Contains(new Vector2(position.x, position.z));
-            }
+            var position = target.Actor.transform.position;
+            bool Contains(Component map) => PreviewScene.ContainsPlayer(position, map);
             if (Contains(_observedMap)) return true;
             if (Time.unscaledTime < _nextMapSearch) return false;
             _nextMapSearch = Time.unscaledTime + .25f;
-            foreach (var map in FindObjectsByType<DungeonModuleSceneAssembler>(FindObjectsSortMode.None))
+            foreach (var map in PreviewScene.Floors())
                 if (Contains(map)) { _observedMap = map; return true; }
             return false;
         }

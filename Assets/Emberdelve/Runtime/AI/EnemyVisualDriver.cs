@@ -32,16 +32,17 @@ namespace Emberdelve.AI
 
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        private EnemyAgent _agent;
+        private Player.IPreviewEnemy _source;
+        private Player.IPreviewEnemy _agent => _source?.Actor != null ? _source : null;
 #endif
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        private static bool DrawAttackLine => EnemyAgent.DrawAttackLine;
+        private static bool DrawAttackLine => Player.PreviewScene.DrawAttackLine?.Invoke() ?? true;
 #else
         private static bool DrawAttackLine => true;
 #endif
         private byte _soundPhase;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        private HealthComponent _health;
+        private Player.IPreviewHealth _health;
         private Vector3 _lastPosition;
 #endif
         private float _speed;
@@ -88,8 +89,8 @@ namespace Emberdelve.AI
         {
             if (animator == null) animator = GetComponentInChildren<Animator>();
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            _agent = GetComponentInParent<EnemyAgent>();
-            if (_agent != null) Emberdelve.Feedback.SceneAudio.Preview.Footsteps(_agent.gameObject);
+            _source = GetComponentInParent<Player.IPreviewEnemy>();
+            if (_agent != null) Emberdelve.Feedback.SceneAudio.Preview.Footsteps(_agent.Actor.gameObject);
 #endif
 
             _speedHash = Animator.StringToHash(SpeedParameter);
@@ -108,7 +109,7 @@ namespace Emberdelve.AI
                 _hasOverhead = animator.runtimeAnimatorController != null && animator.HasState(0, Animator.StringToHash(EnemyAttackPhase.OverheadState));
                 _axemanBody = animator.runtimeAnimatorController != null && animator.HasState(0, Animator.StringToHash(SkeletonAxemanTimeline.States[0]));
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-                if (_agent != null) _agent.HasAxeClips = _axemanBody;
+                if (_agent != null) _agent.BindAxeClips(_axemanBody);
 #endif
             }
             _bowRig = GetComponent<EnemyBowRig>();
@@ -128,8 +129,8 @@ namespace Emberdelve.AI
         {
             if (_agent == null) return;
 
-            _lastPosition = _agent.transform.position;
-            _health = _agent.Health != null ? _agent.Health : _agent.GetComponent<HealthComponent>();
+            _lastPosition = _agent.Actor.transform.position;
+            _health = _agent.Vitals;
             if (_health != null) _health.Damaged += HandleDamaged;
         }
 #endif
@@ -199,7 +200,7 @@ namespace Emberdelve.AI
                 {
                     _dead = true;
                     SkeletonBreak.Arm(animator);
-                    Emberdelve.Feedback.SceneAudio.PlayAttached(Emberdelve.Feedback.WorldSound.EnemyDeath, _agent.transform, Vector3.up, .65f);
+                    Emberdelve.Feedback.SceneAudio.PlayAttached(Emberdelve.Feedback.WorldSound.EnemyDeath, _agent.Actor.transform, Vector3.up, .65f);
                     animator.ResetTrigger(_attackHash);
                     animator.ResetTrigger(_hitHash);
                     animator.SetBool(_deadHash, true);
@@ -210,17 +211,17 @@ namespace Emberdelve.AI
             }
 
             if (EnemyDormantPose.Apply(animator, _agent.IsDormant, _agent.IsWaking,
-                _agent.Brain != null ? _agent.Brain.WakeElapsed : 0f, ref _restDriven))
+                _agent.WakeElapsed, ref _restDriven))
             {
                 _speed = 0f;
-                _lastPosition = _agent.transform.position;
+                _lastPosition = _agent.Actor.transform.position;
                 _agent.RefreshDormantHitPose(animator);
                 return;
             }
             _agent.RefreshDormantHitPose(animator);
 
             // Locomotion: the agent moves the root transform, so the animator speed is the measured ground speed.
-            Vector3 position = _agent.transform.position;
+            Vector3 position = _agent.Actor.transform.position;
             Vector3 delta = position - _lastPosition;
             delta.y = 0f;
             _lastPosition = position;
@@ -238,10 +239,10 @@ namespace Emberdelve.AI
             bool caster = _agent.IsCaster;
             // A caster's charge cue runs from the start of its windup and ends in the throw, so the release itself adds nothing.
             if (caster && phase.Phase == 1 && _soundPhase != 1)
-                Emberdelve.Feedback.SceneAudio.PlayAttached(Emberdelve.Feedback.WorldSound.FireballCharge, _agent.transform, Vector3.up * 1.5f, .9f);
+                Emberdelve.Feedback.SceneAudio.PlayAttached(Emberdelve.Feedback.WorldSound.FireballCharge, _agent.Actor.transform, Vector3.up * 1.5f, .9f);
             if (!caster && phase.Phase == 2 && _soundPhase != 2)
                 Emberdelve.Feedback.SceneAudio.PlayAttached(archer ? Emberdelve.Feedback.WorldSound.Bow :
-                    _agent.UsesCinderClub ? Emberdelve.Feedback.WorldSound.BluntSwing : Emberdelve.Feedback.WorldSound.Swing, _agent.transform, Vector3.up, .8f);
+                    _agent.UsesCinderClub ? Emberdelve.Feedback.WorldSound.BluntSwing : Emberdelve.Feedback.WorldSound.Swing, _agent.Actor.transform, Vector3.up, .8f);
             _soundPhase = phase.Phase;
             if (_bowRig != null)
             {
@@ -372,7 +373,7 @@ namespace Emberdelve.AI
             bool running = animator.GetCurrentAnimatorStateInfo(0).IsName("Run");
             float stride = LocomotionStrides.StrideOf(_rig ? (Component)animator : this, _strides, running);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            Transform body = _rig ? transform : _agent.transform;
+            Transform body = _rig ? transform : _agent.Actor.transform;
 #else
             Transform body = transform;
 #endif
@@ -405,13 +406,13 @@ namespace Emberdelve.AI
         private void HandleDamaged(DamageInfo damage)
         {
             if (_agent != null && !_agent.IsDead && damage.Amount > 0f)
-                Emberdelve.Feedback.SceneAudio.PlayAttached(Emberdelve.Feedback.WorldSound.EnemyHurt, _agent.transform, Vector3.up, .5f);
+                Emberdelve.Feedback.SceneAudio.PlayAttached(Emberdelve.Feedback.WorldSound.EnemyHurt, _agent.Actor.transform, Vector3.up, .5f);
             if (bloodEffect != null && _agent != null && damage.Amount > 0f)
             {
                 Vector3 point = damage.Point;
                 if (!float.IsFinite(point.x) || !float.IsFinite(point.y) || !float.IsFinite(point.z) ||
-                    (point - _agent.transform.position).sqrMagnitude > 16f)
-                    point = _agent.transform.position + Vector3.up;
+                    (point - _agent.Actor.transform.position).sqrMagnitude > 16f)
+                    point = _agent.Actor.transform.position + Vector3.up;
                 bloodEffect.transform.position = point;
                 Vector3 direction = damage.Direction;
                 if (float.IsFinite(direction.x) && float.IsFinite(direction.y) && float.IsFinite(direction.z) && direction.sqrMagnitude > 0.001f)

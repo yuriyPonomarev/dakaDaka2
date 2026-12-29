@@ -23,7 +23,7 @@ namespace Emberdelve.Player
     [RequireComponent(typeof(PlayerMovement))]
     [RequireComponent(typeof(PlayerLook))]
     [RequireComponent(typeof(HealthComponent))]
-    public sealed class PlayerRig : MonoBehaviour, PlayerView.IBody, Components.ITorchBearer, ICombatEntity, IDefenseProvider, IStatusTarget, IDamageOutgoingProvider, IDamageFlatWeaponBonusProvider, IArmorRatingProvider, IActiveWeaponProvider, IWeaponChangeSource, ISkillCasterState, IAmmoSource, IAimPoseProvider, IHitShapeProvider, IGuardBreakDefender, IGuardStateSource, IMoveFlowSource, IPlayerOwned, IInteractionActor, IRunParticipant, IPlayerCombatFeedback, IKitSeedSource, IKitView, IMovementRollback, IActionSpeedSource, IInteractionSpeedSource, ISkillCooldownSource, IRiposteKit, ICharacterSheetSource
+    public sealed class PlayerRig : MonoBehaviour, Emberdelve.Player.IPreviewBody, PlayerView.IBody, Components.ITorchBearer, ICombatEntity, IDefenseProvider, IStatusTarget, IDamageOutgoingProvider, IDamageFlatWeaponBonusProvider, IArmorRatingProvider, IActiveWeaponProvider, IWeaponChangeSource, ISkillCasterState, IAmmoSource, IAimPoseProvider, IHitShapeProvider, IGuardBreakDefender, IGuardStateSource, IMoveFlowSource, IPlayerOwned, IInteractionActor, IRunParticipant, IPlayerCombatFeedback, IKitSeedSource, IKitView, IMovementRollback, IActionSpeedSource, IInteractionSpeedSource, ISkillCooldownSource, IRiposteKit, ICharacterSheetSource
     {
         /// <summary>Effective capture read by the offline authority; U3B must provide the server-owned equivalent.</summary>
         public float ActionSpeedFactor => EffectiveStats.IsReady ? EffectiveStats.ActionSpeedFactor : 1f;
@@ -396,6 +396,24 @@ namespace Emberdelve.Player
             }
         }
         public bool IsAlive => !IsDead;
+
+        Component IPreviewBody.Actor => this;
+        Components.IArmorSource IPreviewBody.Armor => equipment;
+        ItemData IPreviewBody.HeldItem => inventory != null ? inventory.HeldItem : null;
+        ulong IPreviewBody.HeldStackId => inventory != null ? inventory.HeldStackId : 0;
+        Transform IPreviewBody.AimTransform => look != null ? look.AimTransform : null;
+        Transform IPreviewBody.CameraArms => loadout != null && loadout.Arms != null ? loadout.Arms.transform : null;
+        Transform IPreviewBody.CameraWeapon => loadout != null && loadout.Visual != null ? loadout.Visual.transform : null;
+        IPreviewMotion IPreviewBody.Movement => movement != null ? movement : null;
+        LayerMask IPreviewBody.ClientLevelMask => ClientLevelMask;
+        bool IPreviewBody.SprintHeld => input != null && input.SprintHeld;
+        bool IPreviewBody.PrimaryHeld => input != null && input.PrimaryHeld;
+        bool IPreviewBody.PrimaryPressed => input != null && input.PrimaryPressed;
+        bool IPreviewBody.GameplayInputEnabled => input != null && input.GameplayInputEnabled;
+        bool IPreviewBody.ShotPrepared => skills != null && skills.PreparedSlot >= 0;
+        bool IPreviewBody.SuppressPrimary => skills != null && skills.SuppressPrimary;
+        IPreviewHealth IPreviewBody.Vitals => health != null ? health : null;
+        void IPreviewBody.BindGuard(Component model) => GuardBody = (RemoteWeaponPresentation)model;
 
         public EmberdelveInput Input => input;
         public PlayerMovement Movement => movement;

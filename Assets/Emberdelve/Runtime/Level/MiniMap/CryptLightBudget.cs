@@ -113,10 +113,10 @@ namespace DakaDaka.CryptDemo
                 if (l.type != LightType.Point && l.type != LightType.Spot) continue;
                 if (l.gameObject.scene != gameObject.scene) continue;
                 // A light a player or bot carries belongs to its owner, not to the map: RunDirector switches off every
-                // light a spawned body brings, and the legacy camera fill stays off (PlayerRig.DisableLegacyCameraFill).
+                // light a spawned body brings, and the legacy camera fill stays off.
                 // Switching them back on lit every bot with its own 9-intensity lamp (owner report, 17 Dec 2026).
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-                if (l.GetComponentInParent<PlayerRig>(true) != null) continue;
+                if (l.GetComponentInParent<IPreviewBody>(true) != null) continue;
 #endif
                 _lights.Add(l);
                 _switches.Add(l.GetComponentInChildren<ISceneLight>(true));   // the raid installs it as the light's child

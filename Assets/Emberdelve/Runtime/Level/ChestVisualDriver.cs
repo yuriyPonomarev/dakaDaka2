@@ -7,14 +7,15 @@ namespace Emberdelve.Level
 {
     /// <summary>
     /// V2 presentation only: swings the model's lid open when the chest reports Opened. It reads
-    /// <see cref="ChestInteractable.Opened"/> and never writes chest state. The lid is re-parented under a hinge pivot at its
+    /// <see cref="Player.IPreviewChest.Opened"/> and never writes chest state. The lid is re-parented under a hinge pivot at its
     /// rear-bottom edge (found from the lid's own bounds), because the model's pivot is not the hinge. Same speed and sign as
     /// the blockout lid (ChestLidMotion: a latch hitch, an eased swing with a small settle; rotating about X so the front edge rises).
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class ChestVisualDriver : MonoBehaviour
     {
-        [SerializeField] private ChestInteractable chest;
+        [SerializeField] private Component chest;
+        private Player.IPreviewChest State => chest != null ? chest as Player.IPreviewChest : null;
         [SerializeField] private Transform hinge;
         [SerializeField] private float openAngle = 60f;
 
@@ -23,14 +24,14 @@ namespace Emberdelve.Level
         private bool _preview;
         private readonly List<Renderer> _lining = new List<Renderer>();
 
-        public ChestInteractable Chest => chest;
+        public Component Chest => chest;
         public Transform Hinge => hinge;
         public float CurrentAngle => _angle;
         public bool HasLid => hinge != null;
 
-        public void Configure(ChestInteractable owner, Transform lid, float frontSign, float angle, bool pivotIsHinge = false)
+        public void Configure(Player.IPreviewChest owner, Transform lid, float frontSign, float angle, bool pivotIsHinge = false)
         {
-            chest = owner;
+            chest = owner?.Actor;
             openAngle = Mathf.Max(0f, angle);
             hinge = null;
             if (lid == null) return;
@@ -61,13 +62,13 @@ namespace Emberdelve.Level
         {
             if (hinge == null) return;
 
-            bool open = _preview || (chest != null && chest.Opened);
+            bool open = _preview || (State?.Opened == true);
             if (!open || _seconds >= ChestLidMotion.Seconds) return;
             foreach (Renderer renderer in _lining) if (renderer != null) renderer.enabled = true;
             _lining.Clear();
 
             // Eased like the blockout lid (ChestLidMotion); a chest that was already open when this replica saw it is shown open.
-            _seconds = chest != null && chest.OpenedWithoutAnimation && !_preview ? ChestLidMotion.Seconds : _seconds + Time.deltaTime;
+            _seconds = State?.OpenedWithoutAnimation == true && !_preview ? ChestLidMotion.Seconds : _seconds + Time.deltaTime;
             _angle = ChestLidMotion.Angle(_seconds, openAngle);
             hinge.localRotation = Quaternion.Euler(-_angle, 0f, 0f);
         }

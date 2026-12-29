@@ -14,7 +14,8 @@ namespace Emberdelve.Player
     public sealed class PlayerAvatar : MonoBehaviour, Emberdelve.View.ISlicePose, PlayerView.IBody
     {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        private PlayerRig _rig;
+        private IPreviewBody _preview;
+        private IPreviewBody _rig => _preview?.Actor != null ? _preview : null;
         private CharacterClassData _class;
         private Renderer[] _renderers;
         private float _classMovementFactor;
@@ -32,7 +33,7 @@ namespace Emberdelve.Player
         private RemoteWeaponPresentation _weapons;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         private GameObject _ownViewModel;
-        private MeleeCombat _melee;
+        private IPreviewMelee _melee;
 #endif
         private EquippedArmorView _armor;
         private readonly string[] _armorIds = new string[6];
@@ -72,7 +73,7 @@ namespace Emberdelve.Player
         }
         /// <summary>The combat reaction to show on this body (block reaction, parried, guard broken); presentation only.</summary>
         public void PresentReaction(in CombatReactionState state) { if(_weapons!=null) _weapons.PresentReaction(state); }
-        // Standalone ECS scene. The object has no PlayerRig and never reads legacy game state.
+        // Standalone ECS scene. The object has no IPreviewBody and never reads legacy game state.
         [System.Serializable] public struct SliceGear { public WeaponData Melee, Ranged; }
         [HideInInspector] public SliceGear[] Kits;
         [HideInInspector] public WeaponData SliceShield;
@@ -216,10 +217,10 @@ namespace Emberdelve.Player
         }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        public static void Bind(PlayerRig rig)
+        public static void Bind(IPreviewBody rig)
         {
-            var view=rig.GetComponent<PlayerAvatar>(); if(view==null) view=rig.gameObject.AddComponent<PlayerAvatar>();
-            view._rig=rig; view._melee=rig.GetComponent<MeleeCombat>(); view.RefreshModel();
+            var view=rig.Actor.GetComponent<PlayerAvatar>(); if(view==null) view=rig.Actor.gameObject.AddComponent<PlayerAvatar>();
+            view._preview = rig; view._melee=rig.Actor.GetComponent<IPreviewMelee>(); view.RefreshModel();
         }
         private void RefreshModel()
         {
@@ -245,7 +246,7 @@ namespace Emberdelve.Player
             if(_animator!=null) foreach(var p in _animator.parameters) if(p.nameHash==LocoScaleHash && p.type==AnimatorControllerParameterType.Float) _hasLocoScale=true;
             _armor=_model.GetComponent<EquippedArmorView>() ?? _model.AddComponent<EquippedArmorView>();
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            if (_rig != null) _armor.Bind(_rig.Equipment);
+            if (_rig != null) _armor.Bind(_rig.Armor);
             else
 #endif
                 _armor.BindModel();
@@ -277,9 +278,9 @@ namespace Emberdelve.Player
             }
             if(_armor!=null && _armor.Refresh()) _renderers=_model.GetComponentsInChildren<Renderer>(true);
             bool visible=BodyFirstPersonView.ShowsBody(_rig) && !_rig.IsExtracted
-                && !DungeonModuleSceneAssembler.IsPositionOnRetiredFloor(transform.position);
+                && PreviewScene.OnRetiredFloor?.Invoke(transform.position) != true;
             // A body simulated here (a rival bot, or the local player's own body in first person) takes its combat from the local state.
-            if (visible && (_rig.IsLocallyControlled || PlayerView.SceneMode != LaunchMode.Client && TryGetComponent<RoyaleBotController>(out _)))
+            if (visible && (_rig.IsLocallyControlled || PlayerView.SceneMode != LaunchMode.Client && TryGetComponent<IPreviewBot>(out _)))
                 PresentBotCombat();
             foreach(var renderer in _renderers) if(renderer!=null && renderer.enabled!=visible) renderer.enabled=visible;
             UpdateLocomotion();
@@ -427,7 +428,7 @@ namespace Emberdelve.Player
             if (_rig != null)
             {
                 var movement = _rig.Movement;
-                sprinting = _rig.IsLocallyControlled && _rig.Input != null && _rig.Input.SprintHeld && movement != null && !movement.IsCrouched;
+                sprinting = _rig.IsLocallyControlled && _rig.SprintHeld && movement != null && !movement.IsCrouched;
                 if (movement != null)
                 {
                     walk = movement.ResolveGroundSpeed(false, false);
@@ -454,7 +455,7 @@ namespace Emberdelve.Player
         }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        private RangedCombat _ranged;
+        private IPreviewRanged _ranged;
 
         private void PresentBotCombat()
         {
@@ -463,11 +464,11 @@ namespace Emberdelve.Player
             var weapon = _rig.ActiveWeapon;
             // The draw of a locally simulated body (a rival bot) comes straight from its ranged state; remote players get it
             // from the network pose. Without this a bot's bow never moved (user report, 25 Nov 2026).
-            if (_ranged == null) _ranged = _rig.GetComponent<RangedCombat>();
+            if ((_ranged as Component) == null) _ranged = _rig.Actor.GetComponent<IPreviewRanged>();
             if (_weapons != null)
             {
                 // A preview uses its own inventory selection.
-                var held = _rig.Inventory != null && _rig.HeldMeleeWeapon == null ? _rig.Inventory.HeldItem : null;
+                var held = _rig.HeldMeleeWeapon == null ? _rig.HeldItem : null;
                 _weapons.PresentHeldUtility(held);
                 bool ranged = weapon != null && weapon.IsRanged && _ranged != null && !_rig.IsDead;
                 _weapons.PresentCrossbowLoaded(weapon != null ? weapon.weaponId : "", ranged && _ranged.Magazine > 0);
@@ -482,7 +483,7 @@ namespace Emberdelve.Player
             string main = weapon != null ? weapon.weaponId : "";
             string off = !_rig.IsHoldingUtility && offhand != null && (weapon == null || !weapon.twoHanded)
                 ? offhand.weaponId : "";
-            if (_melee != null && _melee.TryGetSwingPresentation(out var swing))
+            if ((_melee as Component) != null && _melee.ReadSwing(out var swing))
             {
                 float stop = Mathf.Clamp01((float)swing.WallContactSample / Mathf.Max(1, swing.SampleCount));
                 float recoil = swing.Timing.WallRecoil > 0f
@@ -492,7 +493,7 @@ namespace Emberdelve.Player
                 // by one frame of travel (8-10 cm) and by two on a combo's first frame (14 Dec 2026). Network
                 // clients already place the frame on the body.
                 var shown = new SwingFrame(_rig.AimOrigin, swing.PresentationFrame.Rotation);
-                PresentCombat(main, off, _melee.ActivePattern.patternId, false, !swing.Recoiled,
+                PresentCombat(main, off, _melee.PatternId, false, !swing.Recoiled,
                     WeaponVisualRig.BodySwingTime(swing.Elapsed, swing.HitStopAt, swing.Timing.Total, swing.Recoiled),
                     swing.Timing, shown, swing.Recoiled, stop, recoil, true, swing.HitStopAt);
                 PresentReaction(_rig.CombatReaction);

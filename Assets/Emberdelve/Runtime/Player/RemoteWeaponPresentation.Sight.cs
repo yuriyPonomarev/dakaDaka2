@@ -54,7 +54,7 @@ namespace Emberdelve.Player
         private bool CarriesLight => _utilityObject != null || (_main != null && _main.weaponId == HandheldTorchVisual.WeaponId);
 
         private bool IsShown => BodyFirstPersonView.ShowsBody(_rig) && !_rig.IsExtracted && !_rig.IsDead
-            && !Level.DungeonModuleSceneAssembler.IsPositionOnRetiredFloor(transform.position);
+            && PreviewScene.OnRetiredFloor?.Invoke(transform.position) != true;
 
         private void LateUpdate()
         {
@@ -91,7 +91,7 @@ namespace Emberdelve.Player
             float now = Time.time;
             Vector3 feet = transform.position;
             bool inView = BodySight.InView(feet, out float distance);
-            if (!CarriesLight && DakaDaka.CryptDemo.CryptRoomSight.HidesBody(_rig)) every = Undrawn;
+            if (!CarriesLight && DakaDaka.CryptDemo.CryptRoomSight.HidesBody(_rig.Actor)) every = Undrawn;
             else if (distance < UnseenNearWithin) every = UnseenNear;
             if (inView && (!_wasInView || now >= _nextLook))
             {

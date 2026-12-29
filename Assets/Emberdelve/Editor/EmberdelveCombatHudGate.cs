@@ -234,7 +234,7 @@ namespace Emberdelve.EditorTools
             WallStopFeedback lifetime = new GameObject("CombatHud_Lifetime").AddComponent<WallStopFeedback>();
             _cleanup.Add(lifetime.gameObject);
             lifetime.Configure(null);
-            lifetime.Play(StatusWithWall(Origin));
+            lifetime.Play(StatusWithWall(Origin).Pose);
             Check(lifetime.ActiveSparkCount == 1, "a played spark is active");
             yield return new WaitForSecondsRealtime(WallStopFeedback.SparkSeconds + 0.25f);
             Check(lifetime.ActiveSparkCount == 0, "the spark returned to the pool after its lifetime");
@@ -565,7 +565,7 @@ namespace Emberdelve.EditorTools
             {
                 Vector3 wallPoint = Origin + new Vector3(0.3f, 1.6f, 0.85f);
                 MeleeSwingStatus st = StatusWithWall(wallPoint);
-                feedback.Play(st);
+                feedback.Play(st.Pose);
                 Check(events.Count == 1, $"one wall-stopped swing raises exactly one spark event ({events.Count})");
                 Check(events.Count == 1 && events[0] == wallPoint, "the spark is at the status' wall point");
                 Check(feedback.SparksPlayed == 1 && feedback.KicksPlayed == 1, "one spark and one kick were played");
@@ -573,12 +573,12 @@ namespace Emberdelve.EditorTools
 
                 // a status without a wall point plays the kick only
                 MeleeSwingStatus noPoint = new MeleeSwingStatus(2, 1, SwingPhase.Finished, SwingEndReason.WallStop, 0.2f, 5, 10, 5, new List<MeleeSwingHit>());
-                feedback.Play(noPoint);
+                feedback.Play(noPoint.Pose);
                 Check(events.Count == 1 && feedback.SparksPlayed == 1 && feedback.KicksPlayed == 2, "a status without a wall point raises no spark");
 
                 // pool: many sparks never create more objects
                 int children = feedback.transform.childCount;
-                for (int i = 0; i < WallStopFeedback.PoolSize * 3; i++) feedback.Play(st);
+                for (int i = 0; i < WallStopFeedback.PoolSize * 3; i++) feedback.Play(st.Pose);
                 Check(feedback.transform.childCount == children && children == WallStopFeedback.PoolSize, "the spark pool is fixed: replaying recycles, nothing is created");
                 Check(feedback.ActiveSparkCount <= WallStopFeedback.PoolSize, "never more active sparks than pool slots");
             }
@@ -613,7 +613,7 @@ namespace Emberdelve.EditorTools
             Vector3 localPos0 = rig.transform.localPosition;
             Quaternion localRot0 = rig.transform.localRotation;
 
-            feedback.Play(StatusWithWall(Origin));
+            feedback.Play(StatusWithWall(Origin).Pose);
             Check(kick.IsActive && kick.PitchDegrees > 0f, $"the kick has a pitch impulse ({kick.PitchDegrees:F2} deg)");
             Near(WallStopFeedback.KickPitchDegrees, kick.PitchDegrees, 1e-4f, "the pitch impulse is the authored one");
 
@@ -713,7 +713,7 @@ namespace Emberdelve.EditorTools
             Vector3 hand = Origin + new Vector3(0f, 1.8f, 0f);
 
             // warm up (first-call work is not steady state)
-            feedback.Play(st);
+            feedback.Play(st.Pose);
             kick.BeginRender(); kick.EndRender(); kick.Tick(0.016f);
             WeaponVisualRig.ClipBladeLength(hand, Vector3.forward, 1.5f, level);
             _hud.ApplyComboPips(1, 3, 0.5f);
@@ -741,7 +741,7 @@ namespace Emberdelve.EditorTools
             Check(pipBytes == 0, $"500 unchanged pip updates allocate nothing ({pipBytes} bytes)");
 
             before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 50; i++) feedback.Play(st);
+            for (int i = 0; i < 50; i++) feedback.Play(st.Pose);
             long sparkBytes = GC.GetAllocatedBytesForCurrentThread() - before;
             Check(sparkBytes == 0, $"50 pooled sparks allocate nothing ({sparkBytes} bytes)");
 

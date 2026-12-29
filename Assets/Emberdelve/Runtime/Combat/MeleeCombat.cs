@@ -32,7 +32,7 @@ namespace Emberdelve.Combat
     // Before PlayerMovement (0): a strike chained on the frame the previous one ends reaches the authority before the
     // walk reads its move factor. Otherwise that frame walked without the attack's penalty (+0.34 m/s, 14 Dec 2026).
     [DefaultExecutionOrder(-10)]
-    public sealed class MeleeCombat : MonoBehaviour
+    public sealed class MeleeCombat : MonoBehaviour, Emberdelve.Combat.IPreviewMelee
     {
         private enum Phase { Idle, Windup, Active, Recovery }
 
@@ -65,7 +65,7 @@ namespace Emberdelve.Combat
         /// B2: raised exactly once per swing, on the frame the client sees the authority's wall stop (the same moment it
         /// starts its recoil). Carries the authority's status, including the wall contact point. Presentation hooks only.
         /// </summary>
-        public event Action<MeleeSwingStatus> WallStopped;
+        public event Action<PreviewSwing> WallStopped;
 
         public WeaponData Weapon => _weapon;
         public bool IsSwinging => _phase != Phase.Idle;
@@ -106,6 +106,19 @@ namespace Emberdelve.Combat
         }
 
         /// <summary>The pattern of the swing in progress (or the last one).</summary>
+        string IPreviewMelee.PatternId => _pattern.patternId;
+
+        bool IPreviewMelee.ReadSwing(out PreviewSwing pose)
+        {
+            if (!TryGetSwingPresentation(out var swing))
+            {
+                pose = default;
+                return false;
+            }
+            pose = swing.Pose;
+            return true;
+        }
+
         public SwingPatternData ActivePattern => _pattern;
 
         /// <summary>The combo step of the swing in progress (or the last one accepted).</summary>
@@ -478,7 +491,7 @@ namespace Emberdelve.Combat
             float stopTime = _timing.Windup + _timing.Active * status.WallContactSample / Mathf.Max(1, status.SampleCount);
             _phaseTimer = Mathf.Max(0f, stopTime + _timing.WallRecoil - status.Elapsed);
             GameEvents.Recoil(rig.transform);
-            if (status.WallStopped) WallStopped?.Invoke(status);
+            if (status.WallStopped) WallStopped?.Invoke(status.Pose);
             CombatDiagnostics.Log("melee-stop", $"[MeleeCombat] swing {_swingId} stopped ({status.EndReason}) at sample {status.WallContactSample}/{status.SampleCount} with {status.Hits.Count} hit(s)", this);
         }
 

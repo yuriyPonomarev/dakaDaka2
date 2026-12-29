@@ -22,7 +22,7 @@ namespace Emberdelve.Player
             if (!_recoil) _braced = false;
             if (_patternId != "great_thrust" || (!_swing && !_recoil) || _rig == null ||
                 _hips == null || _lowerSpine == null || !_anatomy.HasLeg(0) || !_anatomy.HasLeg(1) ||
-                !_rig.TryGetComponent(out MeleeCombat melee) || !melee.TryGetSwingPresentation(out var swing))
+                !_rig.Actor.TryGetComponent(out IPreviewMelee melee) || !melee.ReadSwing(out var swing))
                 return;
 
             // Turning away can lose the predicted face before an actual stop.
@@ -33,7 +33,7 @@ namespace Emberdelve.Player
         }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        private void UpdateTransfer(Transform hilt, in MeleeSwingStatus swing)
+        private void UpdateTransfer(Transform hilt, in PreviewSwing swing)
         {
             if (_recoil)
             {
@@ -63,7 +63,7 @@ namespace Emberdelve.Player
             if (_elapsed < _timing.Windup - .18f || _elapsed > _timing.ActiveEnd) return;
             // Test the whole thrust, including its non-linear extension and withdrawal.
             SwingFrame frame = swing.PresentationFrame;
-            var warning = BladeWarning.Describe(_pattern, _main, frame.Eye, 0f, 0f, null, 32);
+            var warning = PreviewScene.BladeSamples(_pattern, _main, 0f, 32);
             int level = LayerMask.GetMask(GameConfig.LevelLayerName);
             RaycastHit wall = default;
             int sample = 0;

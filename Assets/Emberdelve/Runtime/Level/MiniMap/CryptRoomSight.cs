@@ -59,7 +59,7 @@ namespace DakaDaka.CryptDemo
         private sealed class Body
         {
             public Component Owner;
-            public PlayerRig Rig;
+            public IPreviewBody Rig;
             public float Radius;
             public bool Hidden;
             public int Shown;           // the last frame in which some camera drew it
@@ -553,7 +553,7 @@ namespace DakaDaka.CryptDemo
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void ScanChests()
         {
-            foreach (ChestInteractable chest in FindObjectsByType<ChestInteractable>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            foreach (Component chest in PreviewScene.Chests())
             {
                 if (RoomsAround(chest.transform.position) == 0) continue;
                 chest.GetComponentsInChildren(false, Found);
@@ -715,10 +715,10 @@ namespace DakaDaka.CryptDemo
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void FindBodies()
         {
-            foreach (ICombatEntity entity in CombatRegistry.All)
+            foreach (ICombatEntity entity in PreviewScene.Bodies())
             {
-                if (!(entity is Component owner) || owner == null || !(owner is EnemyAgent || owner is PlayerRig) || _bodied.ContainsKey(owner)) continue;
-                var body = new Body { Owner = owner, Rig = owner as PlayerRig };
+                if (!(entity is Component owner) || owner == null || !(owner is IPreviewEnemy || owner is IPreviewBody) || _bodied.ContainsKey(owner)) continue;
+                var body = new Body { Owner = owner, Rig = owner as IPreviewBody };
                 _bodied.Add(owner, body);
                 _bodies.Add(body);
             }
@@ -730,7 +730,7 @@ namespace DakaDaka.CryptDemo
         {
             if (body.Owner == null) return;
             bool hide = false;
-            if (body.Rig == null || (!body.Rig.IsLocallyControlled && !body.Rig.IsInFloorTransit))
+            if (body.Rig?.Actor == null || (!body.Rig.IsLocallyControlled && !body.Rig.IsInFloorTransit))
             {
                 hide = HiddenByRooms(body.Owner.transform.position, Mathf.Max(body.Radius, 2.5f));
             }
@@ -759,7 +759,7 @@ namespace DakaDaka.CryptDemo
             body.Radius = Mathf.Min(radius, 5f);
             // Blows are judged on the monster's bones. A model that stops posing itself while no camera draws it must not stop
             // because of this.
-            if (body.Rig != null) return;
+            if (body.Rig?.Actor != null) return;
             foreach (Animator animator in body.Owner.GetComponentsInChildren<Animator>())
                 if (animator.cullingMode == AnimatorCullingMode.CullUpdateTransforms) animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
         }

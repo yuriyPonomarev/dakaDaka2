@@ -9,7 +9,8 @@ namespace Emberdelve.Player
     public sealed partial class RemoteWeaponPresentation : MonoBehaviour, IClothPoseSource
     {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        private PlayerRig _rig;
+        private IPreviewBody _preview;
+        private IPreviewBody _rig => _preview?.Actor != null ? _preview : null;
         private PotionDrinkPresentation _drink;
         private bool HasPreview => _rig != null;
         private bool PreviewInactive => _rig == null || !_rig.IsInPlay || _rig.IsDead;
@@ -17,7 +18,7 @@ namespace Emberdelve.Player
         private bool PreviewHidden => _rig != null && !IsShown;
         private (bool Reloading, float Progress) PreviewReload()
         {
-            var ranged = _rig != null ? _rig.GetComponent<RangedCombat>() : null;
+            var ranged = _rig != null ? _rig.Actor.GetComponent<IPreviewRanged>() : null;
             return ranged != null ? (ranged.IsReloading, ranged.ReloadProgress) : default;
         }
 #else
@@ -103,7 +104,7 @@ namespace Emberdelve.Player
             _crossbowLoaded = loaded && weapon == _mainId && _main != null && _main.CanCrossbowGuard;
         private bool _reloadSet, _reloadShown; private float _reloadProgressShown;
         /// <summary>
-        /// A reload to show (a body without a ranged component of its own: review tools). Otherwise the body's RangedCombat says.
+        /// A reload to show (a body without a ranged component of its own: review tools). Otherwise the body's IPreviewRanged says.
         /// </summary>
         public void PresentReload(string weapon, bool reloading, float progress)
         {
@@ -145,17 +146,17 @@ namespace Emberdelve.Player
         private static readonly Dictionary<string,WeaponData> Weapons=new Dictionary<string,WeaponData>();
         private Transform _body;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        public void Bind(PlayerRig rig,GameObject model)
+        public void Bind(IPreviewBody rig,GameObject model)
         {
-            _rig=rig; _body=rig.transform; _drink=PotionDrinkPresentation.Ensure(rig); BindBones(model);
-            rig.GuardBody = this;
+            _preview = rig; _body=rig.Actor.transform; _drink=PotionDrinkPresentation.Ensure(rig); BindBones(model);
+            rig.BindGuard(this);
         }
 #endif
         /// <summary>Bind the raid or review body. PoseNow applies the supplied frame to the same skeleton.</summary>
         public void BindBody(Transform body,GameObject model)
         {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            _rig=null;
+            _preview = null;
             _drink=null;
 #endif
             _body=body;
@@ -489,7 +490,7 @@ namespace Emberdelve.Player
                 _rig != null && !_rig.IsLocallyControlled)
             {
                 _soundPlayed = true;
-                Emberdelve.Feedback.SceneAudio.PlayAttached(Emberdelve.Components.LocalCues.SwingFor(_mainId), _rig.transform, Vector3.up * 1.4f, .7f);
+                Emberdelve.Feedback.SceneAudio.PlayAttached(Emberdelve.Components.LocalCues.SwingFor(_mainId), _rig.Actor.transform, Vector3.up * 1.4f, .7f);
             }
 #endif
             _guard=guard; _swing=swing && _pattern!=null; _elapsed=elapsed; _timing=timing; _frame=StandingPoseFrame(frame);
@@ -962,7 +963,7 @@ namespace Emberdelve.Player
                 if (Mathf.Abs(_tellPitch - pitch) > .5f)
                 {
                     _tellPitch = pitch;
-                    _attackTell.ProjectSweep(BladeWarning.Describe(_pattern, _main, _frame.Eye, 0f, pitch, null, 64));
+                    _attackTell.ProjectSweep(PreviewScene.BladeSamples(_pattern, _main, pitch, 64));
                 }
             }
             if (_attackTell != null)

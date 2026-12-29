@@ -15,14 +15,14 @@ namespace Emberdelve.Player
         private static readonly Color ZoneColor = new Color(0.25f, 0.55f, 1f, 0.42f);
         private const float Inflate = 0.012f;
 
-        private PlayerRig _rig;
+        private IPreviewBody _rig;
         private Mesh _cube;
         private Mesh _shieldMesh;
         private Material _material;
 
         private void Awake()
         {
-            _rig = GetComponent<PlayerRig>();
+            _rig = GetComponent<IPreviewBody>();
             if (Application.isBatchMode) enabled = false;
         }
 
@@ -32,7 +32,7 @@ namespace Emberdelve.Player
 
         private void RenderZone()
         {
-            if (_rig == null || !_rig.IsLocallyControlled || !_rig.IsGuarding || _rig.IsDead) return;
+            if (_rig?.Actor == null || !_rig.IsLocallyControlled || !_rig.IsGuarding || _rig.IsDead) return;
             if (!EnsureAssets()) return;
 
             if (_rig.TryGetGuardShield(out GuardShieldShape _))

@@ -1,7 +1,7 @@
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
 using LaunchMode = Emberdelve.Components.LaunchMode;
 using Emberdelve.Core;
-using Emberdelve.Items;
+using Emberdelve.Combat;
 using UnityEngine;
 
 namespace Emberdelve.Player
@@ -9,28 +9,29 @@ namespace Emberdelve.Player
     /// <summary>Read-only shared drink clock for owner hands and observers.</summary>
     public sealed class PotionDrinkPresentation : MonoBehaviour
     {
-        private PlayerRig _rig;
-        private ConsumableChannel _channel;
+        private IPreviewBody _preview;
+        private IPreviewBody _rig => _preview?.Actor != null ? _preview : null;
+        private IPreviewChannel _channel;
         private bool _networkDrinking;
         private float _progress, _duration, _sampledAt;
-        public static PotionDrinkPresentation Ensure(PlayerRig rig)
+        public static PotionDrinkPresentation Ensure(IPreviewBody rig)
         {
             if (rig == null) return null;
-            var view = rig.GetComponent<PotionDrinkPresentation>();
-            if (view == null) view = rig.gameObject.AddComponent<PotionDrinkPresentation>();
-            view._rig = rig;
+            var view = rig.Actor.GetComponent<PotionDrinkPresentation>();
+            if (view == null) view = rig.Actor.gameObject.AddComponent<PotionDrinkPresentation>();
+            view._preview = rig;
             return view;
         }
-        private ConsumableChannel Channel
+        private IPreviewChannel Channel
         {
-            get { if (_channel == null) _channel = GetComponent<ConsumableChannel>(); return _channel; }
+            get { if ((_channel as Component) == null) _channel = GetComponent<IPreviewChannel>(); return _channel; }
         }
         public bool IsDrinking => _rig != null && !_rig.IsDead && !_rig.IsExtracted &&
             (PlayerView.SceneMode == LaunchMode.Client ? _networkDrinking : Channel != null && Channel.IsChanneling);
         // A newly selected stack must not inherit the previous stack's unfinished gesture.
         // On clients the replicated pose and consumption state already come from the server.
         internal bool IsUsingHeldStack => IsDrinking && (PlayerView.SceneMode == LaunchMode.Client ||
-            (_rig.Inventory != null && Channel.ChannelStackId == _rig.Inventory.HeldStackId));
+            (_rig.HeldItem != null && Channel.ChannelStackId == _rig.HeldStackId));
         public float Progress => !IsDrinking ? 0f : PlayerView.SceneMode == LaunchMode.Client
             ? Mathf.Clamp01(_progress + Mathf.Min(.15f, Time.unscaledTime - _sampledAt) / Mathf.Max(.01f, _duration))
             : Channel.ChannelProgress;

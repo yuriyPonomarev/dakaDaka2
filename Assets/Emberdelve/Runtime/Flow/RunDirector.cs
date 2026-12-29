@@ -57,9 +57,37 @@ namespace Emberdelve.Flow
     /// player's bag, and a call from an entity that is not a running player of this run is refused.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class RunDirector : MonoBehaviour, IExtractionSink, ILootHost, ICountedLootHost, IInstanceLootHost,
+    public sealed class RunDirector : MonoBehaviour, IPreviewSealHost, IExtractionSink, ILootHost, ICountedLootHost, IInstanceLootHost,
         IEnemyDropHost, IRaidSessionHost, ILocalPlayerSource, IEffectsMenuHost, IExtractionFloorSource, IInteractionRulesSource, IInteractionAdmissionSource, IGroundItemSink, IGroundStackSink
     {
+        // A training scene can have several independent thresholds. Give each its own cooldown.
+        Action<Transform> IPreviewSealHost.CreateSeal()
+        {
+            var next = new Dictionary<int, float>();
+            var targets = new List<PlayerSession>();
+            return threshold =>
+            {
+                if (this == null || PlayerView.SceneMode == LaunchMode.Client ||
+                    State != RunState.Running || Time.timeScale <= 0f) return;
+                targets.Clear();
+                foreach (var session in Players)
+                {
+                    var rig = session.Rig;
+                    if (session.Floor != 1 || !session.IsRunning || rig == null || !rig.IsInPlay || rig.IsDead) continue;
+                    if (next.TryGetValue(session.PlayerId, out float until) && Time.time < until) continue;
+                    var feet = threshold.InverseTransformPoint(rig.transform.position);
+                    if (EmberSealRules.Touches(feet.x, feet.y, feet.z)) targets.Add(session);
+                }
+                foreach (var session in targets)
+                {
+                    next[session.PlayerId] = Time.time + 1.5f;
+                    var rig = session.Rig;
+                    rig.ApplyDamage(new DamageInfo(12f, rig.transform.position, Vector3.zero, threshold.position, 0,
+                        EntityKind.Neutral, DamageType.Fire, false, false, 0));
+                }
+            };
+        }
+
         // A pre-authored training scene has one director. ECS raid worlds
         // carry their own player, clock and settlement data and never use this.
         private static RunDirector SceneDirector

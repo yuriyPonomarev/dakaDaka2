@@ -10,12 +10,12 @@ namespace Emberdelve.Player
     [DisallowMultipleComponent]
     public sealed class FloorTransitPresentation : MonoBehaviour
     {
-        private PlayerRig _rig;
+        private IPreviewBody _rig;
         private PortalSpectatorCamera _spectator;
         private readonly Dictionary<Collider, bool> _colliders = new Dictionary<Collider, bool>();
         private readonly Dictionary<Renderer, bool> _renderers = new Dictionary<Renderer, bool>();
 
-        public void Refresh(PlayerRig rig)
+        public void Refresh(IPreviewBody rig)
         {
             _rig = rig;
             if (rig != null && rig.IsLocallyControlled && rig.IsPortalSpectating && _spectator == null)
@@ -23,7 +23,7 @@ namespace Emberdelve.Player
             if (_spectator != null) _spectator.Refresh(rig);
             if (rig == null || !rig.IsInFloorTransit) { Restore(); return; }
             // a body hidden behind a wall must not be remembered as one that is never drawn
-            DakaDaka.CryptDemo.CryptRoomSight.Release(rig);
+            DakaDaka.CryptDemo.CryptRoomSight.Release(rig.Actor);
             foreach (var collider in GetComponentsInChildren<Collider>(true))
             {
                 if (!_colliders.ContainsKey(collider)) _colliders.Add(collider, collider.enabled);
@@ -38,7 +38,7 @@ namespace Emberdelve.Player
 
         private void LateUpdate()
         {
-            if (_rig != null && _rig.IsInFloorTransit) Refresh(_rig);
+            if (_rig?.Actor != null && _rig.IsInFloorTransit) Refresh(_rig);
             else if (_colliders.Count != 0 || _renderers.Count != 0) Restore();
         }
 

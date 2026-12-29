@@ -28,7 +28,7 @@ namespace Emberdelve.Player
 
             public readonly float Pitch, Radius;
 
-            public RapierGrid(BladeWarning warning, float pitch)
+            public RapierGrid(IBladeSamples warning, float pitch)
             {
                 int count = Count = warning.SampleCount;
                 Pitch = pitch;
@@ -91,7 +91,7 @@ namespace Emberdelve.Player
                         int other = i < Count ? i + 1 : i - 1;
                         Vector3 near = _bases[other] + (_tips[other] - _bases[other]).normalized * hit.distance;
                         Vector3 travel = frame.Eye + frame.Rotation * near - hit.point;
-                        if (!SwingGeometry.EntersWall(Vector3.Dot(travel, hit.normal) * (other - i), Count)) continue;
+                        if (!WallContactRules.EntersWall(Vector3.Dot(travel, hit.normal) * (other - i), Count)) continue;
                         if (Mathf.Abs(hit.normal.y) > .25f) return false;
                         contact = hit;
                         fraction = i / (float)Count;
@@ -121,11 +121,11 @@ namespace Emberdelve.Player
         }
 
         // A forecast can prepare the pose, never stop gameplay or trigger feedback.
-        private bool PredictRapierContact(in MeleeSwingStatus swing)
+        private bool PredictRapierContact(in PreviewSwing swing)
         {
             float pitch = -BodyAimOffset.PitchOf(swing.PresentationFrame.Rotation);
             if (_rapierGrid == null || _rapierGrid.Count != swing.SampleCount || Mathf.Abs(pitch - _rapierGrid.Pitch) > .5f)
-                _rapierGrid = new RapierGrid(BladeWarning.Describe(_pattern, _main, Vector3.zero, 0f, pitch, null, swing.SampleCount), pitch);
+                _rapierGrid = new RapierGrid(PreviewScene.BladeSamples(_pattern, _main, pitch, swing.SampleCount), pitch);
             if (!_rapierGrid.Find(swing.PresentationFrame, out var hit, out float u)) return false;
             _rapierPoint = hit.point;
             _rapierNormal = hit.normal;
@@ -135,7 +135,7 @@ namespace Emberdelve.Player
 
         private bool _rapierCheckedGuard, _rapierShieldAhead;
         private float _rapierShieldTouch, _rapierExtraStep;
-        private PlayerRig _rapierDefender;
+        private IPreviewBody _rapierDefender;
         private Vector3 _rapierShieldOffset;
         private SwingFrame _rapierGuardFrame;
         private Vector3 _rapierShieldPoint;
@@ -144,7 +144,7 @@ namespace Emberdelve.Player
         // One local check when committing to a near-wall cut. This only aims
         // the arm. The wall forecast still drives the feet, and authority
         // still decides whether the shield actually stops this swing.
-        private void CheckRapierGuard(in MeleeSwingStatus swing)
+        private void CheckRapierGuard(in PreviewSwing swing)
         {
             _rapierCheckedGuard = true;
             int count = Physics.OverlapSphereNonAlloc(_rapierPoint, 1.65f, NearbyGuards,
@@ -156,9 +156,9 @@ namespace Emberdelve.Player
             {
                 var collider = NearbyGuards[i];
                 NearbyGuards[i] = null;
-                if (!collider.TryGetComponent(out PlayerRig other) || other == _rig || other.IsDead ||
-                    !CombatTeams.AreHostile(_rig, other) || !other.TryGetGuardShield(out var shield) ||
-                    !other.TryGetComponent(out RemoteWeaponPresentation view) || view._offRenderers == null || !view._offObject || !view.HoldsShield ||
+                if (!collider.TryGetComponent(out IPreviewBody other) || other == _rig || other.IsDead ||
+                    PreviewScene.Hostile?.Invoke(_rig, other) != true || !other.TryGetGuardShield(out var shield) ||
+                    !other.Actor.TryGetComponent(out RemoteWeaponPresentation view) || view._offRenderers == null || !view._offObject || !view.HoldsShield ||
                     !_rapierGrid.EarlierShield(swing.PresentationFrame, shield, _rapierGrid.Radius, ref end, out var sample))
                     continue;
                 defender = view;
@@ -208,7 +208,7 @@ namespace Emberdelve.Player
         {
             if (_patternId != "rapier_diagonal_rl" || !PosedFromTable || !_mainObject || (!_swing && !_recoil) || _pattern == null ||
                 _rig == null || _anatomy == null || !_hips || !_lowerSpine || !_anatomy.HasLeg(0) || !_anatomy.HasLeg(1) ||
-                !_rig.TryGetComponent(out MeleeCombat melee) || !melee.TryGetSwingPresentation(out var swing) ||
+                !_rig.Actor.TryGetComponent(out IPreviewMelee melee) || !melee.ReadSwing(out var swing) ||
                 swing.SampleCount <= 0 || _elapsed < _timing.Windup - .22f) return;
 
             bool first = _rapierSwing != swing.SwingId;
@@ -268,7 +268,7 @@ namespace Emberdelve.Player
             if (_rapierShieldAhead)
             {
                 // Reject a dropped guard or a change of aim before committing.
-                if (!_rapierPredicted || !_rapierDefender || !_rapierDefender.TryGetGuardShield(out var current) ||
+                if (!_rapierPredicted || _rapierDefender?.Actor == null || !_rapierDefender.TryGetGuardShield(out var current) ||
                     Vector3.Distance(current.Position, _rapierShieldPoint) > .85f ||
                     Quaternion.Angle(_rapierGuardFrame.Rotation, swing.PresentationFrame.Rotation) > 10f ||
                     Vector3.Distance(_rapierGuardFrame.Eye, swing.PresentationFrame.Eye) > .28f)
@@ -301,7 +301,7 @@ namespace Emberdelve.Player
         private RapierApproach _rapierApproach;
         private bool _rapierGuardExit;
 
-        private void RecoverRapierGuard(Transform hilt, in MeleeSwingStatus swing)
+        private void RecoverRapierGuard(Transform hilt, in PreviewSwing swing)
         {
             if (!swing.GuardStopped || _rapierApproach.Body <= 0f || swing.SampleCount <= 0) return;
             if (!_rapierGuardExit)

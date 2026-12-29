@@ -281,6 +281,9 @@ namespace Emberdelve.Combat
 
         public bool Finished => Phase == SwingPhase.Finished;
         public bool WallStopped => EndReason == SwingEndReason.WallStop;
+        public PreviewSwing Pose => new PreviewSwing(SwingId, PresentationFrame, Timing, Elapsed, HitStopAt,
+            WallContactSample, SampleCount, WallStopped, HasWallPoint, GuardStopped, WallPoint, WallNormal);
+
         public bool GuardStopped => EndReason == SwingEndReason.GuardStop;
         public bool Recoiled => WallStopped || GuardStopped;
     }

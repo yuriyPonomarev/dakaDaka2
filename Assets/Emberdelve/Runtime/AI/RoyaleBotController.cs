@@ -17,7 +17,7 @@ namespace Emberdelve.AI
     /// <summary>Server/offline adventurer intent. Navigation chooses directions; normal player
     /// movement, weapons and bound combat authority perform all movement and damage.</summary>
     [DisallowMultipleComponent]
-    public sealed class RoyaleBotController : MonoBehaviour
+    public sealed class RoyaleBotController : MonoBehaviour, Emberdelve.Player.IPreviewBot
     {
         private RunDirector _director;
         private PlayerRig _rig;

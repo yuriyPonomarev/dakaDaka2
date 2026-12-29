@@ -179,7 +179,8 @@ namespace Emberdelve.Player
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         private WeaponViewModelSet _set;
-        private PlayerRig _rig;
+        private IPreviewBody _preview;
+        private IPreviewBody _rig => _preview?.Actor != null ? _preview : null;
         private EquippedArmorView _gloves;
 #endif
         [Tooltip("Draw an equipped Hands item over these arms. Off for arms whose gloves are part of the mesh (class arms).")]
@@ -188,8 +189,8 @@ namespace Emberdelve.Player
         private Camera _camera;
         private Transform _frame;
         private WeaponVisualRig _visual;
-        private MeleeCombat _melee;
-        private HealthComponent _health;
+        private IPreviewMelee _melee;
+        private IPreviewHealth _health;
         private GameObject _mainHand;
         private GameObject _offHand;
         private GameObject _guardDirectionMarker;
@@ -242,7 +243,7 @@ namespace Emberdelve.Player
         /// when this rig is not the local, camera-carrying player (clones for other players, servers and tools get none) or the
         /// data asset / prefab is missing. Nothing is created outside play mode.
         /// </summary>
-        public static FirstPersonArmsDriver Create(Transform anchor, PlayerRig rig, Camera camera, WeaponViewModelSet set, string classId = null)
+        public static FirstPersonArmsDriver Create(Transform anchor, IPreviewBody rig, Camera camera, WeaponViewModelSet set, string classId = null)
         {
             GameObject prefab = set != null ? set.ArmsFor(classId) : null;
             if (anchor == null || rig == null || prefab == null) return null;
@@ -257,9 +258,9 @@ namespace Emberdelve.Player
             return driver;
         }
 
-        public void Bind(PlayerRig rig, Camera camera, WeaponViewModelSet set)
+        public void Bind(IPreviewBody rig, Camera camera, WeaponViewModelSet set)
         {
-            _rig = rig;
+            _preview = rig;
             _drink = PotionDrinkPresentation.Ensure(rig);
             _camera = camera;
             _set = set;
@@ -268,17 +269,17 @@ namespace Emberdelve.Player
             if (drawWornGloves)
             {
                 _gloves = GetComponent<EquippedArmorView>() ?? gameObject.AddComponent<EquippedArmorView>();
-                _gloves.Bind(rig != null ? rig.Equipment : null, handsOnly: true);
+                _gloves.Bind(rig != null ? rig.Armor : null, handsOnly: true);
                 _gloves.Refresh();
             }
             transform.localPosition = restPosition;
             transform.localRotation = Quaternion.identity;
-            if (rig != null) _lastRigPosition = rig.transform.position;
-            _frame = rig != null && rig.Look != null ? rig.Look.AimTransform : (camera != null ? camera.transform : transform.parent);
+            if (rig != null) _lastRigPosition = rig.Actor.transform.position;
+            _frame = rig != null && rig.AimTransform != null ? rig.AimTransform : (camera != null ? camera.transform : transform.parent);
 
-            if (_health != null) _health.Damaged -= OnDamaged;
-            _health = rig != null ? rig.Health : null;
-            if (_health != null) _health.Damaged += OnDamaged;
+            if ((_health as Component) != null) _health.Damaged -= OnDamaged;
+            _health = rig != null ? rig.Vitals : null;
+            if ((_health as Component) != null) _health.Damaged += OnDamaged;
         }
 
         /// <summary>The weapon rig whose pose the right hand follows (rebuilt by the loadout whenever the weapon changes).</summary>
@@ -319,7 +320,7 @@ namespace Emberdelve.Player
         private void OnDestroy()
         {
             _fingerPoseHandler?.Dispose();
-            if (_health != null) _health.Damaged -= OnDamaged;
+            if ((_health as Component) != null) _health.Damaged -= OnDamaged;
         }
 
         /// <summary>Puts the models of the held weapons into the hands. Returns true when the main hand weapon has a model.</summary>
@@ -538,7 +539,7 @@ namespace Emberdelve.Player
         private void UpdateGuardDirectionMarker()
         {
             if (_guardDirectionMarker != null)
-                _guardDirectionMarker.SetActive(_blockHeld && _offHand == null && (_rig == null || !_rig.Defense.HasShield));
+                _guardDirectionMarker.SetActive(_blockHeld && _offHand == null && (_rig == null || !_rig.GuardHasShield));
         }
 
         private void OnDamaged(DamageInfo damage)
@@ -553,7 +554,7 @@ namespace Emberdelve.Player
 
             if (damage.Blocked)
             {
-                PlayConfirmedBlockImpact(_rig != null && _rig.Defense.HasShield);
+                PlayConfirmedBlockImpact(_rig != null && _rig.GuardHasShield);
                 return;
             }
 
@@ -586,12 +587,12 @@ namespace Emberdelve.Player
             // A held attack button keeps the combo's end pose between steps; released, the weapon goes straight back to rest.
             if (_visual != null)
             {
-                if (_melee == null) _melee = _rig.GetComponentInChildren<MeleeCombat>();
-                bool input = _rig.Input != null && _rig.Input.GameplayInputEnabled && !_rig.IsDead;
-                _visual.ChainInputHeld = input && (_rig.Input.PrimaryHeld || _rig.Input.PrimaryPressed || (_melee != null && _melee.HasQueuedPress));
+                if ((_melee as Component) == null) _melee = _rig.Actor.GetComponentInChildren<IPreviewMelee>();
+                bool input = _rig.GameplayInputEnabled && !_rig.IsDead;
+                _visual.ChainInputHeld = input && (_rig.PrimaryHeld || _rig.PrimaryPressed || ((_melee as Component) != null && _melee.HasQueuedPress));
             }
-            Vector3 delta = _rig.transform.position - _lastRigPosition;
-            _lastRigPosition = _rig.transform.position;
+            Vector3 delta = _rig.Actor.transform.position - _lastRigPosition;
+            _lastRigPosition = _rig.Actor.transform.position;
             delta.y = 0f;
             float measured = Mathf.Min(12f, delta.magnitude / dt); // a teleport / respawn is not a sprint
             _speed = Mathf.Lerp(_speed, measured, 1f - Mathf.Exp(-12f * dt));
@@ -672,7 +673,7 @@ namespace Emberdelve.Player
             _cut.SetReady(readyHandNow, readyRotationNow);
             _swingView = _cut.Step(shown, shownPattern, shownTiming, shownTime, _mainData != null && _mainData.twoHanded, dt);
             // A combat reaction (held hit, parried attack, broken guard) knocks the shown hands out of their pose for its lockout.
-            bool reactShield = _offHand != null || (_rig != null && _rig.Defense.HasShield);
+            bool reactShield = _offHand != null || (_rig != null && _rig.GuardHasShield);
             CombatReactionState reactionState = _rig != null ? _rig.CombatReaction : CombatReactionState.None;
             _reaction = CombatReactionPose.Sample(reactionState, reactShield, _mainData != null && _mainData.IsRanged);
             // A block reaction still allows the riposte: the player's own swing takes the hands back from the push.
@@ -680,7 +681,7 @@ namespace Emberdelve.Player
             // The body carries the eye in combat (lean into a strike, drop into the guard, pushed by a reaction): the picture is
             // rendered from there and the arms go with it, so every pose keeps its place in the picture (CombatEyeMotion).
             Vector3 eye = StepCombatEye(shown, shownPattern, shownTiming, shownTime, reactionState, reactShield, dt);
-            if (_bodyView == null && _rig != null) _rig.TryGetComponent(out _bodyView);
+            if (_bodyView == null && _rig != null) _rig.Actor.TryGetComponent(out _bodyView);
             if (_bodyView != null && _bodyView.Covers)
             {
                 // The player's own body is drawn instead (BodyFirstPersonView). Nothing reads these arms' bones then, and solving
@@ -854,7 +855,7 @@ namespace Emberdelve.Player
             float strike = strikeBlend ?? _strikeBlend;
             float lowerShield = shieldLower ?? _shieldLower;
             // A held shield model is the shield defense (the rig's defense says the same in the game; edit-mode previews have no rig).
-            bool shieldHeld = _offHand != null || (_rig != null && _rig.Defense.HasShield);
+            bool shieldHeld = _offHand != null || (_rig != null && _rig.GuardHasShield);
             // With a shield up the sword stays in its natural ready pose: only a blade-only guard takes the high ward.
             float swordGuard = shieldHeld ? 0f : guardBlend;
 
@@ -884,7 +885,7 @@ namespace Emberdelve.Player
 
             if (_mainData != null && _mainData.CanCrossbowGuard && _visual != null)
             {
-                RangedCombat ranged = _rig != null ? _rig.GetComponent<RangedCombat>() : null;
+                IPreviewRanged ranged = _rig != null ? _rig.Actor.GetComponent<IPreviewRanged>() : null;
                 if (_blockHeld) KnockRangedGuard(frame);
                 PoseCrossbow(frame, _visual.transform, !_blockHeld && ranged != null && ranged.IsReloading,
                     ranged != null ? ranged.ReloadProgress : 0f, _blockHeld || guardBlend > .5f);
@@ -900,18 +901,18 @@ namespace Emberdelve.Player
                     PoseBowGuard(frame, bow);
                     return;
                 }
-                var skills = _rig != null ? _rig.GetComponent<Emberdelve.Skills.SkillCaster>() : null;
-                bool prepared = skills != null && skills.PreparedSlot >= 0;
-                bool held = _rig != null && _rig.Input != null && _rig.Input.PrimaryHeld && !(skills != null && skills.SuppressPrimary);
-                bool draw = !InventoryInputFocus.OwnsEscape && _rig != null && !_rig.IsDead && _rig.Input != null && _rig.Input.GameplayInputEnabled && (prepared || held);
-                // Ordinary draw comes from RangedCombat's captured, stat-scaled clock. Never run a second authored-time clock.
+                bool prepared = _rig != null && _rig.ShotPrepared;
+                bool held = _rig != null && _rig.PrimaryHeld && !_rig.SuppressPrimary;
+                bool draw = _rig != null && !_rig.IsDead && _rig.GameplayInputEnabled &&
+                    PreviewScene.InventoryFocused?.Invoke() != true && (prepared || held);
+                // Ordinary draw comes from the captured, stat-scaled clock. Never run a second authored-time clock.
                 // Prepared skills have their own held pose and do not use the ordinary ranged draw state.
                 _bowDraw = prepared
                     ? Mathf.MoveTowards(_bowDraw, draw ? 1f : 0f, Time.deltaTime * (draw ? 1f / Mathf.Max(.1f, _mainData.drawTime) : 16f))
                     : _visual.DrawProgress;
                 if (bow != null)
                 {
-                    RangedCombat bowRanged = _rig != null ? _rig.GetComponent<RangedCombat>() : null;
+                    IPreviewRanged bowRanged = _rig != null ? _rig.Actor.GetComponent<IPreviewRanged>() : null;
                     PoseBow(frame, bow, _bowDraw, bowRanged != null && bowRanged.IsReloading ? Mathf.Clamp01(bowRanged.ReloadProgress) : -1f);
                 }
                 return;

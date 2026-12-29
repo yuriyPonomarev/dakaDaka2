@@ -1102,6 +1102,10 @@
     "Assets/Emberdelve/Runtime/UI/InventoryScreenModel.cs": "UI",
     "Assets/Emberdelve/Runtime/UI/ResultScreenController.cs": "UI",
     "Assets/Emberdelve/Runtime/Flow/LobbyController.cs": "App",
-    "Assets/Emberdelve/Runtime/Flow/PreviewBelt.cs": "App"
+    "Assets/Emberdelve/Runtime/Flow/PreviewBelt.cs": "App",
+    "Assets/Emberdelve/Runtime/Core/AvatarPreview.cs": "Components",
+    "Assets/Emberdelve/Runtime/Flow/PreviewSceneBindings.cs": "App",
+    "Assets/Emberdelve/Runtime/Rules/WallContactRules.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/EmberSealRules.cs": "Rules"
   }
 }

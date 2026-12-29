@@ -112,7 +112,7 @@ namespace Emberdelve.Combat
         private readonly List<int> _faces = new List<int>();
 
         public void ProjectSweep<T>(T warning, float travelDone = 0f, float travelRoom = float.PositiveInfinity, int variant = 0)
-            where T : struct, IBladeSamples
+            where T : IBladeSamples
         {
             if (!warning.IsValid) return;
             _projected = true;

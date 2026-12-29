@@ -79,7 +79,7 @@ namespace Emberdelve.Tests.Visual
                 Vector3 right = hilt.InverseTransformPoint(body.Hand[0].position);
                 Vector3 left = hilt.InverseTransformPoint(body.Hand[1].position);
                 var carry = typeof(RemoteWeaponPresentation).GetMethod("CarryThrust", Instance);
-                carry.Invoke(view, new object[] { hilt, at, delta });
+                carry.Invoke(view, new object[] { hilt, at, delta, true });
                 Assert.Less(Vector3.Distance(Tip(), at + delta), .001f, $"from {at:F5} by {delta:F5} to {Tip():F5}");
                 Assert.Less(Vector3.Distance(body.Foot[0].position, footR), .001f);
                 Assert.Less(Vector3.Distance(body.Foot[1].position, footL), .001f);

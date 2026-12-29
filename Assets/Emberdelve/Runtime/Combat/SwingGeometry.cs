@@ -13,10 +13,8 @@ namespace Emberdelve.Combat
     {
         public const int MinSamples = 8;
 
-        // A fixed per-sample epsilon ignores real impacts on dense grids.
-        // Preserve the grazing threshold of the original 92-step rapier grid.
         public static bool EntersWall(float normalStep, int count) =>
-            normalStep < -.001f * Mathf.Min(1f, 92f / count);
+            WallContactRules.EntersWall(normalStep, count);
         // The fastest measured dual sweep needs 801 samples at the default turn ceiling.
         public const int MaxSamples = 1024;
 
