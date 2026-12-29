@@ -12,7 +12,7 @@ namespace Emberdelve.UI
     /// <summary>
     /// What an item tooltip says, as plain data: the rarity (name and colour), the FIXED properties the base
     /// definition always carries (armour, weapon damage, authored modifiers, authored attribute bonuses) and,
-    /// separately, the ROLLED AFFIXES this one instance rolled. It is built from an <see cref="ItemInstance"/>,
+    /// separately, the ROLLED AFFIXES this one instance rolled. It is built from an <see cref="IItemDescription"/>,
     /// not from an <see cref="ItemData"/>: two drops of the same base item share every fixed line and differ
     /// in the rolled lines and in the short uid, which is what lets a player tell them apart. A Common
     /// instance has no rolled section at all (no header, no empty list).
@@ -162,7 +162,7 @@ namespace Emberdelve.UI
         }
 
         /// <summary>The tooltip of one concrete item: its rarity, its fixed properties and its own rolls.</summary>
-        public static ItemTooltipModel ForInstance(ItemInstance instance)
+        public static ItemTooltipModel ForInstance(IItemDescription instance)
         {
             if (instance == null || instance.Definition == null) return null;
 

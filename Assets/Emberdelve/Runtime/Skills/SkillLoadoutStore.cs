@@ -11,8 +11,8 @@ namespace Emberdelve.Skills
     /// </summary>
     public static class SkillLoadoutStore
     {
-        public const int ActiveSlots = 2;
-        public const int PassiveSlots = 2;
+        public const int ActiveSlots = SkillPool.ActiveSlots;
+        public const int PassiveSlots = SkillPool.PassiveSlots;
         private const string KeyPrefix = "emberdelve.kit.";
 
         public static List<SkillData> Pool(CharacterClassData cls, SkillSlot slot) => SkillPool.Options(cls, slot);

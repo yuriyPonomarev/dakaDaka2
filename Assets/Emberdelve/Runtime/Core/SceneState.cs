@@ -3,6 +3,8 @@ using UnityEngine;
 
 namespace Emberdelve.Interaction
 {
+    public interface ISceneLight { bool IsLit { get; } }
+    public interface ISceneDoor { bool IsSecret { get; } }
     public interface ILootOutlineTarget { Transform LootVisual { get; } }
     public interface ILootFocus { Transform TargetFor(Transform camera); }
 

@@ -1,4 +1,5 @@
 using Emberdelve.Data;
+using Emberdelve.AI;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -11,6 +12,25 @@ namespace Emberdelve.Combat.Tests
     /// </summary>
     public sealed class EnemySwingDirectionTests
     {
+        [Test]
+        public void PresentationUsesClipWindowsAndRecoilsFromTheInterruptedSample()
+        {
+            var attack = new EnemyAttackPhase(2, 0.25f, 0.5f);
+            var pattern = ScriptableObject.CreateInstance<SwingPatternData>();
+            try
+            {
+                Assert.AreEqual(attack.NormalizedTime(0f, false, 1), attack.NormalizedTime(pattern, 1));
+                pattern.enemyClipWindows = new Vector4(.1f, .3f, .7f, 1f);
+                Assert.That(attack.NormalizedTime(pattern, 1), Is.EqualTo(.5f).Within(.0001f));
+                var timing = new SwingTiming(.25f, .5f, .3f, .2f);
+                var recoil = EnemyAttackPhase.Recovery(timing, .5f, true, 4, 8);
+                Assert.AreEqual(4, recoil.Phase);
+                Assert.That(recoil.Elapsed, Is.EqualTo(0f).Within(.0001f));
+                Assert.That(recoil.NormalizedTime(pattern, 1, .1f), Is.EqualTo(recoil.RecoilStart / 2f).Within(.0001f));
+            }
+            finally { Object.DestroyImmediate(pattern); }
+        }
+
         [TestCase("Assets/Emberdelve/Data/Pattern_ClawSlash.asset", SwingKind.HorizontalRightToLeft, 32.26f, -78.28f)]
         [TestCase("Assets/Emberdelve/Data/Pattern_MaulSweep.asset", SwingKind.HorizontalLeftToRight, -68.05f, 44.03f)]
         public void EnemySweepMatchesItsAttackClip(string path, SwingKind expected, float startYaw, float endYaw)

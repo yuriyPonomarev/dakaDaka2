@@ -12,7 +12,7 @@ namespace DakaDaka.CryptDemo
     /// (32,800 views of three maps), so the project keeps URP's own limit for desktops, 256 lights in view
     /// (Packages/com.unity.render-pipelines.universal-config). With the former 32, a lamp seen through a doorway was out in 58 %
     /// of the views. On the other floors the nearest lamps burn, as many as the pipeline draws.
-    /// A light the player has put out (<see cref="WorldLightInteractable"/>) stays out.
+    /// A light the player has put out (<see cref="ISceneLight"/>) stays out.
     /// <see cref="Refresh"/> can be called with an eye position (Edit Mode stills).
     /// </summary>
     [DefaultExecutionOrder(500)]
@@ -31,7 +31,7 @@ namespace DakaDaka.CryptDemo
         [Min(0.05f)] public float interval = 0.2f;
 
         private readonly List<Light> _lights = new List<Light>();
-        private readonly List<WorldLightInteractable> _switches = new List<WorldLightInteractable>();
+        private readonly List<ISceneLight> _switches = new List<ISceneLight>();
         private readonly List<(float score, int index)> _order = new List<(float, int)>();
         // Lamps outside the crypt's rooms that throw shadows. A crypt room has one or two of these, at most ten light a picture.
         private readonly Dictionary<Light, LightShadows> _shadows = new Dictionary<Light, LightShadows>();
@@ -50,6 +50,9 @@ namespace DakaDaka.CryptDemo
         }
 
         /// <summary>True when the lamps have waited long enough for another choice from an unchanged view.</summary>
+        // A missing or destroyed switch leaves the light under the room budget alone.
+        private bool IsLit(int i) => !(_switches[i] is Component source) || !source || _switches[i].IsLit;
+
         internal bool IsDue => Time.unscaledTime - _chosen >= interval;
 
         /// <summary>Every lamp whose light can touch the picture burns, before the picture is drawn.</summary>
@@ -61,7 +64,7 @@ namespace DakaDaka.CryptDemo
             {
                 Light l = _lights[i];
                 if (l == null) continue;
-                sight.ChooseLight(l,_switches[i] == null || _switches[i].IsLit);
+                sight.ChooseLight(l,IsLit(i));
             }
         }
 
@@ -82,7 +85,7 @@ namespace DakaDaka.CryptDemo
             {
                 Light l = _lights[i];
                 if (l == null) continue;
-                if (_switches[i] != null && !_switches[i].IsLit) { l.enabled = false; continue; }
+                if (!IsLit(i)) { l.enabled = false; continue; }
                 // nearer and wider-reaching lights first: distance to the edge of the light's reach
                 _order.Add((Vector3.Distance(eye, l.transform.position) - l.range * 0.6f, i));
             }
@@ -116,7 +119,7 @@ namespace DakaDaka.CryptDemo
                 if (l.GetComponentInParent<PlayerRig>(true) != null) continue;
 #endif
                 _lights.Add(l);
-                _switches.Add(l.GetComponentInChildren<WorldLightInteractable>(true));   // the raid installs it as the light's child
+                _switches.Add(l.GetComponentInChildren<ISceneLight>(true));   // the raid installs it as the light's child
                 if (l.shadows != LightShadows.None && !_shadows.ContainsKey(l) && l.GetComponentInParent<MiniMapModuleData>() == null)
                     _shadows.Add(l, l.shadows);
             }

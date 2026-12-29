@@ -9,7 +9,7 @@ namespace Emberdelve.Interaction
 {
 
     /// <summary>Interaction proxy stays enabled when its flame/light is extinguished.</summary>
-    public sealed class WorldLightInteractable : MonoBehaviour, IInteractable
+    public sealed class WorldLightInteractable : MonoBehaviour, IInteractable, ISceneLight
     {
         public static readonly List<WorldLightInteractable> Active = new List<WorldLightInteractable>();
         public const float Reach = 3f;

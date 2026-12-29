@@ -7,7 +7,7 @@ namespace Emberdelve.EditorTools
 {
     internal sealed partial class LegacyTableImporter
     {
-        private void Copy(ref LampBlob d, DakaDaka.CryptDemo.CryptDemoLamps.Lamp s)
+        private void Copy(ref LampBlob d, DakaDaka.CryptDemo.CryptLightingData.Lamp s)
         {
             Vector(ref d.position, s.position);
             Vector(ref d.tint, s.tint);
@@ -17,7 +17,7 @@ namespace Emberdelve.EditorTools
             Vector(ref d.boxMax, s.boxMax);
         }
 
-        private void Copy(ref PoolBlob d, DakaDaka.CryptDemo.CryptDemoLamps.Pool s)
+        private void Copy(ref PoolBlob d, DakaDaka.CryptDemo.CryptLightingData.Pool s)
         {
             Vector(ref d.centre, s.centre);
             Vector(ref d.radii, s.radii);
@@ -25,7 +25,7 @@ namespace Emberdelve.EditorTools
             Value(ref d.flicker, s.flicker);
         }
 
-        private void Copy(ref ShaftBlob d, DakaDaka.CryptDemo.CryptDemoLamps.Shaft s)
+        private void Copy(ref ShaftBlob d, DakaDaka.CryptDemo.CryptLightingData.Shaft s)
         {
             Vector(ref d.centre, s.centre);
             Vector(ref d.radii, s.radii);

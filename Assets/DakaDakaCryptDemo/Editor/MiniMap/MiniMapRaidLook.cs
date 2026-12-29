@@ -201,7 +201,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             for (int i = 0; i < fires.Count && i < RaidShadowedPerModule; i++) shadowed.Add(fires[i]);
             for (int i = 0; i < m.lamps.Count; i++)
             {
-                CryptDemoLamps.Lamp l = m.lamps[i];
+                CryptLightingData.Lamp l = m.lamps[i];
                 var go = new GameObject("Light_" + i);
                 go.transform.SetParent(lights, false);
                 go.transform.localPosition = l.position;
@@ -319,7 +319,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             parent.SetParent(root.transform, false);
             for (int i = 0; i < m.shafts.Count; i++)
             {
-                CryptDemoLamps.Shaft sh = m.shafts[i];
+                CryptLightingData.Shaft sh = m.shafts[i];
                 var mesh = new Mesh { name = "CryptMiniMap_Raid_Shaft_" + m.id + "_" + i };
                 var v = new List<Vector3>(); var c = new List<Color>(); var t = new List<int>();
                 const int sides = 8, rings = 5;

@@ -96,7 +96,7 @@ namespace Emberdelve.UI
             outline.useGraphicAlpha = false;
         }
 
-        public static void Decorate(Image image, ItemData item, ItemInstance instance = null, bool showName = true)
+        public static void Decorate(Image image, ItemData item, IItemDescription instance = null, bool showName = true)
         {
             if (item == null) { Frame(image, new Color(.24f, .24f, .22f)); return; }
             Color rarity = instance != null ? ItemTooltip.RarityColor(instance.Rarity) : Gold;
@@ -121,7 +121,7 @@ namespace Emberdelve.UI
         {
             string key = item.IsEquippable ? item.equipSlot.ToString() : item.kind.ToString();
             if (item.grantedWeapon != null && item.grantedWeapon.IsRanged) key = "Crossbow";
-            if (item.grantedWeapon != null && item.grantedWeapon.weaponId == Emberdelve.Player.HandheldTorchVisual.WeaponId) key = "Torch";
+            if (item.grantedWeapon != null && item.grantedWeapon.weaponId == WeaponData.TorchId) key = "Torch";
             return IconForKey(key);
         }
 

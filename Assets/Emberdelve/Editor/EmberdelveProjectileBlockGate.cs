@@ -1000,7 +1000,8 @@ namespace Emberdelve.EditorTools
                             label + " finishes with guard recoil, not wall impact");
                         Check(before.Hits == 1 && behind.Hits == 0,
                             label + " preserves contact before guard and prevents damage behind it");
-                        Check(Emberdelve.AI.EnemyAttackPhase.Recovery(status).Phase == 4,
+                        Check(Emberdelve.AI.EnemyAttackPhase.Recovery(status.Timing, status.Elapsed, status.Recoiled,
+                        status.WallContactSample, status.SampleCount).Phase == 4,
                             label + " enemy presentation uses the recoil phase");
                     }
                 }

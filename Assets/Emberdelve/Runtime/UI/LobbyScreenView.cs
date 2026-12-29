@@ -63,7 +63,7 @@ namespace Emberdelve.UI
             }
             _modeDescription = UiFactory.CreateText(modePanel,"Description","",14,new Color(.8f,.75f,.66f),TextAnchor.MiddleCenter);
             UiFactory.SetRect(_modeDescription.rectTransform,new Vector2(.5f,1),new Vector2(.5f,1),new Vector2(320,60),new Vector2(0,-125));
-            SetMode(RunContext.SelectedRoyaleMode ?? RoyalePartyMode.Solo);
+            SetMode(LobbyAccess.Flow.Mode ?? RoyalePartyMode.Solo);
 
             if (hasResult)
             {

@@ -9,7 +9,7 @@ using UnityEngine;
 namespace Emberdelve.Items
 {
     /// <summary>One local class profile. Copy/validate/write/commit: refused operations never mutate live state.</summary>
-    public sealed class OfflineProfile : IDisposable
+    public sealed class OfflineProfile : IDisposable, IPreparation
     {
         private readonly OfflineProfileStore _store;
         private readonly ItemCatalog _catalog;
@@ -26,6 +26,17 @@ namespace Emberdelve.Items
         public string ClassId => _class.classId;
         public int AmmoCapacity(string weaponId) => AmmoCarryRules.Capacity(_class, weaponId);
         public ItemCatalog Catalog => _catalog;
+        int IPreparation.Price(ItemData item) => BuyPrice(item);
+        int IPreparation.Lot(ItemData item) => BuyLot(item);
+        bool IPreparation.TryResolve(string id, out ItemData definition) =>
+            _catalog.TryResolveItem(id, out definition, out _);
+        bool IPreparation.TryDescribe(ItemSnapshot snapshot, out IItemDescription description)
+        {
+            bool restored = _catalog.TryRestore(snapshot, out var item, out _);
+            description = restored ? item : null;
+            return restored;
+        }
+
         public long Revision => _state.Revision;
         public string ActiveRaid => _state.ActiveRaid;
         public IReadOnlyList<ItemData> Stock { get; }

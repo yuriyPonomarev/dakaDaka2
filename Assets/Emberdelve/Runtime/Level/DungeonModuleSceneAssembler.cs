@@ -482,7 +482,7 @@ namespace Emberdelve.Level
             reason = string.Empty;
             if (RuntimeContentRetired) { reason = "Floor content is retired"; return false; }
             if (plan == null || !plan.Validate(out reason)) return false;
-            if (!string.Equals(plan.LayoutHash, DungeonModulePlanner.ComputeHashForWire(plan), StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(plan.LayoutHash, DungeonModulePlanCodec.ComputeHashForWire(plan), StringComparison.OrdinalIgnoreCase))
             { reason = "plan contains a stale layout hash"; return false; }
             if (catalog == null || catalog.Modules == null || catalog.Modules.Length == 0)
             { reason = "authored module catalog is missing"; return false; }
@@ -490,7 +490,7 @@ namespace Emberdelve.Level
             foreach (DungeonModuleDefinition definition in catalog.Modules)
                 if (definition == null || !definition.HasValidSockets(out reason))
                 { reason = "module catalog contains a missing or invalid definition: " + reason; return false; }
-            if (plan.CatalogHash != DungeonModulePlanner.ComputeCatalogHash(catalog.Modules))
+            if (plan.CatalogHash != DungeonModulePlanCodec.ComputeCatalogHash(catalog.Modules))
             { reason = "plan catalog does not match the floor catalog"; return false; }
             foreach (DungeonModulePlacement placement in plan.Placements)
                 if (placement.ModuleIndex < 0 || placement.ModuleIndex >= catalog.Modules.Length)
@@ -1088,7 +1088,7 @@ namespace Emberdelve.Level
                 {
                     DungeonModuleSockets localDirection = directionIndex == 0 ? DungeonModuleSockets.North : directionIndex == 1
                         ? DungeonModuleSockets.East : directionIndex == 2 ? DungeonModuleSockets.South : DungeonModuleSockets.West;
-                    DungeonModuleSockets worldDirection = DungeonModulePlanner.Rotate(localDirection, placement.QuarterTurnsClockwise);
+                    DungeonModuleSockets worldDirection = DungeonModulePlan.Rotate(localDirection, placement.QuarterTurnsClockwise);
                     Transform closure = definition.Closure(localDirection);
                     bool shouldBeClosed = !DungeonModulePlan.Has(placement.OpenSockets, worldDirection);
                     if (closure == null || closure.gameObject.activeSelf != shouldBeClosed)
@@ -1472,7 +1472,7 @@ namespace Emberdelve.Level
             for (int i = 0; i < 4; i++)
             {
                 DungeonModuleSockets localDirection = i == 0 ? DungeonModuleSockets.North : i == 1 ? DungeonModuleSockets.East : i == 2 ? DungeonModuleSockets.South : DungeonModuleSockets.West;
-                DungeonModuleSockets worldDirection = DungeonModulePlanner.Rotate(localDirection, quarterTurns);
+                DungeonModuleSockets worldDirection = DungeonModulePlan.Rotate(localDirection, quarterTurns);
                 Transform closure = moduleRoot.GetComponent<DungeonModuleDefinition>().Closure(localDirection);
                 if (closure != null) closure.gameObject.SetActive(!DungeonModulePlan.Has(worldOpenSockets, worldDirection));
             }

@@ -3,6 +3,15 @@ using UnityEngine;
 
 namespace Emberdelve.Data
 {
+    public static class EnemyAttackClips
+    {
+        public static float NormalizedTime(this in Emberdelve.AI.EnemyAttackPhase phase,
+            SwingPatternData pattern, int variant, float age = 0f) =>
+            pattern != null && pattern.HasEnemyClipWindows
+                ? phase.NormalizedWindowTime(pattern.enemyClipWindows, pattern.enemyChopLeadSeconds, age)
+                : phase.NormalizedTime(age, false, variant);
+    }
+
     public enum SwingKind { HorizontalLeftToRight, HorizontalRightToLeft, Overhead, Thrust }
 
     /// <summary>

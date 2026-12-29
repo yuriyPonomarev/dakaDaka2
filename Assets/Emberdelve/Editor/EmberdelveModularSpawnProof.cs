@@ -87,7 +87,7 @@ namespace Emberdelve.EditorTools
                     foreach (DungeonModuleSockets local in new[] { DungeonModuleSockets.North, DungeonModuleSockets.East, DungeonModuleSockets.South, DungeonModuleSockets.West })
                     {
                         Transform closure = instance.Closure(local);
-                        if (closure != null) closure.gameObject.SetActive(!DungeonModulePlan.Has(p.OpenSockets, DungeonModulePlanner.Rotate(local, p.QuarterTurnsClockwise)));
+                        if (closure != null) closure.gameObject.SetActive(!DungeonModulePlan.Has(p.OpenSockets, DungeonModulePlan.Rotate(local, p.QuarterTurnsClockwise)));
                     }
                     Physics.SyncTransforms();
                     Vector2Int anchor = scratch.CellFromWorld(instance.PlayerSpawnAnchor.position);

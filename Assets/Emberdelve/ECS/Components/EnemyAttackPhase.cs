@@ -1,5 +1,5 @@
 using UnityEngine;
-using Emberdelve.Combat;
+using Emberdelve.Data;
 
 namespace Emberdelve.AI
 {
@@ -135,38 +135,33 @@ namespace Emberdelve.AI
         }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        public static EnemyAttackPhase Recovery(in MeleeSwingStatus status, bool club = false, int variant = 0)
+        public static EnemyAttackPhase Recovery(in SwingTiming timing, float elapsed, bool recoiled,
+            int wallContactSample, int sampleCount, bool club = false, int variant = 0)
         {
-            if (status.Recoiled)
+            if (recoiled)
             {
                 // The authority stops at this exact sweep sample, potentially before ActiveEnd.
-                float stoppedAt = status.Timing.Windup + status.Timing.Active * status.WallContactSample /
-                    Mathf.Max(1, status.SampleCount);
-                float contact = Mathf.Clamp01((float)status.WallContactSample / Mathf.Max(1, status.SampleCount));
+                float stoppedAt = timing.Windup + timing.Active * wallContactSample /
+                    Mathf.Max(1, sampleCount);
+                float contact = Mathf.Clamp01((float)wallContactSample / Mathf.Max(1, sampleCount));
                 float recoilFrom, recoilTo;
                 if (club) { recoilFrom = ClubSweepStart; recoilTo = ClubSweepEnd; }
                 else SweepWindow(variant, out recoilFrom, out recoilTo);
-                return new EnemyAttackPhase(4, status.Elapsed - stoppedAt, status.Timing.WallRecoil, Mathf.Lerp(recoilFrom, recoilTo, contact));
+                return new EnemyAttackPhase(4, elapsed - stoppedAt, timing.WallRecoil, Mathf.Lerp(recoilFrom, recoilTo, contact));
             }
-            return new EnemyAttackPhase(3, status.Elapsed - status.Timing.ActiveEnd, status.Timing.Recovery);
+            return new EnemyAttackPhase(3, elapsed - timing.ActiveEnd, timing.Recovery);
         }
 #endif
 
-        /// <summary>
-        /// Normalized clip time of an attack with its own timeline (<see cref="Emberdelve.Data.SwingPatternData.enemyClipWindows"/>):
-        /// the wind-up pose over the telegraph but its last lead seconds, the rest of the wind-up in them, the blow over the active window,
-        /// the recovery after it. Without its own windows it is the shared sword timeline of <paramref name="variant"/>.
-        /// </summary>
-        public float NormalizedTime(Emberdelve.Data.SwingPatternData pattern, int variant, float age = 0f)
+        /// <summary>Map the phase to the authored wind-up, strike and recovery windows.</summary>
+        public float NormalizedWindowTime(Vector4 w, float chopLeadSeconds, float age = 0f)
         {
-            if (pattern == null || !pattern.HasEnemyClipWindows) return NormalizedTime(age, false, variant);
-            Vector4 w = pattern.enemyClipWindows;
             float fraction = Mathf.Clamp01((Elapsed + Mathf.Max(0f, age)) / Mathf.Max(0.02f, Duration));
             switch (Phase)
             {
                 case 1:
                 {
-                    float lead = Mathf.Clamp(pattern.enemyChopLeadSeconds / Mathf.Max(0.02f, Duration), 0f, 0.5f);
+                    float lead = Mathf.Clamp(chopLeadSeconds / Mathf.Max(0.02f, Duration), 0f, 0.5f);
                     float split = 1f - lead;
                     return fraction < split ? Mathf.Lerp(0f, w.x, fraction / Mathf.Max(1e-4f, split))
                         : Mathf.Lerp(w.x, w.y, (fraction - split) / Mathf.Max(1e-4f, lead));

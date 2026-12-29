@@ -61,7 +61,7 @@ BANNED = [
 ]
 STATIC_FIELD = re.compile(r'^[ \t]*(?:\[[^\]\n]*\][ \t]*)*(?:(?:public|private|internal|protected|unsafe|volatile)\s+)*static\s+'
                           r'(?!readonly\b|partial\b|class\b|extern\b|void\b|implicit\b|explicit\b|event\b|unsafe\s+void\b)'
-                          r'[\w.<>\[\],? ]+?\s+\w+\s*(?:=(?!>)|;)', re.M)
+                          r'[\w.<>\[\],? ]+?\s+\w+\s*(?:=(?![=>])|;)', re.M)
 
 
 def fail(msg):

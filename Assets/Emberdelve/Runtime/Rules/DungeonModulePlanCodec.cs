@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text;
 using System.Collections.Generic;
 using Emberdelve.Rules;
 
@@ -17,11 +18,47 @@ namespace Emberdelve.Level
         private const int HashBytes = 4;
         public const int PayloadBytes = HeaderBytes + DungeonModulePlan.Width * DungeonModulePlan.Height * PlacementBytes + HashBytes;
 
+        public static string ComputeHashForWire(DungeonModulePlan plan)
+        {
+            // Stable FNV-1a over protocol-relevant placement data; excludes Unity instance ids and prefab object references.
+            uint hash = 2166136261u;
+            void Add(byte value) { hash = (hash ^ value) * 16777619u; }
+            Add((byte)plan.Seed); Add((byte)(plan.Seed >> 8)); Add((byte)(plan.Seed >> 16)); Add((byte)(plan.Seed >> 24));
+            uint catalogHash = uint.Parse(plan.CatalogHash, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture);
+            Add((byte)catalogHash); Add((byte)(catalogHash >> 8)); Add((byte)(catalogHash >> 16)); Add((byte)(catalogHash >> 24));
+            for (int i = 0; i < plan.Placements.Length; i++)
+            {
+                DungeonModulePlacement p = plan.Placements[i];
+                Add((byte)p.ModuleIndex); Add((byte)(p.ModuleIndex >> 8));
+                Add(p.QuarterTurnsClockwise); Add((byte)p.OpenSockets); Add((byte)p.Role); Add(p.PlayerSpawnSlot);
+            }
+            // Legacy map fingerprints stay stable; Royale placement is a distinct acknowledged map.
+            if (plan.RoyaleMode.HasValue) { Add(0x52); Add((byte)plan.RoyaleMode.Value); }
+            return hash.ToString("X8");
+        }
+
+        public static string ComputeCatalogHash(IReadOnlyList<IDungeonModuleSpec> modules)
+        {
+            uint hash = 2166136261u;
+            void Add(byte value) { hash = (hash ^ value) * 16777619u; }
+            for (int i = 0; i < modules.Count; i++)
+            {
+                byte[] id = Encoding.UTF8.GetBytes(modules[i].ModuleId);
+                Add((byte)id.Length); Add((byte)(id.Length >> 8));
+                for (int k = 0; k < id.Length; k++) Add(id[k]);
+                Add((byte)modules[i].Kind);
+                Add((byte)modules[i].AvailableSockets);
+                Add((byte)modules[i].WidthCells); Add((byte)(modules[i].WidthCells >> 8));
+                Add((byte)modules[i].HeightCells); Add((byte)(modules[i].HeightCells >> 8));
+            }
+            return hash.ToString("X8");
+        }
+
         public static byte[] Encode(DungeonModulePlan plan)
         {
             if (plan == null) throw new ArgumentNullException(nameof(plan));
             if (!plan.Validate(out string reason)) throw new ArgumentException("Cannot encode invalid plan: " + reason, nameof(plan));
-            string expectedHash = DungeonModulePlanner.ComputeHashForWire(plan);
+            string expectedHash = ComputeHashForWire(plan);
             if (!string.Equals(plan.LayoutHash, expectedHash, StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("Cannot encode plan with a stale layout hash.", nameof(plan));
 
@@ -50,7 +87,7 @@ namespace Emberdelve.Level
             }
         }
 
-        public static bool TryDecode(byte[] payload, System.Collections.Generic.IReadOnlyList<DungeonModuleDefinition> modules,
+        public static bool TryDecode(byte[] payload, IReadOnlyList<IDungeonModuleSpec> modules,
             out DungeonModulePlan plan, out string reason)
         {
             plan = null;
@@ -77,7 +114,7 @@ namespace Emberdelve.Level
                     if (mode > (byte)RoyalePartyMode.Trio) { reason = "invalid Royale party mode"; return false; }
                     int seed = reader.ReadInt32();
                     uint transmittedCatalogHash = reader.ReadUInt32();
-                    string localCatalogHash = DungeonModulePlanner.ComputeCatalogHash(modules);
+                    string localCatalogHash = ComputeCatalogHash(modules);
                     if (!uint.TryParse(localCatalogHash, System.Globalization.NumberStyles.HexNumber,
                         System.Globalization.CultureInfo.InvariantCulture, out uint parsedCatalogHash) || parsedCatalogHash != transmittedCatalogHash)
                     { reason = "module catalog differs from the server catalog"; return false; }
@@ -113,7 +150,7 @@ namespace Emberdelve.Level
                             Role = (DungeonModuleRole)role,
                             PlayerSpawnSlot = spawnSlot
                         };
-                        DungeonModuleSockets available = DungeonModulePlanner.Rotate(modules[moduleIndex].AvailableSockets, rotation);
+                        DungeonModuleSockets available = DungeonModulePlan.Rotate(modules[moduleIndex].AvailableSockets, rotation);
                         if ((available & placements[i].OpenSockets) != placements[i].OpenSockets)
                         { reason = "module does not provide its planned sockets"; return false; }
                     }
@@ -121,7 +158,7 @@ namespace Emberdelve.Level
                     uint transmittedHash = reader.ReadUInt32();
                     if (plannedKinds.Count < 2) { reason = "plan lacks room variety"; return false; }
                     plan = new DungeonModulePlan { Seed = seed, Placements = placements, CatalogHash = localCatalogHash, RoyaleMode = mode == 0 ? (RoyalePartyMode?)null : (RoyalePartyMode)mode };
-                    plan.LayoutHash = DungeonModulePlanner.ComputeHashForWire(plan);
+                    plan.LayoutHash = ComputeHashForWire(plan);
                     if (!plan.Validate(out reason)) { plan = null; return false; }
                     if (!uint.TryParse(plan.LayoutHash, System.Globalization.NumberStyles.HexNumber,
                         System.Globalization.CultureInfo.InvariantCulture, out uint calculatedHash) || calculatedHash != transmittedHash)

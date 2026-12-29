@@ -170,7 +170,7 @@ namespace DakaDaka.CryptDemo
             }
 
             // doorways
-            var allLamps = new List<CryptDemoLamps.Lamp>();
+            var allLamps = new List<CryptLightingData.Lamp>();
             int doors = 0, open = 0, rubble = 0, wall = 0;
             var plugs = new GameObject("Doorways").transform;
             plugs.SetParent(_root, false);
@@ -219,8 +219,8 @@ namespace DakaDaka.CryptDemo
             Physics.SyncTransforms();
 
             // light: every module's lamps turned with it, plus the doorway fills
-            var allPools = new List<CryptDemoLamps.Pool>();
-            var allShafts = new List<CryptDemoLamps.Shaft>();
+            var allPools = new List<CryptLightingData.Pool>();
+            var allShafts = new List<CryptLightingData.Shaft>();
             for (int c = 0; c < cells; c++)
             {
                 MiniMapModuleData d = placed[c];
@@ -229,15 +229,15 @@ namespace DakaDaka.CryptDemo
                 foreach (var l in d.lamps)
                 {
                     Vector3 a = o + rot[c] * l.boxMin, b = o + rot[c] * l.boxMax;
-                    allLamps.Add(new CryptDemoLamps.Lamp { position = o + rot[c] * l.position, tint = l.tint, falloff = l.falloff, flicker = l.flicker,
+                    allLamps.Add(new CryptLightingData.Lamp { position = o + rot[c] * l.position, tint = l.tint, falloff = l.falloff, flicker = l.flicker,
                         boxMin = Vector3.Min(a, b), boxMax = Vector3.Max(a, b) });
                 }
                 foreach (var p in d.pools)
-                    allPools.Add(new CryptDemoLamps.Pool { centre = o + rot[c] * p.centre, radii = odd ? new Vector3(p.radii.z, p.radii.y, p.radii.x) : p.radii, strength = p.strength, flicker = p.flicker });
+                    allPools.Add(new CryptLightingData.Pool { centre = o + rot[c] * p.centre, radii = odd ? new Vector3(p.radii.z, p.radii.y, p.radii.x) : p.radii, strength = p.strength, flicker = p.flicker });
                 foreach (var sh in d.shafts)
                 {
                     Vector3 sl = rot[c] * new Vector3(sh.slope.x, 0f, sh.slope.y);
-                    allShafts.Add(new CryptDemoLamps.Shaft { centre = o + rot[c] * sh.centre, radii = odd ? new Vector3(sh.radii.z, sh.radii.y, sh.radii.x) : sh.radii,
+                    allShafts.Add(new CryptLightingData.Shaft { centre = o + rot[c] * sh.centre, radii = odd ? new Vector3(sh.radii.z, sh.radii.y, sh.radii.x) : sh.radii,
                         slope = new Vector2(sl.x, sl.z), strength = sh.strength });
                 }
             }
@@ -247,7 +247,7 @@ namespace DakaDaka.CryptDemo
                 stream.allLamps = allLamps.ToArray();
                 stream.allPools = allPools.ToArray();
                 stream.allShafts = allShafts.ToArray();
-                stream.allFogs = new CryptDemoLamps.Fog[0];
+                stream.allFogs = new CryptLightingData.Fog[0];
                 var urp = new GameObject("URP lights").transform;
                 urp.SetParent(_root, false);
                 foreach (var l in allLamps)
@@ -511,7 +511,7 @@ namespace DakaDaka.CryptDemo
             return true;
         }
 
-        private void DoorwayLamps(PlannedSocket s, MiniMapModuleData[] placed, List<CryptDemoLamps.Lamp> into)
+        private void DoorwayLamps(PlannedSocket s, MiniMapModuleData[] placed, List<CryptLightingData.Lamp> into)
         {
             // a dim warm fill just inside the doorway on each side, so the way on reads from across the room
             foreach (int side in new[] { 0, 1 })
@@ -521,7 +521,7 @@ namespace DakaDaka.CryptDemo
                 Vector3 inward = side == 0 ? s.intoA : -s.intoA;
                 Vector3 centre = Plan.CellCentre(cell);
                 float h = placed[cell].wallHeight, r = MiniMapPlanner.ModuleSize * 0.5f - 0.5f;
-                into.Add(new CryptDemoLamps.Lamp { position = s.position + inward * 1.9f + Vector3.up * 2.3f, tint = new Vector3(0.95f, 0.6f, 0.28f), falloff = 0.75f,
+                into.Add(new CryptLightingData.Lamp { position = s.position + inward * 1.9f + Vector3.up * 2.3f, tint = new Vector3(0.95f, 0.6f, 0.28f), falloff = 0.75f,
                     flicker = 3.3f + (s.position.x + s.position.z) * 0.01f, boxMin = centre + new Vector3(-r, -0.5f, -r), boxMax = centre + new Vector3(r, h, r) });
             }
         }

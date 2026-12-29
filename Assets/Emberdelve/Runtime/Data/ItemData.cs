@@ -3,6 +3,15 @@ using Emberdelve.Stats;
 
 namespace Emberdelve.Data
 {
+    /// <summary>Read-only attributes needed by a tooltip or equipment slot.</summary>
+    public interface IItemDescription
+    {
+        ItemData Definition { get; }
+        string UidText { get; }
+        AffixRarity Rarity { get; }
+        System.Collections.Generic.IReadOnlyList<Emberdelve.Items.AffixRecord> Affixes { get; }
+    }
+
     public enum ConsumableUseKind { Potion = 0, Bandage = 1 }
 
     public enum ItemKind { Currency, Consumable, Relic, AmmoPack, Weapon, Armor }
@@ -56,8 +65,11 @@ namespace Emberdelve.Data
 
     /// <summary>Loot and consumable definition. Value feeds the extraction score.</summary>
     [CreateAssetMenu(menuName = "Emberdelve/04 Item", fileName = "ItemData")]
-    public class ItemData : ScriptableObject
+    public class ItemData : ScriptableObject, Emberdelve.Items.IBeltItem
     {
+        bool Emberdelve.Items.IBeltItem.IsHealingItem => this && healAmount > 0;
+        bool Emberdelve.Items.IBeltItem.IsTorch => this && grantedWeapon != null && grantedWeapon.weaponId == WeaponData.TorchId;
+
         [Header("Identity")]
         public string itemId = "item";
         public string displayName = "Item";

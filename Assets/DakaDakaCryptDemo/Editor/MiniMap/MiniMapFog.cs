@@ -70,7 +70,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             root.transform.SetParent(parent, false);
             int n = 0;
             foreach (MiniModule m in modules)
-                foreach (CryptDemoLamps.Fog f in m.fogs)
+                foreach (CryptLightingData.Fog f in m.fogs)
                 {
                     // the bank's centre sits on its floor: puffs fill the upper half of its ellipsoid
                     var go = new GameObject(m.id + " fog " + (++n));

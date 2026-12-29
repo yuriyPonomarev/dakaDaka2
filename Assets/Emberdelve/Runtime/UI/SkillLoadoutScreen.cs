@@ -4,7 +4,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using Emberdelve.Data;
-using Emberdelve.Skills;
+using Emberdelve.Core;
 
 namespace Emberdelve.UI
 {
@@ -28,8 +28,8 @@ namespace Emberdelve.UI
         private Image _ghost;
         private Text _title, _name, _summary, _description, _status;
         private CharacterClassData _class;
-        private readonly SkillData[] _actives = new SkillData[SkillLoadoutStore.ActiveSlots];
-        private readonly SkillData[] _passives = new SkillData[SkillLoadoutStore.PassiveSlots];
+        private readonly SkillData[] _actives = new SkillData[SkillPool.ActiveSlots];
+        private readonly SkillData[] _passives = new SkillData[SkillPool.PassiveSlots];
         private readonly List<Tile> _tiles = new List<Tile>();
         private readonly List<Socket> _sockets = new List<Socket>();
         private Action _onClosed;
@@ -45,7 +45,7 @@ namespace Emberdelve.UI
             Build();
             _class = cls;
             _onClosed = onClosed;
-            SkillLoadoutStore.Get(cls, out SkillData[] actives, out SkillData[] passives);
+            LobbyAccess.Flow.ReadSkills(cls, out SkillData[] actives, out SkillData[] passives);
             Array.Copy(actives, _actives, _actives.Length);
             Array.Copy(passives, _passives, _passives.Length);
             _title.text = "PERKS & SKILLS  /  " + cls.displayName.ToUpperInvariant();
@@ -123,15 +123,15 @@ namespace Emberdelve.UI
             SetStatus(replaced != null && source.SlotIndex < 0
                 ? source.Skill.displayName + " replaces " + replaced.displayName + "; " + replaced.displayName + " is back in the list."
                 : source.Skill.displayName + " equipped.", false);
-            SkillLoadoutStore.Save(_class, _actives, _passives);
+            LobbyAccess.Flow.SaveSkills(_class, _actives, _passives);
             Rebuild();
         }
 
         private void Reset()
         {
             if (_class == null) return;
-            SkillLoadoutStore.Reset(_class);
-            SkillLoadoutStore.Get(_class, out SkillData[] actives, out SkillData[] passives);
+            LobbyAccess.Flow.ResetSkills(_class);
+            LobbyAccess.Flow.ReadSkills(_class, out SkillData[] actives, out SkillData[] passives);
             Array.Copy(actives, _actives, _actives.Length);
             Array.Copy(passives, _passives, _passives.Length);
             SetStatus("Back to the class kit.", false);
@@ -197,7 +197,7 @@ namespace Emberdelve.UI
             var heading = Label(_poolRoot, label + "Heading", label, 15, Muted, new Vector2(-250, top + 26), new Vector2(120, 24));
             heading.alignment = TextAnchor.MiddleLeft;
             var available = new List<SkillData>();
-            foreach (SkillData skill in SkillLoadoutStore.Pool(_class, kind))
+            foreach (SkillData skill in SkillPool.Options(_class, kind))
                 if (Array.IndexOf(equipped, skill) < 0) available.Add(skill);
             if (available.Count == 0)
             {

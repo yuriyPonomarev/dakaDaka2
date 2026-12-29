@@ -27,9 +27,9 @@ namespace DakaDaka.CryptDemo
                  "the builder proved usable: walkable landing joined to the room's main floor and a clear opening.")]
         public int usableSockets;
         public float wallHeight = 6f;
-        public CryptDemoLamps.Lamp[] lamps = new CryptDemoLamps.Lamp[0];
-        public CryptDemoLamps.Pool[] pools = new CryptDemoLamps.Pool[0];
-        public CryptDemoLamps.Shaft[] shafts = new CryptDemoLamps.Shaft[0];
+        public CryptLightingData.Lamp[] lamps = new CryptLightingData.Lamp[0];
+        public CryptLightingData.Pool[] pools = new CryptLightingData.Pool[0];
+        public CryptLightingData.Shaft[] shafts = new CryptLightingData.Shaft[0];
         public Post[] posts = new Post[0];
         public Vector3[] chests = new Vector3[0];
         public bool hasStart;

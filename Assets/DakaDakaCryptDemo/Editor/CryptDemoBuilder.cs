@@ -866,9 +866,9 @@ namespace DakaDaka.CryptDemo.EditorTools
             Vector3 hallMin = V3(-7.4f, -0.4f, 0f), hallMax = V3(7.4f, 8.8f, 20.4f);
             Vector3 cryptMin = V3(-7.3f, -0.4f, 2.1f), cryptMax = V3(-3.6f, 3.1f, 7.9f);
             Vector3 vestMin = V3(-2.4f, -0.4f, -6.4f), vestMax = V3(2.4f, 4.2f, 0.6f);
-            CryptDemoLamps.Lamp L(Vector3 p, Vector3 tint, float falloff, float flicker, Vector3 mn, Vector3 mx)
+            CryptLightingData.Lamp L(Vector3 p, Vector3 tint, float falloff, float flicker, Vector3 mn, Vector3 mx)
             {
-                return new CryptDemoLamps.Lamp { position = p, tint = tint, falloff = falloff, flicker = flicker, boxMin = mn, boxMax = mx };
+                return new CryptLightingData.Lamp { position = p, tint = tint, falloff = falloff, flicker = flicker, boxMin = mn, boxMax = mx };
             }
             Vector3 candle = V3(1.45f, 0.88f, 0.38f), fire = V3(2.86f, 1.48f, 0.59f);
             lamps.lamps = new[]
@@ -889,15 +889,15 @@ namespace DakaDaka.CryptDemo.EditorTools
             };
             lamps.pools = new[]
             {
-                new CryptDemoLamps.Pool { centre = V3(-2.7f, 2.1f, 9.9f), radii = V3(1.12f, 1.32f, 1.12f), strength = 0.23f, flicker = 4f },
-                new CryptDemoLamps.Pool { centre = V3(2.7f, 2.1f, 9.9f), radii = V3(1.12f, 1.32f, 1.12f), strength = 0.23f, flicker = 5.3f },
-                new CryptDemoLamps.Pool { centre = V3(0, 5.3f, 6.5f), radii = V3(1.5f, 0.8f, 1.5f), strength = 0.125f, flicker = 2f }
+                new CryptLightingData.Pool { centre = V3(-2.7f, 2.1f, 9.9f), radii = V3(1.12f, 1.32f, 1.12f), strength = 0.23f, flicker = 4f },
+                new CryptLightingData.Pool { centre = V3(2.7f, 2.1f, 9.9f), radii = V3(1.12f, 1.32f, 1.12f), strength = 0.23f, flicker = 5.3f },
+                new CryptLightingData.Pool { centre = V3(0, 5.3f, 6.5f), radii = V3(1.5f, 0.8f, 1.5f), strength = 0.125f, flicker = 2f }
             };
             lamps.shafts = new[]
             {
-                new CryptDemoLamps.Shaft { centre = V3(0, 4.3f, 15.8f), radii = V3(1.3f, 0.7f, 3.6f), slope = new Vector2(0f, 0.5f), strength = 0.20f },
-                new CryptDemoLamps.Shaft { centre = V3(-5.6f, 4.6f, 9.5f), radii = V3(1.6f, 0.45f, 0.65f), slope = new Vector2(-0.47f, 0f), strength = 0.22f },
-                new CryptDemoLamps.Shaft { centre = V3(5.6f, 4.6f, 6.5f), radii = V3(1.6f, 0.45f, 0.65f), slope = new Vector2(0.47f, 0f), strength = 0.22f }
+                new CryptLightingData.Shaft { centre = V3(0, 4.3f, 15.8f), radii = V3(1.3f, 0.7f, 3.6f), slope = new Vector2(0f, 0.5f), strength = 0.20f },
+                new CryptLightingData.Shaft { centre = V3(-5.6f, 4.6f, 9.5f), radii = V3(1.6f, 0.45f, 0.65f), slope = new Vector2(-0.47f, 0f), strength = 0.22f },
+                new CryptLightingData.Shaft { centre = V3(5.6f, 4.6f, 6.5f), radii = V3(1.6f, 0.45f, 0.65f), slope = new Vector2(0.47f, 0f), strength = 0.22f }
             };
             return FinishLamps(go, lamps);
         }
@@ -1234,9 +1234,9 @@ namespace DakaDaka.CryptDemo.EditorTools
             Vector3 courtMin = V3(-9.3f, -0.4f, -1.3f), courtMax = V3(9.3f, 10.5f, 17.3f);
             Vector3 garthMin = V3(-5.6f, -0.4f, 2.4f), garthMax = V3(5.6f, 12f, 13.6f);
             Vector3 vestMin = V3(-2.4f, -0.4f, -7.7f), vestMax = V3(2.4f, 4.2f, -0.7f);
-            CryptDemoLamps.Lamp L(Vector3 p, Vector3 tint, float falloff, float flicker, Vector3 mn, Vector3 mx)
+            CryptLightingData.Lamp L(Vector3 p, Vector3 tint, float falloff, float flicker, Vector3 mn, Vector3 mx)
             {
-                return new CryptDemoLamps.Lamp { position = p, tint = tint, falloff = falloff, flicker = flicker, boxMin = mn, boxMax = mx };
+                return new CryptLightingData.Lamp { position = p, tint = tint, falloff = falloff, flicker = flicker, boxMin = mn, boxMax = mx };
             }
             Vector3 candle = V3(1.45f, 0.88f, 0.38f), fire = V3(2.86f, 1.48f, 0.59f);
             lamps.lamps = new[]
@@ -1262,16 +1262,16 @@ namespace DakaDaka.CryptDemo.EditorTools
             };
             lamps.pools = new[]
             {
-                new CryptDemoLamps.Pool { centre = V3(-3.5f, 2.1f, 4.5f), radii = V3(1.12f, 1.32f, 1.12f), strength = 0.21f, flicker = 4f },
-                new CryptDemoLamps.Pool { centre = V3(3.5f, 2.1f, 4.5f), radii = V3(1.12f, 1.32f, 1.12f), strength = 0.21f, flicker = 5.3f },
-                new CryptDemoLamps.Pool { centre = V3(-3.5f, 2.1f, 11.5f), radii = V3(1.12f, 1.32f, 1.12f), strength = 0.21f, flicker = 2.2f },
-                new CryptDemoLamps.Pool { centre = V3(3.5f, 2.1f, 11.5f), radii = V3(1.12f, 1.32f, 1.12f), strength = 0.21f, flicker = 6.4f }
+                new CryptLightingData.Pool { centre = V3(-3.5f, 2.1f, 4.5f), radii = V3(1.12f, 1.32f, 1.12f), strength = 0.21f, flicker = 4f },
+                new CryptLightingData.Pool { centre = V3(3.5f, 2.1f, 4.5f), radii = V3(1.12f, 1.32f, 1.12f), strength = 0.21f, flicker = 5.3f },
+                new CryptLightingData.Pool { centre = V3(-3.5f, 2.1f, 11.5f), radii = V3(1.12f, 1.32f, 1.12f), strength = 0.21f, flicker = 2.2f },
+                new CryptLightingData.Pool { centre = V3(3.5f, 2.1f, 11.5f), radii = V3(1.12f, 1.32f, 1.12f), strength = 0.21f, flicker = 6.4f }
             };
             lamps.shafts = new[]
             {
                 // moonlight standing over the fountain, and one beam slanting down from the north range
-                new CryptDemoLamps.Shaft { centre = V3(0, 4.6f, 8f), radii = V3(2.3f, 4.6f, 2.3f), slope = Vector2.zero, strength = 0.13f },
-                new CryptDemoLamps.Shaft { centre = V3(-2.2f, 4.8f, 10.5f), radii = V3(1.1f, 0.9f, 3.2f), slope = new Vector2(0f, 0.75f), strength = 0.14f }
+                new CryptLightingData.Shaft { centre = V3(0, 4.6f, 8f), radii = V3(2.3f, 4.6f, 2.3f), slope = Vector2.zero, strength = 0.13f },
+                new CryptLightingData.Shaft { centre = V3(-2.2f, 4.8f, 10.5f), radii = V3(1.1f, 0.9f, 3.2f), slope = new Vector2(0f, 0.75f), strength = 0.14f }
             };
             return FinishLamps(go, lamps);
         }

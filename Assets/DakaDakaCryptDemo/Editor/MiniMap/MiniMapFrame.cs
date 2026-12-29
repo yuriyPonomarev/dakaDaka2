@@ -73,16 +73,16 @@ namespace DakaDaka.CryptDemo.EditorTools
             public bool plinth = true;
             /// <summary>Fallen stones heaped at the wall foot on the entry plane (turn off where the floor there is not at y = 0).</summary>
             public bool footRubble = true;
-            public readonly List<CryptDemoLamps.Lamp> lamps = new List<CryptDemoLamps.Lamp>();
+            public readonly List<CryptLightingData.Lamp> lamps = new List<CryptLightingData.Lamp>();
             /// <summary>Per lamp: the fitting's light in the raid's palette (DungeonLightPalette.Kind), -1 by tint (raid look).</summary>
             public readonly List<int> lampKinds = new List<int>();
             /// <summary>Lamps (by index) the raid look never merges with a neighbour: a wall or a floor stands between them.</summary>
             public readonly HashSet<int> ownLamps = new HashSet<int>();
             /// <summary>Brightness of single lamps (by index) in the raid look, 1 when absent: a fitting in a narrow passage.</summary>
             public readonly Dictionary<int, float> lampGain = new Dictionary<int, float>();
-            public readonly List<CryptDemoLamps.Pool> pools = new List<CryptDemoLamps.Pool>();
-            public readonly List<CryptDemoLamps.Shaft> shafts = new List<CryptDemoLamps.Shaft>();
-            public readonly List<CryptDemoLamps.Fog> fogs = new List<CryptDemoLamps.Fog>();
+            public readonly List<CryptLightingData.Pool> pools = new List<CryptLightingData.Pool>();
+            public readonly List<CryptLightingData.Shaft> shafts = new List<CryptLightingData.Shaft>();
+            public readonly List<CryptLightingData.Fog> fogs = new List<CryptLightingData.Fog>();
             public readonly List<(Vector3 p, float yaw, string n, bool boss)> posts = new List<(Vector3, float, string, bool)>();
             public readonly List<Vector3> chests = new List<Vector3>();
             /// <summary>Vault only: world foot of the exit portal (set with m.W) and the yaw its face looks along.</summary>
@@ -110,18 +110,18 @@ namespace DakaDaka.CryptDemo.EditorTools
                     tint *= warm ? MiniWarmGain : MiniCoolGain;
                     if (warm) falloff *= MiniWarmReach;
                 }
-                lamps.Add(new CryptDemoLamps.Lamp { position = W(local), tint = tint, falloff = falloff, flicker = flicker, boxMin = W(boxMin), boxMax = W(boxMax) });
+                lamps.Add(new CryptLightingData.Lamp { position = W(local), tint = tint, falloff = falloff, flicker = flicker, boxMin = W(boxMin), boxMax = W(boxMax) });
                 lampKinds.Add(raidLampKind);
             }
             public void Pool(Vector3 local, Vector3 radii, float strength, float flicker = 0f)
             {
                 if (mDry) return;
-                pools.Add(new CryptDemoLamps.Pool { centre = W(local), radii = radii, strength = strength, flicker = flicker });
+                pools.Add(new CryptLightingData.Pool { centre = W(local), radii = radii, strength = strength, flicker = flicker });
             }
             public void Shaft(Vector3 local, Vector3 radii, Vector2 slope, float strength)
             {
                 if (mDry) return;
-                shafts.Add(new CryptDemoLamps.Shaft { centre = W(local), radii = radii, slope = slope, strength = strength });
+                shafts.Add(new CryptLightingData.Shaft { centre = W(local), radii = radii, slope = slope, strength = strength });
             }
             /// <summary>
             /// A dense bank of cool bluish fog: an ellipsoid (local centre, radii in metres) whose density peaks at its
@@ -131,7 +131,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             public void Fog(Vector3 local, Vector3 radii, float density, float drift = 1f)
             {
                 if (mDry) return;
-                fogs.Add(new CryptDemoLamps.Fog { centre = W(local), radii = radii, density = density, drift = drift });
+                fogs.Add(new CryptLightingData.Fog { centre = W(local), radii = radii, density = density, drift = drift });
             }
             /// <summary>A monster post. <paramref name="boss"/>: the Oathbroken Knight instead of a Hollow Servitor.</summary>
             public void Post(Vector3 local, float yaw, string name, bool boss = false) { posts.Add((W(local), yaw, id + "_" + name, boss)); }

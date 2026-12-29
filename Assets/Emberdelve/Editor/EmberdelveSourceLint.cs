@@ -305,7 +305,7 @@ namespace Emberdelve.EditorTools
             "Rules/ItemIdentityRules.cs", "Items/LootTableRollService.cs",
             "Items/Inventory.cs", "Items/Equipment.cs", "Items/ItemUidRegistry.cs", "Items/ContainerSnapshot.cs",
             "Data/LootTable.cs", "Data/EnemyData.cs", "Interaction/ChestInteractable.cs", "Level/ChestSpawner.cs",
-            "Flow/RunDirector.cs", "AI/EnemyAgent.cs", "Core/RunContext.cs", "Core/DeterministicRng.cs",
+            "Flow/RunDirector.cs", "AI/EnemyAgent.cs", "Core/RunContext.cs", "Rules/DeterministicRng.cs",
         };
 
         private static void ScopedFilesClean(string rule)
@@ -387,7 +387,7 @@ namespace Emberdelve.EditorTools
 
         private static void RngPurity(string rule)
         {
-            string path = Path.Combine(_runtime, "Core", "DeterministicRng.cs");
+            string path = Path.Combine(_runtime, "Rules", "DeterministicRng.cs");
             if (Missing(rule, path)) return;
             string code = Code(path);
             Match a0 = Regex.Match(code, @"public\s+int\s+Next\s*\(\s*int\s+maxExclusive\s*\)");

@@ -1,37 +1,13 @@
-using System;
 using UnityEngine;
 
 namespace Emberdelve.Level
 {
-    [Flags]
-    public enum DungeonModuleSockets : byte
-    {
-        None = 0,
-        North = 1 << 0,
-        East = 1 << 1,
-        South = 1 << 2,
-        West = 1 << 3,
-        All = North | East | South | West
-    }
-
-    public enum DungeonModuleKind : byte
-    {
-        Passage,
-        Entry,
-        Hall,
-        Ossuary,
-        Shrine,
-        Vault,
-        Extraction,
-        Bridge
-    }
-
     /// <summary>
     /// Authored metadata placed on a room-module prefab. Socket directions are in the prefab's local frame;
     /// the planner rotates the module to make its available doorways agree with the generated graph.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class DungeonModuleDefinition : MonoBehaviour
+    public sealed class DungeonModuleDefinition : MonoBehaviour, IDungeonModuleSpec
     {
         [SerializeField] private string moduleId = "crypt-room";
         [SerializeField] private DungeonModuleKind kind = DungeonModuleKind.Hall;
@@ -65,6 +41,8 @@ namespace Emberdelve.Level
 
         public bool HasValidSockets(out string reason)
         {
+            // A destroyed prefab can still be referenced through IDungeonModuleSpec.
+            if (!this) { reason = "module is missing"; return false; }
             reason = string.Empty;
             if (string.IsNullOrWhiteSpace(moduleId)) { reason = "module id is empty"; return false; }
             if (widthCells < 1 || heightCells < 1) { reason = "module footprint must be positive"; return false; }

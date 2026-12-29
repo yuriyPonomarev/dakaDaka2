@@ -6,72 +6,6 @@ using Emberdelve.Data;
 namespace Emberdelve.Items
 {
     /// <summary>
-    /// One final rolled affix as it exists on one item: the catalog id that produced it, the typed stat key
-    /// that id is defined with, and the exact value that was accepted. A readonly struct in a private array
-    /// that is never handed out, so "immutable" here is a type fact and not a promise callers are asked to
-    /// respect. It carries no band, no weight and no definition reference: those belong to the catalog, and a
-    /// record that could rewrite its own band would be a way to smuggle a value past validation.
-    /// </summary>
-    public readonly struct AffixRecord : IEquatable<AffixRecord>
-    {
-        public readonly string Id;
-        public readonly AffixStatKey StatKey;
-        public readonly float Value;
-
-        public AffixRecord(string id, AffixStatKey statKey, float value)
-        {
-            Id = id;
-            StatKey = statKey;
-            Value = value;
-        }
-
-        /// <summary>Canonical allowlisted key text. Empty for a key value outside the allowlist.</summary>
-        public string CanonicalKey => AffixStatKeys.Key(StatKey);
-
-        public bool HasKnownKey => AffixStatKeys.IsKnown(StatKey);
-
-        /// <summary>The plain DTO form of this exact record: same id, same canonical key, same value bits.</summary>
-        public AffixSnapshot ToSnapshot()
-        {
-            return new AffixSnapshot(Id, CanonicalKey, Value);
-        }
-
-        public bool Equals(AffixRecord other)
-        {
-            if (!string.Equals(Id, other.Id, StringComparison.Ordinal)) return false;
-            if (StatKey != other.StatKey) return false;
-            return Value.Equals(other.Value);
-        }
-
-        public override bool Equals(object obj)
-        {
-            return obj is AffixRecord other && Equals(other);
-        }
-
-        public override int GetHashCode()
-        {
-            unchecked
-            {
-                int hash = 17;
-                hash = hash * 31 + (Id != null ? Id.GetHashCode() : 0);
-                hash = hash * 31 + (int)StatKey;
-                hash = hash * 31 + Value.GetHashCode();
-                return hash;
-            }
-        }
-
-        public static bool operator ==(AffixRecord a, AffixRecord b) => a.Equals(b);
-        public static bool operator !=(AffixRecord a, AffixRecord b) => !a.Equals(b);
-
-        public override string ToString()
-        {
-            return $"{Id} {CanonicalKey} {Value}";
-        }
-    }
-
-
-
-    /// <summary>
     /// The one place in this slice that is allowed to invent an identity. It mints exactly one fresh UID per
     /// successful instance and never re-mints, replaces or reuses one: an item's UID is decided when the item
     /// comes into existence and is carried unchanged through copy, quantity change, export and restore.
@@ -234,7 +168,7 @@ namespace Emberdelve.Items
     /// These are local trusted building blocks. They validate an item against a catalog this process trusts;
     /// they do not authorize a client to own, create or hand over an item.
     /// </summary>
-    public sealed class ItemInstance
+    public sealed class ItemInstance : IItemDescription
     {
         private static readonly AffixRecord[] NoAffixes = new AffixRecord[0];
 

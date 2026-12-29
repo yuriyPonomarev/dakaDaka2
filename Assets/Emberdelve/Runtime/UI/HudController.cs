@@ -485,7 +485,7 @@ namespace Emberdelve.UI
         }
 
 #endif
-        private static string Heading(float yaw) => DungeonWayfinding.Heading(yaw);
+        private static string Heading(float yaw) => DungeonCompass.Heading(yaw);
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void UpdateWayfinding()

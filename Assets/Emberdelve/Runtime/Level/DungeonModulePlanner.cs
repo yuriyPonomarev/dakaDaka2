@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
 
 namespace Emberdelve.Level
 {
@@ -93,10 +92,7 @@ namespace Emberdelve.Level
             for (int i = 1; i < placements.Length - 1; i++) plannedCombatKinds.Add(modules[placements[i].ModuleIndex].Kind);
             if (plannedCombatKinds.Count < 2) { reason = "generated plan has fewer than two combat-room kinds"; return false; }
 
-            plan = new DungeonModulePlan { Seed = seed, Placements = placements, CatalogHash = ComputeCatalogHash(modules) };
-            plan.LayoutHash = ComputeHashForWire(plan);
-            if (!plan.Validate(out reason)) { plan = null; return false; }
-            return true;
+            return DungeonModulePlan.TryCreate(seed, placements, modules, out plan, out reason);
         }
 
         private static void BuildSpanningTree(ref PlanRandom random, bool[,] links)
@@ -180,10 +176,10 @@ namespace Emberdelve.Level
                     if (!requiredKind.HasValue && modules[i].Kind == DungeonModuleKind.Bridge) continue;
                     if (modules[i].Kind == DungeonModuleKind.Bridge)
                     {
-                        DungeonModuleSockets ends = Rotate(DungeonModuleSockets.North | DungeonModuleSockets.South, rotation);
+                        DungeonModuleSockets ends = DungeonModulePlan.Rotate(DungeonModuleSockets.North | DungeonModuleSockets.South, rotation);
                         if ((required & ends) != ends) continue;
                     }
-                    if ((Rotate(modules[i].AvailableSockets, rotation) & required) == required)
+                    if ((DungeonModulePlan.Rotate(modules[i].AvailableSockets, rotation) & required) == required)
                     {
                         int used = role == DungeonModuleRole.Combat ? kindUse[(int)modules[i].Kind] : 0;
                         if (used < leastUsedKind)
@@ -204,61 +200,11 @@ namespace Emberdelve.Level
             return true;
         }
 
-        internal static DungeonModuleSockets Rotate(DungeonModuleSockets sockets, byte clockwiseTurns)
-        {
-            for (int turn = 0; turn < clockwiseTurns; turn++)
-            {
-                DungeonModuleSockets rotated = DungeonModuleSockets.None;
-                if ((sockets & DungeonModuleSockets.North) != 0) rotated |= DungeonModuleSockets.East;
-                if ((sockets & DungeonModuleSockets.East) != 0) rotated |= DungeonModuleSockets.South;
-                if ((sockets & DungeonModuleSockets.South) != 0) rotated |= DungeonModuleSockets.West;
-                if ((sockets & DungeonModuleSockets.West) != 0) rotated |= DungeonModuleSockets.North;
-                sockets = rotated;
-            }
-            return sockets;
-        }
-
         /// <summary>Maps a world-facing socket direction back into a module's local frame.</summary>
         public static DungeonModuleSockets ToLocalSocketDirection(DungeonModuleSockets worldDirection, byte clockwiseTurns)
         {
             if (clockwiseTurns > 3) throw new ArgumentOutOfRangeException(nameof(clockwiseTurns));
-            return Rotate(worldDirection, (byte)((4 - clockwiseTurns) & 3));
-        }
-
-        internal static string ComputeHashForWire(DungeonModulePlan plan)
-        {
-            // Stable FNV-1a over protocol-relevant placement data; excludes Unity instance ids and prefab object references.
-            uint hash = 2166136261u;
-            void Add(byte value) { hash = (hash ^ value) * 16777619u; }
-            Add((byte)plan.Seed); Add((byte)(plan.Seed >> 8)); Add((byte)(plan.Seed >> 16)); Add((byte)(plan.Seed >> 24));
-            uint catalogHash = uint.Parse(plan.CatalogHash, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture);
-            Add((byte)catalogHash); Add((byte)(catalogHash >> 8)); Add((byte)(catalogHash >> 16)); Add((byte)(catalogHash >> 24));
-            for (int i = 0; i < plan.Placements.Length; i++)
-            {
-                DungeonModulePlacement p = plan.Placements[i];
-                Add((byte)p.ModuleIndex); Add((byte)(p.ModuleIndex >> 8));
-                Add(p.QuarterTurnsClockwise); Add((byte)p.OpenSockets); Add((byte)p.Role); Add(p.PlayerSpawnSlot);
-            }
-            // Legacy map fingerprints stay stable; Royale placement is a distinct acknowledged map.
-            if (plan.RoyaleMode.HasValue) { Add(0x52); Add((byte)plan.RoyaleMode.Value); }
-            return hash.ToString("X8");
-        }
-
-        internal static string ComputeCatalogHash(IReadOnlyList<DungeonModuleDefinition> modules)
-        {
-            uint hash = 2166136261u;
-            void Add(byte value) { hash = (hash ^ value) * 16777619u; }
-            for (int i = 0; i < modules.Count; i++)
-            {
-                byte[] id = Encoding.UTF8.GetBytes(modules[i].ModuleId);
-                Add((byte)id.Length); Add((byte)(id.Length >> 8));
-                for (int k = 0; k < id.Length; k++) Add(id[k]);
-                Add((byte)modules[i].Kind);
-                Add((byte)modules[i].AvailableSockets);
-                Add((byte)modules[i].WidthCells); Add((byte)(modules[i].WidthCells >> 8));
-                Add((byte)modules[i].HeightCells); Add((byte)(modules[i].HeightCells >> 8));
-            }
-            return hash.ToString("X8");
+            return DungeonModulePlan.Rotate(worldDirection, (byte)((4 - clockwiseTurns) & 3));
         }
 
         private struct PlanRandom

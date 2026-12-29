@@ -13,7 +13,7 @@ namespace Emberdelve.UI
     /// <summary>Offline safe-room UI over the same item catalog, snapshots and artwork as the raid inventory.</summary>
     public sealed class RaidPreparationScreen : MonoBehaviour
     {
-        private OfflineProfile _profile;
+        private IPreparation _profile;
         private PreparationState _snapshot;
         private RectTransform _root, _stash, _bag, _belt, _gear, _stock;
         private const float BagStep = 40f, BagTop = -28f;
@@ -43,17 +43,17 @@ namespace Emberdelve.UI
             RenderDetail();
             Clear(_stock); Clear(_stash); Clear(_bag); Clear(_belt); Clear(_gear);
             string reason = null;
-            if (character == null || !OfflineProfileSession.Select(config, character, out reason))
+            if (!LobbyAccess.Flow.TryPrepare(config, character, out _profile, out reason))
             {
-                ShowFailure(character == null ? "Choose a class first" : reason);
+                ShowFailure(reason);
                 _depart.interactable = false; return;
             }
-            _profile = OfflineProfileSession.Current;
-            _title.text = (RunContext.SelectedRoyaleMode.HasValue ? "SQUIRE ROYALE / " + RunContext.SelectedRoyaleMode.Value.ToString().ToUpperInvariant() + " / " : "RAID PREPARATION / ") + character.displayName.ToUpperInvariant();
-            Render(); _status.text = RunContext.SelectedRoyaleMode.HasValue
+            var mode = LobbyAccess.Flow.Mode;
+            _title.text = (mode.HasValue ? "SQUIRE ROYALE / " + mode.Value.ToString().ToUpperInvariant() + " / " : "RAID PREPARATION / ") + character.displayName.ToUpperInvariant();
+            Render(); _status.text = mode.HasValue
                 ? "Royale starts with base gear. Your prepared items and ammo move safely to the stash. Make room before departing."
                 : "Saved locally. Only your equipped items, utility belt and raid bag enter the raid.";
-            _depart.GetComponentInChildren<UnityEngine.UI.Text>().text = RunContext.SelectedRoyaleMode.HasValue ? "ENTER ROYALE / BASE GEAR" : "ENTER RAID";
+            _depart.GetComponentInChildren<UnityEngine.UI.Text>().text = mode.HasValue ? "ENTER ROYALE / BASE GEAR" : "ENTER RAID";
             Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
         }
         public void ShowFailure(string reason)
@@ -288,7 +288,7 @@ namespace Emberdelve.UI
             {
                 var entry=entries[i];
                 if(target.Area==PreparationArea.Equipment) {if(entry.slot==target.Slot.ToString())return i;continue;}
-                if(!_profile.Catalog.TryResolveItem(entry.item.itemId,out var definition,out _))continue;
+                if(!_profile.TryResolve(entry.item.itemId,out var definition))continue;
                 bool belt=target.Area==PreparationArea.Bag && QuickBeltRules.TryGetSlot(new Vector2Int(entry.x,entry.y),_snapshot.Ready.bag.width,out _);
                 if(target.BeltSlot>=0) {if(entry.x==target.Cell.x && entry.y==target.Cell.y)return i;continue;}
                 if(belt)continue;
@@ -349,7 +349,7 @@ namespace Emberdelve.UI
             Clear(parent);
             foreach(var entry in container.entries)
             {
-                if(!_profile.Catalog.TryResolveItem(entry.item.itemId,out var item,out _))continue;
+                if(!_profile.TryResolve(entry.item.itemId,out var item))continue;
                 int beltSlot=-1;
                 bool isBelt=area==PreparationArea.Bag && QuickBeltRules.TryGetSlot(new Vector2Int(entry.x,entry.y),container.width,out beltSlot);
                 if(beltOnly!=isBelt)continue;
@@ -362,7 +362,7 @@ namespace Emberdelve.UI
                 }
                 else {var shape=item.EffectiveFootprint;size=new Vector2(shape.x*step-2,shape.y*step-2);at=new Vector2(-container.width*step*.5f+entry.x*step+size.x*.5f,top-entry.y*step-size.y*.5f);}
                 var image=UiFactory.CreateImage(parent,"Item_"+entry.item.itemId,LootPanelStyle.Ink,size,at,Vector2.one*.5f,Vector2.one*.5f);
-                ItemInstance instance=null;if(item.IsEquippable)_profile.Catalog.TryRestore(entry.item,out instance,out _);
+                IItemDescription instance=null;if(item.IsEquippable)_profile.TryDescribe(entry.item,out instance);
                 LootPanelStyle.Decorate(image,item,instance); image.raycastTarget=false;
                 if(isBelt)
                 {
@@ -383,8 +383,8 @@ namespace Emberdelve.UI
                 int index=_stockPage*7+row;if(index>=_profile.Stock.Count)break;
                 var item=_profile.Stock[index];float y=222-row*44;
                 var label=Label(_stock,"Offer_"+item.itemId,item.displayName,14,new Vector2(-58,y),new Vector2(280,38));label.alignment=TextAnchor.MiddleLeft;
-                int price=OfflineProfile.BuyPrice(item);
-                if(OfflineProfile.BuyLot(item)>1)label.text=item.displayName+"  x"+OfflineProfile.BuyLot(item);
+                int price=_profile.Price(item);
+                if(_profile.Lot(item)>1)label.text=item.displayName+"  x"+_profile.Lot(item);
                 var buy=Button(_stock,"Buy_"+item.itemId,"BUY  "+price+"g",new Vector2(151,y),new Vector2(110,34),()=>Result(_profile.Buy(item.itemId,_profile.Revision,out var why),why));
                 buy.interactable=_snapshot.Gold>=price;
             }
@@ -393,7 +393,7 @@ namespace Emberdelve.UI
         {
             entry=null;item=null;if(_snapshot==null || _selected<0)return false;
             var entries=_snapshot.Container(_selectedArea).entries;if(_selected>=entries.Length)return false;
-            entry=entries[_selected];return _profile.Catalog.TryResolveItem(entry.item.itemId,out item,out _);
+            entry=entries[_selected];return _profile.TryResolve(entry.item.itemId,out item);
         }
         private void RenderDetail()
         {
@@ -403,8 +403,8 @@ namespace Emberdelve.UI
             {
                 _ghost = UiFactory.CreateImage(_root, "CarriedItem", LootPanelStyle.Ink,
                     (Vector2)carriedDefinition.EffectiveFootprint * 42, Vector2.zero, Vector2.one*.5f, Vector2.one*.5f);
-                ItemInstance carriedInstance = null;
-                if (carriedDefinition.IsEquippable) _profile.Catalog.TryRestore(carried.item, out carriedInstance, out _);
+                IItemDescription carriedInstance = null;
+                if (carriedDefinition.IsEquippable) _profile.TryDescribe(carried.item, out carriedInstance);
                 LootPanelStyle.Decorate(_ghost, carriedDefinition, carriedInstance);
                 foreach (var graphic in _ghost.GetComponentsInChildren<UnityEngine.UI.Graphic>()) graphic.raycastTarget = false;
                 _ghost.gameObject.AddComponent<CanvasGroup>().alpha = .75f;
@@ -414,7 +414,7 @@ namespace Emberdelve.UI
             _take.interactable=selected && (_selectedArea!=PreparationArea.Bag || QuickBeltRules.TryGetSlot(new Vector2Int(entry.x,entry.y),_snapshot.Ready.bag.width,out _));_store.interactable=_profile!=null && (_snapshot?.Ready.bag.entries.Length??0)>0;
             if(!selected){_detail.text="Select an item to inspect.\nPurchases go to the stash.\nOnly carried gear is lost on death.";_sell.GetComponentInChildren<UnityEngine.UI.Text>().text="SELL SELECTED";return;}
             ItemTooltipModel tip;
-            if(item.IsEquippable && _profile.Catalog.TryRestore(entry.item,out var instance,out _))tip=ItemTooltip.ForInstance(instance);
+            if(item.IsEquippable && _profile.TryDescribe(entry.item,out var instance))tip=ItemTooltip.ForInstance(instance);
             else tip=ItemTooltip.ForDefinition(item);
             if (entry.item.quantity > 1) tip.Title += "  x" + entry.item.quantity;
             _detail.text = tip.ToRichText(out _);

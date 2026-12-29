@@ -31,6 +31,34 @@ namespace Emberdelve.Combat.Tests
             // Only this fixture's generated directory, never Application.persistentDataPath.
             if(Directory.Exists(_directory))Directory.Delete(_directory,true);
         }
+        [Test] public void LobbyPreparationExposesDetachedKitAndChecksRevisionOnCommands()
+        {
+            IPreparation preparation = _profile;
+            var snapshot = preparation.Snapshot;
+            var gear = snapshot.Ready.equipment.entries.First().item;
+            Assert.True(preparation.TryResolve(gear.itemId, out var definition));
+            Assert.True(preparation.TryDescribe(gear, out var description));
+            Assert.AreSame(definition, description.Definition);
+            Assert.AreEqual(gear.uid, description.UidText);
+            snapshot.Gold = -1;
+            var stock = preparation.Stock.First(i => preparation.Price(i) <= preparation.Snapshot.Gold);
+            Assert.AreEqual(OfflineProfile.BuyLot(stock), preparation.Lot(stock));
+            Assert.True(preparation.Buy(stock.itemId, snapshot.Revision, out var reason), reason);
+            Assert.False(preparation.Buy(stock.itemId, snapshot.Revision, out _));
+            Assert.AreEqual(snapshot.Revision + 1, preparation.Revision);
+        }
+
+        [Test] public void LobbyRejectsMissingCharacterBeforeAccessingPersistentData()
+        {
+            var flow = LobbyAccess.Flow;
+            Assert.IsNotNull(flow);
+            Assert.False(flow.TryPrepare(null, null, out var profile, out var reason));
+            Assert.IsNull(profile);
+            Assert.IsNotEmpty(reason);
+            Assert.False(flow.TryDepart(null, out reason));
+            Assert.IsNotEmpty(reason);
+        }
+
         [Test] public void PreparationPhysicalBeltMovesSwapAndPersistWithoutDuplicatingItems()
         {
             int CountUnits() => _profile.Snapshot.Ready.bag.entries.Sum(e => e.item.quantity);

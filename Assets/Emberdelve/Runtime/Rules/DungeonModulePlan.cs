@@ -4,6 +4,40 @@ using Emberdelve.Rules;
 
 namespace Emberdelve.Level
 {
+    [Flags]
+    public enum DungeonModuleSockets : byte
+    {
+        None = 0,
+        North = 1 << 0,
+        East = 1 << 1,
+        South = 1 << 2,
+        West = 1 << 3,
+        All = North | East | South | West
+    }
+
+    public enum DungeonModuleKind : byte
+    {
+        Passage,
+        Entry,
+        Hall,
+        Ossuary,
+        Shrine,
+        Vault,
+        Extraction,
+        Bridge
+    }
+
+    /// <summary>The catalog fields and socket check required to verify a floor layout.</summary>
+    public interface IDungeonModuleSpec
+    {
+        string ModuleId { get; }
+        DungeonModuleKind Kind { get; }
+        DungeonModuleSockets AvailableSockets { get; }
+        int WidthCells { get; }
+        int HeightCells { get; }
+        bool HasValidSockets(out string reason);
+    }
+
     public enum DungeonModuleRole : byte
     {
         Combat,
@@ -37,6 +71,39 @@ namespace Emberdelve.Level
         public RoyalePartyMode? RoyaleMode { get; internal set; }
         public int Seed { get; internal set; }
 
+        public static bool TryCreate(int seed, DungeonModulePlacement[] placements,
+            IReadOnlyList<IDungeonModuleSpec> modules, out DungeonModulePlan plan, out string reason)
+        {
+            plan = null;
+            if (modules == null) { reason = "module catalog is missing"; return false; }
+            for (int i = 0; i < modules.Count; i++)
+                if (modules[i] == null) { reason = "module catalog contains a missing entry"; return false; }
+            var candidate = new DungeonModulePlan
+            {
+                Seed = seed, Placements = placements, CatalogHash = DungeonModulePlanCodec.ComputeCatalogHash(modules)
+            };
+            if (!candidate.Validate(out reason)) return false;
+            foreach (var placement in placements)
+                if (placement.ModuleIndex >= modules.Count) { reason = "module index is unavailable"; return false; }
+            candidate.LayoutHash = DungeonModulePlanCodec.ComputeHashForWire(candidate);
+            plan = candidate;
+            return true;
+        }
+
+        public static DungeonModuleSockets Rotate(DungeonModuleSockets sockets, byte clockwiseTurns)
+        {
+            for (int turn = 0; turn < clockwiseTurns; turn++)
+            {
+                DungeonModuleSockets rotated = DungeonModuleSockets.None;
+                if ((sockets & DungeonModuleSockets.North) != 0) rotated |= DungeonModuleSockets.East;
+                if ((sockets & DungeonModuleSockets.East) != 0) rotated |= DungeonModuleSockets.South;
+                if ((sockets & DungeonModuleSockets.South) != 0) rotated |= DungeonModuleSockets.West;
+                if ((sockets & DungeonModuleSockets.West) != 0) rotated |= DungeonModuleSockets.North;
+                sockets = rotated;
+            }
+            return sockets;
+        }
+
         public DungeonModulePlan WithRoyaleMode(RoyalePartyMode? mode)
         {
             if (mode.HasValue && (mode.Value < RoyalePartyMode.Solo || mode.Value > RoyalePartyMode.Trio))
@@ -44,7 +111,7 @@ namespace Emberdelve.Level
             if (!Validate(out string reason)) throw new InvalidOperationException(reason);
             var copy = new DungeonModulePlan { Seed = Seed, CatalogHash = CatalogHash,
                 Placements = (DungeonModulePlacement[])Placements.Clone(), RoyaleMode = mode };
-            copy.LayoutHash = DungeonModulePlanner.ComputeHashForWire(copy);
+            copy.LayoutHash = DungeonModulePlanCodec.ComputeHashForWire(copy);
             return copy;
         }
         public string CatalogHash { get; internal set; }
@@ -135,6 +202,6 @@ namespace Emberdelve.Level
             queue.Enqueue(next);
         }
 
-        internal static bool Has(DungeonModuleSockets value, DungeonModuleSockets flag) => (value & flag) != 0;
+        public static bool Has(DungeonModuleSockets value, DungeonModuleSockets flag) => (value & flag) != 0;
     }
 }

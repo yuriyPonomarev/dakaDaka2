@@ -58,10 +58,7 @@ namespace Emberdelve.Level
                     PlayerSpawnSlot = (byte)c
                 };
             }
-            plan = new DungeonModulePlan { Seed = seed, Placements = placements, CatalogHash = DungeonModulePlanner.ComputeCatalogHash(modules) };
-            plan.LayoutHash = DungeonModulePlanner.ComputeHashForWire(plan);
-            if (!plan.Validate(out reason)) { plan = null; return false; }
-            return true;
+            return DungeonModulePlan.TryCreate(seed, placements, modules, out plan, out reason);
         }
 
         /// <summary>Re-plans <paramref name="plan"/>'s seed and checks that it gives the same modules, turns and links.</summary>

@@ -4,9 +4,6 @@ using UnityEngine;
 
 namespace DakaDaka.CryptDemo
 {
-    /// <summary>What fills one doorway socket of the random crypt mini-map.</summary>
-    public enum SocketFill : byte { Wall, Rubble, Door, Open }
-
     /// <summary>
     /// Docking and door rules of the random crypt mini-map (owner's choices of 30 Nov: a 3 x 3 grid, doors closed at
     /// the start, monsters never open them). Probabilities are per doorway socket.
@@ -42,26 +39,6 @@ namespace DakaDaka.CryptDemo
         public int usableSockets;
     }
 
-    /// <summary>One planned doorway socket in map space (cell x, y has its centre at (32x, 0, 32y)).</summary>
-    public struct PlannedSocket
-    {
-        public Vector3 position;   // on the boundary between the cells, entry plane
-        public Vector3 intoA;      // horizontal unit vector from the boundary into cell A
-        public int cellA, cellB;   // cellB = -1: no partner, A's half is filled alone
-        public SocketFill fill;
-    }
-
-    public sealed class MiniMapPlan
-    {
-        public int seed, width, height, startCell, exitCell, startExitSteps;
-        public int[] cellModule, cellTurns;
-        public int passage = -1;
-        public readonly List<PlannedSocket> sockets = new List<PlannedSocket>();
-        public readonly List<Vector2Int> links = new List<Vector2Int>();
-
-        public Vector3 CellCentre(int cell) => new Vector3(cell % width * MiniMapPlanner.ModuleSize, 0f, cell / width * MiniMapPlanner.ModuleSize);
-    }
-
     /// <summary>
     /// Deterministic planner for the random crypt mini-map: places modules on the grid with quarter turns so that
     /// every room is reachable through doorways usable on both sides, then decides what fills each doorway. Uses its
@@ -76,7 +53,7 @@ namespace DakaDaka.CryptDemo
     /// </summary>
     public static class MiniMapPlanner
     {
-        public const float ModuleSize = 32f;
+        public const float ModuleSize = MiniMapPlan.ModuleSize;
 
         // local socket geometry: outward unit and along unit per side (0 S, 1 E, 2 N, 3 W)
         private static readonly int[] OutX = { 0, 1, 0, -1 }, OutZ = { -1, 0, 1, 0 };

@@ -303,7 +303,7 @@ namespace Emberdelve.UI
             if (_kitText == null) return;
             CharacterClassData cls = _classProvider != null ? _classProvider() : null;
             if (cls == null) { _kitText.text = ""; return; }
-            Emberdelve.Skills.SkillLoadoutStore.Get(cls, out SkillData[] actives, out SkillData[] passives);
+            LobbyAccess.Flow.ReadSkills(cls, out SkillData[] actives, out SkillData[] passives);
             string Names(SkillData[] list)
             {
                 var names = new System.Collections.Generic.List<string>();

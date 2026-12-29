@@ -105,7 +105,7 @@ namespace Emberdelve.EditorTools
             if (assembler == null) { Debug.LogError("[SpeckleReview] no MiniMapAssembler in " + SceneManager.GetActiveScene().path); return; }
             Debug.Log("[SpeckleReview] assembled: " + assembler.Assemble(20261208, false));
             Physics.SyncTransforms();
-            DakaDaka.CryptDemo.CryptDemoLamps.Lamp[] all = assembler.stream != null ? assembler.stream.allLamps : new DakaDaka.CryptDemo.CryptDemoLamps.Lamp[0];
+            DakaDaka.CryptDemo.CryptLightingData.Lamp[] all = assembler.stream != null ? assembler.stream.allLamps : new DakaDaka.CryptDemo.CryptLightingData.Lamp[0];
             Debug.Log("[SpeckleReview] scene " + SceneManager.GetActiveScene().path + ", lamps " + all.Length);
             var used = new List<Vector3>();
             int shot = 0;

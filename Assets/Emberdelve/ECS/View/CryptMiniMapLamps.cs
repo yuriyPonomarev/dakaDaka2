@@ -14,10 +14,10 @@ namespace DakaDaka.CryptDemo
     [RequireComponent(typeof(CryptDemoLamps))]
     public sealed class CryptMiniMapLamps : MonoBehaviour
     {
-        public CryptDemoLamps.Lamp[] allLamps = new CryptDemoLamps.Lamp[0];
-        public CryptDemoLamps.Pool[] allPools = new CryptDemoLamps.Pool[0];
-        public CryptDemoLamps.Shaft[] allShafts = new CryptDemoLamps.Shaft[0];
-        public CryptDemoLamps.Fog[] allFogs = new CryptDemoLamps.Fog[0];
+        public CryptLightingData.Lamp[] allLamps = new CryptLightingData.Lamp[0];
+        public CryptLightingData.Pool[] allPools = new CryptLightingData.Pool[0];
+        public CryptLightingData.Shaft[] allShafts = new CryptLightingData.Shaft[0];
+        public CryptLightingData.Fog[] allFogs = new CryptLightingData.Fog[0];
         [Tooltip("Seconds between reselections in Play.")] public float interval = 0.2f;
 
         private CryptDemoLamps _target;

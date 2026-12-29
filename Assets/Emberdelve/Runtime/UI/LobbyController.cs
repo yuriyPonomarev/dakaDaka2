@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using Emberdelve.Core;
 using Emberdelve.Data;
 using Emberdelve.UI;
@@ -7,11 +6,7 @@ using Emberdelve.Rules;
 
 namespace Emberdelve.Flow
 {
-    /// <summary>
-    /// Safe-room flow: pick a class, record it in RunContext, load the dungeon.
-    /// In a networked build this is where the session service would hand the client an agreed
-    /// RunContext instead of the player choosing locally.
-    /// </summary>
+    /// <summary>Displays the lobby and forwards class, mode and departure choices.</summary>
     [DisallowMultipleComponent]
     public sealed class LobbyController : MonoBehaviour
     {
@@ -41,8 +36,8 @@ namespace Emberdelve.Flow
             Time.timeScale = 1f;
 
             Canvas canvas = UiFactory.EnsureCanvas("Emberdelve_Lobby", 20);
-            RunContext.SelectRoyaleMode(RunContext.SelectedRoyaleMode ?? RoyalePartyMode.Solo);
-            _view.Build(canvas, classes, HandleSelect, HandleStart, RunContext.LastResult, RunContext.HasResult, HandleMode, HandleSkills);
+            LobbyAccess.Flow.SelectMode(LobbyAccess.Flow.Mode ?? RoyalePartyMode.Solo);
+            _view.Build(canvas, classes, HandleSelect, HandleStart, LobbyAccess.Flow.LastResult, LobbyAccess.Flow.HasResult, HandleMode, HandleSkills);
 
             if (classes != null && classes.Length > 0) HandleSelect(classes[0]);
 
@@ -62,7 +57,7 @@ namespace Emberdelve.Flow
         private void HandleMode(RoyalePartyMode mode)
         {
             if (NetLobbyBridge.ConnectingOrConnected) return;
-            RunContext.SelectRoyaleMode(mode); _view.SetMode(mode);
+            LobbyAccess.Flow.SelectMode(mode); _view.SetMode(mode);
         }
 
         private void HandleSelect(CharacterClassData classData)
@@ -70,7 +65,7 @@ namespace Emberdelve.Flow
             if (classData == null) return;
 
             _selected = classData;
-            RunContext.SelectClass(classData);
+            LobbyAccess.Flow.SelectClass(classData);
             _view.SetSelected(classData);
             GameEvents.RaiseToast($"{classData.displayName} selected");
         }
@@ -92,41 +87,10 @@ namespace Emberdelve.Flow
 
         private void StartOfflineRun()
         {
-            if (_selected == null)
-            {
-                GameEvents.RaiseToast("Choose a class first");
-                return;
-            }
-
-            // U3A5: while an online connection is starting or open, "Descend" would orphan it. Never true offline.
-            if (NetLobbyBridge.ConnectingOrConnected || NetLobbyBridge.HasNetworkSession)
-            {
-                GameEvents.RaiseToast("Cancel the online connection first");
-                return;
-            }
-
-            if (!NetLobbyBridge.TryGetRaidScene(out string scene, out string sceneError))
-            {
-                GameEvents.RaiseToast(sceneError);
-                Debug.LogError("[Emberdelve][Lobby] cannot start raid: " + sceneError);
-                return;
-            }
-
-            RunContext.SelectClass(Emberdelve.Skills.SkillLoadoutStore.Apply(_selected)); // the chosen skill kit rides on the class that enters the raid
-            RunContext.SelectRoyaleMode(RunContext.SelectedRoyaleMode ?? RoyalePartyMode.Solo);
-            RunContext.ClearNextRaidSeed();
-            if (!Emberdelve.Items.OfflineProfileSession.DepartEcs(RunContext.SelectedRoyaleMode.HasValue, out string reason))
+            if (!LobbyAccess.Flow.TryDepart(_selected, out string reason))
             {
                 GameEvents.RaiseToast(reason);
                 GetComponent<RaidPreparationScreen>()?.ShowFailure(reason);
-                return;
-            }
-            Debug.Log("[Emberdelve][Lobby] starting Squire Royale offline mode=" + RunContext.SelectedRoyaleMode);
-            try { SceneManager.LoadScene(scene); }
-            catch (System.Exception)
-            {
-                Emberdelve.Items.OfflineProfileSession.CancelDeparture(out _);
-                throw;
             }
         }
     }

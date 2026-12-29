@@ -310,7 +310,8 @@ namespace Emberdelve.AI
                         return new EnemyAttackPhase(1, telegraph + status.Elapsed, telegraph + timing.Windup);
                     if (status.Phase == SwingPhase.Active)
                         return new EnemyAttackPhase(2, status.Elapsed - timing.Windup, timing.Active);
-                    return EnemyAttackPhase.Recovery(status, UsesCinderClub, AttackVariantIndex);
+                    return EnemyAttackPhase.Recovery(status.Timing, status.Elapsed, status.Recoiled,
+                        status.WallContactSample, status.SampleCount, UsesCinderClub, AttackVariantIndex);
                 }
                 if (_brain != null && _brain.IsWindingUp)
                 {

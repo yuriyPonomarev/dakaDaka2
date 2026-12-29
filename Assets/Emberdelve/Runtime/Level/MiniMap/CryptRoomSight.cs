@@ -24,7 +24,7 @@ namespace DakaDaka.CryptDemo
         /// <summary>Off: everything is drawn (comparison renders).</summary>
         public static bool Enabled = true;
 
-        private const float Half = MiniMapPlanner.ModuleSize * .5f;
+        private const float Half = MiniMapPlan.ModuleSize * .5f;
         /// <summary>The doorway a view passes through, with a little to spare round the 2 x 2.7 m arch, m.</summary>
         private const float DoorHalf = 1.05f, DoorFoot = -.1f, DoorHead = 2.8f;
         /// <summary>A thing that reaches less than this past the line between two rooms is still inside the wall, m.</summary>
@@ -573,7 +573,7 @@ namespace DakaDaka.CryptDemo
         {
             if (_known.ContainsKey(renderer) || !renderer.enabled || renderer.forceRenderingOff) return;
             if (renderer.GetComponentInParent<ICombatEntity>() != null) return;
-            var door = chest == null ? renderer.GetComponentInParent<DungeonDoorInteractable>() : null;
+            var door = chest == null ? renderer.GetComponentInParent<ISceneDoor>() : null;
             var piece = new Piece
             {
                 Renderer = renderer, Casts = renderer.shadowCastingMode, Particles = renderer is ParticleSystemRenderer,

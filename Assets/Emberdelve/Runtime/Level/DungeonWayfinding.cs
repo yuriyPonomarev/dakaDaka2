@@ -6,8 +6,7 @@ namespace Emberdelve.Level
     /// <summary>Local exploration information only: no enemy, loot or unexplored-room markers.</summary>
     public static class DungeonWayfinding
     {
-        private static readonly string[] Headings = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
-        public static string Heading(float yaw) => Headings[Mathf.FloorToInt((Mathf.Repeat(yaw, 360f) + 22.5f) / 45f) % 8];
+        public static string Heading(float yaw) => DungeonCompass.Heading(yaw);
         public static string RoomAt(DungeonLayoutData layout, Vector3 position)
         {
             if (layout == null) return string.Empty;

@@ -5,30 +5,6 @@ using Emberdelve.Rules;
 
 namespace Emberdelve.Core
 {
-    public readonly struct RunResult
-    {
-        public readonly RunState Outcome;
-        public readonly string ClassName;
-        public readonly float LootValue;
-        public readonly int ItemsCollected;
-        public readonly int EnemiesSlain;
-        public readonly float DurationSeconds;
-
-        /// <summary>R7: the player this result belongs to (0 for a result built without one).</summary>
-        public readonly int PlayerId;
-
-        /// <summary>D3a: gear score of what the player wore when the run ended (display only; 0 when nothing was worn).</summary>
-        public readonly int GearScore;
-
-        public RunResult(RunState outcome, string className, float lootValue, int itemsCollected, int enemiesSlain, float duration, int playerId = 0, int gearScore = 0)
-        {
-            PlayerId = playerId;
-            GearScore = gearScore;
-            Outcome = outcome; ClassName = className; LootValue = lootValue;
-            ItemsCollected = itemsCollected; EnemiesSlain = enemiesSlain; DurationSeconds = duration;
-        }
-    }
-
     /// <summary>
     /// Carries the player's chosen class and the lobby-to-run handoff between scenes.
     /// Today it is filled locally in the lobby. In a networked build this same struct would be
