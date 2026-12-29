@@ -23,7 +23,7 @@ namespace Emberdelve.Player
     [RequireComponent(typeof(PlayerMovement))]
     [RequireComponent(typeof(PlayerLook))]
     [RequireComponent(typeof(HealthComponent))]
-    public sealed class PlayerRig : MonoBehaviour, PlayerView.IBody, ICombatEntity, IDefenseProvider, IStatusTarget, IDamageOutgoingProvider, IDamageFlatWeaponBonusProvider, IArmorRatingProvider, IActiveWeaponProvider, IWeaponChangeSource, ISkillCasterState, IAmmoSource, IAimPoseProvider, IHitShapeProvider, IGuardBreakDefender, IGuardStateSource, IMoveFlowSource, IPlayerOwned, IInteractionActor, IRunParticipant, IPlayerCombatFeedback, IKitSeedSource, IKitView, IMovementRollback, IActionSpeedSource, IInteractionSpeedSource, ISkillCooldownSource, IRiposteKit
+    public sealed class PlayerRig : MonoBehaviour, PlayerView.IBody, ICombatEntity, IDefenseProvider, IStatusTarget, IDamageOutgoingProvider, IDamageFlatWeaponBonusProvider, IArmorRatingProvider, IActiveWeaponProvider, IWeaponChangeSource, ISkillCasterState, IAmmoSource, IAimPoseProvider, IHitShapeProvider, IGuardBreakDefender, IGuardStateSource, IMoveFlowSource, IPlayerOwned, IInteractionActor, IRunParticipant, IPlayerCombatFeedback, IKitSeedSource, IKitView, IMovementRollback, IActionSpeedSource, IInteractionSpeedSource, ISkillCooldownSource, IRiposteKit, ICharacterSheetSource
     {
         /// <summary>Effective capture read by the offline authority; U3B must provide the server-owned equivalent.</summary>
         public float ActionSpeedFactor => EffectiveStats.IsReady ? EffectiveStats.ActionSpeedFactor : 1f;
@@ -408,6 +408,46 @@ namespace Emberdelve.Player
         public Equipment Equipment => equipment;
         public ClassLoadout Loadout => loadout;
         public CharacterClassData Class => _class;
+        Components.IArmorSource ICharacterSheetSource.Worn => Equipment;
+
+        void ICharacterSheetSource.ReadSkills(out IReadOnlyList<SkillData> active, out IReadOnlyList<SkillData> passive)
+        {
+            bool remote = PlayerView.SceneMode == LaunchMode.Client && Class != null;
+            active = remote ? Class.activeSkills : Skills != null ? Skills.ActiveSkills : null;
+            passive = remote ? Class.passiveSkills : Skills != null ? Skills.PassiveSkills : null;
+        }
+
+        // A preview of replicated gear must not rebuild this actor's authoritative stats.
+        private StatsComponent _portraitStats;
+
+        Components.CharacterDetails ICharacterSheetSource.ReadDetails()
+        {
+            bool remote = PlayerView.SceneMode == LaunchMode.Client;
+            bool ready;
+            AttributeScores scores;
+            if (remote && Class != null)
+            {
+                _portraitStats ??= new StatsComponent();
+                if (_portraitStats.Owner != Class) _portraitStats.Initialize(Class);
+                _portraitStats.RebuildFromInstances(Equipment != null ? Equipment.WornInstances : null);
+                scores = _portraitStats.EffectiveAttributes;
+                ready = _portraitStats.IsReady;
+            }
+            else
+            {
+                var snapshot = EffectiveStats;
+                scores = snapshot.Attributes.Effective;
+                ready = snapshot.AttributesReady;
+            }
+
+            var remoteMana = remote ? GetComponent<Emberdelve.UI.ICharacterManaView>() : null;
+            bool hasMana = remote ? remoteMana != null && remoteMana.HasCharacterMana : Mana != null;
+            float current = hasMana ? (remote ? remoteMana.CharacterMana : Mana.CurrentMana) : 0f;
+            float maximum = hasMana ? (remote ? remoteMana.CharacterMaxMana : Mana.MaxMana) : 0f;
+            return new Components.CharacterDetails(scores, CurrentHealth, MaxHealth, current, maximum,
+                GetArmorRating(), ready, hasMana);
+        }
+
         public WeaponData MainHandWeapon => _mainHand;
         public WeaponData OffhandWeapon => _offhand != null ? _offhand : (_class != null && !KitIsItems ? _class.offhandShield : null);
 
@@ -498,7 +538,7 @@ namespace Emberdelve.Player
         {
             WireRig();
             if (GetComponent<GuardZoneVisual>() == null) gameObject.AddComponent<GuardZoneVisual>();
-            if (GetComponent<Emberdelve.Feedback.WorldFootsteps>() == null) gameObject.AddComponent<Emberdelve.Feedback.WorldFootsteps>();
+            Emberdelve.Feedback.SceneAudio.Preview.Footsteps(gameObject);
         }
 
         /// <summary>

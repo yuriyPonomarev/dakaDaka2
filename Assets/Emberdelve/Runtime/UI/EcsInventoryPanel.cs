@@ -399,7 +399,7 @@ namespace Emberdelve.UI
                     }
                 }
                 var attributes = new AttributeSnapshot(profile.BaseAttributes,bonus);
-                sidebar.SetDetails(attributes.Effective,hp.Value,hp.Max,mana.Value,mana.Max,stats.Armor);
+                sidebar.SetDetails(new CharacterDetails(attributes.Effective, hp.Value, hp.Max, mana.Value, mana.Max, stats.Armor));
                 sidebar.SetSkills(ref profile,skills,ranged);
                 statsView.RefreshReplicated(attributes,hp,mana,stats,hands,ref profile,walk,weaponName);
             }

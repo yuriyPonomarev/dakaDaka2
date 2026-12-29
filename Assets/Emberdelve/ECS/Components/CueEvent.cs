@@ -166,6 +166,30 @@ namespace Emberdelve.Components
             return true;
         }
 
+        // A preview or the lobby may have no presentation world. Audio registers one immediate
+        // consumer for that case. Queued sounds must never also play through the fallback.
+        public static event System.Action<CueEvent> UnqueuedSound;
+
+        private static void Emit(CueEvent cue)
+        {
+            if (!TryPost(cue)) UnqueuedSound?.Invoke(cue);
+        }
+
+        public static void Play(Feedback.WorldSound sound, float3 position, float gain = 1f, float pitch = 1f, int source = 0)
+            => Emit(SoundEvent(sound, position, gain, pitch, source));
+
+        public static void PlayLocal(Feedback.WorldSound sound, float gain = 1f, float pitch = 1f)
+            => Emit(SoundEvent(sound, default, gain, pitch, flags: CueFlags.Local));
+
+        public static void PlayAttached(Feedback.WorldSound sound, int emitter, float3 position, float3 offset, float gain, float pitch)
+            => Emit(SoundEvent(sound, position, gain, pitch, emitter, CueFlags.Attached, emitter, offset));
+
+        public static void StopAttached(int emitter)
+            => Emit(new CueEvent { Type = CueKind.StopAttached, Source = emitter, LocalEmitter = emitter });
+
+        public static Feedback.WorldSound SwingFor(string weaponId) =>
+            ImpactFor(weaponId) == Feedback.WorldSound.BluntImpact ? Feedback.WorldSound.BluntSwing : Feedback.WorldSound.Swing;
+
         public static Feedback.WorldSound ImpactFor(string weaponId)
         {
             string id = weaponId ?? "";
@@ -178,12 +202,16 @@ namespace Emberdelve.Components
 
         public static bool Sound(Feedback.WorldSound sound, float3 point, float gain = 1f, float pitch = 1f,
             int source = 0, CueFlags flags = CueFlags.None, int emitter = 0, float3 offset = default)
+            => TryPost(SoundEvent(sound, point, gain, pitch, source, flags, emitter, offset));
+
+        private static CueEvent SoundEvent(Feedback.WorldSound sound, float3 point, float gain = 1f, float pitch = 1f,
+            int source = 0, CueFlags flags = CueFlags.None, int emitter = 0, float3 offset = default)
         {
-            return TryPost(new CueEvent
+            return new CueEvent
             {
                 Type = (CueKind)sound, Source = source, Point = point, Strength = gain,
                 Pitch = pitch, Flags = flags, LocalEmitter = emitter, Offset = offset
-            });
+            };
         }
     }
 }

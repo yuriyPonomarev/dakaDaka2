@@ -55,7 +55,7 @@ namespace Emberdelve.Items
     /// reports it through <see cref="BeginWeaponSet"/> / <see cref="CompleteWeaponSet"/>.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class Equipment : MonoBehaviour
+    public sealed class Equipment : MonoBehaviour, Emberdelve.Components.IArmorSource
     {
         /// <summary>
         /// Length of the slot arrays: one entry per <see cref="EquipmentSlot"/> numeric value (index 0 is None
@@ -145,6 +145,8 @@ namespace Emberdelve.Items
             Equipment existing = target.GetComponent<Equipment>();
             return existing != null ? existing : target.AddComponent<Equipment>();
         }
+
+        string Emberdelve.Components.IArmorSource.WornItemId(EquipmentSlot slot) => Equipped(slot)?.itemId;
 
         public ItemData Equipped(EquipmentSlot slot)
         {

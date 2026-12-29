@@ -1,4 +1,5 @@
 using Unity.Burst;
+using Emberdelve.Interaction;
 using Emberdelve.Components;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -33,12 +34,12 @@ namespace Emberdelve.Simulation.Player
                 float3 start = pose.ValueRO.Position + math.up() * (move.ValueRO.Crouched ? k.LowEye : k.Eye);
                 float2 aim = look.ValueRO.Degrees;
                 float3 forward = math.forward(quaternion.EulerZXY(math.radians(new float3(aim.y,aim.x,0))));
-                const float reach = 3f;
+                const float reach = InteractionRange.DefaultReach;
                 // The first solid wall terminates this ray, even when a chest is within reach behind it.
                 var ray = new RaycastInput { Start = start, End = start + forward * reach, Filter = new CollisionFilter
                     { BelongsTo = (uint)CollisionLayers.Body, CollidesWith = (uint)(CollisionLayers.World | CollisionLayers.Interact) } };
                 if (world.CastRay(ray, out var hit) && SystemAPI.HasComponent<Interactable>(hit.Entity) &&
-                    hit.Fraction * reach <= SystemAPI.GetComponent<Interactable>(hit.Entity).Reach)
+                    InteractionRange.WithinReach(hit.Fraction * reach, SystemAPI.GetComponent<Interactable>(hit.Entity).Reach))
                     target.ValueRW.Value = hit.Entity;
             }
         }

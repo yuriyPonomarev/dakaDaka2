@@ -3,6 +3,11 @@ using Emberdelve.Data;
 
 namespace Emberdelve.AI
 {
+    public static class EnemyAnimationParameters
+    {
+        public const string Alarmed = "Alarmed";
+    }
+
     /// <summary>Read-only presentation clock; the combat authority remains the only source of hits.</summary>
     public readonly struct EnemyAttackPhase
     {

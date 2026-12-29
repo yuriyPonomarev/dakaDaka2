@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Emberdelve.Data;
+using Emberdelve.Components;
 using Emberdelve.Items;
 using UnityEngine;
 
@@ -23,7 +24,7 @@ namespace Emberdelve.Player
             public readonly Dictionary<GameObject, bool> hidden = new Dictionary<GameObject, bool>();
         }
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        private Equipment _equipment;
+        private IArmorSource _equipment;
 #endif
         private bool _handsOnly;
         private int _handsLayer;
@@ -37,10 +38,11 @@ namespace Emberdelve.Player
         { EquipmentSlot.Head, EquipmentSlot.Chest, EquipmentSlot.Legs, EquipmentSlot.Hands, EquipmentSlot.Feet, EquipmentSlot.Back };
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        public void Bind(Equipment equipment, bool handsOnly = false)
+        public void Bind(IArmorSource equipment, bool handsOnly = false)
         {
-            if (_equipment == equipment && _handsOnly == handsOnly && _originalTransforms != null) return;
+            if (ReferenceEquals(_equipment, equipment) && !_hasVisualIds && _handsOnly == handsOnly && _originalTransforms != null) return;
             _equipment = equipment;
+            _hasVisualIds = false;
             BindModel(handsOnly);
         }
 #endif
@@ -77,7 +79,8 @@ namespace Emberdelve.Player
                 if (_handsOnly && slot != EquipmentSlot.Hands) continue;
                 string itemId = _hasVisualIds ? _visualIds[index] : null;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-                if (!_hasVisualIds && _equipment != null) itemId = _equipment.Equipped(slot)?.itemId;
+                if (!_hasVisualIds && _equipment != null && !(_equipment is UnityEngine.Object owner && !owner))
+                    itemId = _equipment.WornItemId(slot);
 #endif
                 if (_slots.TryGetValue(slot, out var previous) && previous.itemId == itemId) continue;
                 if (previous != null) { Remove(previous); _slots.Remove(slot); changed = true; }

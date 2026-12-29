@@ -128,7 +128,7 @@ namespace Emberdelve.Feedback
 
         public static void Play(WorldSound sound, Vector3 position, float gain = 1f, float pitch = 1f, int source = 0)
         {
-            if (!LocalCues.Sound(sound, position, gain, pitch, source)) AtPoint(sound, position, gain, pitch);
+            LocalCues.Play(sound, position, gain, pitch, source);
         }
 
         internal static void AtPoint(WorldSound sound, Vector3 position, float gain, float pitch)
@@ -144,9 +144,7 @@ namespace Emberdelve.Feedback
         public static void PlayAttached(WorldSound sound, Transform emitter, Vector3 localOffset, float gain = 1f, float pitch = 1f)
         {
             if (!emitter) return;
-            int id = emitter.GetInstanceID();
-            if (!LocalCues.Sound(sound, emitter.TransformPoint(localOffset), gain, pitch, id, CueFlags.Attached, id, localOffset))
-                OnEmitter(sound, emitter, localOffset, gain, pitch);
+            LocalCues.PlayAttached(sound, emitter.GetInstanceID(), emitter.TransformPoint(localOffset), localOffset, gain, pitch);
         }
 
         internal static void OnEmitter(WorldSound sound, Transform emitter, Vector3 localOffset, float gain, float pitch)
@@ -163,17 +161,14 @@ namespace Emberdelve.Feedback
 
         public static void PlayLocal(WorldSound sound, float gain = 1f, float pitch = 1f)
         {
-            if (!LocalCues.Sound(sound, default, gain, pitch, flags: CueFlags.Local))
-                LocalGameAudio.Play(sound, gain, pitch);
+            LocalCues.PlayLocal(sound, gain, pitch);
         }
 
         /// <summary>Silences every voice that follows <paramref name="emitter"/> (a flying fireball's roar when it bursts).</summary>
         public static void StopAttached(Transform emitter)
         {
             if (emitter == null) return;
-            int id = emitter.GetInstanceID();
-            if (!LocalCues.TryPost(new CueEvent { Type = CueKind.StopAttached, Source = id, LocalEmitter = id }))
-                StopEmitter(emitter);
+            LocalCues.StopAttached(emitter.GetInstanceID());
         }
 
         internal static void StopEmitter(Transform emitter)
@@ -288,7 +283,7 @@ namespace Emberdelve.Feedback
             // Voices run out naturally even at zero gain; walking back into range can reveal the remaining tail.
         }
 
-        public static WorldSound SwingFor(string weaponId) => ImpactFor(weaponId) == WorldSound.BluntImpact ? WorldSound.BluntSwing : WorldSound.Swing;
+        public static WorldSound SwingFor(string weaponId) => LocalCues.SwingFor(weaponId);
 
         public static WorldSound ImpactFor(string weaponId) => LocalCues.ImpactFor(weaponId);
 

@@ -4,6 +4,11 @@ using UnityEngine;
 
 namespace Emberdelve.Player
 {
+    public interface IClothPoseSource
+    {
+        bool HoldsPose { get; }
+    }
+
     /// <summary>
     /// Secondary motion of a worn sheet (cloak): a small grid of points hung from one rig bone, integrated in world space so the
     /// cloth trails behind a moving wearer and swings on turns and stops, kept off the body by capsules that follow the rig.
@@ -217,7 +222,7 @@ namespace Emberdelve.Player
             return Mathf.Max(1e-4f, (Mathf.Abs(scale.x) + Mathf.Abs(scale.y) + Mathf.Abs(scale.z)) / 3f);
         }
 
-        private RemoteWeaponPresentation _wearer;
+        private IClothPoseSource _wearer;
         private bool _soughtWearer;
         private float _waited;
         private void OnEnable() { _live = false; }
@@ -229,8 +234,8 @@ namespace Emberdelve.Player
             if (!_renderer.enabled || !_renderer.isVisible) { _live = false; _waited = 0f; return; }
             // Behind a wall the wearer's body keeps its pose between solves (RemoteWeaponPresentation.HoldsPose); the sheet hangs on
             // its bones and waits with it.
-            if (_wearer == null && !_soughtWearer) { _soughtWearer = true; _wearer = GetComponentInParent<RemoteWeaponPresentation>(); }
-            if (_wearer != null && _wearer.HoldsPose) { _waited += Time.deltaTime; return; }
+            if (_wearer == null && !_soughtWearer) { _soughtWearer = true; _wearer = GetComponentInParent<IClothPoseSource>(); }
+            if (_wearer is Component source && source && _wearer.HoldsPose) { _waited += Time.deltaTime; return; }
             Simulate(Time.deltaTime + _waited);
             _waited = 0f;
         }

@@ -104,10 +104,9 @@ namespace Emberdelve.UI
             Frame(image, Color.Lerp(Ink, rarity, .65f));
             Image icon = UiFactory.CreateImage(image.transform, "ItemIcon", Color.Lerp(item.iconColor, Color.white, .38f),
                 Vector2.zero, Vector2.zero, new Vector2(.5f, .5f), new Vector2(.5f, .5f));
-            var catalog = ItemVisualCatalog.Load();
-            ItemVisualCatalog.Entry model = null;
-            bool authored = catalog != null && catalog.TryGet(item.itemId, out model) && model.icon != null;
-            icon.sprite = authored ? model.icon : Icon(item);
+            var sprite = Emberdelve.Interaction.ItemPresentation.Icon(item.itemId);
+            bool authored = sprite != null;
+            icon.sprite = authored ? sprite : Icon(item);
             if (authored) icon.color = Color.white;
             icon.preserveAspect = authored || showName || image.rectTransform.sizeDelta.y < 100f; icon.raycastTarget = false;
             icon.rectTransform.anchorMin = Vector2.zero; icon.rectTransform.anchorMax = Vector2.one;

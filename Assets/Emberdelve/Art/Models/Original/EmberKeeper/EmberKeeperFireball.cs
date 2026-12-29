@@ -73,8 +73,8 @@ namespace Emberdelve.Art
             burstAge = 0f;
             if (Application.isPlaying)
             {
-                Emberdelve.Feedback.WorldAudio.StopAttached(transform);
-                Emberdelve.Feedback.WorldAudio.Play(Emberdelve.Feedback.WorldSound.FireballBurst, point, 1f);
+                Emberdelve.Feedback.SceneAudio.StopAttached(transform);
+                Emberdelve.Components.LocalCues.Play(Emberdelve.Feedback.WorldSound.FireballBurst, point, 1f);
             }
             ContactPoint = point;
             ContactCollider = met;
@@ -101,7 +101,7 @@ namespace Emberdelve.Art
         private void Start()
         {
             if (Application.isPlaying && !Bursting && !Finished)
-                Emberdelve.Feedback.WorldAudio.PlayAttached(Emberdelve.Feedback.WorldSound.FireballFlight, transform, Vector3.zero, .8f);
+                Emberdelve.Feedback.SceneAudio.PlayAttached(Emberdelve.Feedback.WorldSound.FireballFlight, transform, Vector3.zero, .8f);
         }
 
         private void Update() => Step(Time.deltaTime);

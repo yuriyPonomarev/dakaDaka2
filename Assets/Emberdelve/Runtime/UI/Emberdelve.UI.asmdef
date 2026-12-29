@@ -9,8 +9,6 @@
     "Unity.NetCode",
     "Unity.Collections",
     "UnityEngine.UI",
-    "Emberdelve.View",
-    "Emberdelve.Audio",
     "Emberdelve.UI"
   ],
   "includePlatforms": [],

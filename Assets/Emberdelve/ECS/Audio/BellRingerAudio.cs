@@ -19,7 +19,7 @@ namespace Emberdelve.AI
             public float[] times;
         }
 
-        public const string AlarmedParameter = "Alarmed";
+        public const string AlarmedParameter = EnemyAnimationParameters.Alarmed;
 
         [SerializeField] private Animator animator;
         [SerializeField] private StateStrikes[] strikes = new StateStrikes[0];

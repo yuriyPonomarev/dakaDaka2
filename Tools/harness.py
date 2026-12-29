@@ -79,7 +79,8 @@ def select(paths, sets):
             why = "documentation only"
         elif p in ("Tools/Run-EcsBaseline.ps1", "Tools/Measure-EcsStartup.ps1", "Tools/Architecture/measure_legacy.py"):
             harness_tests, why = True, "test the offline measurement harness; archived Release replay is explicit"
-        elif p.startswith(("Tools/tests/", "Tools/Architecture/Ecs/")) or p in ("Tools/Architecture/check_layers.py", "Tools/Architecture/layers.json", "Tools/harness.py", "Tools/Get-WorkStatus.ps1", "Tools/Configure-TestFirewall.ps1"):
+        elif p.startswith(("Tools/tests/", "Tools/Architecture/Ecs/")) or p in ("Tools/Architecture/check_layers.py", "Tools/Architecture/layers.json", "Tools/harness.py", "Tools/Get-WorkStatus.ps1", "Tools/Configure-TestFirewall.ps1",
+                                                                    "Tools/Clean-Artifacts.ps1", "Tools/ArtifactRetention.ps1"):
             harness_tests, why = True, "harness tooling tests"
         elif p.startswith("Assets/Emberdelve/ECS/Tests/") and p.endswith(".cs"):
             file_edit, why = True, "ECS EditMode tests"
@@ -152,7 +153,7 @@ def select(paths, sets):
         elif p in ("Assets/Emberdelve/Editor/EcsCueFight.csv", "Assets/Emberdelve/Editor/EmberdelveEcsCuesGate.cs"):
             gates, why = ["EcsCues"], "recorded fight and cue window"
         elif p in ("Assets/Emberdelve/ECS/Components/CueEvent.cs", "Assets/Emberdelve/ECS/Net/CueSystems.cs",
-                   "Assets/Emberdelve/ECS/Audio/CueAudioSystems.cs", "Assets/Emberdelve/ECS/View/CombatFxSystem.cs"):
+                   "Assets/Emberdelve/Runtime/Core/SceneAudio.cs", "Assets/Emberdelve/ECS/Audio/CueAudioSystems.cs", "Assets/Emberdelve/ECS/View/CombatFxSystem.cs"):
             gates, why, file_edit = ["EcsCues"], "local and snapshot reaction delivery", True
             fixture = "AudioTests"
         elif p in ("Assets/Emberdelve/ECS/Components/CollisionLayers.cs",
@@ -191,15 +192,17 @@ def select(paths, sets):
         elif p in ("Assets/Emberdelve/ECS/View/WorldLightAppearance.cs", "Assets/Emberdelve/ECS/View/MoonlitRuinsEnvironment.cs",
                    "Assets/Emberdelve/Runtime/Feedback/WorldLightAppearance.cs", "Assets/Emberdelve/Resources/Emberdelve/LocalLightHaze.shader", "Assets/Emberdelve/Runtime/Level/MoonlitRuinsEnvironment.cs"):
             gates, why, file_edit = ["Visual", "NetEcsEscape"], "lighting presentation and player/late-join camera setup", True
-        elif p in ("Assets/Emberdelve/ECS/Audio/WorldAudio.cs", "Assets/Emberdelve/Runtime/Feedback/WorldAudio.cs", "Assets/Emberdelve/Runtime/Feedback/WorldFootsteps.cs", "Assets/Emberdelve/Runtime/Feedback/FlameAudio.cs", "Assets/Emberdelve/Runtime/Feedback/DungeonAmbience.cs", "Assets/Emberdelve/Runtime/Feedback/ProceduralAudio.cs", "Assets/Emberdelve/Runtime/Feedback/FeedbackDirector.cs"):
+        elif p in ("Assets/Emberdelve/ECS/Audio/WorldAudio.cs", "Assets/Emberdelve/ECS/Audio/WorldFootsteps.cs",
+                   "Assets/Emberdelve/ECS/Audio/DungeonAmbience.cs", "Assets/Emberdelve/Runtime/Feedback/WorldAudio.cs", "Assets/Emberdelve/Runtime/Feedback/WorldFootsteps.cs", "Assets/Emberdelve/Runtime/Feedback/FlameAudio.cs", "Assets/Emberdelve/Runtime/Feedback/DungeonAmbience.cs", "Assets/Emberdelve/Runtime/Feedback/ProceduralAudio.cs", "Assets/Emberdelve/Runtime/Feedback/FeedbackDirector.cs"):
             gates, why, file_edit = ["NetEcsSlice", "NetEcsFloor", "NetEcsEscape", "Visual"], "spatial audio, combat presentation and lit/covered room state; audio fixtures also required", True
-        elif p == "Assets/Emberdelve/Runtime/Feedback/PlayerActionAudio.cs":
+        elif p in ("Assets/Emberdelve/Runtime/Feedback/PlayerActionAudio.cs", "Assets/Emberdelve/ECS/Audio/PlayerActionAudio.cs",
+                   "Assets/Emberdelve/Runtime/Flow/PreviewAudio.cs", "Assets/Emberdelve/ECS/Audio/PreviewAudioInputs.cs"):
             gates, why, file_edit = ["NetEcsSlice", "NetEcsItems", "NetEcsRaid"], "weapon actions, equipment and floor transitions", True
             fixture = "AudioTests"
         elif p == "Assets/Emberdelve/Runtime/Feedback/SoundEventWindow.cs":
             gates, why, file_edit = ["NetEcsSlice"], "deduplicating replicated hit sounds", True
             fixture = "AudioTests"
-        elif p in ("Assets/Emberdelve/ECS/Audio/UiSoundFeedback.cs", "Assets/Emberdelve/ECS/Audio/LocalGameAudio.cs",
+        elif p in ("Assets/Emberdelve/ECS/UI/UiSoundFeedback.cs", "Assets/Emberdelve/ECS/Audio/UiSoundFeedback.cs", "Assets/Emberdelve/ECS/Audio/LocalGameAudio.cs",
                    "Assets/Emberdelve/Runtime/UI/UiSoundFeedback.cs", "Assets/Emberdelve/Runtime/Feedback/LocalGameAudio.cs"):
             gates, why, file_edit = ["Visual", "NetEcsItems"], "local UI and inventory feedback", True
             fixture = "AudioTests"

@@ -89,8 +89,7 @@ namespace Emberdelve.AI
             if (animator == null) animator = GetComponentInChildren<Animator>();
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             _agent = GetComponentInParent<EnemyAgent>();
-            if (_agent != null && _agent.GetComponent<Emberdelve.Feedback.WorldFootsteps>() == null)
-                _agent.gameObject.AddComponent<Emberdelve.Feedback.WorldFootsteps>();
+            if (_agent != null) Emberdelve.Feedback.SceneAudio.Preview.Footsteps(_agent.gameObject);
 #endif
 
             _speedHash = Animator.StringToHash(SpeedParameter);
@@ -115,7 +114,7 @@ namespace Emberdelve.AI
             _bowRig = GetComponent<EnemyBowRig>();
             _strides = GetComponent<LocomotionStrides>();
             _locoScaleHash = Animator.StringToHash(LocomotionGait.ScaleParameter);
-            _alarmedHash = Animator.StringToHash(BellRingerAudio.AlarmedParameter);
+            _alarmedHash = Animator.StringToHash(EnemyAnimationParameters.Alarmed);
             if (animator != null)
                 foreach (AnimatorControllerParameter p in animator.parameters)
                 {
@@ -200,7 +199,7 @@ namespace Emberdelve.AI
                 {
                     _dead = true;
                     SkeletonBreak.Arm(animator);
-                    Emberdelve.Feedback.WorldAudio.PlayAttached(Emberdelve.Feedback.WorldSound.EnemyDeath, _agent.transform, Vector3.up, .65f);
+                    Emberdelve.Feedback.SceneAudio.PlayAttached(Emberdelve.Feedback.WorldSound.EnemyDeath, _agent.transform, Vector3.up, .65f);
                     animator.ResetTrigger(_attackHash);
                     animator.ResetTrigger(_hitHash);
                     animator.SetBool(_deadHash, true);
@@ -239,9 +238,9 @@ namespace Emberdelve.AI
             bool caster = _agent.IsCaster;
             // A caster's charge cue runs from the start of its windup and ends in the throw, so the release itself adds nothing.
             if (caster && phase.Phase == 1 && _soundPhase != 1)
-                Emberdelve.Feedback.WorldAudio.PlayAttached(Emberdelve.Feedback.WorldSound.FireballCharge, _agent.transform, Vector3.up * 1.5f, .9f);
+                Emberdelve.Feedback.SceneAudio.PlayAttached(Emberdelve.Feedback.WorldSound.FireballCharge, _agent.transform, Vector3.up * 1.5f, .9f);
             if (!caster && phase.Phase == 2 && _soundPhase != 2)
-                Emberdelve.Feedback.WorldAudio.PlayAttached(archer ? Emberdelve.Feedback.WorldSound.Bow :
+                Emberdelve.Feedback.SceneAudio.PlayAttached(archer ? Emberdelve.Feedback.WorldSound.Bow :
                     _agent.UsesCinderClub ? Emberdelve.Feedback.WorldSound.BluntSwing : Emberdelve.Feedback.WorldSound.Swing, _agent.transform, Vector3.up, .8f);
             _soundPhase = phase.Phase;
             if (_bowRig != null)
@@ -406,7 +405,7 @@ namespace Emberdelve.AI
         private void HandleDamaged(DamageInfo damage)
         {
             if (_agent != null && !_agent.IsDead && damage.Amount > 0f)
-                Emberdelve.Feedback.WorldAudio.PlayAttached(Emberdelve.Feedback.WorldSound.EnemyHurt, _agent.transform, Vector3.up, .5f);
+                Emberdelve.Feedback.SceneAudio.PlayAttached(Emberdelve.Feedback.WorldSound.EnemyHurt, _agent.transform, Vector3.up, .5f);
             if (bloodEffect != null && _agent != null && damage.Amount > 0f)
             {
                 Vector3 point = damage.Point;
@@ -534,9 +533,9 @@ namespace Emberdelve.AI
             if (!fresh && phase.Phase != _attackPhase.Phase)
             {
                 if (IsKeeperVisual && phase.Phase == 1)
-                    Feedback.WorldAudio.PlayAttached(Feedback.WorldSound.FireballCharge, transform, Vector3.up * 1.5f, .9f);
+                    Emberdelve.Feedback.SceneAudio.PlayAttached(Feedback.WorldSound.FireballCharge, transform, Vector3.up * 1.5f, .9f);
                 if (!IsKeeperVisual && phase.Phase == 2)
-                    Feedback.WorldAudio.PlayAttached(IsArcherVisual ? Feedback.WorldSound.Bow : Feedback.WorldSound.Swing, transform, Vector3.up, .8f);
+                    Emberdelve.Feedback.SceneAudio.PlayAttached(IsArcherVisual ? Feedback.WorldSound.Bow : Feedback.WorldSound.Swing, transform, Vector3.up, .8f);
             }
             _attackPhase = phase;
             _attackVariant = attack.Variant;

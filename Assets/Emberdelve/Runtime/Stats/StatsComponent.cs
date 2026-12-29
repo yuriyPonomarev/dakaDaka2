@@ -252,7 +252,7 @@ namespace Emberdelve.Stats
         /// and are not applied by this slice: they are deferred to the next numeric-affix slice with their own
         /// semantics, and are named there instead of being ignored in silence.
         /// </summary>
-        public void RebuildFromInstances(IReadOnlyList<ItemInstance> equipped)
+        public void RebuildFromInstances(IReadOnlyList<IItemDescription> equipped)
         {
             if (!_ready || _owner == null) return;
 
@@ -269,7 +269,7 @@ namespace Emberdelve.Stats
         /// The authored half of the worn gear, read through each instance's own definition so a rolled piece of
         /// gear never loses its fixed properties. Null entries and instances with no definition are skipped.
         /// </summary>
-        public static AttributeBonuses SumFixedBonusesFromInstances(IReadOnlyList<ItemInstance> equipped)
+        public static AttributeBonuses SumFixedBonusesFromInstances(IReadOnlyList<IItemDescription> equipped)
         {
             if (equipped == null || equipped.Count == 0) return AttributeBonuses.None;
 
@@ -277,7 +277,7 @@ namespace Emberdelve.Stats
 
             for (int i = 0; i < equipped.Count; i++)
             {
-                ItemInstance worn = equipped[i];
+                IItemDescription worn = equipped[i];
                 if (worn == null || worn.Definition == null) continue;
                 total = total.Plus(worn.Definition.AttributeBonusTotals);
             }
@@ -288,7 +288,7 @@ namespace Emberdelve.Stats
         /// <summary>The rolled ability-score affixes of every supplied instance, summed unclamped here: the
         /// 1..30 bound belongs to the effective score and the 1..3 whole-number band was enforced when the
         /// affix was rolled, so this pass neither clamps nor re-rolls anything.</summary>
-        public static AttributeBonuses SumRolledAttributeAffixBonuses(IReadOnlyList<ItemInstance> equipped)
+        public static AttributeBonuses SumRolledAttributeAffixBonuses(IReadOnlyList<IItemDescription> equipped)
         {
             if (equipped == null || equipped.Count == 0) return AttributeBonuses.None;
 
@@ -308,7 +308,7 @@ namespace Emberdelve.Stats
         /// Attribute-key amounts are whole numbers by the catalog's own integrality rule, so the whole-number
         /// step below is exact for any record a validated instance can hold.
         /// </summary>
-        public static AttributeBonuses SumRolledAttributeAffixBonuses(ItemInstance instance)
+        public static AttributeBonuses SumRolledAttributeAffixBonuses(IItemDescription instance)
         {
             if (instance == null) return AttributeBonuses.None;
 
@@ -330,7 +330,7 @@ namespace Emberdelve.Stats
 
         /// <summary>Fixed plus rolled, i.e. the amendment's "effective equipment bonus = base fixed
         /// bonuses/modifiers + rolled affixes", with each part summed exactly once per worn slot.</summary>
-        public static AttributeBonuses SumBonusesFromInstances(IReadOnlyList<ItemInstance> equipped)
+        public static AttributeBonuses SumBonusesFromInstances(IReadOnlyList<IItemDescription> equipped)
         {
             return SumFixedBonusesFromInstances(equipped).Plus(SumRolledAttributeAffixBonuses(equipped));
         }

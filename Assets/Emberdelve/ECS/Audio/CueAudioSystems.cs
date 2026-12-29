@@ -148,6 +148,16 @@ namespace Emberdelve.Audio
             }
         }
 
+#if UNITY_EDITOR
+        [UnityEditor.InitializeOnLoadMethod]
+#endif
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void InstallFallback()
+        {
+            LocalCues.UnqueuedSound -= Play;
+            LocalCues.UnqueuedSound += Play;
+        }
+
         private static void Play(CueEvent cue)
         {
             var sound = (WorldSound)cue.Type;

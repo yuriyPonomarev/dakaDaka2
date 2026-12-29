@@ -237,7 +237,7 @@ namespace Emberdelve.UI
         {
             if (IsOpen || RunEnded) return;
             IsOpen = true;
-            if (!IsLootCompanion) WorldAudio.PlayLocal(WorldSound.UiOpen);
+            if (!IsLootCompanion) Emberdelve.Components.LocalCues.PlayLocal(WorldSound.UiOpen);
             InventoryInputFocus.Open(this);
 
             if (_root != null) _root.gameObject.SetActive(true);
@@ -260,7 +260,7 @@ namespace Emberdelve.UI
         {
             if (!IsOpen) return;
             IsOpen = false;
-            if (!IsLootCompanion) WorldAudio.PlayLocal(WorldSound.UiClose);
+            if (!IsLootCompanion) Emberdelve.Components.LocalCues.PlayLocal(WorldSound.UiClose);
             CancelSplit();
             InventoryInputFocus.Close(this);
 
@@ -1296,7 +1296,7 @@ namespace Emberdelve.UI
             ulong previousRevision = _inventory.Revision;
             bool accepted = _model.Submit(InventoryCommandKind.Split,source,default,cell,EquipmentSlot.None,
                 Guid.Empty,Guid.Empty,out var reason,_splitAmount);
-            if (accepted && _inventory.Revision != previousRevision) WorldAudio.PlayLocal(WorldSound.ItemMove);
+            if (accepted && _inventory.Revision != previousRevision) Emberdelve.Components.LocalCues.PlayLocal(WorldSound.ItemMove);
             if (accepted) { CancelSplit(); Rebuild(); }
             else GameEvents.RaiseToast(ToastOwner,reason);
         }
@@ -1327,7 +1327,7 @@ namespace Emberdelve.UI
                 expectedSourceGearUid, expectedTargetGearUid, out reason);
             // A remote submission is only queued; its accepted result supplies the cue instead.
             if (accepted && _inventory != null && _inventory.Revision != previousRevision)
-                WorldAudio.PlayLocal(WorldSound.ItemMove);
+                Emberdelve.Components.LocalCues.PlayLocal(WorldSound.ItemMove);
             return accepted;
         }
 

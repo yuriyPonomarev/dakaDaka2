@@ -1,9 +1,6 @@
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-using LaunchMode = Emberdelve.Components.LaunchMode;
 using UnityEngine;
-using Emberdelve.AI;
-using Emberdelve.Core;
-using Emberdelve.Player;
+using Emberdelve.Components;
 
 namespace Emberdelve.Feedback
 {
@@ -37,7 +34,7 @@ namespace Emberdelve.Feedback
     {
         public bool Audible { get; set; } = true;
         public bool? ReplicatedCrouched { get; set; }
-        public bool IsCrouched => ReplicatedCrouched ?? (_player != null && _player.Movement != null && _player.Movement.IsCrouched);
+        public bool IsCrouched => ReplicatedCrouched ?? (_actor?.Crouched ?? false);
         public float StepGain => IsCrouched ? .13f : .5f;
         public float StepStride => IsCrouched ? 1.05f : 1.45f;
         public int StepRequests => _step;
@@ -45,8 +42,7 @@ namespace Emberdelve.Feedback
         public int LandingRequests { get; private set; }
         public float LastRequestedGain { get; private set; }
         public WorldSound LastRequestedSurface { get; private set; } = WorldSound.Step;
-        private PlayerRig _player;
-        private EnemyAgent _enemy;
+        private IPreviewActor _actor;
         private FootstepCadence _cadence;
         private int _mask;
         private int _step;
@@ -62,35 +58,33 @@ namespace Emberdelve.Feedback
         private uint _variation;
         private void Awake()
         {
-            _player = GetComponent<PlayerRig>();
-            if (_player != null)
+            _actor = PreviewAudioInputs.Actor(gameObject);
+            if (_actor.Player)
             {
                 var actions = GetComponent<PlayerActionAudio>();
-                if (actions == null) actions = gameObject.AddComponent<PlayerActionAudio>();
-                actions.Bind(_player);
+                if (!actions) actions = gameObject.AddComponent<PlayerActionAudio>();
+                actions.Bind(_actor.Player);
             }
-            _enemy = GetComponent<EnemyAgent>();
-            _mask = LayerMask.GetMask(GameConfig.LevelLayerName);
+            _mask = LayerMask.GetMask(LegacyLayers.Level);
             _variation = unchecked((uint)GetInstanceID()) | 1u;
         }
         private void LateUpdate()
         {
-            if (_player != null)
+            if (_actor.Player)
             {
-                bool playerAlive = !_player.IsDead;
+                bool playerAlive = !_actor.Dead;
                 // One physical death voice per actor, from either authority health or replicated vitals.
                 // A body already dead on the first observation never replays its death.
                 if (_lifeSeeded && _wasAlive && !playerAlive && Audible)
-                    WorldAudio.PlayAttached(WorldSound.Death, _player.transform, Vector3.up * 1.4f, .8f);
+                    WorldAudio.PlayAttached(WorldSound.Death, _actor.Player.transform, Vector3.up * 1.4f, .8f);
                 _wasAlive = playerAlive;
                 _lifeSeeded = true;
             }
             Vector3 position = transform.position;
             float dt = Time.deltaTime;
-            bool alive = Audible && (_player == null || (!_player.IsDead && _player.IsInPlay)) &&
-                (_enemy == null || (!_enemy.IsDead && !_enemy.IsDormant && !_enemy.IsWaking));
+            bool alive = Audible && _actor.Audible;
             bool grounded = WorldAudio.FindFooting(position, _mask, out Vector3 groundPoint, out Component support);
-            uint generation = _player != null ? _player.FloorMovementGeneration : 0;
+            uint generation = _actor.Generation;
             Vector3 delta = position - _previousPosition;
             float planarDistance = new Vector2(delta.x, delta.z).magnitude;
             bool discontinuity = dt <= 0f || dt > .25f || planarDistance > 12f * dt ||
@@ -115,11 +109,7 @@ namespace Emberdelve.Feedback
                     // This also works on interpolated remote rigs, whose movement component is disabled.
                     // Walking off a ledge has no upward takeoff and must remain silent.
                     bool upwardTakeoff = verticalSpeed > 1.2f;
-                    if (_player != null && _player.Movement != null && (PlayerView.SceneMode != LaunchMode.Client || _player.IsLocallyControlled))
-                    {
-                        _player.Movement.CaptureStep(out var motion);
-                        upwardTakeoff &= motion.VerticalVelocity > 0f;
-                    }
+                    upwardTakeoff &= _actor.AllowsJump();
                     if (!_suppressUntilGrounded && upwardTakeoff)
                     {
                         JumpRequests++;

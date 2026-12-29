@@ -1,8 +1,60 @@
 using System;
+using Emberdelve.Core;
+using Emberdelve.Components;
 using UnityEngine;
 
 namespace Emberdelve.Interaction
 {
+    /// <summary>
+    /// Optional authority check for interaction hosts that admit actors to a live run. Test/fake hosts can
+    /// omit it and retain the geometry-only behavior; production hosts reject impostors before interactables
+    /// roll, open, collect, or extract.
+    /// </summary>
+    public interface IInteractionAdmissionSource
+    {
+        bool IsInteractionActorAdmitted(IInteractionActor actor, out string reason);
+    }
+
+    /// <summary>Validate the actor before querying the scene. The host checks admission again on completion.</summary>
+    public static class InteractionRules
+    {
+        public const float DefaultReach = InteractionRange.DefaultReach;
+        public static float ReachOf(object host) => InteractionRange.ReachOf(host);
+
+        public static bool Validate(IInteractionActor actor, Component target, float reach, out string reason)
+        {
+            if (!InteractionRange.CanStart(actor != null, actor != null && actor.IsAlive, target != null, reach, out reason))
+                return false;
+            Vector3 origin = actor.InteractionOrigin;
+            if (!InteractionRange.IsFinite(origin)) { reason = "Invalid interaction origin"; return false; }
+            Vector3 point = SceneState.Contacts.ClosestPoint(target, origin);
+            if (!InteractionRange.TryMeasure(origin, point, reach, out var distance, out reason)) return false;
+            const float slack = InteractionRange.LineOfSightSlack;
+            if (distance <= slack * 2f) return true;
+            int mask = LayerMask.GetMask(GameConfig.LevelLayerName);
+            if (mask == 0 || !SceneState.Contacts.LevelBlocks(origin, (point - origin) / distance, distance - slack, mask))
+                return true;
+            reason = "No line of sight";
+            return false;
+        }
+
+        /// <summary>Validates host admission first when the host owns an admission boundary, then geometry.</summary>
+        public static bool Validate(IInteractionActor actor, Component target, float reach, object host, out string reason)
+        {
+            if (host is IInteractionAdmissionSource admission
+                && !admission.IsInteractionActorAdmitted(actor, out reason)) return false;
+            return Validate(actor, target, reach, out reason);
+        }
+    }
+
+    public static class ItemPresentation
+    {
+        public delegate ICharacterPortrait CreatePortrait(GameObject prefab, IArmorSource source, out RenderTexture texture);
+        public static CreatePortrait Portrait { get; internal set; }
+        public static Func<string, Sprite> Icon { get; internal set; }
+        internal static Func<string, GameObject> Pickup { get; set; }
+    }
+
     public interface ISceneLight { bool IsLit { get; } }
     public interface ISceneDoor { bool IsSecret { get; } }
     public interface ILootOutlineTarget { Transform LootVisual { get; } }

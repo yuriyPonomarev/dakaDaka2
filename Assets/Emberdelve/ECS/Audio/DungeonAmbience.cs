@@ -1,9 +1,6 @@
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
 using UnityEngine;
-using Emberdelve.AI;
-using Emberdelve.Combat;
-using Emberdelve.Core;
-using Emberdelve.Flow;
+using Emberdelve.Components;
 
 namespace Emberdelve.Feedback
 {
@@ -20,14 +17,12 @@ namespace Emberdelve.Feedback
         /// <summary>An enemy winding up an attack on the local player this close counts as a fight.</summary>
         public const float EngageRadius = 15f;
 
-        private Emberdelve.Player.PlayerRig _boundPlayer;
-        public void BindPlayer(Emberdelve.Player.PlayerRig player) => _boundPlayer = player;
+        private Component _boundPlayer;
+        public void BindPlayer(Component player) => _boundPlayer = player;
         private AudioSource _ambience;
         private AudioSource _combat;
         private AudioReverbZone _room;
-        private RunDirector _director;
-        private FeedbackDirector _feedback;
-        private Emberdelve.Player.PlayerRig _player;
+        private IPreviewRoom _roomState;
         private readonly CombatMusicBlend _blend = new CombatMusicBlend();
         private int _mask;
         private float _nextProbe;
@@ -44,8 +39,8 @@ namespace Emberdelve.Feedback
 
         private void Awake()
         {
-            _feedback = GetComponent<FeedbackDirector>();
-            _mask = LayerMask.GetMask(GameConfig.LevelLayerName);
+            _roomState = PreviewAudioInputs.Room(gameObject);
+            _mask = LayerMask.GetMask(LegacyLayers.Level);
             _ambience = CreateLoop(ClipResource);
             _combat = CreateLoop(CombatClipResource);
             if (_ambience.clip != null && _combat.clip != null && _ambience.clip.samples != _combat.clip.samples)
@@ -71,37 +66,12 @@ namespace Emberdelve.Feedback
             return source;
         }
 
-        private void OnEnable()
-        {
-            GameEvents.PlayerDamaged += OnPlayerDamaged;
-            GameEvents.DamageDealt += OnDamageDealt;
-            GameEvents.GuardContact += OnGuardContact;
-        }
-
-        private void OnPlayerDamaged(int playerId, DamageInfo damage)
-        {
-            if (IsLocal(playerId) && damage.SourceKind != EntityKind.Neutral) _combatFact = true;
-        }
-
-        private void OnDamageDealt(int playerId, HitFeedback feedback)
-        {
-            if (IsLocal(playerId)) _combatFact = true;
-        }
-
-        private void OnGuardContact(int playerId, Vector3 point, bool parried)
-        {
-            if (IsLocal(playerId)) _combatFact = true;
-        }
-
-        private bool IsLocal(int playerId) => _player != null && playerId == _player.PlayerId;
+        private void OnEnable() => _roomState.Listen(OnCombat);
+        private void OnCombat() => _combatFact = true;
 
         private void Update()
         {
-            if (_director == null) Emberdelve.Flow.RunDirector.TryScene(out _director);
-            var player = _boundPlayer != null ? _boundPlayer : _director != null ? _director.Player : null;
-            _player = player;
-            bool running = player != null && !player.IsDead && !player.IsExtracted && (_boundPlayer != null ||
-                (_director.State == RunState.Running && _director.LocalPlayerState == RunState.Running));
+            bool running = _roomState.Running(_boundPlayer);
             // Room acoustics follow the actual listening camera, including spectating after death.
             if (Time.unscaledTime >= _nextProbe)
             {
@@ -128,12 +98,12 @@ namespace Emberdelve.Feedback
             if (running && Time.unscaledTime >= _nextEnemyScan)
             {
                 _nextEnemyScan = Time.unscaledTime + .25f;
-                if (EnemyWindingUpOn(player)) _combatFact = true;
+                if (_roomState.Threatened(EngageRadius)) _combatFact = true;
             }
             _blend.Advance(Time.unscaledDeltaTime, running && _combatFact);
             _combatFact = false;
 
-            _target = running ? (_covered ? .29f : .42f) * (_feedback != null ? _feedback.masterVolume : .7f) : 0f;
+            _target = running ? (_covered ? .29f : .42f) * _roomState.Volume : 0f;
             if (running && !_started && _ambience.clip != null)
             {
                 // One DSP start time for both loops: they stay sample-locked, so the cross-fade never smears the beat.
@@ -146,21 +116,6 @@ namespace Emberdelve.Feedback
             _ambience.volume = _level * _blend.ExplorationGain;
             _combat.volume = _level * _blend.CombatGain;
             if (!running && _level == 0f && _started) StopLoops();
-        }
-
-        private static bool EnemyWindingUpOn(Emberdelve.Player.PlayerRig player)
-        {
-            if (player == null) return false;
-            Vector3 position = player.transform.position;
-            foreach (ICombatEntity entity in CombatRegistry.All)
-            {
-                // Only a committed attack counts: a merely nearby enemy behind a wall must not give itself away.
-                if (entity is EnemyAgent enemy && enemy != null && !enemy.IsDead && enemy.IsWindingUp &&
-                    enemy.CurrentTargetCombatId == player.CombatId &&
-                    (enemy.transform.position - position).sqrMagnitude <= EngageRadius * EngageRadius)
-                    return true;
-            }
-            return false;
         }
 
         private void KeepLoopsLocked()
@@ -182,9 +137,7 @@ namespace Emberdelve.Feedback
 
         private void OnDisable()
         {
-            GameEvents.PlayerDamaged -= OnPlayerDamaged;
-            GameEvents.DamageDealt -= OnDamageDealt;
-            GameEvents.GuardContact -= OnGuardContact;
+            _roomState.StopListening();
             if (_ambience != null && _combat != null) StopLoops();
             _level = 0f;
             if (_ambience != null) _ambience.volume = 0f;

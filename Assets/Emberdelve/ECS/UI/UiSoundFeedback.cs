@@ -53,7 +53,7 @@ namespace Emberdelve.UI
         {
             if (!Available || Time.unscaledTime < _nextHover) return;
             _nextHover = Time.unscaledTime + .1f;
-            WorldAudio.PlayLocal(WorldSound.UiHover, .28f);
+            Emberdelve.Components.LocalCues.PlayLocal(WorldSound.UiHover, .28f);
         }
 
         public void OnSubmit(BaseEventData eventData)
@@ -69,7 +69,7 @@ namespace Emberdelve.UI
             // Submit also invokes onClick; never emit twice for the same accepted activation.
             if (_lastClickFrame == Time.frameCount) return;
             _lastClickFrame = Time.frameCount;
-            WorldAudio.PlayLocal(WorldSound.UiClick, .4f);
+            Emberdelve.Components.LocalCues.PlayLocal(WorldSound.UiClick, .4f);
         }
     }
 }

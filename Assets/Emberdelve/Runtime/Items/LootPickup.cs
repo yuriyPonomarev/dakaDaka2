@@ -277,9 +277,8 @@ namespace Emberdelve.Items
         {
             ItemData shown = Item;
             bool potion = shown != null && (shown.IsBandage || shown.healAmount > 0);
-            var catalog = ItemVisualCatalog.Load();
-            ItemVisualCatalog.Entry authored = null;
-            bool modeled = shown != null && catalog != null && catalog.TryGet(shown.itemId, out authored) && authored.worldPrefab != null;
+            var authored = shown != null ? Emberdelve.Interaction.ItemPresentation.Pickup(shown.itemId) : null;
+            bool modeled = authored != null;
             if (_authoredVisual != null && (potion || modeled) && _authoredVisualItem == shown) return;
             Renderer proxy = GetComponent<Renderer>();
             if (_authoredVisual != null)
@@ -297,7 +296,7 @@ namespace Emberdelve.Items
                 // Cancel the proxy's non-uniform scale before rotating the item into its resting pose.
                 _authoredVisual = new GameObject("ItemLootVisual");
                 _authoredVisual.transform.SetParent(transform, false);
-                var model = Instantiate(authored.worldPrefab, _authoredVisual.transform, false);
+                var model = Instantiate(authored, _authoredVisual.transform, false);
                 // Front faces up; full-length cloaks no longer extend below the ground proxy.
                 model.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
             }

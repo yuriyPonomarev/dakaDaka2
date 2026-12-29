@@ -1,6 +1,9 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using Emberdelve.Items;
+using Emberdelve.Player;
+using Emberdelve.Components;
 
 namespace Emberdelve.Interaction
 {
@@ -17,6 +20,10 @@ namespace Emberdelve.Interaction
             foreach (var pass in Outlines.Values) pass?.Dispose();
             Outlines.Clear();
             SceneState.Contacts = new SceneContacts();
+            ItemPresentation.Portrait = (GameObject prefab, IArmorSource source, out RenderTexture texture) =>
+                new CharacterPortrait(prefab, source, out texture);
+            ItemPresentation.Icon = id => FindItem(id)?.icon;
+            ItemPresentation.Pickup = id => FindItem(id)?.worldPrefab;
             SceneState.LightBound -= LampOutput.Bind;
             SceneState.LightBound += LampOutput.Bind;
             SceneState.LightChanged -= LampOutput.Change;
@@ -31,6 +38,12 @@ namespace Emberdelve.Interaction
             SceneState.FocusChanged += Focus;
             RenderPipelineManager.beginCameraRendering -= BeforeCamera;
             RenderPipelineManager.beginCameraRendering += BeforeCamera;
+        }
+
+        private static ItemVisualCatalog.Entry FindItem(string id)
+        {
+            var catalog = ItemVisualCatalog.Load();
+            return catalog && catalog.TryGet(id, out var item) ? item : null;
         }
 
         private static void Focus(ILootFocus source, bool active)

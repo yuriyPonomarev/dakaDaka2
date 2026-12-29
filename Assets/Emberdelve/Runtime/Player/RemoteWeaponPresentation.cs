@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Emberdelve.Player
 {
     [DefaultExecutionOrder(100)]
-    public sealed partial class RemoteWeaponPresentation : MonoBehaviour
+    public sealed partial class RemoteWeaponPresentation : MonoBehaviour, IClothPoseSource
     {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         private PlayerRig _rig;
@@ -489,7 +489,7 @@ namespace Emberdelve.Player
                 _rig != null && !_rig.IsLocallyControlled)
             {
                 _soundPlayed = true;
-                Emberdelve.Feedback.WorldAudio.PlayAttached(Emberdelve.Feedback.WorldAudio.SwingFor(_mainId), _rig.transform, Vector3.up * 1.4f, .7f);
+                Emberdelve.Feedback.SceneAudio.PlayAttached(Emberdelve.Components.LocalCues.SwingFor(_mainId), _rig.transform, Vector3.up * 1.4f, .7f);
             }
 #endif
             _guard=guard; _swing=swing && _pattern!=null; _elapsed=elapsed; _timing=timing; _frame=StandingPoseFrame(frame);

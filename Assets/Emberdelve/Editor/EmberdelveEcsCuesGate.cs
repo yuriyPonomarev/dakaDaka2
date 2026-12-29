@@ -211,7 +211,8 @@ namespace Emberdelve.EditorTools
                 Contact(900, false);
                 Contact(901, true);
                 LocalCues.Sound(WorldSound.ChestOpenSealed, Vector3.forward, source: 200);
-                WorldAudio.PlayAttached(WorldSound.Equip, root.transform, Vector3.up);
+                SceneAudio.PlayAttached(WorldSound.Equip, root.transform, Vector3.up);
+                Check(voices.Count == 0, "A queued sound also played immediately");
                 world.GetExistingSystemManaged<PresentationSystemGroup>().Update();
                 Check(Object.FindObjectsByType<ImpactFlash>(FindObjectsSortMode.None).Count(f => f.name == "ParrySpark") == 5,
                     "Missing or duplicate parry sparks");
@@ -219,6 +220,23 @@ namespace Emberdelve.EditorTools
                     "Repeated packet, parry, chest or owner sound mismatch: " + string.Join(",", voices));
                 world.GetExistingSystemManaged<PresentationSystemGroup>().Update();
                 Check(manager.GetBuffer<FreshCue>(output).Length == 0 && voices.Count == 4, "Replay on idle frame");
+
+                // Lobby/preview scenes have no inbox. The same producer must deliver once and immediately.
+                var anchor = world.GetExistingSystem<BeginPresentationEntityCommandBufferSystem>();
+                var inbox = manager.GetComponentData<CueInbox>(anchor);
+                manager.RemoveComponent<CueInbox>(anchor);
+                try
+                {
+                    voices.Clear();
+                    SceneAudio.PlayAttached(WorldSound.Equip, root.transform, Vector3.up);
+                    SceneAudio.StopAttached(root.transform);
+                    Check(voices.SequenceEqual(new[] { WorldSound.Equip }), "Missing or duplicate fallback sound");
+                }
+                finally
+                {
+                    manager.AddComponent<CueInbox>(anchor);
+                    manager.SetComponentData(anchor, inbox);
+                }
             }
             finally { world.PopTime(); }
         }

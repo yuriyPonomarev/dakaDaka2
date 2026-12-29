@@ -1,50 +1,37 @@
-using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Collections.Generic;
 using System.Text;
 using Emberdelve.Data;
 using Emberdelve.Core;
-using Emberdelve.Skills;
-using Emberdelve.Player;
 using Emberdelve.Stats;
 using UnityEngine;
 
 namespace Emberdelve.UI
 {
-    public interface ICharacterManaView
-    {
-        bool HasCharacterMana { get; }
-        float CharacterMana { get; }
-        float CharacterMaxMana { get; }
-    }
-
     // Read-only character summary. Preview is a separate cosmetic actor, never a copy of the live rig.
     public sealed class CharacterSidebar : MonoBehaviour
     {
         private UnityEngine.UI.Text _title, _stats;
         private readonly UnityEngine.UI.Text[] _skills = new UnityEngine.UI.Text[4];
         private readonly StringBuilder _text = new StringBuilder(512);
-        private GameObject _stage;
-        private RenderTexture _texture;
-        private Material _material;
+        private Components.ICharacterPortrait _preview;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        private PlayerRig _rig;
+        private ICharacterSheetSource _source;
+        private float _refreshAt;
+        private bool _replicated;
 #endif
-        private EquippedArmorView _armor;
         private CharacterClassData _previewClass;
         private UnityEngine.UI.RawImage _portrait;
         private readonly UnityEngine.UI.Image[] _icons = new UnityEngine.UI.Image[4];
-        private float _refreshAt;
-        private readonly StatsComponent _displayAttributes = new StatsComponent();
-        private CharacterClassData _displayClass;
         private static readonly string[] AttributeNames={"Strength","Dexterity","Constitution","Intelligence","Wisdom","Charisma"};
 
-        private bool _replicated;
         private List<SkillData> _activeOptions, _passiveOptions;
         private readonly SkillData[] _chosenActive = new SkillData[2], _chosenPassive = new SkillData[2];
 
         internal void BuildReplicated(CharacterClassData hero)
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             _replicated = true;
+#endif
             _previewClass = hero;
             Build();
             _title.text = hero.displayName;
@@ -78,18 +65,27 @@ namespace Emberdelve.UI
 
         internal void SetAppearance(string[] gear)
         {
-            if (_armor != null) _armor.BindVisualIds(gear[3],gear[4],gear[5],gear[7],gear[8],gear[6]);
+            _preview?.SetAppearance(gear[(int)EquipmentSlot.Head], gear[(int)EquipmentSlot.Chest],
+                gear[(int)EquipmentSlot.Legs], gear[(int)EquipmentSlot.Hands], gear[(int)EquipmentSlot.Feet],
+                gear[(int)EquipmentSlot.Back]);
         }
 
-        internal void SetDetails(AttributeScores scores,float hp,float maxHp,float mana,float maxMana,float armor)
+        internal void SetDetails(in Components.CharacterDetails details)
         {
             _text.Clear();
-            for(int i=0;i<AttributeRules.AttributeCount;i++)
-                _text.Append(AttributeNames[i]).Append("    ").Append(scores.Get((SixAttribute)i)).Append('\n');
-            _text.Append("Health   ").Append(hp.ToString("0")).Append(" / ").Append(maxHp.ToString("0"));
-            _text.Append("     Mana   ").Append(mana.ToString("0")).Append(" / ").Append(maxMana.ToString("0"));
-            _text.Append("\nArmour   ").Append(armor.ToString("0.#"));
-            _stats.text=_text.ToString();
+            for (int i = 0; i < AttributeRules.AttributeCount; i++)
+            {
+                _text.Append(AttributeNames[i]).Append("    ");
+                if (details.HasScores) _text.Append(details.Scores.Get((SixAttribute)i));
+                else _text.Append("-");
+                _text.Append('\n');
+            }
+            _text.Append("Health   ").Append(details.Health.ToString("0")).Append(" / ").Append(details.MaxHealth.ToString("0"));
+            if (details.HasMana)
+                _text.Append("     Mana   ").Append(details.Mana.ToString("0")).Append(" / ").Append(details.MaxMana.ToString("0"));
+            else _text.Append("-");
+            _text.Append("\nArmour   ").Append(details.Armor.ToString("0.#"));
+            _stats.text = _text.ToString();
         }
 
         private void DisplaySkills(IReadOnlyList<SkillData> active, IReadOnlyList<SkillData> passive)
@@ -139,98 +135,56 @@ namespace Emberdelve.UI
         }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        public void Bind(PlayerRig rig) { _rig=rig; Refresh(); }
-        private void Update() { if(Time.unscaledTime>=_refreshAt) { _refreshAt=Time.unscaledTime+.2f; Refresh(); } }
-#endif
-        private void OnEnable() { if(_stage!=null) _stage.SetActive(true); }
-        private void OnDisable() { if(_stage!=null) _stage.SetActive(false); }
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        public void Bind(ICharacterSheetSource source) { _source = source; Refresh(); }
+        private void Update()
+        {
+            if (!_replicated && Time.unscaledTime >= _refreshAt)
+            {
+                _refreshAt = Time.unscaledTime + .2f;
+                Refresh();
+            }
+        }
+
         private void Refresh()
         {
-            if(_replicated || _title==null) return;
-            _title.text=_rig!=null && _rig.Class!=null ? _rig.Class.displayName : "CHARACTER";
-            if(_rig!=null && _rig.Class!=_previewClass && _rig.Class!=null && _rig.Class.characterVisual!=null)
+            if (_replicated || !_title) return;
+            if (_source is Object owner && !owner) _source = null;
+            var hero = _source?.Class;
+            _title.text = hero ? hero.displayName : "CHARACTER";
+            if (hero && hero != _previewClass && hero.characterVisual)
             {
-                _previewClass=_rig.Class;
-                if(_stage!=null) Destroy(_stage);
-                if(_texture!=null) { _texture.Release(); Destroy(_texture); }
+                _previewClass = hero;
                 BuildPreview(_portrait);
             }
-            if(_armor!=null) { _armor.Bind(_rig!=null ? _rig.Equipment : null); _armor.Refresh(); }
-            IReadOnlyList<SkillData> active=_rig!=null && _rig.Skills!=null ? _rig.Skills.ActiveSkills : null;
-            IReadOnlyList<SkillData> passive=_rig!=null && _rig.Skills!=null ? _rig.Skills.PassiveSkills : null;
-            if (PlayerView.SceneMode == LaunchMode.Client && _rig!=null && _rig.Class!=null)
+            _preview?.Refresh(_source?.Worn);
+            if (_source == null)
             {
-                active=_rig.Class.activeSkills;
-                passive=_rig.Class.passiveSkills;
+                DisplaySkills(null, null);
+                _stats.text = "";
+                return;
             }
-            DisplaySkills(active,passive);
-            _text.Clear();
-            if(_rig!=null)
-            {
-                var snapshot=_rig.EffectiveStats;
-                var attributes=snapshot.Attributes;
-                bool ready=snapshot.AttributesReady;
-                if(PlayerView.SceneMode == LaunchMode.Client && _rig.Class!=null)
-                {
-                    // A separate read model uses replicated worn instances. Never initialize the simulation for UI.
-                    if(_displayClass!=_rig.Class) { _displayClass=_rig.Class; _displayAttributes.Initialize(_displayClass); }
-                    _displayAttributes.RebuildFromInstances(_rig.Equipment!=null ? _rig.Equipment.WornInstances : null);
-                    attributes=_displayAttributes.Snapshot; ready=_displayAttributes.IsReady;
-                }
-                for(int i=0;i<AttributeRules.AttributeCount;i++)
-                    _text.Append(AttributeNames[i]).Append("    ").Append(ready ? attributes.Effective.Get((SixAttribute)i).ToString() : "-").Append('\n');
-                _text.Append("Health   ").Append(_rig.CurrentHealth.ToString("0")).Append(" / ").Append(_rig.MaxHealth.ToString("0"));
-                var remoteSkills=PlayerView.SceneMode == LaunchMode.Client ? _rig.GetComponent<ICharacterManaView>() : null;
-                if(remoteSkills!=null && remoteSkills.HasCharacterMana)
-                    _text.Append("     Mana   ").Append(remoteSkills.CharacterMana.ToString("0")).Append(" / ").Append(remoteSkills.CharacterMaxMana.ToString("0"));
-                else if(PlayerView.SceneMode != LaunchMode.Client && _rig.Mana!=null)
-                    _text.Append("     Mana   ").Append(_rig.Mana.CurrentMana.ToString("0")).Append(" / ").Append(_rig.Mana.MaxMana);
-                else _text.Append("-");
-                _text.Append("\nArmour   ").Append(_rig.GetArmorRating().ToString("0.#"));
-            }
-            _stats.text=_text.ToString();
+            _source.ReadSkills(out var active, out var passive);
+            DisplaySkills(active, passive);
+            SetDetails(_source.ReadDetails());
         }
 #endif
+        private void OnEnable() => _preview?.SetVisible(true);
+        private void OnDisable() => _preview?.SetVisible(false);
 
         private void BuildPreview(UnityEngine.UI.RawImage image)
         {
-            var prefab=_previewClass!=null ? _previewClass.characterVisual : Resources.Load<GameObject>("Emberdelve/UI/CharacterPreview");
-            if(prefab==null) { Label("PreviewUnavailable","Preview unavailable",14,new Vector2(0,160),new Vector2(300,40)); return; }
-            _stage=new GameObject("InventoryPreviewStage"); _stage.transform.position=new Vector3(0,-10000,0);
-            var model=Instantiate(prefab,_stage.transform); model.transform.localPosition=Vector3.zero; model.transform.localRotation=Quaternion.Euler(0,15,0);
-            foreach(var child in model.GetComponentsInChildren<Transform>(true)) child.gameObject.layer=31;
-            _armor=model.GetComponent<EquippedArmorView>() ?? model.AddComponent<EquippedArmorView>();
+            var prefab = _previewClass != null ? _previewClass.characterVisual : Resources.Load<GameObject>("Emberdelve/UI/CharacterPreview");
+            if (!prefab) { Label("PreviewUnavailable","Preview unavailable",14,new Vector2(0,160),new Vector2(300,40)); return; }
+            _preview?.Dispose();
+            Components.IArmorSource worn = null;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            if (_rig != null) _armor.Bind(_rig.Equipment);
-            else
+            worn = _source?.Worn;
 #endif
-                _armor.BindModel();
-            _armor.Refresh();
-
-            var renderers=model.GetComponentsInChildren<Renderer>();
-            Bounds bounds=new Bounds(model.transform.position+Vector3.up*.9f,new Vector3(1,1.8f,1));
-
-            var cameraObject=new GameObject("PortraitCamera",typeof(Camera)); cameraObject.transform.SetParent(_stage.transform,false);
-            var camera=cameraObject.GetComponent<Camera>(); camera.cullingMask=1<<31; camera.clearFlags=CameraClearFlags.SolidColor;
-            camera.backgroundColor=new Color(.035f,.036f,.033f,1); camera.orthographic=true;
-            camera.orthographicSize=Mathf.Max(.5f,bounds.extents.y*1.12f); camera.nearClipPlane=.01f; camera.farClipPlane=20;
-            camera.transform.position=bounds.center+new Vector3(0,0,4); camera.transform.LookAt(bounds.center);
-            _texture=new RenderTexture(352,400,24); _texture.name="InventoryPortrait"; camera.targetTexture=_texture; image.texture=_texture;
-            var lamp=new GameObject("PortraitLight",typeof(Light)); lamp.transform.SetParent(_stage.transform,false);
-            lamp.transform.localPosition=new Vector3(1,3,2); lamp.transform.LookAt(bounds.center);
-            var light=lamp.GetComponent<Light>(); light.type=LightType.Spot; light.range=8; light.spotAngle=85; light.intensity=16; light.cullingMask=1<<31;
-            var fill=new GameObject("PortraitFill",typeof(Light)); fill.transform.SetParent(_stage.transform,false);
-            fill.transform.localPosition=new Vector3(-1,1.8f,1.5f);
-            var fillLight=fill.GetComponent<Light>(); fillLight.type=LightType.Point; fillLight.range=5;
-            fillLight.intensity=4; fillLight.color=new Color(.68f,.76f,1f); fillLight.cullingMask=1<<31;
-            _stage.SetActive(gameObject.activeInHierarchy);
+            _preview = Emberdelve.Interaction.ItemPresentation.Portrait(prefab, worn, out var texture);
+            image.texture = texture;
+            _preview.SetVisible(gameObject.activeInHierarchy);
         }
-        private void OnDestroy()
-        {
-            if(_stage!=null) Destroy(_stage);
-            if(_texture!=null) { _texture.Release(); Destroy(_texture); }
-            if(_material!=null) Destroy(_material);
-        }
+
+        private void OnDestroy() => _preview?.Dispose();
     }
 }

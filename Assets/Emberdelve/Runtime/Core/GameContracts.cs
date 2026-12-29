@@ -1,8 +1,30 @@
 using UnityEngine;
 using Emberdelve.BladeDefense;
 
+namespace Emberdelve.UI
+{
+    public interface ICharacterManaView
+    {
+        bool HasCharacterMana { get; }
+        float CharacterMana { get; }
+        float CharacterMaxMana { get; }
+    }
+}
+
 namespace Emberdelve.Core
 {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    /// <summary>Read-only character data for the non-ECS preview fixtures.</summary>
+    public interface ICharacterSheetSource
+    {
+        Emberdelve.Data.CharacterClassData Class { get; }
+        Components.IArmorSource Worn { get; }
+        Components.CharacterDetails ReadDetails();
+        void ReadSkills(out System.Collections.Generic.IReadOnlyList<Emberdelve.Data.SkillData> active,
+            out System.Collections.Generic.IReadOnlyList<Emberdelve.Data.SkillData> passive);
+    }
+#endif
+
     public interface IDamageable
     {
         bool IsDead { get; }

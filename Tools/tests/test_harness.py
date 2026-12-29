@@ -120,6 +120,10 @@ class SelectionTests(unittest.TestCase):
         expected = {"NetEcsSlice", "NetEcsItems", "NetEcsRaid"}
         self.assertEqual(set(self.plan(player)["gates"]), expected)
         self.assertEqual(self.plan(player)["editModeFilter"], "AudioTests")
+        for path in ("ECS/Audio/PlayerActionAudio", "Runtime/Flow/PreviewAudio", "ECS/Audio/PreviewAudioInputs"):
+            self.assertEqual(set(self.plan(base + path + ".cs")["gates"]), expected)
+        self.assertEqual(set(self.plan(base + "ECS/UI/UiSoundFeedback.cs")["gates"]), {"Visual", "NetEcsItems"})
+        self.assertEqual(self.plan(base + "Runtime/Core/SceneAudio.cs")["gates"], ["EcsCues"])
         self.assertEqual(self.plan(player, "Assets/Other/new.cs")["editModeFilter"], "Emberdelve")
         for asset in ["ArrowImpact_01.wav.meta", "manifest.json"]:
             bank = base + "Resources/Emberdelve/Audio/Sfx/" + asset
@@ -192,6 +196,8 @@ class SelectionTests(unittest.TestCase):
         for name in ["WorldAudio", "WorldFootsteps", "FlameAudio", "DungeonAmbience", "ProceduralAudio", "FeedbackDirector"]:
             p = self.plan("Assets/Emberdelve/Runtime/Feedback/" + name + ".cs")
             expected = {"NetEcsSlice", "NetEcsFloor", "NetEcsEscape", "Visual"}
+            if name in ("WorldFootsteps", "DungeonAmbience"):
+                self.assertEqual(set(self.plan("Assets/Emberdelve/ECS/Audio/" + name + ".cs")["gates"]), expected)
             if name == "FeedbackDirector":
                 expected.add("EcsCues")
             self.assertEqual(set(p["gates"]), expected)
