@@ -61,7 +61,7 @@ namespace Emberdelve.AI
         private Vector3 _lastPathRequest = new Vector3(float.MaxValue, 0f, float.MaxValue);
         private Vector3 _bodyHomePosition;
         private Quaternion _lookRotation;
-        private AttackTrace _telegraph;
+        private IAttackWarning<Material> _telegraph;
         private bool _attackLineShown, _ribbonEnabled;
         private Vector3 _lineEye;
         private float _lineTravel, _lineRoom, _lineYaw;
@@ -472,7 +472,7 @@ namespace Emberdelve.AI
         public void ConfigureNavigationGrid(NavGridData grid)
         {
             navGrid = grid;
-            if (_nav != null) _nav = new NavGridPathfinder(navGrid);
+            if (_nav != null) _nav = navGrid != null ? navGrid.Routes : new NavGridPathfinder(null);
         }
 
         /// <summary>Creates a fresh monster under its floor with all wiring assigned before Awake/Start.</summary>
@@ -550,7 +550,7 @@ namespace Emberdelve.AI
             _health.Died += HandleDeath;
             _health.Damaged += HandleDamaged;
 
-            _nav = new NavGridPathfinder(navGrid);
+            _nav = navGrid != null ? navGrid.Routes : new NavGridPathfinder(null);
             _brain = new EnemyBrain(data, _nav, transform.position, config != null ? config.levelMask : Physics.DefaultRaycastLayers,
                 // Archers and the fire mage patrol their area instead of lying dormant (owner, 1 Dec 2026).
                 startsDormant: !UsesCinderClub && !data.IsArcher);
@@ -587,7 +587,7 @@ namespace Emberdelve.AI
             }
             else GetTelegraphWedge(variant, out minYaw, out maxYaw);
 
-            if (_telegraph == null) _telegraph = new AttackTrace(transform, minYaw, maxYaw, data.telegraphColor);
+            if (_telegraph == null) _telegraph = Player.PreviewScene.CreateAttackWarning(transform, minYaw, maxYaw, data.telegraphColor);
             else _telegraph.SetWedge(minYaw, maxYaw);
         }
 
@@ -1355,12 +1355,12 @@ namespace Emberdelve.AI
             _lineRoom = room;
             _attackLineShown = true;
             _ribbonEnabled = DrawAttackLine;
-            _telegraph?.Commit(warning, new AttackTrace.Sweep
+            _telegraph?.Commit(warning, new AttackWarningFrame
             {
                 Eye = eye, Yaw = yaw, Pitch = pitch, Done = done, Room = room,
                 TravelDirection = _travelDirection, Variant = AttackVariantIndex, Ribbon = _ribbonEnabled,
-                Continue = same, Material = pattern.trailMaterial
-            });
+                Continue = same
+            }, pattern.trailMaterial);
         }
 
         private void OnDisable()

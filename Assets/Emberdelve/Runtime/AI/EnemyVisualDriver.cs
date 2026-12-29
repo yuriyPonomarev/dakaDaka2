@@ -90,7 +90,7 @@ namespace Emberdelve.AI
             if (animator == null) animator = GetComponentInChildren<Animator>();
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             _source = GetComponentInParent<Player.IPreviewEnemy>();
-            if (_agent != null) Emberdelve.Feedback.SceneAudio.Preview.Footsteps(_agent.Actor.gameObject);
+            if (_agent != null) Player.PreviewScene.BindFootsteps(_agent.Actor.gameObject);
 #endif
 
             _speedHash = Animator.StringToHash(SpeedParameter);

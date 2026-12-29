@@ -46,10 +46,10 @@ namespace Emberdelve.Flow
             encounter = null; reason = "Floor encounter is not ready";
             if (PlayerView.SceneMode == LaunchMode.Client || director == null || !director.RoyaleMode.HasValue || map == null
                 || !map.RuntimeMapValidationComplete || floor < 1 || floor > 3 || duration < 90) return false;
-            var nav = map.RuntimeNavGrid; var layout = map.RuntimeLayout;
+            var nav = map.NavigationGrid; var layout = map.RuntimeLayout;
             if (nav == null || layout == null) return false;
-            float width = nav.width * nav.cellSize, depth = nav.height * nav.cellSize;
-            Vector3 center = nav.origin + new Vector3(width * .5f, 0, depth * .5f);
+            float width = nav.Width * nav.CellSize, depth = nav.Height * nav.CellSize;
+            Vector3 center = nav.Origin + new Vector3(width * .5f, 0, depth * .5f);
             float initial = Mathf.Sqrt(width * width + depth * depth) * .5f + 2f;
             float final = Mathf.Min(initial * .65f, Mathf.Max(12f, Mathf.Min(width, depth) * .28f));
             var swarm = new SwarmSchedule(center.x, center.z, initial,
@@ -59,14 +59,14 @@ namespace Emberdelve.Flow
             int size = floor == 3 ? 1 : (int)director.RoyaleMode.Value;
             var candidates = new List<PortalLocation>();
             var footprints = new Dictionary<Vector2Int, Vector3[]>();
-            var navigation = new NavGridPathfinder(nav); var route = new List<Vector3>();
+            var navigation = map.Routes; var route = new List<Vector3>();
             float clearance = size == 1 ? 1f : size == 2 ? 2f : 3f;
             Material material = null;
             {
                 foreach (var renderer in Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                     if (renderer.name == "Gate_Portal") { material = renderer.sharedMaterial; break; }
                 if (material == null) { reason = "Missing existing portal material"; return false; }
-                for (int z = 1; z < nav.height - 1; z += 2) for (int x = 1; x < nav.width - 1; x += 2)
+                for (int z = 1; z < nav.Height - 1; z += 2) for (int x = 1; x < nav.Width - 1; x += 2)
                 {
                     var point = nav.CellCenter(x, z);
                     if (!nav.IsWalkable(x, z) || !swarm.ContainsThroughEnd(point.x, point.z, clearance)) continue;

@@ -140,7 +140,7 @@ namespace Emberdelve.EditorTools
             public EntityKind Kind => EntityKind.Enemy;
             public int TeamId { get; set; } = CombatTeams.MonsterTeam;
             public readonly List<HitShape> Shapes = new List<HitShape>();
-            public HitVolume[] Volumes;
+            public SceneHitVolume[] Volumes;
             public Vector3 Center = new Vector3(0f, 1.5f, 2f);
             public bool Dead;
             public float Armor;
@@ -250,7 +250,7 @@ namespace Emberdelve.EditorTools
             s.Props.Add(root);
             Dummy d = new Dummy { CombatId = CombatRegistry.AllocateId(), Center = feet + Vector3.up * 1.15f };
             d.Volumes = HitVolumeLayout.EnsureHumanoid(root, 1f);
-            if (!withArms) foreach (HitVolume v in d.Volumes) if (v != null && v.location == HitLocation.Arms) v.enabled = false;
+            if (!withArms) foreach (SceneHitVolume v in d.Volumes) if (v != null && v.location == HitLocation.Arms) v.enabled = false;
             CombatRegistry.Register(d.CombatId, d);
             s.Targets.Add(d);
             s.Registered.Add(d);

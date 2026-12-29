@@ -196,6 +196,8 @@ namespace Emberdelve.Level
         /// layout has 1 m cells and the mini-map's origin; the raid's floor rooms need 2 m cells), else the runtime layout.</summary>
         public DungeonLayoutData StagingTemplate => _miniMapFloor && sourceLayout != null ? sourceLayout : _runtimeLayout;
         public NavGridData RuntimeNavGrid => _runtimeNav;
+        public INavigationGrid NavigationGrid => _runtimeNav != null ? _runtimeNav : null;
+        public Emberdelve.AI.INavigationProvider Routes => _runtimeNav != null ? _runtimeNav.Routes : null;
         public string AppliedLayoutHash => _appliedHash;
         public bool RuntimeMapValidationComplete => !string.IsNullOrEmpty(_appliedHash) && _runtimeLayout != null && _runtimeNav != null;
 

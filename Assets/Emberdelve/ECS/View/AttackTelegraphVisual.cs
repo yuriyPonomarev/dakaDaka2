@@ -396,7 +396,7 @@ namespace Emberdelve.Combat
             _leftLine?.EndStroke();
         }
 
-        void AttackTrace.ISweepView.Project<T>(T warning, AttackTrace.Sweep sweep)
+        void AttackTrace.ISweepView.Project<T>(T warning, AttackWarningFrame sweep, Material material)
         {
             var eye = sweep.Eye;
             float done = sweep.Done, room = sweep.Room, yaw = sweep.Yaw, pitch = sweep.Pitch;
@@ -408,7 +408,7 @@ namespace Emberdelve.Combat
 
             void Draw(ref Emberdelve.Player.SwingTrail line, bool left)
             {
-                StartLine(ref line,sweep.Continue,sweep.Material);
+                StartLine(ref line,sweep.Continue,material);
                 for (int s = 0; s <= warning.SampleCount; s++)
                 {
                     float travel = warning.RemainingTravel(s, done, room, sweep.Variant);

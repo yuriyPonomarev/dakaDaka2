@@ -136,6 +136,8 @@ namespace Emberdelve.Player
     {
         internal static Action<IPreviewBody> RefreshTransit, BindAvatar, AttachGuard;
         internal static Func<GameObject, float, float, IHitShapeProvider> CreateVolumes;
+        internal static Func<Transform, float, float, Color, IAttackWarning<Material>> CreateAttackWarning;
+        internal static Action<GameObject> BindFootsteps;
         internal static Func<Vector3, bool> OnRetiredFloor;
         internal static Func<IPreviewBody, IPreviewBody, bool> Hostile;
         internal static Func<SwingPatternData, WeaponData, float, int, IBladeSamples> BladeSamples;

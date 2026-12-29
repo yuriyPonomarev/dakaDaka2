@@ -6,6 +6,8 @@
     "Emberdelve.Rules",
     "Emberdelve.Profile",
     "Emberdelve.Components",
+    "Emberdelve.Simulation.World",
+    "Emberdelve.Simulation.Combat",
     "Unity.InputSystem",
     "UnityEngine.UI",
     "Unity.RenderPipelines.Core.Runtime",

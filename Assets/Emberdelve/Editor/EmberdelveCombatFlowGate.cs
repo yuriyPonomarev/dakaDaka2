@@ -2678,7 +2678,7 @@ namespace Emberdelve.EditorTools
                 Physics.SyncTransforms();
                 Scenario s = NewScenario(_arcSword);
                 s.Who.Eye = agent.transform.position + new Vector3(0f, 1.65f, -1.6f);
-                Check(agent.GetComponentInChildren<HitVolume>(true) != null, "chase: the enemy has hit volumes");
+                Check(agent.GetComponentInChildren<SceneHitVolume>(true) != null, "chase: the enemy has hit volumes");
                 float chase = agent.EffectiveChaseSpeed;
                 _clock += 3f;
                 int id;

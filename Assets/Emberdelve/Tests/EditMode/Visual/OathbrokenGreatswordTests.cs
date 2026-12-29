@@ -120,7 +120,7 @@ namespace Emberdelve.Visual.Tests
             var instance = Object.Instantiate(prefab);
             try
             {
-                var volumes = instance.GetComponentsInChildren<Emberdelve.Combat.HitVolume>();
+                var volumes = instance.GetComponentsInChildren<Emberdelve.Combat.SceneHitVolume>();
                 Assert.That(volumes.Length, Is.EqualTo(15));
                 Assert.That(volumes.Select(v => v.location).Distinct(), Is.EquivalentTo(new[]
                 {

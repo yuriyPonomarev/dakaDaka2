@@ -22,6 +22,7 @@ namespace Emberdelve.Feedback
             PreviewAudioInputs.Actor = root => new PreviewActor(root);
             PreviewAudioInputs.Room = root => new PreviewRoom(root);
             SceneAudio.Preview = new PreviewAudio();
+            PreviewScene.BindFootsteps = Footsteps;
         }
 
         public void Install(GameObject root)
@@ -30,7 +31,7 @@ namespace Emberdelve.Feedback
             if (!root.GetComponent<WorldAudio>()) root.AddComponent<WorldAudio>();
         }
 
-        public void Footsteps(GameObject actor)
+        private static void Footsteps(GameObject actor)
         {
             if (!actor.GetComponent<WorldFootsteps>()) actor.AddComponent<WorldFootsteps>();
         }

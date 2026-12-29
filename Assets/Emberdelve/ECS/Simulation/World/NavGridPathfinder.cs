@@ -1,23 +1,11 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using UnityEngine;
 using Emberdelve.Core;
 
 namespace Emberdelve.AI
 {
-    /// <summary>
-    /// Everything enemy movement needs from navigation. Today NavGridPathfinder implements it from a
-    /// hand-authored grid; a NavMeshSurface from com.unity.ai.navigation can implement the same
-    /// interface later without touching EnemyBrain or EnemyAgent.
-    /// </summary>
-    public interface INavigationProvider
-    {
-        bool TryFindPath(Vector3 from, Vector3 to, List<Vector3> path);
-        bool IsWalkableWorld(Vector3 world);
-    }
-
-    /// <summary>Breadth-first search over NavGridData cells, with corner-cutting disabled.</summary>
+    /// <summary>Breadth-first search over INavigationGrid cells, with corner-cutting disabled.</summary>
     public sealed class NavGridPathfinder : INavigationProvider
     {
         private static readonly VectorInt[] Steps =
@@ -26,13 +14,12 @@ namespace Emberdelve.AI
             new VectorInt(1, 1), new VectorInt(1, -1), new VectorInt(-1, 1), new VectorInt(-1, -1)
         };
 
-        private readonly NavGridData _grid;
+        private readonly INavigationGrid _grid;
 
-        // Scratch of the search in progress, by cell index (y * width + x). Shared: every search runs on the main thread and is
-        // over before the next one begins. A cell is seen when its mark is this search's.
-        private static int[] _marks = new int[0], _parents = new int[0], _queue = new int[0];
-        private static int _mark;
-        private static readonly List<VectorInt> _chain = new List<VectorInt>(64);
+        // A cell belongs to this search if the mark matches. Do not retain buffers across floors.
+        private int[] _marks = new int[0], _parents = new int[0], _queue = new int[0];
+        private int _mark;
+        private readonly List<VectorInt> _chain = new List<VectorInt>(64);
         private int _reached;       // cells of _queue the last search went through, in its order
 
         // All agents on the same floor share the eight legal moves from each cell.
@@ -44,15 +31,14 @@ namespace Emberdelve.AI
             public byte[] Links, Allowed;
         }
 
-        private static readonly ConditionalWeakTable<NavGridData, Moves> FloorMoves =
-            new ConditionalWeakTable<NavGridData, Moves>();
+        private readonly Moves _moves = new Moves();
 
         private byte[] LegalMoves()
         {
             if (!_grid.HasSurfaceLinks) return null;
-            var moves = FloorMoves.GetOrCreateValue(_grid);
-            var links = _grid.surfaceLinks;
-            if (moves.Width == _grid.width && moves.Mask == _grid.mask && links.AsSpan().SequenceEqual(moves.Links))
+            var moves = _moves;
+            var links = _grid.SurfaceLinks;
+            if (moves.Width == _grid.Width && moves.Mask == _grid.Mask && links.AsSpan().SequenceEqual(moves.Links))
                 return moves.Allowed;
 
             var allowed = new byte[links.Length];
@@ -67,24 +53,24 @@ namespace Emberdelve.AI
                     if (CanStep(cell, next)) allowed[index] |= (byte)(1 << i);
                 }
             }
-            moves.Width = _grid.width;
-            moves.Mask = _grid.mask;
+            moves.Width = _grid.Width;
+            moves.Mask = _grid.Mask;
             moves.Links = (byte[])links.Clone();
             moves.Allowed = allowed;
             return allowed;
         }
 
-        public NavGridPathfinder(NavGridData grid)
+        public NavGridPathfinder(INavigationGrid grid)
         {
             _grid = grid;
         }
 
-        public bool HasGrid => _grid != null;
-        public bool HasSurfaceHeights => _grid != null && _grid.HasSurfaceHeights;
+        public bool HasGrid => _grid != null && _grid.Available;
+        public bool HasSurfaceHeights => HasGrid && _grid.HasSurfaceHeights;
 
         public bool IsWalkableWorld(Vector3 world)
         {
-            if (_grid == null) return true;
+            if (!HasGrid) return true;
             VectorInt cell = _grid.CellFromWorld(world);
             return _grid.IsWalkable(cell.x, cell.y);
         }
@@ -92,7 +78,7 @@ namespace Emberdelve.AI
         public bool TryFindPath(Vector3 from, Vector3 to, List<Vector3> path)
         {
             path.Clear();
-            if (_grid == null || _grid.width <= 0 || _grid.height <= 0) return false;
+            if (!HasGrid || _grid.Width <= 0 || _grid.Height <= 0) return false;
 
             VectorInt start = ResolveWalkable(_grid.CellFromWorld(from));
             VectorInt goal = ResolveWalkable(_grid.CellFromWorld(to));
@@ -110,7 +96,7 @@ namespace Emberdelve.AI
         {
             reachedGoal = false;
             path.Clear();
-            if (_grid == null || _grid.width <= 0 || _grid.height <= 0) return false;
+            if (!HasGrid || _grid.Width <= 0 || _grid.Height <= 0) return false;
 
             VectorInt start = ResolveWalkable(_grid.CellFromWorld(from));
             if (start.x < 0) return false;
@@ -145,7 +131,7 @@ namespace Emberdelve.AI
         public bool TryFindPathInsideCircle(Vector3 from, Vector2 center, float radius, List<Vector3> path)
         {
             path.Clear();
-            if (_grid == null || _grid.width <= 0 || _grid.height <= 0 || radius < 0f
+            if (!HasGrid || _grid.Width <= 0 || _grid.Height <= 0 || radius < 0f
                 || float.IsNaN(radius) || float.IsInfinity(radius)
                 || float.IsNaN(center.x) || float.IsInfinity(center.x)
                 || float.IsNaN(center.y) || float.IsInfinity(center.y)) return false;
@@ -155,7 +141,7 @@ namespace Emberdelve.AI
 
         private bool Search(VectorInt start, VectorInt goal, bool area, Vector2 center, float radius, List<Vector3> path)
         {
-            int size = _grid.width * _grid.height;
+            int size = _grid.Width * _grid.Height;
             if (_marks.Length < size)
             {
                 _marks = new int[size];
@@ -216,14 +202,14 @@ namespace Emberdelve.AI
             return path.Count > 0;
         }
 
-        private int Index(int x, int y) => y * _grid.width + x;
-        private VectorInt Cell(int index) => new VectorInt(index % _grid.width, index / _grid.width);
+        private int Index(int x, int y) => y * _grid.Width + x;
+        private VectorInt Cell(int index) => new VectorInt(index % _grid.Width, index / _grid.Width);
 
         private List<VectorInt> BuildCellPath(VectorInt goal)
         {
             _chain.Clear();
             int current = Index(goal.x, goal.y);
-            int guard = _grid.width * _grid.height + 8;
+            int guard = _grid.Width * _grid.Height + 8;
 
             while (guard-- > 0)
             {
@@ -244,12 +230,12 @@ namespace Emberdelve.AI
         /// </summary>
         public bool CanWalkStraight(Vector3 from, Vector3 to)
         {
-            if (_grid == null) return true;
+            if (!HasGrid) return true;
             VectorInt cell = _grid.CellFromWorld(from);
             if (!_grid.IsWalkable(cell.x, cell.y)) return false;
             Vector3 delta = to - from;
             delta.y = 0f;
-            int samples = Mathf.CeilToInt(delta.magnitude / (_grid.cellSize * .25f));
+            int samples = Mathf.CeilToInt(delta.magnitude / (_grid.CellSize * .25f));
             for (int i = 1; i <= samples; i++)
             {
                 VectorInt next = _grid.CellFromWorld(from + delta * (i / (float)samples));

@@ -483,11 +483,11 @@ namespace Emberdelve.Flow
                     if (TryCell(cell, out landing)) { reason = null; return true; }
                 return false;
             }
-            if (!allowNearby || target.Map.RuntimeNavGrid == null) return false;
+            if (!allowNearby || target.Map.NavigationGrid == null) return false;
             // A teammate can already be standing on the reserved spawn when a later actor enters.
-            var nav = target.Map.RuntimeNavGrid;
+            var nav = target.Map.NavigationGrid;
             var route = new List<Vector3>();
-            var pathfinder = new NavGridPathfinder(nav);
+            var pathfinder = target.Map.Routes;
             for (int radius = 1; radius <= 3; radius++)
                 for (int z = -radius; z <= radius; z++)
                     for (int x = -radius; x <= radius; x++)

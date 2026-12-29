@@ -57,7 +57,7 @@ namespace Emberdelve.AI
                 || floor < 1 || floor > 3 || (floor != session.Floor && !(rig.IsInFloorTransit && floor == session.Floor + 1))) return false;
             StopIntent();
             _director = director; _rig = rig; Floor = floor;
-            _navigation = new NavGridPathfinder(navigation);
+            _navigation = navigation != null ? navigation.Routes : new NavGridPathfinder(null);
             _melee = rig.GetComponent<MeleeCombat>(); _ranged = rig.GetComponent<RangedCombat>();
             rig.SetInputEnabled(false); rig.Movement.ExternalDriven = true;
             if (_melee != null) _melee.RemoteDriven = true;

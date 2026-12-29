@@ -151,7 +151,7 @@ namespace Emberdelve.EditorTools
             public EntityKind Kind => EntityKind.LocalPlayer;
             public int TeamId => CombatTeams.PlayerTeam;
             public GameObject Root;
-            public HitVolume[] Volumes;
+            public SceneHitVolume[] Volumes;
             public StatusComponent Status;
             public bool Guard;
             public float GuardReduction = 0.6f;

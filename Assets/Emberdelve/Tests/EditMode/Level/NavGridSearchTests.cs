@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Emberdelve.Level.Tests
 {
     /// <summary>
-    /// The search keeps its scratch in arrays all pathfinders share. Its routes must stay those of a plain breadth-first search
+    /// The scene reuses the same search buffers within each grid. Its routes must stay those of a plain breadth-first search
     /// over the same neighbour order, whatever map another pathfinder searched just before.
     /// </summary>
     public sealed class NavGridSearchTests
@@ -23,8 +23,9 @@ namespace Emberdelve.Level.Tests
                 grid.width = grid.height = 2;
                 grid.mask = "....";
                 grid.surfaceLinks = new byte[] { 21, 4, 1, 0 };
-                var a = new NavGridPathfinder(grid);
+                var a = grid.Routes;
                 var b = new NavGridPathfinder(grid);
+                Assert.AreSame(a, grid.Routes);
                 var path = new List<Vector3>();
                 var start = grid.CellCenter(0, 0);
                 var end = grid.CellCenter(1, 1);
@@ -32,6 +33,8 @@ namespace Emberdelve.Level.Tests
                 Assert.AreEqual(2, path.Count);
                 grid.surfaceLinks[1] = 0;
                 Assert.True(b.TryFindPath(start, end, path));
+                Assert.AreEqual(3, path.Count);
+                Assert.True(grid.Routes.TryFindPath(start, end, path));
                 Assert.AreEqual(3, path.Count);
                 grid.mask = "..#.";
                 Assert.False(a.TryFindPath(start, end, path));

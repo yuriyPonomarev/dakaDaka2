@@ -555,7 +555,7 @@ namespace Emberdelve.Player
         {
             WireRig();
             PreviewScene.AttachGuard(this);
-            Emberdelve.Feedback.SceneAudio.Preview.Footsteps(gameObject);
+            PreviewScene.BindFootsteps(gameObject);
         }
 
         /// <summary>

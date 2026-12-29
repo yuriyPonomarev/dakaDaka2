@@ -6,6 +6,7 @@
     "UnityEditor.TestRunner",
     "Emberdelve.Runtime",
     "Emberdelve.Components",
+    "Emberdelve.Simulation.World",
     "Emberdelve.Rules",
     "Emberdelve.View",
     "Emberdelve.Audio",

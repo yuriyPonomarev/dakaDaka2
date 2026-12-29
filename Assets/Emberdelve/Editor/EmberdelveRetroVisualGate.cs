@@ -551,7 +551,7 @@ namespace Emberdelve.EditorTools
                 EnemyVisualDriver driver = visual != null ? visual.GetComponent<EnemyVisualDriver>() : null;
                 Animator animator = visual != null ? visual.GetComponentInChildren<Animator>(true) : null;
                 bool visualOk = visual != null && driver != null && animator != null && animator.runtimeAnimatorController != null && !animator.applyRootMotion;
-                visualOk &= visual != null && visual.GetComponentsInChildren<Collider>(true).Length == 0 && visual.GetComponentsInChildren<HitVolume>(true).Length == 0;
+                visualOk &= visual != null && visual.GetComponentsInChildren<Collider>(true).Length == 0 && visual.GetComponentsInChildren<SceneHitVolume>(true).Length == 0;
                 visualOk &= visual != null && visual.GetComponentsInChildren<SkinnedMeshRenderer>(true).Length > 0;
                 visualOk &= driver != null && driver.Animator == animator && data != null;
 

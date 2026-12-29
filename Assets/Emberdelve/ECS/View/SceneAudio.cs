@@ -27,7 +27,6 @@ namespace Emberdelve.Feedback
     internal interface IPreviewAudio
     {
         void Install(GameObject root);
-        void Footsteps(GameObject actor);
         void BindActor(Component actor);
         void Mix(GameObject root, float master, float ui, Transform listener);
     }

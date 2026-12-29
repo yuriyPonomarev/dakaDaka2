@@ -256,7 +256,7 @@ namespace Emberdelve.EditorTools
         {
             var holder = new GameObject("Hit_" + name);
             holder.transform.SetParent(bone, false);
-            holder.AddComponent<HitVolume>().Configure(location, bone.InverseTransformPoint(worldA), bone.InverseTransformPoint(worldB), radius);
+            holder.AddComponent<SceneHitVolume>().Configure(location, bone.InverseTransformPoint(worldA), bone.InverseTransformPoint(worldB), radius);
         }
 
         /// <summary>Name of the baked trail ribbon and of its material in the FBX (greatsword_mixamo.py).</summary>

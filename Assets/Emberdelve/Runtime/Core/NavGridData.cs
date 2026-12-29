@@ -9,8 +9,20 @@ namespace Emberdelve.Core
     /// touching enemy logic: only INavigationProvider has to be re-implemented.
     /// </summary>
     [CreateAssetMenu(menuName = "Emberdelve/05 Nav Grid", fileName = "EmberdelveNavGrid")]
-    public class NavGridData : ScriptableObject
+    public class NavGridData : ScriptableObject, INavigationGrid
     {
+        bool INavigationGrid.Available => this != null;
+        int INavigationGrid.Width => width;
+        int INavigationGrid.Height => height;
+        Vector3 INavigationGrid.Origin => origin;
+        float INavigationGrid.CellSize => cellSize;
+        string INavigationGrid.Mask => mask;
+        byte[] INavigationGrid.SurfaceLinks => surfaceLinks;
+
+        // The scene queries paths synchronously. Each grid owns its scratch buffers until it is unloaded.
+        private AI.NavGridPathfinder _routes;
+        public AI.NavGridPathfinder Routes => _routes ??= new AI.NavGridPathfinder(this);
+
         public int width;
         public int height;
         public float cellSize = 2f;
@@ -53,16 +65,5 @@ namespace Emberdelve.Core
             Mathf.FloorToInt((world.z - origin.z) / cellSize));
 
         public Vector3 WorldFromCellCenterSafe(VectorInt cell) => CellCenter(Mathf.Clamp(cell.x, 0, width - 1), Mathf.Clamp(cell.y, 0, height - 1));
-    }
-
-    public readonly struct VectorInt : System.IEquatable<VectorInt>
-    {
-        public readonly int x;
-        public readonly int y;
-        public VectorInt(int xValue, int yValue) { x = xValue; y = yValue; }
-        public override int GetHashCode() => x * 73856093 ^ y * 19349663;
-        public bool Equals(VectorInt other) => other.x == x && other.y == y;
-        public override bool Equals(object obj) => obj is VectorInt other && Equals(other);
-        public override string ToString() => $"({x},{y})";
     }
 }

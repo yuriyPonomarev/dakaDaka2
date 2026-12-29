@@ -16,6 +16,7 @@ namespace Emberdelve.Flow
         {
             PreviewScene.RefreshTransit = FloorTransitPresentation.UpdateActor;
             PreviewScene.AttachGuard = GuardZoneVisual.Attach;
+            PreviewScene.CreateAttackWarning = (root, left, right, color) => new AttackTrace(root, left, right, color);
             PreviewScene.BindAvatar = PlayerAvatar.Bind;
             PreviewScene.CreateVolumes = (root, scale, height) => new HitVolumeLayout.Humanoid(root, scale, height);
             PreviewScene.OnRetiredFloor = DungeonModuleSceneAssembler.IsPositionOnRetiredFloor;

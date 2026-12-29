@@ -9,6 +9,8 @@
     "Emberdelve.Rules",
     "Emberdelve.Profile",
     "Emberdelve.Components",
+    "Emberdelve.Simulation.World",
+    "Emberdelve.Simulation.Combat",
     "Emberdelve.View",
     "Emberdelve.Audio",
     "Emberdelve.UI"
