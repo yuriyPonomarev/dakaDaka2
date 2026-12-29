@@ -18,6 +18,22 @@ namespace Emberdelve.Player
     /// </summary>
     public static class CombatReactionPose
     {
+        /// <summary>
+        /// Presentation weight of a reaction at <paramref name="progress"/> (0..1): a fast rise over the first
+        /// <paramref name="attack"/> of the reaction, held, then an eased return over its last <paramref name="release"/>.
+        /// 0 outside the reaction. Used for the knock-back of the hands; the lockout itself is the authority's.
+        /// </summary>
+        public static float Envelope(float progress, float attack, float release)
+        {
+            if (float.IsNaN(progress) || progress <= 0f || progress >= 1f) return 0f;
+            float a = Mathf.Clamp(attack, 0.01f, 0.5f);
+            float r = Mathf.Clamp(release, 0.01f, 1f - a);
+            if (progress < a) return Mathf.SmoothStep(0f, 1f, progress / a);
+            float releaseStart = 1f - r;
+            if (progress <= releaseStart) return 1f;
+            return 1f - Mathf.SmoothStep(0f, 1f, (progress - releaseStart) / r);
+        }
+
         public struct Offset
         {
             public Vector3 Right;
@@ -54,7 +70,7 @@ namespace Emberdelve.Player
             Offset o = Offset.None;
             if (!state.IsActive) return o;
 
-            float w = CombatReactionRules.Envelope(state.Progress, Attack, Release);
+            float w = Envelope(state.Progress, Attack, Release);
             if (w <= 0f) return o;
             o.Weight = w;
 

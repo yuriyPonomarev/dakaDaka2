@@ -18,6 +18,17 @@ namespace Emberdelve.Rules
             return Math.Max(1f, (float)amount);
         }
 
+        // Held and worn points share one speed floor, including on the character preview.
+        public const float PenaltyPointScale = 300f;
+        public const float MinHeldFactor = .5f;
+
+        public static float HeldFactor(float main, float off, float worn)
+        {
+            float points = (main > 0f ? main : 0f) + (off > 0f ? off : 0f);
+            if (worn > 0f) points += worn;
+            return Math.Max(MinHeldFactor, 1f - points / PenaltyPointScale);
+        }
+
         public static bool UseRecordedGuard(bool enemy, bool bot) => enemy || bot;
         public static bool Ready(int heldTicks, int delay) => heldTicks >= delay;
         public static float PhysicalReduction(float armor)

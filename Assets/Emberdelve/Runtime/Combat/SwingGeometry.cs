@@ -4,25 +4,6 @@ using Emberdelve.Data;
 
 namespace Emberdelve.Combat
 {
-    /// <summary>The attacker's aim frame: eye position plus the yaw/pitch rotation of its view (no roll).</summary>
-    public readonly struct SwingFrame
-    {
-        public readonly Vector3 Eye;
-        public readonly Quaternion Rotation;
-
-        public SwingFrame(Vector3 eye, float yawDegrees, float pitchDegrees)
-        {
-            Eye = eye;
-            Rotation = Quaternion.Euler(pitchDegrees, yawDegrees, 0f);
-        }
-
-        public SwingFrame(Vector3 eye, Quaternion rotation)
-        {
-            Eye = eye;
-            Rotation = rotation;
-        }
-    }
-
     /// <summary>
     /// Pure geometry for the swept melee: pattern pose -> world weapon segment, sample grid, and the
     /// segment/segment distance the sweep uses. No physics and no scene access (the wall test is the
@@ -41,12 +22,8 @@ namespace Emberdelve.Combat
 
         /// <summary>World segment (base, tip) of the weapon for a pose in an aim frame.</summary>
         public static void BladeSegment(in SwingFrame frame, in SwingPose pose, float bladeLength,
-            out Vector3 baseWorld, out Vector3 tipWorld)
-        {
-            baseWorld = frame.Eye + frame.Rotation * pose.Base;
-            Vector3 direction = frame.Rotation * pose.LocalDirection;
-            tipWorld = baseWorld + direction * bladeLength;
-        }
+            out Vector3 baseWorld, out Vector3 tipWorld) =>
+            frame.BladeSegment(pose, bladeLength, out baseWorld, out tipWorld);
 
         /// <summary>
         /// U3C: the weapon segment of a pattern at normalised active time <paramref name="u"/> (0..1) in an aim frame. Fallback for

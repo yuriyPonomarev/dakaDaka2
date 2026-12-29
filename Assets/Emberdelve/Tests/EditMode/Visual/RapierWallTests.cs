@@ -165,7 +165,7 @@ namespace Emberdelve.Tests.Visual
 
                 var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Prefabs/Visual/Weapons/WV_kite_shield.prefab");
                 var shieldView = Object.Instantiate(prefab, root.transform, false);
-                GuardShieldPose.ApplyModel(shieldView.transform, shield);
+                GuardModel.ApplyShield(shieldView.transform, shield);
                 typeof(RemoteWeaponPresentation).GetField("_offRenderers", Private)
                     .SetValue(view, shieldView.GetComponentsInChildren<Renderer>(true));
                 var projection = new object[] { sphere, frame.Eye, null };

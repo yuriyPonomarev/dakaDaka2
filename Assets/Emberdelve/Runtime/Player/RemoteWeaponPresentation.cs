@@ -439,7 +439,9 @@ namespace Emberdelve.Player
         /// <summary>A melee weapon is in the main hand (not fists, a torch or a ranged weapon).</summary>
         public bool HoldsMelee => _main!=null && !_main.IsRanged && !_main.isUnarmed && _main.weaponId!=HandheldTorchVisual.WeaponId;
         public bool HoldsShield => _off!=null && _off.IsShield;
-        internal float HeldMovementFactor => CombatFlowRules.HeldFactor(_main, _off, HoldsShield && (_main == null || !_main.twoHanded));
+        internal float HeldMovementFactor => Rules.CombatMath.HeldFactor(
+            _main != null ? _main.heldMoveSpeedPenalty : 0f,
+            HoldsShield && (_main == null || !_main.twoHanded) ? _off.heldMoveSpeedPenalty : 0f, 0f);
         internal float ShownGuardMoveMultiplier(float classDefault)
         {
             WeaponData item = HoldsShield && (_main == null || !_main.twoHanded) ? _off : _main;
@@ -647,7 +649,7 @@ namespace Emberdelve.Player
                 }
                 else if(_guard && _main.CanBowGuard)
                 {
-                    BowGuardPose.ApplyModel(t,_frame.Eye,_frame.Rotation);
+                    GuardModel.ApplyBow(t,_frame.Eye,_frame.Rotation);
                     var bow=t.GetComponentInChildren<BowPresentation>();
                     if(bow!=null) { bow.SetDraw(0f); bow.ShowArrow(false); }
                     PlaceQuiver();
@@ -661,7 +663,7 @@ namespace Emberdelve.Player
                 else if(_main.CanCrossbowGuard)
                 {
                     CrossbowGoatsFoot.Hide(t);
-                    if(_guard) CrossbowGuardPose.ApplyModel(t,_frame.Eye,_frame.Rotation);
+                    if(_guard) GuardModel.ApplyCrossbow(t,_frame.Eye,_frame.Rotation);
                     else
                     {
                         t.localScale=Vector3.one;
@@ -696,7 +698,7 @@ namespace Emberdelve.Player
                 else if(_swing && _elapsed<_timing.Total && _pattern!=null)
                 {
                     var pose=_pattern.Evaluate(_elapsed,_timing);
-                    SwingGeometry.BladeSegment(_frame,pose,_pattern.BladeLength(_main),out var start,out _);
+                    _frame.BladeSegment(pose,_pattern.BladeLength(_main),out var start,out _);
                     t.localScale=Vector3.one*(_pattern.BladeLength(_main)/_modelLength);
                     t.SetPositionAndRotation(ReachAndHold(start),_frame.Rotation*pose.LocalRotation*Quaternion.Euler(90,0,0));
                 }
@@ -747,7 +749,7 @@ namespace Emberdelve.Player
                 var raised=GuardShieldPose.Resolve(_frame.Eye,_frame.Rotation);
                 var push=CombatReactionPose.Sample(_reaction,true);
                 if(push.Weight>0f) raised=new GuardShieldShape(raised.Position+_frame.Rotation*(push.Left*BodyReactionScale),raised.Rotation,raised.Scale);
-                GuardShieldPose.ApplyModel(shield,raised);
+                GuardModel.ApplyShield(shield,raised);
             }
             else
             {
@@ -789,7 +791,7 @@ namespace Emberdelve.Player
                         rotation=Quaternion.LookRotation(normal,_body.up);
                     }
                 }
-                GuardShieldPose.SetWorldScale(shield,GuardShieldPose.Scale);
+                GuardModel.SetWorldScale(shield,GuardShieldPose.Scale);
                 shield.SetPositionAndRotation(carry,rotation);
                 ClearCarryShield(shield);
             }
@@ -1262,7 +1264,7 @@ namespace Emberdelve.Player
                 else
                 {
                     var pose=_pattern.Evaluate(_elapsed,_timing);
-                    SwingGeometry.BladeSegment(_frame,pose,_pattern.BladeLength(_main),out grip,out _);
+                    _frame.BladeSegment(pose,_pattern.BladeLength(_main),out grip,out _);
                     blade=_frame.Rotation*pose.LocalRotation*Vector3.forward;
                     reach=StrikeReach(_elapsed,_timing);
                 }

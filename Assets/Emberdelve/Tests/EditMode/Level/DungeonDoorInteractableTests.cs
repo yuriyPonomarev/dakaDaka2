@@ -425,7 +425,7 @@ namespace Emberdelve.Level.Tests
             try
             {
                 DungeonDoorInteractable secret = MakeSecret(root);
-                Collider panel = secret.BlockerCollider;
+                Collider panel = (Collider)secret.BlockerCollider;
                 BoxCollider badProbe = root.AddComponent<BoxCollider>();
                 badProbe.isTrigger = true;
                 secret.ConfigureSecret("cache", panel.transform, panel, badProbe, Vector3.up * 3.4f);

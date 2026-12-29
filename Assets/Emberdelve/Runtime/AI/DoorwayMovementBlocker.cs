@@ -121,7 +121,7 @@ namespace Emberdelve.AI
             allowOverlapMove = false;
             DungeonDoorInteractable door = overlap != null ? overlap.GetComponentInParent<DungeonDoorInteractable>() : null;
             if (door == null || door.IsOpen || !door.BlockerEnabled) return false;
-            Collider panel = door.BlockerCollider;
+            Collider panel = door.BlockerCollider as Collider;
             if (panel == null) return false;
             Vector3 normal = panel.transform.forward;
             float signedDistance = Vector3.Dot(origin - panel.bounds.center, normal);
@@ -157,7 +157,7 @@ namespace Emberdelve.AI
 
             DungeonDoorInteractable door = hitCollider != null ? hitCollider.GetComponentInParent<DungeonDoorInteractable>() : null;
             if (door == null || door.IsOpen || !door.BlockerEnabled || door.BlockerCollider == null) return false;
-            Collider panel = door.BlockerCollider;
+            Collider panel = door.BlockerCollider as Collider;
             Vector3 normal = panel.transform.forward;
             float signedDistance = Vector3.Dot(origin - panel.bounds.center, normal);
             float clearance = GetHalfThickness(panel, normal) + radius + ContactSkin;

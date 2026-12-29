@@ -100,7 +100,7 @@ namespace Emberdelve.Interaction
         private void Break(Vector3 direction, bool animate)
         {
             IsBroken=true; _remaining=0; _initialized=true;
-            foreach(var collider in GetComponentsInChildren<Collider>(true)) collider.enabled=false;
+            SceneState.Contacts.DisableShapes(this);
             bool scatter = animate && Application.isPlaying && PlayerView.SceneMode != LaunchMode.Dedicated;
             if (scatter) Emberdelve.Components.LocalCues.Sound(IsPottery ? WorldSound.PotBreak : WorldSound.BarrelBreak,
                 transform.position, source: GetInstanceID());

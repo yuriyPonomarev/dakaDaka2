@@ -46,7 +46,7 @@ namespace Emberdelve.Combat.Tests
                         Assert.AreSame(main.GetComponentInChildren<BowPresentation>().transform, held);
                     else Assert.AreSame(main, held);
                     if (weapon.IsRanged) continue;
-                    var box = GuardBladePose.FromHeldModel(held, length, weapon.twoHanded);
+                    var box = GuardBladePose.FromHeldBlade(held.position, held.rotation, held.lossyScale.y, length, weapon.twoHanded);
                     Vector3 tip = main.TransformPoint(Vector3.up * WeaponViewModelSet.Load().Find(weapon.weaponId).length);
                     Assert.Less(Vector3.Distance(tip, box.Center + box.Rotation * Vector3.forward * box.HalfExtents.z), .001f);
                     Vector3 mid = Vector3.Lerp(main.position, tip, .6f);
@@ -86,7 +86,7 @@ namespace Emberdelve.Combat.Tests
                 parent.transform.localScale = Vector3.one * FirstPersonArmsDriver.ModelScale;
                 model.transform.SetParent(parent.transform, false);
                 var shield = GuardShieldPose.Resolve(new Vector3(7f,2f,4f), Quaternion.Euler(22f,90f,0f));
-                GuardShieldPose.ApplyModel(model.transform,shield);
+                GuardModel.ApplyShield(model.transform,shield);
                 Assert.That(Vector3.Distance(model.transform.position,shield.Position),Is.LessThan(.0001f));
                 Assert.That(Quaternion.Angle(model.transform.rotation,shield.Rotation),Is.LessThan(.001f));
                 Assert.That(Vector3.Distance(model.transform.lossyScale,Vector3.one*shield.Scale),Is.LessThan(.0001f));

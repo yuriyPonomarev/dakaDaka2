@@ -75,7 +75,7 @@ namespace Emberdelve.Combat.Tests
                 model.transform.SetParent(parent.transform,false);
                 Vector3 eye=new Vector3(2f,1.7f,-3f);
                 Quaternion aim=Quaternion.Euler(18f,125f,0f);
-                BowGuardPose.ApplyModel(model.transform,eye,aim);
+                GuardModel.ApplyBow(model.transform,eye,aim);
                 BowGuardShape shape=BowGuardPose.Resolve(eye,aim);
                 Assert.Less(Vector3.Distance(model.transform.position,shape.Position),.0001f);
                 Assert.Less(Quaternion.Angle(model.transform.rotation,shape.Rotation),.001f);

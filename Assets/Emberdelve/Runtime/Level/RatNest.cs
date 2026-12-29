@@ -313,18 +313,9 @@ namespace Emberdelve.Level
                 float rad = _heading[i] * Mathf.Deg2Rad;
                 Vector3 dir = new Vector3(Mathf.Sin(rad), 0f, Mathf.Cos(rad));
                 Vector3 p = _pos[i];
-                bool turn = Physics.SphereCast(p + Vector3.up * .1f, ProbeRadius, dir, out _, WallProbe, _levelMask, QueryTriggerInteraction.Ignore);
-                if (!turn)
-                {
-                    Vector3 next = p + dir * (speed * dt);
-                    if (Physics.Raycast(next + Vector3.up * .4f, Vector3.down, out RaycastHit hit, .8f, _levelMask, QueryTriggerInteraction.Ignore)
-                        && Mathf.Abs(hit.point.y - p.y) <= .3f)
-                    {
-                        next.y = hit.point.y;
-                        _pos[i] = next;
-                    }
-                    else turn = true;
-                }
+                bool turn = !Emberdelve.Interaction.SceneState.Contacts.TryGroundStep(p, dir, speed * dt,
+                    ProbeRadius, WallProbe, _levelMask, out Vector3 next);
+                if (!turn) _pos[i] = next;
                 if (turn)
                 {
                     float amount = 70f + Next01(ref _rng[i]) * 40f;

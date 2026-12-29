@@ -26,6 +26,20 @@ namespace Emberdelve.UI
     [DisallowMultipleComponent]
     public sealed partial class HudController : MonoBehaviour
     {
+        /// <summary>Short HUD text for a reaction.</summary>
+        private static string ReactionLabel(CombatReactionKind kind)
+        {
+            switch (kind)
+            {
+                case CombatReactionKind.BlockWeak: return "BLOCKED";
+                case CombatReactionKind.BlockMid: return "BLOCKED  HARD";
+                case CombatReactionKind.BlockHeavy: return "BLOCKED  HEAVY";
+                case CombatReactionKind.Deflected: return "PARRIED";
+                case CombatReactionKind.GuardBroken: return "GUARD BROKEN";
+                default: return string.Empty;
+            }
+        }
+
         private const float ToastDuration = 2.6f;
         private const float HitMarkerDuration = 0.28f;
         private const float VignetteDuration = 0.55f;
@@ -294,7 +308,7 @@ namespace Emberdelve.UI
             if (state.Kind != _reactionShownKind)
             {
                 _reactionShownKind = state.Kind;
-                _reactionLabel.text = CombatReactionRules.Label(state.Kind);
+                _reactionLabel.text = ReactionLabel(state.Kind);
                 Color tint = ReactionTint(state.Kind);
                 _reactionLabel.color = tint;
                 _reactionFill.color = new Color(tint.r, tint.g, tint.b, 0.9f);

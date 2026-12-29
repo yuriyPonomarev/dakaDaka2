@@ -71,13 +71,13 @@ namespace Emberdelve.Combat.Tests
         [Test]
         public void EnvelopeRisesHoldsAndIsZeroAtBothEnds()
         {
-            Assert.AreEqual(0f, CombatReactionRules.Envelope(0f, 0.12f, 0.55f));
-            Assert.AreEqual(0f, CombatReactionRules.Envelope(1f, 0.12f, 0.55f));
-            Assert.AreEqual(1f, CombatReactionRules.Envelope(0.3f, 0.12f, 0.55f), 1e-6f);
-            Assert.Less(CombatReactionRules.Envelope(0.06f, 0.12f, 0.55f), 1f);
-            Assert.Greater(CombatReactionRules.Envelope(0.06f, 0.12f, 0.55f), 0f);
-            Assert.Less(CombatReactionRules.Envelope(0.95f, 0.12f, 0.55f), 0.1f, "nearly back in pose just before the lockout ends");
-            Assert.AreEqual(0f, CombatReactionRules.Envelope(float.NaN, 0.12f, 0.55f));
+            Assert.AreEqual(0f, Emberdelve.Player.CombatReactionPose.Envelope(0f, 0.12f, 0.55f));
+            Assert.AreEqual(0f, Emberdelve.Player.CombatReactionPose.Envelope(1f, 0.12f, 0.55f));
+            Assert.AreEqual(1f, Emberdelve.Player.CombatReactionPose.Envelope(0.3f, 0.12f, 0.55f), 1e-6f);
+            Assert.Less(Emberdelve.Player.CombatReactionPose.Envelope(0.06f, 0.12f, 0.55f), 1f);
+            Assert.Greater(Emberdelve.Player.CombatReactionPose.Envelope(0.06f, 0.12f, 0.55f), 0f);
+            Assert.Less(Emberdelve.Player.CombatReactionPose.Envelope(0.95f, 0.12f, 0.55f), 0.1f, "nearly back in pose just before the lockout ends");
+            Assert.AreEqual(0f, Emberdelve.Player.CombatReactionPose.Envelope(float.NaN, 0.12f, 0.55f));
         }
 
         [Test]

@@ -6,6 +6,45 @@ using Emberdelve.Data;
 
 namespace Emberdelve.Player
 {
+    /// <summary>Apply the shared guard geometry under the existing uniformly scaled model parents.</summary>
+    public static class GuardModel
+    {
+        public static void ApplyShield(Transform model, in GuardShieldShape shield)
+        {
+            model.SetPositionAndRotation(shield.Position, shield.Rotation);
+            SetWorldScale(model, shield.Scale);
+        }
+
+        public static void SetWorldScale(Transform model, float scale)
+        {
+            Vector3 parent = model.parent != null ? model.parent.lossyScale : Vector3.one;
+            model.localScale = new Vector3(scale / Mathf.Max(.0001f, Mathf.Abs(parent.x)),
+                scale / Mathf.Max(.0001f, Mathf.Abs(parent.y)), scale / Mathf.Max(.0001f, Mathf.Abs(parent.z)));
+        }
+
+        public static void ApplyBow(Transform root, Vector3 eye, Quaternion aim)
+        {
+            var pose = BowGuardPose.Resolve(eye, aim);
+            ApplyRanged(root, pose.Position, pose.Rotation);
+        }
+
+        public static void ApplyCrossbow(Transform root, Vector3 eye, Quaternion aim)
+        {
+            var pose = CrossbowGuardPose.Resolve(eye, aim);
+            ApplyRanged(root, pose.Position, pose.Rotation);
+        }
+
+        private static void ApplyRanged(Transform root, Vector3 position, Quaternion rotation)
+        {
+            if (root == null) return;
+            root.SetPositionAndRotation(position, rotation);
+            Vector3 scale = root.parent != null ? root.parent.lossyScale : Vector3.one;
+            root.localScale = new Vector3(Reciprocal(scale.x), Reciprocal(scale.y), Reciprocal(scale.z));
+        }
+
+        private static float Reciprocal(float scale) => Mathf.Abs(scale) > 1e-6f ? 1f / scale : 1f;
+    }
+
     /// <summary>
     /// Temporary first-person weapon visuals made from primitives, plus swing/draw motion.
     /// Replace WeaponVisualBuilder with a model-based builder (or a real prefab) later: nothing in the
@@ -227,7 +266,8 @@ namespace Emberdelve.Player
         {
             if (!_isRanged && _guardBlade != null)
             {
-                box = new GuardBladeBox(_guardBlade, GuardBladeUnitSize);
+                box = new GuardBladeBox(_guardBlade.TransformPoint(Vector3.zero), _guardBlade.rotation,
+                    Vector3.Scale(_guardBlade.lossyScale, GuardBladeUnitSize));
                 return true;
             }
 
@@ -243,8 +283,8 @@ namespace Emberdelve.Player
                 if (_guardHeld && _aimFrame != null)
                     {
                     Quaternion aim = Quaternion.LookRotation(_aimFrame.forward, Vector3.up);
-                    if (_bowGuard) BowGuardPose.ApplyModel(transform, _aimFrame.position, aim);
-                    else CrossbowGuardPose.ApplyModel(transform, _aimFrame.position, aim);
+                    if (_bowGuard) GuardModel.ApplyBow(transform, _aimFrame.position, aim);
+                    else GuardModel.ApplyCrossbow(transform, _aimFrame.position, aim);
                 }
                 else
                 {

@@ -52,7 +52,7 @@ namespace Emberdelve.Player
         public static Vector3 Reaction(in CombatReactionState state)
         {
             if (!state.IsActive) return Vector3.zero;
-            float w = CombatReactionRules.Envelope(state.Progress, CombatReactionPose.Attack, CombatReactionPose.Release);
+            float w = CombatReactionPose.Envelope(state.Progress, CombatReactionPose.Attack, CombatReactionPose.Release);
             switch (state.Kind)
             {
                 case CombatReactionKind.BlockWeak: return BlockWeak * w;

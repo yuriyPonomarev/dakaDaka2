@@ -34,10 +34,10 @@ namespace Emberdelve.Combat
     public static class CombatFlowRules
     {
         /// <summary>Reference scale of the held-weapon penalty points (a base move speed of 300 in the reference genre).</summary>
-        public const float PenaltyPointScale = 300f;
+        public const float PenaltyPointScale = Rules.CombatMath.PenaltyPointScale;
 
         /// <summary>The held penalties together never take more than this fraction of the speed.</summary>
-        public const float MinHeldFactor = 0.5f;
+        public const float MinHeldFactor = Rules.CombatMath.MinHeldFactor;
 
         /// <summary>
         /// A hit breaks a guard when it carries impact power (above zero) and that power reaches the defender's impact
@@ -80,11 +80,10 @@ namespace Emberdelve.Combat
         /// </summary>
         public static float HeldFactor(WeaponData mainHand, WeaponData offHand, bool offHandContributes, float wornPenaltyPoints)
         {
-            float points = 0f;
-            if (mainHand != null) points += Mathf.Max(0f, mainHand.heldMoveSpeedPenalty);
-            if (offHand != null && offHandContributes) points += Mathf.Max(0f, offHand.heldMoveSpeedPenalty);
-            if (wornPenaltyPoints > 0f) points += wornPenaltyPoints;
-            return Mathf.Clamp(1f - points / PenaltyPointScale, MinHeldFactor, 1f);
+            return Rules.CombatMath.HeldFactor(
+                mainHand != null ? mainHand.heldMoveSpeedPenalty : 0f,
+                offHand != null && offHandContributes ? offHand.heldMoveSpeedPenalty : 0f,
+                wornPenaltyPoints);
         }
 
         /// <summary>Move multiplier of a swing at <paramref name="elapsed"/> seconds (windup / active / recovery); 1 once it is over.</summary>

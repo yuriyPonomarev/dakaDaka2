@@ -33,9 +33,7 @@ namespace Emberdelve.Interaction
                 proxy.transform.SetParent(light.transform, false);
                 proxy.layer = LayerMask.NameToLayer(GameConfig.InteractLayerName);
                 var interaction = proxy.AddComponent<WorldLightInteractable>();
-                var trigger = proxy.AddComponent<SphereCollider>();
-                trigger.isTrigger = true;
-                trigger.radius = .35f;
+                SceneState.Contacts.AddSwitchTrigger(proxy, .35f);
                 interaction.Configure(light);
             }
         }

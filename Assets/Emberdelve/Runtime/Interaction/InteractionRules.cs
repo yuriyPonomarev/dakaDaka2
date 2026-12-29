@@ -73,7 +73,7 @@ namespace Emberdelve.Interaction
                 return false;
             }
 
-            Vector3 point = ClosestPoint(target, origin);
+            Vector3 point = SceneState.Contacts.ClosestPoint(target, origin);
             if (!IsFinite(point))
             {
                 reason = "Invalid interaction target point";
@@ -87,7 +87,7 @@ namespace Emberdelve.Interaction
                 return false;
             }
 
-            if (TryGetLineOfSightBlocker(actor, target, out _, out _))
+            if (Blocked(origin, point, distance))
             {
                 reason = "No line of sight";
                 return false;
@@ -104,50 +104,17 @@ namespace Emberdelve.Interaction
             return Validate(actor, target, reach, out reason);
         }
 
-        /// <summary>Returns the exact level collider that makes a valid target ray fail; used by dev proof diagnostics.</summary>
-        public static bool TryGetLineOfSightBlocker(IInteractionActor actor, Component target, out RaycastHit hit, out Vector3 targetPoint)
+        private static bool Blocked(Vector3 origin, Vector3 targetPoint, float distance)
         {
-            hit = default;
-            targetPoint = Vector3.zero;
-            if (actor == null || target == null) return false;
-            Vector3 origin = actor.InteractionOrigin;
-            if (!IsFinite(origin)) return false;
-            targetPoint = ClosestPoint(target, origin);
-            if (!IsFinite(targetPoint)) return false;
-            Vector3 offset = targetPoint - origin;
-            float distance = offset.magnitude;
-            if (!IsFinite(distance) || distance <= LineOfSightSlack * 2f) return false;
+            if (distance <= LineOfSightSlack * 2f) return false;
             int levelMask = LayerMask.GetMask(GameConfig.LevelLayerName);
-            return levelMask != 0 && Physics.Raycast(origin, offset / distance, out hit,
-                distance - LineOfSightSlack, levelMask, QueryTriggerInteraction.Ignore);
+            return levelMask != 0 && SceneState.Contacts.LevelBlocks(origin, (targetPoint - origin) / distance,
+                distance - LineOfSightSlack, levelMask);
         }
 
         private static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 
         private static bool IsFinite(Vector3 value) =>
             IsFinite(value.x) && IsFinite(value.y) && IsFinite(value.z);
-
-        private static Vector3 ClosestPoint(Component target, Vector3 from)
-        {
-            Collider[] colliders = target.GetComponentsInChildren<Collider>(false);
-            bool found = false;
-            Vector3 best = target.transform.position;
-            float bestSqr = float.MaxValue;
-            for (int i = 0; i < colliders.Length; i++)
-            {
-                Collider c = colliders[i];
-                if (c == null || !c.enabled) continue;
-                Vector3 p = c.ClosestPoint(from);
-                float sqr = (p - from).sqrMagnitude;
-                if (sqr < bestSqr)
-                {
-                    bestSqr = sqr;
-                    best = p;
-                    found = true;
-                }
-            }
-
-            return found ? best : target.transform.position;
-        }
     }
 }

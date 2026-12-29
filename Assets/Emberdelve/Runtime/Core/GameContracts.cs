@@ -16,7 +16,10 @@ namespace Emberdelve.Core
         EntityKind Kind { get; }
         int CombatId { get; }
         Vector3 CombatCenter { get; }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        // Only the scene-based combat fixtures raycast a head. Raid hits use the baked shapes.
         Collider HeadCollider { get; }
+#endif
 
         /// <summary>
         /// Who this entity fights for (R7). A player's team id is derived from its party (<see cref="Emberdelve.Combat.CombatTeams.TeamForParty"/>),

@@ -12,7 +12,7 @@ namespace Emberdelve.Combat
     /// The legacy wedge supplies the aim strip for ranged attacks. Melee replaces it with
     /// the projected contact capsules in metres, including the remaining lunge distance.
     /// </summary>
-    public sealed class AttackTelegraphVisual : MonoBehaviour
+    public sealed class AttackTelegraphVisual : MonoBehaviour, AttackTrace.ISweepView
     {
         private const int ArcSegments = 12;
 
@@ -111,7 +111,8 @@ namespace Emberdelve.Combat
         private readonly List<Vector3> _points = new List<Vector3>();
         private readonly List<int> _faces = new List<int>();
 
-        public void ProjectSweep(BladeWarning warning, float travelDone = 0f, float travelRoom = float.PositiveInfinity, int variant = 0)
+        public void ProjectSweep<T>(T warning, float travelDone = 0f, float travelRoom = float.PositiveInfinity, int variant = 0)
+            where T : struct, IBladeSamples
         {
             if (!warning.IsValid) return;
             _projected = true;
@@ -379,7 +380,7 @@ namespace Emberdelve.Combat
             trace.WedgeChanged += view.SetWedge;
             trace.PhaseChanged += view.SetState;
             trace.OriginChanged += view.Shift;
-            trace.SweepChanged += view.Project;
+            trace.View = view;
             trace.SweepEnded += view.ClearLines;
         }
 
@@ -395,9 +396,8 @@ namespace Emberdelve.Combat
             _leftLine?.EndStroke();
         }
 
-        private void Project(AttackTrace.Sweep sweep)
+        void AttackTrace.ISweepView.Project<T>(T warning, AttackTrace.Sweep sweep)
         {
-            var warning = sweep.Warning;
             var eye = sweep.Eye;
             float done = sweep.Done, room = sweep.Room, yaw = sweep.Yaw, pitch = sweep.Pitch;
             ProjectSweep(warning, done, room, sweep.Variant);
@@ -445,7 +445,7 @@ namespace Emberdelve.Combat
                 _trace.WedgeChanged -= SetWedge;
                 _trace.PhaseChanged -= SetState;
                 _trace.OriginChanged -= Shift;
-                _trace.SweepChanged -= Project;
+                if (ReferenceEquals(_trace.View, this)) _trace.View = null;
                 _trace.SweepEnded -= ClearLines;
             }
             if (_attackLine != null) Destroy(_attackLine.gameObject);

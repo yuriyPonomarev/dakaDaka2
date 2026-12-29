@@ -12,15 +12,6 @@ namespace Emberdelve.Player
         public readonly Quaternion Rotation;
         public readonly Vector3 HalfExtents;
 
-        public GuardBladeBox(Transform blade, Vector3 authoredSize)
-        {
-            Center = blade.TransformPoint(Vector3.zero);
-            Rotation = blade.rotation;
-            Vector3 scale = blade.lossyScale;
-            HalfExtents = new Vector3(Mathf.Abs(scale.x * authoredSize.x),
-                Mathf.Abs(scale.y * authoredSize.y), Mathf.Abs(scale.z * authoredSize.z)) * 0.5f;
-        }
-
         public GuardBladeBox(Vector3 center, Quaternion rotation, Vector3 size)
         {
             Center = center;
@@ -152,14 +143,14 @@ namespace Emberdelve.Player
 
         // WeaponViewModelSet measures from the fist to the tip along model +Y.
         // Leave the grip and crossguard out of the metal that can intercept a strike.
-        public static GuardBladeBox FromHeldModel(Transform held, float length, bool twoHanded)
+        public static GuardBladeBox FromHeldBlade(Vector3 position, Quaternion rotation, float scaleY, float length, bool twoHanded)
         {
-            float end = length * Mathf.Abs(held.lossyScale.y);
+            float end = length * Mathf.Abs(scaleY);
             float start = Mathf.Min(twoHanded ? .124f : .08f, end);
             Vector3 size = BladeSizeFor(twoHanded);
             size.z = end - start;
-            return new GuardBladeBox(held.position + held.up * ((end + start) * .5f),
-                held.rotation * Quaternion.Euler(-90f, 0f, 0f), size);
+            return new GuardBladeBox(position + (rotation * Vector3.up) * ((end + start) * .5f),
+                rotation * Quaternion.Euler(-90f, 0f, 0f), size);
         }
 
         public static GuardBladeBox Resolve(Vector3 aimOrigin, Quaternion aimRotation, bool guarding, bool twoHanded = false)

@@ -1154,7 +1154,7 @@ namespace Emberdelve.Player
             Vector3 aim = AimDirection;
             if (aim.sqrMagnitude < 0.0001f) return false;
             blade = GuardBody != null && GuardBody.TryGuardModel(weapon, false, out var held, out float length)
-                ? GuardBladePose.FromHeldModel(held, length, weapon.twoHanded)
+                ? GuardBladePose.FromHeldBlade(held.position, held.rotation, held.lossyScale.y, length, weapon.twoHanded)
                 : GuardBladePose.Resolve(AimOrigin, Quaternion.LookRotation(aim.normalized, Vector3.up), true, weapon.twoHanded);
             return true;
         }

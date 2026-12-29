@@ -59,17 +59,5 @@ namespace Emberdelve.Player
         public static CrossbowGuardPart Part(int index) => Parts[index];
         public static CrossbowGuardShape Resolve(Vector3 eye, Quaternion aim) =>
             new CrossbowGuardShape(eye + aim * RaisedPosition, aim * RaisedRotation);
-
-        /// <summary>Match authority dimensions under the existing uniformly scaled model parents; not a shear decomposition.</summary>
-        public static void ApplyModel(Transform root, Vector3 eye, Quaternion aim)
-        {
-            if (root == null) return;
-            CrossbowGuardShape shape = Resolve(eye, aim);
-            root.SetPositionAndRotation(shape.Position, shape.Rotation);
-            Vector3 parentScale = root.parent != null ? root.parent.lossyScale : Vector3.one;
-            root.localScale = new Vector3(Reciprocal(parentScale.x), Reciprocal(parentScale.y), Reciprocal(parentScale.z));
-        }
-
-        private static float Reciprocal(float scale) => Mathf.Abs(scale) > 1e-6f ? 1f / scale : 1f;
     }
 }

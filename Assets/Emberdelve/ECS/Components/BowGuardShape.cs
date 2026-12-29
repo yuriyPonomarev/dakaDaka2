@@ -75,16 +75,6 @@ namespace Emberdelve.Player
         public static BowGuardShape Resolve(Vector3 eye, Quaternion aim) =>
             new BowGuardShape(eye + aim * RaisedPosition, aim * RaisedRotation);
 
-        public static void ApplyModel(Transform root, Vector3 eye, Quaternion aim)
-        {
-            if (root == null) return;
-            BowGuardShape shape = Resolve(eye, aim);
-            root.SetPositionAndRotation(shape.Position, shape.Rotation);
-            // Existing uniform positive-scale parents only; arbitrary shear is unsupported.
-            Vector3 scale = root.parent != null ? root.parent.lossyScale : Vector3.one;
-            root.localScale = new Vector3(Reciprocal(scale.x), Reciprocal(scale.y), Reciprocal(scale.z));
-        }
-        private static float Reciprocal(float v) => Mathf.Abs(v) > 1e-6f ? 1f / v : 1f;
         private static BowGuardPart[] BuildParts()
         {
             int limbCount = 2 * (BowSolidGeometry.Rings - 1);

@@ -1347,9 +1347,9 @@ namespace Emberdelve.AI
             _lineRoom = room;
             _attackLineShown = true;
             _ribbonEnabled = DrawAttackLine;
-            _telegraph?.Commit(new AttackTrace.Sweep
+            _telegraph?.Commit(warning, new AttackTrace.Sweep
             {
-                Warning = warning, Eye = eye, Yaw = yaw, Pitch = pitch, Done = done, Room = room,
+                Eye = eye, Yaw = yaw, Pitch = pitch, Done = done, Room = room,
                 TravelDirection = _travelDirection, Variant = AttackVariantIndex, Ribbon = _ribbonEnabled,
                 Continue = same, Material = pattern.trailMaterial
             });

@@ -20,16 +20,16 @@ namespace Emberdelve.Interaction
     {
         [SerializeField] private string doorId;
         [SerializeField] private Transform hinge;
-        [SerializeField] private Collider blocker;
+        [SerializeField] private Component blocker;
         [SerializeField] private float openYaw = 95f;
         [SerializeField] private float interactionReach = 3f;
         [SerializeField] private bool secret;
         [SerializeField] private string secretLocalKey;
-        [SerializeField] private Collider leverProbe;
+        [SerializeField] private Component leverProbe;
         [SerializeField] private Vector3 closedPanelPosition;
         [SerializeField] private Vector3 openPanelOffset;
         [SerializeField] private Transform leverHandle;
-        [SerializeField] private BoxCollider secretRoomVolume;
+        [SerializeField] private Component secretRoomVolume;
         [SerializeField, Min(.05f)] private float swingDuration = .43f;
         [Tooltip("Monsters never open this door (the crypt mini-map's rule); players still can.")]
         [SerializeField] private bool enemiesMayNotOpen;
@@ -40,8 +40,8 @@ namespace Emberdelve.Interaction
 
         public string DoorId => doorId;
         public bool IsOpen => _open;
-        public bool BlockerEnabled => blocker != null && blocker.enabled;
-        public Collider BlockerCollider => blocker;
+        public bool BlockerEnabled => SceneState.Contacts.IsEnabled(blocker);
+        public Component BlockerCollider => blocker;
         public bool IsSecret => secret;
         private GameObject _threshold;
         public bool HasThreshold => _threshold != null;
@@ -58,7 +58,7 @@ namespace Emberdelve.Interaction
         public bool RequiresHold => false;
         public float HoldDuration => 0f;
 
-        public void Configure(string id, Transform newHinge, Collider doorBlocker, float swingYaw)
+        public void Configure(string id, Transform newHinge, Component doorBlocker, float swingYaw)
         {
             hinge = newHinge;
             blocker = doorBlocker;
@@ -76,8 +76,8 @@ namespace Emberdelve.Interaction
         }
 
         /// <summary>The interaction root stays at the lever; the descendant panel may be offset to a remote entrance.</summary>
-        public void ConfigureSecret(string localKey, Transform slidingPanel, Collider wallBlocker,
-            Collider interactionProbe, Vector3 openLocalOffset)
+        public void ConfigureSecret(string localKey, Transform slidingPanel, Component wallBlocker,
+            Component interactionProbe, Vector3 openLocalOffset)
         {
             secret = true;
             _replicatedStateKnown = false;
@@ -95,14 +95,14 @@ namespace Emberdelve.Interaction
 
         public string SecretIdForCell(int x, int y) => "secret_" + x + "_" + y + "_" + secretLocalKey;
 
-        public void ConfigureSecretRoom(BoxCollider volume) => secretRoomVolume = volume;
+        public void ConfigureSecretRoom(Component volume) => secretRoomVolume = volume;
 
         /// <summary>Reserves the cache footprint for authored cache content, independent of its height or open state.</summary>
         public bool ContainsSecretRoomPoint(Vector3 worldPoint)
         {
-            if (!secret || secretRoomVolume == null) return false;
-            Vector3 local = secretRoomVolume.transform.InverseTransformPoint(worldPoint) - secretRoomVolume.center;
-            Vector3 half = secretRoomVolume.size * .5f;
+            if (!secret || !SceneState.Contacts.TryBox(secretRoomVolume, out var center, out var size)) return false;
+            Vector3 local = secretRoomVolume.transform.InverseTransformPoint(worldPoint) - center;
+            Vector3 half = size * .5f;
             return Mathf.Abs(local.x) <= half.x && Mathf.Abs(local.z) <= half.z;
         }
 
@@ -120,15 +120,16 @@ namespace Emberdelve.Interaction
             reason = "Invalid secret lever or sliding panel";
             if (!secret || !IsValidDoorId(secretLocalKey) || secretLocalKey.Length > 12 ||
                 hinge == null || hinge == transform || !hinge.IsChildOf(transform) || blocker == null ||
-                blocker.isTrigger || !blocker.transform.IsChildOf(hinge) || leverProbe == null ||
-                leverProbe == blocker || !leverProbe.enabled || !leverProbe.gameObject.activeSelf ||
+                !SceneState.Contacts.IsTrigger(blocker, false) || !blocker.transform.IsChildOf(hinge) || leverProbe == null ||
+                leverProbe == blocker || !SceneState.Contacts.IsEnabled(leverProbe) || !leverProbe.gameObject.activeSelf ||
                 !leverProbe.transform.IsChildOf(transform) || leverProbe.transform.IsChildOf(hinge) ||
                 hinge.IsChildOf(leverProbe.transform) ||
-                secretRoomVolume == null || !secretRoomVolume.isTrigger ||
+                !SceneState.Contacts.TryBox(secretRoomVolume, out var center, out var size) ||
+                !SceneState.Contacts.IsTrigger(secretRoomVolume, true) ||
                 !secretRoomVolume.transform.IsChildOf(transform) || secretRoomVolume.transform.IsChildOf(hinge) ||
                 secretRoomVolume.transform.IsChildOf(leverProbe.transform) ||
-                !Finite(secretRoomVolume.center) || !Finite(secretRoomVolume.size) ||
-                secretRoomVolume.size.x <= 0f || secretRoomVolume.size.y <= 0f || secretRoomVolume.size.z <= 0f ||
+                !Finite(center) || !Finite(size) ||
+                size.x <= 0f || size.y <= 0f || size.z <= 0f ||
                 !Finite(closedPanelPosition) || !Finite(openPanelOffset) || openPanelOffset.sqrMagnitude < 0.01f)
                 return false;
             reason = null;
@@ -160,7 +161,7 @@ namespace Emberdelve.Interaction
             // The passage lever sits at the jamb itself. Reach only from its side of
             // the opening and keep the normal line-of-sight test for nearby actors.
             float reach = HasThreshold ? Mathf.Min(interactionReach, 2.25f) : interactionReach;
-            return InteractionRules.Validate(actor, secret ? (Component)leverProbe : this, reach, out reason);
+            return InteractionRules.Validate(actor, secret ? leverProbe : this, reach, out reason);
         }
 
         public void OnInteractInstant(IInteractionActor actor)
@@ -225,7 +226,7 @@ namespace Emberdelve.Interaction
             bool startsOpening = open && !_open;
             _open = open;
             if (_threshold != null) _threshold.SetActive(open);
-            if (blocker != null && blocker.enabled == open) blocker.enabled = !open;
+            SceneState.Contacts.SetEnabled(blocker, !open);
             if (secret)
             {
                 if (startsOpening && !immediate && Application.isPlaying && isActiveAndEnabled)

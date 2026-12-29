@@ -291,7 +291,7 @@ namespace Emberdelve.UI
             // D3c: a worn piece's move-speed penalty, as the percent of the final ground speed it takes (points on the 300 base).
             if (definition.IsEquippable && !definition.GrantsWeapon && definition.moveSpeedPenalty > 0f)
             {
-                lines.Add("Move speed -" + (definition.moveSpeedPenalty / CombatFlowRules.PenaltyPointScale * 100f).ToString("0.#", CultureInfo.InvariantCulture) + "%");
+                lines.Add("Move speed -" + (definition.moveSpeedPenalty / Rules.CombatMath.PenaltyPointScale * 100f).ToString("0.#", CultureInfo.InvariantCulture) + "%");
             }
 
             if (!definition.IsEquippable)

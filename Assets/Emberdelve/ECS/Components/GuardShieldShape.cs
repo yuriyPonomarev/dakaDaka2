@@ -16,19 +16,6 @@ namespace Emberdelve.Player
             Quaternion rotation = aim * LocalRotation;
             return new GuardShieldShape(eye + aim * Grip + rotation * Mount, rotation, Scale);
         }
-
-        public static void ApplyModel(Transform model, in GuardShieldShape shield)
-        {
-            model.SetPositionAndRotation(shield.Position, shield.Rotation);
-            SetWorldScale(model, shield.Scale);
-        }
-
-        public static void SetWorldScale(Transform model, float scale)
-        {
-            Vector3 parent = model.parent != null ? model.parent.lossyScale : Vector3.one;
-            model.localScale = new Vector3(scale / Mathf.Max(.0001f, Mathf.Abs(parent.x)),
-                scale / Mathf.Max(.0001f, Mathf.Abs(parent.y)), scale / Mathf.Max(.0001f, Mathf.Abs(parent.z)));
-        }
     }
 
     /// <summary>Rounded sphere sweep against the convex silhouette and depth of our kite shield.</summary>

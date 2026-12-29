@@ -1084,7 +1084,7 @@ namespace Emberdelve.Player
                 Quaternion shieldRotation = Quaternion.Slerp(frame.rotation * restRotation, raised.Rotation, raise);
                 Vector3 strap = shieldPosition + shieldRotation * (ShieldHandBehind - GuardShieldPose.Mount);
                 SolveArmWithWrist(_upperL, _lowerL, _handL, gripLeft, strap, shieldRotation * ShieldGripLocal, frame.rotation * LeftPole);
-                GuardShieldPose.ApplyModel(_offHand.transform, new GuardShieldShape(shieldPosition, shieldRotation, GuardShieldPose.Scale));
+                GuardModel.ApplyShield(_offHand.transform, new GuardShieldShape(shieldPosition, shieldRotation, GuardShieldPose.Scale));
             }
             else if (_mainData != null && _mainData.twoHanded && gripRight != null && gripLeft != null)
             {
