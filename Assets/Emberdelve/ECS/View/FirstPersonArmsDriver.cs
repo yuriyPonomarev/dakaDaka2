@@ -180,7 +180,7 @@ namespace Emberdelve.Player
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         private WeaponViewModelSet _set;
         private IPreviewBody _preview;
-        private IPreviewBody _rig => _preview?.Actor != null ? _preview : null;
+        private IPreviewBody _rig => _preview?.Actor() != null ? _preview : null;
         private EquippedArmorView _gloves;
 #endif
         [Tooltip("Draw an equipped Hands item over these arms. Off for arms whose gloves are part of the mesh (class arms).")]
@@ -274,8 +274,9 @@ namespace Emberdelve.Player
             }
             transform.localPosition = restPosition;
             transform.localRotation = Quaternion.identity;
-            if (rig != null) _lastRigPosition = rig.Actor.transform.position;
-            _frame = rig != null && rig.AimTransform != null ? rig.AimTransform : (camera != null ? camera.transform : transform.parent);
+            if (rig != null) _lastRigPosition = rig.Actor().transform.position;
+            var aim = rig != null ? PreviewScene.AimTransform(rig) : null;
+            _frame = aim != null ? aim : (camera != null ? camera.transform : transform.parent);
 
             if ((_health as Component) != null) _health.Damaged -= OnDamaged;
             _health = rig != null ? rig.Vitals : null;
@@ -587,12 +588,12 @@ namespace Emberdelve.Player
             // A held attack button keeps the combo's end pose between steps; released, the weapon goes straight back to rest.
             if (_visual != null)
             {
-                if ((_melee as Component) == null) _melee = _rig.Actor.GetComponentInChildren<IPreviewMelee>();
+                if ((_melee as Component) == null) _melee = _rig.Actor().GetComponentInChildren<IPreviewMelee>();
                 bool input = _rig.GameplayInputEnabled && !_rig.IsDead;
                 _visual.ChainInputHeld = input && (_rig.PrimaryHeld || _rig.PrimaryPressed || ((_melee as Component) != null && _melee.HasQueuedPress));
             }
-            Vector3 delta = _rig.Actor.transform.position - _lastRigPosition;
-            _lastRigPosition = _rig.Actor.transform.position;
+            Vector3 delta = _rig.Actor().transform.position - _lastRigPosition;
+            _lastRigPosition = _rig.Actor().transform.position;
             delta.y = 0f;
             float measured = Mathf.Min(12f, delta.magnitude / dt); // a teleport / respawn is not a sprint
             _speed = Mathf.Lerp(_speed, measured, 1f - Mathf.Exp(-12f * dt));
@@ -681,7 +682,7 @@ namespace Emberdelve.Player
             // The body carries the eye in combat (lean into a strike, drop into the guard, pushed by a reaction): the picture is
             // rendered from there and the arms go with it, so every pose keeps its place in the picture (CombatEyeMotion).
             Vector3 eye = StepCombatEye(shown, shownPattern, shownTiming, shownTime, reactionState, reactShield, dt);
-            if (_bodyView == null && _rig != null) _rig.Actor.TryGetComponent(out _bodyView);
+            if (_bodyView == null && _rig != null) _rig.Actor().TryGetComponent(out _bodyView);
             if (_bodyView != null && _bodyView.Covers)
             {
                 // The player's own body is drawn instead (BodyFirstPersonView). Nothing reads these arms' bones then, and solving
@@ -885,7 +886,7 @@ namespace Emberdelve.Player
 
             if (_mainData != null && _mainData.CanCrossbowGuard && _visual != null)
             {
-                IPreviewRanged ranged = _rig != null ? _rig.Actor.GetComponent<IPreviewRanged>() : null;
+                IPreviewRanged ranged = _rig != null ? _rig.Actor().GetComponent<IPreviewRanged>() : null;
                 if (_blockHeld) KnockRangedGuard(frame);
                 PoseCrossbow(frame, _visual.transform, !_blockHeld && ranged != null && ranged.IsReloading,
                     ranged != null ? ranged.ReloadProgress : 0f, _blockHeld || guardBlend > .5f);
@@ -912,7 +913,7 @@ namespace Emberdelve.Player
                     : _visual.DrawProgress;
                 if (bow != null)
                 {
-                    IPreviewRanged bowRanged = _rig != null ? _rig.Actor.GetComponent<IPreviewRanged>() : null;
+                    IPreviewRanged bowRanged = _rig != null ? _rig.Actor().GetComponent<IPreviewRanged>() : null;
                     PoseBow(frame, bow, _bowDraw, bowRanged != null && bowRanged.IsReloading ? Mathf.Clamp01(bowRanged.ReloadProgress) : -1f);
                 }
                 return;

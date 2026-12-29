@@ -17,8 +17,8 @@ namespace Emberdelve.Player
 
         internal static void UpdateActor(IPreviewBody rig)
         {
-            var view = rig.Actor.GetComponent<FloorTransitPresentation>();
-            if (view == null && rig.IsInFloorTransit) view = rig.Actor.gameObject.AddComponent<FloorTransitPresentation>();
+            var view = rig.Actor().GetComponent<FloorTransitPresentation>();
+            if (view == null && rig.IsInFloorTransit) view = rig.Actor().gameObject.AddComponent<FloorTransitPresentation>();
             if (view != null) view.Refresh(rig);
         }
 
@@ -30,7 +30,7 @@ namespace Emberdelve.Player
             if (_spectator != null) _spectator.Refresh(rig);
             if (rig == null || !rig.IsInFloorTransit) { Restore(); return; }
             // a body hidden behind a wall must not be remembered as one that is never drawn
-            DakaDaka.CryptDemo.CryptRoomSight.Release(rig.Actor);
+            DakaDaka.CryptDemo.CryptRoomSight.Release(rig.Actor());
             foreach (var collider in GetComponentsInChildren<Collider>(true))
             {
                 if (!_colliders.ContainsKey(collider)) _colliders.Add(collider, collider.enabled);
@@ -45,7 +45,7 @@ namespace Emberdelve.Player
 
         private void LateUpdate()
         {
-            if (_rig?.Actor != null && _rig.IsInFloorTransit) Refresh(_rig);
+            if (_rig?.Actor() != null && _rig.IsInFloorTransit) Refresh(_rig);
             else if (_colliders.Count != 0 || _renderers.Count != 0) Restore();
         }
 

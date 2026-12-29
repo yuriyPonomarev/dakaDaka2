@@ -67,7 +67,7 @@ namespace Emberdelve.Movement
 
         private void Awake()
         {
-            if (input == null || !(input is IPreviewControls)) input = Player.PreviewScene.ControlsFor(gameObject);
+            if (input == null || !(input is IPreviewControls)) input = Player.TrainingScene.ControlsFor(gameObject);
             if (movement == null) movement = GetComponent<PlayerMovement>();
             if (lookPivot == null) lookPivot = transform;
             if (cameraTransform == null && lookPivot != null) cameraTransform = lookPivot;

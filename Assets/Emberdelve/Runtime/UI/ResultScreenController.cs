@@ -22,7 +22,7 @@ namespace Emberdelve.UI
         private Text _detailLabel;
         private RunDirector _director;
         private PlayerRig _fallenPlayer;
-        private PortalSpectatorCamera _spectator;
+        private IPreviewSpectator _spectator;
         private RectTransform _spectatorRoot;
         private Text _spectatorLabel;
         private Button _watchTeamButton;
@@ -34,7 +34,7 @@ namespace Emberdelve.UI
         private void OnDisable()
         {
             GameEvents.RunEnded -= OnRunEnded;
-            if (_spectator != null) _spectator.StopWatchingAfterDeath();
+            if ((_spectator as Component) != null) _spectator.StopWatchingAfterDeath();
             if (_spectatorRoot != null) _spectatorRoot.gameObject.SetActive(false);
             if (_root != null) _root.gameObject.SetActive(false);
         }
@@ -73,9 +73,8 @@ namespace Emberdelve.UI
 
         private bool TryWatchTeam()
         {
-            if (!PortalSpectatorCamera.HasLivingAlly(_fallenPlayer)) return false;
-            _spectator = _fallenPlayer.GetComponent<PortalSpectatorCamera>();
-            if (_spectator == null) _spectator = _fallenPlayer.gameObject.AddComponent<PortalSpectatorCamera>();
+            if (!TrainingScene.HasLivingAlly(_fallenPlayer)) return false;
+            _spectator = TrainingScene.SpectatorFor(_fallenPlayer.gameObject);
             if (!_spectator.WatchAfterDeath(_fallenPlayer)) return false;
             BuildSpectatorIfNeeded();
             _root.gameObject.SetActive(false);
@@ -88,7 +87,7 @@ namespace Emberdelve.UI
         {
             if (IsWatchingTeam)
             {
-                if (_spectator == null || !_spectator.HasLivingAllies) ShowResult();
+                if ((_spectator as Component) == null || !_spectator.HasLivingAllies) ShowResult();
                 else _spectatorLabel.text = HudController.DescribeSpectator(_spectator);
             }
             else if (_root != null && _root.gameObject.activeSelf && _fallenPlayer != null && Time.unscaledTime >= _nextAllyCheck)
@@ -97,7 +96,7 @@ namespace Emberdelve.UI
 
         private void ShowResult()
         {
-            if (_spectator != null) _spectator.StopWatchingAfterDeath();
+            if ((_spectator as Component) != null) _spectator.StopWatchingAfterDeath();
             if (_spectatorRoot != null) _spectatorRoot.gameObject.SetActive(false);
             _root.gameObject.SetActive(true);
             RefreshWatchButton();
@@ -106,7 +105,7 @@ namespace Emberdelve.UI
         private void RefreshWatchButton()
         {
             _nextAllyCheck = Time.unscaledTime + .25f;
-            _watchTeamButton.gameObject.SetActive(PortalSpectatorCamera.HasLivingAlly(_fallenPlayer));
+            _watchTeamButton.gameObject.SetActive(TrainingScene.HasLivingAlly(_fallenPlayer));
         }
 
         private void BuildSpectatorIfNeeded()

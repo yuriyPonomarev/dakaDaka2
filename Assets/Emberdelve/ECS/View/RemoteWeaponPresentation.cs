@@ -13,7 +13,7 @@ namespace Emberdelve.Player
     {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         private IPreviewBody _preview;
-        private IPreviewBody _rig => _preview?.Actor != null ? _preview : null;
+        private IPreviewBody _rig => _preview?.Actor() != null ? _preview : null;
         private PotionDrinkPresentation _drink;
         private bool HasPreview => _rig != null;
         private bool PreviewInactive => _rig == null || !_rig.IsInPlay || _rig.IsDead;
@@ -21,7 +21,7 @@ namespace Emberdelve.Player
         private bool PreviewHidden => _rig != null && !IsShown;
         private (bool Reloading, float Progress) PreviewReload()
         {
-            var ranged = _rig != null ? _rig.Actor.GetComponent<IPreviewRanged>() : null;
+            var ranged = _rig != null ? _rig.Actor().GetComponent<IPreviewRanged>() : null;
             return ranged != null ? (ranged.IsReloading, ranged.ReloadProgress) : default;
         }
 #else
@@ -151,7 +151,7 @@ namespace Emberdelve.Player
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         public void Bind(IPreviewBody rig,GameObject model)
         {
-            _preview = rig; _body=rig.Actor.transform; _drink=PotionDrinkPresentation.Ensure(rig); BindBones(model);
+            _preview = rig; _body=rig.Actor().transform; _drink=PotionDrinkPresentation.Ensure(rig); BindBones(model);
             rig.BindGuard(this);
         }
 #endif
@@ -494,13 +494,26 @@ namespace Emberdelve.Player
                 _rig != null && !_rig.IsLocallyControlled)
             {
                 _soundPlayed = true;
-                Emberdelve.Feedback.SceneAudio.PlayAttached(Emberdelve.Components.LocalCues.SwingFor(_mainId), _rig.Actor.transform, Vector3.up * 1.4f, .7f);
+                Emberdelve.Feedback.SceneAudio.PlayAttached(Emberdelve.Components.LocalCues.SwingFor(_mainId), _rig.Actor().transform, Vector3.up * 1.4f, .7f);
             }
 #endif
             _guard=guard; _swing=swing && _pattern!=null; _elapsed=elapsed; _timing=timing; _frame=StandingPoseFrame(frame);
         }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         // Read the body's final pose, including its lean, squat and impact reaction. Only the
         // locally simulated rig supplies contacts to the authority. No client transform is sent.
+        bool IPreviewGuardModel.TryGuardModel(IWeaponPose weapon, bool shield, out GuardAttachment pose, out float length)
+        {
+            if (TryGuardModel(weapon, shield, out Transform model, out length))
+            {
+                pose = new GuardAttachment(model.position, model.rotation, model.lossyScale);
+                return true;
+            }
+            pose = default;
+            return false;
+        }
+#endif
+
         public bool TryGuardModel(IWeaponPose weapon, bool shield, out Transform model, out float length)
         {
             model = null;

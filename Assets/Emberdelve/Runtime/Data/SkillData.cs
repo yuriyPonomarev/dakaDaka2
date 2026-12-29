@@ -15,6 +15,7 @@ namespace Emberdelve.Data
         System.Collections.Generic.IReadOnlyList<StatModifier> IPassiveSkill.Modifiers => modifiers;
         string ISkillCard.displayName => displayName;
         string ISkillCard.skillId => skillId;
+        SkillSlot ISkillCard.slot => slot;
         string ISkillCard.description => description;
         Color ISkillCard.iconColor => iconColor;
 

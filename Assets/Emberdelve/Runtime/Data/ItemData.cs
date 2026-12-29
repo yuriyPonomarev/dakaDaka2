@@ -56,6 +56,7 @@ namespace Emberdelve.Data
     {
         Material IHeldItem.worldMaterial => worldMaterial;
 
+        string IItemCard.ammoWeaponId => ammoWeaponId;
         string IItemCard.displayName => displayName;
         string IItemCard.itemId => itemId;
         string IItemCard.description => description;

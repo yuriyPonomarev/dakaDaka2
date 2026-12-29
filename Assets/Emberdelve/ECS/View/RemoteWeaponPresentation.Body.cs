@@ -714,7 +714,7 @@ namespace Emberdelve.Player
                 ResetPosture();
                 _postureRig = _anatomy;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-                _postureController = _sliceBody ? null : _rig.Actor.GetComponent<CharacterController>();
+                _postureController = _sliceBody ? null : _rig.Actor().GetComponent<CharacterController>();
 #endif
                 _postureRoot = root;
                 _postureGrounded = true;

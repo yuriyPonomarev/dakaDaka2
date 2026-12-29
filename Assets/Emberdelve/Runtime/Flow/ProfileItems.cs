@@ -18,7 +18,24 @@ namespace Emberdelve.Flow
         [UnityEditor.InitializeOnLoadMethod]
 #endif
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        private static void Register() => OfflineProfile.CreateItems = catalog => new ProfileItems(catalog);
+        private static void Register()
+        {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            Player.TrainingScene.Settlement = new PreviewSettlement();
+#endif
+            OfflineProfileSession.ReadMode = () => Core.PlayerView.SceneMode;
+            OfflineProfile.CreateItems = catalog => catalog is ItemCatalog assets && assets ? new ProfileItems(assets) : null;
+        }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private sealed class PreviewSettlement : Player.IPreviewSettlement
+        {
+            public bool HasProfile => OfflineProfileSession.Current != null;
+            public string LastError => OfflineProfileSession.LastError;
+            public bool Retry(out string reason) => OfflineProfileSession.RetrySettlement(out reason);
+            public bool Abandon(out string reason) => OfflineProfileSession.Abandon(out reason);
+        }
+#endif
 
         public bool TryDescribe(ItemSnapshot snapshot, out IItemDescription description)
         {
@@ -27,10 +44,10 @@ namespace Emberdelve.Flow
             return restored;
         }
 
-        public bool TryMintCommon(ItemData definition, out ItemSnapshot snapshot, out string reason)
+        public bool TryMintCommon(IItemCard definition, out ItemSnapshot snapshot, out string reason)
         {
             snapshot = null;
-            if (!_catalog.TryMintCommon(_issuer, definition, out var item, out reason)) return false;
+            if (!_catalog.TryMintCommon(_issuer, (ItemData)definition, out var item, out reason)) return false;
             snapshot = item.ToSnapshot();
             return true;
         }

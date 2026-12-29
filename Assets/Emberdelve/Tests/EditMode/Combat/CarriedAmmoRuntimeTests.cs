@@ -252,7 +252,7 @@ namespace Emberdelve.Combat.Tests
             Assert.That(Capture().carried, Is.Empty);
         }
         // Loose bolts from the quartermaster: one round per item, sold as a stack of ten (the bundles are retired).
-        private ItemData LooseBolts => _profile.Stock.First(i => i.kind == ItemKind.AmmoPack && i.ammoGrant == 1 && i.MatchesAmmo(_character.secondaryWeapon));
+        private IItemCard LooseBolts => _profile.Stock.First(i => i.kind == ItemKind.AmmoPack && i.ammoGrant == 1 && i.MatchesAmmo(_character.secondaryWeapon));
         [Test] public void RealInventoryUseLoadsOnlyWhatFitsAndKeepsTheRestOfTheStack()
         {
             var pack = LooseBolts;

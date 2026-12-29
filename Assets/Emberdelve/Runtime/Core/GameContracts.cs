@@ -134,7 +134,7 @@ namespace Emberdelve.Core
     }
 
     /// <summary>One object that is both damageable and a combat participant (player rig, enemy agent).</summary>
-    public interface ICombatEntity : IDamageable, ICombatant
+    public interface ICombatEntity : IDamageable, ICombatant, Emberdelve.Interaction.ISceneCombatant
     {
     }
 

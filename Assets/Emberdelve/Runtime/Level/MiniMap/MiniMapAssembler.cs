@@ -64,8 +64,8 @@ namespace DakaDaka.CryptDemo
         public int chestSpacing = 6;
 
         [Header("Light")]
-        public CryptDemoLamps lamps;
-        public CryptMiniMapLamps stream;
+        public MonoBehaviour lamps;
+        public MonoBehaviour stream;
 
         [Header("Last assembly")]
         public int lastSeed;
@@ -242,27 +242,7 @@ namespace DakaDaka.CryptDemo
                 }
             }
             if (lamps != null && stream != null)
-            {
-                lamps.lamps = allLamps.ToArray();
-                stream.allLamps = allLamps.ToArray();
-                stream.allPools = allPools.ToArray();
-                stream.allShafts = allShafts.ToArray();
-                stream.allFogs = new CryptLightingData.Fog[0];
-                var urp = new GameObject("URP lights").transform;
-                urp.SetParent(_root, false);
-                foreach (var l in allLamps)
-                {
-                    var light = new GameObject("URP light").AddComponent<Light>();
-                    light.transform.SetParent(urp, false);
-                    light.transform.position = l.position;
-                    light.type = LightType.Point;
-                    float peak = Mathf.Max(0.001f, Mathf.Max(l.tint.x, Mathf.Max(l.tint.y, l.tint.z)));
-                    light.color = new Color(l.tint.x / peak, l.tint.y / peak, l.tint.z / peak);
-                    light.intensity = 3f * peak;
-                    light.range = 9f;
-                    light.shadows = LightShadows.None;
-                }
-            }
+                SceneState.LightRooms(_root, lamps, stream, allLamps.ToArray(), allPools.ToArray(), allShafts.ToArray());
 
             // start, exit, chests and the monster navigation over the assembled map
             MiniMapModuleData startModule = placed[plan.startCell], exitModule = placed[plan.exitCell];
@@ -308,12 +288,7 @@ namespace DakaDaka.CryptDemo
                 raid.exit = exit; raid.exitYaw = exitYaw;
                 if (raid.authority) report.Append(RaiseMonsters(plan, placed, rot, reach, raid));
                 // Same boundary as room visibility: live graphical clients only, once per floor.
-                if (CryptRoomSight.Install(_root, plan, placed, plugs) != null)
-                {
-                    var effects = Resources.Load<GameObject>("Emberdelve/CryptRaidEffects");
-                    if (effects) Instantiate(effects, _root, false);
-                    else Debug.LogWarning("Crypt raid effects prefab missing", this);
-                }
+                SceneState.ShowRooms(_root, plan, placed, plugs);
                 raid.ok = true;
                 lastReport = report.ToString();
                 return lastReport;

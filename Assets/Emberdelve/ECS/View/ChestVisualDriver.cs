@@ -1,6 +1,7 @@
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System.Collections.Generic;
 using UnityEngine;
+using Emberdelve.Player;
 using Emberdelve.Interaction;
 
 namespace Emberdelve.Level
@@ -31,7 +32,7 @@ namespace Emberdelve.Level
 
         public void Configure(Player.IPreviewChest owner, Transform lid, float frontSign, float angle, bool pivotIsHinge = false)
         {
-            chest = owner?.Actor;
+            chest = owner?.Actor();
             openAngle = Mathf.Max(0f, angle);
             hinge = null;
             if (lid == null) return;

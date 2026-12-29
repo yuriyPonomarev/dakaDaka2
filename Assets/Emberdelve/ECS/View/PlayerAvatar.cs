@@ -11,11 +11,11 @@ namespace Emberdelve.Player
     // Cosmetic only: follows the existing rig and cannot move it or add hit shapes.
     // Sample the current PlayerLook and aim before the common body solve (100) and eye camera (25000).
     [DefaultExecutionOrder(50)]
-    public sealed class PlayerAvatar : MonoBehaviour, Emberdelve.View.ISlicePose, PlayerView.IBody
+    public sealed class PlayerAvatar : MonoBehaviour, Emberdelve.View.ISlicePose, IFloorBody
     {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         private IPreviewBody _preview;
-        private IPreviewBody _rig => _preview?.Actor != null ? _preview : null;
+        private IPreviewBody _rig => _preview?.Actor() != null ? _preview : null;
         private ICharacterPose _class;
         private Renderer[] _renderers;
         private float _classMovementFactor;
@@ -79,13 +79,13 @@ namespace Emberdelve.Player
         [HideInInspector] public ScriptableObject SliceShield;
         private Emberdelve.View.SlicePoseFrame _sliceMotion;
         private bool _onFloor;
-        Vector3 PlayerView.IBody.Feet => transform.position;
-        bool PlayerView.IBody.IsDead => _sliceMotion.Dead;
+        Vector3 IFloorBody.Feet => transform.position;
+        bool IFloorBody.IsDead => _sliceMotion.Dead;
 
         private void OnDisable()
         {
             if (!_onFloor) return;
-            PlayerView.Leave(this);
+            View.PoseAssets.LeaveFloor(this);
             _onFloor = false;
         }
         private BodyFirstPersonView _sliceView;
@@ -151,7 +151,7 @@ namespace Emberdelve.Player
             // Pooled bodies re-enter on their first valid frame. A portrait never receives one.
             if (!_onFloor && isActiveAndEnabled)
             {
-                PlayerView.Enter(this);
+                View.PoseAssets.EnterFloor(this);
                 _onFloor = true;
             }
             if (_model == null)
@@ -219,8 +219,8 @@ namespace Emberdelve.Player
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         public static void Bind(IPreviewBody rig)
         {
-            var view=rig.Actor.GetComponent<PlayerAvatar>(); if(view==null) view=rig.Actor.gameObject.AddComponent<PlayerAvatar>();
-            view._preview = rig; view._melee=rig.Actor.GetComponent<IPreviewMelee>(); view.RefreshModel();
+            var view=rig.Actor().GetComponent<PlayerAvatar>(); if(view==null) view=rig.Actor().gameObject.AddComponent<PlayerAvatar>();
+            view._preview = rig; view._melee=rig.Actor().GetComponent<IPreviewMelee>(); view.RefreshModel();
         }
         private void RefreshModel()
         {
@@ -280,7 +280,7 @@ namespace Emberdelve.Player
             bool visible=BodyFirstPersonView.ShowsBody(_rig) && !_rig.IsExtracted
                 && PreviewScene.OnRetiredFloor?.Invoke(transform.position) != true;
             // A body simulated here (a rival bot, or the local player's own body in first person) takes its combat from the local state.
-            if (visible && (_rig.IsLocallyControlled || PlayerView.SceneMode != LaunchMode.Client && TryGetComponent<IPreviewBot>(out _)))
+            if (visible && (_rig.IsLocallyControlled || PreviewScene.ReadMode() != LaunchMode.Client && TryGetComponent<IPreviewBot>(out _)))
                 PresentBotCombat();
             foreach(var renderer in _renderers) if(renderer!=null && renderer.enabled!=visible) renderer.enabled=visible;
             UpdateLocomotion();
@@ -460,11 +460,11 @@ namespace Emberdelve.Player
         private void PresentBotCombat()
         {
             // The presentation system supplies replicated poses on clients.
-            if (PlayerView.SceneMode == LaunchMode.Client) return;
+            if (PreviewScene.ReadMode() == LaunchMode.Client) return;
             var weapon = _rig.ActiveWeapon;
             // The draw of a locally simulated body (a rival bot) comes straight from its ranged state; remote players get it
             // from the network pose. Without this a bot's bow never moved (user report, 25 Nov 2026).
-            if ((_ranged as Component) == null) _ranged = _rig.Actor.GetComponent<IPreviewRanged>();
+            if ((_ranged as Component) == null) _ranged = _rig.Actor().GetComponent<IPreviewRanged>();
             if (_weapons != null)
             {
                 // A preview uses its own inventory selection.

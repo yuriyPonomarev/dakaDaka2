@@ -105,7 +105,7 @@ namespace Emberdelve.EditorTools
             if (assembler == null) { Debug.LogError("[SpeckleReview] no MiniMapAssembler in " + SceneManager.GetActiveScene().path); return; }
             Debug.Log("[SpeckleReview] assembled: " + assembler.Assemble(20261208, false));
             Physics.SyncTransforms();
-            DakaDaka.CryptDemo.CryptLightingData.Lamp[] all = assembler.stream != null ? assembler.stream.allLamps : new DakaDaka.CryptDemo.CryptLightingData.Lamp[0];
+            DakaDaka.CryptDemo.CryptLightingData.Lamp[] all = assembler.stream != null ? ((DakaDaka.CryptDemo.CryptMiniMapLamps)assembler.stream).allLamps : new DakaDaka.CryptDemo.CryptLightingData.Lamp[0];
             Debug.Log("[SpeckleReview] scene " + SceneManager.GetActiveScene().path + ", lamps " + all.Length);
             var used = new List<Vector3>();
             int shot = 0;
@@ -128,8 +128,8 @@ namespace Emberdelve.EditorTools
                 if (look.sqrMagnitude < .01f) look = Vector3.forward;
                 Quaternion rotation = Quaternion.LookRotation(look.normalized) * Quaternion.Euler(10f, 0f, 0f);
                 used.Add(centre);
-                if (assembler.stream != null) assembler.stream.Select(eye);
-                else if (assembler.lamps != null) assembler.lamps.Apply();
+                if (assembler.stream != null) ((DakaDaka.CryptDemo.CryptMiniMapLamps)assembler.stream).Select(eye);
+                else if (assembler.lamps != null) ((DakaDaka.CryptDemo.CryptDemoLamps)assembler.lamps).Apply();
                 string name = "room" + shot;
                 Debug.Log("[SpeckleReview] " + name + " lamp " + i + " eye " + eye.ToString("F2") + " centre " + centre.ToString("F2") + " box " + boxSize.ToString("F1"));
                 List<GameObject> mobs = shot == 0 ? PlaceMobs(eye, rotation, floorY) : null;   // the mobs stand in the first room, 3.2 m ahead

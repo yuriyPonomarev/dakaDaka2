@@ -1,4 +1,5 @@
 using System;
+using DakaDaka.CryptDemo;
 using Emberdelve.Core;
 using Emberdelve.Components;
 using UnityEngine;
@@ -55,8 +56,6 @@ namespace Emberdelve.Interaction
         internal static Func<string, GameObject> Pickup { get; set; }
     }
 
-    public interface ISceneLight { bool IsLit { get; } }
-    public interface ISceneDoor { bool IsSecret { get; } }
     public interface ILootOutlineTarget { Transform LootVisual { get; } }
     public interface ILootFocus { Transform TargetFor(Transform camera); }
 
@@ -82,6 +81,9 @@ namespace Emberdelve.Interaction
         internal static ISceneContacts Contacts { get; set; }
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         internal static Func<GameObject, Func<Vector2, float, float, bool>> AttachPreviewZone;
+        internal static Action<Transform, MiniMapPlan, IRoomGeometry[], Transform> ShowRooms;
+        internal static Action<Transform, MonoBehaviour, MonoBehaviour, CryptLightingData.Lamp[],
+            CryptLightingData.Pool[], CryptLightingData.Shaft[]> LightRooms;
 #endif
         public static event Action<ILootFocus, bool> FocusChanged;
         public static event Action<Transform, bool> LidOpened;

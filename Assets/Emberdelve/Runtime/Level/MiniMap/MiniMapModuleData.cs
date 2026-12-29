@@ -8,8 +8,10 @@ namespace DakaDaka.CryptDemo
     /// north). Written by the builder, read by <see cref="MiniMapAssembler"/> when it places the module on the random
     /// grid. All positions are module-local; the assembler turns them with the module.
     /// </summary>
-    public sealed class MiniMapModuleData : MonoBehaviour
+    public sealed class MiniMapModuleData : MonoBehaviour, Emberdelve.Interaction.IRoomGeometry
     {
+        float Emberdelve.Interaction.IRoomGeometry.WallHeight => wallHeight;
+
         public enum Role { Normal, Start, Exit }
 
         [Serializable]

@@ -98,7 +98,7 @@ namespace Emberdelve.Movement
         private void Awake()
         {
             if (controller == null) controller = GetComponent<CharacterController>();
-            if (input == null || !(input is IPreviewControls)) input = Player.PreviewScene.ControlsFor(gameObject);
+            if (input == null || !(input is IPreviewControls)) input = Player.TrainingScene.ControlsFor(gameObject);
             if (viewTransform == null)
             {
                 // WASD follows the active camera. On the stock rig the camera is a pitch-only child of the

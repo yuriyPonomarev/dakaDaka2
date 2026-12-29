@@ -17,6 +17,7 @@ namespace Emberdelve.Flow
     public sealed class EcsRaidProfile : IRaidProfile
     {
         private readonly OfflineProfile profile;
+        private readonly ItemCatalog catalog;
         private readonly string raid;
         private readonly LoadoutSnapshot entry;
         private readonly OfflineAmmunition ammo;
@@ -124,6 +125,7 @@ namespace Emberdelve.Flow
         public EcsRaidProfile(OfflineProfile current, LoadoutSnapshot loadout, OfflineAmmunition ammunition, bool fromLobby = false)
         {
             profile = current;
+            catalog = (ItemCatalog)current.Catalog;
             raid = current.ActiveRaid;
             entry = loadout;
             ammo = ammunition;
@@ -135,7 +137,7 @@ namespace Emberdelve.Flow
             error = "No active offline lease";
             if (string.IsNullOrEmpty(raid) || profile.ActiveRaid != raid || entry == null || ammo == null) return false;
             if (ammo.carried.Length != 0) { error = "Pack ammunition before entering the raid"; return false; }
-            if (!EcsLoadoutSnapshot.TryStage(server,connection,preset,entry.ToJson(),profile.Catalog,null,out error,ammo)) return false;
+            if (!EcsLoadoutSnapshot.TryStage(server,connection,preset,entry.ToJson(),catalog,null,out error,ammo)) return false;
             var kit = server.GetComponentData<EntryLoadout>(connection);
             kit.PreparedAmmo = true;
             server.SetComponentData(connection,kit);
@@ -183,7 +185,7 @@ namespace Emberdelve.Flow
                 float value = 0;
                 if (extracted)
                     foreach (var row in returning.bag.entries)
-                        if (profile.Catalog.TryResolveItem(row.item.itemId,out var item,out _))
+                        if (catalog.TryResolveItem(row.item.itemId,out var item,out _))
                             value += item.value*row.item.quantity;
                 RunContext.CompleteRun(new RunResult(extracted ? RunState.Extracted : RunState.Dead,
                     RunContext.SelectedClass.displayName,value,result.Units,0,result.ElapsedTicks/(float)SliceRoom.Hz,result.Player));
@@ -206,7 +208,7 @@ namespace Emberdelve.Flow
             {
                 var stack = row.Value;
                 string key = recipes.Book.Value.Lookup(stack.Item).Key.ToString();
-                if (!profile.Catalog.TryResolveItem(key,out var definition,out error)) return false;
+                if (!catalog.TryResolveItem(key,out var definition,out error)) return false;
                 var snapshot = new ItemSnapshot { uid = "", itemId = key, quantity = stack.Count, affixes = Array.Empty<AffixSnapshot>() };
                 if (definition.IsEquippable)
                 {
@@ -223,7 +225,7 @@ namespace Emberdelve.Flow
                     {
                         var p = property.Value;
                         if (p.Uid != stack.Uid) continue;
-                        var source = profile.Catalog.Affixes.SingleOrDefault(a => a && Key(a.id) == p.Property && (int)a.statKey == p.Stat);
+                        var source = catalog.Affixes.SingleOrDefault(a => a && Key(a.id) == p.Property && (int)a.statKey == p.Stat);
                         if (!source) { error = "Unknown extracted modifier"; return false; }
                         affixes.Add(new AffixSnapshot(source.id,AffixStatKeys.Key(source.statKey),p.Value));
                     }

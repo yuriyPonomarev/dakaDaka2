@@ -17545,7 +17545,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 97d8c0a861ca4a0893055e4375b828f6, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.AI.EnemyVisualDriver
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.AI.EnemyVisualDriver
   animator: {fileID: 859074616}
   bloodEffect: {fileID: 192593917}
   speedSmoothing: 0.08
@@ -40151,7 +40151,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 836b52002293915459118e490c97e4ca, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.AI.OathbrokenKnightVisual
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.AI.OathbrokenKnightVisual
   contactWindows:
   - {x: 0.43, y: 0.56}
   - {x: 0.214, y: 0.665}
@@ -42690,7 +42690,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 97d8c0a861ca4a0893055e4375b828f6, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.AI.EnemyVisualDriver
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.AI.EnemyVisualDriver
   animator: {fileID: 2071791051}
   bloodEffect: {fileID: 452172247}
   speedSmoothing: 0.08
@@ -47951,7 +47951,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: ff66b9d1b01e21049ad156f438cb24fc, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.FeedbackDirector
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.FeedbackDirector
   masterVolume: 0.7
   uiVolume: 0.55
   hitFlashSize: 0.16

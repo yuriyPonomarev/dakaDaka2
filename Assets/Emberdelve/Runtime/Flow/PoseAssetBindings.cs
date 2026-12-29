@@ -19,6 +19,8 @@ namespace Emberdelve.Flow
             GameEvents.FlightStarted += OnFlight;
             GameEvents.UtilitySpawned -= HandheldUtilityVisual.Create;
             GameEvents.UtilitySpawned += HandheldUtilityVisual.Create;
+            PoseAssets.EnterFloor = PlayerView.Enter;
+            PoseAssets.LeaveFloor = PlayerView.Leave;
             PoseAssets.LoadedWeapons = Resources.FindObjectsOfTypeAll<WeaponData>;
             PoseAssets.LoadedItems = Resources.FindObjectsOfTypeAll<ItemData>;
         }

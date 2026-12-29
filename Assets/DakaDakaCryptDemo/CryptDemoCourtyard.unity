@@ -24082,7 +24082,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 97d8c0a861ca4a0893055e4375b828f6, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.AI.EnemyVisualDriver
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.AI.EnemyVisualDriver
   animator: {fileID: 1862163988}
   bloodEffect: {fileID: 1889857713}
   speedSmoothing: 0.08
@@ -25033,7 +25033,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 97d8c0a861ca4a0893055e4375b828f6, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.AI.EnemyVisualDriver
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.AI.EnemyVisualDriver
   animator: {fileID: 2086145142}
   bloodEffect: {fileID: 769211336}
   speedSmoothing: 0.08
@@ -25097,7 +25097,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 97d8c0a861ca4a0893055e4375b828f6, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.AI.EnemyVisualDriver
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.AI.EnemyVisualDriver
   animator: {fileID: 1096945538}
   bloodEffect: {fileID: 413134291}
   speedSmoothing: 0.08
@@ -25312,7 +25312,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: ff66b9d1b01e21049ad156f438cb24fc, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.FeedbackDirector
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.FeedbackDirector
   masterVolume: 0.7
   uiVolume: 0.55
   hitFlashSize: 0.16
@@ -33122,7 +33122,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 97d8c0a861ca4a0893055e4375b828f6, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.AI.EnemyVisualDriver
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.AI.EnemyVisualDriver
   animator: {fileID: 1279385211}
   bloodEffect: {fileID: 44148254}
   speedSmoothing: 0.08

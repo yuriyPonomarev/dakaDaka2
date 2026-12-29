@@ -467,12 +467,12 @@ namespace Emberdelve.Flow
         bool IEffectsMenuHost.PlayerReady => Player;
         bool IEffectsMenuHost.MenuRunning => Player && Player.Input != null && State == RunState.Running && LocalPlayerState == RunState.Running;
         bool IEffectsMenuHost.MenuDismissed => !Player || Player.Input == null || Player.Input.PausePressed || Player.Input.InventoryPressed;
-        bool IEffectsMenuHost.CanOpenEffects => !InventoryOpen && !PreviewScene.InventoryFocused()
+        bool IEffectsMenuHost.CanOpenEffects => !InventoryOpen && !TrainingScene.InventoryFocused()
             && Player && Player.Input != null && Player.Input.GameplayInputEnabled;
 
         void IEffectsMenuHost.ShowEffects(object owner, bool show)
         {
-            PreviewScene.SetFocus(owner, show);
+            TrainingScene.SetFocus(owner, show);
             if (InventoryOpen != show) SetInventoryOpen(show);
         }
 
@@ -1168,7 +1168,7 @@ namespace Emberdelve.Flow
 
             if (input.PausePressed)
             {
-                if (PreviewScene.InventoryFocused()) return;
+                if (TrainingScene.InventoryFocused()) return;
                 TogglePause();
             }
         }
@@ -1363,7 +1363,7 @@ namespace Emberdelve.Flow
             CompletePlayer(session, RunState.Extracted);
             if (session.ExtractionSettlementPending)
             {
-                reason = OfflineProfileSession.LastError ?? "Waiting for loot to be saved";
+                reason = TrainingScene.Settlement.LastError ?? "Waiting for loot to be saved";
                 return false;
             }
             return session.State == RunState.Extracted;
@@ -1375,7 +1375,7 @@ namespace Emberdelve.Flow
             reason = null;
             if (_pendingExtraction == null) return true;
             if (PlayerView.SceneMode != LaunchMode.Offline) { reason = "Offline settlement belongs to the offline authority"; return false; }
-            if (!OfflineProfileSession.RetrySettlement(out reason)) return false;
+            if (!TrainingScene.Settlement.Retry(out reason)) return false;
             PlayerSession session = _pendingExtraction;
             _pendingExtraction = null;
             session.ExtractionSettlementPending = false;
@@ -1764,7 +1764,7 @@ namespace Emberdelve.Flow
                 return;
             }
 
-            if (Emberdelve.Items.OfflineProfileSession.Current != null)
+            if (TrainingScene.Settlement.HasProfile)
             {
                 ReturnToLobby();
                 return;
@@ -1783,7 +1783,7 @@ namespace Emberdelve.Flow
                 return;
             }
 
-            if (!Emberdelve.Items.OfflineProfileSession.Abandon(out string saveReason))
+            if (!TrainingScene.Settlement.Abandon(out string saveReason))
             {
                 GameEvents.RaiseToast(saveReason);
                 return;

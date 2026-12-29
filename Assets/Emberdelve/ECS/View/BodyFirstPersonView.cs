@@ -42,7 +42,7 @@ namespace Emberdelve.Player
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         private IPreviewBody _preview;
-        private IPreviewBody _rig => _preview?.Actor != null ? _preview : null;
+        private IPreviewBody _rig => _preview?.Actor() != null ? _preview : null;
 #endif
         private Transform _model, _head;
         private Vector3 _eyeInHead = new Vector3(0f, .07f, EyeForward);
@@ -191,7 +191,7 @@ namespace Emberdelve.Player
         private void LateUpdate()
         {
             if (!Covers) { Release(); Unfold(); return; }
-            Camera camera = _rig.AimTransform != null ? _rig.AimTransform.GetComponent<Camera>() : null;
+            Camera camera = PreviewScene.AimTransform(_rig) != null ? PreviewScene.AimTransform(_rig).GetComponent<Camera>() : null;
             HideCameraRig(camera);
             if (camera == null || !TryEye(out Vector3 eye)) return;
             Transform cam = camera.transform;
@@ -245,8 +245,8 @@ namespace Emberdelve.Player
         {
             Hidden = 0;
             Hide(camera != null ? camera.transform : null);
-            Hide(_rig.CameraArms);
-            Hide(_rig.CameraWeapon);
+            Hide(PreviewScene.CameraArms(_rig));
+            Hide(PreviewScene.CameraWeapon(_rig));
         }
 
         /// <summary>How many camera-rig renderers were drawn and turned off this frame (observability for the review).</summary>
@@ -256,11 +256,11 @@ namespace Emberdelve.Player
         public int StillDrawn()
         {
             int drawn = 0;
-            Camera camera = _rig != null && _rig.AimTransform != null ? _rig.AimTransform.GetComponent<Camera>() : null;
+            Camera camera = _rig != null && PreviewScene.AimTransform(_rig) != null ? PreviewScene.AimTransform(_rig).GetComponent<Camera>() : null;
             var roots = new List<Transform>();
             if (camera != null) roots.Add(camera.transform);
-            if (_rig != null && _rig.CameraArms != null) roots.Add(_rig.CameraArms);
-            if (_rig != null && _rig.CameraWeapon != null) roots.Add(_rig.CameraWeapon);
+            if (_rig != null && PreviewScene.CameraArms(_rig) != null) roots.Add(PreviewScene.CameraArms(_rig));
+            if (_rig != null && PreviewScene.CameraWeapon(_rig) != null) roots.Add(PreviewScene.CameraWeapon(_rig));
             foreach (Transform root in roots)
                 foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(false))
                     if (renderer.enabled) drawn++;

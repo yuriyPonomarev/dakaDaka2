@@ -1,32 +1,34 @@
 using System.Collections.Generic;
 using UnityEngine;
 using Emberdelve.Data;
+using Emberdelve.Items;
 
 namespace Emberdelve.Skills
 {
     /// <summary>
     /// The player's chosen skill kit per class: two active and two passive slots, remembered between sessions and applied to the class
-    /// that goes into a raid. The pool a class may choose from is its own kit plus the universal <see cref="SkillPool"/>.
+    /// that goes into a raid. The pool a class may choose from is its own kit plus the universal options.
     /// A saved choice that no longer resolves (a skill was removed) falls back to the class default, slot by slot.
     /// </summary>
     public static class SkillLoadoutStore
     {
-        public const int ActiveSlots = SkillPool.ActiveSlots;
-        public const int PassiveSlots = SkillPool.PassiveSlots;
+        public const int ActiveSlots = SkillSockets.Active;
+        public const int PassiveSlots = SkillSockets.Passive;
         private const string KeyPrefix = "emberdelve.kit.";
 
-        public static List<SkillData> Pool(CharacterClassData cls, SkillSlot slot) => SkillPool.Options(cls, slot);
+        public static List<ISkillCard> Pool(IClassCard cls, SkillSlot slot) =>
+            cls == null ? new List<ISkillCard>() : new List<ISkillCard>(cls.Options(slot));
 
         /// <summary>The chosen kit (saved, or the class default). Always returns exactly two actives and two passives when the class declares them.</summary>
-        public static void Get(CharacterClassData cls, out SkillData[] actives, out SkillData[] passives)
+        public static void Get(IProfileClass cls, out ISkillCard[] actives, out ISkillCard[] passives)
         {
             actives = Resolve(cls, SkillSlot.Active, ActiveSlots);
             passives = Resolve(cls, SkillSlot.Passive, PassiveSlots);
         }
 
-        public static uint RaidKit(CharacterClassData cls)
+        public static uint RaidKit(IProfileClass cls)
         {
-            if (!cls) return 0;
+            if (cls?.HasAmmoConfiguration != true) return 0;
             Get(cls,out var active,out var passive);
             var spells = Pool(cls,SkillSlot.Active);
             var perks = Pool(cls,SkillSlot.Passive);
@@ -34,7 +36,7 @@ namespace Emberdelve.Skills
                 perks.IndexOf(passive[0]),perks.IndexOf(passive[1]));
         }
 
-        public static void Save(CharacterClassData cls, SkillData[] actives, SkillData[] passives)
+        public static void Save(IClassCard cls, ISkillCard[] actives, ISkillCard[] passives)
         {
             if (cls == null) return;
             try
@@ -46,7 +48,7 @@ namespace Emberdelve.Skills
             catch (System.Exception e) { Debug.LogWarning("[Emberdelve][Kit] could not save the skill kit: " + e.Message); }
         }
 
-        public static void Reset(CharacterClassData cls)
+        public static void Reset(IClassCard cls)
         {
             if (cls == null) return;
             try
@@ -61,23 +63,19 @@ namespace Emberdelve.Skills
         /// The class to take into a raid: the asset itself when the chosen kit is the shipped one, otherwise a runtime copy of it whose kit
         /// is the chosen skills. The asset on disk is never touched. Everything downstream reads the kit from the class it is given.
         /// </summary>
-        public static CharacterClassData Apply(CharacterClassData cls)
+        public static IProfileClass Apply(IProfileClass cls)
         {
             if (cls == null) return null;
-            Get(cls, out SkillData[] actives, out SkillData[] passives);
+            Get(cls, out ISkillCard[] actives, out ISkillCard[] passives);
             if (Same(actives, cls.activeSkills) && Same(passives, cls.passiveSkills)) return cls;
-            CharacterClassData copy = Object.Instantiate(cls);
-            copy.name = cls.name;
-            copy.activeSkills = actives;
-            copy.passiveSkills = passives;
-            return copy;
+            return cls.WithSkills(actives, passives);
         }
 
         /// <summary>The kit as a short wire/save string: "active,active;passive,passive" (skill ids).</summary>
-        public static string KitString(SkillData[] actives, SkillData[] passives) => Join(actives) + ";" + Join(passives);
+        public static string KitString(ISkillCard[] actives, ISkillCard[] passives) => Join(actives) + ";" + Join(passives);
 
-        /// <summary>The kit a class currently carries, as a <see cref="KitString(SkillData[],SkillData[])"/>.</summary>
-        public static string KitString(CharacterClassData cls) => cls == null ? "" : KitString(cls.activeSkills, cls.passiveSkills);
+        /// <summary>The kit a class currently carries, as a <see cref="KitString(ISkillCard[],ISkillCard[])"/>.</summary>
+        public static string KitString(IProfileClass cls) => cls == null ? "" : KitString(cls.activeSkills, cls.passiveSkills);
 
         /// <summary>The kit this player saved for a class id (what the lobby screen chose), or empty when nothing was chosen. Used by the online connection.</summary>
         public static string SavedKitString(string classId)
@@ -97,29 +95,25 @@ namespace Emberdelve.Skills
         /// resolve, belong to the wrong slot type or repeat fall back to the class default for that slot. A runtime copy is returned only when the result
         /// differs from the shipped kit. Safe to call with an untrusted string: nothing in it is used except as an id lookup.
         /// </summary>
-        public static CharacterClassData ApplyKit(CharacterClassData cls, string kit)
+        public static IProfileClass ApplyKit(IProfileClass cls, string kit)
         {
             if (cls == null) return null;
             string[] halves = (kit ?? "").Split(';');
-            SkillData[] actives = ResolveIds(cls, SkillSlot.Active, ActiveSlots, halves.Length > 0 ? halves[0] : "");
-            SkillData[] passives = ResolveIds(cls, SkillSlot.Passive, PassiveSlots, halves.Length > 1 ? halves[1] : "");
+            ISkillCard[] actives = ResolveIds(cls, SkillSlot.Active, ActiveSlots, halves.Length > 0 ? halves[0] : "");
+            ISkillCard[] passives = ResolveIds(cls, SkillSlot.Passive, PassiveSlots, halves.Length > 1 ? halves[1] : "");
             if (Same(actives, cls.activeSkills) && Same(passives, cls.passiveSkills)) return cls;
-            CharacterClassData copy = Object.Instantiate(cls);
-            copy.name = cls.name;
-            copy.activeSkills = actives;
-            copy.passiveSkills = passives;
-            return copy;
+            return cls.WithSkills(actives, passives);
         }
 
-        private static SkillData[] ResolveIds(CharacterClassData cls, SkillSlot slot, int count, string idList)
+        private static ISkillCard[] ResolveIds(IProfileClass cls, SkillSlot slot, int count, string idList)
         {
-            SkillData[] defaults = slot == SkillSlot.Active ? cls.activeSkills : cls.passiveSkills;
+            ISkillCard[] defaults = slot == SkillSlot.Active ? cls?.activeSkills : cls?.passiveSkills;
             string[] ids = string.IsNullOrEmpty(idList) ? new string[0] : idList.Split(',');
-            List<SkillData> pool = Pool(cls, slot);
-            var result = new SkillData[count];
+            List<ISkillCard> pool = Pool(cls, slot);
+            var result = new ISkillCard[count];
             for (int i = 0; i < count; i++)
             {
-                SkillData pick = null;
+                ISkillCard pick = null;
                 if (i < ids.Length && !string.IsNullOrEmpty(ids[i])) pick = pool.Find(s => s.skillId == ids[i]);
                 if (pick == null && defaults != null && i < defaults.Length) pick = defaults[i];
                 result[i] = pick;
@@ -131,43 +125,27 @@ namespace Emberdelve.Skills
             return result;
         }
 
-        private static SkillData[] Resolve(CharacterClassData cls, SkillSlot slot, int count)
+        private static ISkillCard[] Resolve(IProfileClass cls, SkillSlot slot, int count)
         {
-            SkillData[] defaults = cls != null ? (slot == SkillSlot.Active ? cls.activeSkills : cls.passiveSkills) : null;
-            var result = new SkillData[count];
             string saved = null;
             try { if (cls != null) saved = PlayerPrefs.GetString(Key(cls, slot), string.Empty); } catch (System.Exception) { }
-            string[] ids = string.IsNullOrEmpty(saved) ? new string[0] : saved.Split(',');
-            List<SkillData> pool = Pool(cls, slot);
-            for (int i = 0; i < count; i++)
-            {
-                SkillData pick = null;
-                if (i < ids.Length && !string.IsNullOrEmpty(ids[i])) pick = pool.Find(s => s.skillId == ids[i]);
-                if (pick == null && defaults != null && i < defaults.Length) pick = defaults[i];
-                result[i] = pick;
-            }
-            // A kit may not list the same skill twice; the later duplicate returns to its class default.
-            for (int i = 0; i < count; i++)
-                for (int j = i + 1; j < count; j++)
-                    if (result[i] != null && result[i] == result[j])
-                        result[j] = defaults != null && j < defaults.Length && defaults[j] != result[i] ? defaults[j] : null;
-            return result;
+            return ResolveIds(cls, slot, count, saved);
         }
 
-        private static bool Same(SkillData[] a, SkillData[] b)
+        private static bool Same(ISkillCard[] a, ISkillCard[] b)
         {
             if (a == null || b == null || a.Length != b.Length) return false;
             for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false;
             return true;
         }
 
-        private static string Join(SkillData[] skills)
+        private static string Join(ISkillCard[] skills)
         {
             var ids = new string[skills != null ? skills.Length : 0];
             for (int i = 0; i < ids.Length; i++) ids[i] = skills[i] != null ? skills[i].skillId : string.Empty;
             return string.Join(",", ids);
         }
 
-        private static string Key(CharacterClassData cls, SkillSlot slot) => KeyPrefix + cls.classId + (slot == SkillSlot.Active ? ".active" : ".passive");
+        private static string Key(IClassCard cls, SkillSlot slot) => KeyPrefix + cls.classId + (slot == SkillSlot.Active ? ".active" : ".passive");
     }
 }

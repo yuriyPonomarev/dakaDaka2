@@ -12,7 +12,8 @@
     "Unity.NetCode",
     "Unity.Transforms",
     "Unity.CharacterController",
-    "Unity.Physics"
+    "Unity.Physics",
+    "OpenIK.Runtime"
   ],
   "autoReferenced": true
 }

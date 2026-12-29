@@ -56,6 +56,8 @@ namespace Emberdelve.Data
         int magazineSize { get; }
         DamageType damageType { get; }
         bool IsRanged { get; }
+        HandUse Hands { get; }
+        IItemCard recoveredAmmo { get; }
     }
 
     public interface IItemCard : Emberdelve.Items.IBeltItem
@@ -71,6 +73,8 @@ namespace Emberdelve.Data
         int value { get; }
         int healAmount { get; }
         int ammoGrant { get; }
+        string ammoWeaponId { get; }
+        bool CanStack { get; }
         float moveSpeedPenalty { get; }
         float useChannelSeconds { get; }
         float healOverTimeSeconds { get; }
@@ -88,6 +92,7 @@ namespace Emberdelve.Data
     {
         string displayName { get; }
         string skillId { get; }
+        SkillSlot slot { get; }
         string description { get; }
         string ShortSummary { get; }
         Color iconColor { get; }

@@ -150,7 +150,7 @@ namespace Emberdelve.Combat
 
         private void Awake()
         {
-            if (rig == null || !(rig is ITrainingFighter)) rig = PreviewScene.FighterFor(gameObject);
+            if (rig == null || !(rig is ITrainingFighter)) rig = TrainingScene.FighterFor(gameObject);
         }
 
         public void Initialize(WeaponData weapon)

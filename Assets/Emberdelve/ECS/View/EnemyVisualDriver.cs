@@ -1,4 +1,5 @@
 using UnityEngine;
+using Emberdelve.Player;
 using Emberdelve.Data;
 using Mob = Emberdelve.Rules.CryptPostPlan.Kind;
 using Tick = Unity.NetCode.NetworkTick;
@@ -33,7 +34,7 @@ namespace Emberdelve.AI
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         private Player.IPreviewEnemy _source;
-        private Player.IPreviewEnemy _agent => _source?.Actor != null ? _source : null;
+        private Player.IPreviewEnemy _agent => _source?.Actor() != null ? _source : null;
 #endif
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         private static bool DrawAttackLine => Player.PreviewScene.DrawAttackLine?.Invoke() ?? true;
@@ -89,8 +90,7 @@ namespace Emberdelve.AI
         {
             if (animator == null) animator = GetComponentInChildren<Animator>();
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            _source = GetComponentInParent<Player.IPreviewEnemy>();
-            if (_agent != null) Player.PreviewScene.BindFootsteps(_agent.Actor.gameObject);
+            BindPreviewActor();
 #endif
 
             _speedHash = Animator.StringToHash(SpeedParameter);
@@ -129,7 +129,7 @@ namespace Emberdelve.AI
         {
             if (_agent == null) return;
 
-            _lastPosition = _agent.Actor.transform.position;
+            _lastPosition = _agent.Actor().transform.position;
             _health = _agent.Vitals;
             if (_health != null) _health.Damaged += HandleDamaged;
         }
@@ -200,7 +200,7 @@ namespace Emberdelve.AI
                 {
                     _dead = true;
                     SkeletonBreak.Arm(animator);
-                    Emberdelve.Feedback.SceneAudio.PlayAttached(Emberdelve.Feedback.WorldSound.EnemyDeath, _agent.Actor.transform, Vector3.up, .65f);
+                    Emberdelve.Feedback.SceneAudio.PlayAttached(Emberdelve.Feedback.WorldSound.EnemyDeath, _agent.Actor().transform, Vector3.up, .65f);
                     animator.ResetTrigger(_attackHash);
                     animator.ResetTrigger(_hitHash);
                     animator.SetBool(_deadHash, true);
@@ -214,14 +214,14 @@ namespace Emberdelve.AI
                 _agent.WakeElapsed, ref _restDriven))
             {
                 _speed = 0f;
-                _lastPosition = _agent.Actor.transform.position;
-                _agent.RefreshDormantHitPose(animator);
+                _lastPosition = _agent.Actor().transform.position;
+                Player.PreviewScene.RefreshDormantHitPose(_agent, animator);
                 return;
             }
-            _agent.RefreshDormantHitPose(animator);
+            Player.PreviewScene.RefreshDormantHitPose(_agent, animator);
 
             // Locomotion: the agent moves the root transform, so the animator speed is the measured ground speed.
-            Vector3 position = _agent.Actor.transform.position;
+            Vector3 position = _agent.Actor().transform.position;
             Vector3 delta = position - _lastPosition;
             delta.y = 0f;
             _lastPosition = position;
@@ -239,10 +239,10 @@ namespace Emberdelve.AI
             bool caster = _agent.IsCaster;
             // A caster's charge cue runs from the start of its windup and ends in the throw, so the release itself adds nothing.
             if (caster && phase.Phase == 1 && _soundPhase != 1)
-                Emberdelve.Feedback.SceneAudio.PlayAttached(Emberdelve.Feedback.WorldSound.FireballCharge, _agent.Actor.transform, Vector3.up * 1.5f, .9f);
+                Emberdelve.Feedback.SceneAudio.PlayAttached(Emberdelve.Feedback.WorldSound.FireballCharge, _agent.Actor().transform, Vector3.up * 1.5f, .9f);
             if (!caster && phase.Phase == 2 && _soundPhase != 2)
                 Emberdelve.Feedback.SceneAudio.PlayAttached(archer ? Emberdelve.Feedback.WorldSound.Bow :
-                    _agent.UsesCinderClub ? Emberdelve.Feedback.WorldSound.BluntSwing : Emberdelve.Feedback.WorldSound.Swing, _agent.Actor.transform, Vector3.up, .8f);
+                    _agent.UsesCinderClub ? Emberdelve.Feedback.WorldSound.BluntSwing : Emberdelve.Feedback.WorldSound.Swing, _agent.Actor().transform, Vector3.up, .8f);
             _soundPhase = phase.Phase;
             if (_bowRig != null)
             {
@@ -373,7 +373,7 @@ namespace Emberdelve.AI
             bool running = animator.GetCurrentAnimatorStateInfo(0).IsName("Run");
             float stride = LocomotionStrides.StrideOf(_rig ? (Component)animator : this, _strides, running);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            Transform body = _rig ? transform : _agent.Actor.transform;
+            Transform body = _rig ? transform : _agent.Actor().transform;
 #else
             Transform body = transform;
 #endif
@@ -403,16 +403,22 @@ namespace Emberdelve.AI
             _attackPlayedAt = Time.time;
         }
 
-        private void HandleDamaged(DamageInfo damage)
+        internal void BindPreviewActor()
+        {
+            _source = GetComponentInParent<Player.IPreviewEnemy>();
+            if (_agent != null) Player.PreviewScene.BindFootsteps(_agent.Actor().gameObject);
+        }
+
+        internal void HandleDamaged(DamageInfo damage)
         {
             if (_agent != null && !_agent.IsDead && damage.Amount > 0f)
-                Emberdelve.Feedback.SceneAudio.PlayAttached(Emberdelve.Feedback.WorldSound.EnemyHurt, _agent.Actor.transform, Vector3.up, .5f);
+                Emberdelve.Feedback.SceneAudio.PlayAttached(Emberdelve.Feedback.WorldSound.EnemyHurt, _agent.Actor().transform, Vector3.up, .5f);
             if (bloodEffect != null && _agent != null && damage.Amount > 0f)
             {
                 Vector3 point = damage.Point;
                 if (!float.IsFinite(point.x) || !float.IsFinite(point.y) || !float.IsFinite(point.z) ||
-                    (point - _agent.Actor.transform.position).sqrMagnitude > 16f)
-                    point = _agent.Actor.transform.position + Vector3.up;
+                    (point - _agent.Actor().transform.position).sqrMagnitude > 16f)
+                    point = _agent.Actor().transform.position + Vector3.up;
                 bloodEffect.transform.position = point;
                 Vector3 direction = damage.Direction;
                 if (float.IsFinite(direction.x) && float.IsFinite(direction.y) && float.IsFinite(direction.z) && direction.sqrMagnitude > 0.001f)

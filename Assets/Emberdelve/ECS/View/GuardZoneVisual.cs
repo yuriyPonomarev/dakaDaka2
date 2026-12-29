@@ -17,8 +17,8 @@ namespace Emberdelve.Player
 
         internal static void Attach(IPreviewBody owner)
         {
-            if (!owner.Actor.TryGetComponent<GuardZoneVisual>(out _))
-                owner.Actor.gameObject.AddComponent<GuardZoneVisual>();
+            if (!owner.Actor().TryGetComponent<GuardZoneVisual>(out _))
+                owner.Actor().gameObject.AddComponent<GuardZoneVisual>();
         }
 
         private IPreviewBody _rig;
@@ -38,7 +38,7 @@ namespace Emberdelve.Player
 
         private void RenderZone()
         {
-            if (_rig?.Actor == null || !_rig.IsLocallyControlled || !_rig.IsGuarding || _rig.IsDead) return;
+            if (_rig?.Actor() == null || !_rig.IsLocallyControlled || !_rig.IsGuarding || _rig.IsDead) return;
             if (!EnsureAssets()) return;
 
             if (_rig.TryGetGuardShield(out GuardShieldShape _))

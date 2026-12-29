@@ -1,4 +1,5 @@
 using UnityEngine;
+using Emberdelve.Player;
 
 namespace Emberdelve.AI
 {
@@ -21,7 +22,7 @@ namespace Emberdelve.AI
         [SerializeField] private float hitSeconds = 1.27f;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         private Player.IPreviewEnemy _source;
-        private Player.IPreviewEnemy _agent => _source?.Actor != null ? _source : null;
+        private Player.IPreviewEnemy _agent => _source?.Actor() != null ? _source : null;
 #endif
         private Animator _animator;
         private Vector3 _lastPosition;
@@ -52,7 +53,7 @@ namespace Emberdelve.AI
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             _source = GetComponentInParent<Player.IPreviewEnemy>();
             if (_agent == null || _animator.runtimeAnimatorController == null) { enabled = false; return; }
-            _lastPosition = _agent.Actor.transform.position;
+            _lastPosition = _agent.Actor().transform.position;
             ReadClipLengths();
 #else
             enabled = false;
@@ -157,8 +158,8 @@ namespace Emberdelve.AI
             if (_agent == null) { if (_proxyBody != null) ProxyFrame(); return; }
             if (!_agent.HasTimeline) return;
             float dt = Time.deltaTime;
-            Vector3 moved = _agent.Actor.transform.position - _lastPosition;
-            _lastPosition = _agent.Actor.transform.position;
+            Vector3 moved = _agent.Actor().transform.position - _lastPosition;
+            _lastPosition = _agent.Actor().transform.position;
 
             if (_agent.IsDead)
             {
@@ -189,7 +190,7 @@ namespace Emberdelve.AI
                 return;
             }
 
-            PlayRest(moved, _agent.Actor.transform.forward, dt);
+            PlayRest(moved, _agent.Actor().transform.forward, dt);
 #else
             if (_proxyBody != null) ProxyFrame();
 #endif

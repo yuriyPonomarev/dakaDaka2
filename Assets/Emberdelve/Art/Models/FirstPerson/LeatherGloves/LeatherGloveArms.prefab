@@ -1313,7 +1313,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 066e3d06524ec024287208c750a4bb43, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Player.FirstPersonArmsDriver
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Player.FirstPersonArmsDriver
   animator: {fileID: 3551542241875743248}
   gripRight: {fileID: 6755667832387004363}
   gripLeft: {fileID: 4935234782592371303}

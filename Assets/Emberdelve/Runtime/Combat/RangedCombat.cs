@@ -104,14 +104,14 @@ namespace Emberdelve.Combat
         {
             get
             {
-                if (rig == null || !(rig is ITrainingFighter)) rig = PreviewScene.FighterFor(gameObject);
+                if (rig == null || !(rig is ITrainingFighter)) rig = TrainingScene.FighterFor(gameObject);
                 return rig != null ? Fighter.PlayerId : GameEvents.NoPlayer;
             }
         }
 
         private void Awake()
         {
-            if (rig == null || !(rig is ITrainingFighter)) rig = PreviewScene.FighterFor(gameObject);
+            if (rig == null || !(rig is ITrainingFighter)) rig = TrainingScene.FighterFor(gameObject);
         }
 
         /// <summary>
@@ -125,7 +125,7 @@ namespace Emberdelve.Combat
 
             // R1c2: the hand changed, so the authority's record learns it. Pools it already holds win over what is passed
             // here (a swap is not a refill); only a weapon it has never seen is adopted.
-            if (rig == null || !(rig is ITrainingFighter)) rig = PreviewScene.FighterFor(gameObject);
+            if (rig == null || !(rig is ITrainingFighter)) rig = TrainingScene.FighterFor(gameObject);
             if (rig != null) Fighter.SeedKit(KitSeedReason.Weapon);
         }
 

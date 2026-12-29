@@ -22,7 +22,7 @@ namespace Emberdelve.Player
     [RequireComponent(typeof(PlayerMovement))]
     [RequireComponent(typeof(PlayerLook))]
     [RequireComponent(typeof(HealthComponent))]
-    public sealed class PlayerRig : MonoBehaviour, ITrainingFighter, IPreviewBody, PlayerView.IBody, Components.ITorchBearer, ICombatEntity, IDefenseProvider, IStatusTarget, IDamageOutgoingProvider, IDamageFlatWeaponBonusProvider, IArmorRatingProvider, IActiveWeaponProvider, IWeaponChangeSource, ISkillCasterState, IAmmoSource, IAimPoseProvider, IHitShapeProvider, IGuardBreakDefender, IGuardStateSource, IMoveFlowSource, IPlayerOwned, IInteractionActor, IRunParticipant, IPlayerCombatFeedback, IKitSeedSource, IKitView, IMovementRollback, IActionSpeedSource, IInteractionSpeedSource, ISkillCooldownSource, IRiposteKit, ICharacterSheetSource
+    public sealed class PlayerRig : MonoBehaviour, ITrainingFighter, IPreviewBody, IFloorBody, Components.ITorchBearer, ICombatEntity, IDefenseProvider, IStatusTarget, IDamageOutgoingProvider, IDamageFlatWeaponBonusProvider, IArmorRatingProvider, IActiveWeaponProvider, IWeaponChangeSource, ISkillCasterState, IAmmoSource, IAimPoseProvider, IHitShapeProvider, IGuardBreakDefender, IGuardStateSource, IMoveFlowSource, IPlayerOwned, IInteractionActor, IRunParticipant, IPlayerCombatFeedback, IKitSeedSource, IKitView, IMovementRollback, IActionSpeedSource, IInteractionSpeedSource, ISkillCooldownSource, IRiposteKit, ICharacterSheetSource
     {
         /// <summary>Effective capture read by the offline authority; U3B must provide the server-owned equivalent.</summary>
         public float ActionSpeedFactor => EffectiveStats.IsReady ? EffectiveStats.ActionSpeedFactor : 1f;
@@ -147,7 +147,7 @@ namespace Emberdelve.Player
             return true;
         }
 
-        private void RefreshFloorTransitPresentation() => PreviewScene.RefreshTransit(this);
+        private void RefreshFloorTransitPresentation() => TrainingScene.RefreshTransit(this);
 
         private static bool FiniteTransitValue(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 
@@ -205,7 +205,7 @@ namespace Emberdelve.Player
         /// </summary>
         public void CollectHitShapes(List<HitShape> shapes)
         {
-            if (_hitVolumes == null) _hitVolumes = PreviewScene.CreateVolumes(gameObject, 0.92f, 1.68f);
+            if (_hitVolumes == null) _hitVolumes = TrainingScene.CreateVolumes(gameObject, 0.92f, 1.68f);
             int first = shapes.Count;
             _hitVolumes.CollectHitShapes(shapes);
 
@@ -394,7 +394,6 @@ namespace Emberdelve.Player
         Component ITrainingFighter.Actor => this;
         ITrainingLoadout ITrainingFighter.Loadout => loadout != null ? loadout : null;
         IDashMotion ITrainingFighter.Movement => movement != null ? movement : null;
-        Component IPreviewBody.Actor => this;
         Components.IArmorSource IPreviewBody.Armor => equipment;
         ICharacterPose IPreviewBody.Class => Class;
         IWeaponPose IPreviewBody.ActiveWeapon => ActiveWeapon;
@@ -402,9 +401,9 @@ namespace Emberdelve.Player
         IWeaponPose IPreviewBody.OffhandWeapon => OffhandWeapon;
         IHeldItem IPreviewBody.HeldItem => inventory != null ? inventory.HeldItem : null;
         ulong IPreviewBody.HeldStackId => inventory != null ? inventory.HeldStackId : 0;
-        Transform IPreviewBody.AimTransform => look != null ? look.AimTransform : null;
-        Transform IPreviewBody.CameraArms => loadout != null ? loadout.CameraArms : null;
-        Transform IPreviewBody.CameraWeapon => loadout != null ? loadout.CameraWeapon : null;
+        internal Transform PreviewAimTransform => look != null ? look.AimTransform : null;
+        internal Transform PreviewCameraArms => loadout != null ? loadout.CameraArms : null;
+        internal Transform PreviewCameraWeapon => loadout != null ? loadout.CameraWeapon : null;
         IPreviewMotion IPreviewBody.Movement => movement != null ? movement : null;
         LayerMask IPreviewBody.ClientLevelMask => ClientLevelMask;
         bool IPreviewBody.SprintHeld => Input != null && Input.SprintHeld;
@@ -529,7 +528,7 @@ namespace Emberdelve.Player
         public Vector3 AimDirection => look != null ? look.AimDirection : transform.forward;
         public Vector3 Facing => transform.forward;
 
-        Vector3 PlayerView.IBody.Feet => transform.position;
+        Vector3 IFloorBody.Feet => transform.position;
 
         private void OnEnable()
         {
@@ -558,8 +557,8 @@ namespace Emberdelve.Player
         private void Awake()
         {
             WireRig();
-            PreviewScene.AttachGuard(this);
-            PreviewScene.BindFootsteps(gameObject);
+            TrainingScene.AttachGuard(this);
+            TrainingScene.BindFootsteps(gameObject);
         }
 
         /// <summary>
@@ -570,7 +569,7 @@ namespace Emberdelve.Player
         /// </summary>
         public void WireRig()
         {
-            if (Input == null) input = PreviewScene.ControlsFor(gameObject);
+            if (Input == null) input = TrainingScene.ControlsFor(gameObject);
             if (movement == null) movement = GetComponent<PlayerMovement>();
             if (look == null) look = GetComponent<PlayerLook>();
             // Old saved rigs predate item-owned torch lighting. Migrate only in a running game,
@@ -609,7 +608,7 @@ namespace Emberdelve.Player
             CombatRegistry.Register(_combatId, this);
             _registered = true;
 
-            _hitVolumes = PreviewScene.CreateVolumes(gameObject, 0.92f, 1.68f);
+            _hitVolumes = TrainingScene.CreateVolumes(gameObject, 0.92f, 1.68f);
 
             // HealthComponent only knows its own pool; GameEvents is what the HUD listens to. This rig is
             // the local player's composition root, so it is the place that turns local health into the
@@ -839,7 +838,7 @@ namespace Emberdelve.Player
             _offhand = null;
             equipment.Initialize(this);
             if (loadout != null) loadout.InitializeReplicatedClass(data, config, this);
-            PreviewScene.BindAvatar(this);
+            TrainingScene.BindAvatar(this);
         }
 
         public void ApplyClass(CharacterClassData data, GameConfig config)
@@ -886,7 +885,7 @@ namespace Emberdelve.Player
             finally { _kitSeedSuppress--; }
 #endif
             SeedKit(KitSeedReason.ClassApply);
-            PreviewScene.BindAvatar(this);
+            TrainingScene.BindAvatar(this);
         }
 
         /// <summary>
@@ -1129,7 +1128,7 @@ namespace Emberdelve.Player
             DefenseProfile defense = Defense;
             if (!defense.HasShield || !IsGuardingWithDefense(defense) || AimDirection.sqrMagnitude < .0001f) return false;
             shield = GuardBody != null && GuardBody.TryGuardModel(OffhandWeapon, true, out var held, out _)
-                ? new GuardShieldShape(held.position, held.rotation, Mathf.Abs(held.lossyScale.x))
+                ? new GuardShieldShape(held.Position, held.Rotation, Mathf.Abs(held.Scale.x))
                 : GuardShieldPose.Resolve(AimOrigin, Quaternion.LookRotation(AimDirection.normalized, Vector3.up));
             return true;
         }
@@ -1172,7 +1171,7 @@ namespace Emberdelve.Player
             if (ActiveWeapon == null || !ActiveWeapon.CanBowGuard || Defense.HasShield
                 || !IsGuardingWithDefense(Defense) || AimDirection.sqrMagnitude < .0001f) return false;
             shape = GuardBody != null && GuardBody.TryGuardModel(ActiveWeapon, false, out var held, out _)
-                ? new BowGuardShape(held.position, held.rotation)
+                ? new BowGuardShape(held.Position, held.Rotation)
                 : BowGuardPose.Resolve(AimOrigin, Quaternion.LookRotation(AimDirection.normalized, Vector3.up));
             return true;
         }
@@ -1183,7 +1182,7 @@ namespace Emberdelve.Player
             if (ActiveWeapon == null || !ActiveWeapon.CanCrossbowGuard || Defense.HasShield
                 || !IsGuardingWithDefense(Defense) || AimDirection.sqrMagnitude < .0001f) return false;
             shape = GuardBody != null && GuardBody.TryGuardModel(ActiveWeapon, false, out var held, out _)
-                ? new CrossbowGuardShape(held.position, held.rotation)
+                ? new CrossbowGuardShape(held.Position, held.Rotation)
                 : CrossbowGuardPose.Resolve(AimOrigin, Quaternion.LookRotation(AimDirection.normalized, Vector3.up));
             return true;
         }
@@ -1195,8 +1194,8 @@ namespace Emberdelve.Player
             if (GuardBody != null && GuardBody.TryGuardModel(ActiveWeapon, false, out var held, out _))
             {
                 float radius = GuardBladePose.GripSize.x * .5f;
-                Vector3 axis = held.up * (GuardBladePose.GripSize.z * .5f - radius);
-                grip = new HitShape(HitLocation.Arms, held.position - axis, held.position + axis, radius);
+                Vector3 axis = held.Rotation * Vector3.up * (GuardBladePose.GripSize.z * .5f - radius);
+                grip = new HitShape(HitLocation.Arms, held.Position - axis, held.Position + axis, radius);
             }
             else
                 grip = GuardBladePose.ResolveGripHitShape(AimOrigin, Quaternion.LookRotation(AimDirection.normalized, Vector3.up),
@@ -1216,7 +1215,7 @@ namespace Emberdelve.Player
             Vector3 aim = AimDirection;
             if (aim.sqrMagnitude < 0.0001f) return false;
             blade = GuardBody != null && GuardBody.TryGuardModel(weapon, false, out var held, out float length)
-                ? GuardBladePose.FromHeldBlade(held.position, held.rotation, held.lossyScale.y, length, weapon.twoHanded)
+                ? GuardBladePose.FromHeldBlade(held.Position, held.Rotation, held.Scale.y, length, weapon.twoHanded)
                 : GuardBladePose.Resolve(AimOrigin, Quaternion.LookRotation(aim.normalized, Vector3.up), true, weapon.twoHanded);
             return true;
         }

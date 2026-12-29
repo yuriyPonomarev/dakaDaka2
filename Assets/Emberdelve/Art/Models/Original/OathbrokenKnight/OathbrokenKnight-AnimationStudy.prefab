@@ -8167,7 +8167,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 836b52002293915459118e490c97e4ca, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.AI.OathbrokenKnightVisual
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.AI.OathbrokenKnightVisual
   contactWindows:
   - {x: 0.43, y: 0.56}
   - {x: 0.214, y: 0.665}

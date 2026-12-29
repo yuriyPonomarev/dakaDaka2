@@ -47,24 +47,12 @@ namespace Emberdelve.Feedback
 
         private void OnEnable()
         {
-            GameEvents.DamageDealt += OnDamageDealt;
-            GameEvents.PlayerDamaged += OnPlayerDamaged;
-            GameEvents.GuardContact += OnGuardContact;
-            GameEvents.ItemCollected += OnItemCollected;
-            GameEvents.ActiveWeaponChanged += OnActiveWeaponChanged;
-            GameEvents.RunEnded += OnRunEnded;
-            GameEvents.SkillCastRejected += OnSkillRejected;
+            PreviewScene.SubscribeFeedback(this);
         }
 
         private void OnDisable()
         {
-            GameEvents.DamageDealt -= OnDamageDealt;
-            GameEvents.PlayerDamaged -= OnPlayerDamaged;
-            GameEvents.GuardContact -= OnGuardContact;
-            GameEvents.ItemCollected -= OnItemCollected;
-            GameEvents.ActiveWeaponChanged -= OnActiveWeaponChanged;
-            GameEvents.RunEnded -= OnRunEnded;
-            GameEvents.SkillCastRejected -= OnSkillRejected;
+            PreviewScene.UnsubscribeFeedback(this);
             UnhookPlayer();
         }
 
@@ -72,7 +60,7 @@ namespace Emberdelve.Feedback
         {
             BindActiveListener();
             PlayReactionCue();
-            if (_subscribedToPlayer && _player?.Actor == null) UnhookPlayer();
+            if (_subscribedToPlayer && _player?.Actor() == null) UnhookPlayer();
             if (_subscribedToPlayer) return;
             HookPlayer(PreviewScene.Local?.Invoke());
         }
@@ -109,8 +97,8 @@ namespace Emberdelve.Feedback
             if (player == null || _subscribedToPlayer) return;
 
             _player = player;
-            SceneAudio.Preview.BindActor(player.Actor);
-            _melee = player.Actor.GetComponent<IPreviewMelee>();
+            SceneAudio.Preview.BindActor(player.Actor());
+            _melee = player.Actor().GetComponent<IPreviewMelee>();
 
             if ((_melee as Component) != null)
             {
@@ -120,7 +108,7 @@ namespace Emberdelve.Feedback
 
             // B2: wall-stop spark and camera kick for the local player's own swings (visual only).
             if (_wallFeedback == null) _wallFeedback = gameObject.AddComponent<WallStopFeedback>();
-            _wallFeedback.Configure(player.AimTransform);
+            _wallFeedback.Configure(PreviewScene.AimTransform(player));
 
             _subscribedToPlayer = true;
         }
@@ -144,12 +132,12 @@ namespace Emberdelve.Feedback
         private void OnMeleeWallStopped(PreviewSwing status)
         {
             if (_wallFeedback != null) _wallFeedback.Play(status);
-            Emberdelve.Components.LocalCues.Play(WorldSound.Metal, _player?.Actor != null ? _player.AimOrigin : transform.position, .65f);
+            Emberdelve.Components.LocalCues.Play(WorldSound.Metal, _player?.Actor() != null ? _player.AimOrigin : transform.position, .65f);
         }
 
-        private void OnDamageDealt(int playerId, HitFeedback feedback)
+        internal void OnDamageDealt(int playerId, HitFeedback feedback)
         {
-            if (!PlayerView.Shows(playerId) || (feedback.Blocked && feedback.Damage == 0f)) return;
+            if (!PreviewScene.Shows(playerId) || (feedback.Blocked && feedback.Damage == 0f)) return;
             if (feedback.Blocked)
             {
 
@@ -165,13 +153,13 @@ namespace Emberdelve.Feedback
             }
         }
 
-        private void OnPlayerDamaged(int playerId, DamageInfo info)
+        internal void OnPlayerDamaged(int playerId, DamageInfo info)
         {
             if (!float.IsFinite(info.Amount) || info.Amount <= 0f) return;
             // Client hit reports supply their own deduplicated voice; authority events cover all nearby actors.
             IPreviewBody actor = ResolveActor(playerId);
-            if (PlayerView.SceneMode != LaunchMode.Client && actor != null && !actor.IsDead && actor.CurrentHealth > 0f)
-                Emberdelve.Feedback.SceneAudio.PlayAttached(WorldSound.Hurt, actor.Actor.transform, Vector3.up * 1.4f, .65f);
+            if (PreviewScene.ReadMode() != LaunchMode.Client && actor != null && !actor.IsDead && actor.CurrentHealth > 0f)
+                Emberdelve.Feedback.SceneAudio.PlayAttached(WorldSound.Hurt, actor.Actor().transform, Vector3.up * 1.4f, .65f);
             ImpactFlash.Spawn(info.Point, new Color(1f, 0.3f, 0.25f), info.Blocked ? blockFlashSize : hitFlashSize, source: info.SourceCombatId);
         }
 
@@ -182,7 +170,7 @@ namespace Emberdelve.Feedback
         /// </summary>
         private void PlayReactionCue()
         {
-            CombatReactionState state = _player?.Actor != null && _player.IsLocallyControlled ? _player.CombatReaction : CombatReactionState.None;
+            CombatReactionState state = _player?.Actor() != null && _player.IsLocallyControlled ? _player.CombatReaction : CombatReactionState.None;
             bool started = state.IsActive && (state.Kind != _lastReaction || state.Remaining > _lastReactionRemaining + 0.05f);
             _lastReaction = state.Kind;
             _lastReactionRemaining = state.Remaining;
@@ -202,7 +190,7 @@ namespace Emberdelve.Feedback
             else if (state.Kind == CombatReactionKind.BlockHeavy && kick != null) kick.Impulse(-1.2f, new Vector3(0f, 0f, -0.03f));
         }
 
-        private void OnGuardContact(int playerId, Vector3 point, bool parried) => PlayGuardContact(point, parried, blockFlashSize, playerId);
+        internal void OnGuardContact(int playerId, Vector3 point, bool parried) => PlayGuardContact(point, parried, blockFlashSize, playerId);
 
         public static void PlayGuardContact(Vector3 point, bool parried, float size = .22f, int source = 0)
         {
@@ -211,42 +199,42 @@ namespace Emberdelve.Feedback
             else ImpactFlash.Spawn(point, BlockFlashColor, size, source: source);
         }
 
-        private void OnItemCollected(int playerId, IHeldItem item, int totalCollected)
+        internal void OnItemCollected(int playerId, IHeldItem item, int totalCollected)
         {
             IPreviewBody actor = ResolveActor(playerId);
             if (actor == null) return;
             Emberdelve.Feedback.SceneAudio.PlayAttached(item != null && item.kind == ItemKind.Currency ? WorldSound.Coins : WorldSound.Pickup,
-                actor.Actor.transform, Vector3.up * 1.2f, .6f);
+                actor.Actor().transform, Vector3.up * 1.2f, .6f);
         }
 
         private IPreviewBody ResolveActor(int playerId)
         {
-            if (_player?.Actor != null && _player.PlayerId == playerId) return _player;
+            if (_player?.Actor() != null && _player.PlayerId == playerId) return _player;
             return PreviewScene.FindBody?.Invoke(playerId);
         }
 
-        private void OnActiveWeaponChanged(int playerId, IWeaponPose weapon)
+        internal void OnActiveWeaponChanged(int playerId, IWeaponPose weapon)
         {
-            if (PlayerView.Shows(playerId)) _weaponDirty = true;
+            if (PreviewScene.Shows(playerId)) _weaponDirty = true;
         }
 
         private void LateUpdate()
         {
-            if (!_weaponDirty || _player?.Actor == null) return;
+            if (!_weaponDirty || _player?.Actor() == null) return;
             _weaponDirty = false;
             // Snapshot restores briefly remove/reapply hands. Compare their final state, not those transient callbacks.
             IWeaponPose weapon = _player.ActiveWeapon;
             bool changed = _weaponSeeded && _lastWeapon != weapon;
             _weaponSeeded = true; _lastWeapon = weapon;
-            if (changed) Emberdelve.Feedback.SceneAudio.PlayAttached(WorldSound.Equip, _player.Actor.transform, Vector3.up * 1.2f, .5f);
+            if (changed) Emberdelve.Feedback.SceneAudio.PlayAttached(WorldSound.Equip, _player.Actor().transform, Vector3.up * 1.2f, .5f);
         }
 
-        private void OnSkillRejected(int playerId, SkillSnapshot skill, string reason)
-        { if (PlayerView.Shows(playerId)) Emberdelve.Components.LocalCues.PlayLocal(WorldSound.UiError, .5f); }
+        internal void OnSkillRejected(int playerId, SkillSnapshot skill, string reason)
+        { if (PreviewScene.Shows(playerId)) Emberdelve.Components.LocalCues.PlayLocal(WorldSound.UiError, .5f); }
 
-        private void OnRunEnded(int playerId, RunResult result)
+        internal void OnRunEnded(int playerId, RunResult result)
         {
-            if (!PlayerView.Shows(playerId)) return;
+            if (!PreviewScene.Shows(playerId)) return;
             if (result.Outcome == RunState.Extracted) Emberdelve.Components.LocalCues.PlayLocal(WorldSound.Extract, .8f);
             // Death is an actor sound from the observed life-state edge, including observers and environmental deaths.
             else if (result.Outcome != RunState.Dead) Emberdelve.Components.LocalCues.PlayLocal(WorldSound.Fail, .8f);

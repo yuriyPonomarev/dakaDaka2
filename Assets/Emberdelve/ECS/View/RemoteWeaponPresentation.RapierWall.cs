@@ -158,7 +158,7 @@ namespace Emberdelve.Player
                 NearbyGuards[i] = null;
                 if (!collider.TryGetComponent(out IPreviewBody other) || other == _rig || other.IsDead ||
                     PreviewScene.Hostile?.Invoke(_rig, other) != true || !other.TryGetGuardShield(out var shield) ||
-                    !other.Actor.TryGetComponent(out RemoteWeaponPresentation view) || view._offRenderers == null || !view._offObject || !view.HoldsShield ||
+                    !other.Actor().TryGetComponent(out RemoteWeaponPresentation view) || view._offRenderers == null || !view._offObject || !view.HoldsShield ||
                     !_rapierGrid.EarlierShield(swing.PresentationFrame, shield, _rapierGrid.Radius, ref end, out var sample))
                     continue;
                 defender = view;
@@ -208,7 +208,7 @@ namespace Emberdelve.Player
         {
             if (_patternId != "rapier_diagonal_rl" || !PosedFromTable || !_mainObject || (!_swing && !_recoil) || _pattern == null ||
                 _rig == null || _anatomy == null || !_hips || !_lowerSpine || !_anatomy.HasLeg(0) || !_anatomy.HasLeg(1) ||
-                !_rig.Actor.TryGetComponent(out IPreviewMelee melee) || !melee.ReadSwing(out var swing) ||
+                !_rig.Actor().TryGetComponent(out IPreviewMelee melee) || !melee.ReadSwing(out var swing) ||
                 swing.SampleCount <= 0 || _elapsed < _timing.Windup - .22f) return;
 
             bool first = _rapierSwing != swing.SwingId;
@@ -268,7 +268,7 @@ namespace Emberdelve.Player
             if (_rapierShieldAhead)
             {
                 // Reject a dropped guard or a change of aim before committing.
-                if (!_rapierPredicted || _rapierDefender?.Actor == null || !_rapierDefender.TryGetGuardShield(out var current) ||
+                if (!_rapierPredicted || _rapierDefender?.Actor() == null || !_rapierDefender.TryGetGuardShield(out var current) ||
                     Vector3.Distance(current.Position, _rapierShieldPoint) > .85f ||
                     Quaternion.Angle(_rapierGuardFrame.Rotation, swing.PresentationFrame.Rotation) > 10f ||
                     Vector3.Distance(_rapierGuardFrame.Eye, swing.PresentationFrame.Eye) > .28f)

@@ -136,12 +136,12 @@ namespace Emberdelve.UI
             if (_crosshair != null && _crosshair.gameObject.activeSelf == watching) _crosshair.gameObject.SetActive(!watching);
             if (_spectatorLabel.gameObject.activeSelf != watching) _spectatorLabel.gameObject.SetActive(watching);
             if (!watching) return;
-            _spectatorLabel.text = DescribeSpectator(local.GetComponent<PortalSpectatorCamera>());
+            _spectatorLabel.text = DescribeSpectator(local.GetComponent<IPreviewSpectator>());
         }
 
-        internal static string DescribeSpectator(PortalSpectatorCamera camera)
+        internal static string DescribeSpectator(IPreviewSpectator camera)
         {
-            if (camera == null || camera.VisibleTarget == null) return "DESCENDING…";
+            if ((camera as Component) == null || camera.VisibleTarget == null) return "DESCENDING…";
             var target = camera.VisibleTarget;
             string name = target.Class != null ? target.Class.displayName : "Ally";
             return "SPECTATING  " + name + "  #" + target.PlayerId

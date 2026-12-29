@@ -7,7 +7,7 @@ namespace Emberdelve.Player
 {
     [DefaultExecutionOrder(20010)]
     [DisallowMultipleComponent]
-    public sealed class PortalSpectatorCamera : MonoBehaviour
+    public sealed class PortalSpectatorCamera : MonoBehaviour, IPreviewSpectator
     {
         private readonly RaycastHit[] _hits = new RaycastHit[24];
         private IPreviewBody _owner;
@@ -29,7 +29,7 @@ namespace Emberdelve.Player
 
         public static bool HasLivingAlly(IPreviewBody owner)
         {
-            if (owner?.Actor == null || owner.RoyaleFloor == 0) return false;
+            if (owner?.Actor() == null || owner.RoyaleFloor == 0) return false;
             foreach (var candidate in PreviewScene.Players())
                 if (IsLivingAlly(owner, candidate)) return true;
             return false;
@@ -37,7 +37,7 @@ namespace Emberdelve.Player
 
         public bool WatchAfterDeath(IPreviewBody rig)
         {
-            if (rig?.Actor == null || !rig.IsLocallyControlled || !HasLivingAlly(rig)) return false;
+            if (rig?.Actor() == null || !rig.IsLocallyControlled || !HasLivingAlly(rig)) return false;
             IsDeathSpectating = true;
             Refresh(rig);
             if (_tracking) { SelectTarget(false); return true; }
@@ -54,7 +54,7 @@ namespace Emberdelve.Player
 
         public void Refresh(IPreviewBody rig)
         {
-            if (rig?.Actor == null || !rig.IsLocallyControlled || (!rig.IsPortalSpectating && !IsDeathSpectating))
+            if (rig?.Actor() == null || !rig.IsLocallyControlled || (!rig.IsPortalSpectating && !IsDeathSpectating))
             {
                 Restore();
                 enabled = false;
@@ -62,7 +62,7 @@ namespace Emberdelve.Player
             }
             _owner = rig;
             if (_tracking) return;
-            foreach (var camera in rig.Actor.GetComponentsInChildren<Camera>())
+            foreach (var camera in rig.Actor().GetComponentsInChildren<Camera>())
                 if (camera.enabled && camera.CompareTag("MainCamera")) { _camera = camera; break; }
             if (_camera == null) return;
             _localPosition = _camera.transform.localPosition;
@@ -78,7 +78,7 @@ namespace Emberdelve.Player
 
         private void LateUpdate()
         {
-            if (!_tracking || _camera == null || _owner?.Actor == null || (!_owner.IsPortalSpectating && !IsDeathSpectating))
+            if (!_tracking || _camera == null || _owner?.Actor() == null || (!_owner.IsPortalSpectating && !IsDeathSpectating))
             { Restore(); enabled = false; return; }
             bool cycle = PreviewScene.CycleTarget();
             if (cycle || (VisibleTarget != null && !Eligible(VisibleTarget)) || Time.unscaledTime >= _nextScan)
@@ -91,7 +91,7 @@ namespace Emberdelve.Player
             _camera.backgroundColor = visible ? _background : new Color(.045f, .04f, .035f);
             if (!visible) return;
 
-            Transform followed = Target.Actor.transform;
+            Transform followed = Target.Actor().transform;
             Vector3 focus = followed.position + Vector3.up * 1.45f;
             Vector3 offset = Vector3.up * .9f - followed.forward * 3.8f + followed.right * .65f;
             Vector3 direction = offset.normalized;
@@ -108,7 +108,7 @@ namespace Emberdelve.Player
         {
             _nextScan = Time.unscaledTime + .25f;
             IPreviewBody first = null, next = null;
-            int currentId = Target?.Actor != null ? Target.PlayerId : -1;
+            int currentId = Target?.Actor() != null ? Target.PlayerId : -1;
             TargetCount = 0;
             HasLivingAllies = false;
             foreach (var candidate in PreviewScene.Players())
@@ -130,13 +130,13 @@ namespace Emberdelve.Player
         private bool Eligible(IPreviewBody candidate) => IsLivingAlly(_owner, candidate) && candidate.IsInPlay
             && (IsDeathSpectating || candidate.RoyaleFloor == _owner.RoyaleFloor);
 
-        private static bool IsLivingAlly(IPreviewBody owner, IPreviewBody candidate) => candidate?.Actor != null && candidate != owner
+        private static bool IsLivingAlly(IPreviewBody owner, IPreviewBody candidate) => candidate?.Actor() != null && candidate != owner
             && candidate.PartyId == owner.PartyId && candidate.RoyaleFloor > 0 && !candidate.IsDead && !candidate.IsExtracted;
 
         private bool HasTargetMap(IPreviewBody target)
         {
-            if (!IsDeathSpectating || PlayerView.SceneMode != LaunchMode.Client) return true;
-            var position = target.Actor.transform.position;
+            if (!IsDeathSpectating || PreviewScene.ReadMode() != LaunchMode.Client) return true;
+            var position = target.Actor().transform.position;
             bool Contains(Component map) => PreviewScene.ContainsPlayer(position, map);
             if (Contains(_observedMap)) return true;
             if (Time.unscaledTime < _nextMapSearch) return false;

@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using Emberdelve.Player;
 using Emberdelve.Interaction;
 
 namespace Emberdelve.Level
@@ -101,7 +102,7 @@ namespace Emberdelve.Level
         public static GameObject Attach(Player.IPreviewChest chest, GameObject body, GameObject lid, ChestVariant variant, Vector3 size,
             float yawDegrees, bool? useAlternate = null)
         {
-            if (chest?.Actor == null || body == null) return null;
+            if (chest?.Actor() == null || body == null) return null;
 
             ChestVisualSet set = Load();
             Entry entry = set != null ? set.Find(variant) : null;
@@ -152,7 +153,7 @@ namespace Emberdelve.Level
             Transform lidTransform = FindLid(visual.transform, entry.lidNameContains);
             ChestVisualDriver driver = visual.AddComponent<ChestVisualDriver>();
             driver.Configure(chest, lidTransform, entry.frontSign, entry.openAngle, entry.lidPivotIsHinge);
-            chest.BindModel(visual.transform);
+            Player.PreviewScene.BindChest(chest, visual.transform);
             return visual;
         }
 

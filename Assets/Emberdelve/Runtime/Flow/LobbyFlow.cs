@@ -77,16 +77,13 @@ namespace Emberdelve.Flow
 
         public void ReadSkills(IClassCard character, out ISkillCard[] active, out ISkillCard[] passive)
         {
-            SkillLoadoutStore.Get((CharacterClassData)character, out var a, out var p);
-            active = a;
-            passive = p;
+            SkillLoadoutStore.Get((IProfileClass)character, out active, out passive);
         }
 
         public void SaveSkills(IClassCard character, ISkillCard[] active, ISkillCard[] passive) =>
-            SkillLoadoutStore.Save((CharacterClassData)character, System.Array.ConvertAll(active, s => (SkillData)s),
-                System.Array.ConvertAll(passive, s => (SkillData)s));
+            SkillLoadoutStore.Save(character, active, passive);
 
-        public void ResetSkills(IClassCard character) => SkillLoadoutStore.Reset((CharacterClassData)character);
+        public void ResetSkills(IClassCard character) => SkillLoadoutStore.Reset(character);
 
         public bool TryPrepare(IItemCards catalog, IClassCard character, out IPreparation profile, out string reason)
         {
@@ -111,7 +108,7 @@ namespace Emberdelve.Flow
                 return false;
             }
 
-            SelectClass(SkillLoadoutStore.Apply((CharacterClassData)character));
+            SelectClass(SkillLoadoutStore.Apply((IProfileClass)character));
             SelectMode(Mode ?? RoyalePartyMode.Solo);
             RunContext.ClearNextRaidSeed();
             if (!OfflineProfileSession.DepartEcs(Mode.HasValue, out reason)) return false;

@@ -10,15 +10,15 @@ namespace Emberdelve.Player
     public sealed class PotionDrinkPresentation : MonoBehaviour
     {
         private IPreviewBody _preview;
-        private IPreviewBody _rig => _preview?.Actor != null ? _preview : null;
+        private IPreviewBody _rig => _preview?.Actor() != null ? _preview : null;
         private IPreviewChannel _channel;
         private bool _networkDrinking;
         private float _progress, _duration, _sampledAt;
         public static PotionDrinkPresentation Ensure(IPreviewBody rig)
         {
             if (rig == null) return null;
-            var view = rig.Actor.GetComponent<PotionDrinkPresentation>();
-            if (view == null) view = rig.Actor.gameObject.AddComponent<PotionDrinkPresentation>();
+            var view = rig.Actor().GetComponent<PotionDrinkPresentation>();
+            if (view == null) view = rig.Actor().gameObject.AddComponent<PotionDrinkPresentation>();
             view._preview = rig;
             return view;
         }
@@ -27,12 +27,12 @@ namespace Emberdelve.Player
             get { if ((_channel as Component) == null) _channel = GetComponent<IPreviewChannel>(); return _channel; }
         }
         public bool IsDrinking => _rig != null && !_rig.IsDead && !_rig.IsExtracted &&
-            (PlayerView.SceneMode == LaunchMode.Client ? _networkDrinking : Channel != null && Channel.IsChanneling);
+            (PreviewScene.ReadMode() == LaunchMode.Client ? _networkDrinking : Channel != null && Channel.IsChanneling);
         // A newly selected stack must not inherit the previous stack's unfinished gesture.
         // On clients the replicated pose and consumption state already come from the server.
-        internal bool IsUsingHeldStack => IsDrinking && (PlayerView.SceneMode == LaunchMode.Client ||
+        internal bool IsUsingHeldStack => IsDrinking && (PreviewScene.ReadMode() == LaunchMode.Client ||
             (_rig.HeldItem != null && Channel.ChannelStackId == _rig.HeldStackId));
-        public float Progress => !IsDrinking ? 0f : PlayerView.SceneMode == LaunchMode.Client
+        public float Progress => !IsDrinking ? 0f : PreviewScene.ReadMode() == LaunchMode.Client
             ? Mathf.Clamp01(_progress + Mathf.Min(.15f, Time.unscaledTime - _sampledAt) / Mathf.Max(.01f, _duration))
             : Channel.ChannelProgress;
         public void ApplyNetwork(bool drinking, float progress, float duration)

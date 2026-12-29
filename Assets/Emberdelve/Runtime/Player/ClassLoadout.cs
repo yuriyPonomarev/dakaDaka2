@@ -31,7 +31,7 @@ namespace Emberdelve.Player
         [SerializeField] private Camera targetCamera;
 
         private IPreviewGear _display;
-        private IPreviewGear Display => _display ??= PreviewScene.CreateGear();
+        private IPreviewGear Display => _display ??= TrainingScene.CreateGear();
         private ulong _combatHeldStackId;
         private CharacterClassData _appliedClass;
         private PlayerRig _rig;

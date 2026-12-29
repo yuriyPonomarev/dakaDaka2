@@ -100,7 +100,6 @@ namespace Emberdelve.AI
         public int CombatId => _combatId;
         public int TeamId => CombatTeams.MonsterTeam;
         // Only actors with these clips substitute the axe for the old claw or maul.
-        Component Player.IPreviewEnemy.Actor => this;
         IEnemyPose Player.IPreviewEnemy.Data => Data;
         ISwingPose Player.IPreviewEnemy.AttackPatternAt(int index) => AttackPatternAt(index);
         Player.IPreviewHealth Player.IPreviewEnemy.Vitals => _health != null ? _health : GetComponent<Player.IPreviewHealth>();
@@ -127,7 +126,7 @@ namespace Emberdelve.AI
         /// </summary>
         public void CollectHitShapes(List<HitShape> shapes)
         {
-            if (_hitVolumes == null) _hitVolumes = Player.PreviewScene.CreateVolumes(gameObject, data != null ? data.BodyScale : 1f, 0f);
+            if (_hitVolumes == null) _hitVolumes = Player.TrainingScene.CreateVolumes(gameObject, data != null ? data.BodyScale : 1f, 0f);
             if (_restHitPose) { shapes.AddRange(_restShapes); return; }
             _hitVolumes.CollectHitShapes(shapes);
         }
@@ -521,7 +520,7 @@ namespace Emberdelve.AI
             CombatRegistry.Register(_combatId, this);
             _lookRotation = transform.rotation;
             _bodyHomePosition = bodyTransform != null ? bodyTransform.localPosition : Vector3.zero;
-            if (data != null) _hitVolumes = Player.PreviewScene.CreateVolumes(gameObject, data.BodyScale, 0f);
+            if (data != null) _hitVolumes = Player.TrainingScene.CreateVolumes(gameObject, data.BodyScale, 0f);
         }
 
         private void Start()
@@ -589,7 +588,7 @@ namespace Emberdelve.AI
             }
             else GetTelegraphWedge(variant, out minYaw, out maxYaw);
 
-            if (_telegraph == null) _telegraph = Player.PreviewScene.CreateAttackWarning(transform, minYaw, maxYaw, data.telegraphColor);
+            if (_telegraph == null) _telegraph = Player.TrainingScene.CreateAttackWarning(transform, minYaw, maxYaw, data.telegraphColor);
             else _telegraph.SetWedge(minYaw, maxYaw);
         }
 

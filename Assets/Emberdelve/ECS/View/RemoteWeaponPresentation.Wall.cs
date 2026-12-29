@@ -22,7 +22,7 @@ namespace Emberdelve.Player
             if (!_recoil) _braced = false;
             if (_patternId != "great_thrust" || (!_swing && !_recoil) || _rig == null ||
                 _hips == null || _lowerSpine == null || !_anatomy.HasLeg(0) || !_anatomy.HasLeg(1) ||
-                !_rig.Actor.TryGetComponent(out IPreviewMelee melee) || !melee.ReadSwing(out var swing))
+                !_rig.Actor().TryGetComponent(out IPreviewMelee melee) || !melee.ReadSwing(out var swing))
                 return;
 
             // Turning away can lose the predicted face before an actual stop.

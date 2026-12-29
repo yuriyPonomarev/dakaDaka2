@@ -19,7 +19,7 @@ namespace Emberdelve.Combat.Tests
             e => _catalog.Items.Any(i => i.itemId == e.item.itemId && i.grantedWeapon == _character.secondaryWeapon));
         private string WeaponUid => _profile.Snapshot.Ready.equipment.entries[WeaponIndex].item.uid;
         // The quartermaster sells loose bolts, one stack of ten per purchase (there are no bundles any more).
-        private ItemData Pack => _profile.Stock.First(i => i.kind == ItemKind.AmmoPack && i.MatchesAmmo(_character.secondaryWeapon));
+        private IItemCard Pack => _profile.Stock.First(i => i.kind == ItemKind.AmmoPack && i.MatchesAmmo(_character.secondaryWeapon));
         private int PackRounds => OfflineProfile.BuyLot(Pack) * Pack.ammoGrant;
 
         [SetUp] public void Setup()

@@ -30,8 +30,17 @@ namespace Emberdelve.Items
     /// This is this process's own data, not a network authority: a server (U3/U4) still owns minting.
     /// </summary>
     [CreateAssetMenu(menuName = "Emberdelve/09 Item Catalog", fileName = "EmberdelveItemCatalog")]
-    public sealed class ItemCatalog : ScriptableObject, IAmmoCatalog, IItemCards
+    public sealed class ItemCatalog : ScriptableObject, IProfileCatalog
     {
+        IReadOnlyList<IItemCard> IProfileCatalog.Items => Items;
+        IWeaponCard IProfileCatalog.FindRangedWeapon(string id) => FindRangedWeapon(id);
+        bool IProfileCatalog.TryResolveItem(string id, out IItemCard definition, out string reason)
+        {
+            bool found = TryResolveItem(id, out var item, out reason);
+            definition = item;
+            return found;
+        }
+
         IItemCard IItemCards.FindCard(string id) => TryResolveItem(id, out var item, out _) ? item : null;
 
         bool IAmmoCatalog.HasAmmoDefinitions => this != null;

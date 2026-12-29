@@ -173,20 +173,13 @@ namespace Emberdelve.Core
     /// </summary>
     public static class PlayerView
     {
-        // Environmental effects need only the feet and life state of the bodies on this floor.
-        internal interface IBody
-        {
-            Vector3 Feet { get; }
-            bool IsDead { get; }
-        }
-
-        private static readonly List<IBody> _bodies = new List<IBody>();
-        internal static IReadOnlyList<IBody> Bodies => _bodies;
-        internal static void Enter(IBody body)
+        private static readonly List<IFloorBody> _bodies = new List<IFloorBody>();
+        internal static IReadOnlyList<IFloorBody> Bodies => _bodies;
+        internal static void Enter(IFloorBody body)
         {
             if (!_bodies.Contains(body)) _bodies.Add(body);
         }
-        internal static void Leave(IBody body) => _bodies.Remove(body);
+        internal static void Leave(IFloorBody body) => _bodies.Remove(body);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ClearBodies() => _bodies.Clear();

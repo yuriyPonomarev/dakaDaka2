@@ -12,6 +12,7 @@ namespace Emberdelve.Items
     {
         public static OfflineProfile Current { get; private set; }
         public static string LastError { get; private set; }
+        internal static Func<LaunchMode> ReadMode { private get; set; }
         private static ProfileRaid _raid;
         public static bool HasRaid => _raid != null;
         internal static bool PendingSettlement => _raid?.Pending == true;
@@ -27,9 +28,9 @@ namespace Emberdelve.Items
             _raid = null;
         }
 
-        public static bool Select(ItemCatalog catalog, CharacterClassData character, out string reason)
+        public static bool Select(IProfileCatalog catalog, IProfileClass character, out string reason)
         {
-            if (PlayerView.SceneMode != LaunchMode.Offline) { reason = "Persistent preparation is available offline"; return false; }
+            if (ReadMode?.Invoke() != LaunchMode.Offline) { reason = "Persistent preparation is available offline"; return false; }
             if (PendingSettlement && !RetrySettlement(out reason)) return false;
             if (HasRaid)
             {
@@ -58,7 +59,7 @@ namespace Emberdelve.Items
 
         internal static bool BeginSession(bool ecs, bool royale, out string reason)
         {
-            if (Current == null || PlayerView.SceneMode != LaunchMode.Offline) { reason = "Open offline preparation first"; return false; }
+            if (Current == null || ReadMode?.Invoke() != LaunchMode.Offline) { reason = "Open offline preparation first"; return false; }
             if (PendingSettlement && !RetrySettlement(out reason)) return false;
             if (HasRaid) { reason = "A raid is already in progress"; return false; }
 
@@ -79,7 +80,7 @@ namespace Emberdelve.Items
         internal static bool Abandon(out string reason)
         {
             reason = null;
-            if (!HasRaid || PlayerView.SceneMode != LaunchMode.Offline) return true;
+            if (!HasRaid || ReadMode?.Invoke() != LaunchMode.Offline) return true;
             return Settle(_raid.Id, null, new OfflineAmmunition(), out reason);
         }
 

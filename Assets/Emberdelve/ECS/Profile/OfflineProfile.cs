@@ -12,7 +12,7 @@ namespace Emberdelve.Items
     internal interface IProfileItems
     {
         bool TryDescribe(ItemSnapshot snapshot, out IItemDescription description);
-        bool TryMintCommon(ItemData definition, out ItemSnapshot snapshot, out string reason);
+        bool TryMintCommon(IItemCard definition, out ItemSnapshot snapshot, out string reason);
         bool TryValidate(ContainerSnapshot container, string kind, out IReadOnlyList<Guid> uids, out string reason);
     }
 
@@ -20,23 +20,21 @@ namespace Emberdelve.Items
     public sealed class OfflineProfile : IDisposable, IPreparation
     {
         private readonly OfflineProfileStore _store;
-        private readonly ItemCatalog _catalog;
-        private readonly CharacterClassData _class;
+        private readonly IProfileCatalog _catalog;
+        private readonly IProfileClass _class;
         private PreparationState _state;
         private LoadoutSnapshot _departingKit;
         private bool _royaleDeparture;
         private OfflineAmmunition _departingAmmo;
         private PreparationState _beforePacking;
         public void Dispose() => _store.Dispose();
-        internal static Func<ItemCatalog, IProfileItems> CreateItems { private get; set; }
+        internal static Func<IProfileCatalog, IProfileItems> CreateItems { private get; set; }
         private readonly IProfileItems _items;
         public PreparationState Snapshot => _state.Clone();
         public string SavePath => _store.SavePath;
         public string ClassId => _class.classId;
         public int AmmoCapacity(string weaponId) => AmmoCarryRules.Capacity(_class, weaponId);
-        public ItemCatalog Catalog => _catalog;
-        IReadOnlyList<IItemCard> IPreparation.Stock => Stock;
-        IReadOnlyList<IWeaponCard> IPreparation.AmmoWeapons => AmmoWeapons;
+        public IProfileCatalog Catalog => _catalog;
         int IPreparation.Price(IItemCard item) => BuyPrice(item);
         int IPreparation.Lot(IItemCard item) => BuyLot(item);
         bool IPreparation.TryResolve(string id, out IItemCard definition)
@@ -50,11 +48,11 @@ namespace Emberdelve.Items
 
         public long Revision => _state.Revision;
         public string ActiveRaid => _state.ActiveRaid;
-        public IReadOnlyList<ItemData> Stock { get; }
-        public IReadOnlyList<WeaponData> AmmoWeapons => _catalog.Items.Where(i => i != null && i.grantedWeapon != null &&
+        public IReadOnlyList<IItemCard> Stock { get; }
+        public IReadOnlyList<IWeaponCard> AmmoWeapons => _catalog.Items.Where(i => i != null && i.grantedWeapon != null &&
             i.grantedWeapon.IsRanged).Select(i => i.grantedWeapon).Distinct().OrderBy(w => w.weaponId, StringComparer.Ordinal).ToArray();
 
-        private OfflineProfile(string path, ItemCatalog catalog, CharacterClassData character, IProfileItems items)
+        private OfflineProfile(string path, IProfileCatalog catalog, IProfileClass character, IProfileItems items)
         {
             _items = items;
             _catalog = catalog;
@@ -68,11 +66,11 @@ namespace Emberdelve.Items
                 .OrderBy(i => i.kind).ThenBy(i => i.itemId, StringComparer.Ordinal).ToArray();
         }
 
-        public static bool TryOpen(string path, ItemCatalog catalog, CharacterClassData character,
+        public static bool TryOpen(string path, IProfileCatalog catalog, IProfileClass character,
             out OfflineProfile profile, out string reason)
         {
             profile = null;
-            if (catalog == null || character == null) { reason = "Profile configuration is missing"; return false; }
+            if (catalog?.HasAmmoDefinitions != true || character?.HasAmmoConfiguration != true) { reason = "Profile configuration is missing"; return false; }
             var items = CreateItems?.Invoke(catalog);
             if (items == null) { reason = "Profile item services are unavailable"; return false; }
             var created = new OfflineProfile(path, catalog, character, items);
@@ -99,10 +97,10 @@ namespace Emberdelve.Items
                     created._state = new PreparationState { Revision = -1, Gold = 150,
                         Stash = EmptyGrid("stash", ContainerKinds.Stash, 12, 20), Ready = EmptyLoadout() };
                     var first = created._state.Clone();
-                    ItemData[] kit = character.startingItems ?? Array.Empty<ItemData>();
-                    for (int k = 0; k < kit.Length; k++)
+                    var kit = character.startingItems ?? Array.Empty<IItemCard>();
+                    for (int k = 0; k < kit.Count; k++)
                     {
-                        ItemData item = kit[k];
+                        IItemCard item = kit[k];
                         if (item == null) continue;
                         if (!created.Mint(item, out ItemSnapshot snapshot, out reason)) return false;
                         if (!item.IsEquippable) snapshot.quantity = character.StartingCount(k);
@@ -132,7 +130,7 @@ namespace Emberdelve.Items
         private static ContainerSnapshot EmptyGrid(string id, string kind, int width, int height) =>
             new ContainerSnapshot { containerId = id, kind = kind, width = width, height = height, entries = Array.Empty<ContainerEntry>() }.Seal();
 
-        private bool SeedWeapon(PreparationState state, WeaponData weapon, EquipmentSlot slot, out string reason)
+        private bool SeedWeapon(PreparationState state, IWeaponCard weapon, EquipmentSlot slot, out string reason)
         {
             reason = null; if (weapon == null) return true;
             var item = _catalog.Items.FirstOrDefault(i => i != null && i.grantedWeapon == weapon);
@@ -140,7 +138,7 @@ namespace Emberdelve.Items
             if (!Mint(item, out var snapshot, out reason)) return false;
             Append(state.Ready.equipment, new ContainerEntry { slot = slot.ToString(), item = snapshot }); return true;
         }
-        private bool Mint(ItemData item, out ItemSnapshot snapshot, out string reason)
+        private bool Mint(IItemCard item, out ItemSnapshot snapshot, out string reason)
         {
             if (item.IsEquippable) return _items.TryMintCommon(item, out snapshot, out reason);
             snapshot = new ItemSnapshot { itemId = item.itemId, quantity = 1, uid = "", rarity = 0, affixes = Array.Empty<AffixSnapshot>() };
@@ -304,10 +302,10 @@ namespace Emberdelve.Items
             next.Ammunition.carried = Array.Empty<OfflineAmmunition.ReserveEntry>();
             next.Ready = EmptyLoadout(); next.Supplied = "";
             var supplied = new PreparationState { Ready = EmptyLoadout() };
-            ItemData[] starting = _class.startingItems ?? Array.Empty<ItemData>();
-            for (int k = 0; k < starting.Length; k++)
+            var starting = _class.startingItems ?? Array.Empty<IItemCard>();
+            for (int k = 0; k < starting.Count; k++)
             {
-                ItemData item = starting[k];
+                IItemCard item = starting[k];
                 if (item == null) continue;
                 if (!Mint(item, out var entry, out reason)) return false;
                 if (!item.IsEquippable) entry.quantity = _class.StartingCount(k);
@@ -404,7 +402,7 @@ namespace Emberdelve.Items
         private static IEnumerable<ItemSnapshot> Owned(LoadoutSnapshot kit) =>
             kit.bag.entries.Concat(kit.equipment.entries).Select(e => e.item);
         private bool AmmoWeapon(PreparationState state, PreparationArea area, int index,
-            out ItemSnapshot item, out WeaponData weapon, out string reason)
+            out ItemSnapshot item, out IWeaponCard weapon, out string reason)
         {
             item = null; weapon = null;
             if (!Enum.IsDefined(typeof(PreparationArea), area)) { reason = "Invalid ammunition area"; return false; }
@@ -604,8 +602,8 @@ namespace Emberdelve.Items
             foreach (var reserve in ammo.carried)
             {
                 var weapon = _catalog?.FindRangedWeapon(reserve.weaponId);
-                var rounds = weapon ? weapon.recoveredAmmo : null;
-                if (!rounds || !rounds.IsRecoveredAmmo || !rounds.MatchesAmmo(weapon))
+                var rounds = weapon?.recoveredAmmo;
+                if (rounds == null || !rounds.IsRecoveredAmmo || !rounds.MatchesAmmo(weapon))
                 { reason = "Missing ammunition item for " + reserve.weaponId; return false; }
                 int left = PackLooseRounds(kit.bag, rounds, reserve.quantity);
                 if (left <= 0) continue;
@@ -620,7 +618,7 @@ namespace Emberdelve.Items
             return true;
         }
 
-        private int PackLooseRounds(ContainerSnapshot container, ItemData definition, int left)
+        private int PackLooseRounds(ContainerSnapshot container, IItemCard definition, int left)
         {
             string itemId = definition.itemId;
             while (left > 0)

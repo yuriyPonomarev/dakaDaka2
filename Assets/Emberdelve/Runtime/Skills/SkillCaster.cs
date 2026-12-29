@@ -94,7 +94,7 @@ namespace Emberdelve.Skills
         {
             if (rig == null || !(rig is ITrainingFighter)) rig = GetComponent<ITrainingFighter>() as MonoBehaviour;
             if ((loadout as Component) == null) loadout = GetComponent<ITrainingLoadout>();
-            if ((mana as Component) == null) mana = PreviewScene.EnsureMana(gameObject);
+            if ((mana as Component) == null) mana = TrainingScene.EnsureMana(gameObject);
         }
 
         /// <summary>Applies the class kit. Called by ClassLoadout, which owns class application.</summary>
@@ -105,7 +105,7 @@ namespace Emberdelve.Skills
             KitEpoch++;
 
             if (authority == null && CombatRegistry.TryScene(out ICombatAuthority resolved)) authority = resolved;
-            if ((mana as Component) == null) mana = PreviewScene.EnsureMana(gameObject);
+            if ((mana as Component) == null) mana = TrainingScene.EnsureMana(gameObject);
 
             _kitProblems.Clear();
             _stats.Build(data);
@@ -560,7 +560,7 @@ namespace Emberdelve.Skills
         private void BuildContext(SkillData skill)
         {
             if ((loadout as Component) == null) loadout = GetComponent<ITrainingLoadout>();
-            if ((mana as Component) == null) mana = PreviewScene.EnsureMana(gameObject);
+            if ((mana as Component) == null) mana = TrainingScene.EnsureMana(gameObject);
 
             _context.Rig = Fighter;
             _context.Loadout = loadout;

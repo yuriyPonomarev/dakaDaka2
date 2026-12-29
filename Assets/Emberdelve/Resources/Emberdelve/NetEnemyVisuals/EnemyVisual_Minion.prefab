@@ -767,7 +767,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 97d8c0a861ca4a0893055e4375b828f6, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.AI.EnemyVisualDriver
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.AI.EnemyVisualDriver
   animator: {fileID: 6047926432602974419}
   bloodEffect: {fileID: 100198184886181913}
   speedSmoothing: 0.08

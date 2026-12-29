@@ -133,7 +133,7 @@ namespace Emberdelve.Items
             WheelSelection = _lastSelection[group];
             _oldLock = Cursor.lockState; _oldVisible = Cursor.visible;
             WheelOpen = true; rig.Input.QuickWheelCaptured = true;
-            PreviewScene.SetFocus(this, true);
+            TrainingScene.SetFocus(this, true);
             Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
             UnityEngine.InputSystem.Mouse.current?.WarpCursorPosition(new Vector2(Screen.width * .5f, Screen.height * .5f));
         }
@@ -144,7 +144,7 @@ namespace Emberdelve.Items
             _lastSelection[WheelGroup] = WheelSelection;
             WheelOpen = false; _closedFrame = Time.frameCount;
             if (rig != null && rig.Input != null) rig.Input.QuickWheelCaptured = false;
-            PreviewScene.SetFocus(this, false);
+            TrainingScene.SetFocus(this, false);
             Cursor.lockState = _oldLock; Cursor.visible = _oldVisible;
             if (select && inventory != null)
             {

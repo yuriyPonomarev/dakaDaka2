@@ -120,7 +120,7 @@ namespace DakaDaka.CryptDemo
 #endif
                 _lights.Add(l);
                 _switches.Add(l.GetComponentInChildren<ISceneLight>(true));   // the raid installs it as the light's child
-                if (l.shadows != LightShadows.None && !_shadows.ContainsKey(l) && l.GetComponentInParent<MiniMapModuleData>() == null)
+                if (l.shadows != LightShadows.None && !_shadows.ContainsKey(l) && l.GetComponentInParent<IRoomGeometry>() == null)
                     _shadows.Add(l, l.shadows);
             }
         }

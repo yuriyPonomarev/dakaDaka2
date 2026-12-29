@@ -183,7 +183,7 @@ namespace DakaDaka.CryptDemo
         }
 
         /// <summary>Watches over an assembled map. <paramref name="rooms"/>: the placed modules in cell order; <paramref name="doorways"/>: the doors and plugs.</summary>
-        public static CryptRoomSight Install(Transform root, MiniMapPlan plan, MiniMapModuleData[] rooms, Transform doorways)
+        public static CryptRoomSight Install(Transform root, MiniMapPlan plan, IRoomGeometry[] rooms, Transform doorways)
         {
             if (!Application.isPlaying || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return null;
             var go = new GameObject("Room sight");
@@ -195,7 +195,7 @@ namespace DakaDaka.CryptDemo
             return sight;
         }
 
-        private void Bind(MiniMapPlan plan, MiniMapModuleData[] rooms, Transform doorways)
+        private void Bind(MiniMapPlan plan, IRoomGeometry[] rooms, Transform doorways)
         {
             _levelMask = LayerMask.GetMask(Emberdelve.Components.LegacyLayers.Level);
             _roots = new Transform[rooms.Length + 1];
@@ -204,9 +204,9 @@ namespace DakaDaka.CryptDemo
             _lit = new int[rooms.Length];
             for (int c = 0; c < rooms.Length; c++)
             {
-                _roots[c] = rooms[c].transform;
+                _roots[c] = ((Component)rooms[c]).transform;
                 _centres[c] = plan.CellCentre(c);
-                _ceilings[c] = rooms[c].wallHeight - .2f;
+                _ceilings[c] = rooms[c].WallHeight - .2f;
             }
             _roots[rooms.Length] = doorways;
             _doorways = Doorways(plan).ToArray();
@@ -572,7 +572,7 @@ namespace DakaDaka.CryptDemo
         private void Add(Renderer renderer, Component chest)
         {
             if (_known.ContainsKey(renderer) || !renderer.enabled || renderer.forceRenderingOff) return;
-            if (renderer.GetComponentInParent<ICombatEntity>() != null) return;
+            if (renderer.GetComponentInParent<ISceneCombatant>() != null) return;
             var door = chest == null ? renderer.GetComponentInParent<ISceneDoor>() : null;
             var piece = new Piece
             {
@@ -715,9 +715,10 @@ namespace DakaDaka.CryptDemo
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void FindBodies()
         {
-            foreach (var entity in PreviewScene.Bodies())
+            for (int i = 0, count = PreviewScene.BodyCount(); i < count; i++)
             {
-                if (!(entity is Component owner) || owner == null || !(owner is IPreviewEnemy || owner is IPreviewBody) || _bodied.ContainsKey(owner)) continue;
+                var owner = PreviewScene.BodyAt(i);
+                if (owner == null || !(owner is IPreviewEnemy || owner is IPreviewBody) || _bodied.ContainsKey(owner)) continue;
                 var body = new Body { Owner = owner, Rig = owner as IPreviewBody };
                 _bodied.Add(owner, body);
                 _bodies.Add(body);
@@ -730,7 +731,7 @@ namespace DakaDaka.CryptDemo
         {
             if (body.Owner == null) return;
             bool hide = false;
-            if (body.Rig?.Actor == null || (!body.Rig.IsLocallyControlled && !body.Rig.IsInFloorTransit))
+            if (body.Rig?.Actor() == null || (!body.Rig.IsLocallyControlled && !body.Rig.IsInFloorTransit))
             {
                 hide = HiddenByRooms(body.Owner.transform.position, Mathf.Max(body.Radius, 2.5f));
             }
@@ -759,7 +760,7 @@ namespace DakaDaka.CryptDemo
             body.Radius = Mathf.Min(radius, 5f);
             // Blows are judged on the monster's bones. A model that stops posing itself while no camera draws it must not stop
             // because of this.
-            if (body.Rig?.Actor != null) return;
+            if (body.Rig?.Actor() != null) return;
             foreach (Animator animator in body.Owner.GetComponentsInChildren<Animator>())
                 if (animator.cullingMode == AnimatorCullingMode.CullUpdateTransforms) animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
         }

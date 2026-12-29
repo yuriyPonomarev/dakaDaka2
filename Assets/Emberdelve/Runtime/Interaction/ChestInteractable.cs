@@ -58,8 +58,6 @@ namespace Emberdelve.Interaction
         [SerializeField] private Transform lid;
         [SerializeField, HideInInspector] private Transform model;
         public Transform LootVisual => model != null ? model : transform;
-        Component Player.IPreviewChest.Actor => this;
-        void Player.IPreviewChest.BindModel(Transform visual) => BindModel(visual);
         internal void BindModel(Transform visual) => model = visual;
 
         private readonly List<LootDrop> _remaining = new List<LootDrop>();

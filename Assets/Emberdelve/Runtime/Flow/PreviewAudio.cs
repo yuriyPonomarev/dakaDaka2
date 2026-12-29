@@ -22,7 +22,7 @@ namespace Emberdelve.Feedback
             PreviewAudioInputs.Actor = root => new PreviewActor(root);
             PreviewAudioInputs.Room = root => new PreviewRoom(root);
             SceneAudio.Preview = new PreviewAudio();
-            PreviewScene.BindFootsteps = Footsteps;
+            TrainingScene.BindFootsteps = PreviewScene.BindFootsteps = Footsteps;
         }
 
         public void Install(GameObject root)

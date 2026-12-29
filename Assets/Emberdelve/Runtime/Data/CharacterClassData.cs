@@ -10,7 +10,7 @@ namespace Emberdelve.Data
     /// asset through ClassLoadout, so new classes only need a new asset plus a weapon asset.
     /// </summary>
     [CreateAssetMenu(menuName = "Emberdelve/02 Character Class", fileName = "CharacterClassData")]
-    public class CharacterClassData : ScriptableObject, IAmmoCarrier, ICharacterPose, IPassiveSource
+    public class CharacterClassData : ScriptableObject, IProfileClass, ICharacterPose, IPassiveSource
     {
         float ICharacterPose.crouchEyeHeight => crouchEyeHeight;
         float ICharacterPose.standEyeHeight => standEyeHeight;
@@ -20,6 +20,21 @@ namespace Emberdelve.Data
 
         int IPassiveSource.PassiveCount => passiveSkills?.Length ?? -1;
         IPassiveSkill IPassiveSource.PassiveAt(int index) => passiveSkills[index] != null ? passiveSkills[index] : null;
+        ISkillCard[] IProfileClass.activeSkills => activeSkills;
+        ISkillCard[] IProfileClass.passiveSkills => passiveSkills;
+        IProfileClass IProfileClass.WithSkills(ISkillCard[] active, ISkillCard[] passive)
+        {
+            var copy = Instantiate(this);
+            copy.name = name;
+            copy.activeSkills = System.Array.ConvertAll(active, skill => (SkillData)skill);
+            copy.passiveSkills = System.Array.ConvertAll(passive, skill => (SkillData)skill);
+            return copy;
+        }
+
+        IWeaponCard IProfileClass.offhandShield => offhandShield;
+        System.Collections.Generic.IReadOnlyList<IItemCard> IProfileClass.startingItems => startingItems;
+        int IProfileClass.startingReserveAmmo => startingReserveAmmo;
+        int IProfileClass.secondaryStartingReserveAmmo => secondaryStartingReserveAmmo;
         string IClassCard.displayName => displayName;
         string IClassCard.classId => classId;
         string IClassCard.description => description;

@@ -49,6 +49,7 @@ namespace Emberdelve.Data
         ISwingPose[] IWeaponPose.swingPatterns => swingPatterns;
         ComboStep[] IWeaponPose.comboSteps => comboSteps;
 
+        IItemCard IWeaponCard.recoveredAmmo => recoveredAmmo;
         string IWeaponCard.displayName => displayName;
         string IWeaponCard.weaponId => weaponId;
         string IWeaponCard.ammoDisplayName => ammoDisplayName;
