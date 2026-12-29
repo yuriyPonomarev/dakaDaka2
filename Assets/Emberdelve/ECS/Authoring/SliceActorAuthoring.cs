@@ -171,7 +171,6 @@ namespace Emberdelve.Authoring
                 AddBuffer<BeltSlot>(entity);
                 AddComponent<EquipmentRevision>(entity);
                 AddComponent<ActiveWeapon>(entity);
-                AddComponent<WeaponRef>(entity);
                 AddComponent<GuardShapeRef>(entity);
                 AddComponent<ConsumableUse>(entity);
                 AddComponent<HealOverTime>(entity);

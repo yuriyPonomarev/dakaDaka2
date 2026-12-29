@@ -2083,7 +2083,11 @@ namespace Emberdelve.EditorTools
                 EditorUtility.SetDirty(weapon);
             }
 
-            SwingPatternData p = AuthorPattern(assetName, patternId, SwingKind.HorizontalRightToLeft, weapon,
+            // The original Warden winds up on the opposite side to Sword_Attack.
+            // Classify the clip we just sampled without mirroring its grip or sweep.
+            var direction = keys[keys.Length - 1].bladeYaw > keys[0].bladeYaw
+                ? SwingKind.HorizontalLeftToRight : SwingKind.HorizontalRightToLeft;
+            SwingPatternData p = AuthorPattern(assetName, patternId, direction, weapon,
                 1f, reachValue - length, sweepRadius, 0.020f, 2, 1f, keys);
             if (p == null) return null;
 

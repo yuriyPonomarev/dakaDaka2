@@ -110,11 +110,15 @@ namespace Emberdelve.Tests.Visual
         public void FirstPersonHandsStayInTheWristAndForearmRanges()
         {
             var faults = new List<string>();
-            foreach (WeaponData weapon in EmberdelveAnatomyAudit.Melee())
+            var melee = EmberdelveAnatomyAudit.Melee();
+            Assert.That(melee, Is.Not.Empty);
+            foreach (string name in new[] { "Warrior", "Archer" })
+            foreach (WeaponData weapon in melee)
             {
-                EmberdelveAnatomyAudit.Subject s = EmberdelveAnatomyAudit.AuditFirstPerson(weapon);
-                if (s == null) continue;
-                // The arms hang from the camera, not from a chest: the shoulder's ranges are not theirs to keep.
+                var s = EmberdelveAnatomyAudit.AuditFirstPerson(weapon, name, meshes: false);
+                int activeFrames = weapon.swingPatterns.Where(p => p != null).Sum(p => Mathf.FloorToInt(p.Timing.Total * 60f));
+                Assert.That(s.Frames, Is.GreaterThan(activeFrames), s.Name + " ready, guard and every swing from the eyes");
+                Assert.That(s.StretchFrames, Is.Zero, s.Name + " bone length");
                 faults.AddRange(EmberdelveAnatomyAudit.JointFaults(s).Where(f => f.StartsWith("Forearm") || f.StartsWith("Wrist") || f.StartsWith("Elbow")).Select(f => s.Name + ": " + f));
             }
             Assert.That(faults, Is.Empty, string.Join("\n", faults));

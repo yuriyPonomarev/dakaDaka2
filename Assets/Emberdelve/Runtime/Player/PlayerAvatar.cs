@@ -89,6 +89,24 @@ namespace Emberdelve.Player
             return _weapons && _weapons.TryBlade(out grip, out tip);
         }
         void Emberdelve.View.ISlicePose.Brace(Vector3 offset) => _weapons.BraceBlade(offset);
+        // The Mono player otherwise compiles the strike sampler and eased clock
+        // inside the first attack. Exercise the pure solver once at local bind.
+        // Never feed this sample to an avatar, combat, or a live pose tracker.
+        private static bool sampledStrike;
+        private static void WarmStrike(WeaponData weapon)
+        {
+            if (sampledStrike || !weapon || weapon.swingPatterns == null) return;
+            var tables = BodySwordMotion.SetFor(weapon);
+            if (tables == null) return;
+            int first = weapon.comboSteps != null && weapon.comboSteps.Length > 0
+                ? weapon.comboSteps[0].patternIndex : 0;
+            if ((uint)first >= (uint)weapon.swingPatterns.Length || !weapon.swingPatterns[first]) return;
+            var pattern = weapon.swingPatterns[first];
+            var tracker = new BodySwordMotion.Tracker();
+            sampledStrike = BodySwordMotion.Step(tracker, tables, pattern, true, 0f, pattern.Timing,
+                false, 0f, 0f, false, default, false, 1f / 90f, out _);
+        }
+
         void Emberdelve.View.ISlicePose.Present(in Emberdelve.View.SlicePoseFrame input)
         {
             if (_rig != null || transform.childCount == 0) return;
@@ -107,6 +125,7 @@ namespace Emberdelve.Player
                 _sliceView = gameObject.AddComponent<BodyFirstPersonView>();
                 _sliceView.enabled = false;
                 _sliceView.Bind(null, _model);
+                WarmStrike(melee);
             }
             if (input.Fresh)
             {
@@ -118,7 +137,15 @@ namespace Emberdelve.Player
                 _state = _armState = null;
             }
             _weapons.PresentSliceMotion(in input);
-            bool striking = !dead && !input.Bow && (input.Swing || input.Recoiling);
+            // The death clip owns the body. Leave armor, loot and the animator
+            // intact without solving a weapon grip over the clip every frame.
+            if (dead)
+            {
+                _remoteGuard = _remoteSwing = false;
+                UpdateLocomotion();
+                return;
+            }
+            bool striking = !input.Bow && (input.Swing || input.Recoiling);
             var pattern = striking ? melee.swingPatterns[input.Pattern].patternId : string.Empty;
             var timing = new SwingTiming(input.Windup, input.Active, input.Recovery, input.WallRecoil);
             var held = input.Bow ? Kits[input.Preset].Ranged : melee;
@@ -128,7 +155,7 @@ namespace Emberdelve.Player
             _weapons.PresentReaction(input.ReactionTime > 0 ? new CombatReactionState(
                 input.Reaction == 1 ? (CombatReactionKind)input.Strength : CombatReactionKind.Deflected,
                 input.ReactionTime, input.ReactionDuration) : default);
-            PresentCombat(held.weaponId, off, pattern, !dead && input.Guard,
+            PresentCombat(held.weaponId, off, pattern, input.Guard,
                 striking && input.Swing, input.Elapsed, timing, frame, striking && input.Recoiling, input.Stop, input.Recoil, bot: true);
             _weapons.PresentDraw(held.weaponId, input.Drawing, input.Charge);
             _weapons.PresentReload(held.weaponId, input.Reloading, input.Reload);

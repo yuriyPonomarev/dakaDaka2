@@ -10,10 +10,12 @@ namespace Emberdelve.Simulation.Items
 {
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
     [UpdateInGroup(typeof(ItemStage), OrderFirst = true)]
+    [Unity.Burst.BurstCompile]
     public partial struct ItemIdentitySystem : ISystem
     {
         public void OnCreate(ref SystemState state) => state.RequireForUpdate<ItemUid>();
 
+        [Unity.Burst.BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             // Reserve a contiguous range for this update. Failed commands may leave gaps.
@@ -40,17 +42,23 @@ namespace Emberdelve.Simulation.Items
         {
             var counter = SystemAPI.GetSingleton<ItemUid>();
             ulong cursor = counter.Last - counter.Reserved;
-            foreach (var (grants, items, affixes, grid, version) in SystemAPI.Query<DynamicBuffer<LootGrant>,
-                         DynamicBuffer<InventoryItem>, DynamicBuffer<ItemAffix>, RefRO<ContainerInfo>, RefRW<InventoryVersion>>())
+            // Grant refuses UID zero. With no reserved identifiers every
+            // attempt would fail before touching a single slot. Skip the
+            // second full pass over chests, bags and floor drops in that case.
+            if (counter.Reserved != 0)
             {
-                int filled = 0;
-                foreach (var grant in grants)
+                foreach (var (grants, items, affixes, grid, version) in SystemAPI.Query<DynamicBuffer<LootGrant>,
+                             DynamicBuffer<InventoryItem>, DynamicBuffer<ItemAffix>, RefRO<ContainerInfo>, RefRW<InventoryVersion>>())
                 {
-                    if (!InventoryTransfer.Grant(grid.ValueRO,items,affixes,grant,Next(ref cursor,counter.Last))) break;
-                    ++filled;
-                    version.ValueRW.Value++;
+                    int filled = 0;
+                    foreach (var grant in grants)
+                    {
+                        if (!InventoryTransfer.Grant(grid.ValueRO,items,affixes,grant,Next(ref cursor,counter.Last))) break;
+                        ++filled;
+                        version.ValueRW.Value++;
+                    }
+                    if (filled > 0) grants.RemoveRange(0, filled);
                 }
-                if (filled > 0) grants.RemoveRange(0, filled);
             }
 
             using var ecb = new EntityCommandBuffer(Allocator.Temp);

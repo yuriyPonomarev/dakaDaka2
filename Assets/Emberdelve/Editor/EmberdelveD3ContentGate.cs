@@ -217,12 +217,23 @@ namespace Emberdelve.EditorTools
             ItemInstance gloveInstance = bag.InstanceAt(gloveIndex);
             string exactGlove = gloveInstance.ToSnapshot().ToJson();
             float speed = rig.Movement.ResolveGroundSpeed(false, false), flowFactor = rig.GetMoveFlowFactor(), hp = rig.CurrentHealth;
+            float walk = rig.Movement.ResolveWalkSpeed(), penalty = rig.Equipment.MoveSpeedPenaltyPoints;
             InventorySlot gloveStack = bag.Slots[gloveIndex];
             IInventoryAuthority authority = bag.CommandAuthority;
             bool created = authority.TryCreateLocalCommand(InventoryCommandKind.Equip, gloveStack.StackId, 0, Vector2Int.zero, EquipmentSlot.Hands, gloveInstance.Uid, Guid.Empty, out InventoryCommand equip, out string reason);
             Check(created && authority.Submit(rig, equip).Accepted, "the normal inventory command wears the looted gloves: " + reason);
             Check(rig.Equipment.EquippedInstance(EquipmentSlot.Hands).ToSnapshot().ToJson() == exactGlove && !bag.HoldsInstanceUid(gloveInstance.Uid), "equipping preserves the exact looted UID/rolls and removes the bag copy");
-            Check(Mathf.Abs(rig.Movement.ResolveGroundSpeed(false, false) - speed * (flowFactor - 0.01f) / flowFactor) < 0.0001f && rig.CurrentHealth == hp, "the authored 1% base penalty affects actual walking without free healing");
+            // The jeweler rolls rare through legendary gear. A rolled movement
+            // or DEX bonus changes walking speed before the worn penalty applies.
+            float wornWalk = rig.Movement.ResolveWalkSpeed();
+            float wornSpeed = rig.Movement.ResolveGroundSpeed(false, false);
+            float wornFlow = rig.GetMoveFlowFactor();
+            float expectedSpeed = speed * (wornWalk / walk) * ((flowFactor - .01f) / flowFactor);
+            Check(rig.Equipment.MoveSpeedPenaltyPoints == penalty + 3f && Mathf.Abs(wornFlow - (flowFactor - .01f)) < .00001f,
+                $"glove weight subtracts exactly three points once (flow {flowFactor} to {wornFlow})");
+            Check(walk > 0 && wornWalk > 0 && Mathf.Abs(wornSpeed - expectedSpeed) < .0001f,
+                $"walking with rolled gloves {wornSpeed} vs {expectedSpeed}, base {walk} to {wornWalk}");
+            Check(rig.CurrentHealth == hp, $"no healing when equipping gloves ({hp} to {rig.CurrentHealth})");
             int tonicIndex = bag.IndexOfItem(tonic);
             ulong tonicStack = bag.Slots[tonicIndex].StackId;
             Check(bag.Hotbar.TryAssign(0, tonicStack, out reason), "the looted tonic is assigned to first quick-wheel slot: " + reason);

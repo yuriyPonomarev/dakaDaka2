@@ -217,7 +217,15 @@ namespace Emberdelve.Tests.Visual
             else
             {
                 Assert.That(strides.walk, Is.InRange(0.6f, 1.6f), "walk stride");
-                Assert.That(strides.run, Is.InRange(1.6f, 3.5f), "run stride");
+                var instance = Instantiate(name);
+                try
+                {
+                    var animator = instance.GetComponentInChildren<Animator>(true);
+                    Assert.IsTrue(EmberdelveLocomotionControllers.TryMeasureStride(animator, instance.transform,
+                        (AnimationClip)states["Run"].motion, out var speed), "run foot contacts");
+                    Assert.That(strides.run, Is.EqualTo(speed).Within(.01f), "run speed matches planted feet");
+                }
+                finally { Object.DestroyImmediate(instance); }
             }
             Assert.IsTrue(states["Attack"].speedParameterActive);
             Assert.AreEqual(EnemyVisualDriver.AttackSpeedParameter, states["Attack"].speedParameter, "the driver matches the attack clip to the brain's windup + swing");
@@ -523,7 +531,21 @@ namespace Emberdelve.Tests.Visual
                 Assert.IsNotNull(mesh, meshNames[i]);
                 SkinnedMeshRenderer source = AssetDatabase.LoadAssetAtPath<GameObject>(sources[i]).GetComponentInChildren<SkinnedMeshRenderer>(true);
 
-                Assert.AreEqual(source.sharedMesh.vertexCount, mesh.vertexCount);
+                var rest = AssetDatabase.LoadAssetAtPath<Mesh>(EmberdelveUndeadMaterials.MeshPath(meshNames[i] + "_Source"));
+                Assert.IsNotNull(rest);
+                Assert.AreEqual(source.sharedMesh.vertexCount, rest.vertexCount, "original mannequin");
+                CollectionAssert.AreEqual(source.sharedMesh.boneWeights, rest.boneWeights, "source skinning");
+                var subdivided = EmberdelveMeshSmoothing.Subdivide(rest);
+                try
+                {
+                    // SmoothEnemies only welds normals on the dense female mesh (29,876 vertices).
+                    bool normalsOnly = rest.vertexCount > 20000 || rest.blendShapeCount > 0;
+                    Assert.AreEqual(rest.triangles.Length * (normalsOnly ? 1 : 4), mesh.triangles.Length, meshNames[i]);
+                    Assert.AreEqual(subdivided.vertexCount, mesh.vertexCount);
+                    CollectionAssert.AreEqual(subdivided.triangles, mesh.triangles, "baked topology");
+                    CollectionAssert.AreEqual(subdivided.boneWeights, mesh.boneWeights, "baked skinning");
+                }
+                finally { Object.DestroyImmediate(subdivided); }
                 Assert.AreEqual(source.sharedMesh.bindposes.Length, mesh.bindposes.Length, "bind poses");
                 Assert.AreEqual(mesh.vertexCount, mesh.boneWeights.Length, "every vertex is skinned");
                 Assert.AreEqual(1, mesh.subMeshCount);

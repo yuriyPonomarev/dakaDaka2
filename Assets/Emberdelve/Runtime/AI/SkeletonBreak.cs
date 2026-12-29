@@ -550,6 +550,20 @@ namespace Emberdelve.AI
         readonly List<SkinnedMeshRenderer> rigid = new();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void StartCache()
+        {
+            ResetCache();
+            SceneManager.sceneLoaded -= EnterScene;
+            SceneManager.sceneLoaded += EnterScene;
+        }
+
+        static void EnterScene(Scene scene, LoadSceneMode mode)
+        {
+            // Uploaded bone meshes are shared between kills within a raid.
+            // Release them after all of its actors have left the scene.
+            if (mode == LoadSceneMode.Single && scene.name == "Lobby") ResetCache();
+        }
+
         static void ResetCache()
         {
             foreach (var set in cache)

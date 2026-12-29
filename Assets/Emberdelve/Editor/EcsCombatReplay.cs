@@ -51,16 +51,17 @@ namespace Emberdelve.EditorTools
                     float oldAmount = 0, newAmount = 0;
                     var authored = step < sword.ComboLength ? sword.ComboTiming(step,pattern) : pattern.Timing;
                     int samples = Old.SwingGeometry.SampleCount(pattern,sword,CombatFlowTuning.Default.swingTurnCeilingDegPerSec,authored.Active);
+                    var warning = Old.BladeWarning.Describe(pattern,sword,origin,0,0,CombatFlowTuning.Default,samples);
                     int window = Mathf.CeilToInt(pattern.contactWindow / (authored.Active / samples));
                     int close = -1, settle = -1;
                     float best = -1, deepest = -1;
                     for (int i = 0; i <= samples && (close < 0 || i <= close); ++i)
                     {
-                        Old.SwingGeometry.PathSegment(frame,pattern,pattern.BladeLength(sword),i/(float)samples,out var a,out var b);
+                        warning.SegmentAt(frame,i,out var a,out var b);
                         foreach (var shape in oldShapes)
                         {
                             float depth = Old.SwingGeometry.SweepDepth(a,b,shape.A+offset,shape.B+offset,
-                                shape.Radius,pattern.sweepRadius,out var point);
+                                shape.Radius,warning.SweepRadius,out var point);
                             if (depth < 0 || (best >= 0 && !(depth > best + 1e-4f ||
                                 (Mathf.Abs(depth-best) <= 1e-4f && (int)shape.Location < (int)legacyZone)))) continue;
                             if (close < 0) close = Mathf.Min(i + window, samples);

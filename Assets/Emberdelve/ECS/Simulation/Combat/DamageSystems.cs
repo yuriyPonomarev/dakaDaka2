@@ -36,7 +36,7 @@ namespace Emberdelve.Simulation.Combat
                     {
                         // One entry per damage type. Replace only if the new total covers the unpaid damage.
                         // Preserve the pulse clock, but start accruing the replacement at this tick.
-                        if (request.Value < old.Value * old.Seconds + old.Owed) continue;
+                        if (request.Value < (double)old.Value * old.Seconds + old.Owed) continue;
                         float seconds = request.Duration / (float)SliceRoom.Hz;
                         effects.ElementAt(i) = new StatusEffect { Kind = request.Kind, Source = request.Source,
                             Seconds = seconds, Value = request.Value / seconds, End = until,
@@ -60,10 +60,12 @@ namespace Emberdelve.Simulation.Combat
                     {
                         const float dt = 1f / SliceRoom.Hz;
                         float step = math.min(dt, effect.Seconds);
-                        effect.Owed += effect.Value * step;
+                        // StatusComponent on Mono rounds once on storing Owed. Rounding
+                        // the product first in Burst shifts the 9-tick bleed by one ULP.
+                        effect.Owed = (float)(effect.Owed + (double)effect.Value * step);
                         effect.Seconds -= step;
                         bool ending = effect.Seconds <= .001f;
-                        if (ending) effect.Owed += effect.Value * effect.Seconds;
+                        if (ending) effect.Owed = (float)(effect.Owed + (double)effect.Value * effect.Seconds);
                         if (ending || !CombatClock.Waiting(now, effect.Next))
                         {
                             float amount = effect.Owed;

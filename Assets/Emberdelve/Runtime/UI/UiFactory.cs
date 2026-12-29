@@ -60,8 +60,13 @@ namespace Emberdelve.UI
             if (Object.FindFirstObjectByType<EventSystem>() != null) return;
 
             GameObject es = new GameObject("EventSystem");
+            // Assign while inactive. Otherwise OnEnable calls AssignDefaultActions,
+            // each property enables its action, then EnableAllActions counts it again.
+            // One OnDisable cannot release both references when the scene unloads.
+            es.SetActive(false);
             es.AddComponent<EventSystem>();
-            es.AddComponent<InputSystemUIInputModule>();
+            es.AddComponent<InputSystemUIInputModule>().AssignDefaultActions();
+            es.SetActive(true);
         }
 
         public static RectTransform CreatePanel(Transform parent, string name, Color color)

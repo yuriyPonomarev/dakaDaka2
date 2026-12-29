@@ -50,6 +50,8 @@ namespace Emberdelve.Review
             public string Name;
             public int Calls;
             public double Seconds, Longest;
+            public double HoldSeconds, HoldLongest;
+            public int HoldCalls;
             public long MainBytes;
         }
         private readonly List<Phase> phases = new();
@@ -65,6 +67,7 @@ namespace Emberdelve.Review
         // Only in a diagnostic, isolated player. Preserve the active NetCode systems and their order.
         private void TraceLoop()
         {
+            trace = new List<TimingSample>(series.Capacity);
             originalLoop = PlayerLoop.GetCurrentPlayerLoop();
             var loop = originalLoop;
             var groups = loop.subSystemList = (LoopNode[])originalLoop.subSystemList.Clone();
@@ -90,9 +93,15 @@ namespace Emberdelve.Review
         {
             double now = Time.realtimeSinceStartupAsDouble;
             long bytes = noCounters ? 0 : GC.GetAllocatedBytesForCurrentThread();
-            if (stage == 5 && phaseStamp > 0)
+            if ((stage == 5 || (descent && descentStep >= 2)) && phaseStamp > 0)
             {
                 double elapsed = now-phaseStamp;
+                if (descent && descentStep == 3 && sourceFloor == 1 && now-start < 2)
+                {
+                    phase.HoldSeconds += elapsed;
+                    phase.HoldLongest = Math.Max(phase.HoldLongest,elapsed);
+                    phase.HoldCalls++;
+                }
                 phase.Calls++;
                 phase.MainBytes += bytes-phaseAllocated;
                 phase.Seconds += elapsed;
@@ -115,6 +124,14 @@ namespace Emberdelve.Review
                 costs.WriteLine("section,calls,msPerFrame,maxMs,mainThreadBytesPerFrame");
                 foreach (var p in phases)
                     costs.WriteLine(FormattableString.Invariant($"{p.Name},{p.Calls},{p.Seconds*1000/series.Count:F5},{p.Longest*1000:F5},{(noCounters ? -1d : p.MainBytes/(double)series.Count):F2}"));
+            }
+            if (descent)
+            {
+                using var costs = new StreamWriter(Path.Combine(folder,"hold-costs.csv"));
+                costs.WriteLine("phase,calls,totalMs,longestMs");
+                foreach (var p in phases)
+                    if (p.HoldCalls != 0)
+                        costs.WriteLine(FormattableString.Invariant($"{p.Name},{p.HoldCalls},{p.HoldSeconds*1000:F5},{p.HoldLongest*1000:F5}"));
             }
             foreach (var sample in slowPhases)
                 Debug.Log($"[RaidPhase] frame={sample.frame} section={sample.name} ms={sample.seconds*1000:F2}");
@@ -165,7 +182,18 @@ namespace Emberdelve.Review
             var review = owner.AddComponent<RaidPlayerSample>();
             review.ecs = Emberdelve.Core.NetLobbyBridge.UseEcs;
             review.tracePhases = args.Contains("-ember-sample-phases");
-            review.noCounters = args.Contains("-ember-sample-no-counters");
+            review.lifecycle = args.Contains("-ember-sample-lifecycle");
+            review.traceHeap = Debug.isDebugBuild && review.lifecycle && args.Contains("-ember-sample-heap");
+            if (args.Contains("-ember-sample-extended")) review.visitLimit = 30;
+            review.descent = args.Contains("-ember-sample-descent");
+            if (review.descent) review.crossings = new List<Crossing>(4096);
+            if ((review.lifecycle || review.descent) && !review.ecs)
+            {
+                Debug.LogError("[RaidSample] Lifecycle and descent require the ECS offline route");
+                Application.Quit(2);
+                return;
+            }
+            review.noCounters = review.lifecycle || args.Contains("-ember-sample-no-counters");
             review.folder = Path.GetFullPath(args[at+1]);
             review.record = args.Contains("-ember-sample-video");
             review.look = args.Contains("-ember-sample-look");
@@ -178,10 +206,143 @@ namespace Emberdelve.Review
             }
             review.managed = new long[review.duration+1];
             review.total = new long[review.duration+1];
-            review.deadline = Time.realtimeSinceStartupAsDouble + 125 + review.duration;
+            review.deadline = Time.realtimeSinceStartupAsDouble + (review.lifecycle ? 45 * review.visitLimit : 125 + review.duration);
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = -1;
             Application.runInBackground = true;
+        }
+
+        // Exercise the real departure, abort, disposal and lobby path in a single
+        // standalone process. A lifecycle run never contributes timing samples.
+        private bool lifecycle, traceHeap, savingHeap;
+        private double heapStart;
+        private int visits, lobbyFrame, visitLimit = 10;
+        private readonly List<WeakReference[]> closed = new();
+        private long raidBytes;
+
+        // Record asset names, never Unity references. A one-time cache fill and
+        // repeated native mesh creation can have the same total at the last exit.
+        private int InventoryMeshes()
+        {
+            var meshes = Resources.FindObjectsOfTypeAll<Mesh>();
+            using var file = new StreamWriter(Path.Combine(folder, "lobby-meshes.csv"), visits != 0);
+            if (visits == 0) file.WriteLine("visit,mesh,count,vertices,bytes");
+            foreach (var group in meshes.GroupBy(mesh => mesh.name))
+            {
+                string label = group.Key.Replace(',', '_').Replace('\n', ' ').Replace('\r', ' ');
+                long vertices = 0, bytes = 0;
+                foreach (var mesh in group)
+                {
+                    vertices += mesh.vertexCount;
+                    bytes += UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(mesh);
+                }
+                file.WriteLine($"{visits+1},{label},{group.Count()},{vertices},{bytes}");
+            }
+            return meshes.Length;
+        }
+
+        private void ReturnToLobby()
+        {
+            if (!game || !game.Running || rendered == 0 || !Emberdelve.Items.OfflineProfileSession.HasRaid)
+                throw new InvalidOperationException("No playable offline raid");
+            raidBytes = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
+            Debug.Log($"[RaidSample] leaving={visits+1} bowShapes={BowHandFit.Grip.CachedShapeCount}");
+            var ui = FindFirstObjectByType<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
+            if (!ui || !ui.actionsAsset || ui.leftClick?.action == null || !ui.leftClick.action.enabled)
+                throw new InvalidOperationException("Missing enabled UI input in the active raid");
+            closed.Add(new[] { new WeakReference(game.Server), new WeakReference(game.Clients[0]),
+                new WeakReference(game), new WeakReference(watched), new WeakReference(actor),
+                new WeakReference(view), new WeakReference(keyboard), new WeakReference(mouse),
+                new WeakReference(ui.actionsAsset), new WeakReference(ui.leftClick.action) });
+            ReleaseCapture();
+            game.CloseSession();
+            if (Emberdelve.Items.OfflineProfileSession.HasRaid)
+                throw new InvalidOperationException("Abandonment left the profile leased");
+            game = null;
+            actor = bot = mob = null;
+            watched = null;
+            keyboard = null;
+            mouse = null;
+            view = null;
+            target = null;
+            stage = 9;
+            lobbyFrame = -1;
+            UnityEngine.SceneManagement.SceneManager.LoadScene("Lobby");
+        }
+
+        private void SampleLobby(double now)
+        {
+            if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != "Lobby") return;
+            if (lobbyFrame < 0)
+            {
+                if (!GameObject.Find("ModeSolo")) return;
+                lobbyFrame = Time.frameCount;
+                start = now;
+            }
+            if (Time.frameCount-lobbyFrame < 10 || now-start < .8) return;
+            int worlds = 0;
+            foreach (var world in World.All)
+            {
+                if (world.IsServer() || world.IsClient())
+                    throw new InvalidOperationException("Gameplay world survived return: "+world.Name);
+                ++worlds;
+            }
+            // Sample before and after the managed collection. Never force an asset
+            // unload here. That would hide resources retained during ordinary play.
+            var before = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            var bytes = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
+            var reserved = UnityEngine.Profiling.Profiler.GetTotalReservedMemoryLong();
+            long heap = GC.GetTotalMemory(false);
+            int CountAssets<T>() where T : UnityEngine.Object => Resources.FindObjectsOfTypeAll<T>().Length;
+            int meshes = InventoryMeshes(), materials = CountAssets<Material>();
+            int textures = CountAssets<Texture2D>(), targets = CountAssets<RenderTexture>();
+            int objects = CountAssets<GameObject>(), cameras = CountAssets<Camera>();
+            string path = Path.Combine(folder,"lifecycle.csv");
+            if (visits == 0) File.WriteAllText(path,
+                "visit,rendered,raidBytes,lobbyBeforeGC,lobbyBytes,reserved,managed,worlds,meshes,materials,textures,targets,objects,cameras\n");
+            ++visits;
+            File.AppendAllText(path,FormattableString.Invariant(
+                $"{visits},{rendered},{raidBytes},{before},{bytes},{reserved},{heap},{worlds},{meshes},{materials},{textures},{targets},{objects},{cameras}\n"));
+            Debug.Log($"[RaidSample] return={visits} worlds={worlds} bytes={bytes} objects={objects} targets={targets} bowShapes={BowHandFit.Grip.CachedShapeCount}");
+            // Count wrapper retention independently of World.All and Unity's native object counts.
+            // A recently destroyed wrapper can survive one collection. Track older returns too.
+            string audit = Path.Combine(folder,"retained.csv");
+            if (visits == 1) File.WriteAllText(audit,"visit,from,server,client,launcher,presentation,actor,camera,keyboard,mouse,uiAsset,uiClick\n");
+            using (var file = new StreamWriter(audit, true))
+                for (int i = 0; i < closed.Count; i++)
+                {
+                    file.Write($"{visits},{i+1}");
+                    foreach (var reference in closed[i]) file.Write(reference.IsAlive ? ",1" : ",0");
+                    file.WriteLine();
+                }
+            // Explicit opt-in only, in the standalone offline sample with a fresh
+            // profile. Take the snapshot after recording the ordinary lobby counters.
+            if (traceHeap && (visits == 2 || visits == visitLimit))
+            {
+                savingHeap = true;
+                heapStart = now;
+                stage = 10;
+                Unity.Profiling.Memory.MemoryProfiler.TakeSnapshot(
+                    Path.Combine(folder,"lobby-"+visits+".snap"),
+                    (_,ok) =>
+                    {
+                        Debug.Log($"[RaidSample] snapshot={visits} saved={ok}");
+                        savingHeap = false;
+                    }, Unity.Profiling.Memory.CaptureFlags.ManagedObjects);
+                return;
+            }
+            FinishVisit();
+        }
+
+        private void FinishVisit()
+        {
+            if (visits == visitLimit) { Stop(0); return; }
+            stage = 0;
+            rendered = warmFrames = 0;
+            manual = false;
         }
 
         private static bool Click(string name)
@@ -223,9 +384,9 @@ namespace Emberdelve.Review
             target = new RenderTexture(1920,1080,24,RenderTextureFormat.ARGB32);
             view.targetTexture = target;
             RenderPipelineManager.endCameraRendering += Count;
-            InputSystem.RegisterLayout("{\"name\":\"SampleKeys\",\"extend\":\"Keyboard\",\"runInBackground\":\"enabled\"}");
+            if (visits == 0) InputSystem.RegisterLayout("{\"name\":\"SampleKeys\",\"extend\":\"Keyboard\",\"runInBackground\":\"enabled\"}");
             keyboard = (Keyboard)InputSystem.AddDevice("SampleKeys");
-            InputSystem.RegisterLayout("{\"name\":\"SampleMouse\",\"extend\":\"Mouse\",\"runInBackground\":\"enabled\"}");
+            if (visits == 0) InputSystem.RegisterLayout("{\"name\":\"SampleMouse\",\"extend\":\"Mouse\",\"runInBackground\":\"enabled\"}");
             mouse = (Mouse)InputSystem.AddDevice("SampleMouse");
             if (!noCounters)
             {
@@ -306,11 +467,61 @@ namespace Emberdelve.Review
                 Debug.Log($"[RaidSample] bot id={em.GetComponentData<PlayerIdentity>(bot).Value} ammo={em.GetComponentData<AmmoState>(bot).Loaded} pos={em.GetComponentData<LocalTransform>(bot).Position} hp={em.GetComponentData<Health>(bot).Value} swings={em.GetComponentData<WeaponState>(bot).Swings} search={em.GetComponentData<BotBrain>(bot).Searched} kit={em.GetComponentData<CombatKitRef>(bot).Value.Value.Preset} worn={em.GetBuffer<EquipmentSlotRef>(bot,true).Length}");
         }
 
+        // Saved after the timed interval. Counts source geometry once per active
+        // renderer, before any driver batching or additional material/shadow passes.
+        private void SaveRenderers()
+        {
+            var frustum = GeometryUtility.CalculateFrustumPlanes(view);
+            using var file = new StreamWriter(Path.Combine(folder,"geometry.csv"));
+            file.WriteLine("mesh,object,triangles,materials,insideFrustum,casts,skinned");
+            foreach (var renderer in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+            {
+                if (!renderer.enabled || renderer.forceRenderingOff) continue;
+                var skin = renderer as SkinnedMeshRenderer;
+                var mesh = skin ? skin.sharedMesh :
+                    renderer.TryGetComponent<MeshFilter>(out var filter) ? filter.sharedMesh : null;
+                if (!mesh) continue;
+                ulong count = 0;
+                for (int i = 0; i < mesh.subMeshCount; ++i)
+                    if (mesh.GetTopology(i) == MeshTopology.Triangles) count += mesh.GetIndexCount(i)/3;
+                bool inside = GeometryUtility.TestPlanesAABB(frustum,renderer.bounds);
+                file.WriteLine(FormattableString.Invariant(
+                    $"{mesh.name.Replace(',','_')},{renderer.name.Replace(',','_')},{count},{renderer.sharedMaterials.Length},{inside},{renderer.shadowCastingMode},{skin != null}"));
+            }
+        }
+
+        // Aligned to the same loop boundaries as frames.csv. Unity reports delayed
+        // timings on supported backends, so keep its sample timestamp and validity.
+        private struct TimingSample
+        {
+            public int Frame;
+            public long Time;
+            public FrameTiming Device;
+            public bool Reported;
+        }
+        private List<TimingSample> trace;
+
+        private void SaveTrace()
+        {
+            using var file = new StreamWriter(Path.Combine(folder,"timings.csv"));
+            file.WriteLine("frame,utcTicks,reported,deviceStart,cpuMs,renderMs,presentWaitMs,gpuMs");
+            foreach (var row in trace)
+            {
+                var d = row.Device;
+                file.WriteLine(FormattableString.Invariant(
+                    $"{row.Frame},{row.Time},{row.Reported},{d.frameStartTimestamp},{d.cpuFrameTime:F5},{d.cpuRenderThreadFrameTime:F5},{d.cpuMainThreadPresentWaitTime:F5},{d.gpuFrameTime:F5}"));
+            }
+            SaveRenderers();
+        }
+
         private static long Read(ProfilerRecorder counter) => counter.Valid ? counter.LastValue : -1;
         private void Measure(double now)
         {
             if (!noCounters) FrameTimingManager.CaptureFrameTimings();
-            var gpu = !noCounters && FrameTimingManager.GetLatestTimings(1,timing) > 0 ? timing[0].gpuFrameTime : 0;
+            bool reported = !noCounters && FrameTimingManager.GetLatestTimings(1,timing) > 0;
+            var gpu = reported ? timing[0].gpuFrameTime : 0;
+            trace?.Add(new TimingSample { Frame = Time.frameCount, Time = DateTime.UtcNow.Ticks,
+                Reported = reported, Device = reported ? timing[0] : default });
             var pos = actor.position;
             float intended, actual;
             if (ecs)
@@ -354,15 +565,21 @@ namespace Emberdelve.Review
             return false;
         }
 
-        private void Save()
+        private void WriteFrames(string prefix)
         {
-            using var file = new StreamWriter(Path.Combine(folder,"frames.csv"));
+            using var file = new StreamWriter(Path.Combine(folder,prefix+"frames.csv"));
             file.WriteLine("frame,renders,width,height,ms,mainMs,renderMs,gpuMs,submitMs,draws,triangles,alloc,gcCount,untilUpdateMs,lateMs,previousProbeMs");
             foreach (var s in series)
                 file.WriteLine(FormattableString.Invariant($"{s.index},{s.rendered},{s.width},{s.height},{s.ms:F6},{s.main:F6},{s.render:F6},{s.gpu:F6},{s.submit:F6},{s.draws},{s.triangles},{s.allocated},{s.collections},{s.untilUpdate:F6},{s.late:F6},{s.probe:F6}"));
-            using var memory = new StreamWriter(Path.Combine(folder,"memory.csv"));
+            using var memory = new StreamWriter(Path.Combine(folder,prefix+"memory.csv"));
             memory.WriteLine("second,managedBytes,unityAllocatedBytes");
             for (int i = 0; i < snapshots; i++) memory.WriteLine($"{i},{managed[i]},{total[i]}");
+        }
+
+        private void Save()
+        {
+            if (trace != null) SaveTrace();
+            WriteFrames("");
             Debug.Log($"[RaidSample] independentProjectileFrames={remoteFlightFrames} alloc={(alloc.Valid ? "recorder" : "unavailable")} incremental={UnityEngine.Scripting.GarbageCollector.isIncremental}");
             using var movement = new StreamWriter(Path.Combine(folder,"movement.csv"));
             movement.WriteLine("time,x,y,z,intent,actual");
@@ -395,6 +612,134 @@ namespace Emberdelve.Review
                 shots.Add(FormattableString.Invariant($"{number},{elapsed:F6},{chapter}"));
             }
             finally { RenderTexture.active = prior; }
+        }
+
+        // Dedicated graphics run, separate from gameplay frame statistics.
+        // Set up an already cleared gate like NetEcsEscape. From the G hold
+        // onward only the game drives transit, assembly and admission.
+        private bool descent;
+        private int sourceFloor = 1, descentStep;
+        private double placedAt, arrivedAt;
+        private int arrivalRender;
+        private struct Crossing
+        {
+            public int source, frame, pictures, server, client, collections;
+            public double ms, renderMs, sinceHold;
+            public long draws, triangles;
+            public uint built, visible;
+            public bool active;
+        }
+        private List<Crossing> crossings;
+
+        private static T ReadOne<T>(EntityManager em) where T : unmanaged, IComponentData
+        {
+            using var q = em.CreateEntityQuery(ComponentType.ReadOnly<T>());
+            return q.GetSingleton<T>();
+        }
+
+        private void Descend(double now)
+        {
+            var server = game.Server.EntityManager;
+            var client = game.Clients[0].EntityManager;
+            if (descentStep == 0)
+            {
+                if (now-start < 4 || rendered < 10) return;
+                using var timer = server.CreateEntityQuery(ComponentType.ReadWrite<RaidClock>());
+                var clock = timer.GetSingleton<RaidClock>();
+                if (!clock.Started.IsValid || clock.Floor != sourceFloor || clock.Expired)
+                    throw new InvalidOperationException("Unexpected source floor");
+                clock.Started = ReadOne<NetworkTime>(server).ServerTick;
+                clock.Started.Subtract((uint)(clock.DurationTicks*3/4));
+                timer.SetSingleton(clock);
+                descentStep = 1;
+                return;
+            }
+            if (descentStep == 1)
+            {
+                if (ReadOne<DescentPortal>(server).Groups == 0) return;
+                var point = ReadOne<NavGrid>(server).Center(ReadOne<GateSites>(server).A);
+                using var nearby = server.CreateEntityQuery(new EntityQueryDesc {
+                    All = new [] { ComponentType.ReadOnly<DamageEvent>() },
+                    Any = new [] { ComponentType.ReadOnly<Emberdelve.Components.EnemyBrain>(), ComponentType.ReadOnly<BotTag>() }
+                });
+                using var threats = nearby.ToEntityArray(Allocator.Temp);
+                var tick = ReadOne<NetworkTime>(server).ServerTick;
+                foreach (var enemy in threats)
+                {
+                    var at = server.GetComponentData<LocalTransform>(enemy).Position;
+                    if (Unity.Mathematics.math.distance(at,point) <= 24)
+                        server.GetBuffer<DamageEvent>(enemy).Add(new DamageEvent {
+                            Tick = tick, Point = at+Unity.Mathematics.math.up(), Amount = 10000 });
+                }
+                var entity = ReadOne<Emberdelve.Components.ConnectionState>(server).Character;
+                var pose = server.GetComponentData<LocalTransform>(entity);
+                pose.Position = point + new Unity.Mathematics.float3(0,.03f,0);
+                server.SetComponentData(entity,pose);
+                if (sourceFloor == 1) TraceLoop();
+                placedAt = now;
+                descentStep = 2;
+                return;
+            }
+            if (descentStep == 2)
+            {
+                if (now-placedAt < 1) return;
+                previous = rendered;
+                start = last = now;
+                descentStep = 3;
+            }
+            else
+            {
+                // The final sample calls Stop, which disposes the client world.
+                // Release the query before testing for a completed transition.
+                RaidSnapshot raid;
+                bool live;
+                using (var snapshot = client.CreateEntityQuery(typeof(GhostOwnerIsLocal),typeof(RaidSnapshot)))
+                    live = snapshot.TryGetSingleton(out raid) && raid.Phase == RaidPhase.Running;
+                uint built = ReadOne<FloorBuilt>(server).Fingerprint;
+                uint visible = ReadOne<FloorBuilt>(client).Fingerprint;
+                var transit = ReadOne<FloorTransit>(server);
+                int number = ReadOne<RaidClock>(server).Floor;
+                if (transit.TimedOut || now-start > 65) throw new TimeoutException("Floor "+sourceFloor+" transit");
+                crossings.Add(new Crossing {
+                    source = sourceFloor, frame = Time.frameCount, pictures = rendered-previous,
+                    server = number, client = raid.Floor, collections = GC.CollectionCount(0),
+                    ms = (now-last)*1000, renderMs = submission, sinceHold = now-start,
+                    draws = Read(draws), triangles = Read(tris),
+                    built = built, visible = visible, active = transit.Active
+                });
+                previous = rendered;
+                last = now;
+                if (descentStep == 3 && !transit.Active && live && number == sourceFloor+1 &&
+                    raid.Floor == number && visible == built)
+                {
+                    arrivedAt = now;
+                    arrivalRender = rendered;
+                    descentStep = 4;
+                }
+                if (descentStep == 4 && record)
+                    Capture((sourceFloor-1)*2.1 + now-arrivedAt, "floor"+number);
+                if (descentStep == 4 && now-arrivedAt >= 2 && rendered-arrivalRender >= 10)
+                {
+                    if (!live || raid.Floor != number || visible != built || !actor)
+                        throw new InvalidOperationException("Arrival did not persist");
+                    Debug.Log($"[RaidSample] floor={number} holdToReady={arrivedAt-start:F3} renderedAfter={rendered-arrivalRender}");
+                    if (++sourceFloor == 3)
+                    {
+                        using var file = new StreamWriter(Path.Combine(folder,"floors.csv"));
+                        file.WriteLine("from,frame,rendered,serverFloor,clientFloor,gc,ms,manualSubmitMs,sinceHold,serverMap,clientMap,transit,draws,triangles");
+                        foreach (var f in crossings)
+                            file.WriteLine(FormattableString.Invariant($"{f.source},{f.frame},{f.pictures},{f.server},{f.client},{f.collections},{f.ms:F4},{f.renderMs:F4},{f.sinceHold:F6},{f.built},{f.visible},{f.active},{f.draws},{f.triangles}"));
+                        Stop(0);
+                        return;
+                    }
+                    start = now;
+                    descentStep = 0;
+                    return;
+                }
+            }
+            var keys = new KeyboardState();
+            if (descentStep == 3) keys.Press(Key.G);
+            InputSystem.QueueStateEvent(keyboard,keys);
         }
 
         private void Commands(double t)
@@ -683,6 +1028,13 @@ namespace Emberdelve.Review
             {
                 double now = lateAt = Time.realtimeSinceStartupAsDouble;
                 if (now > deadline) throw new TimeoutException("Stage "+stage);
+                if (stage == 9) { SampleLobby(now); return; }
+                if (stage == 10)
+                {
+                    if (now-heapStart > 45) throw new TimeoutException("Saving lobby snapshot");
+                    if (!savingHeap) FinishVisit();
+                    return;
+                }
                 // Standalone batch mode can omit the automatic camera loop even on a graphics device.
                 if (stage >= 3)
                 {
@@ -693,6 +1045,7 @@ namespace Emberdelve.Review
                     {
                         // A legitimate elimination can return the raid to the lobby before
                         // the route completes. Never include lobby frames or accept a short run.
+                        if (stage == 5 && series.Count > 0) WriteFrames("incomplete-");
                         Debug.LogWarning($"[RaidSample] raid ended during stage {stage}, rejected samples={series.Count} elapsed={now-start:F2}");
                         Stop(5);
                         return;
@@ -734,9 +1087,15 @@ namespace Emberdelve.Review
                         stage = 3;
                         break;
                     case 3:
+                        if (descent) { Descend(now); return; }
                         if (tracePhases && ecs && warmFrames%30 == 0)
                             visibilityChecks += DakaDaka.CryptDemo.CryptRoomSight.CheckClientVisibility(view);
                         Commands(-1);
+                        if (lifecycle)
+                        {
+                            if (now-start >= 5 && rendered >= 10) ReturnToLobby();
+                            return;
+                        }
                         if (now-start < (look ? 3 : Warmup) || rendered < 5) return;
                         if (tracePhases && ecs)
                         {
@@ -824,9 +1183,8 @@ namespace Emberdelve.Review
             catch (Exception ex) { Debug.LogError("[RaidSample] "+ex); Stop(3); }
         }
 
-        private void Stop(int code)
+        private void ReleaseCapture()
         {
-            stopped = true;
             EndTrace();
             RenderPipelineManager.endCameraRendering -= Count;
             if (view) view.targetTexture = null;
@@ -846,6 +1204,12 @@ namespace Emberdelve.Review
             if (draws.Valid) draws.Dispose();
             if (tris.Valid) tris.Dispose();
             if (alloc.Valid) alloc.Dispose();
+        }
+
+        private void Stop(int code)
+        {
+            stopped = true;
+            ReleaseCapture();
             if (shots.Count > 1) File.WriteAllLines(Path.Combine(folder,"shots.csv"),shots);
             if (game) game.CloseSession();
             StartCoroutine(Finish(code));

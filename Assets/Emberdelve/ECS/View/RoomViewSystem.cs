@@ -26,8 +26,24 @@ namespace Emberdelve.View
     {
         public string[] ModuleCatalogs;
         private int currentFloor;
-        public static System.Func<string,GameObject[]> LoadModules;
+#if EMBER_RAID_SAMPLE
+        private static readonly bool traceDescent =
+            System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ember-sample-descent") >= 0;
+#endif
+        public static System.Func<string,Object,GameObject[]> LoadModules;
         private GameObject[] currentCatalog;
+        private ResourceRequest upcoming;
+        private int upcomingFloor;
+
+        // Start streaming only when an open portal is near this client.
+        // This request does not assemble rooms or change simulation readiness.
+        internal void ApproachGate(int floor)
+        {
+            if (ModuleCatalogs == null || floor != currentFloor || floor < 1 ||
+                floor >= ModuleCatalogs.Length || upcoming != null) return;
+            upcomingFloor = floor + 1;
+            upcoming = Resources.LoadAsync<ScriptableObject>(ModuleCatalogs[floor]);
+        }
 
         public GameObject GetModule(int floor, int module)
         {
@@ -38,7 +54,17 @@ namespace Emberdelve.View
                 if (ModuleCatalogs == null || floor < 1 || floor > ModuleCatalogs.Length)
                     throw new System.InvalidOperationException("No visual catalog for floor " + floor);
                 string resource = ModuleCatalogs[floor-1];
-                var catalog = LoadModules?.Invoke(resource);
+                var ready = upcomingFloor == floor && upcoming != null && upcoming.isDone ? upcoming.asset : null;
+#if EMBER_RAID_SAMPLE
+                double beginLoad = UnityEngine.Time.realtimeSinceStartupAsDouble;
+#endif
+                var catalog = LoadModules?.Invoke(resource,ready);
+#if EMBER_RAID_SAMPLE
+                if (traceDescent)
+                    Debug.Log($"[RaidPhase] catalog={floor} ready={ready != null} ms={(UnityEngine.Time.realtimeSinceStartupAsDouble-beginLoad)*1000:F2}");
+#endif
+                upcoming = null;
+                upcomingFloor = 0;
                 if (catalog == null) throw new System.InvalidOperationException("Missing room catalog " + resource);
                 currentFloor = floor;
                 currentCatalog = catalog;
@@ -58,6 +84,13 @@ namespace Emberdelve.View
         private readonly Dictionary<Entity,bool> doorStates = new();
         internal readonly List<(Light Lamp, LightShadows Shadows)> Lamps = new();
         private GameObject root;
+        private readonly List<Mesh> detailMeshes = new();
+
+        private void ReleaseGeometry()
+        {
+            foreach (var mesh in detailMeshes) if (mesh) Object.Destroy(mesh);
+            detailMeshes.Clear();
+        }
         private Transform fixtures;
         private uint layout;
         private int loaded;
@@ -66,8 +99,10 @@ namespace Emberdelve.View
         protected override void OnCreate() => RequireForUpdate<NavGrid>();
         protected override void OnDestroy()
         {
+            ReleaseGeometry();
             Effects = null;
             currentCatalog = null;
+            upcoming = null;
             if (root) Object.Destroy(root);
         }
 
@@ -133,20 +168,7 @@ namespace Emberdelve.View
                 CopySurface(prefab,go);
                 foreach (Transform child in prefab) CopyBranch(child,go.transform);
             }
-            else foreach (var renderer in source.GetComponentsInChildren<MeshRenderer>())
-            {
-                if (!renderer.enabled || !renderer.TryGetComponent<MeshFilter>(out var filter) || !filter.sharedMesh) continue;
-                var mesh = new GameObject(renderer.name);
-                mesh.transform.SetParent(go.transform,false);
-                var t = renderer.transform;
-                mesh.transform.SetLocalPositionAndRotation(prefab.InverseTransformPoint(t.position),
-                    Quaternion.Inverse(prefab.rotation)*t.rotation);
-                mesh.transform.localScale = t.lossyScale;
-                mesh.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
-                var view = mesh.AddComponent<MeshRenderer>();
-                view.sharedMaterials = renderer.sharedMaterials;
-                view.shadowCastingMode = renderer.shadowCastingMode;
-            }
+            else RoomDressing.Copy(prefab,go.transform,terrain ? detailMeshes : null);
             if (terrain)
             {
                 int layer = LayerMask.NameToLayer(LegacyLayers.Level);
@@ -198,9 +220,13 @@ namespace Emberdelve.View
         {
             if (ModuleCatalogs == null) return;
             uint fingerprint = SystemAPI.GetSingleton<FloorBuilt>().Fingerprint;
+#if EMBER_RAID_SAMPLE
+            double started = traceDescent ? UnityEngine.Time.realtimeSinceStartupAsDouble : 0;
+#endif
             if (root && layout != fingerprint)
             {
                 root.SetActive(false);
+                ReleaseGeometry();
                 Object.Destroy(root);
                 root = null;
                 Effects = null;
@@ -262,6 +288,9 @@ namespace Emberdelve.View
                 placement = room.ValueRO;
                 transform = pose.ValueRO;
             }
+#if EMBER_RAID_SAMPLE
+            double setUp = traceDescent ? UnityEngine.Time.realtimeSinceStartupAsDouble : 0;
+#endif
             if (pending >= 0)
             {
                 var module = GetModule(placement.Floor,placement.Choice.Module);
@@ -269,12 +298,16 @@ namespace Emberdelve.View
                 if (Effects != null)
                 {
                     Effects.Register(module,go.transform,SystemAPI.GetSingletonBuffer<SpawnPoint>(true)[pending].Chest);
+                    RoomDetailMesh.Build(go.transform, detailMeshes);
                     var lights = go.transform.Find("Lights");
                     if (lights) foreach (var source in lights.GetComponentsInChildren<Light>())
                         Feedback.WorldLightAppearance.Configure(source);
                     if (++loaded == rooms.Length) Effects.Complete(rooms,fixtures);
                 }
             }
+#if EMBER_RAID_SAMPLE
+            double placed = traceDescent ? UnityEngine.Time.realtimeSinceStartupAsDouble : 0;
+#endif
             if (Effects == null)
                 for (int c = 0; c < rooms.Length; ++c)
                     if (rooms[c] && rooms[c].activeSelf != ((visible & (1 << c)) != 0)) rooms[c].SetActive(!rooms[c].activeSelf);
@@ -358,6 +391,14 @@ namespace Emberdelve.View
                     if (go.activeSelf != show) go.SetActive(show);
                 }
             }
+#if EMBER_RAID_SAMPLE
+            if (traceDescent)
+            {
+                double end = UnityEngine.Time.realtimeSinceStartupAsDouble;
+                if (end-started > .008)
+                    Debug.Log($"[RaidPhase] room={pending} frame={UnityEngine.Time.frameCount} setup={(setUp-started)*1000:F2} model={(placed-setUp)*1000:F2} fixtures={(end-placed)*1000:F2}");
+            }
+#endif
         }
     }
 

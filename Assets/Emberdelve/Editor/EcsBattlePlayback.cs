@@ -121,6 +121,7 @@ namespace Emberdelve.EditorTools
                 var stack = new CharacterStatStack();
                 stack.Build(hero);
                 var stats = EffectiveStatsResolver.Capture(hero, stat, stack, null, null, default);
+                CheckAimGrid(kit, gear.melee, check);
                 replay.Compare(kit, gear.melee, stats);
                 if (preset == SliceLoadout.Warrior || preset == SliceLoadout.Archer || preset == SliceLoadout.ClubAndBoneBow)
                     replay.Compare(kit, gear.ranged, stats);
@@ -131,6 +132,37 @@ namespace Emberdelve.EditorTools
                 System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.consoleLogPath),
                     "combat-replay.csv"), replay.log.ToString());
             Debug.Log($"[CombatReplay] weapons={replay.weapons} fights={replay.fights} mobs=1/10/30 ledger={replay.compared} dot={replay.pulses}");
+        }
+
+        private static void CheckAimGrid(CombatKitRef kit, WeaponData weapon, Action<bool,string> check)
+        {
+            ref var k = ref kit.Value.Value;
+            var eye = new Vector3(.3f, k.Eye, -.2f);
+            for (int step = 0; step < k.Steps.Length; ++step)
+            {
+                ref var data = ref k.Steps[step];
+                var pattern = weapon.swingPatterns[data.Pattern];
+                int blades = Old.WeaponContactPath.Find(weapon, pattern)?.Paired == true ? 2 : 1;
+                int n = data.Path.Length / blades - 1;
+                var warning = Old.BladeWarning.Describe(pattern, weapon, eye, 0, 0, CombatFlowTuning.Default, n);
+                float error = 0f;
+                for (int p = -2 * Old.WeaponContactPath.Level; p <= 2 * Old.WeaponContactPath.Level; ++p)
+                {
+                    float pitch = p * (.5f * Old.WeaponContactPath.PitchStep);
+                    var frame = new Old.SwingFrame(eye, 37f, pitch);
+                    var rotation = quaternion.EulerZXY(math.radians(new float3(pitch, 37f, 0)));
+                    for (int i = 0; i <= n; ++i)
+                    for (int hand = 0; hand < blades; ++hand)
+                    {
+                        warning.SegmentAt(frame, i, out var a, out var b, hand == 1);
+                        CombatTrace.Edge(ref data, i*blades+hand, pitch, out var grip, out var edge);
+                        error = math.max(error, math.distance((float3)(a-eye), math.rotate(rotation, grip)));
+                        error = math.max(error, math.distance((float3)(b-eye), math.rotate(rotation, edge)));
+                    }
+                }
+                check(n > 0 && (n+1)*blades == data.Path.Length && data.Radius == warning.SweepRadius && error < .0001f,
+                    $"{weapon.name} {pattern.name} contact radius {data.Radius}/{warning.SweepRadius}, error {error:R} m");
+            }
         }
 
         private void Update<T>() where T : unmanaged, ISystem
@@ -169,17 +201,20 @@ namespace Emberdelve.EditorTools
             var frame = new Old.SwingFrame(eye, Quaternion.identity);
             var intent = new Old.AttackIntent(Source, EntityKind.LocalPlayer, weapon, 1, eye, Vector3.forward, 3, step, 0);
             int n = Old.SwingGeometry.SampleCount(pattern, weapon, CombatFlowTuning.Default.swingTurnCeilingDegPerSec, timing.Active);
+            var warning = Old.BladeWarning.Describe(pattern,weapon,eye,0,0,CombatFlowTuning.Default,n);
             int window = Mathf.CeilToInt(n * Mathf.Clamp01(pattern.contactWindow / authored.Active));
             int close = -1;
             float best = -1;
             DamageInfo hit = default;
+            int blades = warning.Paired ? 2 : 1;
             for (int j = 0; j <= n && (close < 0 || j <= close); ++j)
+            for (int hand = 0; hand < blades; ++hand)
             {
-                Old.SwingGeometry.PathSegment(frame, pattern, pattern.BladeLength(weapon), j / (float)n, out var a, out var b);
+                warning.SegmentAt(frame,j,out var a,out var b,hand == 1);
                 foreach (var shape in shapes)
                 {
                     float depth = Old.SwingGeometry.SweepDepth(a,b,shape.A+offset,shape.B+offset,
-                        shape.Radius,pattern.sweepRadius,out var point);
+                        shape.Radius,warning.SweepRadius,out var point);
                     if (depth < 0 || (best >= 0 && !(depth > best + 1e-4f ||
                         (Mathf.Abs(depth-best) <= 1e-4f && (int)shape.Location < (int)hit.Location)))) continue;
                     if (close < 0) close = Mathf.Min(j + window, n);
@@ -242,16 +277,26 @@ namespace Emberdelve.EditorTools
             bool lateral = !weapon.IsRanged && k.Preset == SliceLoadout.ClubAndBoneBow;
             // Keep the centre-line miss. The club's authored base travels from x=-1.19 to -1.15,
             // reaching -1.35 mid-swing. Its damage lane is to the left of the wielder.
-            for (int row = lateral ? -1 : 0; row < 50; ++row)
+            bool fists = !weapon.IsRanged && k.Preset == SliceLoadout.Fists;
+            bool torch = !weapon.IsRanged && k.Preset == SliceLoadout.Torch;
+            // The fixed-pose replay has no lunge. Keep the 1.30 m miss and test
+            // lethality inside the actual reach of the two measured daggers.
+            bool daggers = !weapon.IsRanged && k.Preset == SliceLoadout.Daggers;
+            for (int row = lateral || fists || daggers ? -1 : 0; row < 50; ++row)
             {
                 // Compact deterministic tape. Positions in centimetres, attack spacing in ticks.
                 int count = row < 0 || row % 3 == 0 ? 1 : row % 3 == 1 ? 10 : 30;
                 victim = row < 0 ? 0 : (row * 7) % count;
-                float z = weapon.IsRanged ? 3f + (row * 37 % 440) * .01f : 1.15f + (row % 5) * .05f;
+                float z = weapon.IsRanged ? 3f + (row * 37 % 440) * .01f :
+                    (fists ? .65f : daggers ? .90f : torch ? .93f : 1.15f) + (row % 5) * (fists ? .02f : daggers ? .04f : .05f);
                 float lane = lateral ? -1.30f : 0;
-                var offset = row < 0 ? new Vector3(-.075f, 0, 1.15f) :
+                var offset = row < 0 && daggers ? new Vector3(-.025f, 0, 1.30f) :
+                    row < 0 ? new Vector3(-.075f, 0, 1.15f) :
                     new Vector3(lane + (row * 3 % 7 - 3) * .025f, 0, z);
-                int hp = 70 + row % 9 * 5, gap = row % 4;
+                // The miss marker is not a timing sample. Reproduce the original
+                // daggers row, including its three-tick gap after recovery.
+                int sample = row >= 0 ? row : daggers ? 3 : 0;
+                int hp = 70 + sample % 9 * 5, gap = sample % 4;
                 var physics = new PhysicsWorld(count, 0, 0);
                 try
                 {
@@ -318,7 +363,7 @@ namespace Emberdelve.EditorTools
             bool dot = weapon.hitDotDamage > 0;
             for (int t = 100; t < 4500 && !health.IsDead; ++t)
             {
-                if (row < 0 && t > 100 && t == next) break;
+                if (row < 0 && t > 100 && t == next && (k.Preset != SliceLoadout.Daggers || step == 0)) break;
                 bool swing = !bow && t >= next;
                 bool fire = bow && t == next;
                 bool inFlight = bow && t >= release && t <= flightEnd;
@@ -414,7 +459,7 @@ namespace Emberdelve.EditorTools
             if (row < 0)
             {
                 check(checkedRows == 0 && health.CurrentHealth == hp && Em.GetComponentData<Health>(target).Value == hp,
-                    "Club should miss the centre line");
+                    weapon.name + " should miss at the reference position");
                 return;
             }
             if (!health.IsDead || checkedRows == 0)

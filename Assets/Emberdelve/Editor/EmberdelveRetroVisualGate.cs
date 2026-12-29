@@ -215,7 +215,13 @@ namespace Emberdelve.EditorTools
                     for (int m = 0; m < materials.Length; m++)
                     {
                         string path = materials[m] != null ? AssetDatabase.GetAssetPath(materials[m]) : "";
-                        if (!path.StartsWith(EmberdelvePolyHavenImport.MaterialsFolder(asset.id) + "/") || materials[m].shader == null || materials[m].shader.name != "Emberdelve/Lit Speckle") badMaterial++;
+                        string folder = EmberdelvePolyHavenImport.MaterialsFolder(asset.id) + "/";
+                        Material material = materials[m];
+                        bool candle = asset.id == "brass_candleholders" && path == folder + "brass_candleholders_flame.mat";
+                        if (!path.StartsWith(folder) || material == null || material.shader == null ||
+                            (candle ? material.shader.name != "Universal Render Pipeline/Lit" ||
+                                !material.IsKeywordEnabled("_EMISSION") || material.GetColor("_EmissionColor").maxColorComponent <= 1f
+                                : material.shader.name != "Emberdelve/Lit Speckle")) badMaterial++;
                     }
                 }
             }
@@ -250,9 +256,8 @@ namespace Emberdelve.EditorTools
 
             Check(guids.Length > 0 && unresolved == 0, "every WeaponData ("+ guids.Length + ") maps to a model xor is explicitly unmapped (" + unresolved + " unresolved)");
 
-            // Mesh models stay URP Lit. The held torch additionally owns the existing authored
-            // transparent particle flame; it must not turn arbitrary unlit meshes into valid models.
-            Material heldFlame = AssetDatabase.LoadAssetAtPath<Material>(EmberdelvePaths.Materials + "/Torch_Flame.mat");
+            // Only the three named children of the held torch may use its transparent fire materials.
+            const string fire = "Assets/Emberdelve/Art/Models/HandTorch/Fire/";
             int bad = 0;
             for (int i = 0; i < set.entries.Length; i++)
             {
@@ -262,23 +267,40 @@ namespace Emberdelve.EditorTools
                 var torch = prefab != null && set.entries[i].weaponId == HandheldTorchVisual.WeaponId
                     && AssetDatabase.GetAssetPath(prefab) == EmberdelveTorchContent.PrefabPath
                     ? prefab.GetComponent<HandheldTorchVisual>() : null;
+                var flameRoot = torch != null && torch.flame != null ? torch.flame.Find("Flame") : null;
                 ok &= renderers.Length > 0;
+                if (set.entries[i]?.weaponId == HandheldTorchVisual.WeaponId)
+                    ok &= flameRoot != null && torch.flame.GetComponentsInChildren<Renderer>(true).Length == 3
+                        && flameRoot.Find("Embers") != null && flameRoot.Find("SmokeWisps") != null && flameRoot.Find("FlameVolume") != null;
                 for (int r = 0; r < renderers.Length; r++)
                 {
                     Material[] materials = renderers[r].sharedMaterials;
+                    ok &= materials.Length > 0;
                     for (int m = 0; m < materials.Length; m++)
                     {
                         Material material = materials[m];
-                        if (renderers[r] is ParticleSystemRenderer && torch != null)
+                        if (torch != null && torch.flame != null && renderers[r].transform.IsChildOf(torch.flame))
                         {
-                            ok &= torch.flame != null && renderers[r].transform.IsChildOf(torch.flame)
-                                && (renderers[r].name == EmberdelveTorchFactory.FlameName || renderers[r].name == EmberdelveTorchFactory.EmbersName)
+                            string part = renderers[r].name;
+                            ok &= materials.Length == 1 && flameRoot != null && renderers[r].transform.parent == flameRoot;
+                            if (part == "FlameVolume")
+                            {
+                                ok &= renderers[r] is MeshRenderer && material != null && material.shader != null
+                                    && AssetDatabase.GetAssetPath(material) == fire + "FlameVolume.mat"
+                                    && material.shader.name == "Emberdelve/HandTorchVolume" && material.renderQueue >= 3000
+                                    && material.GetTexture("_NoiseTex") is Texture3D;
+                                continue;
+                            }
+                            ok &= renderers[r] is ParticleSystemRenderer && (part == "Embers" || part == "SmokeWisps")
                                 && renderers[r].GetComponent<ParticleSystem>() != null
-                                && material != null && material == heldFlame && material.shader != null
-                                && material.shader.name == "Universal Render Pipeline/Particles/Unlit"
-                                && material.HasProperty("_Surface") && material.GetFloat("_Surface") == 1f
-                                && material.HasProperty("_ZWrite") && material.GetFloat("_ZWrite") == 0f
-                                && material.HasProperty("_BaseMap") && material.GetTexture("_BaseMap") != null;
+                                && material != null && material.shader != null && material.renderQueue >= 3000
+                                && AssetDatabase.GetAssetPath(material) == fire + (part == "Embers" ? "FlameTongue.mat" : "SmokeWisp.mat")
+                                && material.HasProperty("_BaseMap") && material.GetTexture("_BaseMap") != null
+                                && (part == "Embers"
+                                    ? material.shader.name == "Emberdelve/HandTorchFire"
+                                    : material.shader.name == "Universal Render Pipeline/Particles/Unlit"
+                                      && material.HasProperty("_Surface") && material.GetFloat("_Surface") == 1f
+                                      && material.HasProperty("_ZWrite") && material.GetFloat("_ZWrite") == 0f);
                         }
                         else ok &= material != null && material.shader != null && material.shader.name == "Emberdelve/Lit Speckle";
                     }
@@ -287,7 +309,7 @@ namespace Emberdelve.EditorTools
                 if (!ok) { bad++; Debug.LogError(Tag + " weapon model of " + (set.entries[i] != null ? set.entries[i].weaponId : "null") + " has invalid mesh/flame material or colliders"); }
             }
 
-            Check(set.entries.Length > 0 && bad == 0, "every weapon model ("+ set.entries.Length + ") has URP Lit mesh materials, only the authored held-torch particle exception, and no colliders (" + bad + " bad)");
+            Check(set.entries.Length > 0 && bad == 0, "every weapon model ("+ set.entries.Length + ") has Lit Speckle mesh materials, only authored held-torch fire effects, and no colliders (" + bad + " bad)");
 
             // Enemy prefabs no longer depend on a KayKit weapon mesh.
             int kay = 0;
@@ -502,6 +524,7 @@ namespace Emberdelve.EditorTools
 
             int enemyLayer = LayerMask.NameToLayer(GameConfig.EnemyLayerName);
             HashSet<string> variants = new HashSet<string>();
+            HashSet<string> roles = new HashSet<string>();
             int bad = 0;
 
             for (int i = 0; i < agents.Length; i++)
@@ -509,7 +532,7 @@ namespace Emberdelve.EditorTools
                 EnemyAgent agent = agents[i];
                 string label = agent.name;
                 EnemyData data = agent.Data;
-                float s = data != null && data.isElite ? 1.25f : 1f;
+                float s = data != null && data.IsCinderWarden ? 1.50f : data != null && data.isElite ? 1.25f : 1f;
 
                 // ---- gameplay colliders: pre-V2 reference from data (Body 0.78 x 1.45 x 0.58 at 0.95, Head 0.44 at 1.85, both scaled by s)
                 Collider[] colliders = agent.GetComponentsInChildren<Collider>(true);
@@ -530,7 +553,7 @@ namespace Emberdelve.EditorTools
                 bool visualOk = visual != null && driver != null && animator != null && animator.runtimeAnimatorController != null && !animator.applyRootMotion;
                 visualOk &= visual != null && visual.GetComponentsInChildren<Collider>(true).Length == 0 && visual.GetComponentsInChildren<HitVolume>(true).Length == 0;
                 visualOk &= visual != null && visual.GetComponentsInChildren<SkinnedMeshRenderer>(true).Length > 0;
-                visualOk &= animator != null && animator.avatar != null && animator.avatar.isHuman; // V3b: Quaternius Humanoid mannequin
+                visualOk &= driver != null && driver.Animator == animator && data != null;
 
                 // the cubes are hidden but still there with their materials (the runtime smoke test reads the Body renderer)
                 Renderer bodyRenderer = body != null ? body.GetComponent<Renderer>() : null;
@@ -538,7 +561,7 @@ namespace Emberdelve.EditorTools
                 visualOk &= bodyRenderer != null && !bodyRenderer.enabled && bodyRenderer.sharedMaterial != null;
                 visualOk &= headRenderer != null && !headRenderer.enabled;
 
-                if (visualOk) visualOk = CheckController(animator.runtimeAnimatorController as AnimatorController, label);
+                if (visualOk) visualOk = CheckController(animator.runtimeAnimatorController as AnimatorController, label, data.IsAlarmRinger);
 
                 // The builder names enemies "Enemy_<display name>_<spawn index>" and picks the variant from that index.
                 int spawnIndex = 0;
@@ -567,23 +590,86 @@ namespace Emberdelve.EditorTools
                     }
 
                     variants.Add(expectedVariant);
+                    if (data != null) roles.Add(data.enemyId);
 
                     // glowing eyes on the head bone exist exactly where the variant asks for them (the Mage)
-                    Transform headBone = animator != null ? animator.GetBoneTransform(HumanBodyBones.Head) : null;
+                    Transform headBone = null;
+                    if (expectedVariant == EnemyData.SkeletonAxemanVisual)
+                    {
+                        // The servitor uses the generic axeman rig. Its axe is skinned into the model.
+                        const string dir = EmberdelveSkeletonAxeman.Dir;
+                        bool axe = false;
+                        foreach (var skin in visual.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                        {
+                            visualOk &= skin.sharedMesh != null && AssetDatabase.GetAssetPath(skin.sharedMesh) == dir + "SkeletonAxeman.fbx";
+                            foreach (var bone in skin.bones)
+                            {
+                                if (bone == null) continue;
+                                if (bone.name == "Head") headBone = bone;
+                                if (bone.name == "Axe") axe = true;
+                            }
+                        }
+                        var controller = animator != null ? animator.runtimeAnimatorController as AnimatorController : null;
+                        visualOk &= axe && controller != null && AssetDatabase.GetAssetPath(controller) == dir + "EnemyVisual_SkeletonAxeman.controller";
+                        if (controller != null)
+                            foreach (string state in SkeletonAxemanTimeline.States)
+                            {
+                                var clip = EmberdelveLocomotionControllers.StateClip(controller, state);
+                                visualOk &= clip != null && !clip.isLooping && AssetDatabase.GetAssetPath(clip) == dir + "SkeletonAxeman.fbx";
+                            }
+                    }
+                    else if (animator != null && animator.isHuman)
+                        headBone = animator.GetBoneTransform(HumanBodyBones.Head);
+                    else
+                    {
+                        // Generic rigs have no HumanBodyBones map. Require an actual weighted head bone.
+                        foreach (var skin in visual.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                            foreach (var bone in skin.bones)
+                                if (bone != null && bone.name == "Head") headBone = bone;
+                    }
                     bool hasEyes = headBone != null && headBone.Find(EmberdelveEnemyVisualFactory.EyeNameLeft) != null && headBone.Find(EmberdelveEnemyVisualFactory.EyeNameRight) != null;
                     visualOk &= headBone != null && hasEyes == (variant != null && variant.GlowingEyes);
-                    float expectedScale = data != null && data.isElite ? EmberdelveEnemyVisualFactory.EliteScale : 1f;
-                    visualOk &= Mathf.Abs(visual.localScale.x - expectedScale) < 1e-4f;
-                    Bounds bounds = BoundsOf(visual);
-                    float height = bounds.size.y;
-                    visualOk &= height > 1.3f * expectedScale && height < 2.6f * expectedScale;
+                    float expectedScale = data != null && data.isElite && !data.IsCinderWarden ? EmberdelveEnemyVisualFactory.EliteScale : 1f;
+                    visualOk &= (visual.localScale - Vector3.one * expectedScale).sqrMagnitude < 1e-8f;
+                    // Renderer.bounds includes weapon sweeps across ALL imported animations and
+                    // inactive BloodHit particles. Measure the actual posed vertices in world units.
+                    float height = SkinHeight(visual);
+                    float stature = data != null && data.IsCinderWarden ? s : expectedScale;
+                    visualOk &= height > 1.3f * stature && height < 2.6f * stature;
+                    if (!visualOk) Debug.LogError(Tag + " " + label + " prefab=" + expectedVariant + " head=" + headBone
+                        + " eyes=" + hasEyes + " height=" + height + " scale=" + visual.localScale
+                        + " animator=" + animator + " driver=" + driver);
                 }
 
                 if (!visualOk) { bad++; Debug.LogError(Tag + " " + label + ": visual is incomplete (driver, animator controller, hidden cubes, weapons, size)"); }
             }
 
             Check(bad == 0, "every enemy: unchanged gameplay colliders + a Visual with driver, animator and controller (" + bad + " bad of " + agents.Length + ")");
-            Check(variants.Count >= 2, "at least two undead variants are in use (" + string.Join(", ", variants) + ")");
+            Check(roles.Count >= 2 && variants.Contains(EnemyData.SkeletonAxemanVisual), "distinct enemy roles with their authored visuals (" + string.Join(", ", roles) + " / " + string.Join(", ", variants) + ")");
+        }
+
+        private static float SkinHeight(Transform visual)
+        {
+            float min = float.PositiveInfinity, max = float.NegativeInfinity;
+            var mesh = new Mesh();
+            var points = new List<Vector3>();
+            try
+            {
+                foreach (var skin in visual.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                {
+                    if (skin.sharedMesh == null) return 0f;
+                    skin.BakeMesh(mesh, false);
+                    mesh.GetVertices(points);
+                    foreach (var point in points)
+                    {
+                        float y = skin.transform.TransformPoint(point).y;
+                        min = Mathf.Min(min, y);
+                        max = Mathf.Max(max, y);
+                    }
+                }
+                return max - min;
+            }
+            finally { Object.DestroyImmediate(mesh); }
         }
 
         private static bool ColliderMatches(Transform enemy, string childName, Vector3 localCentre, Vector3 worldSize, int layer)
@@ -599,7 +685,7 @@ namespace Emberdelve.EditorTools
             return (centre - (enemy.position + localCentre)).sqrMagnitude < 1e-6f && (size - worldSize).sqrMagnitude < 1e-6f;
         }
 
-        private static bool CheckController(AnimatorController controller, string label)
+        private static bool CheckController(AnimatorController controller, string label, bool alarmOnly)
         {
             if (controller == null) return false;
 
@@ -632,7 +718,23 @@ namespace Emberdelve.EditorTools
             ok &= HasParameter(controller, "Attack", AnimatorControllerParameterType.Trigger);
             ok &= HasParameter(controller, "Hit", AnimatorControllerParameterType.Trigger);
             ok &= HasParameter(controller, "Dead", AnimatorControllerParameterType.Bool);
-            ok &= machine.anyStateTransitions.Length >= 3;
+            // The non-attacking role in the classic scene enters Alarm from each
+            // calm state. Only Hit and Death interrupt from Any State.
+            if (alarmOnly)
+            {
+                var any = machine.anyStateTransitions;
+                ok &= any.Length == 2 && System.Array.Exists(any, t => t.destinationState == states["Hit"])
+                    && System.Array.Exists(any, t => t.destinationState == states["Death"]);
+                ok &= HasParameter(controller, "Alarmed", AnimatorControllerParameterType.Bool);
+                if (!states.TryGetValue("Alarm", out var alarm) || !alarm.motion ||
+                    !states.TryGetValue("Ring", out var ring) || !ring.motion) return false;
+                foreach (string name in new[] { "Idle", "Walk", "LookAround" })
+                    ok &= states.TryGetValue(name, out var calm) && calm.motion &&
+                        System.Array.Exists(calm.transitions, t => t.destinationState == alarm &&
+                            System.Array.Exists(t.conditions, c => c.parameter == "Alarmed" && c.mode == AnimatorConditionMode.If));
+                ok &= System.Array.Exists(alarm.transitions, t => t.destinationState == ring && t.hasExitTime);
+            }
+            else ok &= machine.anyStateTransitions.Length >= 3;
             return ok;
         }
 

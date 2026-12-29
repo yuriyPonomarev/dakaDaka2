@@ -1,5 +1,6 @@
 using Emberdelve.Components;
 using Emberdelve.Stats;
+using Unity.Burst;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.NetCode;
@@ -24,11 +25,10 @@ namespace Emberdelve.Simulation.Items
                 var hands = weapon.ValueRO;
                 if (last.Version == version.ValueRO.Value && last.Weapon == hands.Weapon &&
                     last.Unshielded == hands.Unshielded) continue;
-                last = new EquipmentRevision { Version = version.ValueRO.Value, Weapon = hands.Weapon, Unshielded = hands.Unshielded };
+                last = new EquipmentRevision { Version = version.ValueRO.Value, Weapon = hands.Weapon, Unshielded = hands.Unshielded, BeltPending = true };
                 var profile = kit.ValueRO.Value;
                 bool ranged = hands.Weapon == profile.Value.Bow;
                 bool shield = !ranged && !hands.Unshielded && profile.Value.HasShield;
-                SystemAPI.SetComponent(actor, new WeaponRef { Kit = profile, Id = hands.Weapon });
                 SystemAPI.SetComponent(actor, new GuardShapeRef { Kit = profile, Shield = shield });
                 var affixes = SystemAPI.GetBuffer<ItemAffix>(actor);
                 var mods = SystemAPI.GetBuffer<StatModifier>(actor);
@@ -85,41 +85,48 @@ namespace Emberdelve.Simulation.Items
     }
 
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
-    [UpdateInGroup(typeof(ItemStage), OrderLast = true), UpdateAfter(typeof(EquipSystem))]
+    [UpdateInGroup(typeof(ItemStage), OrderLast = true), UpdateAfter(typeof(EquipSystem)), UpdateBefore(typeof(DropSystem))]
+    [BurstCompile]
     public partial struct BeltSystem : ISystem
     {
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            foreach (var (weapon, active, belt, grid, items) in SystemAPI.Query<RefRO<WeaponRef>, RefRW<ActiveWeapon>,
-                         DynamicBuffer<BeltSlot>, RefRO<ContainerInfo>, DynamicBuffer<InventoryItem>>())
+            var inventories = SystemAPI.GetBufferLookup<InventoryItem>(true);
+            // Equip marks only a changed inventory or hand state. Do not query
+            // the item buffer or write a ghost for unchanged characters.
+            foreach (var (revision, actor) in SystemAPI.Query<RefRW<EquipmentRevision>>().WithEntityAccess())
             {
-                if (!weapon.ValueRO.Kit.IsCreated) continue;
-                int set = weapon.ValueRO.Id == weapon.ValueRO.Kit.Value.Bow ? 1 : 0;
-                var held = new ActiveWeapon { Set = set, Weapon = weapon.ValueRO.Id };
+                if (!revision.ValueRO.BeltPending) continue;
+                var profile = SystemAPI.GetComponent<CombatKitRef>(actor).Value;
+                uint weapon = revision.ValueRO.Weapon;
+                bool ranged = weapon == profile.Value.Bow;
+                var held = new ActiveWeapon { Set = ranged ? 1 : 0, Weapon = weapon };
+                var belt = SystemAPI.GetBuffer<BeltSlot>(actor);
+                int width = SystemAPI.GetComponent<ContainerInfo>(actor).Width;
                 belt.Clear();
-                foreach (var item in items)
+                foreach (var item in inventories[actor])
                 {
-                    if (item.X >= grid.ValueRO.Width)
-                        belt.Add(new BeltSlot { Slot = item.X - grid.ValueRO.Width, Uid = item.Uid });
-                    else if (item.X == -1)
+                    if (item.X >= width)
                     {
-                        if (item.Y == (set == 0 ? 1 : 12)) held.Item = item.Item;
-                        // EquipmentSlot values are serialized into the inventory. Build a full
-                        // snapshot each pass so an unequip also clears the corresponding mesh.
-                        switch (item.Y)
-                        {
-                            case 3: held.Head = item.Item; break;
-                            case 4: held.Chest = item.Item; break;
-                            case 5: held.Legs = item.Item; break;
-                            case 6: held.Back = item.Item; break;
-                            case 7: held.Hands = item.Item; break;
-                            case 8: held.Feet = item.Item; break;
-                        }
+                        belt.Add(new BeltSlot { Slot = item.X - width, Uid = item.Uid });
+                        continue;
+                    }
+                    if (item.X != -1) continue;
+                    if (item.Y == (ranged ? 12 : 1)) held.Item = item.Item;
+                    switch (item.Y)
+                    {
+                        case 3: held.Head = item.Item; break;
+                        case 4: held.Chest = item.Item; break;
+                        case 5: held.Legs = item.Item; break;
+                        case 6: held.Back = item.Item; break;
+                        case 7: held.Hands = item.Item; break;
+                        case 8: held.Feet = item.Item; break;
                     }
                 }
-                active.ValueRW = held;
+                SystemAPI.SetComponent(actor, held);
+                revision.ValueRW.BeltPending = false;
             }
         }
     }
-
 }

@@ -40,6 +40,7 @@ namespace Emberdelve.Simulation.Combat
                 bool enemy = SystemAPI.HasComponent<EnemyTag>(actor);
                 int indexInKit, age;
                 quaternion aim;
+                float pitch = 0f;
                 if (enemy)
                 {
                     if (!server) continue;
@@ -55,7 +56,9 @@ namespace Emberdelve.Simulation.Combat
                     if (weapon.Phase != AttackPhase.Active) continue;
                     indexInKit = weapon.Step;
                     age = now.TicksSince(weapon.Started);
-                    aim = CombatClock.Rotation(SystemAPI.GetComponent<LookAngles>(actor).Degrees);
+                    var angles = SystemAPI.GetComponent<LookAngles>(actor).Degrees;
+                    aim = CombatClock.Rotation(angles);
+                    pitch = angles.y;
                 }
                 ref var k = ref kit.ValueRO.Value.Value;
                 ref var step = ref k.Steps[indexInKit];
@@ -69,8 +72,9 @@ namespace Emberdelve.Simulation.Combat
                 var world = CombatTrace.Snapshot(now, back, saved, history, ref physics, out var seen);
                 for (int j = start; j < step.Path.Length && step.Path[j].Tick == age; ++j)
                 {
-                    float3 a = eye + math.rotate(aim, step.Path[j].A);
-                    float3 tip = eye + math.rotate(aim, step.Path[j].B);
+                    CombatTrace.Edge(ref step, j, pitch, out var grip, out var edge);
+                    float3 a = eye + math.rotate(aim, grip);
+                    float3 tip = eye + math.rotate(aim, edge);
                     float3 b = tip;
                     bool wall = CombatTrace.ClipWall(world, a, ref b, step.Radius,out var obstacle);
                     CombatTrace.Bodies(world, a, b, step.Radius, ref bodies);

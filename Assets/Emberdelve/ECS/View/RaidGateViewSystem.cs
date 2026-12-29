@@ -60,6 +60,7 @@ namespace Emberdelve.View
             }
             root.SetActive(true);
             bool exit = data.Floor == RaidProgressRules.FinalFloor;
+            bool approach = data.Held > 0;
             for (int i = 0; i < gates.Length; ++i)
             {
                 if (i >= data.Gates)
@@ -78,7 +79,9 @@ namespace Emberdelve.View
                     gates[i].transform.position = (Vector3)grid.Center(sites.Cell(i))+Vector3.up*1.1f;
                     if (exit) gates[i].GetComponent<DescentPortalVisual>().ShowExit();
                 }
+                approach |= (gates[i].transform.position-camera.transform.position).sqrMagnitude <= 100f;
             }
+            if (!exit && approach) World.GetExistingSystemManaged<RoomViewSystem>()?.ApproachGate(data.Floor);
             if (floor == data.Floor && Mathf.Abs(radius-data.Radius) < .05f) return;
             floor = data.Floor;
             radius = data.Radius;

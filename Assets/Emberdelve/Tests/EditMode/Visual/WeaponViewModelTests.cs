@@ -156,8 +156,8 @@ namespace Emberdelve.Tests.Visual
             Assert.IsNotNull(set);
             var expected = new Dictionary<string, string>
             {
-                // Warrior and archer: the arms of their own third-person body (owner, 7 Dec 2026); the mage has no body yet.
-                { "warrior", "WarriorBodyArms" }, { "archer", "ArcherBodyArms" }, { "mage", "VelvetGloveArms" },
+                // The fallback prefabs remain available in the view-model catalogue.
+                { "warrior", "PlateGauntletArms" }, { "archer", "LeatherGloveArms" }, { "mage", "VelvetGloveArms" },
             };
             foreach (var pair in expected)
             {
@@ -174,17 +174,31 @@ namespace Emberdelve.Tests.Visual
                 var data = AssetDatabase.LoadAssetAtPath<CharacterClassData>(path);
                 Assert.IsNotNull(data, path);
                 Assert.IsTrue(expected.ContainsKey(data.classId), path + " has class arms");
-                // The same parts and material as the class's third-person body.
-                var body = new Dictionary<string, Material>();
-                foreach (var renderer in data.characterVisual.GetComponentsInChildren<SkinnedMeshRenderer>(true))
-                    if (renderer.gameObject.activeSelf) body[renderer.name] = renderer.sharedMaterial;
-                var parts = set.ArmsFor(data.classId).GetComponentsInChildren<SkinnedMeshRenderer>(true);
-                Assert.Greater(parts.Length, 1, data.classId + ": skin and covering");
-                foreach (var part in parts)
+                // The actual first-person camera binds to the same body, with no second set of arms.
+                Assert.IsTrue(BodyFirstPersonView.Enabled);
+                var model = Object.Instantiate(data.characterVisual);
+                try
                 {
-                    Assert.IsTrue(body.TryGetValue(part.name, out Material material), data.classId + ": first-person part '" + part.name + "' is a part of the body");
-                    Assert.AreSame(material, part.sharedMaterial, data.classId + "/" + part.name + ": the body's material");
+                    var skins = model.GetComponentsInChildren<SkinnedMeshRenderer>();
+                    Assert.IsNotEmpty(skins, data.classId);
+                    var materials = System.Array.ConvertAll(skins, skin => skin.sharedMaterial);
+                    var view = model.AddComponent<BodyFirstPersonView>();
+                    view.Bind(null, model);
+                    var anim = model.GetComponentInChildren<Animator>();
+                    Assert.AreSame(anim.GetBoneTransform(HumanBodyBones.Head), view.Head);
+                    Assert.IsTrue(view.TryEye(out _));
+                    Assert.IsNull(model.GetComponentInChildren<FirstPersonArmsDriver>(true));
+                    CollectionAssert.AreEqual(skins, model.GetComponentsInChildren<SkinnedMeshRenderer>());
+                    for (int i = 0; i < skins.Length; ++i)
+                    {
+                        Assert.IsNotNull(materials[i]);
+                        Assert.AreSame(materials[i], skins[i].sharedMaterial, skins[i].name);
+                    }
+                    foreach (var hand in new[] { HumanBodyBones.RightHand, HumanBodyBones.LeftHand })
+                        Assert.IsTrue(System.Array.Exists(skins, skin => System.Array.IndexOf(skin.bones, anim.GetBoneTransform(hand)) >= 0),
+                            data.classId + " carries " + hand);
                 }
+                finally { Object.DestroyImmediate(model); }
             }
         }
 
@@ -352,13 +366,29 @@ namespace Emberdelve.Tests.Visual
                 Animator animator = instance.GetComponentInChildren<Animator>(true);
                 Assert.AreEqual(Quaternion.identity, animator.transform.localRotation, "no extra yaw: the live Animator pose faces +Z itself");
 
-                EmberdelveFirstPersonArms.Evaluate(animator, EmberdelveEnemyVisualFactory.FindClip(EmberdelveEnemyVisualFactory.Find(name).Idle), 0f);
+                var idle = EmberdelveLocomotionControllers.StateClip(animator.runtimeAnimatorController as AnimatorController, "Idle");
+                Assert.IsNotNull(idle);
+                EmberdelveFirstPersonArms.Evaluate(animator, idle, 0f);
                 Transform rightShoulder = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
                 Transform leftShoulder = animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
                 Transform toes = animator.GetBoneTransform(HumanBodyBones.RightToes);
                 Transform foot = animator.GetBoneTransform(HumanBodyBones.RightFoot);
-                Assert.Greater(instance.transform.InverseTransformPoint(rightShoulder.position).x, instance.transform.InverseTransformPoint(leftShoulder.position).x, "the enemy's right is +X: it faces +Z");
-                if (toes != null && foot != null) Assert.Greater(toes.position.z, foot.position.z, "the toes point to +Z");
+                float shoulderSpan = instance.transform.InverseTransformVector(rightShoulder.position - leftShoulder.position).x;
+                if (EmberdelveAshenWarden.UsesOriginalModel(name))
+                {
+                    // In AshenWarden.fbx ShoulderR (maul side) is at -X, ShoulderL (shield) at +X.
+                    // Check the forward axis independently on both feet in the sampled Idle pose.
+                    Assert.Less(shoulderSpan, 0f, "authored Warden shoulder order");
+                    Assert.IsNotNull(toes);
+                    Assert.IsNotNull(foot);
+                    var otherToes = animator.GetBoneTransform(HumanBodyBones.LeftToes);
+                    var otherFoot = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
+                    Assert.Greater(instance.transform.InverseTransformVector(otherToes.position - otherFoot.position).z,
+                        0f, "Warden's left toes point to +Z");
+                }
+                else Assert.Greater(shoulderSpan, 0f, "the enemy's right is +X");
+                if (toes != null && foot != null)
+                    Assert.Greater(instance.transform.InverseTransformVector(toes.position - foot.position).z, 0f, "the toes point to +Z");
             }
             finally { Object.DestroyImmediate(instance); }
         }
@@ -370,6 +400,26 @@ namespace Emberdelve.Tests.Visual
             GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(EmberdelveEnemyVisualFactory.PrefabPath(name)));
             try
             {
+                if (EmberdelveAshenWarden.UsesOriginalModel(name))
+                {
+                    var bones = instance.GetComponentsInChildren<Transform>(true);
+                    var grip = System.Array.Find(bones, x => x.name == "MaulGrip");
+                    var tip = System.Array.Find(bones, x => x.name == "MaulTip");
+                    var socket = System.Array.Find(bones, x => x.name == "ShieldSocket");
+                    Assert.IsNotNull(grip);
+                    Assert.IsNotNull(tip);
+                    Assert.IsNotNull(socket);
+                    Assert.AreSame(EmberdelveEnemyVisualFactory.FindHandBone(instance.transform, true), grip.parent);
+                    Assert.AreSame(EmberdelveEnemyVisualFactory.FindHandBone(instance.transform, false), socket.parent);
+                    Assert.AreSame(grip, tip.parent);
+                    Assert.That(Vector3.Distance(grip.position, tip.position),
+                        Is.EqualTo(.77f * EmberdelveEnemyVisualFactory.NormalHeight / 1.948f).Within(.005f));
+                    var skin = instance.GetComponentInChildren<SkinnedMeshRenderer>(true);
+                    Assert.AreEqual(EmberdelveAshenWarden.ModelPath, AssetDatabase.GetAssetPath(skin.sharedMesh));
+                    CollectionAssert.Contains(skin.bones, grip);
+                    CollectionAssert.Contains(skin.bones, socket);
+                    return;
+                }
                 CheckWeapon(EmberdelveEnemyVisualFactory.FindHandBone(instance.transform, true), v.MainHand, v.MainHandSource, v.MainHandLength);
                 CheckWeapon(EmberdelveEnemyVisualFactory.FindHandBone(instance.transform, false), v.OffHand, v.OffHandSource, v.OffHandSize);
             }

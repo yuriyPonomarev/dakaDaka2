@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEditor.Animations;
+using Emberdelve.AI;
 using UnityEngine;
 using Emberdelve.Combat;
 using Emberdelve.Core;
@@ -242,11 +244,50 @@ namespace Emberdelve.Tests.Visual
                     AssertFullTurns(pattern, timing, scene, end.Yaw - start.Yaw);
                 else
                 {
+                    if (pattern.patternId == "maul_sweep")
+                    {
+                        // This NPC's first key is 74 cm left and 65 cm above its
+                        // eye, beyond the reach of the player's short-sword arm.
+                        // Verify the unclipped view target and the actual animated
+                        // hand on the rig from which the attack was sampled.
+                        Vector3 targetStart = FirstPersonArmsDriver.SwingHand(start.Base, 1f);
+                        Vector3 targetEnd = FirstPersonArmsDriver.SwingHand(end.Base, 1f);
+                        Assert.Greater(targetEnd.x, targetStart.x, patternName + ": hand target travels right");
+                        MeasureMaulGrip(pattern, out handStart, out handEnd);
+                    }
                     if (pattern.kind == SwingKind.HorizontalLeftToRight) Assert.Greater(handEnd.x, handStart.x, patternName + ": left-to-right moves the hand to the right");
                     if (pattern.kind == SwingKind.HorizontalRightToLeft) Assert.Less(handEnd.x, handStart.x, patternName + ": right-to-left moves the hand to the left");
                 }
                 if (pattern.kind == SwingKind.Overhead) Assert.Greater(PitchDownOf(tipEnd), PitchDownOf(tipStart) + 20f, patternName + ": the overhead comes down");
             }
+        }
+
+        private static void MeasureMaulGrip(SwingPatternData pattern, out Vector3 start, out Vector3 end)
+        {
+            var enemy = AssetDatabase.LoadAssetAtPath<EnemyData>("Assets/Emberdelve/Data/Enemy_AshenWarden.asset");
+            Assert.AreSame(pattern, enemy.attackWeapon.swingPatterns[0]);
+            var model = Object.Instantiate(Resources.Load<GameObject>("Emberdelve/NetEnemyVisuals/EnemyVisual_Warrior"));
+            try
+            {
+                model.transform.localScale = Vector3.one * enemy.BodyScale;
+                var animator = model.GetComponentInChildren<Animator>();
+                var grip = System.Array.Find(animator.GetComponentsInChildren<Transform>(), bone => bone.name == "MaulGrip");
+                Assert.IsNotNull(grip);
+                var controller = (AnimatorController)animator.runtimeAnimatorController;
+                var clip = EmberdelveLocomotionControllers.StateClip(controller, EnemyAttackPhase.StateName(0));
+                Assert.IsNotNull(clip);
+                EnemyAttackPhase.SweepWindow(0, out float first, out float last);
+                Vector3 Sample(float t)
+                {
+                    EmberdelveFirstPersonArms.Evaluate(animator, clip, t * clip.length);
+                    return grip.position - Vector3.up * EnemyAgent.AttackEyeHeight;
+                }
+                start = Sample(first);
+                end = Sample(last);
+                Assert.That(Vector3.Distance(start, pattern.ActivePose(0f).Base), Is.LessThan(.005f));
+                Assert.That(Vector3.Distance(end, pattern.ActivePose(1f).Base), Is.LessThan(.005f));
+            }
+            finally { Object.DestroyImmediate(model); }
         }
 
         private static void AssertFullTurns(SwingPatternData pattern, in SwingTiming timing, Scene scene, float authoredYaw)
@@ -338,11 +379,42 @@ namespace Emberdelve.Tests.Visual
             }
         }
 
-        [TestCaseSource(nameof(PatternNames))]
+        // A maul or polearm can exceed the one-handed sword rig's reach.
+        // Test the camera-space projection throughout those arcs separately.
+        private static IEnumerable<string> SwordPatterns()
+        {
+            foreach (string name in PatternNames())
+                if (name.StartsWith("Pattern_Sword", System.StringComparison.Ordinal)) yield return name;
+        }
+
+        private static IEnumerable<string> OtherPatterns()
+        {
+            foreach (string name in PatternNames())
+                if (!name.StartsWith("Pattern_Sword", System.StringComparison.Ordinal)) yield return name;
+        }
+
+        [TestCaseSource(nameof(OtherPatterns))]
+        public void ViewHand_ProjectsTheWholeNonSwordArcInsideTheCamera(string patternName)
+        {
+            SwingPatternData pattern = Pattern(patternName);
+            SwingTiming timing = pattern.Timing;
+            using (Scene scene = Scene.Create(SwordId, ShieldId))
+            {
+                for (int i = 0; i <= 16; ++i)
+                {
+                    float time = timing.Total * i / 16f;
+                    WeaponVisualRig.SamplePresentation(pattern, timing, time, FirstPersonArmsDriver.PatternRest,
+                        WeaponVisualRig.ReadyRotation, false, out Vector3 presentedBase, out _);
+                    Vector3 grip = FirstPersonArmsDriver.ClampToView(scene.Camera, FirstPersonArmsDriver.ViewHand(presentedBase));
+                    Assert.Greater(grip.z, scene.Camera.nearClipPlane, patternName + " step " + i);
+                    Assert.IsTrue(scene.InFrustum(scene.Camera.transform.TransformPoint(grip)), patternName + " step " + i);
+                }
+            }
+        }
+
+        [TestCaseSource(nameof(SwordPatterns))]
         public void SwordGrip_FollowsTheAcceptedLoweredPresentation_ThroughTheWholeSwing(string patternName)
         {
-            // The one-handed sword's own patterns: other weapons' arcs (a maul, a club) are beyond a sword arm's reach.
-            if (!patternName.StartsWith("Pattern_Sword")) Assert.Ignore("not a one-handed sword pattern");
             SwingPatternData pattern = Pattern(patternName);
             SwingTiming timing = pattern.Timing;
             using (Scene scene = Scene.Create(SwordId, ShieldId))

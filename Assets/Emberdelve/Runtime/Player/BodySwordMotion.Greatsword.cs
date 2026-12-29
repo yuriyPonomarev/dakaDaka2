@@ -373,10 +373,15 @@ namespace Emberdelve.Player
             public Transform Thumb, Base, Tip;
         }
         private HiltArm _hiltRight, _hiltLeft;
+        private const float GreatTransferHold = .31f, GreatTransferEnd = .52f;
+        private HiltArm _cutRight, _cutLeft;
+        private bool _followingCut;
         private float _replyTime, _replyRelease;
         private void ReleaseGreatsword()
         {
             _hiltRight = _hiltLeft = default;
+            _cutRight = _cutLeft = default;
+            _followingCut = false;
             _replyTime = _replyRelease = 0f;
             _table = new BodySwordMotion.Tracker();
             _holdWeight = 0f;
@@ -540,9 +545,9 @@ namespace Emberdelve.Player
             _table.TailMove?.PatternId == "great_cut_3" ? Ease(.60f, .45f, _table.TailAt) : 0f;
 
         // The third cut turns the upper arms past the solvers' 65 degrees, up to the body's range
-        // (ShoulderInwardMost; Stand_Attack_03 right arm 103 at 0 s, 100 at 1.4 s). The other cuts
-        // keep 65: there the wider turn put the forearms through each other (14 Dec 2026: thrust
-        // 0.4-0.73 s, second cut 1.0-1.27 s, reply 0.9 s).
+        // (ShoulderInwardMost; Stand_Attack_03 right arm 103 at 0 s, 100 at 1.4 s). Only
+        // the lead arm enters this range early, while setting up the high transfer.
+        // Keep 65 on the thrust and the reply where a wider turn crossed the arms.
         private float GreatWideRoll() => _table.TailMove?.PatternId == "great_cut_3" ? 1f : 0f;
 
         private float GreatHighPass() => _table.TailMove?.PatternId == "great_slash_lr" ? (1f - GreatSecondAsReply()) *
@@ -555,6 +560,65 @@ namespace Emberdelve.Player
             Remember(collar);
             Quaternion turn = Quaternion.FromToRotation(shoulder.position - collar.position, _frame.Rotation * goal);
             collar.rotation = Quaternion.RotateTowards(Quaternion.identity, turn, degrees) * collar.rotation;
+        }
+
+        // Stand_Attack_02 ends above the right shoulder. Keep the lead elbow on
+        // the outside while the support comes forward under the visor. On the way
+        // into Stand_Attack_03 both contacts travel around the helmet together.
+        // On interruption the point instead springs up before the hands come down.
+        private float GreatHighTransfer(ref Vector3 grip, ref Vector3 axis, ref Vector3 rightHint,
+            ref Vector3 leftHint, in BodySwordMotion.Pose pose)
+        {
+            float t = _table.TailAt;
+            float carry = 0f, exchange = 0f, rebound = 0f;
+            if (_table.TailMove?.PatternId == "great_cut_3")
+            {
+                exchange = Ease(-.077f, .067f, t) * Ease(GreatTransferEnd, GreatTransferHold, t);
+                carry = exchange;
+            }
+            else if (_recoil && _patternId == "great_slash_lr")
+            {
+                float at = _timing.Windup + _stopFraction * _timing.Active;
+                float age = _recoilProgress * _timing.WallRecoil;
+                rebound = Ease(.625f, .715f, at) * Ease(0f, .105f, age) * Ease(.54f, .39f, age);
+                carry = rebound;
+            }
+            if (carry <= 0f) return 0f;
+
+            Quaternion frame = _frame.Rotation;
+            Vector3 right = new Vector3(.175f, .145f, .155f);
+            Vector3 left = new Vector3(.225f, .085f, .090f);
+            if (exchange > 0f)
+            {
+                CarryShoulder(_rightClavicle, _rightShoulder, new Vector3(1f, .10f, .15f), 30f * exchange);
+                CarryShoulder(_leftClavicle, _leftShoulder, new Vector3(.12f, .08f, 1f), 35f * exchange);
+                grip += frame * new Vector3(.055f, -.062f, .076f) * exchange;
+                // Turn the pommel forward with the lower hand while the point
+                // crosses to the left. Release into the measured overhead arc.
+                float turn = Ease(.35f, .195f, t) * exchange;
+                axis = Quaternion.AngleAxis(-32f * turn, frame * Vector3.up) * axis;
+                axis = Quaternion.AngleAxis(-12f * turn, Vector3.Cross(frame * Vector3.up, axis)) * axis;
+                right = Vector3.Lerp(right, new Vector3(.215f, .145f, .075f), exchange);
+                left = Vector3.Lerp(left, new Vector3(.185f, .027f, .235f), exchange);
+            }
+            if (rebound > 0f)
+            {
+                CarryShoulder(_rightClavicle, _rightShoulder, new Vector3(1f, .05f, .3f), 24f * rebound);
+                grip += frame * new Vector3(.062f, -.015f, .06f) * rebound;
+                axis = Vector3.Slerp(axis, frame * new Vector3(.40f, .90f, .16f).normalized, rebound);
+                // Back away from the contact to the left first. Going directly up
+                // would pull the pommel and the supporting wrist through the lead cuff.
+                float age = _recoilProgress * _timing.WallRecoil;
+                float arc = Ease(0f, .055f, age) * Ease(.20f, .09f, age);
+                axis = (axis - frame * Vector3.right * (.76f * arc)).normalized;
+                right = Vector3.Lerp(right, new Vector3(.185f, -.02f, .18f), rebound);
+                left = Vector3.Lerp(left, new Vector3(.055f, -.11f, .23f), rebound);
+            }
+            // Express the new poles in the same frame as the keyed shoulder offsets.
+            Vector3 support = BodySwordMotion.GreatShoulder(pose.Body.Pelvis, pose.Body.ChestTurn, -1);
+            rightHint = Vector3.Lerp(rightHint, _frame.Eye + frame * (pose.RightShoulderJoint + right), carry);
+            leftHint = Vector3.Lerp(leftHint, _frame.Eye + frame * (support + left), carry);
+            return carry;
         }
 
         private void PoseGreatsword(Transform sword, Vector3 grip, Vector3 axis, Vector3 rightHint, Vector3 leftHint, float weight)
@@ -638,6 +702,66 @@ namespace Emberdelve.Player
             }
             float lateralBend = Mathf.Lerp(.3f, 1.5f, handoff);
             Vector3 elbowSide = _frame.Rotation * new Vector3(Mathf.Lerp(lateralBend, 1f, outside), 1f, 0f);
+
+            // The helmet detour changes which elbow solution the next frame
+            // chooses. During the detour only, keep following the keyed cut too,
+            // then unwind into its hand frame before the blade becomes active.
+            bool overhead = _table.TailMove?.PatternId == "great_cut_3";
+            if (overhead && t < GreatTransferEnd)
+            {
+                if (!_followingCut)
+                {
+                    _cutRight = _hiltRight;
+                    _cutLeft = _hiltLeft;
+                    _followingCut = true;
+                }
+                float release = Ease(GreatTransferHold, GreatTransferEnd, t);
+                if (release > 0f)
+                {
+                    UnwindToCut(ref _hiltRight, _cutRight, release);
+                    UnwindToCut(ref _hiltLeft, _cutLeft, release);
+                }
+                Vector3 target = grip, direction = axis;
+                SolveHilt(ref target, ref direction, rightHint, leftHint, pose, clearance, elbowSide, 0f,
+                    _cutRight, _cutLeft, out var lead, out var support, out _);
+                _cutRight = lead.State;
+                _cutLeft = support.State;
+            }
+            else if (_followingCut)
+            {
+                if (overhead)
+                {
+                    _hiltRight = _cutRight;
+                    _hiltLeft = _cutLeft;
+                }
+                _followingCut = false;
+            }
+            float transfer = GreatHighTransfer(ref grip, ref axis, ref rightHint, ref leftHint, pose);
+            SolveHilt(ref grip, ref axis, rightHint, leftHint, pose, clearance, elbowSide, transfer,
+                _hiltRight, _hiltLeft, out var right, out var left, out var fingers);
+            _hiltRight = right.State;
+            _hiltLeft = left.State;
+            PlaceHiltHand(0, right, ref _hiltRight);
+            PlaceHiltHand(1, left, ref _hiltLeft);
+            RollThroughHighCut(grip, axis);
+            sword.localScale = Vector3.one;
+            sword.SetPositionAndRotation(grip, Quaternion.LookRotation(axis, Vector3.Cross(axis, fingers)) * Quaternion.Euler(90f, 0f, 0f));
+        }
+
+        private static void UnwindToCut(ref HiltArm shown, in HiltArm cut, float weight)
+        {
+            shown.Bend = Vector3.Slerp(shown.Bend, cut.Bend, weight);
+            shown.Knuckles = Vector3.Slerp(shown.Knuckles, cut.Knuckles, weight);
+            shown.Fingers = Vector3.Slerp(shown.Fingers, cut.Fingers, weight);
+            shown.Twist = Mathf.Lerp(shown.Twist, cut.Twist, weight);
+            shown.Tilt = Mathf.Lerp(shown.Tilt, cut.Tilt, weight);
+            shown.Flex = Mathf.Lerp(shown.Flex, cut.Flex, weight);
+        }
+
+        private void SolveHilt(ref Vector3 grip, ref Vector3 axis, Vector3 rightHint, Vector3 leftHint,
+            in BodySwordMotion.Pose pose, float clearance, Vector3 elbowSide, float transfer,
+            in HiltArm rightMemory, in HiltArm leftMemory, out HandFit right, out HandFit left, out Vector3 fingers)
+        {
             // Read the elbow offsets from the turned shoulders, even over walking legs.
             rightHint += _anatomy.UpperArm[0].position - (_frame.Eye + _frame.Rotation * pose.RightShoulderJoint);
             leftHint += _anatomy.UpperArm[1].position - (_frame.Eye + _frame.Rotation *
@@ -647,8 +771,8 @@ namespace Emberdelve.Player
             float lift = Mathf.InverseLerp(.20f, .43f, Vector3.Dot((rightHint - _anatomy.UpperArm[0].position).normalized, _frame.Rotation * Vector3.up));
             float bend = 25f * lift;
             Vector3 original = axis;
-            HandFit right = default, left = default;
-            Vector3 fingers = Vector3.zero;
+            right = left = default;
+            fingers = Vector3.zero;
             // Keep the handle rigid. If one wrist runs into its limit, move both contacts
             // together before applying either arm. A trial does not advance the arm's clock.
             for (int pass = 0; pass < 10; pass++)
@@ -666,8 +790,8 @@ namespace Emberdelve.Player
                     Quaternion orientation = Quaternion.LookRotation(axis, Vector3.Cross(axis, fingers)) * Quaternion.Euler(90f, 0f, 0f);
                     grip += OffHead(grip, orientation, _modelLength);
                 }
-                right = FitHiltArm(0, grip, axis, rightHint, lead, _hiltRight, clearance, elbowSide, bend);
-                left = FitHiltArm(1, grip - axis * SecondHandBelow, axis, leftHint, support, _hiltLeft, clearance, elbowSide);
+                right = FitHiltArm(0, grip, axis, rightHint, lead, rightMemory, clearance, elbowSide, bend, transfer);
+                left = FitHiltArm(1, grip - axis * SecondHandBelow, axis, leftHint, support, leftMemory, clearance, elbowSide, 0f, transfer);
                 if (pass == 9) break;
                 Vector3 correction = right.Residual + left.Residual;
                 if (Vector3.Dot(right.Residual, left.Residual) > 0f)
@@ -691,16 +815,60 @@ namespace Emberdelve.Player
                 grip += correction;
                 axis = next;
             }
-            _hiltRight = right.State;
-            _hiltLeft = left.State;
-            PlaceHiltHand(0, right, ref _hiltRight);
-            PlaceHiltHand(1, left, ref _hiltLeft);
-            sword.localScale = Vector3.one;
-            sword.SetPositionAndRotation(grip, Quaternion.LookRotation(axis, Vector3.Cross(axis, fingers)) * Quaternion.Euler(90f, 0f, 0f));
+        }
+
+        // The raised cut rolls the leading cuff past the support thumb. Swivel
+        // each chain around its own fixed contact. This leaves both the blade
+        // segment and the wrist angles from the solve unchanged.
+        private void RollThroughHighCut(Vector3 grip, Vector3 axis)
+        {
+            if (!_rightClavicle) return;
+            Vector3 support = grip - axis * SecondHandBelow;
+            if (_table.TailMove?.PatternId == "great_cut_3")
+            {
+                // Both collars follow the exchange. Keep the lower cuff outside
+                // the lead one until the point has swung past the temple.
+                float exchange = Ease(.19f, .035f, _table.TailAt);
+                if (exchange <= 0f || !_leftClavicle) return;
+                Remember(_rightClavicle);
+                Remember(_leftClavicle);
+                _rightShoulder.rotation = Quaternion.AngleAxis(-17f * exchange, grip - _rightShoulder.position) * _rightShoulder.rotation;
+                _rightClavicle.rotation = Quaternion.AngleAxis(18f * exchange, grip - _rightClavicle.position) * _rightClavicle.rotation;
+                _leftClavicle.rotation = Quaternion.AngleAxis(14f * exchange, support - _leftClavicle.position) * _leftClavicle.rotation;
+                return;
+            }
+
+            float t;
+            if (_table.TailMove?.PatternId == "great_slash_lr") t = _table.TailAt;
+            else if (_recoil && _patternId == "great_slash_lr")
+                t = _timing.Windup + _stopFraction * _timing.Active;
+            else return;
+            float roll = Ease(.615f, .715f, t) * Ease(.935f, .825f, t);
+            // Keep the outside elbow through the rebound until the point is
+            // upright and the support wrist can drop below the forward hand.
+            float age = _recoil ? _recoilProgress * _timing.WallRecoil : 0f;
+            roll *= Ease(.235f, .16f, age);
+            if (roll <= 0f) return;
+            float rebound = Ease(0f, .05f, age);
+            Remember(_rightClavicle);
+            _rightShoulder.rotation = Quaternion.AngleAxis((-6f - 5f * rebound) * roll, grip - _rightShoulder.position) * _rightShoulder.rotation;
+            _rightClavicle.rotation = Quaternion.AngleAxis((15f + 3f * rebound) * roll, grip - _rightClavicle.position) * _rightClavicle.rotation;
+            // As the point comes forward, open the supporting collar and give
+            // back half that turn at the shoulder. Both pivots use the lower
+            // grip, leaving room between the cuffs without steering the blade.
+            float forward = Ease(.72f, .79f, t);
+            float open = _leftClavicle ? forward * (1f - rebound) : 0f;
+            float lowerTurn = Mathf.Lerp(22f, 14f, forward) - 6f * rebound - 3f * open;
+            _leftShoulder.rotation = Quaternion.AngleAxis(lowerTurn * roll, support - _leftShoulder.position) * _leftShoulder.rotation;
+            if (open > 0f)
+            {
+                Remember(_leftClavicle);
+                _leftClavicle.rotation = Quaternion.AngleAxis(6f * open * roll, support - _leftClavicle.position) * _leftClavicle.rotation;
+            }
         }
 
         private HandFit FitHiltArm(int side, Vector3 target, Vector3 axis, Vector3 pole, Vector3 fingerKey, HiltArm memory,
-            float clearance = 0f, Vector3 elbowSide = default, float minBend = 0f)
+            float clearance = 0f, Vector3 elbowSide = default, float minBend = 0f, float transfer = 0f)
         {
             bool left = side == 1;
             Transform shoulder = _anatomy.UpperArm[side], elbow = _anatomy.LowerArm[side], wrist = _anatomy.Hand[side];
@@ -759,7 +927,8 @@ namespace Emberdelve.Player
             Vector3 open = _frame.Rotation * new Vector3(Mathf.Cos(bearing) * handSide, lift, Mathf.Sin(bearing) * handSide).normalized;
             // Reserve enough inward roll for the supporting arm while the guard is held.
             float inwardMargin = left && _guard ? 13f : 5f;
-            float inwardLimit = Mathf.Lerp(ShoulderInward, ShoulderInwardMost, GreatWideRoll());
+            // Reserve the extra lead-shoulder turn for the short high pass only.
+            float inwardLimit = Mathf.Lerp(ShoulderInward, ShoulderInwardMost, Mathf.Max(GreatWideRoll(), left ? 0f : transfer));
             Vector3 away = Vector3.ProjectOnPlane(elbowSide, axis).normalized;
             float elevationTarget = Vector3.Dot(preferred.normalized, poseUp) + .32f * lift;
             float elevationWeight = Mathf.Lerp(60000f, 900000f, Mathf.InverseLerp(.05f, .28f, elevationTarget));
@@ -819,7 +988,7 @@ namespace Emberdelve.Player
                     // the turn of the forearm. Follow the authored elbow height through the turn.
                     float score = 700f * excess * excess + 4500000f * crossed * crossed + 300000f * raised * raised +
                         2f * handTurn * handTurn + 1.25f * over * over + 1.6f * sideOver * sideOver + 30f * spike * spike +
-                        (11500f + 60000f * temple) * (1f - Vector3.Dot(desired, candidate)) + (tracking ? 2200f * (1f - Vector3.Dot(previous, candidate)) : 0f);
+                        (11500f + 60000f * Mathf.Max(temple, transfer)) * (1f - Vector3.Dot(desired, candidate)) + (tracking ? 2200f * (1f - Vector3.Dot(previous, candidate)) : 0f);
                     float elevation = Vector3.Dot(arm, poseUp);
                     float heightError = elevation - elevationTarget;
                     score += elevationWeight * heightError * heightError;

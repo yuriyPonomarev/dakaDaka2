@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Emberdelve.Player
 {
@@ -177,6 +178,26 @@ namespace Emberdelve.Player
             }
 
             private static readonly Dictionary<long, Shape> Shapes = new Dictionary<long, Shape>();
+
+            // The key includes mesh instance IDs. Once a scene unloads its assets,
+            // these IDs no longer identify the same gloves on the next visit.
+            // Live grips retain their measured shape. Additive sections share the cache.
+            [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+            private static void StartSceneCache()
+            {
+                Shapes.Clear();
+                SceneManager.sceneLoaded -= EnterScene;
+                SceneManager.sceneLoaded += EnterScene;
+            }
+
+            private static void EnterScene(Scene scene, LoadSceneMode mode)
+            {
+                if (mode == LoadSceneMode.Single) Shapes.Clear();
+            }
+#if (DEVELOPMENT_BUILD || EMBER_RAID_SAMPLE) && !UNITY_EDITOR
+            public static int CachedShapeCount => Shapes.Count;
+#endif
+
             private static readonly Quaternion[] Opened = new Quaternion[3];
             private static readonly float[] Turned = new float[3], Limit = new float[3];
 

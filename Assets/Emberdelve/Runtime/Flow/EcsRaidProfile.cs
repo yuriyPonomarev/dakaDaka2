@@ -32,9 +32,10 @@ namespace Emberdelve.Flow
             pending = null;
             SliceLauncher.TakeLobbyConnection = ConsumeConnection;
             if (NetLobbyBridge.UseEcs) NetLobbyBridge.Register(StartOnline,null);
-            View.RoomViewSystem.LoadModules = resource =>
+            View.RoomViewSystem.LoadModules = (resource,ready) =>
             {
-                var catalog = Resources.Load<Level.DungeonModuleCatalog>(resource);
+                var catalog = ready as Level.DungeonModuleCatalog;
+                if (!catalog) catalog = Resources.Load<Level.DungeonModuleCatalog>(resource);
                 return catalog ? Array.ConvertAll(catalog.Modules, room => room.gameObject) : null;
             };
             View.ChestViewSystem.PickupPrefab = key =>

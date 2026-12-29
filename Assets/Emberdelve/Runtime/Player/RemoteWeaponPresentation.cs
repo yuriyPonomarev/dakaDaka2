@@ -1061,6 +1061,102 @@ namespace Emberdelve.Player
             PlaceInFist(torch, 1f);
         }
 
+        // A short sword uses the animated stance and a procedural wrist. The idle
+        // right knee points too far out even before a strike. Swivel the knee about
+        // the hip-to-ankle line, keeping both the foot's position and its facing.
+        // Measure the blended pose: guarding and releasing a block can both exceed
+        // the avatar's radial limit even though the procedural hand alone is valid.
+        private void SettleShortSword()
+        {
+            if (_anatomy == null) return;
+            HumanJointRanges.Measure(_anatomy, _readings);
+            float roll = _readings[HumanJointRanges.Slot(HumanJointRanges.Motion.HipRoll, 0)];
+            if (!float.IsNaN(roll))
+            {
+                var range = HumanJointRanges.For(HumanJointRanges.Motion.HipRoll);
+                float kept = EaseIntoRange(roll, range.Min + RangeMargin, range.Max - RangeMargin);
+                if (Mathf.Abs(kept - roll) > .01f)
+                {
+                    Transform thigh = _anatomy.UpperLeg[0], foot = _anatomy.Foot[0];
+                    Remember(thigh); Remember(foot);
+                    Quaternion facing = foot.rotation;
+                    thigh.rotation = Quaternion.AngleAxis(kept - roll, foot.position - thigh.position) * thigh.rotation;
+                    foot.rotation = facing;
+                }
+            }
+
+            // Carry the entire arm out of the chest before seating the prop.
+            // A rigid shoulder turn preserves elbow flexion and forearm twist.
+            float across = _readings[HumanJointRanges.Slot(HumanJointRanges.Motion.ArmAcross, 0)];
+            float maxAcross = HumanJointRanges.For(HumanJointRanges.Motion.ArmAcross).Max - RangeMargin;
+            // Keep the correction local to the end of the wind-up. The hand
+            // has room to follow the blade again as it enters the active arc.
+            float outward = across - EaseUnder(across, maxAcross, 4f);
+            if (outward > .01f)
+            {
+                Remember(_rightShoulder);
+                Vector3 axis = Vector3.Cross(_rightElbow.position - _rightShoulder.position,
+                    _anatomy.ChestFrame * Vector3.right);
+                _rightShoulder.rotation = Quaternion.AngleAxis(outward, axis) * _rightShoulder.rotation;
+            }
+            float side = _readings[HumanJointRanges.Slot(HumanJointRanges.Motion.WristSide, 0)];
+            float relax = EaseIntoRange(side, -WristUlnar + RangeMargin, WristRadial - RangeMargin) - side;
+            if (Mathf.Abs(relax) > .01f)
+            {
+                Remember(_right);
+                Vector3 palm = Vector3.Cross(_middle.position - _right.position, KnuckleAxis);
+                _right.rotation = Quaternion.AngleAxis(relax, palm) * _right.rotation;
+            }
+        }
+
+        // The first short cut folds back beside the temple. Take the whole arm
+        // out to the sword side during the wind-up, preserving the wrist and
+        // elbow angles. Ease entirely back onto the cut before first contact.
+        private void OpenShortSwordWindup()
+        {
+            if (!_swing || _recoil || _patternId != "short_cut_1" || _timing.Windup <= 0f ||
+                _anatomy == null || !_eyeKnown || !_head) return;
+            float time = _elapsed / _timing.Windup;
+            float weight = Ease(.055f, .255f, time) * Ease(1f, .83f, time);
+            if (weight <= 0f) return;
+            Vector3 eye = _head.position + _head.rotation * _eyeInHead;
+            Vector3 right = _frame.Rotation * Vector3.right;
+            Vector3 shoulder = _rightShoulder.position;
+            Vector3 arm = _rightElbow.position - shoulder, fore = _right.position - _rightElbow.position;
+            Vector3 cuff = arm + .6f * fore;
+            float reach = cuff.magnitude;
+            if (reach < .01f) return;
+            float offset = Vector3.Dot(right, eye - shoulder) + .155f;
+            float held = Vector3.Dot(right, cuff);
+            if (held >= offset) return;
+            float angle = Mathf.Asin(Mathf.Clamp(offset / reach, -1f, 1f)) -
+                Mathf.Asin(Mathf.Clamp(held / reach, -1f, 1f));
+            Vector3 axis = Vector3.Cross(cuff, right);
+            float degrees = Mathf.Min(angle * Mathf.Rad2Deg, 48f) * weight;
+            Quaternion chest = Quaternion.Inverse(_anatomy.ChestFrame);
+            bool InRange(float turn)
+            {
+                Quaternion local = chest * Quaternion.AngleAxis(turn, axis);
+                Vector3 upper = local * arm.normalized;
+                float roll = HumanJointRanges.ArmRoll(upper, local * fore.normalized);
+                return upper.x >= -.70f && upper.z >= -.85f &&
+                    (float.IsNaN(roll) || (roll >= -ShoulderOutward + RangeMargin && roll <= ShoulderInwardMost - RangeMargin));
+            }
+            if (!InRange(degrees))
+            {
+                float lower = 0f, higher = degrees;
+                for (int i = 0; i < 6; i++)
+                {
+                    float mid = (lower + higher) * .5f;
+                    if (InRange(mid)) lower = mid;
+                    else higher = mid;
+                }
+                degrees = lower;
+            }
+            Remember(_rightShoulder);
+            _rightShoulder.rotation = Quaternion.AngleAxis(degrees, axis) * _rightShoulder.rotation;
+        }
+
         private void PoseMelee(Transform t)
         {
             PosedFromTable=PoseFromTable(t);
@@ -1157,6 +1253,11 @@ namespace Emberdelve.Player
                 }
             }
 
+            if (_mainId == "ashen_short_sword")
+            {
+                SettleShortSword();
+                OpenShortSwordWindup();
+            }
             Vector3 along=PlaceInFist(t,Mathf.Lerp(1f,_holdScale,_holdWeight));
 
             if(_main.twoHanded && _left!=null && _leftElbow!=null && _leftShoulder!=null)
@@ -1431,6 +1532,28 @@ namespace Emberdelve.Player
             return grip+along*((from+to)*.5f);
         }
 
+        // The extra overhead has a weapon path but no full-body keys. Keep
+        // the sword stance and lift the grip from that stance, instead of
+        // fading the arm to the unarmed idle at both ends of the attack.
+        private void PoseArmingOverhead(ref BodySwordMotion.Pose pose)
+        {
+            float at = _recoil ? _timing.Windup + _timing.Active * _stopFraction : _elapsed;
+            if (!SwingMotion.TrySample(_pattern, _timing, at, SwingMotion.Body,
+                out var grip, out var blade, out _, out float weight)) return;
+            if (_recoil) weight *= Ease(1f, 0f, _recoilProgress);
+
+            // The generic wind-up goes above the shoulder's reach. Raise the
+            // collar beside the temple and let the elbow travel out with it.
+            // Release onto the sampled cut at the original contact time.
+            float high = Mathf.InverseLerp(0f, .52f, grip.y);
+            grip += new Vector3(.165f, -.30f, .14f) * high;
+            pose.Grip = Vector3.Lerp(pose.Grip, grip, weight);
+            pose.Blade = Vector3.Slerp(pose.Blade, blade, weight).normalized;
+            pose.RightShoulder.x += 26f * high * weight;
+            pose.RightShoulderJoint.y += .068f * high * weight;
+            pose.Elbow += new Vector3(.10f, .36f, -.06f) * (high * weight);
+        }
+
         private bool PoseFromTable(Transform t)
         {
             bool stowing = _greatChange == GreatChange.Stowing;
@@ -1438,8 +1561,13 @@ namespace Emberdelve.Player
             if(tables==null) { _table.Hold=0f; _cantShiftSet=false; return false; }
             bool shield=!stowing && HoldsShield;
             bool great=stowing || _mainId == "two_handed_sword";
-            if(!BodySwordMotion.Step(_table,tables,_pattern,_swing,_elapsed,_timing,_recoil,_stopFraction,_recoilProgress,_guard && !shield,_reaction,shield,_poseDt,out var pose))
+            bool overhead = _mainId == "arming_sword" && _patternId == "sword_overhead" && (_swing || _recoil) &&
+                !_reaction.IsActive && !stowing;
+            if (!BodySwordMotion.Step(_table, tables, _pattern, _swing && !overhead, _elapsed, _timing,
+                _recoil && !overhead, _stopFraction, _recoilProgress, _guard && !shield && !overhead,
+                _reaction, shield, _poseDt, out var pose))
             { _cantShiftSet=false; return false; }
+            if (overhead) PoseArmingOverhead(ref pose);
             if (great && (_greatChange != GreatChange.None || _table.State == "ready"))
                 GreatReady(ref pose);
             _table.Hold=_holdWeight=Mathf.MoveTowards(_table.Hold,1f,_poseDt*HoldBlendIn);
@@ -1447,7 +1575,7 @@ namespace Emberdelve.Player
             if(pose.Body.Valid && _anatomy!=null) PoseStance(pose.Body,w); else TurnBody(pose,w);
             // Every melee weapon carried at the ready sways with the step; an attack, a guard or a reaction holds the chest still.
             float carry = tables == BodySwordMotion.Rapier ? Mathf.SmoothStep(0f, 1f, _walkCarryWeight) : _walkCarryWeight;
-            CarrySway(_table.State == "ready" && !_guard && !_reaction.IsActive && _greatChange == GreatChange.None ? carry : 0f, false, pose.Grip);
+            CarrySway(_table.State == "ready" && !overhead && !_guard && !_reaction.IsActive && _greatChange == GreatChange.None ? carry : 0f, false, pose.Grip);
             LeanWithGaze();
             // The keys' grips in the view frame, which the lean has carried with the chest.
             Quaternion aim=_frame.Rotation; Vector3 eye=_frame.Eye;

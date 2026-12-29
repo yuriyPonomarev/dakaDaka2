@@ -133,7 +133,13 @@ namespace Emberdelve.Visual.Tests
                 clips["Idle"].SampleAnimation(instance, 0f);
                 Vector3 offset = headBone.InverseTransformPoint(head.ToWorld().A);
                 Vector3 idleHead = head.ToWorld().A;
-                Assert.That(idleHead.y, Is.InRange(1.6f, 1.8f));
+                // The authored head joint is at the base of the skull. The spherical
+                // damage zone is centred ten centimetres above it in the bind pose.
+                Assert.AreSame(headBone, head.transform.parent);
+                Assert.That(headBone.position.y, Is.InRange(1.6f, 1.8f));
+                Assert.That(idleHead.y - headBone.position.y, Is.EqualTo(.10f).Within(.01f));
+                Assert.That(head.ToWorld().Radius, Is.EqualTo(.165f).Within(.001f));
+                Assert.That(head.ToWorld().B, Is.EqualTo(idleHead));
                 // Casting drops the knight into a deep lunge at .55 of the clip: the head zone goes with the head bone.
                 clips["Heavy"].SampleAnimation(instance, clips["Heavy"].length * .55f);
                 Assert.That(Vector3.Distance(head.ToWorld().A, headBone.TransformPoint(offset)), Is.LessThan(.001f));

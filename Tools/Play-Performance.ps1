@@ -1,6 +1,9 @@
 # Optional interactive Windows Player launcher. Use the tested D3D11 threading mode,
 # save profile, audio and network defaults. No persistent or system-wide scheduling changes.
-param([string]$PlayerPath = (Join-Path $PSScriptRoot 'EmberdelveNet.exe'))
+param(
+    [string]$PlayerPath = (Join-Path $PSScriptRoot 'EmberdelveNet.exe'),
+    [switch]$Ecs5
+)
 $ErrorActionPreference = 'Stop'
 
 function Get-DakaPerformanceMask {
@@ -52,6 +55,17 @@ if ($exe.Name -ne 'EmberdelveNet.exe' -or !(Test-Path -LiteralPath (Join-Path $e
     throw 'Select the EmberdelveNet.exe in a Windows Player build.'
 }
 # Manual play only. Do not locate or alter any other running player.
-$game = Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName -PassThru `
-    -ArgumentList '-force-d3d11','-force-gfx-jobs','legacy'
-Set-DakaPerformanceMask $game $mask
+$options = @('-force-d3d11','-force-gfx-jobs','legacy')
+if ($Ecs5) {
+    $gameProfile = Join-Path $exe.DirectoryName 'ECS-TestProfile'
+    [void][IO.Directory]::CreateDirectory($gameProfile)
+    $options += @('-job-worker-count','5','-ember-ecs-raid','--ember-profile-dir',('"'+$gameProfile+'"'))
+}
+$game = Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName -PassThru -ArgumentList $options
+try {
+    if ($Ecs5) {
+        try { $game.PriorityClass = [Diagnostics.ProcessPriorityClass]::AboveNormal }
+        catch { Write-Warning $_.Exception.Message }
+    }
+    Set-DakaPerformanceMask $game $mask
+} finally { $game.Dispose() }

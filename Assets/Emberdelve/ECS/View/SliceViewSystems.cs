@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Emberdelve.Components;
+using Unity.Burst;
 using Unity.CharacterController;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -152,6 +153,9 @@ namespace Emberdelve.View
                 if (item.Object) UnityEngine.Object.Destroy(item.Object);
             }
             Pool.Instances.Clear();
+            Emberdelve.Player.BodySight.Release(Pool.Camera);
+            Pool.Camera = null;
+            Pool.ObserverTarget = null;
             Pool = null;
         }
 
@@ -347,10 +351,47 @@ namespace Emberdelve.View
         }
     }
 
+    // The local blade's first wall check otherwise enters the managed physics
+    // query stack in the first frame of an attack. Keep both queries synchronous
+    // so the hand still yields before the camera reads the corrected head pose.
+    [BurstCompile]
+    internal static class PoseContacts
+    {
+        [BurstCompile]
+        public static int Blade(ref CollisionWorld world, in float3 start, in float3 end,
+            in CollisionFilter solids, out float3 point)
+        {
+            // RaycastInput.QueryContext contains a bool. Construct it on the Burst
+            // side so only blittable parameters cross the direct-call boundary.
+            var ray = new RaycastInput { Start = start, End = end, Filter = solids };
+            point = default;
+            if (!world.CastRay(ray, out var hit)) return 0;
+            point = hit.Position + hit.SurfaceNormal * .005f;
+            return 1;
+        }
+
+        [BurstCompile]
+        public static int Eyes(ref CollisionWorld world, in float3 origin, in float3 reach,
+            in CollisionFilter solids, out float3 offset)
+        {
+            const float clearance = .16f;
+            offset = default;
+            float length = math.length(reach);
+            if (length <= .001f || !world.SphereCast(origin, clearance, reach / length, length, out var wall, solids))
+                return 0;
+            offset = reach * (wall.Fraction - 1f);
+            return 1;
+        }
+    }
+
     [WorldSystemFilter(WorldSystemFilterFlags.ClientSimulation)]
     [UpdateInGroup(typeof(PresentationSystemGroup)), UpdateAfter(typeof(PoseInputSystem))]
     public partial class WeaponViewSystem : SystemBase
     {
+#if EMBER_RAID_SAMPLE
+        private static readonly bool traceCosts =
+            System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ember-sample-phases") >= 0;
+#endif
         protected override void OnUpdate()
         {
             var pool = World.GetExistingSystemManaged<ViewSpawnSystem>().Pool;
@@ -361,35 +402,43 @@ namespace Emberdelve.View
             foreach (var (view, actor) in SystemAPI.Query<RefRO<ViewId>>().WithAll<ViewPrefabId>().WithEntityAccess())
             {
                 var item = pool.Instances[view.ValueRO.Value];
+#if EMBER_RAID_SAMPLE
+                double poseStart = traceCosts ? UnityEngine.Time.realtimeSinceStartupAsDouble : 0;
+#endif
                 if (!item.Hidden)
                 {
                     if (item.Pose != null) item.Pose.Present(in item.Frame);
                     else item.Body?.Present(in item.Frame);
                 }
-                if (!item.Hidden && item.Pose != null && hasWorld)
+#if EMBER_RAID_SAMPLE
+                double wallStart = traceCosts ? UnityEngine.Time.realtimeSinceStartupAsDouble : 0;
+#endif
+                if (!item.Hidden && !item.Frame.Dead && item.Pose != null && hasWorld)
                 {
                     var world = physics.CollisionWorld;
                     if ((item.Frame.Swing || item.Frame.Recoiling) && item.Pose.Blade(out var grip, out var tip))
                     {
-                        var ray = new RaycastInput { Start = grip, End = tip, Filter = solids };
-                        if (world.CastRay(ray, out var hit))
-                            item.Pose.Brace((Vector3)(hit.Position + hit.SurfaceNormal * .005f) - tip);
+                        if (PoseContacts.Blade(ref world, grip, tip, solids, out var point) != 0)
+                            item.Pose.Brace((Vector3)point - tip);
                     }
 
                     // A lunge can carry the eyes beyond the character capsule, even
                     // after the blade has rebounded. Sweep from inside that capsule
                     // to the posed eyes, including helmet and near-plane clearance.
-                    if (!item.Frame.Dead && item.Pose.TryEye(out var eye))
+                    if (item.Pose.TryEye(out var eye))
                     {
-                        const float clearance = .16f;
                         float3 origin = item.Object.transform.position;
                         origin.y = eye.y;
                         float3 reach = (float3)eye - origin;
-                        float length = math.length(reach);
-                        if (length > .001f && world.SphereCast(origin, clearance, reach / length, length, out var wall, solids))
-                            item.Pose.YieldToWall((Vector3)(reach * (wall.Fraction - 1f)));
+                        if (PoseContacts.Eyes(ref world, origin, reach, solids, out var offset) != 0)
+                            item.Pose.YieldToWall((Vector3)offset);
                     }
                 }
+#if EMBER_RAID_SAMPLE
+                double end = traceCosts ? UnityEngine.Time.realtimeSinceStartupAsDouble : 0;
+                if (end-poseStart > .006 && item.Frame.Swing)
+                    Debug.Log($"[RaidPhase] swing={UnityEngine.Time.frameCount} local={item.Frame.Local} pose={(wallStart-poseStart)*1000:F2} wall={(end-wallStart)*1000:F2}");
+#endif
                 if (!SystemAPI.HasBuffer<ProjectileState>(actor) || (item.Pose == null && item.Monster == null)) continue;
                 var flight = SystemAPI.GetBuffer<ProjectileState>(actor);
                 for (int i = 0; i < flight.Length; i++)

@@ -17,8 +17,23 @@ namespace Emberdelve.Player
         {
             if (!_sliceBody) _sliceLevel = LayerMask.GetMask(Emberdelve.Components.LegacyLayers.Level);
             _sliceBody = true;
+            // Match IsShown on a rig. A pooled view can return with the same
+            // weapon IDs, so restore its renderers even without a weapon swap.
+            bool changedLife = frame.Dead != _sliceMotion.Dead;
             _sliceMotion = frame;
-            if (!frame.Fresh) return;
+            if (changedLife)
+            {
+                FinishGreatChange();
+                _canChangeGreat = false;
+                Visibility(_mainRenderers, !frame.Dead);
+                Visibility(_offRenderers, !frame.Dead);
+                if (frame.Dead && _quiver != null) _quiver.SetActive(false);
+                _swing = _recoil = _guard = _drawing = false;
+                _drawProgress = 0f;
+                _shownReachKnown = false;
+                ResetWallHands();
+            }
+            if (!frame.Fresh && !changedLife) return;
             ResetPosture();
             _turnRig = null;
             _lateralPhase = _lateralWeight = _lateralJog = 0f;

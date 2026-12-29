@@ -6,6 +6,7 @@ using Unity.NetCode;
 namespace Emberdelve.Components
 {
     // Immutable local-space paths are sampled by the original geometry implementation at bake time.
+    public struct AimEdge { public float3 A, B; }
     public struct EdgeSample { public float3 A, B; public int Tick; }
     public struct WarningSegment { public float3 A, B; public float Travel; }
     public struct SwingStep
@@ -14,6 +15,10 @@ namespace Emberdelve.Components
         public float Radius, PatternScale, ComboScale, Power;
         public float3 Movement;
         public BlobArray<EdgeSample> Path;
+        // Only moving-aim weapons need the original, regularly spaced animation samples.
+        public BlobArray<AimEdge> AimGrid;
+        public int AimStride;
+        public float PitchStep;
         public BlobArray<WarningSegment> Warning;
         public float2 ClipWindow;
         public float BotReach;

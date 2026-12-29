@@ -53,8 +53,7 @@ namespace Emberdelve.Components
         [GhostField] public int Set;
     }
 
-    public struct EquipmentRevision : IComponentData { public uint Version, Weapon; public bool Unshielded; }
-    public struct WeaponRef : IComponentData { public BlobAssetReference<CombatProfile> Kit; public uint Id; }
+    public struct EquipmentRevision : IComponentData { public uint Version, Weapon; public bool Unshielded, BeltPending; }
     public struct GuardShapeRef : IComponentData { public BlobAssetReference<CombatProfile> Kit; public bool Shield; }
 
     [GhostComponent(OwnerSendType = SendToOwnerType.SendToOwner)]

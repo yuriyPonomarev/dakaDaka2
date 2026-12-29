@@ -21,8 +21,8 @@ namespace Emberdelve.EditorTools
     ///   with each melee weapon through ready, guard, the whole combo, the riposte and the reactions, and with each bow and
     ///   crossbow through ready, the shot, the reload, the guard and the blocks, at 60 Hz with its state carried from frame
     ///   to frame as in the game;
-    /// - first person: the first-person arms posed by their driver for each melee weapon's patterns, at 60 Hz, and for each
-    ///   bow and crossbow through the guard, the draw and the reload;
+    /// - first person: the same body seen from its eyes for each melee pattern at 60 Hz.
+    ///   The separate legacy ranged preview still checks bow and crossbow guard, draw and reload;
     /// - clip: every clip of every humanoid character prefab (mobs, class bodies, arms), sampled alone at 30 Hz.
     /// Writes Logs/review/anatomy-audit/report.md and report.json. Batch: -executeMethod Emberdelve.EditorTools.EmberdelveAnatomyAudit.RunBatch (test mirror only).
     /// </summary>
@@ -100,7 +100,8 @@ namespace Emberdelve.EditorTools
                     foreach (WeaponData weapon in weapons) Progress(subjects, AuditBody(data.characterVisual, Path.GetFileNameWithoutExtension(classPath), weapon));
                     foreach (WeaponData weapon in Ranged()) Progress(subjects, AuditBody(data.characterVisual, Path.GetFileNameWithoutExtension(classPath), weapon));
                 }
-                foreach (WeaponData weapon in weapons) { Subject s = AuditFirstPerson(weapon); if (s != null) Progress(subjects, s); }
+                foreach (string name in new[] { "Warrior", "Archer" })
+                    foreach (WeaponData weapon in weapons) Progress(subjects, AuditFirstPerson(weapon, name));
                 foreach (WeaponData weapon in Ranged()) { Subject s = AuditFirstPersonRanged(weapon); if (s != null) Progress(subjects, s); }
                 foreach (GameObject prefab in HumanPrefabs()) foreach (Subject s in AuditClips(prefab)) Progress(subjects, s);
             }
@@ -194,6 +195,8 @@ namespace Emberdelve.EditorTools
             public Subject S; public GameObject Root; public Animator Animator; public AnimationClip Idle, Arms; public RemoteWeaponPresentation P;
             public BodySwordMotion.Tracker Table = new BodySwordMotion.Tracker(); public HumanJointRanges.Body Body; public EmberdelveBodyContacts Contacts;
             public WeaponData Weapon; public float Clock; public SwingFrame Frame;
+            public BodyFirstPersonView Eyes;
+            public Camera Camera;
             public bool Drawing, Reloading, Loaded; public float Charge, Progress;
             public int Steps; public System.Diagnostics.Stopwatch Watch = System.Diagnostics.Stopwatch.StartNew();
             public readonly Quaternion[] LastHand = new Quaternion[2]; public bool HasLastHand;
@@ -232,9 +235,14 @@ namespace Emberdelve.EditorTools
         }
 
         /// <summary>A class body with a melee weapon through the game's presentation (see the class summary); <paramref name="meshes"/> off reads only the joints.</summary>
-        public static Subject AuditBody(GameObject prefab, string className, WeaponData weapon, bool meshes = true)
+        public static Subject AuditBody(GameObject prefab, string className, WeaponData weapon, bool meshes = true) =>
+            AuditRig(prefab, className, weapon, meshes, false, EyeHeight);
+
+        private static Subject AuditRig(GameObject prefab, string className, WeaponData weapon, bool meshes,
+            bool firstPerson, float eyeHeight)
         {
-            var s = new Subject { Kind = "body", Name = className.Replace("Class_", "") + " body, " + weapon.weaponId };
+            string kind = firstPerson ? "first person" : "body";
+            var s = new Subject { Kind = kind, Name = className.Replace("Class_", "") + " " + kind + ", " + weapon.weaponId };
             var run = new BodyRun { S = s, Weapon = weapon };
             run.Root = new GameObject("AuditBody");
             run.Root.transform.SetPositionAndRotation(EmberdelveViewmodelPreview.Origin, Quaternion.identity);
@@ -250,7 +258,16 @@ namespace Emberdelve.EditorTools
                 run.P = run.Root.AddComponent<RemoteWeaponPresentation>();
                 run.P.BindBody(run.Root.transform, model);
                 run.P.SwordTracker = run.Table;
-                run.Frame = new SwingFrame(EmberdelveViewmodelPreview.Origin + new Vector3(0f, EyeHeight, 0f), Quaternion.identity);
+                run.Frame = new SwingFrame(EmberdelveViewmodelPreview.Origin + new Vector3(0f, eyeHeight, 0f), Quaternion.identity);
+                if (firstPerson)
+                {
+                    run.Eyes = run.Root.AddComponent<BodyFirstPersonView>();
+                    run.Eyes.enabled = false;
+                    run.Eyes.Bind(null, model);
+                    run.Camera = new GameObject("AuditEyes").AddComponent<Camera>();
+                    run.Camera.transform.SetParent(run.Root.transform, false);
+                    run.Camera.enabled = false;
+                }
                 // The weapon object exists after the first Present; the contacts are bound after it.
                 Step(run, null, default, false, false, 0f, default, 0f, "bind", check: false);
                 if (meshes) run.Contacts = new EmberdelveBodyContacts(run.Animator, run.Root.transform);
@@ -260,6 +277,20 @@ namespace Emberdelve.EditorTools
                 var tuning = new CombatFlowTuning();
                 float dt = 1f / BodyRate;
                 if (weapon.IsRanged) { RangedScript(run, tuning, dt); return s; }
+                if (firstPerson)
+                {
+                    Hold(run, "ready", .5f, dt, guard: false);
+                    Hold(run, "guard", .5f, dt, guard: true);
+                    // Cover every pattern, including ones outside the normal combo chain.
+                    foreach (SwingPatternData pattern in weapon.swingPatterns)
+                    {
+                        if (pattern == null) continue;
+                        Hold(run, "lower", .5f, dt, guard: false);
+                        Strike(run, pattern.patternId, pattern, pattern.Timing, dt);
+                    }
+                    Hold(run, "return", .5f, dt, guard: false);
+                    return s;
+                }
                 Hold(run, "ready", .5f, dt, guard: false);
                 Look(run, "look", dt, guard: false);
                 Hold(run, "guard", 1f, dt, guard: true);
@@ -415,61 +446,25 @@ namespace Emberdelve.EditorTools
             }
             run.P.PresentReaction(reaction);
             run.P.PoseNow(dt);
+            if (run.Eyes)
+            {
+                if (!run.Eyes.CameraEye(true, out var eye))
+                    throw new System.InvalidOperationException($"{run.S.Name}: missing first-person eye at {at}");
+                run.Camera.transform.SetPositionAndRotation(eye, run.Frame.Rotation);
+            }
             if (check) { Check(run.S, run.Body, run.Contacts, at); CheckHandTurn(run, at, dt); }
+            if (run.Eyes) run.Eyes.Unfold();
             // A slow subject says where it is, so a stall can be told from slow work.
             if (++run.Steps % 300 == 0)
                 Debug.Log("[AnatomyAudit]   " + run.S.Name + ": " + run.Steps + " frames, at " + at + ", " + (run.Watch.ElapsedMilliseconds / 1000f).ToString("0", CultureInfo.InvariantCulture) + " s");
         }
 
-        // ---- First-person arms ------------------------------------------------------------------------------------------
-
-        /// <summary>The first-person arms with a melee weapon through its patterns (see the class summary).</summary>
-        public static Subject AuditFirstPerson(WeaponData weapon)
+        /// <summary>Melee uses the same skeleton and weapon in both views, with the head folded for the camera.</summary>
+        public static Subject AuditFirstPerson(WeaponData weapon, string name = "Warrior", bool meshes = true)
         {
-            WeaponViewModelSet set = WeaponViewModelSet.Load();
-            if (set == null || set.armsPrefab == null) return null;
-            var s = new Subject { Kind = "first person", Name = "arms, " + weapon.weaponId };
-            var root = new GameObject("AuditFirstPerson");
-            root.transform.position = EmberdelveViewmodelPreview.Origin;
-            EmberdelveBodyContacts contacts = null;
-            try
-            {
-                var camObject = new GameObject("Camera");
-                camObject.transform.SetParent(root.transform, false);
-                camObject.transform.SetPositionAndRotation(EmberdelveViewmodelPreview.Origin + new Vector3(0f, EyeHeight, 0f), Quaternion.identity);
-                Camera camera = camObject.AddComponent<Camera>();
-                camera.fieldOfView = 68f;
-                GameObject arms = (GameObject)PrefabUtility.InstantiatePrefab(set.armsPrefab);
-                arms.transform.SetParent(camera.transform, false);
-                FirstPersonArmsDriver driver = arms.GetComponent<FirstPersonArmsDriver>();
-                Animator animator = arms.GetComponentInChildren<Animator>(true);
-                HumanJointRanges.Body body = HumanJointRanges.Body.From(animator);
-                if (driver == null || body == null) { s.Coverage = "no driver or not humanoid"; return s; }
-                driver.Bind(null, camera, set);
-                driver.SetWeapons(weapon, null);
-                EmberdelveViewmodelPreview.PoseArms(arms, driver, camera, null, -1f, 0f);
-                contacts = new EmberdelveBodyContacts(animator, arms.transform);
-                s.Coverage = contacts.Coverage + "; each pose solved alone (no blend between frames)";
-                float dt = 1f / BodyRate;
-                EmberdelveViewmodelPreview.PoseArms(arms, driver, camera, null, -1f, 0f); Check(s, body, contacts, "ready");
-                EmberdelveViewmodelPreview.PoseArms(arms, driver, camera, null, -1f, 1f); Check(s, body, contacts, "guard");
-                foreach (SwingPatternData pattern in weapon.swingPatterns)
-                {
-                    if (pattern == null) continue;
-                    SwingTiming timing = pattern.Timing;
-                    for (float e = 0f; e < timing.Total; e += dt)
-                    {
-                        EmberdelveViewmodelPreview.PoseArms(arms, driver, camera, pattern, e, 0f, timing);
-                        Check(s, body, contacts, pattern.patternId + " " + Seconds(e));
-                    }
-                }
-            }
-            finally
-            {
-                contacts?.Dispose();
-                Object.DestroyImmediate(root);
-            }
-            return s;
+            var data = AssetDatabase.LoadAssetAtPath<CharacterClassData>($"Assets/Emberdelve/Data/Class_{name}.asset");
+            if (!data || !data.characterVisual) throw new System.InvalidOperationException($"Missing {name} body");
+            return AuditRig(data.characterVisual, name, weapon, meshes, true, data.standEyeHeight);
         }
 
         /// <summary>

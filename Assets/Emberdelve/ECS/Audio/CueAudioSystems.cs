@@ -113,6 +113,10 @@ namespace Emberdelve.Audio
             }
         }
 
+#if EMBER_RAID_SAMPLE
+        private static readonly bool traceCosts =
+            System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ember-sample-phases") >= 0;
+#endif
         internal void Schedule(DynamicBuffer<FreshCue> cues, Lane lane)
         {
             if (_lanes.Length < cues.Length) Array.Resize(ref _lanes, Math.Max(16, cues.Length * 2));
@@ -127,7 +131,14 @@ namespace Emberdelve.Audio
             {
                 if (_lanes[i] == Lane.None) continue;
                 _lanes[i] = Lane.None;
+#if EMBER_RAID_SAMPLE
+                double start = traceCosts ? UnityEngine.Time.realtimeSinceStartupAsDouble : 0;
+#endif
                 Play(cues[i].Value);
+#if EMBER_RAID_SAMPLE
+                double ms = traceCosts ? (UnityEngine.Time.realtimeSinceStartupAsDouble-start)*1000 : 0;
+                if (ms > 6) Debug.Log($"[RaidPhase] cue={cues[i].Value.Type} frame={UnityEngine.Time.frameCount} ms={ms:F2}");
+#endif
             }
         }
 

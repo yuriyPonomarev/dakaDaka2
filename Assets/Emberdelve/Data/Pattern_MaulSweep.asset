@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Pattern_MaulSweep
   m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Data.SwingPatternData
   patternId: maul_sweep
-  kind: 1
+  kind: 0
   windupTime: 0.1
   activeTime: 0.09
   recoveryTime: 0.5

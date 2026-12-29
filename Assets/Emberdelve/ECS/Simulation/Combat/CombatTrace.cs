@@ -13,6 +13,30 @@ namespace Emberdelve.Simulation.Combat
     // All poses in a sweep come from the same collision snapshot, including the target rotation.
     public static class CombatTrace
     {
+        // Match WeaponContactPath.Segment: interpolate within a take, then between adjacent pitches.
+        public static void Edge(ref SwingStep step, int index, float pitch, out float3 a, out float3 b)
+        {
+            int stride = step.AimStride;
+            if (stride == 0 || pitch == 0f)
+            {
+                a = step.Path[index].A;
+                b = step.Path[index].B;
+                return;
+            }
+            int rows = step.AimGrid.Length / stride;
+            float p = math.clamp(pitch / step.PitchStep + rows / 2, 0f, rows - 1f);
+            int row = math.min((int)p, rows - 2);
+            float t = index / (float)(step.Path.Length - 1) * (stride - 1);
+            int frame = math.min((int)t, stride - 2);
+            int i = row * stride + frame, j = i + stride;
+            var lo = step.AimGrid[i];
+            var nextLo = step.AimGrid[i + 1];
+            var hi = step.AimGrid[j];
+            var nextHi = step.AimGrid[j + 1];
+            a = math.lerp(math.lerp(lo.A, nextLo.A, t - frame), math.lerp(hi.A, nextHi.A, t - frame), p - row);
+            b = math.lerp(math.lerp(lo.B, nextLo.B, t - frame), math.lerp(hi.B, nextHi.B, t - frame), p - row);
+        }
+
         public static CollisionWorld Snapshot(NetworkTick now, uint delay, bool saved, PhysicsWorldHistorySingleton history,
             ref PhysicsWorld physics, out NetworkTick used)
         {

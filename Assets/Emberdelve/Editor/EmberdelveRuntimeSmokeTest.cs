@@ -859,13 +859,21 @@ namespace Emberdelve.EditorTools
                 EnemyDiag("telegraph enemy at the measured windup", enemy);
                 if (healthBeforeStrike < _rig.MaxHealth) Debug.Log($"[Emberdelve][Smoke:{Mode}] note: the player was already hurt before the measured windup ({healthBeforeStrike:F0}/{_rig.MaxHealth:F0}); swings begun by this enemy: {enemy.SwingsBegun}");
                 _capturedValid = false;
-                _rig.Health.Damaged += CaptureDamage;
+                // An unrelated damage tick can precede this enemy's first swing.
+                // Only the chosen attack can validate its own telegraph.
+                void CaptureAttacker(DamageInfo damage)
+                {
+                    if (damage.SourceCombatId == enemy.CombatId && damage.SourceKind == EntityKind.Enemy)
+                        CaptureDamage(damage);
+                }
+                _rig.Health.Damaged += CaptureAttacker;
                 deadline = Time.unscaledTime + 3f;
-                while (_rig.CurrentHealth >= healthBeforeStrike && Time.unscaledTime < deadline) yield return null;
+                while (!_capturedValid && Time.unscaledTime < deadline) yield return null;
 
-                float strikeDamage = healthBeforeStrike - _rig.CurrentHealth;
+                float strikeDamage = _capturedValid ? _capturedDamage.Amount : 0f;
                 EnemyDiag("telegraph enemy after the measured window", enemy);
-                Check(strikeDamage > 0f, $"the windup resolved into a real hit ({healthBeforeStrike:F0} -> {_rig.CurrentHealth:F0})");
+                Check(strikeDamage > 0f && _rig.CurrentHealth < healthBeforeStrike,
+                    $"the warned enemy #{enemy.CombatId} dealt {strikeDamage:F1} ({healthBeforeStrike:F0} -> {_rig.CurrentHealth:F0})");
 
                 if (_capturedValid && strikeDamage > 0f)
                 {
@@ -892,7 +900,7 @@ namespace Emberdelve.EditorTools
 
                 yield return GuardReductionFlow(enemy);
 
-                _rig.Health.Damaged -= CaptureDamage;
+                _rig.Health.Damaged -= CaptureAttacker;
 
                 yield return RiposteRealPathFlow(enemy);
 
@@ -1409,20 +1417,25 @@ namespace Emberdelve.EditorTools
                 _rig.SetGuardHeld(true);
                 Check(_rig.IsGuarding, "guard is active for the block tests");
 
-                // 1. Facing the source: inside the block arc, damage must be reduced.
-                _rig.transform.rotation = Quaternion.LookRotation(towardSource);
-                Physics.SyncTransforms();
-                yield return WaitFrames(2);
+                // The raised shield intercepts a physical line, not a facing cone.
+                // Use the same chest point in all three trials. Drive yaw AND pitch
+                // through PlayerLook and give the real guard pose time to rise.
+                Vector3 chest = _rig.CombatCenter + Vector3.up * .25f;
+                AimAtPoint(_rig.AimOrigin + towardSource);
+                yield return WaitSeconds(.4f);
 
                 // Each submission waits for the enemy weapon real cooldown on the authority clock; the
                 // three intents carry Time.time, not synthetic future stamps.
                 yield return WaitForWeaponReady(enemy.CombatId, claw);
                 float before = _rig.CurrentHealth;
                 _capturedValid = false;
+                Check(_rig.TrySweepGuard(enemy.CombatCenter, chest, PlayerRig.InstantHitGuardRadius,
+                        out _, out bool shieldContact, out _) && shieldContact,
+                    $"front attack crosses the raised shield ({enemy.CombatCenter} to {chest}, aim {_rig.AimDirection})");
                 int frontSequence = CombatRegistry.NextSequence(enemy.CombatId);
                 bool frontAccepted = _authority.SubmitAttackAsOwner(
                     new AttackIntent(enemy.CombatId, EntityKind.Enemy, claw, 1f, origin, toSource, maxRange, frontSequence, Time.time),
-                    new HitCandidate(_rig.CombatId, _rig.CombatCenter, false));
+                    new HitCandidate(_rig.CombatId, chest, false));
                 float blockedDamage = before - _rig.CurrentHealth;
 
                 Check(frontAccepted, "authority accepted the front-facing attack");
@@ -1442,9 +1455,8 @@ namespace Emberdelve.EditorTools
                 if (!frontAccepted) SequenceDiag("guardFront", enemy.CombatId, frontSequence);
 
                 // 2. Facing away while still holding guard: full damage.
-                _rig.transform.rotation = Quaternion.LookRotation(-towardSource);
-                Physics.SyncTransforms();
-                yield return WaitFrames(2);
+                AimAtPoint(_rig.AimOrigin - towardSource);
+                yield return WaitSeconds(.4f);
 
                 yield return WaitForWeaponReady(enemy.CombatId, claw);
                 before = _rig.CurrentHealth;
@@ -1452,7 +1464,7 @@ namespace Emberdelve.EditorTools
                 int behindSequence = CombatRegistry.NextSequence(enemy.CombatId);
                 bool behindAccepted = _authority.SubmitAttackAsOwner(
                     new AttackIntent(enemy.CombatId, EntityKind.Enemy, claw, 1f, origin, toSource, maxRange, behindSequence, Time.time),
-                    new HitCandidate(_rig.CombatId, _rig.CombatCenter, false));
+                    new HitCandidate(_rig.CombatId, chest, false));
                 float behindDamage = before - _rig.CurrentHealth;
 
                 Check(_capturedValid && !_capturedDamage.Blocked, "guard does not hold when facing away from the source");
@@ -1463,9 +1475,8 @@ namespace Emberdelve.EditorTools
 
                 // 3. Ninety degrees off: still outside the arc, so still full damage.
                 Vector3 sideways = Vector3.Cross(Vector3.up, towardSource).normalized;
-                _rig.transform.rotation = Quaternion.LookRotation(sideways);
-                Physics.SyncTransforms();
-                yield return WaitFrames(2);
+                AimAtPoint(_rig.AimOrigin + sideways);
+                yield return WaitSeconds(.4f);
 
                 yield return WaitForWeaponReady(enemy.CombatId, claw);
                 before = _rig.CurrentHealth;
@@ -1473,7 +1484,7 @@ namespace Emberdelve.EditorTools
                 int sideSequence = CombatRegistry.NextSequence(enemy.CombatId);
                 bool sideAccepted = _authority.SubmitAttackAsOwner(
                     new AttackIntent(enemy.CombatId, EntityKind.Enemy, claw, 1f, origin, toSource, maxRange, sideSequence, Time.time),
-                    new HitCandidate(_rig.CombatId, _rig.CombatCenter, false));
+                    new HitCandidate(_rig.CombatId, chest, false));
                 float sideDamage = before - _rig.CurrentHealth;
 
                 Check(_capturedValid && !_capturedDamage.Blocked, "guard does not hold ninety degrees off the source");

@@ -75,6 +75,8 @@ namespace Emberdelve.EditorTools
                 if (skeleton.IsArcher) bow = skeleton.attackWeapon;
                 else sword = skeleton.attackWeapon;
             }
+            track(Resources.Load<TextAsset>("Emberdelve/WeaponContactPaths") ??
+                throw new InvalidOperationException("Missing baked weapon contact library"));
             track(sword);
             track(bow);
             if (hero.offhandShield) track(hero.offhandShield);
@@ -225,7 +227,6 @@ namespace Emberdelve.EditorTools
                 step.End = Ticks(timed.Total);
                 step.ChainEnd = creature ? step.End : counter ? step.End + k.RiposteTicks : Ticks(timed.Windup + timed.Active + sword.ComboWindowAfter(i));
                 step.Recoil = Ticks(timed.WallRecoil);
-                step.Radius = pattern.sweepRadius;
                 step.PatternScale = pattern.damageMultiplier;
                 step.ComboScale = counter ? sword.riposteDamageMultiplier :
                     !creature && sword.HasComboChain ? sword.comboSteps[i].damageMultiplier : 1f;
@@ -270,11 +271,22 @@ namespace Emberdelve.EditorTools
                     }
                 }
                 int samples = SwingGeometry.SampleCount(pattern, sword, flow.swingTurnCeilingDegPerSec, timed.Active, axe);
-                var warning = creature ? BladeWarning.Describe(pattern,sword,Vector3.zero,0,0,flow,samples,axe) : default;
-                int blades = creature && warning.Paired ? 2 : 1;
+                var warning = BladeWarning.Describe(pattern,sword,Vector3.zero,0,0,flow,samples,axe);
+                step.Radius = warning.SweepRadius;
+                if (!creature && contact != null && !contact.fixedAim)
+                {
+                    step.AimStride = contact.tips.Length / WeaponContactPath.PitchCount;
+                    step.PitchStep = WeaponContactPath.PitchStep;
+                    if (contact.tips.Length != contact.bases.Length || step.AimStride < 2 ||
+                        step.AimStride * WeaponContactPath.PitchCount != contact.tips.Length)
+                        throw new InvalidOperationException("Invalid contact grid: " + pattern.patternId);
+                    var grid = builder.Allocate(ref step.AimGrid, contact.tips.Length);
+                    for (int j = 0; j < grid.Length; ++j)
+                        grid[j] = new AimEdge { A = contact.bases[j], B = contact.tips[j] };
+                }
+                int blades = warning.Paired ? 2 : 1;
                 if (creature)
                 {
-                    step.Radius = warning.SweepRadius;
                     if (pattern.HasEnemyClipWindows) step.ClipWindow = new float2(pattern.enemyClipWindows.y,pattern.enemyClipWindows.z);
                     else
                     {
@@ -299,9 +311,7 @@ namespace Emberdelve.EditorTools
                 for (int j = 0; j <= samples; ++j)
                 for (int hand = 0; hand < blades; ++hand)
                 {
-                    Vector3 a, b;
-                    if (creature) warning.SegmentAt(frame,j,out a,out b,hand != 0);
-                    else SwingGeometry.PathSegment(frame,pattern,pattern.BladeLength(sword),j/(float)samples,out a,out b);
+                    warning.SegmentAt(frame,j,out var a,out var b,hand != 0);
                     path[j*blades+hand] = new EdgeSample { A = a, B = b, Tick = Ticks(timed.Windup + timed.Active * j / samples) };
                 }
             }

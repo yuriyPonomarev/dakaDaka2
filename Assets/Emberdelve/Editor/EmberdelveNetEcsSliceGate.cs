@@ -177,8 +177,18 @@ namespace Emberdelve.EditorTools
                     // Move off centre, then return to the line of attack independently of render rate.
                     if (elapsed < .9 && pos.x * side < .45f) drive.Move.x = 1;
                     else if (elapsed >= .9 && elapsed < 1.9 && math.abs(pos.x) > .035f) drive.Move.x = -math.sign(pos.x) * side;
-                    drive.Aim.x = math.degrees(math.atan2(-pos.x * side, 1.65f));
-                    if (elapsed > 2.2 && !_sent) drive.Attack.Set();
+                    // The initial spacing is deliberately outside some measured
+                    // blade paths. Close the gap with normal player input before
+                    // testing delivery. Keep both lateral motion and rollback live.
+                    if (elapsed < 1.9 && math.abs(pos.z) > 1.38f) drive.Move.y = 1;
+                    if (elapsed >= 1.9) drive.Aim.x = math.degrees(math.atan2(-pos.x * side, math.abs(pos.z)));
+                    if (elapsed > 2.2 && !_sent)
+                    {
+                        float distance = math.length(pos.xz);
+                        Check(distance > .75f && distance < 1.5f, $"Owner outside melee fixture range {distance:F3}");
+                        Debug.Log($"[Slice] {w.Name} slot={side} attack from={pos} yaw={drive.Aim.x:F2}");
+                        drive.Attack.Set();
+                    }
                     control.SetSingleton(new SliceControl { Automated = true, Next = drive });
                     Peak[i] = math.max(Peak[i], math.abs(pos.x));
                     if (elapsed > .1)

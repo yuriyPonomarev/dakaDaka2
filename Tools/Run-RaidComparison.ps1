@@ -16,13 +16,27 @@ param(
     [switch]$ThreadedGraphics,
     [switch]$GraphicsJobs,
     [switch]$PerformanceCores,
+    [switch]$GamePriority,
     [switch]$NoCounters,
     [switch]$Soak,
+    [switch]$Lifecycle,
+    [switch]$ExtendedLifecycle,
+    [switch]$TraceHeap,
+    [switch]$TraceJobAlloc,
+    [switch]$Descent,
     [ValidateRange(1,16)][int]$WorkerCount,
     [switch]$Single
 )
 $ErrorActionPreference = 'Stop'
 if ($Soak -and ($Video -or $Look -or $Effects -or $Monsters -or $MonsterRole)) { throw 'Soak requires timed play' }
+if ($ExtendedLifecycle) { $Lifecycle = $true }
+if ($TraceHeap -and !$Lifecycle) { throw 'Heap snapshots require -Lifecycle' }
+if ($Descent -and (!$Single -or $First -ne 'ECS' -or $Lifecycle -or $Soak -or $Look -or $Effects -or $Monsters -or $MonsterRole -or $TracePhases)) {
+    throw 'Descent requires -Single -First ECS in a separate run'
+}
+if ($Lifecycle -and (!$Single -or $First -ne 'ECS' -or $Soak -or $Video -or $Look -or $Effects -or $Monsters -or $MonsterRole -or $TracePhases)) {
+    throw 'Lifecycle requires -Single -First ECS without camera or timing modes'
+}
 if ($MonsterRole) { $Monsters = $true }
 if ($Monsters -and (!$Single -or $First -ne 'ECS' -or $Effects)) { throw 'Use -Monsters with -First ECS -Single' }
 if ($Effects -or $Monsters) { $Look = $true }
@@ -41,6 +55,7 @@ if ($PerformanceCores) {
 $run = Get-Content -Raw -LiteralPath "$root/Logs/runs/$BuildRun/run.json" | ConvertFrom-Json
 $mirror = Resolve-TestMirror (Join-Path $root '../DakaDaka_ci')
 if (!$run.passed -or $run.stamp -ne $BuildRun -or $run.mirror -ine $mirror -or ($run.release -and !$run.raidSample) -or !$run.build) { throw 'Expected a successful Development or instrumented Release build on the CI mirror' }
+if ($TraceHeap -and $run.release) { throw 'Heap snapshots require a Development Player' }
 $exe = [IO.Path]::GetFullPath($run.build)
 if (!$exe.StartsWith([IO.Path]::GetFullPath("$root/Builds/"),[StringComparison]::OrdinalIgnoreCase) -or
     [IO.Path]::GetFileName($exe) -ne 'EmberdelveNet.exe') { throw 'Expected a local playable build' }
@@ -97,6 +112,11 @@ try {
             if ($ThreadedGraphics) { $options += '-force-gfx-mt' }
             if ($GraphicsJobs) { $options += @('-force-gfx-jobs','legacy') }
             if ($Soak) { $options += '-ember-sample-soak' }
+            if ($Descent) { $options += '-ember-sample-descent' }
+            if ($Lifecycle) { $options += '-ember-sample-lifecycle' }
+            if ($ExtendedLifecycle) { $options += '-ember-sample-extended' }
+            if ($TraceHeap) { $options += '-ember-sample-heap' }
+            if ($TraceJobAlloc) { $options += '-diag-job-temp-memory-leak-validation' }
             if ($NoCounters) { $options += '-ember-sample-no-counters' }
             if ($TracePhases) { $options += '-ember-sample-phases' }
             if ($WorkerCount) { $options += @('-job-worker-count',"$WorkerCount") }
@@ -107,22 +127,66 @@ try {
             if ($Video -and $i -eq 1) { $options += '-ember-sample-video' }
             $player = Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -ArgumentList $options -WindowStyle Hidden -PassThru
             try {
+                # Match the optional interactive launcher on this child only.
+                if ($GamePriority) {
+                    $player.PriorityClass = [Diagnostics.ProcessPriorityClass]::AboveNormal
+                    $player.Refresh()
+                    if ($player.PriorityClass -ne [Diagnostics.ProcessPriorityClass]::AboveNormal) {
+                        throw 'Player scheduling change did not take effect'
+                    }
+                    Write-Output "$name priority $($player.PriorityClass)"
+                }
                 if ($performanceMask) {
                     Set-DakaPerformanceMask $player $performanceMask
                     if ($player.ProcessorAffinity.ToInt64() -ne $performanceMask) { throw 'Player CPU mask was not applied' }
                     Write-Output "$name CPU mask $performanceMask"
                 }
                 if ($TraceProcess) {
-                    $main = ($player.Threads | Sort-Object StartTime | Select-Object -First 1).Id
+                    $mainThread = $player.Threads | Sort-Object StartTime | Select-Object -First 1
+                    $main = $mainThread.Id
                     [IO.File]::WriteAllText("$dir/$name.pid","$($player.Id) $main")
                 }
-                $timeout = if ($Soak) { 285000 } else { 185000 }
-                if (!$player.WaitForExit($timeout)) { throw "$name timeout" }
+                $timeout = if ($ExtendedLifecycle) { 1390000 } elseif ($Lifecycle) { 490000 } elseif ($Soak) { 285000 } else { 185000 }
+                if ($TraceProcess) {
+                    # Sample only this child. A committed page and a live Unity object
+                    # are different things, especially across a scene transition.
+                    $clock = [Diagnostics.Stopwatch]::StartNew()
+                    $samples = [Collections.Generic.List[string]]::new()
+                    $samples.Add('utcTicks,elapsedMs,cpuMs,privateBytes,workingSet,handles,mainCpuMs')
+                    try {
+                        while (!$player.WaitForExit(500)) {
+                            if ($clock.ElapsedMilliseconds -gt $timeout) { throw "$name timeout" }
+                            try {
+                                $player.Refresh()
+                                $samples.Add((@([DateTime]::UtcNow.Ticks,$clock.ElapsedMilliseconds,
+                                    [long]$player.TotalProcessorTime.TotalMilliseconds,$player.PrivateMemorySize64,
+                                    $player.WorkingSet64,$player.HandleCount,[long]$mainThread.TotalProcessorTime.TotalMilliseconds) -join ','))
+                            } catch {
+                                if (!$player.HasExited) { throw }
+                            }
+                        }
+                    } finally {
+                        [IO.File]::WriteAllLines("$profile/process.csv",$samples)
+                        $mainThread.Dispose()
+                    }
+                } elseif (!$player.WaitForExit($timeout)) { throw "$name timeout" }
                 $player.Refresh()
-                $evidence = if ($Look) { "shots.csv" } else { "frames.csv" }
+                $evidence = if ($Descent) { "floors.csv" } elseif ($Lifecycle) { "lifecycle.csv" } elseif ($Look) { "shots.csv" } else { "frames.csv" }
                 if ($player.ExitCode -ne 0 -or !(Test-Path -LiteralPath "$profile/$evidence") -or
                     !(Test-Path -LiteralPath "$profile/warrior.json") -or
                     !(Select-String -Quiet -LiteralPath $log -SimpleMatch '[RaidSample] done=0')) { throw "$name failed, see $log" }
+                $visits = if ($ExtendedLifecycle) { 30 } else { 10 }
+                if ($Lifecycle -and @(Import-Csv -LiteralPath "$profile/$evidence").Count -ne $visits) { throw 'Incomplete lifecycle series' }
+                if ($Descent) {
+                    if ($Video -and !(Test-Path -LiteralPath "$profile/shots.csv")) { throw 'Missing floor capture' }
+                    $transitions = Import-Csv -LiteralPath "$profile/$evidence"
+                    foreach ($from in 1,2) {
+                        $times = @($transitions | Where-Object { [int]$_.from -eq $from })
+                        if ($times.Count -lt 2 -or [int]$times[0].clientFloor -ne $from -or
+                            [int]$times[-1].clientFloor -ne ($from+1) -or $times[-1].serverMap -ne $times[-1].clientMap -or
+                            $times[0].clientMap -eq $times[-1].clientMap) { throw "Incomplete descent from $from" }
+                    }
+                }
                 Write-Output "$name OK"
             } finally {
                 if (!$player.HasExited) { $player.Kill(); $player.WaitForExit() }

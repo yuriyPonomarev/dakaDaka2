@@ -132,7 +132,7 @@ namespace Emberdelve.Combat.Tests
             Assert.That(reply.impactPowerScale, Is.EqualTo(1.2f));
             Assert.That(_great.riposteDamageMultiplier, Is.EqualTo(1.5f));
             CheckTiming(reply.Timing, .333f, .500f, .833f);
-            CheckCut(reply, SwingKind.HorizontalLeftToRight, .40f, 2.68f);
+            CheckCut(reply, SwingKind.HorizontalLeftToRight, .40f, 2.68f, .493f, 1.498f, .130f);
 
             var thrust = Step(0, 3, "great_thrust", 1f, .733f);
             CheckTiming(_great.ComboTiming(0, thrust), .932f, 1.161f, 1.444f);
@@ -140,10 +140,10 @@ namespace Emberdelve.Combat.Tests
             Assert.That(thrust.ActivePose(1f).Base.z, Is.GreaterThan(thrust.ActivePose(0f).Base.z));
             var second = Step(1, 0, "great_slash_lr", 1.05f, .392f);
             CheckTiming(_great.ComboTiming(1, second), .679f, .913f, .967f);
-            CheckCut(second, SwingKind.HorizontalLeftToRight, .25f, 2.76f);
+            CheckCut(second, SwingKind.HorizontalLeftToRight, .25f, 2.76f, .401f, 1.478f, .136f);
             var third = Step(2, 5, "great_cut_3", 1.10f, 0f);
             CheckTiming(_great.ComboTiming(2, third), .757f, .990f, 1.717f);
-            CheckCut(third, SwingKind.HorizontalRightToLeft, .625f, 2.76f);
+            CheckCut(third, SwingKind.HorizontalRightToLeft, .625f, 2.76f, .629f, 1.778f, .156f);
 
             SwingPatternData Step(int step, int index, string id, float multiplier, float window)
             {
@@ -162,7 +162,8 @@ namespace Emberdelve.Combat.Tests
                 Assert.That(timing.Total, Is.EqualTo(total).Within(.0001f));
             }
 
-            void CheckCut(SwingPatternData cut, SwingKind kind, float crossing, float reach)
+            void CheckCut(SwingPatternData cut, SwingKind kind, float crossing, float reach,
+                float bodyCrossing, float bodyReach, float bodyHeight)
             {
                 Assert.That(cut.kind, Is.EqualTo(kind));
                 Assert.That(BladeTrajectories.ClassifyKeys(cut), Is.EqualTo(BladeTrajectories.Of(kind)));
@@ -174,12 +175,31 @@ namespace Emberdelve.Combat.Tests
                 Assert.That(start.x * side, Is.Negative, cut.patternId);
                 Assert.That(end.x * side, Is.Positive, cut.patternId);
                 Assert.That(end.y, Is.LessThan(start.y), cut.patternId);
-                // The visible tip crosses the centre at a different phase in each move.
-                warning.SegmentAt(Mathf.RoundToInt(count * crossing), out var origin, out var tip);
+                // Check the authored fallback independently of the fitted humanoid
+                // blade used by BladeWarning and the imported combat grid.
+                var frame = new SwingFrame(Vector3.zero, Quaternion.identity);
+                float length = cut.BladeLength(_great);
+                SwingGeometry.PathSegment(frame, cut, length, 0f, out _, out var rawStart);
+                SwingGeometry.PathSegment(frame, cut, length, 1f, out _, out var rawEnd);
+                Assert.That(rawStart.x * side, Is.Negative, cut.patternId);
+                Assert.That(rawEnd.x * side, Is.Positive, cut.patternId);
+                Assert.That(rawEnd.y, Is.LessThan(rawStart.y), cut.patternId);
+                SwingGeometry.PathSegment(frame, cut, length, crossing, out var origin, out var tip);
                 Assert.That(Mathf.Abs(tip.x), Is.LessThan(.12f), cut.patternId);
                 Assert.That(tip.z, Is.EqualTo(reach).Within(.04f), cut.patternId);
                 Vector3 target = Vector3.forward * 2f;
                 Assert.That(SwingGeometry.SweepDepth(origin, tip, target, target, .1f, cut.sweepRadius, out _),
+                    Is.GreaterThan(0f), cut.patternId);
+
+                // BladeWarning uses the measured mesh path in WeaponContactPaths.
+                // Pin the separate, level-aim crossing and prove actual contact there.
+                Assert.That(WeaponContactPath.Find(_great, cut), Is.Not.Null, cut.patternId);
+                warning.SegmentAt(Mathf.RoundToInt(count * bodyCrossing), out origin, out tip);
+                Assert.That(Mathf.Abs(tip.x), Is.LessThan(.12f), cut.patternId);
+                Assert.That(tip.z, Is.EqualTo(bodyReach).Within(.04f), cut.patternId);
+                Assert.That(tip.y, Is.EqualTo(bodyHeight).Within(.04f), cut.patternId);
+                target = new Vector3(0f, bodyHeight, bodyReach);
+                Assert.That(SwingGeometry.SweepDepth(origin, tip, target, target, .1f, warning.SweepRadius, out _),
                     Is.GreaterThan(0f), cut.patternId);
             }
         }

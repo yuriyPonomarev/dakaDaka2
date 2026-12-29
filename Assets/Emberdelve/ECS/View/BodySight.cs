@@ -41,6 +41,15 @@ namespace Emberdelve.Player
             RenderPipelineManager.beginCameraRendering += Drew;
         }
 
+        // A return to a UI-only lobby may never render another world camera.
+        // Remove this client's viewer without disturbing another local client.
+        internal static void Release(Camera camera)
+        {
+            for (int i = Viewers.Count - 1; i >= 0; --i)
+                if (ReferenceEquals(Viewers[i].Camera, camera) || Viewers[i].Camera == null)
+                    Viewers.RemoveAt(i);
+        }
+
         private static void Drew(ScriptableRenderContext context, Camera camera)
         {
             // ECS raids and the lobby can render without ever calling Knows.

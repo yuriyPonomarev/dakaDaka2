@@ -4,6 +4,7 @@
     "Emberdelve.Rules",
     "Emberdelve.Components",
     "Unity.Entities",
+    "Unity.Burst",
     "Unity.Collections",
     "Unity.Mathematics",
     "Unity.RenderPipelines.Core.Runtime",
