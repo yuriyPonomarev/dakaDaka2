@@ -33,6 +33,7 @@ namespace Emberdelve.Flow
             PlayerView.ReadSceneMode = () => SliceLauncher.SceneMode;
             SliceLauncher.TakeLobbyConnection = ConsumeConnection;
             NetLobbyBridge.Register(StartOnline,null);
+            View.SlicePresentation.CreateMonster = AI.EnemyVisualDriver.CreateMonster;
             View.RoomViewSystem.LoadModules = (resource,ready) =>
             {
                 var catalog = ready as Level.DungeonModuleCatalog;
@@ -47,6 +48,10 @@ namespace Emberdelve.Flow
             SliceLauncher.OpenProfile = launcher =>
             {
                 if (!OfflineProfileSession.HasRaid || OfflineProfileSession.Current == null) return null;
+                launcher.LobbyClosed += error =>
+                {
+                    if (!string.IsNullOrEmpty(error)) NetLobbyBridge.Report(NetLobbyPhase.Failed,error);
+                };
                 var profile = OfflineProfileSession.Current;
                 launcher.LocalKit = profile.ClassId == "archer" ? SliceLoadout.Archer : SliceLoadout.Warrior;
                 launcher.LocalSkills = SelectedSkills(launcher);

@@ -23,6 +23,11 @@ class LayerTests(unittest.TestCase):
         self.assertEqual(["player.cs:14 -> ui.cs (Simulation.Player -> UI)"],
                          layers.check(self.data, self.baseline, {}))
 
+    def test_baked_layout_mismatch_is_fatal_even_with_an_accepted_graph(self):
+        message = "SliceComponents.cs: ECS field layout differs between baking Editor and Release: FootstepPhase.Requests"
+        self.data["layoutErrors"] = [message]
+        self.assertEqual([message], layers.check(self.data, self.baseline, {}))
+
     def test_missing_compiler_inputs_or_new_unclassified_file_cannot_pass(self):
         self.data["pending"] = ["Emberdelve.Runtime"]
         with self.assertRaisesRegex(ValueError, "Missing Unity"):

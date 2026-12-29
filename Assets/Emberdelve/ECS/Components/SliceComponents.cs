@@ -89,10 +89,10 @@ namespace Emberdelve.Components
         public int Cooldown, Landing;
         public static float Stride(bool crouched) => crouched ? .72f : 1.55f;
         public static float Gain(bool crouched) => crouched ? .22f : .45f;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        // This type is baked into the player subscene. Its layout must be identical
+        // in the baking Editor and the Player. Only the writes in FootstepSystem are conditional.
         public int Requests, JumpRequests, LandingRequests;
         public float LastGain;
-#endif
     }
     public struct Health : IComponentData
     {

@@ -18,6 +18,7 @@ var labels = new string[sources.Length][];
 var facts = new Dictionary<string,ActionRef>[sources.Length];
 var signals = new List<Signal>[sources.Length];
 var pending = new List<string>();
+var layoutErrors = new List<string>();
 var building = new HashSet<string>();
 
 CSharpCompilation Build(string name)
@@ -44,6 +45,28 @@ CSharpCompilation Build(string name)
     }
     var trees = sources.Where(f => spec[f] == name)
         .Select(f => CSharpSyntaxTree.ParseText(File.ReadAllText(f),opt,f)).ToArray();
+    if (name == "Emberdelve.Components")
+    {
+        // The Editor bakes the subscene even for a non-Development Player. Compare
+        // physical fields, not source text: diagnostics inside methods are harmless.
+        var common = symbols.Where(x => !x.StartsWith("UNITY_EDITOR",StringComparison.Ordinal)
+            && x != "DEVELOPMENT_BUILD" && x != "EMBER_RAID_SAMPLE").ToArray();
+        foreach (var tree in trees)
+        {
+            if (!tree.GetRoot().ContainsDirectives) continue;
+            var baked = Fields(tree);
+            foreach (var (flavor, defines) in new[] {
+                ("Release",common), ("Development",common.Append("DEVELOPMENT_BUILD").ToArray()),
+                ("RaidSample",common.Append("EMBER_RAID_SAMPLE").ToArray()) })
+            {
+                var player = CSharpSyntaxTree.ParseText(tree.GetText(),opt.WithPreprocessorSymbols(defines),tree.FilePath);
+                var actual = Fields(player);
+                if (baked.SequenceEqual(actual)) continue;
+                var changed = baked.Except(actual).Concat(actual.Except(baked)).FirstOrDefault();
+                layoutErrors.Add($"{tree.FilePath}: ECS field layout differs between baking Editor and {flavor}: {changed ?? "field order"}");
+            }
+        }
+    }
     building.Remove(name);
     return compiled[name] = CSharpCompilation.Create(name,trees,refs,
         new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary,allowUnsafe:true));
@@ -123,8 +146,29 @@ foreach (var c in compiled.Values)
         }
     });
 }
-File.WriteAllText(args[2],JsonSerializer.Serialize(new{sources,names,links,labels,externals,pending,
+File.WriteAllText(args[2],JsonSerializer.Serialize(new{sources,names,links,labels,externals,pending,layoutErrors,
     actions=facts.Select(f => f.Values),signals}));
+
+static string[] Fields(SyntaxTree tree)
+{
+    var fields = new List<string>();
+    foreach (var type in tree.GetRoot().DescendantNodes().OfType<StructDeclarationSyntax>())
+    {
+        var owner = string.Join(".",type.AncestorsAndSelf().OfType<BaseTypeDeclarationSyntax>()
+            .Reverse().Select(t => t.Identifier.ValueText));
+        foreach (var member in type.Members)
+        {
+            if (member.Modifiers.Any(SyntaxKind.StaticKeyword) || member.Modifiers.Any(SyntaxKind.ConstKeyword)) continue;
+            if (member is FieldDeclarationSyntax field)
+                foreach (var variable in field.Declaration.Variables)
+                    fields.Add($"{owner}.{variable.Identifier.ValueText}: {field.Declaration.Type.WithoutTrivia()}");
+            else if (member is PropertyDeclarationSyntax prop && prop.AccessorList?.Accessors.Any(a =>
+                a.Body == null && a.ExpressionBody == null) == true)
+                fields.Add($"{owner}.{prop.Identifier.ValueText}: {prop.Type.WithoutTrivia()}");
+        }
+    }
+    return fields.ToArray();
+}
 
 static int Line(SyntaxNode node) => node.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
 record ActionRef(int Target,string Kind,string Member,int Line);

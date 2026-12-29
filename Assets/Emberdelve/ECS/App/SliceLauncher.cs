@@ -169,7 +169,12 @@ namespace Emberdelve.App
             }
             if (isActiveAndEnabled && (!sceneOwner || !sceneOwner.Running)) sceneOwner = this;
             startedAt = Time.realtimeSinceStartupAsDouble;
+            // Keep the prepared kit in escrow until both local worlds can read the scene.
+            waitingForContent = ReturnToLobby && Mode == LaunchMode.Offline && Profile != null;
         }
+
+        private Entity serverContent, clientContent;
+        private bool waitingForContent;
 
         private void Load(World world)
         {
@@ -184,7 +189,35 @@ namespace Emberdelve.App
             using var rates = manager.CreateEntityQuery(typeof(ClientServerTickRate));
             if (rates.IsEmptyIgnoreFilter) manager.CreateSingleton(rate);
             else rates.SetSingleton(rate);
-            SceneSystem.LoadSceneAsync(world.Unmanaged, Content.SceneGUID);
+            var handle = SceneSystem.LoadSceneAsync(world.Unmanaged, Content.SceneGUID);
+            if (world == Server) serverContent = handle;
+            else if (Clients[0] == world) clientContent = handle;
+        }
+
+        private bool ContentReady(double now)
+        {
+            if (!waitingForContent) return true;
+            var server = SceneSystem.GetSceneStreamingState(Server.Unmanaged, serverContent);
+            var client = SceneSystem.GetSceneStreamingState(Clients[0].Unmanaged, clientContent);
+            bool missingViews = HasDungeon && SlicePresentation.CreateMonster == null;
+            if (!missingViews && server == SceneSystem.SceneStreamingState.LoadedSuccessfully &&
+                client == SceneSystem.SceneStreamingState.LoadedSuccessfully)
+            {
+                waitingForContent = false;
+                return true;
+            }
+
+            if (missingViews || Failed(server) || Failed(client) || now - startedAt >= 120)
+            {
+                Failure = "Could not load the dungeon. Returned to lobby.";
+                Debug.LogError($"[Raid] {Failure} server={server} client={client} missingViews={missingViews}");
+                ending = true;
+            }
+            return false;
+
+            static bool Failed(SceneSystem.SceneStreamingState state) =>
+                state == SceneSystem.SceneStreamingState.FailedLoadingSceneHeader ||
+                state == SceneSystem.SceneStreamingState.LoadedWithSectionErrors;
         }
 
         private void OnApplicationQuit() => CloseSession();

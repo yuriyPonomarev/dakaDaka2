@@ -1,4 +1,7 @@
 using UnityEngine;
+using Emberdelve.Data;
+using Mob = Emberdelve.Rules.CryptPostPlan.Kind;
+using Tick = Unity.NetCode.NetworkTick;
 using Emberdelve.Combat;
 using Emberdelve.Core;
 
@@ -14,7 +17,7 @@ namespace Emberdelve.AI
     /// multiplier of the Attack state), Attack and Hit (triggers), Dead (bool); states Idle, Walk, Run, Attack, Hit, Death.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class EnemyVisualDriver : MonoBehaviour
+    public sealed class EnemyVisualDriver : MonoBehaviour, View.ISliceMonster
     {
         public const string SpeedParameter = "Speed";
         public const string AttackSpeedParameter = "AttackSpeed";
@@ -333,12 +336,14 @@ namespace Emberdelve.AI
         private void ApplyGait(bool free, float dt)
         {
             bool running = animator.GetCurrentAnimatorStateInfo(0).IsName("Run");
-            float stride = LocomotionStrides.StrideOf(this, _strides, running);
-            LocomotionGait.Resolve(_velocity, _agent.transform.forward, stride, 1f, out float rate, out float turn);
+            float stride = LocomotionStrides.StrideOf(_rig ? (Component)animator : this, _strides, running);
+            Transform body = _rig ? transform : _agent.transform;
+            LocomotionGait.Resolve(_velocity, body.forward, stride, 1f, out float rate, out float turn);
             if (_hasLocoScale) animator.SetFloat(_locoScaleHash, rate);
             float target = free ? turn : 0f;
             _bodyTurn = Mathf.Lerp(_bodyTurn, target, 1f - Mathf.Exp(-dt / 0.15f));
-            transform.localRotation = Quaternion.Euler(0f, _bodyTurn, 0f);
+            Transform visual = _rig ? _rig : transform;
+            visual.localRotation = Quaternion.Euler(0f, _bodyTurn, 0f);
         }
 
         public static float AttackPlaybackSeconds(bool fromWindup, float telegraphSeconds, float swingSeconds) =>
@@ -382,6 +387,352 @@ namespace Emberdelve.AI
             // A flinch must never hide the telegraph: no Hit clip while the windup is running or a swing was just played.
             if (_agent.IsDormant || _agent.IsWaking || _agent.AttackPresentation.Phase != 0 || Time.time - _attackPlayedAt < _attackPlaybackDuration) return;
             animator.SetTrigger(_hitHash);
+        }
+
+        // The ECS view pool owns this root. Only Present advances its animation, from
+        // replicated simulation ticks. The rig has no EnemyAgent and never runs LateUpdate.
+        internal static GameObject CreateMonster(Mob kind)
+        {
+            string model = kind switch
+            {
+                Mob.Archer => "Archer",
+                Mob.Mage => "EmberKeeper",
+                Mob.Widow => "TempleWidow",
+                Mob.Axeman => "SkeletonAxeman",
+                Mob.Knight => "OathbrokenKnight",
+                _ => throw new System.ArgumentOutOfRangeException(nameof(kind))
+            };
+            var prefab = Resources.Load<GameObject>("Emberdelve/NetEnemyVisuals/EnemyVisual_" + model);
+            if (!prefab) throw new System.InvalidOperationException("Missing visual for " + kind);
+            var root = new GameObject(prefab.name);
+            var visual = Instantiate(prefab, root.transform, false);
+            visual.name = "SkeletonVisual";
+            visual.transform.localPosition = Vector3.zero;
+            if (visual.TryGetComponent<EnemyVisualDriver>(out var previous))
+            {
+                previous.enabled = false;
+                Destroy(previous);
+            }
+            Transform blood = visual.transform.Find("BloodHit");
+            if (blood) Destroy(blood.gameObject);
+            foreach (var collider in visual.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
+
+            var driver = root.AddComponent<EnemyVisualDriver>();
+            driver.enabled = false;
+            driver._kind = kind;
+            driver._bowRig = visual.GetComponent<EnemyBowRig>();
+            driver._strides = visual.GetComponent<LocomotionStrides>();
+            driver._rig = visual.transform;
+            driver._parameters = driver._hasParameters ? driver.animator.parameters : null;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (driver.animator) driver.animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+#endif
+            if (kind == Mob.Knight)
+            {
+                driver._knight = visual.GetComponentInChildren<OathbrokenKnightVisual>(true);
+                if (driver._knight) driver._knight.BindProxy(root.transform);
+            }
+            return root;
+        }
+
+        private Mob _kind;
+        private Transform _rig;
+        private AnimatorControllerParameter[] _parameters;
+        private OathbrokenKnightVisual _knight;
+        private EnemyAttackPhase _attackPhase;
+        private int _attackVariant;
+        private bool _pendingHit;
+        private uint _lastHit;
+        private bool IsArcherVisual => _kind == Mob.Archer;
+        private bool IsKeeperVisual => _kind == Mob.Mage;
+        private bool IsWidowVisual => _kind == Mob.Widow;
+        private bool IsAxemanVisual => _kind == Mob.Axeman;
+
+        void View.ISliceMonster.Present(in Components.AttackChoice attack, Tick tick, in Components.Health health,
+            Vector3 velocity, bool fresh, in Components.EnemyProfile profile)
+        {
+            if (_dead || !animator) return;
+            bool dead = health.Value <= 0;
+            uint hit = health.Hurt.IsValid ? health.Hurt.TickIndexForValidTick : 0;
+            // Coalesce flinches during an attack and never replay a previous hit on spawn.
+            _pendingHit = !fresh && (_pendingHit || hit != _lastHit);
+            _lastHit = hit;
+            var phase = new EnemyAttackPhase();
+            const float hz = Components.SliceRoom.Hz;
+            bool waking = attack.Wake > 0;
+            if (!dead && !attack.Dormant && !waking && !attack.Alarmed && attack.Swing.IsValid)
+            {
+                int elapsed = tick.TicksSince(attack.Swing);
+                int active = elapsed-attack.Anticipation;
+                int recovery = active-attack.Active;
+                if (elapsed >= 0 && recovery < attack.Recovery)
+                {
+                    byte index = (byte)(active < 0 ? 1 : recovery < 0 ? 2 : 3);
+                    float age = (active < 0 ? elapsed : recovery < 0 ? active : recovery)/hz;
+                    float duration = (active < 0 ? attack.Anticipation : recovery < 0 ? attack.Active : attack.Recovery)/hz;
+                    float recoil = 0;
+                    if (attack.Recoil.IsValid && recovery >= 0)
+                    {
+                        index = 4;
+                        if (profile.Kit.IsCreated)
+                        {
+                            ref var step = ref profile.Kit.Value.Steps[attack.Variant];
+                            recoil = Mathf.Lerp(step.ClipWindow.x,step.ClipWindow.y,
+                                attack.Active/(float)Mathf.Max(1,step.ActiveEnd-step.Windup));
+                        }
+                    }
+                    phase = new EnemyAttackPhase(index, age, duration, recoil);
+                }
+            }
+            ShowWarning(attack, tick, phase.Phase, profile, fresh);
+            if (dead)
+            {
+                SetDead();
+                return;
+            }
+            if (!fresh && phase.Phase != _attackPhase.Phase)
+            {
+                if (IsKeeperVisual && phase.Phase == 1)
+                    Feedback.WorldAudio.PlayAttached(Feedback.WorldSound.FireballCharge, transform, Vector3.up * 1.5f, .9f);
+                if (!IsKeeperVisual && phase.Phase == 2)
+                    Feedback.WorldAudio.PlayAttached(IsArcherVisual ? Feedback.WorldSound.Bow : Feedback.WorldSound.Swing, transform, Vector3.up, .8f);
+            }
+            _attackPhase = phase;
+            _attackVariant = attack.Variant;
+            if (_knight)
+            {
+                _knight.SetProxyState(waking, attack.Wake / hz, phase, _attackVariant, hit);
+                return;
+            }
+            if (EnemyDormantPose.Apply(animator, attack.Dormant, waking, attack.Wake / hz, ref _restDriven)) return;
+            ApplyAttackClock();
+            if (_pendingHit && phase.Phase == 0 && HasParameter(_hitHash, AnimatorControllerParameterType.Trigger))
+            {
+                animator.SetTrigger(_hitHash);
+                _pendingHit = false;
+            }
+            EnemyDormantPose.BlendShieldArm(animator,true,Time.deltaTime);
+            velocity.y = 0;
+            _velocity = velocity;
+            _speed = velocity.magnitude;
+            animator.SetFloat(_speedHash,_speed < SpeedParameterCutoff ? 0f : _speed);
+            ApplyGait(phase.Phase == 0, Time.deltaTime);
+        }
+
+        private Combat.AttackTelegraphVisual _warning;
+        private Tick _preview;
+        private Vector3[] _bases, _tips;
+        private float _done, _room;
+        private Vector3 _previewOrigin;
+        private bool _ribbon;
+
+        private void ShowWarning(in Components.AttackChoice attack,Tick tick,byte phase,
+            in Components.EnemyProfile profile,bool fresh)
+        {
+            if (!profile.Kit.IsCreated || (phase != 1 && phase != 2) || IsKeeperVisual ||
+                (IsArcherVisual && phase != 1))
+            {
+                if (_warning && _warning.gameObject.activeSelf) _warning.HideSamples();
+                _preview = default;
+                return;
+            }
+            if (!_warning)
+            {
+                var tint = profile.Stats.Tint;
+                float half = IsArcherVisual ? EnemyAgent.ArcherStripHalfAngle : 60;
+                _warning = Combat.AttackTelegraphVisual.Create(transform,-half,half,new Color(tint.x,tint.y,tint.z,tint.w));
+            }
+            Vector3 direction = attack.Direction;
+            if (direction.sqrMagnitude < .01f) direction = transform.forward;
+            int age = tick.TicksSince(attack.Swing);
+            float progress = Mathf.Clamp01(age/(float)Mathf.Max(1,profile.Stats.Windup));
+            if (IsArcherVisual)
+            {
+                _warning.SetState(true,progress,direction,Mathf.Clamp(attack.AimDistance,1,40),false);
+                return;
+            }
+            ref var step = ref profile.Kit.Value.Steps[attack.Variant];
+            int samples = step.Warning.Length;
+            if (samples == 0) return;
+            float done = step.Travel.Length > 0 ? step.Travel[Mathf.Clamp(age,0,step.Travel.Length-1)] : 0;
+            float room = step.PassThrough ? step.TravelLength : Mathf.Clamp(attack.AimDistance-step.TravelStop,0,step.TravelLength);
+            Vector3 eye = transform.position+Vector3.up*profile.Kit.Value.Eye;
+            bool same = !fresh && _preview == attack.Swing && _ribbon == EnemyAgent.DrawAttackLine;
+            if (!same || Mathf.Abs(_done-done) >= .01f || Mathf.Abs(_room-room) >= .01f ||
+                (_previewOrigin-eye).sqrMagnitude >= .0001f)
+            {
+                if (_bases == null || _bases.Length < samples)
+                {
+                    _bases = new Vector3[samples];
+                    _tips = new Vector3[samples];
+                }
+                for (int i = 0; i < samples; i++)
+                {
+                    var mark = step.Warning[i];
+                    Vector3 delta = Vector3.forward*Mathf.Clamp(mark.Travel-done,0,room);
+                    _bases[i] = (Vector3)mark.A+delta;
+                    _tips[i] = (Vector3)mark.B+delta;
+                }
+                _previewOrigin = eye;
+                _done = done;
+                _room = room;
+                _preview = attack.Swing;
+                _ribbon = EnemyAgent.DrawAttackLine;
+                _warning.ProjectSamples(_bases,_tips,65,samples/65,step.Radius,eye,Quaternion.LookRotation(direction),_ribbon,same);
+            }
+            _warning.SetState(true,progress,direction,1f,false);
+        }
+
+        GameObject View.ISliceMonster.CreateProjectile()
+        {
+            if (!IsKeeperVisual) return Combat.ProjectileVisual.CreateModel(null,.8f);
+            var weapon = Resources.Load<WeaponData>("Emberdelve/NetWeapons/Weapon_EmberKeeperFireball");
+            return Object.Instantiate(weapon.projectilePrefab);
+        }
+
+        void View.ISliceMonster.EndProjectile(GameObject model, in Components.AttackChoice attack)
+        {
+            if (attack.Burst.IsValid && model.TryGetComponent<Combat.IProjectileBurst>(out var burst))
+            {
+                model.transform.SetParent(null,true);
+                burst.Burst(attack.Contact,attack.OnBody);
+            }
+            else Object.Destroy(model);
+        }
+
+        private const float SpeedParameterCutoff = 0.1f;
+        private const float KeeperOverhandRelease = 0.58064514f;
+        private const float KeeperUnderhandRelease = 0.617647f;
+        private const string KeeperUnderhandState = "AttackUnderhand";
+        private const string WidowSpinState = "Spin";
+        private static SwingPatternData _widowSpin;
+
+        // The widow's spinning leap clip timeline (Pattern_WidowSpin), mirrored: the client has no pattern assets.
+        private static SwingPatternData WidowSpin
+        {
+            get
+            {
+                if (_widowSpin == null)
+                {
+                    _widowSpin = ScriptableObject.CreateInstance<SwingPatternData>();
+                    _widowSpin.hideFlags = HideFlags.HideAndDontSave;
+                    _widowSpin.enemyClipWindows = new Vector4(.26f, .40f, .65f, 1f);
+                    _widowSpin.enemyChopLeadSeconds = .28f;
+                    _widowSpin.enemyStateName = WidowSpinState;
+                    _widowSpin.enemyClipSeconds = 2f;
+                }
+                return _widowSpin;
+            }
+        }
+
+        private void ApplyAttackClock()
+        {
+            if (_attackPhase.Phase != 0)
+            {
+                _tail = false;
+                _phaseDriven = true;
+                if (HasParameter(_attackHash, AnimatorControllerParameterType.Trigger)) animator.ResetTrigger(_attackHash);
+                if (HasParameter(_hitHash, AnimatorControllerParameterType.Trigger)) animator.ResetTrigger(_hitHash);
+                animator.SetFloat(_attackSpeedHash, 0f);
+                if (IsArcherVisual)
+                {
+                    // The bow clip: draw held through the windup, release, lower; the bow rig follows the same clock.
+                    float bowTime = _attackPhase.ArcherNormalizedTime();
+                    animator.Play(EnemyAttackPhase.DiagonalState, 0, bowTime);
+                    if (_bowRig != null)
+                    {
+                        _bowRig.SetRaise(EnemyAttackPhase.ArcherBowRaise(bowTime));
+                        _bowRig.SetDraw(_attackPhase.Phase == 1 ? EnemyAttackPhase.ArcherBowDraw(bowTime) : 0f);
+                    }
+                    return;
+                }
+                if (IsKeeperVisual)
+                {
+                    // A caster's throw: overhand or underhand, each its own state, the clip played to the release at its own pace.
+                    bool underhand = _attackVariant == 1 && animator.HasState(0, Animator.StringToHash(KeeperUnderhandState));
+                    animator.Play(underhand ? KeeperUnderhandState : EnemyAttackPhase.DiagonalState, 0,
+                        _attackPhase.CasterNormalizedTime(underhand ? KeeperUnderhandRelease : KeeperOverhandRelease));
+                    return;
+                }
+                if (IsWidowVisual)
+                {
+                    // Hook (0) on the shared sword timeline, leap (1) on the overhead timeline, spin (2) on its own clip windows.
+                    if (_attackVariant == 2 && animator.HasState(0, Animator.StringToHash(WidowSpinState)))
+                    {
+                        animator.Play(WidowSpinState, 0, _attackPhase.NormalizedTime(WidowSpin, 2, 0f));
+                        return;
+                    }
+                    int widowVariant = _attackVariant == 1 && _hasOverhead ? EnemyAttackPhase.OverheadVariant : 0;
+                    animator.Play(EnemyAttackPhase.StateName(widowVariant), 0, _attackPhase.NormalizedTime(0f, false, widowVariant));
+                    return;
+                }
+                if (IsAxemanVisual)
+                {
+                    // Each of the axeman's attacks plays its own clip on its own windows (SkeletonAxemanTimeline, mirrored from its patterns).
+                    SwingPatternData own = SkeletonAxemanTimeline.Pattern(_attackVariant);
+                    if (own != null && animator.HasState(0, Animator.StringToHash(own.enemyStateName)))
+                    {
+                        animator.Play(own.enemyStateName, 0, _attackPhase.NormalizedTime(own, _attackVariant, 0f));
+                        return;
+                    }
+                }
+                int variant = _attackVariant == EnemyAttackPhase.OverheadVariant && _hasOverhead ? EnemyAttackPhase.OverheadVariant : 0;
+                animator.Play(EnemyAttackPhase.StateName(variant), 0, _attackPhase.NormalizedTime(0f, false, variant));
+            }
+            else if (_phaseDriven && IsAxemanVisual)
+            {
+                // the attack state plays on at clip speed; its exit transition hands it to Idle at the clip's end (EnemyVisualDriver)
+                _phaseDriven = false;
+                _tail = true;
+                animator.SetFloat(_attackSpeedHash, 1f);
+            }
+            else if (_tail)
+            {
+                AnimatorStateInfo state = animator.GetCurrentAnimatorStateInfo(0);
+                bool inAttack = !animator.IsInTransition(0) && !state.IsName("Idle") && !state.IsName("Walk") && !state.IsName("Run");
+                if (!inAttack) _tail = false;
+                else if (_speed > EnemyVisualDriver.TailBreakSpeed)
+                {
+                    _tail = false;
+                    animator.CrossFadeInFixedTime("Idle", EnemyVisualDriver.TailBreakBlend);
+                }
+            }
+            else if (_phaseDriven)
+            {
+                _phaseDriven = false;
+                animator.SetFloat(_attackSpeedHash, 1f);
+                animator.CrossFadeInFixedTime("Idle", 0.08f);
+                if (_bowRig != null) { _bowRig.SetRaise(0f); _bowRig.SetDraw(0f); }
+            }
+        }
+
+        private void SetDead()
+        {
+            if (_dead) return;
+            _dead = true;
+            EnemyDormantPose.FinishDead(animator, ref _restDriven);
+            if (_knight != null) _knight.SetProxyDead();
+            if (animator != null)
+            {
+                SkeletonBreak.Arm(animator);
+                if (_knight == null && HasParameter(_attackHash, AnimatorControllerParameterType.Trigger)) animator.ResetTrigger(_attackHash);
+                if (HasParameter(_hitHash, AnimatorControllerParameterType.Trigger)) animator.ResetTrigger(_hitHash);
+                if (_knight == null) animator.SetFloat(_speedHash, 0f);
+                if (_knight == null && HasParameter(_deadHash, AnimatorControllerParameterType.Bool))
+                {
+                    animator.SetBool(_deadHash, true);
+                }
+            }
+        }
+
+        private bool HasParameter(int hash, AnimatorControllerParameterType type)
+        {
+            if (animator == null || animator.runtimeAnimatorController == null) return false;
+            var parameters = _parameters;
+            if (parameters == null) return false;
+            for (int i = 0; i < parameters.Length; i++)
+                if (parameters[i].nameHash == hash && parameters[i].type == type) return true;
+            return false;
         }
 
         // ---- review / tooling seams (presentation only: they touch the animator and nothing else) ----

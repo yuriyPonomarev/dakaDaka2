@@ -170,6 +170,9 @@ try {
                     }
                 } elseif (!$player.WaitForExit($timeout)) { throw "$name timeout" }
                 $player.Refresh()
+                # Unity can log an exception on every frame and still return exit code zero.
+                $fault = Select-String -LiteralPath $log -Pattern '^[\w.]+Exception:|Cannot find TypeIndex|Error when processing.*AsyncLoadSceneJob' | Select-Object -First 1
+                if ($fault) { throw "$name Player error at $log line $($fault.LineNumber): $($fault.Line)" }
                 $evidence = if ($Descent) { "floors.csv" } elseif ($Lifecycle) { "lifecycle.csv" } elseif ($Look) { "shots.csv" } else { "frames.csv" }
                 if ($player.ExitCode -ne 0 -or !(Test-Path -LiteralPath "$profile/$evidence") -or
                     !(Test-Path -LiteralPath "$profile/warrior.json") -or

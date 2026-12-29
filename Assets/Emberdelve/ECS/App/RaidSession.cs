@@ -110,7 +110,7 @@ namespace Emberdelve.App
                 nextQuitCheck = now + .5;
                 if (System.IO.File.Exists(quitFile)) { ending = true; Application.Quit(); return; }
             }
-            if (now < retryAt) return;
+            if (now < retryAt || !ContentReady(now)) return;
             // Staging copies the loadout. A disconnection before the server admits
             // the player must return the lease and the original equipment.
             if (Profile != null && staged && !admitted)
@@ -128,7 +128,7 @@ namespace Emberdelve.App
             if (Clients.Length > 0)
             {
                 var received = clientReceipts.GetSingleton<RaidReceipt>().Result;
-                if (LobbyClosed != null && !connected && UnityEngine.InputSystem.Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+                if (Mode != LaunchMode.Offline && LobbyClosed != null && !connected && UnityEngine.InputSystem.Keyboard.current?.escapeKey.wasPressedThisFrame == true)
                 {
                     ending = true;
                     return;

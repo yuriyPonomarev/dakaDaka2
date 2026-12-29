@@ -102,6 +102,7 @@ def check(data, baseline, assemblies):
     print(f"ECS layers: files={len(layers)} largest-cycle={cycle} median-dependents={radius:g} "
           f"violations={len(bad)} existing={len(accepted)} new={len(bad.keys() - accepted)}")
     errors = list(assembly_errors(assemblies))
+    errors.extend(data.get("layoutErrors", ()))
     for a, b in sorted(bad.keys() - accepted):
         errors.append(f"{a}:{bad[a, b]} -> {b} ({layers[a]} -> {layers[b]})")
     return errors

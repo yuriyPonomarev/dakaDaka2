@@ -1090,8 +1090,10 @@ namespace Emberdelve.Review
                         {
                             Census("end");
                             if (compareEffects) Observe("end");
-                            Debug.Log($"[RaidSample] look frames={shots.Count-1} renders={rendered-firstRender} eye={view.transform.position}");
-                            Stop(shots.Count > 60 && rendered-firstRender >= shots.Count-1 ? 0 : 4);
+                            var pool = game.Clients[0].GetExistingSystemManaged<ViewSpawnSystem>().Pool;
+                            int rigs = pool.Instances.Count(x => x.Monster != null && x.Object && x.Object.GetComponentInChildren<Animator>(true));
+                            Debug.Log($"[RaidSample] look frames={shots.Count-1} renders={rendered-firstRender} monsterRigs={rigs} eye={view.transform.position}");
+                            Stop(rigs > 0 && shots.Count > 60 && rendered-firstRender >= shots.Count-1 ? 0 : 4);
                         }
                         break;
                     case 4:
