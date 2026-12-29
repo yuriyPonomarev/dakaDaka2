@@ -48,6 +48,19 @@ namespace Emberdelve.Data
     /// </summary>
     public static class EquipmentSlots
     {
+        /// <summary>Storage includes None and every numbered slot, including gaps in the enum.</summary>
+        public static readonly int Count = ComputeSlotCount();
+
+        private static int ComputeSlotCount()
+        {
+            int max = 0;
+            foreach (EquipmentSlot slot in Enum.GetValues(typeof(EquipmentSlot)))
+            {
+                if ((int)slot > max) max = (int)slot;
+            }
+            return max + 1;
+        }
+
         /// <summary>D3c: the number of weapon sets (each is a main hand plus an off hand).</summary>
         public const int WeaponSetCount = 2;
 

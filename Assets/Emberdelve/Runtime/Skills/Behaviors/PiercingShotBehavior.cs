@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using UnityEngine;
 using Emberdelve.Data;
 
@@ -36,3 +37,4 @@ namespace Emberdelve.Skills
         }
     }
 }
+#endif

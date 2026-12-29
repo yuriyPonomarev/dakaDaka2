@@ -40,19 +40,25 @@ namespace Emberdelve.Player
         private readonly List<SkinnedMeshRenderer> _headWear = new List<SkinnedMeshRenderer>();
         private readonly List<ShadowCastingMode> _headWearShadows = new List<ShadowCastingMode>();
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private PlayerRig _rig;
+#endif
         private Transform _model, _head;
         private Vector3 _eyeInHead = new Vector3(0f, .07f, EyeForward);
         private Vector3 _headScale = Vector3.one;
         private bool _folded;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private CombatEyeView _eyeView;
         private Transform _camera;
         private Vector3 _cameraRest;
         private readonly List<Renderer> _cameraRenderers = new List<Renderer>();
         private readonly List<Light> _cameraLights = new List<Light>();
+#endif
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         /// <summary>Whether a body is drawn for this rig: every rig but the local one, and the local one too while this view is on.</summary>
         public static bool ShowsBody(PlayerRig rig) => rig != null && (!rig.IsLocallyControlled || (Enabled && Application.isPlaying));
+#endif
 
         /// <summary>Leaves the head drawn (a review renders the body from outside with it; skinning reads the bones once a frame).</summary>
         public bool KeepHead { get; set; }
@@ -73,17 +79,24 @@ namespace Emberdelve.Player
             return true;
         }
 
-        /// <summary>Binds the body model the avatar just built (its saved pose is the rest the eye is measured on).</summary>
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         public void Bind(PlayerRig rig, GameObject model)
         {
-            Unfold();
             _rig = rig;
+            BindModel(model, rig != null && rig.Class != null ? rig.Class.standEyeHeight : 1.68f);
+        }
+#endif
+
+        // The raid supplies the avatar model directly, without a scene controller.
+        internal void BindModel(GameObject model, float standEye = 1.68f)
+        {
+            Unfold();
             _model = model != null ? model.transform : null;
             Animator animator = model != null ? model.GetComponentInChildren<Animator>() : null;
             _head = animator != null && animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.Head) : null;
             if (_head == null || _model == null) return;
             _headScale = _head.localScale;
-            EyeInHead(animator, _model, rig != null && rig.Class != null ? rig.Class.standEyeHeight : 1.68f, out _eyeInHead, out string note);
+        EyeInHead(animator, _model, standEye, out _eyeInHead, out string note);
             BindNote = note;
             FindHeadWear(model, animator.GetBoneTransform(HumanBodyBones.Neck));
         }
@@ -152,8 +165,10 @@ namespace Emberdelve.Player
             return null;
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         /// <summary>The body is drawn in place of the camera arms and the camera weapon.</summary>
         public bool Covers => Enabled && isActiveAndEnabled && Application.isPlaying && _rig != null && _rig.IsLocallyControlled && !_rig.IsExtracted && _head != null;
+#endif
 
         // The ECS presentation group drives the same eye and headwear directly after posing.
         internal bool CameraEye(bool firstPerson, out Vector3 eye)
@@ -171,6 +186,7 @@ namespace Emberdelve.Player
             FindHeadWear(_model.gameObject, animator.GetBoneTransform(HumanBodyBones.Neck));
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void LateUpdate()
         {
             if (!Covers) { Release(); Unfold(); return; }
@@ -189,7 +205,9 @@ namespace Emberdelve.Player
             if (_eyeView == null) _eyeView = CombatEyeView.For(camera);
             if (_eyeView != null) _eyeView.Offset = Vector3.zero;
         }
+#endif
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void OnDisable() { Release(); Unfold(); }
 
         // Gives the camera back its own place under the look pivot.
@@ -198,6 +216,9 @@ namespace Emberdelve.Player
             if (_camera != null) _camera.localPosition = _cameraRest;
             _camera = null;
         }
+#else
+        private void OnDisable() => Unfold();
+#endif
 
         private void Fold()
         {
@@ -218,6 +239,7 @@ namespace Emberdelve.Player
 
         // The camera weapon still poses (other systems read it) but neither it nor the camera arms are drawn. Read every frame: a nocked
         // arrow, a held utility item or a new weapon adds renderers under them at any time.
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void HideCameraRig(Camera camera)
         {
             Hidden = 0;
@@ -254,5 +276,6 @@ namespace Emberdelve.Player
             root.GetComponentsInChildren(true, _cameraLights);
             foreach (Light light in _cameraLights) if (light != null && light.enabled) light.enabled = false;
         }
+#endif
     }
 }

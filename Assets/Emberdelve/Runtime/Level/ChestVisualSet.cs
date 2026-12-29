@@ -63,14 +63,18 @@ namespace Emberdelve.Level
         {
             SceneState.ChestScale -= SizeScaleFor;
             SceneState.ChestScale += SizeScaleFor;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             SceneState.ChestCreated -= Dress;
             SceneState.ChestCreated += Dress;
+#endif
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private static void Dress(GameObject body, GameObject lid, ChestVariant variant, Vector3 size, float yaw, bool alternate)
         {
             Attach(body.GetComponent<ChestInteractable>(), body, lid, variant, size, yaw, alternate);
         }
+#endif
 
         /// <summary>The size multiplier this set gives a chest kind (1 when the set has no model for it), kept within 0.5-2.5.</summary>
         public static float SizeScaleFor(ChestVisualSet set, ChestVariant variant)
@@ -87,6 +91,7 @@ namespace Emberdelve.Level
             return Override != null ? Override : Resources.Load<ChestVisualSet>(ResourcePath);
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         /// <summary>
         /// Dresses one spawned chest. <paramref name="body"/> and <paramref name="lid"/> are the spawner's cubes (kept, with
         /// their colliders; only their renderers are disabled). <paramref name="size"/> is the body's blockout size,
@@ -199,5 +204,6 @@ namespace Emberdelve.Level
             if (Application.isPlaying) Destroy(target);
             else DestroyImmediate(target);
         }
+#endif
     }
 }

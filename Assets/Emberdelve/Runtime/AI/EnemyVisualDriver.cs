@@ -31,10 +31,19 @@ namespace Emberdelve.AI
         [SerializeField] private float speedSmoothing = 0.08f;
 
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private EnemyAgent _agent;
+#endif
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private static bool DrawAttackLine => EnemyAgent.DrawAttackLine;
+#else
+        private static bool DrawAttackLine => true;
+#endif
         private byte _soundPhase;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private HealthComponent _health;
         private Vector3 _lastPosition;
+#endif
         private float _speed;
         private bool _phaseDriven;
         private bool _restDriven;
@@ -78,9 +87,11 @@ namespace Emberdelve.AI
         private void Awake()
         {
             if (animator == null) animator = GetComponentInChildren<Animator>();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             _agent = GetComponentInParent<EnemyAgent>();
             if (_agent != null && _agent.GetComponent<Emberdelve.Feedback.WorldFootsteps>() == null)
                 _agent.gameObject.AddComponent<Emberdelve.Feedback.WorldFootsteps>();
+#endif
 
             _speedHash = Animator.StringToHash(SpeedParameter);
             _attackSpeedHash = Animator.StringToHash(AttackSpeedParameter);
@@ -97,7 +108,9 @@ namespace Emberdelve.AI
                 CacheAttackClipLength();
                 _hasOverhead = animator.runtimeAnimatorController != null && animator.HasState(0, Animator.StringToHash(EnemyAttackPhase.OverheadState));
                 _axemanBody = animator.runtimeAnimatorController != null && animator.HasState(0, Animator.StringToHash(SkeletonAxemanTimeline.States[0]));
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
                 if (_agent != null) _agent.HasAxeClips = _axemanBody;
+#endif
             }
             _bowRig = GetComponent<EnemyBowRig>();
             _strides = GetComponent<LocomotionStrides>();
@@ -111,6 +124,7 @@ namespace Emberdelve.AI
                 }
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void Start()
         {
             if (_agent == null) return;
@@ -119,6 +133,7 @@ namespace Emberdelve.AI
             _health = _agent.Health != null ? _agent.Health : _agent.GetComponent<HealthComponent>();
             if (_health != null) _health.Damaged += HandleDamaged;
         }
+#endif
 
         // The scattered pieces have a world-space physics root, independent of
         // the animator. Keep them for this actor's lifetime, including after looting.
@@ -138,7 +153,9 @@ namespace Emberdelve.AI
         private void OnDestroy()
         {
             if (_remains) Destroy(_remains.gameObject);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (_health != null) _health.Damaged -= HandleDamaged;
+#endif
         }
 
         /// <summary>Length of the clip a state plays, found by the clip's or the state's name; <paramref name="fallback"/> when unknown.</summary>
@@ -167,6 +184,7 @@ namespace Emberdelve.AI
             }
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void LateUpdate()
         {
             if (animator == null || !_hasParameters || _agent == null) return;
@@ -344,6 +362,7 @@ namespace Emberdelve.AI
                 _releasing = false;
             }
         }
+#endif
 
         /// <summary>
         /// Speed-matched locomotion: the walk/run loop plays at the rate of the measured ground speed (backward for a retreat), and the body turns
@@ -353,7 +372,11 @@ namespace Emberdelve.AI
         {
             bool running = animator.GetCurrentAnimatorStateInfo(0).IsName("Run");
             float stride = LocomotionStrides.StrideOf(_rig ? (Component)animator : this, _strides, running);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             Transform body = _rig ? transform : _agent.transform;
+#else
+            Transform body = transform;
+#endif
             LocomotionGait.Resolve(_velocity, body.forward, stride, 1f, out float rate, out float turn);
             if (_hasLocoScale) animator.SetFloat(_locoScaleHash, rate);
             float target = free ? turn : 0f;
@@ -365,6 +388,7 @@ namespace Emberdelve.AI
         public static float AttackPlaybackSeconds(bool fromWindup, float telegraphSeconds, float swingSeconds) =>
             Mathf.Max(0.02f, (fromWindup ? Mathf.Max(0f, telegraphSeconds) : 0f) + Mathf.Max(0f, swingSeconds));
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void PlayAttack(bool fromWindup)
         {
             float planned = AttackPlaybackSeconds(fromWindup, _agent != null ? _agent.WindupSeconds : 0f,
@@ -404,6 +428,7 @@ namespace Emberdelve.AI
             if (_agent.IsDormant || _agent.IsWaking || _agent.AttackPresentation.Phase != 0 || Time.time - _attackPlayedAt < _attackPlaybackDuration) return;
             animator.SetTrigger(_hitHash);
         }
+#endif
 
         // The ECS view pool owns this root. Only Present advances its animation, from
         // replicated simulation ticks. The rig has no EnemyAgent and never runs LateUpdate.
@@ -555,7 +580,7 @@ namespace Emberdelve.AI
             if (!_warning)
             {
                 var tint = profile.Stats.Tint;
-                float half = IsArcherVisual ? EnemyAgent.ArcherStripHalfAngle : 60;
+                float half = IsArcherVisual ? EnemyData.ArcherStripHalfAngle : 60;
                 _warning = Combat.AttackTelegraphVisual.Create(transform,-half,half,new Color(tint.x,tint.y,tint.z,tint.w));
             }
             Vector3 direction = attack.Direction;
@@ -573,7 +598,7 @@ namespace Emberdelve.AI
             float done = step.Travel.Length > 0 ? step.Travel[Mathf.Clamp(age,0,step.Travel.Length-1)] : 0;
             float room = step.PassThrough ? step.TravelLength : Mathf.Clamp(attack.AimDistance-step.TravelStop,0,step.TravelLength);
             Vector3 eye = transform.position+Vector3.up*profile.Kit.Value.Eye;
-            bool same = !fresh && _preview == attack.Swing && _ribbon == EnemyAgent.DrawAttackLine;
+            bool same = !fresh && _preview == attack.Swing && _ribbon == DrawAttackLine;
             if (!same || Mathf.Abs(_done-done) >= .01f || Mathf.Abs(_room-room) >= .01f ||
                 (_previewOrigin-eye).sqrMagnitude >= .0001f)
             {
@@ -593,7 +618,7 @@ namespace Emberdelve.AI
                 _done = done;
                 _room = room;
                 _preview = attack.Swing;
-                _ribbon = EnemyAgent.DrawAttackLine;
+                _ribbon = DrawAttackLine;
                 _warning.ProjectSamples(_bases,_tips,65,samples/65,step.Radius,eye,Quaternion.LookRotation(direction),_ribbon,same);
             }
             _warning.SetState(true,progress,direction,1f,false);
@@ -751,6 +776,7 @@ namespace Emberdelve.AI
             return false;
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         // ---- review / tooling seams (presentation only: they touch the animator and nothing else) ----
 
         /// <summary>Plays the Attack clip once without involving the brain (graphical review).</summary>
@@ -766,5 +792,6 @@ namespace Emberdelve.AI
             if (animator == null || !_hasParameters) return;
             animator.SetTrigger(_hitHash);
         }
+#endif
     }
 }

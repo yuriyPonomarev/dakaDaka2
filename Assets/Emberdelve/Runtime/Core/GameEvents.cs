@@ -1,5 +1,6 @@
 using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using Emberdelve.Data;
 
@@ -172,6 +173,24 @@ namespace Emberdelve.Core
     /// </summary>
     public static class PlayerView
     {
+        // Environmental effects need only the feet and life state of the bodies on this floor.
+        internal interface IBody
+        {
+            Vector3 Feet { get; }
+            bool IsDead { get; }
+        }
+
+        private static readonly List<IBody> _bodies = new List<IBody>();
+        internal static IReadOnlyList<IBody> Bodies => _bodies;
+        internal static void Enter(IBody body)
+        {
+            if (!_bodies.Contains(body)) _bodies.Add(body);
+        }
+        internal static void Leave(IBody body) => _bodies.Remove(body);
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ClearBodies() => _bodies.Clear();
+
         internal static ILocalPlayerSource LocalSource { get; set; }
         internal static Func<LaunchMode> ReadSceneMode;
 #if UNITY_EDITOR

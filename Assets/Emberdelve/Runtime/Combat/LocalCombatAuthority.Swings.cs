@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System.Collections.Generic;
 using UnityEngine;
 using Emberdelve.Core;
@@ -562,6 +563,15 @@ namespace Emberdelve.Combat
 
             float end = r.Stopped ? r.StopTs + r.Timing.WallRecoil : r.Timing.Total;
             return Now - r.StartTime < end;
+        }
+
+        float IPreviewAttackState.AttackLockRemaining(int combatId, WeaponData weapon)
+        {
+            float remaining = WeaponCooldownRemaining(combatId, weapon);
+            remaining = Mathf.Max(remaining, DeflectedRemaining(combatId));
+            remaining = Mathf.Max(remaining, BlockReactionRemaining(combatId));
+            remaining = Mathf.Max(remaining, GuardStaggerRemaining(combatId));
+            return IsSwingInProgress(combatId) ? Mathf.Max(remaining, 0.1f) : remaining;
         }
 
         public bool IsGuardStaggered(int combatId) => GuardStaggerRemaining(combatId) > 0f;
@@ -1240,3 +1250,4 @@ namespace Emberdelve.Combat
               || float.IsInfinity(v.x) || float.IsInfinity(v.y) || float.IsInfinity(v.z));
     }
 }
+#endif

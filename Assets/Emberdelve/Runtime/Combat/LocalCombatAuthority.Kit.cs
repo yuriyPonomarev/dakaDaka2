@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System.Collections.Generic;
 using UnityEngine;
 using Emberdelve.Core;
@@ -204,9 +205,6 @@ namespace Emberdelve.Combat
             return true;
         }
 
-        internal bool HostCanAcceptReserve(int combatId, int amount) =>
-            _kits.TryGetValue(combatId, out CombatKitState kit) && kit.CanAcceptReserve(amount);
-
         /// <summary>Fixture operations: set a record value directly. False when the entity has no record.</summary>
         internal bool HostEditKit(int combatId, System.Action<KitEdit> edit)
         {
@@ -321,3 +319,4 @@ namespace Emberdelve.Combat
         }
     }
 }
+#endif

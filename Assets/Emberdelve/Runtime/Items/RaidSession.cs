@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
 using System.Collections.Generic;
 using Emberdelve.Core;
@@ -137,3 +138,4 @@ namespace Emberdelve.Items
             $"raid seed 0x{RaidSeed:X16} ({SeedSource}), uids {(Issuer.IsSeeded ? "seeded" : "random")}, issued {Issuer.MintedCount}";
     }
 }
+#endif

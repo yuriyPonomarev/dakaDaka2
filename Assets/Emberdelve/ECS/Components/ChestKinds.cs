@@ -1,4 +1,5 @@
 using Emberdelve.Feedback;
+using Unity.Mathematics;
 
 namespace Emberdelve.Interaction
 {
@@ -22,6 +23,17 @@ namespace Emberdelve.Interaction
 
     public static class ChestKinds
     {
+        public static float3 SizeFor(ChestVariant variant)
+        {
+            switch (variant)
+            {
+                case ChestVariant.Ember: return new float3(1.25f, 0.85f, 0.85f);
+                case ChestVariant.Sealed: return new float3(1.35f, 1.05f, 0.95f);
+                case ChestVariant.Jeweler: return new float3(0.62f, 0.42f, 0.42f);
+                default: return new float3(1.05f, 0.7f, 0.7f);
+            }
+        }
+
         public static WorldSound ChestCue(ChestVariant kind) => kind switch
         {
             ChestVariant.Supply => WorldSound.ChestOpenSupply,

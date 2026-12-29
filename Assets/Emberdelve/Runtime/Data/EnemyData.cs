@@ -7,6 +7,9 @@ namespace Emberdelve.Data
     [CreateAssetMenu(menuName = "Emberdelve/06 Enemy", fileName = "EnemyData")]
     public class EnemyData : ScriptableObject
     {
+        public const float DefaultWakeSeconds = 1.25f;
+        public const float ArcherStripHalfAngle = 2.5f;
+
         public const string OathbrokenKnightId = "oathbroken_knight";
         public bool IsOathbrokenKnight => enemyId == OathbrokenKnightId;
 

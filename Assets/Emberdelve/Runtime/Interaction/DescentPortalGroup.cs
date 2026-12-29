@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Collections.Generic;
 using Emberdelve.Combat;
@@ -161,3 +162,4 @@ namespace Emberdelve.Interaction
         public void OnHoldComplete(IInteractionActor actor) => OnInteractInstant(actor);
     }
 }
+#endif

@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using UnityEngine;
 using Emberdelve.AI;
 using Emberdelve.Combat;
@@ -200,3 +201,4 @@ namespace Emberdelve.Feedback
         }
     }
 }
+#endif

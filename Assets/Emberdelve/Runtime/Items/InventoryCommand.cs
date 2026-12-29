@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
 using Emberdelve.Core;
 using Emberdelve.Data;
@@ -206,3 +207,4 @@ namespace Emberdelve.Items
         InventoryCommandResult Submit(PlayerRig requester, InventoryCommand command);
     }
 }
+#endif

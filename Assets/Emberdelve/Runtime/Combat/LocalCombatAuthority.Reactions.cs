@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System.Collections.Generic;
 using Emberdelve.Core;
 
@@ -26,9 +27,6 @@ namespace Emberdelve.Combat
 
         private readonly Dictionary<int, ReactionTrack> _reactions = new Dictionary<int, ReactionTrack>();
         private readonly List<int> _reactionPruneBuffer = new List<int>(4);
-
-        /// <summary>Entries in the reaction memory (observability for gates).</summary>
-        internal int ReactionEntryCount => _reactions.Count;
 
         /// <summary>Called at the moment a lockout stamp is written, with the same start and end.</summary>
         private void NoteReaction(int combatId, CombatReactionKind kind, float start, float until)
@@ -86,3 +84,4 @@ namespace Emberdelve.Combat
         }
     }
 }
+#endif

@@ -77,9 +77,13 @@ namespace Emberdelve.Player
         private bool CarryOneHanded => HoldsMelee && !_main.twoHanded && _mainObject &&
             PosedFromTable && _table.State == "ready";
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private bool CanTouchWall(bool includeCombat = false) => _rig && _rig.Movement && _body && _rig.IsInPlay && !_rig.IsDead &&
             HasHandFrame && (includeCombat || (!_guard && !_swing && !_recoil)) && !_reaction.IsActive && !_jumpPose &&
             _greatChange == GreatChange.None && !_utilityObject && _returnTime <= 0f && PostureFloorMask != 0;
+#else
+        private bool CanTouchWall(bool includeCombat = false) => false;
+#endif
 
         // Test a narrow lane for each arm. A distant side wall, a trigger,
         // an inclined floor or another piece of our own rig is not a handhold.

@@ -88,7 +88,9 @@ namespace Emberdelve.AI
         private Vector3[] _capA, _capB, _capABefore, _capBBefore;
         private float[] _cax, _cay, _caz, _cdx, _cdy, _cdz, _cInverse, _cRadius;
         private Transform _actor;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private EnemyAgent _agent;
+#endif
         private Vector3 _lastAnchor;
         private float _pending, _weight, _deadFor, _owed;
         private ClothTier _tier = ClothTier.Off;
@@ -158,16 +160,24 @@ namespace Emberdelve.AI
         /// <summary>A corpse's cloth settles and then keeps its shape instead of being simulated.</summary>
         public bool CorpseAtRest(float deltaTime)
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (_actor == null) FindActor();
             if (_agent == null || !_agent.IsDead) { _deadFor = 0f; return false; }
             _deadFor += deltaTime;
             return _deadFor >= FreezeAfterDeath;
+#else
+            return false;
+#endif
         }
 
         private void FindActor()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             _agent = GetComponentInParent<EnemyAgent>();
             _actor = _agent != null ? _agent.transform : transform;
+#else
+            _actor = transform;
+#endif
         }
 
         /// <summary>

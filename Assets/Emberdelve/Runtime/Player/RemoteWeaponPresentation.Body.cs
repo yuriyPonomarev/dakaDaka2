@@ -10,8 +10,13 @@ namespace Emberdelve.Player
         private Emberdelve.View.SlicePoseFrame _sliceMotion;
         private bool _sliceBody;
         private int _sliceLevel;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private bool HasGroundMotion => _sliceBody || (_rig != null && _rig.Movement != null);
         private int GroundMask => _sliceBody ? _sliceLevel : _rig.Movement.GroundMask.value;
+#else
+        private bool HasGroundMotion => _sliceBody;
+        private int GroundMask => _sliceLevel;
+#endif
 
         internal void PresentSliceMotion(in Emberdelve.View.SlicePoseFrame frame)
         {
@@ -107,7 +112,9 @@ namespace Emberdelve.Player
             }
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private CharacterController _postureController;
+#endif
         private HumanJointRanges.Body _postureRig;
         private Vector3 _postureRoot;
         private bool _observerStance, _observerCrouched, _postureGrounded, _jumpPose;
@@ -369,6 +376,7 @@ namespace Emberdelve.Player
         // Remove the pivot drop from this visual copy so it is applied only once.
         private SwingFrame StandingPoseFrame(SwingFrame frame)
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (_rig == null || !_rig.IsInPlay || _rig.Class == null || _rig.Movement == null ||
                 !_eyeKnown || _anatomy == null || !_anatomy.HasLeg(0) || !_anatomy.HasLeg(1)) return frame;
             Vector3 eye = frame.Eye;
@@ -378,6 +386,9 @@ namespace Emberdelve.Player
             if (!_observerStance && !_rig.Movement.IsCrouched && _crouchAmount <= 0f) return frame;
             eye.y = _body.position.y + fullHeight;
             return new SwingFrame(eye, frame.Rotation);
+#else
+            return frame;
+#endif
         }
 
         // A stance key describes the sole at rest plus the unloading arc.
@@ -682,24 +693,38 @@ namespace Emberdelve.Player
         private void PoseBodyMovement(float dt)
         {
             CrouchDrop = 0f;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (_sliceBody ? _sliceMotion.Dead : _rig == null || !_rig.IsInPlay || _rig.IsDead || _rig.IsInFloorTransit)
+#else
+            if (!_sliceBody || _sliceMotion.Dead)
+#endif
             {
                 ResetPosture();
                 return;
             }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if ((!_sliceBody && (_rig.Movement == null || _rig.Class == null)) || _anatomy == null ||
+#else
+            if (_anatomy == null ||
+#endif
                 !_anatomy.HasLeg(0) || !_anatomy.HasLeg(1) || !(dt > 0f) || dt > .12f) return;
             Vector3 root = transform.position;
             if (_postureRig != _anatomy || Vector3.SqrMagnitude(root - _postureRoot) > .64f)
             {
                 ResetPosture();
                 _postureRig = _anatomy;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
                 _postureController = _sliceBody ? null : _rig.GetComponent<CharacterController>();
+#endif
                 _postureRoot = root;
                 _postureGrounded = true;
             }
             Vector3 travel = root - _postureRoot;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             bool crouched = _sliceBody ? _sliceMotion.Crouched : _observerStance ? _observerCrouched : _rig.Movement.IsCrouched;
+#else
+            bool crouched = _sliceMotion.Crouched;
+#endif
             _crouchAmount = Mathf.MoveTowards(_crouchAmount, crouched ? 1f : 0f, dt / .38f);
             float vy = travel.y / dt;
             // Do not mistake a carried step up stairs for a jump. The owner uses actual
@@ -708,10 +733,14 @@ namespace Emberdelve.Player
             bool measuredFloor = false;
             if (_observerStance || _jumpPose || Mathf.Abs(travel.y) > .003f)
                 measuredFloor = PostureFloor(root, out floor);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             bool grounded = _sliceBody ? _sliceMotion.Grounded : _observerStance
                 ? measuredFloor && root.y - floor <= .055f
                 : _postureController != null && _postureController.enabled &&
                     (_postureController.isGrounded || (_postureController.collisionFlags & CollisionFlags.Below) != 0);
+#else
+            bool grounded = _sliceMotion.Grounded;
+#endif
 
             if (!_jumpPose && _postureGrounded && !grounded && vy > 1.2f &&
                 (!_observerStance || (measuredFloor && root.y - floor > .055f)))
@@ -803,8 +832,12 @@ namespace Emberdelve.Player
                 compression = leg * .19f * catchWeight;
                 _landingTime = Mathf.Max(0f, _landingTime - dt);
             }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             float eyeDrop = Mathf.Max(0f, _sliceBody ? _sliceMotion.StandEye - _sliceMotion.LowEye
                 : _rig.Class.standEyeHeight - _rig.Class.crouchEyeHeight);
+#else
+            float eyeDrop = Mathf.Max(0f, _sliceMotion.StandEye - _sliceMotion.LowEye);
+#endif
             Vector3 shift = -transform.forward * leg * (.135f * crouch + .030f * compression / leg);
             if (crouch > 0f && !_jumpPose) StepCrouched(travel, dt, leg);
             else { _crouchWalking = false; _crouchPlantsKnown = false; }
@@ -990,8 +1023,12 @@ namespace Emberdelve.Player
         private readonly RaycastHit[] _postureHits = new RaycastHit[8];
         // A remote rig is initialized as a view. Its disabled motor has not been
         // assigned movement parameters and can retain the prefab's empty ground mask.
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private int PostureFloorMask => !_sliceBody && _observerStance && _rig.ClientLevelMask.value != 0
             ? _rig.ClientLevelMask.value : GroundMask;
+#else
+        private int PostureFloorMask => GroundMask;
+#endif
 
         private bool PostureFloor(Vector3 point, out float y)
         {

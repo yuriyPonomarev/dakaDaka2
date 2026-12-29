@@ -38,6 +38,7 @@ namespace Emberdelve.Items
             }
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         /// <summary>Score of the active kit (inactive weapon-set hands do not contribute). 0 for null equipment or an empty character. Read-only.</summary>
         public static int ForEquipment(Equipment equipment)
         {
@@ -68,6 +69,7 @@ namespace Emberdelve.Items
 
             return GearScoreRules.TryTotal(rarities, weights, out score, out reason);
         }
+#endif
 
         /// <summary>The lobby/inventory text for a score: "Gear score  42".</summary>
         public static string Label(int score)

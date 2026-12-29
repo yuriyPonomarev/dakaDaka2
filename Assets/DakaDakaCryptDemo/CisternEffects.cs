@@ -23,7 +23,9 @@ namespace DakaDaka.CryptDemo
         public enum Effect { Noise, Normals, Roughness, AO, Shadows, Scatter, Reflection, Caustics, Fresnel, Fog, Bloom, ACES, Contrast, Brightness, WorldStone }
 
         MaterialPropertyBlock block;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         internal RunDirector director;
+#endif
         internal (Renderer mesh, Vector4 room, Material floor)[] rooms;
         internal Material classicFloor;
         Texture raidDetail;
@@ -80,7 +82,9 @@ namespace DakaDaka.CryptDemo
         void Start()
         {
             block = new MaterialPropertyBlock();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (!clientCamera && !director) director = GetComponent<RunDirector>();
+#endif
             grading.profile.TryGet(out bloom);
             grading.profile.TryGet(out tonemap);
             if (!grading.profile.TryGet(out colors)) colors = grading.profile.Add<ColorAdjustments>();
@@ -126,6 +130,7 @@ namespace DakaDaka.CryptDemo
                 camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(tone);
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         void Update()
         {
             if (panel == null || !director) return;
@@ -149,20 +154,23 @@ namespace DakaDaka.CryptDemo
             Cursor.visible = true;
             panel.Show(true);
         }
+#endif
 
         void Close()
         {
             if (!open) return;
             open = false;
-            if (!director)
-            {
-                Cursor.lockState = previousLock;
-                Cursor.visible = previousCursor;
-            }
-            else
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (director)
             {
                 InventoryInputFocus.Close(this);
                 if (director.InventoryOpen) director.SetInventoryOpen(false);
+            }
+            else
+#endif
+            {
+                Cursor.lockState = previousLock;
+                Cursor.visible = previousCursor;
             }
             if (panel.Canvas) panel.Show(false);
         }

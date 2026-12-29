@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using LaunchMode = Emberdelve.Components.LaunchMode;
 using UnityEngine;
 using Emberdelve.Combat;
@@ -305,3 +306,4 @@ namespace Emberdelve.Interaction
         }
     }
 }
+#endif

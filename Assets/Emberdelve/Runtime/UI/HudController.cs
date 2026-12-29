@@ -55,7 +55,9 @@ namespace Emberdelve.UI
         private Text _spectatorLabel;
         private UnityEngine.UI.Image _impactGuardBuff;
         private UnityEngine.UI.Text _impactGuardLabel;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private PlayerRig _impactGuardPlayer;
+#endif
         private float _nextImpactGuardPlayerSearch;
         private Text _healthLabel;
         private Image _healthFill;
@@ -67,7 +69,7 @@ namespace Emberdelve.UI
         private Image _manaFill;
         private RectTransform _manaFillRect;
         private Text _kitLabel;
-        private readonly SkillSlotWidget[] _skillSlots = new SkillSlotWidget[Skills.SkillCaster.ActiveSlotCapacity];
+        private readonly SkillSlotWidget[] _skillSlots = new SkillSlotWidget[Emberdelve.Net.Rules.SkillNetLimits.ActiveSlots];
         private Text _promptLabel;
         private Image _holdFill;
         private Image _holdBack;
@@ -103,8 +105,10 @@ namespace Emberdelve.UI
         private float _vignetteTimer;
         private float _holdProgress;
         private bool _paused;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private RunDirector _director;
         private InventoryScreenController _inventoryScreen;
+#endif
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         private DeveloperSpawnPanel _developerSpawn;
 #endif
@@ -143,6 +147,7 @@ namespace Emberdelve.UI
         private const float BagSummaryWidth = 520f;
         private const float BagSummaryHeight = 22f;
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void Awake()
         {
             BuildHud();
@@ -199,6 +204,7 @@ namespace Emberdelve.UI
             GameEvents.PauseChanged -= OnPause;
         }
 
+#endif
         private void TickIndicators()
         {
             if (_toastTimer > 0f)
@@ -227,6 +233,7 @@ namespace Emberdelve.UI
 
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void Update()
         {
             TickIndicators();
@@ -272,6 +279,7 @@ namespace Emberdelve.UI
         }
 
         /// <summary>Shows or hides the reaction cue for <paramref name="state"/>. Only writes UI when something changed.</summary>
+#endif
         internal void ApplyCombatReaction(in CombatReactionState state)
         {
             if (_reactionCue == null) return;
@@ -313,6 +321,7 @@ namespace Emberdelve.UI
         internal string ReactionCueText => _reactionLabel != null ? _reactionLabel.text : string.Empty;
         internal float ReactionCueFill => _reactionFillRect != null ? _reactionFillRect.sizeDelta.x / ReactionBarWidth : 0f;
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void UpdatePortalSpectator()
         {
             if (_spectatorLabel == null) return;
@@ -384,6 +393,7 @@ namespace Emberdelve.UI
         /// <paramref name="step"/> are lit; the window bar shows <paramref name="windowFraction"/> of the combo window
         /// left while a continuation is still possible (step between 1 and total - 1). Only writes UI when something changed.
         /// </summary>
+#endif
         internal void ApplyComboPips(int step, int total, float windowFraction)
         {
             if (_comboPips == null) return;
@@ -439,6 +449,7 @@ namespace Emberdelve.UI
         internal bool HitMarkerVisible => _hitMarker != null && _hitMarker.gameObject.activeSelf;
         internal HitLocation LastHitMarkerLocation => _lastHitLocation;
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void UpdateInventoryScreen()
         {
             if (_inventoryScreen == null || _inventoryScreen.IsLootCompanion) return;
@@ -459,8 +470,10 @@ namespace Emberdelve.UI
             _inventoryScreen.HandlePointer();
         }
 
+#endif
         private static string Heading(float yaw) => DungeonWayfinding.Heading(yaw);
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void UpdateWayfinding()
         {
             if (_roomLabel == null || Time.unscaledTime < _nextWayfinding) return;
@@ -483,6 +496,7 @@ namespace Emberdelve.UI
             if (_roomLabel.text != label) _roomLabel.text = label;
         }
 
+#endif
         private void BuildHud()
         {
             _canvas = UiFactory.EnsureCanvas("Emberdelve_Hud", 10);
@@ -638,9 +652,12 @@ namespace Emberdelve.UI
             _vignette = UiFactory.CreateImage(_root, "DamageVignette", new Color(0.65f, 0.05f, 0.05f, 0f),
                 new Vector2(2400f, 1400f), Vector2.zero, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (!_snapshotOnly) BuildInventoryScreen();
+#endif
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void UpdateRaidCountdown()
         {
             if (_director == null) Emberdelve.Flow.RunDirector.TryScene(out _director);
@@ -669,6 +686,7 @@ namespace Emberdelve.UI
             ApplyClock(remaining,expired,royale,clock.Floor,waiting,descend);
         }
 
+#endif
         private void ApplyClock(float remaining,bool expired,bool royale,int floor,bool waiting,bool descend)
         {
             bool urgent = !waiting && (expired || remaining <= 10f);
@@ -683,6 +701,7 @@ namespace Emberdelve.UI
                 warning ? new Color(0.25f, 0.18f, 0.05f, 0.92f) : new Color(0.07f, 0.06f, 0.05f, 0.88f);
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private string DescentObjective(int floor)
         {
             var encounter = _director.FloorCoordinator.EncounterFor(floor);
@@ -690,6 +709,7 @@ namespace Emberdelve.UI
             return PortalStatus(open,(float)nextWave);
         }
 
+#endif
         private static string PortalStatus(int open, float nextWave)
         {
             if (open > 0) return open == 1 ? "1 portal group open inside the safe zone." : open + " portal groups open inside the safe zone.";
@@ -697,6 +717,7 @@ namespace Emberdelve.UI
                 : "All portal slots on this floor have been used.";
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void UpdateRoyaleZone(int floor)
         {
             var actor = _director.Player;
@@ -715,6 +736,7 @@ namespace Emberdelve.UI
             ApplyZone(outside > 0, outside, sample.Completed, sample.Shrinking, (float)sample.SecondsToBoundary);
         }
 
+#endif
         private void ApplyZone(bool outside, float distance, bool completed, bool shrinking, float until)
         {
             _royaleZoneLabel.text = outside ? distance > 0 ? "OUTSIDE ZONE  " + Mathf.CeilToInt(distance) + " m to safety" : "OUTSIDE ZONE"
@@ -734,6 +756,7 @@ namespace Emberdelve.UI
         /// because it takes over the pointer, and the run layer decides whether the player keeps control while
         /// it is open.
         /// </summary>
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void BuildInventoryScreen()
         {
             GameObject screenObject = new GameObject("Emberdelve_InventoryScreen");
@@ -748,6 +771,7 @@ namespace Emberdelve.UI
             // pointer handling; only the screen's own visual root is switched off until Open() is called.
         }
 
+#endif
         private void BuildCrosshair(Color ink)
         {
             _crosshair = UiFactory.CreateGroup(_root, "Crosshair");
@@ -929,15 +953,13 @@ namespace Emberdelve.UI
             UiFactory.SetRect(_bagSummaryLabel.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
                 new Vector2(BagSummaryWidth, BagSummaryHeight), new Vector2(0f, BagSummaryCentre));
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (!_snapshotOnly) RebuildInventory();
+#endif
         }
 
-        /// <summary>
-        /// Rebuilds the strip from the live bag. The chips are named Slot1..Slot4 and stand for hotbar slots 0..3 of
-        /// Inventory.Hotbar: each shows the live stack behind its bound StackId (current count included), so a
-        /// stack that is consumed, removed, merged or shifted is re-read from the bag on the next
-        /// InventoryChanged (or HotbarChanged) notification instead of being remembered here.
-        /// </summary>
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        // The scene preview fills the same six belt cells as the ECS snapshot.
         private void RebuildInventory()
         {
             if (_inventoryRow == null) return;
@@ -951,27 +973,18 @@ namespace Emberdelve.UI
 
             Inventory inventory = _director != null ? _director.Inventory : null;
             if (inventory == null) return;
-
-            // Geometry, measured against the neighbours that already live at the bottom of the HUD in the
-            // tightest supported window (1280x720, image coords with y down from the top edge):
-            //   health bar x 24..364 y 666..686, health label x 24..364 y 635..657, weapon label x 24..364
-            //   y 603..629, mana bar x 24..364 y 695..709, mana label x 378..598 y 695..715,
-            //   kit label x 24..454 y 496..588, ammo label x 932..1252 y 632..660, ammo fill x 1036..1256
-            //   y 667..677, skill chips x 882..1252 y 514..592, prompt x 260..1020 y 554..586,
-            //   hold bar x 490..790 y 586..598.
-            // Four 96px chips on a 12px pitch, pivots 50px above the bottom edge, span x 430..850 and y
-            // 648..692: 3px clear of the mana label's bottom edge, 50px below the hold bar, and clear of both
-            // bars and the ammo readout in x. The 520px summary line, pivots 90px above the bottom edge, spans
-            // x 380..900 and y 619..641: 7px above the chips, 21px below the hold bar, 16px right of the weapon
-            // label and 32px left of the ammo label. Every one of those neighbours is corner-anchored with a
-            // fixed pixel inset while this strip is bottom-centred, so the same offsets keep the same clearances
-            // at 1920x1080 (chips x 750..1170 y 1008..1052, summary x 700..1220 y 979..1001, against a skill bar
-            // that starts at x 1522, an ammo label that starts at x 1572 and a mana label that ends at x 598).
-            DrawChips(inventory,null,null);
+            for (int i = 0; i < HotbarCapacity; ++i)
+            {
+                bool found = inventory.Hotbar.TryGetStack(i, out var slot);
+                _beltItems[i] = found ? slot.Item : null;
+                _beltCounts[i] = found ? slot.Count : 0;
+            }
+            DrawChips(_beltItems, _beltCounts);
             UpdateBagSummary(inventory);
         }
+#endif
 
-        private void DrawChips(Inventory inventory, ItemData[] slots, int[] counts)
+        private void DrawChips(ItemData[] slots, int[] counts)
         {
             float total = HotbarCapacity * HotbarChipWidth + (HotbarCapacity - 1) * HotbarChipGap;
 
@@ -979,9 +992,7 @@ namespace Emberdelve.UI
             {
                 float x = -total * 0.5f + (HotbarChipWidth + HotbarChipGap) * i + HotbarChipWidth * 0.5f;
 
-                InventorySlot slot = default;
-                bool filled = inventory != null && inventory.Hotbar.TryGetStack(i, out slot);
-                ItemData item = slots != null ? slots[i] : filled ? slot.Item : null;
+                ItemData item = slots[i];
 
                 Image chip = UiFactory.CreateImage(_inventoryRow, "Slot" + (i + 1),
                     new Color(0.07f, 0.06f, 0.055f, item != null ? 0.93f : 0.6f),
@@ -1021,7 +1032,7 @@ namespace Emberdelve.UI
 
                 // Long names wrap inside the chip rather than being cut to fourteen characters; the full name,
                 // footprint and summary stay in the satchel screen.
-                Text label = UiFactory.CreateText(chip.transform, "Label", HotbarLabel(item, counts != null ? counts[i] : slot.Count), 12,
+                Text label = UiFactory.CreateText(chip.transform, "Label", HotbarLabel(item, counts[i]), 12,
                     new Color(0.93f, 0.89f, 0.81f, 1f), TextAnchor.MiddleCenter);
                 UiFactory.SetRect(label.rectTransform, Vector2.zero, Vector2.one,
                     new Vector2(-30f, -8f), new Vector2(12f, 0f));
@@ -1048,6 +1059,7 @@ namespace Emberdelve.UI
         /// One readable line for the bag the four chips do not show: how full the satchel is, what it is worth,
         /// how much is worn, and the key that opens the whole 10x4 grid.
         /// </summary>
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void UpdateBagSummary(Inventory inventory)
         {
             if (_bagSummaryLabel == null || inventory == null) return;
@@ -1064,6 +1076,7 @@ namespace Emberdelve.UI
             ApplyPlayerHealth(current, max);
         }
 
+#endif
         private void ApplyPlayerHealth(float current, float max)
         {
             if (_healthFill == null) return;
@@ -1074,6 +1087,7 @@ namespace Emberdelve.UI
             if (_healthLabel != null) _healthLabel.text = Mathf.CeilToInt(current) + " / " + Mathf.CeilToInt(max);
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void OnPlayerDamaged(int playerId, DamageInfo info)
         {
             if (!PlayerView.Shows(playerId)) return;
@@ -1096,6 +1110,7 @@ namespace Emberdelve.UI
             ShowConfirmedHit(feedback.Location, feedback.Headshot);
         }
 
+#endif
         private void ShowConfirmedHit(HitLocation location, bool headshot)
         {
             if (_hitMarker != null)
@@ -1111,10 +1126,12 @@ namespace Emberdelve.UI
             }
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void OnGuardContact(int playerId, Vector3 point, bool parried)
         {
             if (parried && playerId != GameEvents.NoPlayer && PlayerView.Shows(playerId)) GameEvents.RaiseToast(playerId, "Parry");
         }
+#endif
 
         /// <summary>B2: look of the hit marker for one hit location. Body (and an unknown location) is the original marker.</summary>
         internal readonly struct HitMarkerStyle
@@ -1151,6 +1168,7 @@ namespace Emberdelve.UI
             }
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void OnItemCollected(int playerId, ItemData item, int totalCollected)
         {
             if (!PlayerView.Shows(playerId)) return;
@@ -1202,6 +1220,7 @@ namespace Emberdelve.UI
             ApplyPlayerMana(current, max);
         }
 
+#endif
         private void ApplyPlayerMana(float current, float max)
         {
             if (_manaFill == null) return;
@@ -1212,12 +1231,14 @@ namespace Emberdelve.UI
             if (_manaLabel != null) _manaLabel.text = $"Mana  {Mathf.RoundToInt(current)} / {Mathf.RoundToInt(max)}";
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void OnSkillState(int playerId, SkillSnapshot snapshot)
         {
             if (!PlayerView.Shows(playerId)) return;
             ApplySkillState(snapshot);
         }
 
+#endif
         private void ApplySkillState(SkillSnapshot snapshot)
         {
             if (snapshot.Slot < 0 || snapshot.Slot >= _skillSlots.Length) return;
@@ -1266,6 +1287,7 @@ namespace Emberdelve.UI
             }
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void OnSkillRejected(int playerId, SkillSnapshot snapshot, string reason)
         {
             if (!PlayerView.Shows(playerId)) return;
@@ -1295,6 +1317,7 @@ namespace Emberdelve.UI
             ApplyHold(progress);
         }
 
+#endif
         private void ApplyHold(float progress)
         {
             _holdProgress = Mathf.Clamp01(progress);
@@ -1306,6 +1329,7 @@ namespace Emberdelve.UI
             _holdFillRect.sizeDelta = new Vector2(300f * _holdProgress, 12f);
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void OnObjective(string objective)
         {
             if (_objectiveLabel != null) _objectiveLabel.text = objective ?? string.Empty;
@@ -1446,5 +1470,6 @@ namespace Emberdelve.UI
             // the cursor locked. Open, it is the difference between a tab that can be clicked and a swing.
             if (_director != null) _director.SetInventoryOpen(_inventoryScreen.IsOpen);
         }
+#endif
     }
 }

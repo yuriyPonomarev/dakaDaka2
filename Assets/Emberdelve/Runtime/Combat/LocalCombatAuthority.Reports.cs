@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
 using UnityEngine;
 using Emberdelve.Components;
@@ -180,3 +181,4 @@ namespace Emberdelve.Combat
         }
     }
 }
+#endif

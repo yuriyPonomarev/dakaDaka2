@@ -3,30 +3,14 @@ using UnityEngine;
 using UnityEngine.UI;
 using Emberdelve.Combat;
 using Emberdelve.Data;
-using Emberdelve.Movement;
 using Emberdelve.Player;
 using Emberdelve.Stats;
 
 namespace Emberdelve.UI
 {
     /// <summary>
-    /// The character pane's read model: the six live ability scores with their signed modifiers, the
-    /// live pools with the regeneration rates actually configured on them, the guard the kit in hand
-    /// really resolves, the ordinary walking speed, the equipped weapon's reference damage before any
-    /// target defence, and the charisma scale the skill path applies.
-    ///
-    /// It is presentation only and deliberately not a component: it owns Text widgets, reads the rig
-    /// through the same public resolvers gameplay uses, and writes nothing anywhere. Every number here
-    /// is a query - one <see cref="EffectiveStatsSnapshot"/> for attribute rows and ability scale, the pool
-    /// components for current/ceiling/rate, <see cref="PlayerMovement.ResolveWalkSpeed"/> for speed,
-    /// <see cref="PlayerRig.GetOutgoingDamageMultiplier"/> for the weapon line and
-    /// <see cref="PlayerRig.Defense"/> for the guard - so the pane cannot disagree with what the run is
-    /// actually doing, and it cannot invent a stat the rig does not have. Attribute rows share one captured
-    /// version of the effective scores, worn bonuses, and skill scale.
-    ///
-    /// The rows are built once by <see cref="Build"/> and afterwards only re-labelled by
-    /// <see cref="Refresh"/>, which walks the identical sequence of lines. Opening the pane again, or
-    /// refreshing it every frame while it is open, therefore never creates a second copy of a line.
+    /// Build and reuse the same stat rows for raid snapshots and scene previews.
+    /// The raid reads health, equipment and skills from the current ECS frame.
     /// </summary>
     public sealed class CharacterStatsView
     {
@@ -57,7 +41,9 @@ namespace Emberdelve.UI
         private readonly List<Line> _rows = new List<Line>(LineCount);
         private readonly float _width;
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private PlayerRig _rig;
+#endif
 
         /// <summary>
         /// Which already-built section / row the current line of the sequence labels. Build appends in
@@ -81,6 +67,7 @@ namespace Emberdelve.UI
             _width = Mathf.Max(1f, width);
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         /// <summary>Re-points the pane at the rig the run is playing. Reads only; touches no item or pool state.</summary>
         public void Configure(PlayerRig rig)
         {
@@ -128,6 +115,7 @@ namespace Emberdelve.UI
                 ready ? DescribeWeapon() : "-", ready ? DescribeSkillPower(snapshot.AbilityEffectScale) : "-",
                 ready ? snapshot.InteractionSpeedFactor.ToString("0.##") + "x" : "-");
         }
+#endif
 
         // Reuse the same rows without constructing a PlayerRig for a network character.
         internal void RefreshReplicated(AttributeSnapshot attributes, Components.Health hp, Components.Mana mana,
@@ -276,6 +264,7 @@ namespace Emberdelve.UI
 
         // ------------------------------------------------------------ wording
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private string DescribeWeapon()
         {
             WeaponData weapon = _rig.Loadout != null ? _rig.Loadout.ActiveWeapon : null;
@@ -289,6 +278,7 @@ namespace Emberdelve.UI
 
             return $"{ShortName(weapon.displayName)}\n{weapon.baseDamage:0.#} -> {reference:0.#} before armour";
         }
+#endif
 
         /// <summary>A name long enough to push the numbers out of the row is cut, the way the hotbar cuts it.</summary>
         private static string ShortName(string name)
@@ -308,6 +298,7 @@ namespace Emberdelve.UI
             return value >= 0 ? "+" + value : value.ToString();
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private static string Pool(HealthComponent health)
         {
             return health == null ? "-" : Pool(health.CurrentHealth, health.MaxHealth, health.RegenPerSecond);
@@ -317,6 +308,7 @@ namespace Emberdelve.UI
         {
             return mana == null ? "-" : Pool(mana.CurrentMana, mana.MaxMana, mana.RegenPerSecond);
         }
+#endif
 
         private static string Pool(float current, float max, float regen)
         {
@@ -335,10 +327,11 @@ namespace Emberdelve.UI
         private static string DescribeArmor(float rating)
         {
             if (!(rating > 0f)) return "0";
-            float reduction = Emberdelve.Combat.DamageResolver.PhysicalDamageReduction(rating) * 100f;
+            float reduction = Emberdelve.Rules.CombatMath.PhysicalReduction(rating) * 100f;
             return rating.ToString("0.##") + "   -" + reduction.ToString("0.#") + "% physical";
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private static string DescribeGuard(DefenseProfile defense)
         {
             if (!defense.CanBlock) return "no block with the kit in hand";
@@ -348,6 +341,7 @@ namespace Emberdelve.UI
 
             return defense.HasShield ? text + "   shield" : text;
         }
+#endif
 
         private sealed class Line
         {

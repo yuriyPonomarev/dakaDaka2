@@ -85,8 +85,15 @@ namespace Emberdelve.Player
         private void PoseUtility()
         {
             LeanWithGaze();
-            bool usingItem = _sliceBody ? _sliceMotion.UtilityItem != 0 : _drink != null && _drink.IsUsingHeldStack;
-            float p = _sliceBody ? _sliceMotion.UtilityProgress : usingItem ? _drink.Progress : 0f;
+            bool usingItem = _sliceMotion.UtilityItem != 0;
+            float p = _sliceMotion.UtilityProgress;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (!_sliceBody)
+            {
+                usingItem = _drink != null && _drink.IsUsingHeldStack;
+                p = usingItem ? _drink.Progress : 0f;
+            }
+#endif
             var linen = _utilityObject.GetComponent<BandageVisual>();
             if (linen != null && !usingItem && CanReleaseLinen)
                 BeginLinenRelease(linen);

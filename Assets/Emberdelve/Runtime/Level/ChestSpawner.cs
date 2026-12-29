@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Collections.Generic;
 using UnityEngine;
@@ -214,15 +215,7 @@ namespace Emberdelve.Level
             return !walkable[x, y];
         }
 
-        public static Vector3 SizeFor(ChestVariant variant)
-        {
-            switch (variant)
-            {
-                case ChestVariant.Ember: return new Vector3(1.25f, 0.85f, 0.85f);
-                case ChestVariant.Sealed: return new Vector3(1.35f, 1.05f, 0.95f);
-                case ChestVariant.Jeweler: return new Vector3(0.62f, 0.42f, 0.42f);
-                default: return new Vector3(1.05f, 0.7f, 0.7f);
-            }
-        }
+        public static Vector3 SizeFor(ChestVariant variant) => ChestKinds.SizeFor(variant);
     }
 }
+#endif

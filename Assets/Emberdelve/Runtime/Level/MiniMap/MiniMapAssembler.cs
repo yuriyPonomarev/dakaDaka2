@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System.Collections.Generic;
 using System.Reflection;
 using Emberdelve.AI;
@@ -1018,3 +1019,4 @@ namespace DakaDaka.CryptDemo
         }
     }
 }
+#endif

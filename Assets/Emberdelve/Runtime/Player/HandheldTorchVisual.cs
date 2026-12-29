@@ -13,14 +13,18 @@ namespace Emberdelve.Player
         public const float LightRange = 12f;
         public Light source;
         public Transform flame;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private PlayerRig _rig;
+#endif
         private Vector3 _flameScale;
         private Vector3 _flameLocal;
         private bool _hasAnchor;
         private GameObject _haze;
         private void Awake()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             _rig = GetComponentInParent<PlayerRig>();
+#endif
             if (flame != null) CacheAnchor();
             if (source == null) return;
             WorldLightAppearance.Configure(source);
@@ -49,7 +53,11 @@ namespace Emberdelve.Player
 
         private void LateUpdate()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             bool lit = _rig == null || (!_rig.IsDead && !_rig.IsExtracted);
+#else
+            bool lit = true;
+#endif
             if (source != null)
             {
                 source.enabled = lit;

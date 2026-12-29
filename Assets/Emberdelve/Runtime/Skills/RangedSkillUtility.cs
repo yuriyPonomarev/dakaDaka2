@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System.Collections.Generic;
 using UnityEngine;
 using Emberdelve.Combat;
@@ -74,3 +75,4 @@ namespace Emberdelve.Skills
         }
     }
 }
+#endif

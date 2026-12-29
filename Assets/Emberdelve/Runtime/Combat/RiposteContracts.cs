@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 namespace Emberdelve.Combat
 {
     /// <summary>U3C3: the answer to a riposte request. NotYet means "ask again" (the strike gap has not passed, nothing was consumed).</summary>
@@ -30,3 +31,4 @@ namespace Emberdelve.Combat
         RiposteResult TryContinueRiposte(CombatSenderId sender, in MeleeSwingIntent intent, out int swingId, out string reason);
     }
 }
+#endif

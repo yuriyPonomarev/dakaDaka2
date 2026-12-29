@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using LaunchMode = Emberdelve.Components.LaunchMode;
 using Emberdelve.Core;
 using Emberdelve.Items;
@@ -44,3 +45,4 @@ namespace Emberdelve.Player
             (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.80f, 1f, progress)));
     }
 }
+#endif

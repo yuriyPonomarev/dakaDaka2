@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
 using System.Collections.Generic;
 using Emberdelve.Data;
@@ -116,3 +117,4 @@ namespace Emberdelve.AI
         }
     }
 }
+#endif

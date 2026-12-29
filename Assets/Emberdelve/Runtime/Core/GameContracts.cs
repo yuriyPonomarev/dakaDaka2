@@ -212,8 +212,10 @@ namespace Emberdelve.Core
         /// <summary>World position reach and line of sight are measured from (chest height on a player).</summary>
         Vector3 InteractionOrigin { get; }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         /// <summary>The actor's own bag (the item catalog comes from it). A host never trusts it for the carried value: it keeps its own session record.</summary>
         Emberdelve.Items.Inventory Inventory { get; }
+#endif
     }
 
     /// <summary>Optional effective duration multiplier read from the authority-registered caster, never from cast intent.</summary>

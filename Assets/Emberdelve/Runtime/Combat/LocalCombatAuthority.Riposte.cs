@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using UnityEngine;
 using Emberdelve.BladeDefense;
 using Emberdelve.Core;
@@ -244,3 +245,4 @@ namespace Emberdelve.Combat
         }
     }
 }
+#endif

@@ -17,12 +17,12 @@ namespace Emberdelve.Player
         // opening one foot and collecting the other around a stationary support.
         private void PoseStationaryTurn(float dt)
         {
-            if ((!_sliceBody && _rig == null) || _anatomy == null || !_anatomy.HasLeg(0) || !_anatomy.HasLeg(1) ||
+            if ((!_sliceBody && !HasPreview) || _anatomy == null || !_anatomy.HasLeg(0) || !_anatomy.HasLeg(1) ||
                 _hips == null || !(dt > 0f) || dt > .12f) return;
             Vector3 root = transform.position;
             float yaw = transform.eulerAngles.y;
             Vector3 moved = root - _turnRoot;
-            if (_turnRig != _anatomy || moved.sqrMagnitude > .36f || (_sliceBody ? _sliceMotion.Dead : !_rig.IsInPlay || _rig.IsDead))
+            if (_turnRig != _anatomy || moved.sqrMagnitude > .36f || (_sliceBody ? _sliceMotion.Dead : PreviewInactive))
             {
                 _turnRig = _anatomy;
                 SeedTurn(root, yaw);

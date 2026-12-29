@@ -55,7 +55,11 @@ namespace Emberdelve.Art
         /// <summary>Stops the ball at <paramref name="point"/> and plays the burst: a round ball of fire centred on the contact, kept upright
         /// so its tongues curl up; on a floor the floor itself hides the lower half.</summary>
         public void Burst(Vector3 point, Collider met = null, bool onGround = true)
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             => BurstAt(point, met, onGround, !onGround && met && met.GetComponentInParent<Emberdelve.Combat.HealthComponent>());
+#else
+            => BurstAt(point, met, onGround, false);
+#endif
 
         private void BurstAt(Vector3 point, Collider met, bool onGround, bool onBody)
         {

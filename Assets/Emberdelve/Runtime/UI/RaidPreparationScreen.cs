@@ -96,7 +96,7 @@ namespace Emberdelve.UI
             GridCells(left,PreparationArea.Stash,12,20,26,260);
             GridCells(middle,PreparationArea.Bag,10,5,BagStep,BagTop);
             BeltCells(middle);
-            for (int i=1;i<Equipment.SlotCount;i++)
+            for (int i=1;i<EquipmentSlots.Count;i++)
             {
                 var slot=(EquipmentSlot)i;
                 var image=UiFactory.CreateImage(middle,"Slot_"+slot,LootPanelStyle.Ink,LootPanelStyle.SlotSize(slot)*.86f,LootPanelStyle.SlotPosition(slot)*.86f+new Vector2(0,30),Vector2.one*.5f,Vector2.one*.5f);

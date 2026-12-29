@@ -84,6 +84,7 @@ namespace Emberdelve.UI
         private void LateUpdate()
         {
             if (_raidFrame == Time.frameCount) return;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             var controller = HotbarController.Local;
             var actor = controller != null ? controller.GetComponent<Emberdelve.Player.PlayerRig>() : null;
             bool available = controller != null && controller.isActiveAndEnabled && controller.Bag != null
@@ -112,6 +113,11 @@ namespace Emberdelve.UI
                     LootPanelStyle.Decorate(_cards[i], item, found ? stack.Instance : null);
             }
             _wasOpen = true;
+#else
+            _wheel.gameObject.SetActive(false);
+            _clientStrip.gameObject.SetActive(false);
+            _wasOpen = false;
+#endif
         }
 
         private bool DrawSector(int i, int selection, ItemData item, int count)

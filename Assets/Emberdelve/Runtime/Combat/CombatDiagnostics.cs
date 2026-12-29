@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -32,3 +33,4 @@ namespace Emberdelve.Combat
         public static void Reset() => _lastLogged.Clear();
     }
 }
+#endif

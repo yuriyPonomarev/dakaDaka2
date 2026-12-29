@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using UnityEngine;
 using Emberdelve.Data;
 using Emberdelve.InputLayer;
@@ -138,3 +139,4 @@ namespace Emberdelve.Movement
         }
     }
 }
+#endif

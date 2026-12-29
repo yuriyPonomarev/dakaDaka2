@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Collections.Generic;
 using UnityEngine;
@@ -22,7 +23,7 @@ namespace Emberdelve.Player
     [RequireComponent(typeof(PlayerMovement))]
     [RequireComponent(typeof(PlayerLook))]
     [RequireComponent(typeof(HealthComponent))]
-    public sealed class PlayerRig : MonoBehaviour, ICombatEntity, IDefenseProvider, IStatusTarget, IDamageOutgoingProvider, IDamageFlatWeaponBonusProvider, IArmorRatingProvider, IActiveWeaponProvider, IWeaponChangeSource, ISkillCasterState, IAmmoSource, IAimPoseProvider, IHitShapeProvider, IGuardBreakDefender, IGuardStateSource, IMoveFlowSource, IPlayerOwned, IInteractionActor, IRunParticipant, IPlayerCombatFeedback, IKitSeedSource, IKitView, IMovementRollback, IActionSpeedSource, IInteractionSpeedSource, ISkillCooldownSource, IRiposteKit
+    public sealed class PlayerRig : MonoBehaviour, PlayerView.IBody, ICombatEntity, IDefenseProvider, IStatusTarget, IDamageOutgoingProvider, IDamageFlatWeaponBonusProvider, IArmorRatingProvider, IActiveWeaponProvider, IWeaponChangeSource, ISkillCasterState, IAmmoSource, IAimPoseProvider, IHitShapeProvider, IGuardBreakDefender, IGuardStateSource, IMoveFlowSource, IPlayerOwned, IInteractionActor, IRunParticipant, IPlayerCombatFeedback, IKitSeedSource, IKitView, IMovementRollback, IActionSpeedSource, IInteractionSpeedSource, ISkillCooldownSource, IRiposteKit
     {
         /// <summary>Effective capture read by the offline authority; U3B must provide the server-owned equivalent.</summary>
         public float ActionSpeedFactor => EffectiveStats.IsReady ? EffectiveStats.ActionSpeedFactor : 1f;
@@ -91,21 +92,6 @@ namespace Emberdelve.Player
             }
         }
 
-        /// <summary>
-        /// U3A2: a client process gives a replicated view the id the SERVER issued for that player (the server's combat id).
-        /// Only a client-only process may do this, only once, and only with a positive id; the view is never registered as a
-        /// combat entity (see <see cref="WireRig"/>), so the id is a label for events and the HUD and nothing else. Returns
-        /// false (changing nothing) anywhere else: the server and offline processes derive the id themselves.
-        /// </summary>
-        public bool SetNetworkPlayerId(int playerId)
-        {
-            if (PlayerView.SceneMode != LaunchMode.Client || playerId <= 0) return false;
-            WireRig();
-            if (_playerId != 0 && _playerId != playerId) return false;
-            _playerId = playerId;
-            return true;
-        }
-
         /// <summary>The party this player belongs to (0 until the run director assigns one). Teammates are friendly, other parties hostile.</summary>
         public int PartyId => _partyId;
 
@@ -132,7 +118,6 @@ namespace Emberdelve.Player
             GetComponent<MeleeCombat>()?.SetRemoteAttack(false);
             SetGuardHeld(false);
             _impactGuard.Reset();
-            _replicatedImpactGuardUntil = 0f;
             if (movement != null) movement.CancelDash();
             SetInputEnabled(false);
             RefreshFloorTransitPresentation();
@@ -160,31 +145,6 @@ namespace Emberdelve.Player
             RefreshFloorTransitPresentation();
             SetInputEnabled(locallyControlled);
             FloorMovementChanged?.Invoke(this);
-            return true;
-        }
-
-        /// <summary>Presentation of the server-owned flag only. Clients cannot use it to admit or settle a transfer.</summary>
-        public void ApplyReplicatedFloorTransit(bool inTransit, bool spectateParty = false)
-        {
-            if (PlayerView.SceneMode != LaunchMode.Client || (IsInFloorTransit == inTransit && IsPortalSpectating == spectateParty)) return;
-            IsInFloorTransit = inTransit;
-            IsPortalSpectating = inTransit && spectateParty;
-            SetInputEnabled(!inTransit && locallyControlled);
-            RefreshFloorTransitPresentation();
-        }
-
-        public bool ApplyReplicatedFloorMovement(uint generation, bool inTransit, Vector3 position, Quaternion rotation,
-            int royaleFloor = 0, bool spectateParty = false)
-        {
-            if (PlayerView.SceneMode != LaunchMode.Client || generation < FloorMovementGeneration || movement == null
-                || !FiniteTransitValue(position.x) || !FiniteTransitValue(position.y) || !FiniteTransitValue(position.z)
-                || !FiniteTransitValue(rotation.x) || !FiniteTransitValue(rotation.y) || !FiniteTransitValue(rotation.z)
-                || !FiniteTransitValue(rotation.w) || Quaternion.Dot(rotation, rotation) < .000001f) return false;
-            FloorMovementGeneration = generation;
-            SetRoyaleFloor(royaleFloor);
-            ApplyReplicatedFloorTransit(inTransit, spectateParty);
-            movement.TeleportTo(position);
-            transform.rotation = rotation;
             return true;
         }
 
@@ -508,8 +468,11 @@ namespace Emberdelve.Player
         public Vector3 AimDirection => look != null ? look.AimDirection : transform.forward;
         public Vector3 Facing => transform.forward;
 
+        Vector3 PlayerView.IBody.Feet => transform.position;
+
         private void OnEnable()
         {
+            PlayerView.Enter(this);
             GameEvents.SwingStarted += OnSwingStarted;
             GameEvents.SwingStopped += OnSwingStopped;
             GameEvents.DrawChanged += OnDrawChanged;
@@ -517,6 +480,7 @@ namespace Emberdelve.Player
 
         private void OnDisable()
         {
+            PlayerView.Leave(this);
             GameEvents.SwingStarted -= OnSwingStarted;
             GameEvents.SwingStopped -= OnSwingStopped;
             GameEvents.DrawChanged -= OnDrawChanged;
@@ -572,9 +536,7 @@ namespace Emberdelve.Player
 
             if (_wired) return;
 
-            // U3A2: a client-only process holds this rig as a replicated VIEW. It takes no combat id and is never
-            // registered as a combat entity (the server owns the world); its player id is set by SetNetworkPlayerId, and
-            // none of the combat event wiring below applies to it. Offline / server / host take the path they always did.
+            // A client never registers a scene combatant or generates local combat commands.
             if (PlayerView.SceneMode == LaunchMode.Client)
             {
                 _wired = true;
@@ -757,7 +719,6 @@ namespace Emberdelve.Player
         private void OnPlayerDied()
         {
             _impactGuard.Reset();
-            _replicatedImpactGuardUntil = 0f;
             GetComponent<RangedCombat>()?.CancelDraw();
             if (skills != null) skills.HandleDeath();
             if (movement != null) movement.CancelDash();
@@ -1054,43 +1015,25 @@ namespace Emberdelve.Player
             SyncGuardVisual();
         }
 
-        // Combat reaction (block reaction, parried, guard broken) for presentation. The authority decides it; a thin client gets
-        // the server's value through ApplyReplicatedCombatReaction and counts it down on its own clock until the next update.
-        private CombatReactionState _replicatedReaction;
-        private float _replicatedReactionAt;
-
-        public void ApplyReplicatedCombatReaction(CombatReactionKind kind, float remaining, float duration)
-        {
-            if (PlayerView.SceneMode != LaunchMode.Client) return;
-            _replicatedReaction = new CombatReactionState(kind, remaining, duration);
-            _replicatedReactionAt = Time.time;
-        }
-
         /// <summary>The reaction this player is in now (None when it is free to act). Presentation only.</summary>
         public CombatReactionState CombatReaction
         {
             get
             {
                 if (IsDead || IsExtracted) return CombatReactionState.None;
-                if (PlayerView.SceneMode == LaunchMode.Client) return _replicatedReaction.Advanced(Time.time - _replicatedReactionAt);
+                if (PlayerView.SceneMode == LaunchMode.Client) return CombatReactionState.None;
                 return CombatRegistry.TryScene(out ICombatAuthority authority) && authority is ICombatReactionSource source
                     && source.TryGetCombatReaction(_combatId, out CombatReactionState state) ? state : CombatReactionState.None;
             }
         }
 
         private readonly ImpactGuardWindow _impactGuard = new ImpactGuardWindow();
-        private float _replicatedImpactGuardUntil;
-        public void ApplyReplicatedImpactGuard(float remaining)
-        {
-            if (PlayerView.SceneMode != LaunchMode.Client) return;
-            _replicatedImpactGuardUntil = Time.time + (float.IsNaN(remaining) || float.IsInfinity(remaining) ? 0f : Mathf.Max(0f, remaining));
-        }
         public float ImpactGuardRemaining
         {
             get
             {
                 if (IsDead || IsExtracted) return 0f;
-                if (PlayerView.SceneMode == LaunchMode.Client) return Mathf.Max(0f, _replicatedImpactGuardUntil - Time.time);
+                if (PlayerView.SceneMode == LaunchMode.Client) return 0f;
                 RefreshImpactGuard();
                 return _impactGuard.Remaining(AuthorityClock());
             }
@@ -1101,7 +1044,7 @@ namespace Emberdelve.Player
             WeaponData weapon = ActiveWeapon;
             int epoch = weapon != null ? weapon.GetInstanceID() : 0;
             if (CombatRegistry.TryScene(out ICombatAuthority authority)
-                && authority is LocalCombatAuthority local && local.TryGetKit(_combatId, out KitView kit)) epoch = kit.Epoch;
+                && authority.TryGetKit(_combatId, out KitView kit)) epoch = kit.Epoch;
             _impactGuard.Update(weapon != null && weapon.CanImpactGuard && IsGuardingWithDefense(Defense),
                 _guardHeld, epoch, AuthorityClock(), weapon != null ? weapon.impactGuardDuration : 0f,
                 weapon != null ? weapon.impactGuardRearmDelay : 0f);
@@ -1218,7 +1161,7 @@ namespace Emberdelve.Player
 
         public bool TryGetGuardReduction(in DamageInfo incoming, out float reduction)
         {
-            CombatFlowTuning tuning = CombatRegistry.TryScene(out ICombatAuthority authority) && authority is LocalCombatAuthority local
+            CombatFlowTuning tuning = CombatRegistry.TryScene(out ICombatAuthority authority) && authority is IPreviewCombatTiming local
                 ? local.Flow : CombatFlowTuning.Default;
             if (TryResolveGuard(incoming, tuning, out GuardResult result))
             {
@@ -1318,7 +1261,7 @@ namespace Emberdelve.Player
 
         private static float AuthorityClock()
         {
-            if (CombatRegistry.TryScene(out ICombatAuthority authority) && authority is LocalCombatAuthority local) return local.Now;
+            if (CombatRegistry.TryScene(out ICombatAuthority authority) && authority is IPreviewCombatTiming local) return local.Now;
             return Time.time;
         }
 
@@ -1347,7 +1290,7 @@ namespace Emberdelve.Player
             get
             {
                 if (!_guardHeld) return false;
-                float ready = CombatRegistry.TryScene(out ICombatAuthority authority) && authority is LocalCombatAuthority local
+                float ready = CombatRegistry.TryScene(out ICombatAuthority authority) && authority is IPreviewCombatTiming local
                     ? local.GuardReadySeconds : CombatFlowTuning.DefaultGuardReadySeconds;
                 return CombatFlowRules.IsGuardReady(_guardHeldSince, AuthorityClock(), ready);
             }
@@ -1418,3 +1361,4 @@ namespace Emberdelve.Player
         }
     }
 }
+#endif

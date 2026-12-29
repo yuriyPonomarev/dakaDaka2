@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System.Collections.Generic;
 using UnityEngine;
 using Emberdelve.Core;
@@ -639,25 +640,29 @@ namespace Emberdelve.Combat
 
             return nearest != null;
         }
+    }
 
-        public static bool TryGetNearest(Vector3 position, EntityKind kind, float maxDistance, out ICombatEntity nearest)
-        {
-            RetireDestroyed();
-            nearest = null;
-            float best = maxDistance * maxDistance;
-            for (int i = 0; i < _ordered.Count; i++)
-            {
-                ICombatEntity candidate = _ordered[i];
-                if (candidate == null || candidate.IsDead) continue;
-                if (candidate.Kind != kind) continue;
-                float sqr = (candidate.CombatCenter - position).sqrMagnitude;
-                if (sqr <= best)
-                {
-                    best = sqr;
-                    nearest = candidate;
-                }
-            }
-            return nearest != null;
-        }
+    // Optional capabilities of the scene fixtures, separate from the raid command stream.
+    internal interface IPreviewCombatTiming
+    {
+        float Now { get; }
+        CombatFlowTuning Flow { get; }
+        float GuardReadySeconds { get; }
+        float RiposteWindowRemaining(int combatId);
+        LayerMask SwingBlockerMask { get; }
+    }
+
+    internal interface IPreviewAttackState
+    {
+        float AttackLockRemaining(int combatId, WeaponData weapon);
+        bool SimulateBallistics { get; }
+        string LastAttackRejectReason { get; }
+    }
+
+    internal interface IPreviewAmmunition
+    {
+        bool TryGetLoadedRounds(string uid, string weaponId, out int count);
+        bool HostGrantReserve(int combatId, int amount);
     }
 }
+#endif

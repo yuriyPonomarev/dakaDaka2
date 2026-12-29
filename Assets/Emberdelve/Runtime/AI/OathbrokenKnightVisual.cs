@@ -19,7 +19,9 @@ namespace Emberdelve.AI
 
         [SerializeField] private Vector2[] contactWindows;
         [SerializeField] private float hitSeconds = 1.27f;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private EnemyAgent _agent;
+#endif
         private Animator _animator;
         private Vector3 _lastPosition;
         private uint _damageSequence;
@@ -46,10 +48,14 @@ namespace Emberdelve.AI
             _animator = GetComponent<Animator>();
             _animator.applyRootMotion = false;
             SkeletonBreak.Warm(_animator);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             _agent = GetComponentInParent<EnemyAgent>();
             if (_agent == null || _animator.runtimeAnimatorController == null) { enabled = false; return; }
             _lastPosition = _agent.transform.position;
             ReadClipLengths();
+#else
+            enabled = false;
+#endif
         }
 
         private void ReadClipLengths()
@@ -66,7 +72,11 @@ namespace Emberdelve.AI
         /// <see cref="SetProxyState"/> instead of an EnemyAgent. Does nothing for a visual that has an agent.</summary>
         public void BindProxy(Transform body)
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (_agent != null || body == null) return;
+#else
+            if (body == null) return;
+#endif
             _animator = GetComponent<Animator>();
             if (_animator == null || _animator.runtimeAnimatorController == null) return;
             _animator.applyRootMotion = false;
@@ -142,6 +152,7 @@ namespace Emberdelve.AI
 
         private void LateUpdate()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (_agent == null) { if (_proxyBody != null) ProxyFrame(); return; }
             if (_agent.Brain == null) return;
             float dt = Time.deltaTime;
@@ -178,6 +189,9 @@ namespace Emberdelve.AI
             }
 
             PlayRest(moved, _agent.transform.forward, dt);
+#else
+            if (_proxyBody != null) ProxyFrame();
+#endif
         }
 
         public static string Locomotion(Vector3 displacement, Vector3 forward, float dt)

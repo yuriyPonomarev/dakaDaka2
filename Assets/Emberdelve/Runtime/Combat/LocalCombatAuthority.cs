@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System.Runtime.CompilerServices;
 using System.Collections.Generic;
 using UnityEngine;
@@ -22,8 +23,14 @@ namespace Emberdelve.Combat
     /// CombatRegistry instead of trusting the supplied reference.
     /// </summary>
     [DefaultExecutionOrder(1000)]
-    public sealed partial class LocalCombatAuthority : MonoBehaviour, ICombatAuthority
+    public sealed partial class LocalCombatAuthority : MonoBehaviour, ICombatAuthority,
+        IPreviewCombatTiming, IPreviewAttackState, IPreviewAmmunition
     {
+        LayerMask IPreviewCombatTiming.SwingBlockerMask => SwingBlockerMask;
+        bool IPreviewAmmunition.TryGetLoadedRounds(string uid, string weaponId, out int count) =>
+            TryGetLoadedRounds(uid, weaponId, out count);
+        bool IPreviewAmmunition.HostGrantReserve(int combatId, int amount) => HostGrantReserve(combatId, amount);
+
         [Header("Wiring")]
         [SerializeField] private GameConfig config;
 
@@ -747,3 +754,4 @@ namespace Emberdelve.Combat
         }
     }
 }
+#endif

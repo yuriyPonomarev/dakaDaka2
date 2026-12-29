@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using LaunchMode = Emberdelve.Components.LaunchMode;
 using UnityEngine;
 using Emberdelve.AI;
@@ -186,3 +187,4 @@ namespace Emberdelve.Feedback
         }
     }
 }
+#endif

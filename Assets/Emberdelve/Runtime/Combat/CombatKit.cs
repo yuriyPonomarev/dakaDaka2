@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System.Collections.Generic;
 using UnityEngine;
 using Emberdelve.Data;
@@ -433,3 +434,4 @@ namespace Emberdelve.Combat
         }
     }
 }
+#endif

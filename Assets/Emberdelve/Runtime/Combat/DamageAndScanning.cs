@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System.Collections.Generic;
 using UnityEngine;
 using Emberdelve.BladeDefense;
@@ -247,32 +248,8 @@ namespace Emberdelve.Combat
         /// <summary>Highest physical damage reduction armor can give (decoded Id_Constant_Attribute_MaxPhysicalDamageReduction).</summary>
         public const float MaxPhysicalDamageReduction = 0.95f;
 
-        // Armor rating -> physical damage reduction, reference scale. Breakpoints of the reference reduction curve (the wiki Stats page,
-        // Magic Resistance -> Magical Damage Reduction table, which DND_PARITY records as the same curve shape for armor). Between two
-        // breakpoints the reduction rises linearly. OUR CHOICE: below 10 armor the reference curve goes negative (an unarmored target takes
-        // more damage); here it is 0, so wearing nothing stays an exact no-op (ARMOR_RULES.md).
-        private static readonly float[] ArmorCurveRating = { 10f, 19f, 30f, 40f, 50f, 100f, 150f, 250f, 350f, 500f };
-        private static readonly float[] ArmorCurveReduction = { 0f, 0.045f, 0.089f, 0.119f, 0.139f, 0.189f, 0.289f, 0.589f, 0.789f, 0.939f };
-
-        /// <summary>
-        /// Physical damage reduction of an armor rating (0..0.95): the reference curve above 10, 0 at or below it, and past 500 it keeps
-        /// the last slope (0.1 % a point) up to the 95 % cap. NaN, infinite and negative ratings count as 0.
-        /// </summary>
-        public static float PhysicalDamageReduction(float rating)
-        {
-            float r = SanitizeArmorRating(rating);
-            if (r <= ArmorCurveRating[0]) return 0f;
-            int last = ArmorCurveRating.Length - 1;
-            if (r >= ArmorCurveRating[last])
-                return Mathf.Min(MaxPhysicalDamageReduction, ArmorCurveReduction[last] + 0.001f * (r - ArmorCurveRating[last]));
-            for (int i = 1; i <= last; i++)
-            {
-                if (r > ArmorCurveRating[i]) continue;
-                float k = (r - ArmorCurveRating[i - 1]) / (ArmorCurveRating[i] - ArmorCurveRating[i - 1]);
-                return Mathf.Lerp(ArmorCurveReduction[i - 1], ArmorCurveReduction[i], k);
-            }
-            return ArmorCurveReduction[last];
-        }
+        // HUD, scene fixtures and HitResolveSystem all use the same armor curve.
+        public static float PhysicalDamageReduction(float rating) => Rules.CombatMath.PhysicalReduction(rating);
 
         /// <summary>
         /// Damage multiplier of armor against a hit (reference formula): 1 - reduction x (1 - penetration), with penetration clamped to
@@ -403,3 +380,4 @@ namespace Emberdelve.Combat
         }
     }
 }
+#endif

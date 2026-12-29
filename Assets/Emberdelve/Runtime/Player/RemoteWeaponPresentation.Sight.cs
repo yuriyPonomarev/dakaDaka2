@@ -5,6 +5,7 @@ namespace Emberdelve.Player
 {
     public sealed partial class RemoteWeaponPresentation
     {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         // Posing a body costs a third to half a millisecond, sixteen of them most of a frame. One that no camera sees (BodySight)
         // is posed with the time since its last pose, and keeps that pose on its bones in between, so it never shows the bare clip
         // for the frame a camera takes to find it. The local player's body and everything in sight are posed every frame.
@@ -26,8 +27,10 @@ namespace Emberdelve.Player
         private int _judged = -1;
 
         /// <summary>This frame shows the last pose again (the body is out of every camera's sight).</summary>
+#endif
         public bool HoldsPose { get; private set; }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         /// <summary>
         /// Whether this frame will show the last pose again, decided once a frame. The avatar asks before it shapes the legs,
         /// which the held pose replaces.
@@ -112,5 +115,8 @@ namespace Emberdelve.Player
                     _heldPose.Add(new BonePose { Bone = bone, Position = bone.localPosition, Rotation = bone.localRotation });
             }
         }
+#else
+        internal bool WillHoldPose => false;
+#endif
     }
 }

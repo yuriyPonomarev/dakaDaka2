@@ -144,8 +144,15 @@ namespace Emberdelve.Player
             // so the step and its cycle length change together, before touchdown.
             if (!stationary && _entryDistance < EntryEnd && !running && dt > 0f && HasGroundMotion)
             {
-                float walk = _sliceBody ? _sliceMotion.Walk : _rig.Movement.ResolveGroundSpeed(false, false);
-                float sprint = _sliceBody ? _sliceMotion.Sprint : _rig.Movement.ResolveGroundSpeed(true, false);
+                float walk = _sliceMotion.Walk;
+                float sprint = _sliceMotion.Sprint;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                if (!_sliceBody)
+                {
+                    walk = _rig.Movement.ResolveGroundSpeed(false, false);
+                    sprint = _rig.Movement.ResolveGroundSpeed(true, false);
+                }
+#endif
                 float speed = Mathf.Abs(Vector3.Dot(displacement, right)) / dt;
                 running = sprint > walk && speed > Mathf.Lerp(walk, sprint, .65f);
             }

@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Collections.Generic;
 using UnityEngine;
@@ -746,7 +747,7 @@ namespace Emberdelve.Player
                 var pool = FindAmmoById(item.uid);
                 if (_rig.Inventory.Catalog.TryResolveItem(item.itemId, out var definition, out _)
                     && definition.grantedWeapon != null && definition.grantedWeapon.IsRanged
-                    && CombatRegistry.TryScene(out var authority) && authority is LocalCombatAuthority local
+                    && CombatRegistry.TryScene(out var authority) && authority is IPreviewAmmunition local
                     && local.TryGetLoadedRounds(item.uid, definition.grantedWeapon.weaponId, out var loaded))
                     result.SetLoaded(item.uid, definition.grantedWeapon.weaponId, loaded);
                 else if (pool != null) result.SetLoaded(item.uid, pool.weaponId, pool.magazine);
@@ -926,3 +927,4 @@ namespace Emberdelve.Player
         }
     }
 }
+#endif

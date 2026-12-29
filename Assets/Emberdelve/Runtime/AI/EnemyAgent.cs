@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Collections.Generic;
 using System.Globalization;
@@ -266,7 +267,7 @@ namespace Emberdelve.AI
         public string LastShotRejectReason { get; private set; } = string.Empty;
 
         /// <summary>Half-width (degrees) of the archer's ground strip telegraph along the aim.</summary>
-        public const float ArcherStripHalfAngle = 2.5f;
+        public const float ArcherStripHalfAngle = EnemyData.ArcherStripHalfAngle;
 
         // Archer state: where the draw is aimed (the target's chest at the end of the draw) and when the last arrow left the bow.
         private Vector3 _aimPoint;
@@ -1193,13 +1194,8 @@ namespace Emberdelve.AI
         /// </summary>
         public float AttackLockRemaining()
         {
-            if (!CombatRegistry.TryScene(out ICombatAuthority authority) || !(authority is LocalCombatAuthority local)) return 0f;
-            float lockLeft = local.WeaponCooldownRemaining(_combatId, ActiveWeapon);
-            lockLeft = Mathf.Max(lockLeft, local.DeflectedRemaining(_combatId));
-            lockLeft = Mathf.Max(lockLeft, local.BlockReactionRemaining(_combatId));
-            lockLeft = Mathf.Max(lockLeft, local.GuardStaggerRemaining(_combatId));
-            if (local.IsSwingInProgress(_combatId)) lockLeft = Mathf.Max(lockLeft, 0.1f);
-            return lockLeft;
+            if (!CombatRegistry.TryScene(out ICombatAuthority authority) || !(authority is IPreviewAttackState local)) return 0f;
+            return local.AttackLockRemaining(_combatId, ActiveWeapon);
         }
 
         // A path search that found nothing is not repeated every frame: a full-grid search per frame per stuck monster.
@@ -1473,7 +1469,7 @@ namespace Emberdelve.AI
         private static float ArrowGravity(WeaponData bow)
         {
             if (bow == null) return 0f;
-            if (CombatRegistry.TryScene(out ICombatAuthority authority) && authority is LocalCombatAuthority local && !local.SimulateBallistics)
+            if (CombatRegistry.TryScene(out ICombatAuthority authority) && authority is IPreviewAttackState local && !local.SimulateBallistics)
                 return 0f;
             return Mathf.Clamp(bow.projectileGravity, 0f, 100f);
         }
@@ -1522,7 +1518,7 @@ namespace Emberdelve.AI
             AttackIntent intent = new AttackIntent(_combatId, Kind, bow, CastCharge(eye, bow), eye, direction, Mathf.Max(1f, bow.rangedRange), sequence, Time.time);
             if (!authority.LaunchProjectile(intent))
             {
-                reason = authority is LocalCombatAuthority local && !string.IsNullOrEmpty(local.LastAttackRejectReason)
+                reason = authority is IPreviewAttackState local && !string.IsNullOrEmpty(local.LastAttackRejectReason)
                     ? local.LastAttackRejectReason : "the authority refused the arrow";
                 LastShotRejectReason = reason;
                 return false;
@@ -1625,3 +1621,4 @@ namespace Emberdelve.AI
         }
     }
 }
+#endif

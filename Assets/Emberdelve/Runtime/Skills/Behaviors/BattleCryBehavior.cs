@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using UnityEngine;
 using Emberdelve.Combat;
 using Emberdelve.Core;
@@ -79,3 +80,4 @@ namespace Emberdelve.Skills
         }
     }
 }
+#endif

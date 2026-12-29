@@ -3,7 +3,6 @@ using System;
 using System.Collections.Generic;
 using Emberdelve.Core;
 using Emberdelve.Feedback;
-using Emberdelve.Player;
 using UnityEngine;
 
 namespace Emberdelve.Level
@@ -33,10 +32,6 @@ namespace Emberdelve.Level
         public static IReadOnlyList<RatNest> Active => ActiveNests;
         public static event Action<RatNest> ScatteredAuthoritatively;
         public static event Action<RatNest> RestoredAuthoritatively;
-
-        // Shared living-player cache: one FindObjectsByType per second for all nests.
-        private static PlayerRig[] _rigs = Array.Empty<PlayerRig>();
-        private static float _rigsRefreshedAt = float.NegativeInfinity;
 
         [SerializeField] private Mesh idleMesh, runAMesh, runBMesh;
         [SerializeField] private Transform[] rats = Array.Empty<Transform>();
@@ -75,7 +70,7 @@ namespace Emberdelve.Level
         public int RatCount => rats != null ? rats.Length : 0;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { ActiveNests.Clear(); _rigs = Array.Empty<PlayerRig>(); _rigsRefreshedAt = float.NegativeInfinity; }
+        private static void ResetStatics() => ActiveNests.Clear();
 
         private void Awake() { _idReady = false; EnsureId(); }
         // Assemblers may move the module after instantiation (Awake); the id must match the final placement on every peer.
@@ -399,29 +394,20 @@ namespace Emberdelve.Level
             if (!_scattered && _near) IdleUpdate(dt);
         }
 
-        private static void RefreshRigs()
-        {
-            float now = Time.unscaledTime;
-            if (now - _rigsRefreshedAt < 1f) return;
-            _rigsRefreshedAt = now;
-            _rigs = FindObjectsByType<PlayerRig>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
-        }
-
         private void SlowTick()
         {
-            RefreshRigs();
+            var bodies = PlayerView.Bodies;
             Vector3 center = transform.position;
             bool near = false;
             Camera cam = Camera.main;
             if (cam != null && (cam.transform.position - center).sqrMagnitude < NearActivity * NearActivity) near = true;
             bool trigger = false, clear = true;
-            for (int i = 0; i < _rigs.Length; i++)
+            for (int i = 0; i < bodies.Count; i++)
             {
-                PlayerRig rig = _rigs[i];
-                if (rig == null) continue;
-                Vector3 d = rig.transform.position - center;
+                var body = bodies[i];
+                Vector3 d = body.Feet - center;
                 if (d.sqrMagnitude < NearActivity * NearActivity) near = true;
-                if (rig.IsDead) continue;
+                if (body.IsDead) continue;
                 float horizontal = d.x * d.x + d.z * d.z;
                 if (horizontal < TriggerRadius * TriggerRadius && Mathf.Abs(d.y) < TriggerHeight) trigger = true;
                 if (horizontal < RestoreClearRadius * RestoreClearRadius) clear = false;

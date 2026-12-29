@@ -134,6 +134,7 @@ namespace Emberdelve.AI
             else { start = SweepStart; end = SweepEnd; }
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         public static EnemyAttackPhase Recovery(in MeleeSwingStatus status, bool club = false, int variant = 0)
         {
             if (status.Recoiled)
@@ -149,6 +150,7 @@ namespace Emberdelve.AI
             }
             return new EnemyAttackPhase(3, status.Elapsed - status.Timing.ActiveEnd, status.Timing.Recovery);
         }
+#endif
 
         /// <summary>
         /// Normalized clip time of an attack with its own timeline (<see cref="Emberdelve.Data.SwingPatternData.enemyClipWindows"/>):

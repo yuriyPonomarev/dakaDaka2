@@ -297,9 +297,14 @@ namespace Emberdelve.Player
             _timing = timing;
             _bladeLength = pattern.BladeLength(weapon);
             _visibleLength = _bladeLength;
-            _clipMask = CombatRegistry.TryScene(out ICombatAuthority authority) && authority is LocalCombatAuthority local
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            _clipMask = CombatRegistry.TryScene(out ICombatAuthority authority) && authority is IPreviewCombatTiming local
                 ? local.SwingBlockerMask.value
                 : 0;
+#else
+            // The raid view uses the contact supplied by the ECS swing.
+            _clipMask = 0;
+#endif
             _swingStart = Time.time;
             _hitStopAt = -1f;
             _swingSoundPlayed = false;
@@ -484,6 +489,7 @@ namespace Emberdelve.Player
         {
             if (_isRanged)
             {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
                 if (_crossbow)
                 {
                     var owner = GetComponentInParent<PlayerRig>();
@@ -491,6 +497,7 @@ namespace Emberdelve.Player
                     SetCrossbowState(ranged != null && ranged.HasAuthoritativeAmmo && ranged.Magazine > 0,
                         ranged != null && ranged.IsReloading, ranged != null ? ranged.ReloadProgress : 0f);
                 }
+#endif
                 if (_crossbow || _bowGuard) ApplyGuardPose();
                 return;
             }

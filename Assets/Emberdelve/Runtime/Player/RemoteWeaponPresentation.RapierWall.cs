@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using Emberdelve.Combat;
 using Emberdelve.Core;
 using UnityEngine;
@@ -593,3 +594,4 @@ namespace Emberdelve.Player
         }
     }
 }
+#endif

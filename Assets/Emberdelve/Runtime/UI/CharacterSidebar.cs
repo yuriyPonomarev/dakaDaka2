@@ -26,7 +26,9 @@ namespace Emberdelve.UI
         private GameObject _stage;
         private RenderTexture _texture;
         private Material _material;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private PlayerRig _rig;
+#endif
         private EquippedArmorView _armor;
         private CharacterClassData _previewClass;
         private UnityEngine.UI.RawImage _portrait;
@@ -136,10 +138,13 @@ namespace Emberdelve.UI
             label.raycastTarget=false; label.horizontalOverflow=HorizontalWrapMode.Wrap; return label;
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         public void Bind(PlayerRig rig) { _rig=rig; Refresh(); }
         private void Update() { if(Time.unscaledTime>=_refreshAt) { _refreshAt=Time.unscaledTime+.2f; Refresh(); } }
+#endif
         private void OnEnable() { if(_stage!=null) _stage.SetActive(true); }
         private void OnDisable() { if(_stage!=null) _stage.SetActive(false); }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void Refresh()
         {
             if(_replicated || _title==null) return;
@@ -186,6 +191,7 @@ namespace Emberdelve.UI
             }
             _stats.text=_text.ToString();
         }
+#endif
 
         private void BuildPreview(UnityEngine.UI.RawImage image)
         {
@@ -194,7 +200,13 @@ namespace Emberdelve.UI
             _stage=new GameObject("InventoryPreviewStage"); _stage.transform.position=new Vector3(0,-10000,0);
             var model=Instantiate(prefab,_stage.transform); model.transform.localPosition=Vector3.zero; model.transform.localRotation=Quaternion.Euler(0,15,0);
             foreach(var child in model.GetComponentsInChildren<Transform>(true)) child.gameObject.layer=31;
-            _armor=model.GetComponent<EquippedArmorView>() ?? model.AddComponent<EquippedArmorView>(); _armor.Bind(_rig!=null ? _rig.Equipment : null); _armor.Refresh();
+            _armor=model.GetComponent<EquippedArmorView>() ?? model.AddComponent<EquippedArmorView>();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (_rig != null) _armor.Bind(_rig.Equipment);
+            else
+#endif
+                _armor.BindModel();
+            _armor.Refresh();
 
             var renderers=model.GetComponentsInChildren<Renderer>();
             Bounds bounds=new Bounds(model.transform.position+Vector3.up*.9f,new Vector3(1,1.8f,1));

@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
 using UnityEngine;
 using Emberdelve.Core;
@@ -54,7 +55,6 @@ namespace Emberdelve.Combat
         private Phase _phase = Phase.Idle;
         private float _phaseTimer;
         private float _readyTime;
-        private float _swingStartedAt;
         private int _swingId;
         private bool _recoilStarted;
 
@@ -74,9 +74,6 @@ namespace Emberdelve.Combat
 
         /// <summary>U3B3: true on the server rig of a remote player. The guard level then comes from <see cref="SetRemoteGuard"/>, not from the input device.</summary>
         public bool RemoteDriven { get; set; }
-
-        /// <summary>U3B3: the guard level the network layer asked for (the guard flag still obeys the swing and the death rules).</summary>
-        public bool RemoteGuardWanted => _remoteGuard;
 
         private bool _remoteGuard;
         private float _remoteAttackUntil = -1f;
@@ -137,17 +134,6 @@ namespace Emberdelve.Combat
 
         /// <summary>Seconds until the swing state machine would start another swing (0 when ready).</summary>
         public float CooldownRemaining => Mathf.Max(0f, _readyTime - Time.time);
-
-        public float SwingProgress
-        {
-            get
-            {
-                if (_pattern == null || _phase == Phase.Idle) return 0f;
-                float total = _timing.Total;
-                if (total <= 0f) return 0f;
-                return Mathf.Clamp01((Time.time - _swingStartedAt) / total);
-            }
-        }
 
         private void Awake()
         {
@@ -358,7 +344,6 @@ namespace Emberdelve.Combat
             _comboStep = step;
             _timing = accepted.Timing;
             _swingId = swingId;
-            _swingStartedAt = Time.time;
             _recoilStarted = false;
             _phase = _timing.Windup > 0f ? Phase.Windup : Phase.Active;
             _phaseTimer = _timing.Windup;
@@ -378,7 +363,7 @@ namespace Emberdelve.Combat
         {
             if (_weapon == null || rig == null || !_weapon.CanRiposteWeapon || rig.GuardHasShield) return false;
             return CombatRegistry.TryScene(out ICombatAuthority authority)
-                && authority is LocalCombatAuthority local && local.RiposteWindowRemaining(rig.CombatId) > 0f;
+                && authority is IPreviewCombatTiming local && local.RiposteWindowRemaining(rig.CombatId) > 0f;
         }
 
         /// <summary>
@@ -445,7 +430,6 @@ namespace Emberdelve.Combat
             _comboStep = 0;
             _timing = accepted.Timing;
             _swingId = swingId;
-            _swingStartedAt = Time.time;
             _recoilStarted = false;
             _phase = _timing.Windup > 0f ? Phase.Windup : Phase.Active;
             _phaseTimer = _timing.Windup;
@@ -511,3 +495,4 @@ namespace Emberdelve.Combat
         }
     }
 }
+#endif

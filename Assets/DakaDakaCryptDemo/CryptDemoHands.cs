@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using Emberdelve.Data;
 using Emberdelve.Player;
 using UnityEngine;
@@ -97,3 +98,4 @@ namespace DakaDaka.CryptDemo
         }
     }
 }
+#endif

@@ -128,11 +128,10 @@ namespace Emberdelve.Player
             bool taking = _greatChange == GreatChange.Taking;
             if (_greatStarted) _greatTime += Mathf.Max(0f, _poseDt);
             _greatStarted = true;
-            var ranged = _rig != null && _main != null && _main.IsRanged ? _rig.GetComponent<RangedCombat>() : null;
             // Only an action the body shows ends the change, so every observer sees the same: a press read from the local
             // input stopped it for the owner alone, also when the press began nothing (15 Dec 2026).
             bool interrupted = _guard || _swing || _recoil || _drawing || _reaction.IsActive || _utilityObject != null ||
-                (_reloadSet ? _reloadShown : ranged != null && ranged.IsReloading);
+                (_reloadSet ? _reloadShown : _main != null && _main.IsRanged && PreviewReload().Reloading);
             if (!taking && BodyRangedMotion.Covers(_main) && !interrupted)
             {
                 if (_rangedTable.WasLoaded && !_crossbowLoaded) interrupted = true;

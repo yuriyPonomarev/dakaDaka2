@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System.Collections.Generic;
 using UnityEngine;
 using Emberdelve.Core;
@@ -40,7 +41,7 @@ namespace Emberdelve.AI
         private readonly Vector3 _home;
         private readonly List<Vector3> _patrolPoints = new List<Vector3>(6);
 
-        public const float WakeSeconds = 1.25f;
+        public const float WakeSeconds = EnemyData.DefaultWakeSeconds;
         private EnemyState _state = EnemyState.Patrol;
         private float _wakeElapsed;
         private bool _wakePendingAfterStun;
@@ -720,3 +721,4 @@ namespace Emberdelve.AI
         }
     }
 }
+#endif

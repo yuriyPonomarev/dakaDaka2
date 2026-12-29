@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System.Collections.Generic;
 using System;
 using Emberdelve.Interaction;
@@ -143,3 +144,4 @@ namespace Emberdelve.Level
         }
     }
 }
+#endif

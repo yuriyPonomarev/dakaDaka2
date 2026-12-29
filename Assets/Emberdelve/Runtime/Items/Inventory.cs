@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using System.Collections.Generic;
@@ -1176,7 +1177,7 @@ namespace Emberdelve.Items
         // ------------------------------------------------------- container snapshot (R9)
 
         /// <summary>The container id the bag writes into its snapshot and expects when restoring.</summary>
-        public const string SnapshotContainerId = "bag";
+        public const string SnapshotContainerId = ContainerKinds.Bag;
 
         /// <summary>
         /// The bag as a versioned, canonical, checksummed <see cref="ContainerSnapshot"/>: every gear stack as its
@@ -2229,3 +2230,4 @@ namespace Emberdelve.Items
         }
     }
 }
+#endif

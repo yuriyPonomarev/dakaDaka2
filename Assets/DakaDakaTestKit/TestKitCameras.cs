@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using Emberdelve.Combat;
 using Emberdelve.App;
 using Emberdelve.Components;
@@ -266,3 +267,4 @@ namespace DakaDaka.TestKit
         }
     }
 }
+#endif

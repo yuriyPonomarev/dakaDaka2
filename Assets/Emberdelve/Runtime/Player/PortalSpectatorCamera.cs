@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using LaunchMode = Emberdelve.Components.LaunchMode;
 using Emberdelve.Core;
 using Emberdelve.Level;
@@ -172,3 +173,4 @@ namespace Emberdelve.Player
         }
     }
 }
+#endif

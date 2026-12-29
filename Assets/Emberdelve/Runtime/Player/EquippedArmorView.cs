@@ -22,7 +22,9 @@ namespace Emberdelve.Player
             public readonly List<GameObject> parts = new List<GameObject>();
             public readonly Dictionary<GameObject, bool> hidden = new Dictionary<GameObject, bool>();
         }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private Equipment _equipment;
+#endif
         private bool _handsOnly;
         private int _handsLayer;
         private bool _hasVisualIds;
@@ -34,11 +36,18 @@ namespace Emberdelve.Player
         private static readonly EquipmentSlot[] ArmorSlots =
         { EquipmentSlot.Head, EquipmentSlot.Chest, EquipmentSlot.Legs, EquipmentSlot.Hands, EquipmentSlot.Feet, EquipmentSlot.Back };
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         public void Bind(Equipment equipment, bool handsOnly = false)
         {
             if (_equipment == equipment && _handsOnly == handsOnly && _originalTransforms != null) return;
-            Clear();
             _equipment = equipment;
+            BindModel(handsOnly);
+        }
+#endif
+
+        public void BindModel(bool handsOnly = false)
+        {
+            Clear();
             _handsOnly = handsOnly;
             var body = GetComponentInChildren<SkinnedMeshRenderer>(true);
             _handsLayer = body != null ? body.gameObject.layer : gameObject.layer;
@@ -50,7 +59,7 @@ namespace Emberdelve.Player
         /// <summary>Cosmetic IDs only. Empty IDs explicitly mean no replacement, never a fallback to another actor's gear.</summary>
         public bool BindVisualIds(string head, string chest, string legs, string hands, string feet, string back)
         {
-            if (_originalTransforms == null) Bind(null);
+            if (_originalTransforms == null) BindModel();
             _hasVisualIds = true;
             _visualIds[0] = head; _visualIds[1] = chest; _visualIds[2] = legs;
             _visualIds[3] = hands; _visualIds[4] = feet; _visualIds[5] = back;
@@ -66,7 +75,10 @@ namespace Emberdelve.Player
             {
                 var slot = ArmorSlots[index];
                 if (_handsOnly && slot != EquipmentSlot.Hands) continue;
-                string itemId = _hasVisualIds ? _visualIds[index] : (_equipment != null ? _equipment.Equipped(slot)?.itemId : null);
+                string itemId = _hasVisualIds ? _visualIds[index] : null;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                if (!_hasVisualIds && _equipment != null) itemId = _equipment.Equipped(slot)?.itemId;
+#endif
                 if (_slots.TryGetValue(slot, out var previous) && previous.itemId == itemId) continue;
                 if (previous != null) { Remove(previous); _slots.Remove(slot); changed = true; }
                 if (string.IsNullOrEmpty(itemId) || _catalog == null || _animator == null || !_animator.isHuman ||

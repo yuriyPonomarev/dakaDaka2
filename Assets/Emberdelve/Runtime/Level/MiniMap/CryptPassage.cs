@@ -37,6 +37,7 @@ namespace DakaDaka.CryptDemo
             return best;
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         public static DungeonDoorInteractable Install(Transform parent, PlannedSocket socket, MiniMapPlan plan,
             GameObject wall, CryptRoomDetails art, RunDirector director, bool libraryOnB)
         {
@@ -81,6 +82,7 @@ namespace DakaDaka.CryptDemo
             trap.gameObject.AddComponent<CryptEmberSeal>().Configure(door,director);
             return door;
         }
+#endif
 
     }
 }

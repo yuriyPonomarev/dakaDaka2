@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
 
 namespace Emberdelve.AI
@@ -46,3 +47,4 @@ namespace Emberdelve.AI
         public static bool IsValid(int index, int patternCount) => index >= 0 && index < patternCount;
     }
 }
+#endif

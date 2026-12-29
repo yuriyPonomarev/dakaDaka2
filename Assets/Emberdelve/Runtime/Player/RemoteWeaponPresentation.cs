@@ -8,8 +8,25 @@ namespace Emberdelve.Player
     [DefaultExecutionOrder(100)]
     public sealed partial class RemoteWeaponPresentation : MonoBehaviour
     {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private PlayerRig _rig;
         private PotionDrinkPresentation _drink;
+        private bool HasPreview => _rig != null;
+        private bool PreviewInactive => _rig == null || !_rig.IsInPlay || _rig.IsDead;
+        private float PreviewEye => _rig != null && _rig.Class != null ? _rig.Class.standEyeHeight : 1.68f;
+        private bool PreviewHidden => _rig != null && !IsShown;
+        private (bool Reloading, float Progress) PreviewReload()
+        {
+            var ranged = _rig != null ? _rig.GetComponent<RangedCombat>() : null;
+            return ranged != null ? (ranged.IsReloading, ranged.ReloadProgress) : default;
+        }
+#else
+        private bool HasPreview => false;
+        private bool PreviewInactive => true;
+        private const float PreviewEye = 1.68f;
+        private bool PreviewHidden => false;
+        private (bool Reloading, float Progress) PreviewReload() => default;
+#endif
         private float _drinkRaise;
         private Transform _right, _left, _rightElbow, _leftElbow, _rightShoulder, _leftShoulder;
         private Transform _rightClavicle, _leftClavicle, _neck, _head;
@@ -53,7 +70,11 @@ namespace Emberdelve.Player
         }
         private GameObject _mainObject,_offObject,_utilityObject;
         private string _utilityId;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private Vector3 UtilityEye => _sliceBody ? _frame.Eye : Carried(_rig.AimOrigin);
+#else
+        private Vector3 UtilityEye => _frame.Eye;
+#endif
         public void PresentUtility(string itemId) => SetUtility(itemId, null);
         internal void PresentHeldUtility(ItemData item) => SetUtility(item != null ? item.itemId : "", item);
         private void SetUtility(string itemId, ItemData item)
@@ -123,17 +144,52 @@ namespace Emberdelve.Player
         private WeaponViewModelSet _models;
         private static readonly Dictionary<string,WeaponData> Weapons=new Dictionary<string,WeaponData>();
         private Transform _body;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         public void Bind(PlayerRig rig,GameObject model)
         {
             _rig=rig; _body=rig.transform; _drink=PotionDrinkPresentation.Ensure(rig); BindBones(model);
             rig.GuardBody = this;
         }
-        /// <summary>A body without a rig (edit-mode review renders): the same weapon and arm posing, driven by <see cref="PoseNow"/>.</summary>
-        public void BindBody(Transform body,GameObject model) { _rig=null; _body=body; _drink=null; BindBones(model); }
-        /// <summary>Poses the weapons and arms immediately from the last <see cref="Present"/> (review renders; the game does it in LateUpdate).</summary>
+#endif
+        /// <summary>Bind the raid or review body. PoseNow applies the supplied frame to the same skeleton.</summary>
+        public void BindBody(Transform body,GameObject model)
+        {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            _rig=null;
+            _drink=null;
+#endif
+            _body=body;
+            BindBones(model);
+        }
         public void PoseNow() => PoseNow(float.PositiveInfinity);
         /// <summary>As <see cref="PoseNow()"/>, <paramref name="deltaTime"/> seconds after the previous pose (blends and the sword table's clocks run; 0 repeats the same frame).</summary>
-        public void PoseNow(float deltaTime) { _poseDt=deltaTime; _gazeLeaned=false; NextStanceEye(); TwistSpine(); if ((_sliceBody || _rig != null) && _utilityObject != null) PoseUtility(); PoseHeld(); if (_sliceBody) ReturnFromUtility(true); SettleLateralShoes(); PoseStationaryTurn(_poseDt); BraceRapier(); NoteShownStep(); PoseBodyMovement(_poseDt); FinishQuiverPose(); PoseWallHands(); LimitFingers(); SettleStringCarry(); RestoreFrame(); }
+        public void PoseNow(float deltaTime)
+        {
+            _poseDt=deltaTime;
+            _gazeLeaned=false;
+            NextStanceEye();
+            TwistSpine();
+            if ((_sliceBody || HasPreview) && _utilityObject != null) PoseUtility();
+            FinishPose(_sliceBody);
+        }
+
+        private void FinishPose(bool returnUtility)
+        {
+            PoseHeld();
+            if (returnUtility) ReturnFromUtility(true);
+            SettleLateralShoes();
+            PoseStationaryTurn(_poseDt);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            BraceRapier();
+#endif
+            NoteShownStep();
+            PoseBodyMovement(_poseDt);
+            FinishQuiverPose();
+            PoseWallHands();
+            LimitFingers();
+            SettleStringCarry();
+            RestoreFrame();
+        }
         // Last on every pose: the fingers back inside their anatomical ranges (owner, 7 Dec 2026: no finger bent inside out).
         private FingerJointLimits _fingerLimits;
         private void LimitFingers() => _fingerLimits?.Apply(Remember);
@@ -144,8 +200,10 @@ namespace Emberdelve.Player
             ResetWallHands();
             _canChangeGreat = false;
             _greatRun = 0f;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             ResetRapierContact();
             _rapierGrid = null;
+#endif
             if (_mainId == "two_handed_sword") ReleaseGreatsword();
             _stringFit = _walkWeight = _walkCarryWeight = _bowCarryWeight = _stepReach = _swayTurnStep = _swayRollStep = _carrySway = _swayGate = 0f;
             _shownReachKnown = _eyeSideKnown = false;
@@ -170,7 +228,7 @@ namespace Emberdelve.Player
                 _rightClavicle=animator.GetBoneTransform(HumanBodyBones.RightShoulder); _leftClavicle=animator.GetBoneTransform(HumanBodyBones.LeftShoulder);
                 _neck=animator.GetBoneTransform(HumanBodyBones.Neck) ?? animator.GetBoneTransform(HumanBodyBones.Head);
                 _head=animator.GetBoneTransform(HumanBodyBones.Head);
-                _eyeKnown=BodyFirstPersonView.EyeInHead(animator,model.transform,_rig!=null && _rig.Class!=null ? _rig.Class.standEyeHeight : 1.68f,out _eyeInHead,out _);
+                _eyeKnown=BodyFirstPersonView.EyeInHead(animator,model.transform,PreviewEye,out _eyeInHead,out _);
                 _headVolume=HeadVolume.Measure(model,animator);
                 _hips=animator.GetBoneTransform(HumanBodyBones.Hips); _lowerSpine=animator.GetBoneTransform(HumanBodyBones.Spine);
                 _leftUpperLeg=animator.GetBoneTransform(HumanBodyBones.LeftUpperLeg); _leftLowerLeg=animator.GetBoneTransform(HumanBodyBones.LeftLowerLeg);
@@ -404,7 +462,9 @@ namespace Emberdelve.Player
                 guard = swing = recoil = false;
                 if (_quiver != null && _quiver.activeSelf) _quiver.SetActive(false);
             }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (_rapierSwing != 0 && (pattern != _patternId || main != _mainId || (!swing && !recoil))) ResetRapierContact();
+#endif
             _table.HitStopAt = swing && !recoil ? hitStopAt : 0f;
             _bot=bot;
             _recoil=recoil; _stopFraction=stopFraction; _recoilProgress=recoilProgress;
@@ -421,6 +481,7 @@ namespace Emberdelve.Player
                 if(_main!=null && _main.swingPatterns!=null) foreach(var candidate in _main.swingPatterns)
                     if(candidate!=null && candidate.patternId==pattern) { _pattern=candidate; break; }
             }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (!swing || !_swing || elapsed < _elapsed - .03f) _soundPlayed = false;
             if (swing && !_soundPlayed && elapsed >= timing.Windup && elapsed <= timing.ActiveEnd &&
                 _rig != null && !_rig.IsLocallyControlled)
@@ -428,6 +489,7 @@ namespace Emberdelve.Player
                 _soundPlayed = true;
                 Emberdelve.Feedback.WorldAudio.PlayAttached(Emberdelve.Feedback.WorldAudio.SwingFor(_mainId), _rig.transform, Vector3.up * 1.4f, .7f);
             }
+#endif
             _guard=guard; _swing=swing && _pattern!=null; _elapsed=elapsed; _timing=timing; _frame=StandingPoseFrame(frame);
         }
         // Read the body's final pose, including its lean, squat and impact reaction. Only the
@@ -437,7 +499,7 @@ namespace Emberdelve.Player
             model = null;
             length = _modelLength;
             if (!_guard || _swing || _recoil || _greatChange == GreatChange.Stowing || weapon == null ||
-                !isActiveAndEnabled || (_rig != null && !IsShown)) return false;
+                !isActiveAndEnabled || PreviewHidden) return false;
             if (shield)
             {
                 if (!HoldsShield || _offId != weapon.weaponId || !_offObject) return false;
@@ -483,6 +545,7 @@ namespace Emberdelve.Player
             if(renderers==null) return;
             foreach(var renderer in renderers) if(renderer!=null) renderer.enabled=visible;
         }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void PoseLateFrame(float dt)
         {
             if(_rig==null) return;
@@ -513,19 +576,9 @@ namespace Emberdelve.Player
                 RestoreFrame();
                 return;
             }
-            PoseHeld();
-            ReturnFromUtility(visible);
-            SettleLateralShoes();
-            PoseStationaryTurn(_poseDt);
-            BraceRapier();
-            NoteShownStep();
-            PoseBodyMovement(_poseDt);
-            FinishQuiverPose();
-            PoseWallHands();
-            LimitFingers();
-            SettleStringCarry();
-            RestoreFrame();
+            FinishPose(true);
         }
+#endif
 
         // Sample the walking stride before terrain IK replants a foot on a new tread.
         // That ankle correction is not a change of phase for the shoulders.
@@ -617,14 +670,12 @@ namespace Emberdelve.Player
                         t.SetPositionAndRotation(_frame.Eye+_frame.Rotation*CrossbowGuardPose.ReadyPosition,
                             _frame.Rotation*CrossbowGuardPose.ReadyRotation);
                     }
-                    var ranged=_rig!=null ? _rig.GetComponent<RangedCombat>() : null;
-                    var crossbow = t.GetComponent<WeaponVisualRig>();
-                    if (crossbow != null) crossbow.SetCrossbowState(_crossbowLoaded,
-                        ranged != null && ranged.IsReloading, ranged != null ? ranged.ReloadProgress : 0f);
-                    bool reload=!_guard && ranged!=null && ranged.IsReloading;
-                    // The arms keep their lengths: a grip out of reach is approached, the bones are never stretched to it.
-                    HoldPoint(_rightShoulder,_rightElbow,_right,t.TransformPoint(FirstPersonArmsDriver.CrossbowRightGrip),RightElbowHint,1f);
-                    HoldPoint(_leftShoulder,_leftElbow,_left,t.TransformPoint(FirstPersonArmsDriver.CrossbowLeftGrip(reload,ranged!=null ? ranged.ReloadProgress : 0f)),LeftElbowHint,1f);
+                var reload = PreviewReload();
+                var crossbow = t.GetComponent<WeaponVisualRig>();
+                if (crossbow != null) crossbow.SetCrossbowState(_crossbowLoaded, reload.Reloading, reload.Progress);
+                // The arms keep their lengths: a grip out of reach is approached, the bones are never stretched to it.
+                HoldPoint(_rightShoulder,_rightElbow,_right,t.TransformPoint(FirstPersonArmsDriver.CrossbowRightGrip),RightElbowHint,1f);
+                HoldPoint(_leftShoulder,_leftElbow,_left,t.TransformPoint(FirstPersonArmsDriver.CrossbowLeftGrip(!_guard && reload.Reloading,reload.Progress)),LeftElbowHint,1f);
                 }
                 else if (_main.weaponId == HandheldTorchVisual.WeaponId)
                 {
@@ -823,8 +874,7 @@ namespace Emberdelve.Player
 
         private void PoseBow(Transform t)
         {
-            var ranged=_rig!=null ? _rig.GetComponent<RangedCombat>() : null;
-            bool draw=_drawing && (ranged==null || !ranged.IsReloading);
+            bool draw = _drawing && !PreviewReload().Reloading;
             // After the release the bow arm stays up for a moment (the string has snapped forward, the arrow is on its way).
             if(draw) _lastDrawAt=Time.time;
             bool up=draw || (Application.isPlaying && Time.time-_lastDrawAt<BowFollowThrough);
@@ -886,6 +936,7 @@ namespace Emberdelve.Player
             ReachArm(shoulder,elbow,wrist,target,HintFrame*hint);
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void UpdateBotSwing(bool visible)
         {
             bool posing = visible && _bot && _pattern != null && (_recoil || (_swing && _elapsed < _timing.Total));
@@ -918,6 +969,7 @@ namespace Emberdelve.Player
 
             if (posing) TwistSpine();
         }
+#endif
 
         // The torso follows the strike: a part of the blade's turn and pitch away from its rest pose.
         private void TwistSpine()
@@ -2176,9 +2228,9 @@ namespace Emberdelve.Player
 
         private void PoseRangedFromTable(Transform t)
         {
-            var ranged=_rig!=null ? _rig.GetComponent<RangedCombat>() : null;
-            bool reloading=_reloadSet ? _reloadShown : ranged!=null && ranged.IsReloading;
-            float progress=_reloadSet ? _reloadProgressShown : ranged!=null ? ranged.ReloadProgress : 0f;
+            var reload = PreviewReload();
+            bool reloading = _reloadSet ? _reloadShown : reload.Reloading;
+            float progress = _reloadSet ? _reloadProgressShown : reload.Progress;
             bool crossbow=BodyRangedMotion.IsCrossbow(_main);
             var pose=BodyRangedMotion.Step(_rangedTable,_main,_drawing,_drawProgress,reloading,progress,_crossbowLoaded,_guard,_reaction,
                 float.IsInfinity(_poseDt) ? 0f : _poseDt, _bowShot);

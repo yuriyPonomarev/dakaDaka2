@@ -11,19 +11,29 @@ namespace Emberdelve.Player
     // Cosmetic only: follows the existing rig and cannot move it or add hit shapes.
     // Sample the current PlayerLook and aim before the common body solve (100) and eye camera (25000).
     [DefaultExecutionOrder(50)]
-    public sealed class PlayerAvatar : MonoBehaviour, Emberdelve.View.ISlicePose
+    public sealed class PlayerAvatar : MonoBehaviour, Emberdelve.View.ISlicePose, PlayerView.IBody
     {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private PlayerRig _rig;
         private CharacterClassData _class;
+        private Renderer[] _renderers;
+        private float _classMovementFactor;
+        private bool Archer => _class != null ? _class.classId == "archer" : _sliceMotion.Archer;
+        private bool HasGait => _class != null || _sliceMotion.Walk > 0f;
+#else
+        private bool Archer => _sliceMotion.Archer;
+        private bool HasGait => _sliceMotion.Walk > 0f;
+#endif
         private GameObject _model;
         private Animation _animation;
         private Animator _animator;
-        private Renderer[] _renderers;
         private Vector3 _lastPosition;
         private string _state;
         private RemoteWeaponPresentation _weapons;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private GameObject _ownViewModel;
         private MeleeCombat _melee;
+#endif
         private EquippedArmorView _armor;
         private readonly string[] _armorIds = new string[6];
         private bool _hasArmorIds;
@@ -32,7 +42,6 @@ namespace Emberdelve.Player
         private bool _hasLocoScale;
         private Vector3 _velocity;
         private float _bodyTurn, _legTurn;
-        private float _classMovementFactor;
         private Vector2 _gaitLimits;
         private float _timeAtRest;
         private int _stillFrames;
@@ -48,7 +57,9 @@ namespace Emberdelve.Player
             _armorIds[3]=hands; _armorIds[4]=feet; _armorIds[5]=back;
             if(_armor!=null && _armor.BindVisualIds(head,chest,legs,hands,feet,back))
             {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
                 if (_rig != null) _renderers=_model.GetComponentsInChildren<Renderer>(true);
+#endif
                 if (_sliceView != null) _sliceView.RefreshHeadWear(_animator);
             }
         }
@@ -66,6 +77,16 @@ namespace Emberdelve.Player
         [HideInInspector] public SliceGear[] Kits;
         [HideInInspector] public WeaponData SliceShield;
         private Emberdelve.View.SlicePoseFrame _sliceMotion;
+        private bool _onFloor;
+        Vector3 PlayerView.IBody.Feet => transform.position;
+        bool PlayerView.IBody.IsDead => _sliceMotion.Dead;
+
+        private void OnDisable()
+        {
+            if (!_onFloor) return;
+            PlayerView.Leave(this);
+            _onFloor = false;
+        }
         private BodyFirstPersonView _sliceView;
         bool Emberdelve.View.ISlicePose.TryEye(out Vector3 eye)
         {
@@ -116,13 +137,22 @@ namespace Emberdelve.Player
 
         void Emberdelve.View.ISlicePose.Present(in Emberdelve.View.SlicePoseFrame input)
         {
-            if (_rig != null || transform.childCount == 0) return;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (_rig != null) return;
+#endif
+            if (transform.childCount == 0) return;
             if (input.StandEye <= 0f) return;
             bool dead = input.Dead;
             if (Kits == null || (uint)input.Preset >= (uint)Kits.Length) return;
             var melee = Kits[input.Preset].Melee;
             if (_sliceMotion.Dead && _model) _model.transform.localPosition = Vector3.zero;
             _sliceMotion = input;
+            // Pooled bodies re-enter on their first valid frame. A portrait never receives one.
+            if (!_onFloor && isActiveAndEnabled)
+            {
+                PlayerView.Enter(this);
+                _onFloor = true;
+            }
             if (_model == null)
             {
                 _model = transform.GetChild(0).gameObject;
@@ -132,7 +162,7 @@ namespace Emberdelve.Player
             {
                 _sliceView = gameObject.AddComponent<BodyFirstPersonView>();
                 _sliceView.enabled = false;
-                _sliceView.Bind(null, _model);
+                _sliceView.BindModel(_model);
                 WarmStrike(melee);
             }
             if (input.Fresh)
@@ -185,6 +215,7 @@ namespace Emberdelve.Player
             _weapons.PoseNow(Time.deltaTime);
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         public static void Bind(PlayerRig rig)
         {
             var view=rig.GetComponent<PlayerAvatar>(); if(view==null) view=rig.gameObject.AddComponent<PlayerAvatar>();
@@ -204,6 +235,7 @@ namespace Emberdelve.Player
             BindModel();
         }
 
+#endif
         private void BindModel()
         {
             _animator=_model.GetComponentInChildren<Animator>();
@@ -212,16 +244,26 @@ namespace Emberdelve.Player
             _hasLocoScale=false;
             if(_animator!=null) foreach(var p in _animator.parameters) if(p.nameHash==LocoScaleHash && p.type==AnimatorControllerParameterType.Float) _hasLocoScale=true;
             _armor=_model.GetComponent<EquippedArmorView>() ?? _model.AddComponent<EquippedArmorView>();
-            _armor.Bind(_rig != null ? _rig.Equipment : null);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (_rig != null) _armor.Bind(_rig.Equipment);
+            else
+#endif
+                _armor.BindModel();
             if(_hasArmorIds) _armor.BindVisualIds(_armorIds[0],_armorIds[1],_armorIds[2],_armorIds[3],_armorIds[4],_armorIds[5]);
             else _armor.Refresh();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (_rig != null) _renderers=_model.GetComponentsInChildren<Renderer>(true);
+#endif
             if(_weapons==null) _weapons=gameObject.AddComponent<RemoteWeaponPresentation>();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (_rig != null) _weapons.Bind(_rig,_model);
-            else _weapons.BindBody(transform, _model);
+            else
+#endif
+                _weapons.BindBody(transform, _model);
             _lastPosition=transform.position; _state=null; _legTurn=0f; _timeAtRest=0f; _stillFrames=0;
             _armLayer=_animator!=null ? _animator.GetLayerIndex(AvatarArms.Layer) : -1; _armState=null; _armWeight=0f;
         }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void LateUpdate()
         {
             if (_rig == null) return;
@@ -242,6 +284,7 @@ namespace Emberdelve.Player
             foreach(var renderer in _renderers) if(renderer!=null && renderer.enabled!=visible) renderer.enabled=visible;
             UpdateLocomotion();
         }
+#endif
 
         private void UpdateLocomotion()
         {
@@ -263,9 +306,17 @@ namespace Emberdelve.Player
                     _velocity = travel.normalized * (LocomotionGait.StandBelow + .001f);
             }
             float speed=_velocity.magnitude;
-            bool dead = _rig != null ? _rig.IsDead : _sliceMotion.Dead;
-            bool own = _rig != null ? _rig.IsLocallyControlled : _sliceMotion.Local;
-            bool guarding = _remoteGuard || (_rig != null && _rig.IsGuarding);
+            bool dead = _sliceMotion.Dead;
+            bool own = _sliceMotion.Local;
+            bool guarding = _remoteGuard;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (_rig != null)
+            {
+                dead = _rig.IsDead;
+                own = _rig.IsLocallyControlled;
+                guarding |= _rig.IsGuarding;
+            }
+#endif
             bool fighting = guarding || _remoteSwing;
             // Every body stops the same way: the owner's own and the ones others see (only the owner's counted before, so
             // observers saw the stop about 0.17 s later; 15 Dec 2026). A replica can repeat its interpolated position for a
@@ -311,7 +362,7 @@ namespace Emberdelve.Player
             // A walking body keeps its gait's legs and pelvis; a standing one takes the measured stance of its weapon's keys.
             if(_weapons!=null) _weapons.PresentStance(!moving && !dead);
             float stride = LocomotionStrides.StrideOf(_model.transform, _strides, _state == "Run");
-            bool archer = _class != null ? _class.classId == "archer" : _sliceMotion.Archer;
+            bool archer = Archer;
             float longStep = archer && _state == "Walk"
                 ? Mathf.InverseLerp(2.9f, 5.1f, speed) : 0f;
             LocomotionGait.Resolve(_velocity,transform.forward,stride * (1f + .2f * longStep),1f,out float rate,out float turn);
@@ -358,20 +409,31 @@ namespace Emberdelve.Player
 
         private string GroundGait(float speed, float motionBlend)
         {
-            if ((_class == null && _sliceMotion.Walk <= 0f) || speed <= LocomotionGait.StandBelow || _timeAtRest >= .07f)
+            if (!HasGait || speed <= LocomotionGait.StandBelow || _timeAtRest >= .07f)
             {
                 _gaitLimits = Vector2.zero;
                 return "Idle";
             }
             if (_timeAtRest > 0f && (_state == "Walk" || _state == "Run")) return _state;
-            var movement = _rig != null ? _rig.Movement : null;
 
             // Observers have the body's motion, but do not receive the owner's keyboard state.
             // Compare against the same class and direction limits that produced that motion.
             Vector3 local = transform.InverseTransformDirection(_velocity);
             float direction = MovementModifierRules.BackwardFactor(local.x, local.z);
-            float walk = movement != null ? movement.ResolveGroundSpeed(false, false) : _sliceMotion.Walk;
-            float sprint = movement != null ? movement.ResolveGroundSpeed(true, false) : _sliceMotion.Sprint;
+            float walk = _sliceMotion.Walk;
+            float sprint = _sliceMotion.Sprint;
+            bool sprinting = _sliceMotion.Sprinting && !_sliceMotion.Crouched;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (_rig != null)
+            {
+                var movement = _rig.Movement;
+                sprinting = _rig.IsLocallyControlled && _rig.Input != null && _rig.Input.SprintHeld && movement != null && !movement.IsCrouched;
+                if (movement != null)
+                {
+                    walk = movement.ResolveGroundSpeed(false, false);
+                    sprint = movement.ResolveGroundSpeed(true, false);
+                }
+            }
             if (_class != null && walk <= 0f && sprint <= 0f)
             {
                 // A remote observer sees the class and held weapons. Exact movement modifiers are owner-only.
@@ -381,19 +443,17 @@ namespace Emberdelve.Player
                 walk = _class.moveSpeed * factor;
                 sprint = _class.sprintSpeed * factor;
             }
+#endif
             // Match the history of the measured velocity when guard or another speed limit changes.
             Vector2 limits = new Vector2(walk, sprint) * direction;
             _gaitLimits = _gaitLimits == Vector2.zero ? limits : Vector2.Lerp(_gaitLimits, limits, motionBlend);
-            // On the controlling rig a sprint is explicit during acceleration.
-            bool sprinting = _rig != null
-                ? _rig.IsLocallyControlled && _rig.Input != null && _rig.Input.SprintHeld && movement != null && !movement.IsCrouched
-                : _sliceMotion.Sprinting && !_sliceMotion.Crouched;
             if (sprinting && sprint > walk && speed > LocomotionGait.RunFrom * direction)
                 return "Run";
             float threshold = Mathf.Lerp(_gaitLimits.x, _gaitLimits.y, _state == "Run" ? .35f : .65f);
             return sprint > walk && speed > threshold ? "Run" : "Walk";
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private RangedCombat _ranged;
 
         private void PresentBotCombat()
@@ -442,5 +502,6 @@ namespace Emberdelve.Player
             PresentCombat(main, off, "", _rig.IsGuarding, false, 0f, default, frame, bot: true);
             PresentReaction(_rig.CombatReaction);
         }
+#endif
     }
 }

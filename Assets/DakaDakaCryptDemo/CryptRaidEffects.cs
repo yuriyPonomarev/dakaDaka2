@@ -92,7 +92,7 @@ namespace DakaDaka.CryptDemo
                 motes.AddComponent<CryptRaidDust>();
                 ps.Play();
             }
-            Configure(camera,null);
+            Configure(camera);
         }
 
         public void Register(GameObject module, Transform view, Vector3 chest)
@@ -112,6 +112,7 @@ namespace DakaDaka.CryptDemo
         System.Action restoreLight;
         VolumeProfile profile;
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         IEnumerator Start()
         {
             if (clientCamera) yield break;
@@ -124,10 +125,12 @@ namespace DakaDaka.CryptDemo
                 Dress(room,room.transform,director.Layout,null);
             if (rooms.Count == 0) yield break;
             TextureProps(transform.parent);
-            Configure(Camera.main,director);
+            Configure(Camera.main);
+            controls.director = director;
         }
+#endif
 
-        void Configure(Camera camera, RunDirector director)
+        void Configure(Camera camera)
         {
             var moon = RenderSettings.sun;
             if (!moon)
@@ -192,7 +195,6 @@ namespace DakaDaka.CryptDemo
 
             controls = gameObject.AddComponent<CisternEffects>();
             controls.clientCamera = clientCamera;
-            controls.director = director;
             controls.SetRooms(masonry.ToArray(),candles.ToArray());
             controls.classicFloor = stone;
             controls.mist = mist;
@@ -291,7 +293,7 @@ namespace DakaDaka.CryptDemo
                 var d = point - spec.Ground(layout);
                 if (Mathf.Abs(d.y) > 1.5f) continue;
                 // ChestSpawner keeps the body axis aligned. Allow for the outer wax feet and clearance.
-                var half = ChestSpawner.SizeFor(spec.variant) * (.5f * ChestVisualSet.SizeScaleFor(spec.variant));
+                var half = (Vector3)Emberdelve.Interaction.ChestKinds.SizeFor(spec.variant) * (.5f * ChestVisualSet.SizeScaleFor(spec.variant));
                 if (Mathf.Abs(d.x) < half.x + .30f && Mathf.Abs(d.z) < half.z + .30f) return true;
             }
             return false;

@@ -101,7 +101,7 @@ namespace Emberdelve.UI
                     break;
                 }
             }
-            DrawChips(null,_beltItems,_beltCounts);
+            DrawChips(_beltItems, _beltCounts);
         }
 
         private static int TicksLeft(NetworkTick deadline, NetworkTick now) =>

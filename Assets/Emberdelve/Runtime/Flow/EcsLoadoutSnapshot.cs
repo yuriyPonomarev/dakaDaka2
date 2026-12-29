@@ -28,13 +28,13 @@ namespace Emberdelve.Flow
             var recipes = query.GetSingleton<ItemRecipes>();
             if (!LoadoutSnapshot.TryFromJson(document, out var saved, out reason)) return false;
             if (!saved.ChecksumMatches()) { reason = "Loadout checksum"; return false; }
-            var others = ledger?.WithoutOwners(Inventory.SnapshotContainerId, Equipment.SnapshotContainerId);
+            var others = ledger?.WithoutOwners(ContainerKinds.Bag, ContainerKinds.Equipment);
             if (!ContainerSnapshotValidator.TryValidate(saved.bag, catalog, others, ContainerKinds.Bag, out var bag, out reason) ||
                 !ContainerSnapshotValidator.TryValidate(saved.equipment, catalog, others, ContainerKinds.Equipment, out var gear, out reason))
                 return false;
             reason = "Invalid loadout dimensions, belt, weapon or duplicate identity";
-            if (bag.Width != 10 || bag.Height != 5 || bag.ContainerId != Inventory.SnapshotContainerId ||
-                gear.ContainerId != Equipment.SnapshotContainerId || (uint)saved.weaponSet > 1) return false;
+            if (bag.Width != 10 || bag.Height != 5 || bag.ContainerId != ContainerKinds.Bag ||
+                gear.ContainerId != ContainerKinds.Equipment || (uint)saved.weaponSet > 1) return false;
             var occupied = new HashSet<(ulong, ulong)>();
             using (var existing = em.CreateEntityQuery(typeof(InventoryItem)))
             using (var actors = existing.ToEntityArray(Allocator.Temp))

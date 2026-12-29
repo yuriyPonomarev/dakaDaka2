@@ -167,7 +167,9 @@ namespace Emberdelve.Player
         [SerializeField] private float modelScale = ModelScale;
         /// <summary>The arms scale the held weapons were authored against; a smaller arms model keeps the weapon the same world size.</summary>
         private const float ReferenceArmsScale = 1.4f;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private float HeldScale => WeaponScale * (ReferenceArmsScale / modelScale);
+#endif
         [SerializeField] private FpGripPose gripPoseOverride;
         [Tooltip("Where the arms root sits relative to the aim frame (camera pivot) when nothing is in front of the player.")]
         [SerializeField] private Vector3 restPosition = Vector3.zero;
@@ -175,11 +177,14 @@ namespace Emberdelve.Player
         [SerializeField] private float wallReach = 1.1f;
         [SerializeField] private float maxWallPush = 0.45f;
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private WeaponViewModelSet _set;
         private PlayerRig _rig;
         private EquippedArmorView _gloves;
+#endif
         [Tooltip("Draw an equipped Hands item over these arms. Off for arms whose gloves are part of the mesh (class arms).")]
         [SerializeField] private bool drawWornGloves = true;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private Camera _camera;
         private Transform _frame;
         private WeaponVisualRig _visual;
@@ -699,6 +704,7 @@ namespace Emberdelve.Player
         /// anchor, then solves the right arm onto the weapon grip target and the left arm onto the shield / second grip.
         /// <paramref name="localBase"/> / <paramref name="localRotation"/> are the weapon rig's pose in the aim frame.
         /// </summary>
+#endif
         /// <summary>The shown motion of a cut for this frame (<see cref="SwingMotion"/>, first-person frame).</summary>
         public struct SwingView
         {
@@ -711,6 +717,7 @@ namespace Emberdelve.Player
             }
         }
         private SwingView _swingView;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private CutBlend _cut;
         private CombatReactionPose.Offset _reaction = CombatReactionPose.Offset.None;
 
@@ -743,6 +750,7 @@ namespace Emberdelve.Player
         {
             if (_eyeView != null) _eyeView.Offset = Vector3.zero;
         }
+#endif
 
         /// <summary>The torch's own ready framing (aim frame): its long burning head needs it lower and further out than a sword.</summary>
         public static readonly Vector3 TorchReadyHand = new Vector3(.30f, -.40f, .60f);
@@ -820,6 +828,7 @@ namespace Emberdelve.Player
                 return new SwingView { Valid = true, Hand = _hand, Rotation = _rotation, Weight = 1f - back };
             }
         }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 
         /// <summary>
         /// A bow or crossbow held up as a guard takes the reaction's push on the weapon itself, and both hands follow it. The weapon rig
@@ -1261,6 +1270,7 @@ namespace Emberdelve.Player
 
         private FingerJointLimits _fingerLimits;
 
+#endif
         /// <summary>
         /// The right fist round the stock over the trigger lever, 18 cm behind the prod (owner, 7 Dec 2026: no pistol grip). That is
         /// where the bodies' right hand closes on the stock in the reference's hold (AM_Crossbow Stand_Idle key: wrist 25.5 cm behind
@@ -1373,6 +1383,7 @@ namespace Emberdelve.Player
             return Vector3.Lerp(boltSeat, support, Mathf.SmoothStep(0f, 1f, (p - .75f) / .25f));
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         public void PoseCrossbow(Transform frame, Transform crossbow, bool reloading, float reloadProgress, bool guarding = false)
         {
             if (!ResolveBones() || frame == null || crossbow == null) return;
@@ -1587,6 +1598,7 @@ namespace Emberdelve.Player
             bow.PlaceBundle(_stringGrip.position, frame.rotation * Quaternion.LookRotation(BowBundleCarry.normalized, Vector3.up), bundleInHand);
         }
 
+#endif
         /// <summary>
         /// The pattern base (aim frame) brought to what an arm can reach: offsets from the guard base are compressed per axis around the
         /// viewmodel hand centre. The blade ROTATION is never changed, so the sweep direction stays the pattern's.
@@ -1611,6 +1623,7 @@ namespace Emberdelve.Player
             return local;
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private Vector3 _fingerLocalR;
 
         /// <summary>Turns <paramref name="target"/> about its handle axis (+Y) so the hand's finger direction follows the forearm.</summary>
@@ -1809,5 +1822,6 @@ namespace Emberdelve.Player
             lower.rotation = lower.rotation * Quaternion.Slerp(Quaternion.identity, twist, ForearmTwistShare);
             hand.rotation = handRotation;
         }
+#endif
     }
 }

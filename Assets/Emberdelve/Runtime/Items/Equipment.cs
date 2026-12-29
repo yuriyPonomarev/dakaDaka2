@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -61,17 +62,7 @@ namespace Emberdelve.Items
         /// and never holds anything), derived from the enum's highest value so appending a slot to the enum
         /// is the only edit a new slot needs (U2B11: Back = 6 made this 7).
         /// </summary>
-        public static readonly int SlotCount = ComputeSlotCount();
-
-        private static int ComputeSlotCount()
-        {
-            int max = 0;
-            foreach (EquipmentSlot slot in Enum.GetValues(typeof(EquipmentSlot)))
-            {
-                if ((int)slot > max) max = (int)slot;
-            }
-            return max + 1;
-        }
+        public static readonly int SlotCount = EquipmentSlots.Count;
 
         /// <summary>The authoritative per-slot item. Null when nothing is worn there.</summary>
         private readonly ItemInstance[] _gear = new ItemInstance[SlotCount];
@@ -996,7 +987,7 @@ namespace Emberdelve.Items
         // ------------------------------------------------------------ container snapshot (R9)
 
         /// <summary>The container id the equipment writes into its snapshot and expects when restoring.</summary>
-        public const string SnapshotContainerId = "equipment";
+        public const string SnapshotContainerId = ContainerKinds.Equipment;
 
         internal Inventory BagPartner()
         {
@@ -1683,3 +1674,4 @@ namespace Emberdelve.Items
         }
     }
 }
+#endif

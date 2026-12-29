@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System.Collections.Generic;
 using Emberdelve.AI;
 using Emberdelve.App;
@@ -271,3 +272,4 @@ namespace DakaDaka.TestKit
         public float TimeScale => Scales[ScaleIndex];
     }
 }
+#endif

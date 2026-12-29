@@ -55,6 +55,7 @@ namespace DakaDaka.CryptDemo
             public float Reach;         // how far it can swing from where it was last read
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private sealed class Body
         {
             public Component Owner;
@@ -64,6 +65,7 @@ namespace DakaDaka.CryptDemo
             public int Shown;           // the last frame in which some camera drew it
             public readonly List<Renderer> Off = new List<Renderer>();
         }
+#endif
 
         // One view into a room: planes that all pass through the eye.
         private struct View { public int Room, First, Count; }
@@ -87,8 +89,10 @@ namespace DakaDaka.CryptDemo
         private readonly List<Piece> _moving = new List<Piece>();
         private readonly List<Light> _roomLights = new List<Light>();
         private readonly Dictionary<Renderer, Piece> _known = new Dictionary<Renderer, Piece>();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private readonly List<Body> _bodies = new List<Body>();
         private readonly Dictionary<Component, Body> _bodied = new Dictionary<Component, Body>();
+#endif
         private readonly List<View> _views = new List<View>();
         private readonly List<Plane> _planes = new List<Plane>();
         private readonly List<Spill> _spills = new List<Spill>();
@@ -230,6 +234,7 @@ namespace DakaDaka.CryptDemo
             return false;
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         /// <summary>
         /// True while no camera draws this body, its shadow included, because walls hide the room it is in. False in the first
         /// frame after a camera drew it, and for every body no map of the crypt watches over.
@@ -248,6 +253,7 @@ namespace DakaDaka.CryptDemo
                 foreach (Body body in sight._bodies)
                     if (body.Owner == owner) sight.Show(body);
         }
+#endif
 
         private void OnEnable()
         {
@@ -308,7 +314,9 @@ namespace DakaDaka.CryptDemo
             }
             else
                 foreach (Piece piece in _moving) Draw(piece, Wanted(piece));
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             foreach (Body body in _bodies) Draw(body);
+#endif
             if (Client && (moved || Time.unscaledTime >= _nextChoice))
             {
                 _nextChoice = Time.unscaledTime + .2f;
@@ -484,7 +492,9 @@ namespace DakaDaka.CryptDemo
             if (Client)
                 foreach (var source in _clientLights) if (source) source.enabled = true;
             foreach (Piece piece in _pieces) Draw(piece, Drawn.Whole);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             foreach (Body body in _bodies) Show(body);
+#endif
         }
 
         /// <summary>New renderers one root at a time, a few pieces' bounds, and everything known to move.</summary>
@@ -493,7 +503,9 @@ namespace DakaDaka.CryptDemo
             if (_scan == 0)
             {
                 for (int i = 0; i < _roots.Length; i++) Scan(_roots[i]);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
                 if (!Client) ScanChests();
+#endif
                 foreach (Piece piece in _pieces) if (piece.Rooms != -1 && !piece.Particles) _floor = Mathf.Min(_floor, piece.Min.y);
                 _floor = Mathf.Max(_floor, Deepest);
                 MarkLight();
@@ -503,7 +515,13 @@ namespace DakaDaka.CryptDemo
             {
                 int turn = _scan / FramesPerScan % _roots.Length;
                 Scan(_roots[turn]);
-                if (turn == 1) { if (!Client) ScanChests(); MarkLight(); }
+                if (turn == 1)
+                {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                    if (!Client) ScanChests();
+#endif
+                    MarkLight();
+                }
                 for (int i = _pieces.Count - 1; i >= 0; i--)
                 {
                     if (_pieces[i].Renderer != null) continue;
@@ -513,7 +531,9 @@ namespace DakaDaka.CryptDemo
                     _pieces.RemoveAt(i);
                 }
             }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (!Client && _scan % FramesPerScan == 0) FindBodies();
+#endif
             _scan++;
             for (int i = 0; i < RefreshedPerFrame && i < _pieces.Count; i++)
             {
@@ -530,6 +550,7 @@ namespace DakaDaka.CryptDemo
             foreach (Renderer renderer in Found) Add(renderer, null);
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void ScanChests()
         {
             foreach (ChestInteractable chest in FindObjectsByType<ChestInteractable>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
@@ -546,8 +567,9 @@ namespace DakaDaka.CryptDemo
                 foreach (Renderer renderer in Found) Add(renderer, model.Chest);
             }
         }
+#endif
 
-        private void Add(Renderer renderer, ChestInteractable chest)
+        private void Add(Renderer renderer, Component chest)
         {
             if (_known.ContainsKey(renderer) || !renderer.enabled || renderer.forceRenderingOff) return;
             if (renderer.GetComponentInParent<ICombatEntity>() != null) return;
@@ -690,6 +712,7 @@ namespace DakaDaka.CryptDemo
 
         // ------------------------------------------------------------------ rivals and monsters
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void FindBodies()
         {
             foreach (ICombatEntity entity in CombatRegistry.All)
@@ -748,5 +771,6 @@ namespace DakaDaka.CryptDemo
             foreach (Renderer renderer in body.Off) if (renderer != null) renderer.forceRenderingOff = false;
             body.Off.Clear();
         }
+#endif
     }
 }

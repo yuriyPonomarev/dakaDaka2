@@ -1,3 +1,4 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using Emberdelve.Core;
 using UnityEngine;
 
@@ -32,3 +33,4 @@ namespace Emberdelve.Interaction
         }
     }
 }
+#endif

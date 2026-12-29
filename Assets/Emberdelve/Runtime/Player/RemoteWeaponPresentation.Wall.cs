@@ -16,6 +16,7 @@ namespace Emberdelve.Player
         // weight before the stop, but only an actual wall stop can trigger the rebound.
         private void BraceThrust(Transform hilt)
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             Vector3 last = _wallTransfer;
             _wallTransfer = Vector3.zero;
             if (!_recoil) _braced = false;
@@ -28,8 +29,10 @@ namespace Emberdelve.Player
             _wallTransfer = Vector3.MoveTowards(last, Vector3.zero, 1.8f * _poseDt);
             UpdateTransfer(hilt, swing);
             if (_wallTransfer.sqrMagnitude > 1e-9f) CarryThrust(hilt, HiltEnd(hilt), _wallTransfer, transferStance: true);
+#endif
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void UpdateTransfer(Transform hilt, in MeleeSwingStatus swing)
         {
             if (_recoil)
@@ -80,6 +83,7 @@ namespace Emberdelve.Player
             _wallTransfer = -wall.normal * push +
                 Vector3.ClampMagnitude(Vector3.ProjectOnPlane(wall.point - at, wall.normal), .12f) * weight;
         }
+#endif
 
         // Measure the actual model once per equip. The data length omits the grip
         // transform and cannot place the end of the rendered mesh on a surface.
@@ -206,7 +210,7 @@ namespace Emberdelve.Player
         internal bool TryBlade(out Vector3 grip, out Vector3 tip)
         {
             grip = tip = default;
-            if (_rig != null || !HoldsMelee || !_mainObject || !_hips || !_lowerSpine ||
+            if (HasPreview || !HoldsMelee || !_mainObject || !_hips || !_lowerSpine ||
                 !_anatomy.HasLeg(0) || !_anatomy.HasLeg(1) || !_rightShoulder || !_leftShoulder ||
                 !_rightElbow || !_leftElbow || !_right || !_left) return false;
             grip = _mainObject.transform.position;
