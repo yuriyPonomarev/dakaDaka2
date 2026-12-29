@@ -7,6 +7,7 @@ using Emberdelve.UI;
 using NUnit.Framework;
 using Unity.Collections;
 using Unity.Entities;
+using Unity.Mathematics;
 using Unity.NetCode;
 using UnityEngine;
 using ConnectionState = Emberdelve.Components.ConnectionState;
@@ -81,6 +82,93 @@ namespace Emberdelve.Tests.NetInventory
         }
 
         [Test]
+        public void ThrottledSequenceStaysSpentAndAnotherConnectionHasItsOwnBudget()
+        {
+            void At(uint tick) => em.SetComponentData(queue, new NetworkTime { ServerTick = new NetworkTick(tick) });
+            var other = em.CreateEntity(typeof(ConnectionState), typeof(NetworkStreamInGame));
+            var otherActor = em.CreateEntity();
+            em.SetComponentData(other, new ConnectionState { Character = otherActor, Player = 13 });
+
+            At(100);
+            Send(client, 1);
+            At(105);
+            Send(client, 2);
+            Send(other, 2);
+            At(106);
+            Send(client, 2);
+            Send(client, 3);
+
+            var events = em.GetBuffer<InventoryIntent>(queue);
+            Assert.AreEqual(5, events.Length);
+            Assert.AreEqual(InventoryCode.Applied, events[0].Validation);
+            Assert.AreEqual(InventoryCode.Throttled, events[1].Validation);
+            Assert.AreEqual(InventoryCode.Applied, events[2].Validation);
+            Assert.AreEqual(otherActor, events[2].Actor);
+            Assert.AreEqual(InventoryCode.Duplicate, events[3].Validation);
+            Assert.AreEqual(InventoryCode.Applied, events[4].Validation);
+            Assert.AreEqual(2, em.GetComponentData<SliceMetrics>(queue).Rejected);
+        }
+
+        private PlayerCommand Sanitize(PlayerCommand input)
+        {
+            var sanitizer = world.GetOrCreateSystem<CommandSanitizeSystem>();
+            em.AddComponentData(actor, input);
+            em.AddComponent<Simulate>(actor);
+            sanitizer.Update(world.Unmanaged);
+            return em.GetComponentData<PlayerCommand>(actor);
+        }
+
+        [Test]
+        public void NonFiniteMovementAndAimNeverReachSimulation()
+        {
+            var command = Sanitize(new PlayerCommand {
+                Move = new float2(float.NaN, 1), Aim = new float2(20, float.PositiveInfinity)
+            });
+            Assert.AreEqual(float2.zero, command.Move);
+            Assert.AreEqual(float2.zero, command.Aim);
+        }
+
+        [Test]
+        public void RunningPlayerKeepsActionsWithBoundedMovementAndView()
+        {
+            em.AddComponentData(queue, new RaidState { Phase = RaidPhase.Running });
+            var input = new PlayerCommand { Move = new float2(-20, 2), Aim = new float2(810, -100), Guard = true };
+            input.Attack.Set();
+            var command = Sanitize(input);
+            Assert.That(math.length(command.Move), Is.EqualTo(1f).Within(0.00001f));
+            Assert.Less(command.Move.x, 0f);
+            Assert.Greater(command.Move.y, 0f);
+            Assert.AreEqual(new float2(90, -85), command.Aim);
+            Assert.True(command.Guard && command.Attack.IsSet);
+        }
+
+        [TestCase(RaidPhase.Transit)]
+        [TestCase(RaidPhase.Extracted)]
+        [TestCase(RaidPhase.Defeated)]
+        [TestCase(RaidPhase.Expired)]
+        public void ClosedRaidDiscardsMovementAttacksSkillsAndInteractionButKeepsView(RaidPhase phase)
+        {
+            em.AddComponentData(queue, new RaidState { Phase = phase });
+            var input = new PlayerCommand {
+                Move = new float2(1, 0), Aim = new float2(30, 45), Sprint = true, Guard = true,
+                AttackHeld = true, Interact = true, BeltWeapon = 18
+            };
+            input.Attack.Set();
+            input.Release.Set();
+            input.FirstSkill.Set();
+            input.SecondSkill.Set();
+            input.ChangeUtility.Set();
+            input.Jump.Set();
+            var command = Sanitize(input);
+            Assert.AreEqual(input.Aim, command.Aim);
+            Assert.AreEqual(float2.zero, command.Move);
+            Assert.False(command.Sprint || command.Guard || command.Interact || command.AttackHeld);
+            Assert.False(command.Attack.IsSet || command.Release.IsSet || command.Jump.IsSet);
+            Assert.False(command.FirstSkill.IsSet || command.SecondSkill.IsSet || command.ChangeUtility.IsSet);
+            Assert.AreEqual(0UL, command.BeltWeapon);
+        }
+
+        [Test]
         public void UnadmittedAndDisconnectedClientsCannotEnqueueCommands()
         {
             Send(em.CreateEntity(), 1);
@@ -151,6 +239,9 @@ namespace Emberdelve.Tests.NetInventory
         [TestCase("preset")]
         [TestCase("skills")]
         [TestCase("lease")]
+        [TestCase("full")]
+        [TestCase("finished")]
+        [TestCase("transit")]
         public void AdmissionIsBoundToServerPlanAndLoadout(string variant)
         {
             var approval = world.GetOrCreateSystem<ConnectApprovalSystem>();
@@ -183,6 +274,12 @@ namespace Emberdelve.Tests.NetInventory
                 case "preset": ack.Preset = -1; break;
                 case "skills": ack.Skills = 0x02010101u; break;
                 case "lease": em.AddComponent<PreparedRaid>(queue); break;
+                case "full":
+                    var second = em.CreateEntity(typeof(ConnectionState), typeof(NetworkStreamInGame));
+                    em.SetComponentData(second, new ConnectionState { Slot = 1, Player = 13 });
+                    break;
+                case "finished": em.AddComponentData(queue, new RaidState { Phase = RaidPhase.Extracted }); break;
+                case "transit": em.AddComponentData(queue, new FloorTransit { Active = true }); break;
             }
             if (variant != "unsent")
                 em.AddComponentData(conn,new FloorPlanSent { Fingerprint = ack.Fingerprint });
@@ -194,7 +291,14 @@ namespace Emberdelve.Tests.NetInventory
             Assert.AreEqual(valid,em.HasComponent<NetworkStreamInGame>(conn));
             Assert.AreEqual(valid,em.HasComponent<ConnectionState>(conn));
             Assert.AreEqual(!valid,em.HasComponent<NetworkStreamRequestDisconnect>(conn));
-            if (valid) Assert.AreEqual(32,em.GetComponentData<ConnectionState>(conn).Player);
+            if (valid)
+            {
+                var approved = em.GetComponentData<ConnectionState>(conn);
+                Assert.AreEqual(32, approved.Player);
+                Assert.AreEqual(1, approved.Slot, "Admission must take the last free slot");
+            }
+            Assert.AreEqual(12, em.GetComponentData<ConnectionState>(client).Player);
+            Assert.AreEqual(actor, em.GetComponentData<ConnectionState>(client).Character);
             Assert.AreEqual(0,em.GetBuffer<FloorReady>(queue).Length);
         }
 
