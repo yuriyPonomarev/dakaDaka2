@@ -610,13 +610,13 @@ namespace Emberdelve.UI
 
             _promptLabel = UiFactory.CreateText(_root, "PromptLabel", "", 20, ink, TextAnchor.MiddleCenter);
             UiFactory.SetRect(_promptLabel.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(760f, 32f), new Vector2(0f, 150f));
+                new Vector2(760f, 32f), new Vector2(0f, 258f));
 
             _holdBack = UiFactory.CreateImage(_root, "HoldBack", new Color(0.08f, 0.07f, 0.06f, 0.85f),
-                new Vector2(300f, 12f), new Vector2(0f, 128f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f));
+                new Vector2(300f, 12f), new Vector2(0f, 232f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f));
 
             _holdFill = UiFactory.CreateImage(_root, "HoldFill", new Color(0.95f, 0.78f, 0.35f, 1f),
-                new Vector2(300f, 12f), new Vector2(-150f, 128f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f));
+                new Vector2(300f, 12f), new Vector2(-150f, 232f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f));
             _holdFill.rectTransform.pivot = new Vector2(0f, 0.5f);
             _holdFillRect = _holdFill.rectTransform;
             // Nothing is being held when the HUD is built: the bar must not sit on screen full until the first hold.
@@ -990,7 +990,7 @@ namespace Emberdelve.UI
                 chip.raycastTarget = false;
 
                 // The key glyph is the hint, and it is the key HotbarController reads for this hotbar slot.
-                Text key = UiFactory.CreateText(chip.transform, "Key", slots != null ? (i + 1).ToString() : (i / 3 + 3) + "." + (i % 3 + 1), 12,
+                Text key = UiFactory.CreateText(chip.transform, "Key", (i / 3 + 3) + "." + (i % 3 + 1), 12,
                     item != null ? new Color(1f, 0.9f, 0.72f, 1f) : new Color(0.55f, 0.52f, 0.46f, 0.85f),
                     TextAnchor.MiddleCenter, FontStyle.Bold);
                 UiFactory.SetRect(key.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 0f),

@@ -34,6 +34,7 @@ namespace Emberdelve.Flow
             SliceLauncher.TakeLobbyConnection = ConsumeConnection;
             NetLobbyBridge.Register(StartOnline,null);
             View.SlicePresentation.CreateMonster = AI.EnemyVisualDriver.CreateMonster;
+            View.RaidGateViewSystem.AttachBoundary = target => target.AddComponent<RoyaleZoneBoundary>().Apply;
             View.RoomViewSystem.LoadModules = (resource,ready) =>
             {
                 var catalog = ready as Level.DungeonModuleCatalog;
@@ -130,11 +131,18 @@ namespace Emberdelve.Flow
         {
             error = "No active offline lease";
             if (string.IsNullOrEmpty(raid) || profile.ActiveRaid != raid || entry == null || ammo == null) return false;
-            if (!EcsLoadoutSnapshot.TryStage(server,connection,preset,entry.ToJson(),profile.Catalog,null,out error)) return false;
+            if (!EcsLoadoutSnapshot.TryStage(server,connection,preset,entry.ToJson(),profile.Catalog,null,out error,ammo)) return false;
             var kit = server.GetComponentData<EntryLoadout>(connection);
             kit.PreparedAmmo = true;
+            foreach (var weapon in profile.AmmoWeapons)
+            {
+                int count = ammo.CarriedCount(weapon.weaponId);
+                if (weapon.rangedGuardShape == RangedGuardShape.Crossbow) kit.CrossbowReserve = count;
+                else kit.BowReserve = count;
+            }
             foreach (var row in entry.equipment.entries)
             {
+                if (row.slot != EquipmentSlots.MainHandOf(kit.Set).ToString()) continue;
                 if (!profile.Catalog.TryResolveItem(row.item.itemId,out var definition,out error)) return false;
                 var weapon = definition.grantedWeapon;
                 if (!weapon || !weapon.IsRanged) continue;
@@ -199,6 +207,8 @@ namespace Emberdelve.Flow
         {
             kit = OfflineProfile.EmptyLoadout();
             returned = new OfflineAmmunition();
+            foreach (var weapon in profile.AmmoWeapons)
+                returned.SetReserve(weapon.weaponId, weapon.rangedGuardShape == RangedGuardShape.Crossbow ? result.CrossbowReserve : result.BowReserve, false);
             error = null;
             var bag = new List<ContainerEntry>();
             var gear = new List<ContainerEntry>();
@@ -232,22 +242,12 @@ namespace Emberdelve.Flow
                     }
                     snapshot.affixes = affixes.ToArray();
                 }
+                if (definition.grantedWeapon && definition.grantedWeapon.IsRanged)
+                    returned.SetLoaded(snapshot.uid, definition.grantedWeapon.weaponId, stack.Magazine);
                 if (stack.X == -1)
                 {
                     var slot = (EquipmentSlot)stack.Y;
-                    if (EquipmentSlots.IsMainHand(slot))
-                    {
-                        // ECS groups by melee/ranged. The profile keeps primary/secondary, reversed for Archer.
-                        var original = entry.equipment.entries.FirstOrDefault(e => e.item.uid == snapshot.uid);
-                        if (original != null) slot = (EquipmentSlot)Enum.Parse(typeof(EquipmentSlot),original.slot);
-                        if (stack.Y == (result.WeaponSet == 1 ? 12 : 1)) kit.weaponSet = slot == EquipmentSlot.AltWeapon ? 1 : 0;
-                        if (definition.grantedWeapon && definition.grantedWeapon.IsRanged)
-                        {
-                            string id = definition.grantedWeapon.weaponId;
-                            returned.SetLoaded(snapshot.uid,id,result.Ammo.Loaded);
-                            returned.SetReserve(id,result.Ammo.Reserve,false);
-                        }
-                    }
+                    if (slot == EquipmentSlot.AltWeapon && result.WeaponSet == 1) kit.weaponSet = 1;
                     gear.Add(new ContainerEntry { slot = slot.ToString(), item = snapshot });
                 }
                 else

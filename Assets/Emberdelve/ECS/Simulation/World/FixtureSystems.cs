@@ -19,6 +19,15 @@ namespace Emberdelve.Simulation.World
             for (int i = events.Length-1; i >= 0; --i)
             {
                 var target = events[i].Target;
+                if (SystemAPI.HasComponent<PassageLever>(target))
+                {
+                    events.RemoveAt(i);
+                    if (SystemAPI.HasComponent<BotBrain>(user)) continue;
+                    var lever = SystemAPI.GetComponent<PassageLever>(target);
+                    lever.Open = true;
+                    SystemAPI.SetComponent(target,lever);
+                    continue;
+                }
                 if (!SystemAPI.HasComponent<DoorLatch>(target)) continue;
                 var latch = SystemAPI.GetComponent<DoorLatch>(target);
                 events.RemoveAt(i);
@@ -38,6 +47,32 @@ namespace Emberdelve.Simulation.World
                 latch.Open = !latch.Open;
                 SystemAPI.SetComponent(target,latch);
             }
+            // Once raised, the stone never closes. Crossing the hot threshold deals
+            // the same 12 damage per target every 1.5 seconds as the crypt seal.
+            foreach (var (lever,frame,burns) in SystemAPI.Query<RefRO<PassageLever>,RefRO<LocalTransform>,DynamicBuffer<PassageBurn>>())
+            {
+                if (!lever.ValueRO.Open || (SystemAPI.TryGetSingleton<FloorTransit>(out var travel) && travel.Active)) continue;
+                var now = SystemAPI.GetSingleton<NetworkTime>().ServerTick;
+                for (int i = burns.Length-1; i >= 0; --i)
+                    if (!burns[i].Until.IsNewerThan(now)) burns.RemoveAtSwapBack(i);
+                foreach (var (pose,hp,damage,actor) in SystemAPI.Query<RefRO<LocalTransform>,RefRO<Health>,
+                             DynamicBuffer<DamageEvent>>().WithAll<PartyMember>().WithEntityAccess())
+                {
+                    if (hp.ValueRO.Value <= 0) continue;
+                    var feet = pose.ValueRO.Position;
+                    var local = math.rotate(math.inverse(frame.ValueRO.Rotation),feet-lever.ValueRO.Threshold);
+                    if (math.abs(local.x) > .99f || math.abs(local.z) > .43f || local.y < -.16f || local.y > .22f) continue;
+                    bool cooling = false;
+                    for (int i = 0; i < burns.Length; ++i)
+                        if (burns[i].Actor == actor) { cooling = true; break; }
+                    if (cooling) continue;
+                    var until = now;
+                    until.Add(SliceRoom.Hz*3/2);
+                    burns.Add(new PassageBurn { Actor = actor, Until = until });
+                    damage.Add(new DamageEvent { Tick = now, Amount = 12f, Point = feet });
+                }
+            }
+
             // A patrol may push open the next door on its path, never a wall or a hidden passage.
             foreach (var (door,pose) in SystemAPI.Query<RefRW<DoorLatch>,RefRO<LocalTransform>>())
             {
@@ -107,6 +142,8 @@ namespace Emberdelve.Simulation.World
             var snapshot = new FloorChanges();
             foreach (var (prop,latch) in SystemAPI.Query<RefRO<FloorProp>,RefRO<DoorLatch>>())
                 if (latch.ValueRO.Open) snapshot.Doors |= 1ul << prop.ValueRO.Index;
+            foreach (var (prop,lever) in SystemAPI.Query<RefRO<FloorProp>,RefRO<PassageLever>>())
+                if (lever.ValueRO.Open) snapshot.Doors |= 1ul << prop.ValueRO.Index;
             foreach (var (prop,light) in SystemAPI.Query<RefRO<FloorProp>,RefRO<WorldLight>>())
                 if (light.ValueRO.Dark) snapshot.Dark |= 1u << prop.ValueRO.Index;
             foreach (var (prop,barrel) in SystemAPI.Query<RefRO<FloorProp>,RefRO<Breakable>>())

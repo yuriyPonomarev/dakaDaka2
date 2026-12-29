@@ -50,6 +50,61 @@ namespace Emberdelve.UI
             }
         }
 
+        internal void AddAffix(uint property, int stat, float value) =>
+            AddAffix(new AffixRecord(property.ToString(), (AffixStatKey)stat, value));
+
+        internal void AddAffix(AffixRecord record)
+        {
+            RolledLines.Add(ItemTooltip.DescribeAffix(record));
+            RolledDisplayLines.Add(ItemTooltip.DescribeAffixDisplay(record));
+        }
+
+        /// <summary>Shared player-facing text for inventory panels. Only rolled stats use the item's rarity colour.</summary>
+        internal string ToRichText(out int lines)
+        {
+            string sectionColor = ColorUtility.ToHtmlStringRGB(new Color(0.84f, 0.72f, 0.5f, 1f));
+            string rarityColor = ColorUtility.ToHtmlStringRGB(RarityColor);
+
+            StringBuilder builder = new StringBuilder(160);
+            lines = 0;
+
+            builder.Append("<color=#").Append(rarityColor).Append("><b>").Append(Title).Append("</b></color>\n");
+            lines++;
+            if (HasRarity)
+            {
+                builder.Append("<color=#").Append(rarityColor).Append('>').Append(RarityName).Append("</color>");
+                if (SlotName.Length > 0) builder.Append("   ").Append(SlotName);
+                builder.Append('\n');
+                lines++;
+            }
+            else if (SlotName.Length > 0)
+            {
+                builder.Append(SlotName).Append('\n');
+                lines++;
+            }
+
+            builder.Append("<color=#").Append(sectionColor).Append('>').Append(FixedHeader).Append("</color>\n");
+            lines++;
+            for (int i = 0; i < FixedLines.Count; i++)
+            {
+                builder.Append("  ").Append(FixedLines[i]).Append('\n');
+                lines++;
+            }
+
+            if (HasRolledSection)
+            {
+                builder.Append("<color=#").Append(sectionColor).Append('>').Append(RolledHeader).Append("</color>\n");
+                lines++;
+                for (int i = 0; i < RolledDisplayLines.Count; i++)
+                {
+                    builder.Append("  <color=#").Append(rarityColor).Append('>').Append(RolledDisplayLines[i]).Append("</color>\n");
+                    lines++;
+                }
+            }
+
+            return builder.ToString().TrimEnd('\n');
+        }
+
         /// <summary>The whole tooltip as text, section by section; this is what the gates assert on.</summary>
         public string ToPlainText()
         {
@@ -128,7 +183,7 @@ namespace Emberdelve.UI
             IReadOnlyList<AffixRecord> records = instance.Affixes;
             if (records != null)
             {
-                for (int i = 0; i < records.Count; i++) { model.RolledLines.Add(DescribeAffix(records[i])); model.RolledDisplayLines.Add(DescribeAffixDisplay(records[i])); }
+                for (int i = 0; i < records.Count; i++) model.AddAffix(records[i]);
             }
 
             return model;

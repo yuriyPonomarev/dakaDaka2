@@ -55,7 +55,28 @@ namespace Emberdelve.EditorTools
         public BlobAssetReference<CombatProfile> Build(bool enemy, SliceLoadout preset, Action<Object> track) =>
             Build(enemy,preset,track,null);
 
-        internal static BlobAssetReference<CombatProfile> Build(bool enemy, SliceLoadout preset, Action<Object> track, EnemyData monster)
+        public EquippableKit[] Kits(SliceLoadout owner, Action<Object> track)
+        {
+            EquippableKit Make(SliceLoadout visual, bool ranged = false)
+            {
+                var value = Build(false, owner, track, null, visual, ranged);
+                return new EquippableKit
+                {
+                    Value = value, Visual = visual, Ranged = ranged,
+                    Weapon = ranged ? value.Value.Bow : value.Value.Sword
+                };
+            }
+            // Only main-hand items from the playable catalog, plus the empty-hand profile.
+            return new[]
+            {
+                Make(SliceLoadout.Fists), Make(SliceLoadout.Warrior), Make(SliceLoadout.Archer),
+                Make(SliceLoadout.ShortSword), Make(SliceLoadout.Greatsword), Make(SliceLoadout.Torch),
+                Make(SliceLoadout.Warrior, true), Make(SliceLoadout.Archer, true)
+            };
+        }
+
+        internal static BlobAssetReference<CombatProfile> Build(bool enemy, SliceLoadout preset, Action<Object> track,
+            EnemyData monster, SliceLoadout? held = null, bool ranged = false)
         {
             T Load<T>(string name) where T : Object
             {
@@ -70,6 +91,13 @@ namespace Emberdelve.EditorTools
             var skeleton = monster ? monster : Load<EnemyData>("Enemy_SkeletonAxeman");
             var hero = preset == SliceLoadout.Archer ? archer : warrior;
             var (sword, bow) = Equipment(preset, hero);
+            var shieldWeapon = held.HasValue ? warrior.offhandShield : hero.offhandShield;
+            if (held.HasValue)
+            {
+                var gear = Equipment(held.Value, held.Value == SliceLoadout.Archer ? archer : warrior);
+                if (ranged) bow = gear.ranged;
+                else sword = gear.melee;
+            }
             if (enemy && skeleton.attackWeapon)
             {
                 if (skeleton.IsArcher) bow = skeleton.attackWeapon;
@@ -79,7 +107,7 @@ namespace Emberdelve.EditorTools
                 throw new InvalidOperationException("Missing baked weapon contact library"));
             track(sword);
             track(bow);
-            if (hero.offhandShield) track(hero.offhandShield);
+            if (shieldWeapon) track(shieldWeapon);
             if (hero.attributeCurveProfile) track(hero.attributeCurveProfile);
             foreach (var passive in hero.passiveSkills) if (passive) track(passive);
             var stat = new StatsComponent();
@@ -125,7 +153,7 @@ namespace Emberdelve.EditorTools
             k.GuardMove = hero.guardSpeedMultiplier;
             k.GuardDelay = Ticks(flow.guardReadySeconds);
             k.GuardResist = DefenseProfile.Resolve(hero, sword, null, 0).ImpactResist;
-            k.ShieldResist = DefenseProfile.Resolve(hero, sword, hero.offhandShield, 0).ImpactResist;
+            k.ShieldResist = DefenseProfile.Resolve(hero, sword, shieldWeapon, 0).ImpactResist;
             k.BowResist = DefenseProfile.Resolve(hero, bow, null, 0).ImpactResist;
             k.BowPower = bow.impactPower;
             k.BlockThresholds = new float2(flow.blockReactionMidRatio, flow.blockReactionHeavyRatio);
@@ -139,8 +167,9 @@ namespace Emberdelve.EditorTools
             k.Immunity = Ticks(skeleton.staggerImmunitySeconds);
             k.StaggerResist = skeleton.staggerImpactResist;
             k.Preset = preset;
-            k.HasShield = !enemy && hero.offhandShield && !sword.twoHanded &&
-                (preset == SliceLoadout.Training || preset == SliceLoadout.Warrior || preset == SliceLoadout.ShortSword);
+            k.VisualPreset = held ?? preset;
+            k.HasShield = !enemy && !ranged && shieldWeapon && !sword.twoHanded &&
+                (held.HasValue || preset == SliceLoadout.Training || preset == SliceLoadout.Warrior || preset == SliceLoadout.ShortSword);
             k.BladeGuard = sword.CanBlock;
             k.BypassArmor = !DamageResolver.IsArmorMitigated(sword.damageType);
             k.ProjectileBypassArmor = !DamageResolver.IsArmorMitigated(bow.damageType);
@@ -151,7 +180,7 @@ namespace Emberdelve.EditorTools
             k.DotDamage = sword.hitDotDamage;
             k.Sword = Id(sword);
             k.SwordDamage = sword.DamageAtRange(0);
-            k.SwordMove = CombatFlowRules.HeldFactor(sword, k.HasShield ? hero.offhandShield : null, k.HasShield);
+            k.SwordMove = CombatFlowRules.HeldFactor(sword, k.HasShield ? shieldWeapon : null, k.HasShield);
             k.SwordSlow = sword.hitSlowMultiplier;
             k.SwordSlowTicks = Ticks(sword.hitSlowDuration);
             k.Bow = Id(bow);
@@ -161,11 +190,12 @@ namespace Emberdelve.EditorTools
             k.BowSlow = bow.hitSlowMultiplier;
             k.BowSlowTicks = Ticks(bow.hitSlowDuration);
             k.Magazine = bow.magazineSize;
-            k.Reserve = preset == SliceLoadout.Warrior ? warrior.secondaryStartingReserveAmmo :
+            k.Reserve = bow == warrior.secondaryWeapon ? warrior.secondaryStartingReserveAmmo :
                 k.Magazine > 0 ? archer.startingReserveAmmo : 0;
             k.Draw = Ticks(ActionSpeedRules.DrawDuration(bow.drawTime, stats.ActionSpeedFactor));
             k.Reload = Ticks(ActionSpeedRules.ReloadDuration(bow.reloadTime, stats.ActionSpeedFactor));
-            k.FireDelay = Ticks(bow.cooldown);
+            k.FireDelay = Ticks(Mathf.Max(bow.cooldown, bow.releaseRecoverySeconds));
+            k.ReloadWhileHeld = bow.reloadWhileHeld;
             k.Speed = bow.projectileSpeed;
             k.Gravity = bow.projectileGravity;
             k.Range = bow.rangedRange;

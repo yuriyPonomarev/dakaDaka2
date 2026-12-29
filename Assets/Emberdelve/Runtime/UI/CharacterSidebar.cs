@@ -37,6 +37,8 @@ namespace Emberdelve.UI
         private static readonly string[] AttributeNames={"Strength","Dexterity","Constitution","Intelligence","Wisdom","Charisma"};
 
         private bool _replicated;
+        private List<SkillData> _activeOptions, _passiveOptions;
+        private readonly SkillData[] _chosenActive = new SkillData[2], _chosenPassive = new SkillData[2];
 
         internal void BuildReplicated(CharacterClassData hero)
         {
@@ -44,7 +46,32 @@ namespace Emberdelve.UI
             _previewClass = hero;
             Build();
             _title.text = hero.displayName;
-            DisplaySkills(hero.activeSkills,hero.passiveSkills);
+            _activeOptions = SkillPool.Options(hero,SkillSlot.Active);
+            _passiveOptions = SkillPool.Options(hero,SkillSlot.Passive);
+        }
+
+        internal void SetSkills(ref Components.CombatProfile kit,
+            Unity.Entities.DynamicBuffer<Components.SkillSlot> slots, bool ranged)
+        {
+            bool changed = false;
+            for (int i = 0; i < 2; ++i)
+            {
+                // Both default class pairs precede the shared abilities in the combat profile.
+                int index = Components.AbilitySpec.IndexForSlot(ref kit,slots,i,ranged);
+                int active = index < 2 ? index : index - 2;
+                int passive = i;
+                if (slots.Length == 4)
+                {
+                    passive = 0;
+                    while (passive < kit.PassiveIds.Length && kit.PassiveIds[passive] != slots[i+2].Skill) ++passive;
+                }
+                var attack = index < kit.Abilities.Length && active < _activeOptions.Count ? _activeOptions[active] : null;
+                var perk = passive < _passiveOptions.Count ? _passiveOptions[passive] : null;
+                changed |= _chosenActive[i] != attack || _chosenPassive[i] != perk;
+                _chosenActive[i] = attack;
+                _chosenPassive[i] = perk;
+            }
+            if (changed) DisplaySkills(_chosenActive,_chosenPassive);
         }
 
         internal void SetAppearance(string[] gear)

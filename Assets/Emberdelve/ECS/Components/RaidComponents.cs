@@ -55,6 +55,7 @@ namespace Emberdelve.Components
         public RunResultData Result;
         public AmmoState Ammo;
         public int WeaponSet;
+        public int BowReserve, CrossbowReserve;
     }
     public struct ExtractedStack : IBufferElementData { public InventoryItem Value; }
     public struct ExtractedStat : IBufferElementData { public ItemAffix Value; }

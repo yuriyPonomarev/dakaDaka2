@@ -78,6 +78,32 @@ namespace Emberdelve.Simulation.Player
                     ecb.RemoveComponent<LootGrant>(request.Connection);
                     ecb.RemoveComponent<EntryLoadout>(request.Connection);
                 }
+                else if (dungeon && SystemAPI.HasBuffer<EquippableKit>(choices[request.Preset].Prefab) &&
+                    SystemAPI.TryGetSingleton<ItemRecipes>(out var recipes))
+                {
+                    // Host/client raids without a saved profile still need physical weapons:
+                    // a dropped bow owns its arrows, never the magazine of the next weapon.
+                    ref var kit = ref SystemAPI.GetComponent<CombatKitRef>(choices[request.Preset].Prefab).Value.Value;
+                    bool archer = kit.Preset == SliceLoadout.Archer;
+                    ref var book = ref recipes.Book.Value;
+                    for (int i = 0; i < book.Items.Length; ++i)
+                    {
+                        var spec = book.Items[i];
+                        int slot;
+                        if (spec.Slot == 1 && spec.Weapon == kit.Sword) slot = archer ? 12 : 1;
+                        else if (spec.Slot == 1 && spec.Weapon == kit.Bow) slot = archer ? 1 : 12;
+                        else if (spec.Slot == 2 && kit.HasShield) slot = 2;
+                        else continue;
+                        var stack = spec.Stack;
+                        stack.X = -1;
+                        stack.Y = slot;
+                        if (spec.Weapon == kit.Bow) stack.Magazine = kit.Magazine;
+                        ecb.AppendToBuffer(actor, new LootGrant { Stack = stack, Positioned = true });
+                    }
+                    ecb.AddComponent(actor,new EntryLoadout { Preset = request.Preset, PreparedAmmo = true,
+                        Weapon = archer ? kit.Bow : kit.Sword, BowReserve = archer ? kit.Reserve : 0,
+                        CrossbowReserve = archer ? 0 : kit.Reserve });
+                }
                 float side = request.Slot == 0 ? -1 : 1;
                 var spawn = new float3(0,.02f,1.65f*side);
                 if (dungeon)
@@ -113,8 +139,16 @@ namespace Emberdelve.Simulation.Player
             {
                 if (weapon.ValueRO.Weapon != 0) continue;
                 ref var cls = ref tuning.ValueRO.Class.Value;
-                weapon.ValueRW.Weapon = SystemAPI.HasComponent<EntryLoadout>(actor)
-                    ? SystemAPI.GetComponent<EntryLoadout>(actor).Weapon : cls.primaryWeapon;
+                if (SystemAPI.HasComponent<EntryLoadout>(actor))
+                {
+                    var entry = SystemAPI.GetComponent<EntryLoadout>(actor);
+                    weapon.ValueRW.Set = entry.Set;
+                    weapon.ValueRW.Weapon = entry.Weapon;
+                    if (SystemAPI.HasBuffer<EquippableKit>(actor) &&
+                        EquippableKit.TryFind(SystemAPI.GetBufferLookup<EquippableKit>(true)[actor], entry.Weapon, out var initial))
+                        SystemAPI.SetComponent(actor, new CombatKitRef { Value = initial.Value });
+                }
+                else weapon.ValueRW.Weapon = cls.primaryWeapon;
                 if (!skills.IsEmpty) continue;
                 uint selection = 0;
                 foreach (var member in SystemAPI.Query<RefRO<ConnectionState>>())

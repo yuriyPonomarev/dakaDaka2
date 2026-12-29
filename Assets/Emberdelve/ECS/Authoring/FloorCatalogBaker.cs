@@ -1,4 +1,5 @@
 using Emberdelve.Components;
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Transforms;
 using Unity.Mathematics;
@@ -22,6 +23,39 @@ namespace Emberdelve.Authoring
             var shape = Unity.Physics.BoxCollider.Create(new BoxGeometry
             { Size = size, Center = offset, Orientation = quaternion.identity, BevelRadius = 0 },
                 CollisionMatrix.For(CollisionLayers.World));
+            AddBlobAsset(ref shape,out _);
+            return shape;
+        }
+
+        private BlobAssetReference<Unity.Physics.Collider> Lever()
+        {
+            var material = Unity.Physics.Material.Default;
+            material.CollisionResponse = CollisionResponsePolicy.RaiseTriggerEvents;
+            var shape = Unity.Physics.BoxCollider.Create(new BoxGeometry
+            {
+                Size = new float3(.5f,.77f,.47f), Center = new float3(0,0,-.17f), Orientation = quaternion.identity,
+                BevelRadius = 0
+            },CollisionMatrix.For(CollisionLayers.Interact),material);
+            AddBlobAsset(ref shape,out _);
+            return shape;
+        }
+
+        // Plug_Rubble adds a low apron in front of each half of the masonry.
+        private BlobAssetReference<Unity.Physics.Collider> Rubble(BlobAssetReference<Unity.Physics.Collider> wall, bool pair)
+        {
+            using var parts = new NativeArray<CompoundCollider.ColliderBlobInstance>(pair ? 3 : 2,Allocator.Temp);
+            var colliders = parts;
+            colliders[0] = new CompoundCollider.ColliderBlobInstance { Collider = wall, CompoundFromChild = RigidTransform.identity };
+            using var debris = Unity.Physics.BoxCollider.Create(new BoxGeometry
+            {
+                Size = new float3(2.8f,.9f,1.6f), Orientation = quaternion.identity, BevelRadius = 0
+            },CollisionMatrix.For(CollisionLayers.World));
+            for (int i = 1; i < parts.Length; ++i)
+                colliders[i] = new CompoundCollider.ColliderBlobInstance
+                {
+                    Collider = debris, CompoundFromChild = new RigidTransform(quaternion.identity,new float3(0,-.9f,i == 1 ? 1.3f : -1.3f))
+                };
+            var shape = CompoundCollider.Create(parts);
             AddBlobAsset(ref shape,out _);
             return shape;
         }
@@ -63,14 +97,16 @@ namespace Emberdelve.Authoring
                     AddBlobAsset(ref monster.Kit,out _);
                     monsters.Add(monster);
                 }
+                // Outer edges have one half plug. A seam between rooms has two back to back.
+                var wall = Shape(new float3(2,2.7f,.5f),new float3(0,0,.25f));
+                var wallPair = Shape(new float3(2,2.7f,1));
                 AddComponent(room,new FloorShapes
                 {
                     Door = Shape(new float3(1.86f,2.38f,.16f)),
                     Jamb = Shape(new float3(.16f,2.38f,.18f),new float3(-.86f,0,0)),
-                    // Plug_Wall's pivot lies on the seam. The masonry projects 0.47 m into the
-                    // room and its authored box occupies [0, 0.5] along the local forward axis.
-                    Wall = Shape(new float3(2,5,.5f),new float3(0,0,.25f)),
-                    Closure = Shape(new float3(4,5,.5f),new float3(0,0,.25f)),
+                    Wall = wall, WallPair = wallPair, Rubble = Rubble(wall,false), RubblePair = Rubble(wallPair,true),
+                    Passage = Shape(new float3(2,2.7f,.94f), new float3(0,1.35f,0)), Lever = Lever(),
+                    Closure = Shape(new float3(4,8,.65f)),
                     Barrel = Shape(new float3(.76f,1.22f,.76f)), Lamp = Shape(new float3(.24f,1.6f,.24f))
                 });
             }

@@ -12,14 +12,14 @@ namespace Emberdelve.Components
     {
         public Entity Player, Enemy;
         public bool FreezeEnemies;
-        public const int Protocol = 18, Hz = 90, History = 32;
+        public const int Protocol = 20, Hz = 90, History = 32;
     }
 
     public struct PlayerCommand : IInputComponentData
     {
         public float2 Move, Aim;
         public bool Sprint, Guard, Interact, AttackHeld;
-        public InputEvent Jump, Crouch, Attack, Release, Swap, Offhand, Reload, FirstSkill, SecondSkill;
+        public InputEvent Jump, Crouch, Attack, Release, Swap, WeaponOne, WeaponTwo, ChangeUtility, Offhand, Reload, FirstSkill, SecondSkill;
     }
 
     public struct ObserverClient : IComponentData { }
@@ -28,6 +28,12 @@ namespace Emberdelve.Components
     {
         public PlayerCommand Next;
         public bool Automated, Locked, BagOpen, EffectsOpen, FreeCamera;
+        // Client focus and selection only. The server validates the stack on every use.
+        public int Wheel;
+        public int2 Sectors;
+        public ulong HeldUid;
+        public uint HeldItem;
+        public bool UseHeld, ChangeUtility;
         public int Preset;
         public uint Skills;
         public float2 Aim;
@@ -122,6 +128,7 @@ namespace Emberdelve.Components
     {
         [GhostField] public NetworkTick Started;
         [GhostField] public uint Weapon;
+        [GhostField] public int Set;
         [GhostField] public int Swings;
         [GhostField] public int Step;
         [GhostField] public AttackPhase Phase;

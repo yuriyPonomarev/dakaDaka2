@@ -57,13 +57,21 @@ namespace Emberdelve.Simulation.Player
             {
                 var target = focus.ValueRO.Value;
                 ref var hold = ref progress.ValueRW;
-                if (!intent.ValueRO.Interact || hp.ValueRO.Value <= 0 || !SystemAPI.HasComponent<Interactable>(target))
+                if (hp.ValueRO.Value <= 0 || !SystemAPI.HasComponent<Interactable>(target))
                 {
                     hold = default;
                     continue;
                 }
-                if (target != hold.Target) hold = new HoldProgress { Target = target };
-                if (hold.Completed) continue;
+                // Keep the reachable target visible before the player starts holding G.
+                if (!intent.ValueRO.Interact || target != hold.Target) hold = default;
+                if (SystemAPI.HasComponent<ContainerInfo>(target))
+                {
+                    hold.FocusNumber = SystemAPI.GetComponent<ContainerInfo>(target).Number;
+                    if (SystemAPI.HasComponent<CorpseOwner>(target))
+                        hold.FocusBody = SystemAPI.GetComponent<CorpseOwner>(target).Actor;
+                }
+                if (!intent.ValueRO.Interact || hold.Completed) continue;
+                hold.Target = target;
                 int required = SystemAPI.GetComponent<Interactable>(target).HoldTicks;
                 if (SystemAPI.HasComponent<ChestState>(target) && SystemAPI.GetComponent<ChestState>(target).Open)
                     required = 0;

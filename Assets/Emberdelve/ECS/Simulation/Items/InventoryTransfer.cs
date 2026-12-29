@@ -159,8 +159,43 @@ namespace Emberdelve.Simulation.Items
             }
         }
 
+        private static int Worn(DynamicBuffer<InventoryItem> items, int slot)
+        {
+            for (int i = 0; i < items.Length; ++i)
+                if (items[i].X == -1 && items[i].Y == slot) return i;
+            return -1;
+        }
+
+        // Try the vacated footprint first. Check both displaced items together before writing
+        // either one, including when a two-handed weapon also pushes a shield into the bag.
+        private static bool Place(in ContainerInfo bag, DynamicBuffer<InventoryItem> items, int from,
+            ref InventoryItem previous, ref InventoryItem shield)
+        {
+            int cells = bag.Width * bag.Height;
+            var incoming = items[from];
+            for (int p = -1; p < (previous.Uid == 0 ? 0 : cells); ++p)
+            {
+                if (previous.Uid != 0)
+                {
+                    previous.X = p < 0 ? incoming.X : p % bag.Width;
+                    previous.Y = p < 0 ? incoming.Y : p / bag.Width;
+                    if (!Free(bag,items,previous,previous.X,previous.Y,from)) continue;
+                }
+                if (shield.Uid == 0) return true;
+                for (int s = 0; s < cells; ++s)
+                {
+                    shield.X = s % bag.Width;
+                    shield.Y = s / bag.Width;
+                    if (previous.Uid != 0 && InventoryGridRules.Overlap(previous.X,previous.Y,previous.Width,
+                            previous.Height,shield.X,shield.Y,shield.Width,shield.Height)) continue;
+                    if (Free(bag,items,shield,shield.X,shield.Y,from)) return true;
+                }
+            }
+            return false;
+        }
+
         internal static InventoryCode Assign(in InventoryRequest cmd, in ContainerInfo bag,
-            DynamicBuffer<InventoryItem> items, ref ItemBook book)
+            DynamicBuffer<InventoryItem> items, DynamicBuffer<ItemAffix> properties, ref ItemBook book)
         {
             int at = Index(items, cmd.Source);
             if (at < 0) return InventoryCode.Missing;
@@ -172,18 +207,58 @@ namespace Emberdelve.Simulation.Items
                 if (cmd.X < 0 || cmd.X >= 6 || spec.BeltLimit < item.Count) return InventoryCode.Invalid;
                 item.X = bag.Width + cmd.X;
                 item.Y = 0;
+                for (int i = 0; i < items.Length; ++i)
+                {
+                    var other = items[i];
+                    if (item.X != other.X || item.Y != other.Y) continue;
+                    if (at == i || item.Item != other.Item || item.Rarity != other.Rarity ||
+                        item.ProfileLow != 0 || item.ProfileHigh != 0 || other.ProfileLow != 0 || other.ProfileHigh != 0 ||
+                        HasAffixes(properties,item.Uid) || HasAffixes(properties,other.Uid)) return InventoryCode.Occupied;
+                    int units = InventoryGridRules.MergeAmount(item.Count,other.Count,spec.BeltLimit);
+                    if (units == 0) return InventoryCode.Occupied;
+                    items.ElementAt(i).Count += units;
+                    if (units == item.Count) items.RemoveAt(at);
+                    else items.ElementAt(at).Count -= units;
+                    return InventoryCode.Applied;
+                }
             }
             else
             {
                 int slot = cmd.X == 0 ? spec.Slot : cmd.X;
-                bool accepts = spec.Slot == slot || (spec.Slot == 10 && slot == 11) ||
+                if (cmd.X == 0 && (slot == 10 || slot == 11))
+                {
+                    slot = Worn(items,10) < 0 ? 10 : 11;
+                    if (Worn(items,slot) >= 0) return InventoryCode.Occupied;
+                }
+                bool accepts = spec.Slot == slot || ((spec.Slot == 10 || spec.Slot == 11) && (slot == 10 || slot == 11)) ||
                     (spec.Slot == 1 && slot == 12) || (spec.Slot == 2 && slot == 13);
                 if (slot < 1 || slot > 13 || !accepts || item.Count != 1) return InventoryCode.Invalid;
+                int old = Worn(items,slot);
+                if (old == at) return InventoryCode.Occupied;
+                if (spec.Slot == 2)
+                {
+                    int main = Worn(items,slot - 1);
+                    if (main >= 0 && book.Lookup(items[main].Item).TwoHanded) return InventoryCode.Unavailable;
+                }
+                int off = spec.TwoHanded ? Worn(items,slot + 1) : -1;
+                var previous = old >= 0 ? items[old] : default;
+                var shield = off >= 0 ? items[off] : default;
+                bool swap = old >= 0 && item.X == -1;
+                if (swap)
+                {
+                    if (book.Lookup(previous.Item).TwoHanded && Worn(items,item.Y + 1) >= 0)
+                        return InventoryCode.Unavailable;
+                    previous.X = -1;
+                    previous.Y = item.Y;
+                }
+                var displaced = swap ? default : previous;
+                if ((old >= 0 || off >= 0) && !Place(bag,items,at,ref displaced,ref shield))
+                    return InventoryCode.Occupied;
+                if (old >= 0) items[old] = swap ? previous : displaced;
+                if (off >= 0) items[off] = shield;
                 item.X = -1;
                 item.Y = slot;
             }
-            foreach (var other in items)
-                if (item.X == other.X && item.Y == other.Y) return InventoryCode.Occupied;
             items[at] = item;
             return InventoryCode.Applied;
         }

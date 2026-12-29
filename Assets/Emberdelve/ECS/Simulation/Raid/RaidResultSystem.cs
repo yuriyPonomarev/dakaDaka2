@@ -46,6 +46,12 @@ namespace Emberdelve.Simulation.Raid
                     if (result.Outcome == RaidPhase.Extracted)
                     {
                         summary.Ammo = SystemAPI.GetComponent<AmmoState>(actor);
+                        if (SystemAPI.HasComponent<EntryLoadout>(actor))
+                        {
+                            var prepared = SystemAPI.GetComponent<EntryLoadout>(actor);
+                            summary.BowReserve = prepared.BowReserve;
+                            summary.CrossbowReserve = prepared.CrossbowReserve;
+                        }
                         summary.WeaponSet = SystemAPI.GetComponent<ActiveWeapon>(actor).Set;
                         var stacks = ecb.AddBuffer<ExtractedStack>(peer);
                         var properties = ecb.AddBuffer<ExtractedStat>(peer);

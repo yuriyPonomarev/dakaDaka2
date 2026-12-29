@@ -3,6 +3,7 @@ using Emberdelve.Interaction;
 using Emberdelve.Rules;
 using Unity.Entities;
 using Unity.NetCode;
+using Unity.Transforms;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -12,17 +13,25 @@ namespace Emberdelve.View
     [UpdateInGroup(typeof(PresentationSystemGroup))]
     public partial class RaidGateViewSystem : SystemBase
     {
+        public delegate bool ApplyBoundary(Vector2 center, float radius, float viewerHeight);
+        public static System.Func<GameObject, ApplyBoundary> AttachBoundary;
+
         private GameObject root;
         private Material surface;
-        private LineRenderer ring;
+        private ApplyBoundary applyBoundary;
         private readonly GameObject[] gates = new GameObject[3];
         private int floor;
-        private float radius;
 
         protected override void OnCreate()
         {
             RequireForUpdate<GateSites>();
             RequireForUpdate<NavGrid>();
+            RequireForUpdate<FloorMap>();
+        }
+
+        protected override void OnStopRunning()
+        {
+            if (root) root.SetActive(false);
         }
 
         protected override void OnDestroy()
@@ -34,12 +43,24 @@ namespace Emberdelve.View
         protected override void OnUpdate()
         {
             var camera = World.GetExistingSystemManaged<ViewSpawnSystem>().Pool?.Camera;
-            if (!camera || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+            if (!camera || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+            {
+                if (root) root.SetActive(false);
+                return;
+            }
             var grid = SystemAPI.GetSingleton<NavGrid>();
             var sites = SystemAPI.GetSingleton<GateSites>();
             var map = SystemAPI.GetSingleton<FloorMap>();
             RaidSnapshot data = default;
-            foreach (var owner in SystemAPI.Query<RefRO<RaidSnapshot>>().WithAll<GhostOwnerIsLocal>()) data = owner.ValueRO;
+            float viewerHeight = 0;
+            bool alive = false;
+            foreach (var (owner, pose, health) in SystemAPI.Query<RefRO<RaidSnapshot>, RefRO<LocalTransform>, RefRO<Health>>()
+                         .WithAll<GhostOwnerIsLocal>())
+            {
+                data = owner.ValueRO;
+                viewerHeight = pose.ValueRO.Position.y;
+                alive = health.ValueRO.Value > 0;
+            }
             if (data.Phase != RaidPhase.Running || data.Floor != map.Plan.Value.Message.Floor)
             {
                 if (root) root.SetActive(false);
@@ -49,16 +70,14 @@ namespace Emberdelve.View
             {
                 root = new GameObject("Raid portals");
                 surface = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
-                ring = root.AddComponent<LineRenderer>();
-                ring.sharedMaterial = surface;
-                ring.loop = true;
-                ring.positionCount = 128;
-                ring.widthMultiplier = .12f;
-                var tint = new MaterialPropertyBlock();
-                tint.SetColor("_BaseColor",new Color(.6f,.2f,1.8f));
-                ring.SetPropertyBlock(tint);
+                var boundary = new GameObject("Owner_ZoneBoundary");
+                boundary.transform.SetParent(root.transform, false);
+                applyBoundary = AttachBoundary?.Invoke(boundary);
             }
             root.SetActive(true);
+            // Match ZoneSystem's XZ center. The curtain follows the owner on stairs even at a constant radius.
+            float center = grid.Origin+grid.Width*grid.Pitch*.5f;
+            applyBoundary?.Invoke(new Vector2(center, center), alive ? data.Radius : 0f, viewerHeight);
             bool exit = data.Floor == RaidProgressRules.FinalFloor;
             bool approach = data.Held > 0;
             for (int i = 0; i < gates.Length; ++i)
@@ -82,16 +101,7 @@ namespace Emberdelve.View
                 approach |= (gates[i].transform.position-camera.transform.position).sqrMagnitude <= 100f;
             }
             if (!exit && approach) World.GetExistingSystemManaged<RoomViewSystem>()?.ApproachGate(data.Floor);
-            if (floor == data.Floor && Mathf.Abs(radius-data.Radius) < .05f) return;
             floor = data.Floor;
-            radius = data.Radius;
-            float center = grid.Origin+grid.Width*grid.Pitch*.5f;
-            for (int i = 0; i < ring.positionCount; ++i)
-            {
-                float angle = 2*Mathf.PI*i/ring.positionCount;
-                ring.SetPosition(i,new Vector3(center+Mathf.Cos(angle)*radius,camera.transform.position.y-.75f,
-                    center+Mathf.Sin(angle)*radius));
-            }
         }
     }
 }

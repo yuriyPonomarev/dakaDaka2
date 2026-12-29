@@ -134,7 +134,7 @@ namespace Emberdelve.Simulation.Raid
                     Player = identity.ValueRO.Value, Preset = SystemAPI.GetComponent<CombatKitRef>(entity).Value.Value.Preset,
                     Health = health.ValueRO, Mana = SystemAPI.GetComponent<Mana>(entity),
                     Stats = SystemAPI.GetComponent<StatBlock>(entity), Ammo = ammo,
-                    Hands = new WeaponState { Weapon = hands.Weapon, Unshielded = hands.Unshielded, Swings = hands.Swings },
+                    Hands = new WeaponState { Weapon = hands.Weapon, Set = hands.Set, Unshielded = hands.Unshielded, Swings = hands.Swings },
                     Version = SystemAPI.GetComponent<InventoryVersion>(entity), Bag = SystemAPI.GetComponent<ContainerInfo>(entity)
                 });
                 departures.AddBuffer<InventoryItem>(waiting).CopyFrom(SystemAPI.GetBuffer<InventoryItem>(entity));

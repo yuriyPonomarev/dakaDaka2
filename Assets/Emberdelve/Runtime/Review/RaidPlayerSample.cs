@@ -189,6 +189,9 @@ namespace Emberdelve.Review
             review.folder = Path.GetFullPath(args[at+1]);
             review.record = args.Contains("-ember-sample-video");
             review.look = args.Contains("-ember-sample-look");
+            review.cryptStairs = args.Contains("-ember-sample-crypt-stairs");
+            review.archerInput = args.Contains("-ember-sample-archer-input");
+            review.inventoryInput = args.Contains("-ember-sample-inventory-input");
             review.compareEffects = args.Contains("-ember-sample-effects");
             review.monsters = args.Contains("-ember-sample-monsters");
             if (args.Contains("-ember-sample-soak"))
@@ -356,6 +359,7 @@ namespace Emberdelve.Review
                     owner.GetSingleton<Health>().Value <= 0) return false;
                 var pool = w.GetExistingSystemManaged<ViewSpawnSystem>().Pool;
                 actor = pool.Instances[owner.GetSingleton<ViewId>().Value].Object.transform;
+                if (archerInput || inventoryInput) clientPlayer = owner.GetSingletonEntity();
                 if (!look && !record) watched = pool;
                 view = game.Camera;
                 using var controls = w.EntityManager.CreateEntityQuery(typeof(SliceControl));
@@ -565,6 +569,12 @@ namespace Emberdelve.Review
         private void Capture(double elapsed, string chapter)
         {
             if (elapsed < next) return;
+            if (manual && inventoryInput)
+            {
+                var stageCamera = GameObject.Find("InventoryPreviewStage/PortraitCamera");
+                if (stageCamera && stageCamera.TryGetComponent<Camera>(out var portrait) && portrait.isActiveAndEnabled)
+                    portrait.Render();
+            }
             if (overlay) overlay.Render();
             next = elapsed+1.0/15;
             var prior = RenderTexture.active;
@@ -576,8 +586,39 @@ namespace Emberdelve.Review
                 int number = shots.Count-1;
                 File.WriteAllBytes(Path.Combine(folder,$"image-{number:D4}.jpg"),texture.EncodeToJPG(90));
                 shots.Add(FormattableString.Invariant($"{number},{elapsed:F6},{chapter}"));
+                if (manual && (archerInput || inventoryInput))
+                {
+                    if (chapter == "repeat" && elapsed >= 4.67) SideView("bow", number);
+                    if (chapter == "potion" && elapsed >= 8.15) SideView("vial", number);
+                    if (chapter == "bandage" && elapsed >= 12.73) SideView("linen", number);
+                }
             }
             finally { RenderTexture.active = prior; }
+        }
+
+        // Re-render this exact frame with only the camera moved. No second pose evaluation.
+        private readonly HashSet<string> sideViews = new();
+        private void SideView(string name, int frame)
+        {
+            if (!sideViews.Add(name) || !actor.TryGetComponent<ISlicePose>(out var pose)) return;
+            var eye = view.transform.position;
+            var turn = view.transform.rotation;
+            var centre = eye + turn * new Vector3(0,-.17f,.26f);
+            var point = centre + turn * new Vector3(.94f,.03f,.32f);
+            try
+            {
+                pose.CameraEye(false,out _);
+                view.transform.SetPositionAndRotation(point,Quaternion.LookRotation(centre-point));
+                view.Render();
+                RenderTexture.active = target;
+                texture.ReadPixels(new Rect(0,0,target.width,target.height),0,0,false);
+                File.WriteAllBytes(Path.Combine(folder,$"side-{name}-{frame:D4}.jpg"),texture.EncodeToJPG(94));
+            }
+            finally
+            {
+                pose.CameraEye(true,out _);
+                view.transform.SetPositionAndRotation(eye,turn);
+            }
         }
 
         // Dedicated graphics run, separate from gameplay frame statistics.
@@ -880,7 +921,7 @@ namespace Emberdelve.Review
             }
             foreach (var canvas in canvases)
             {
-                if (canvas != hud && canvas.name != "CisternControls") continue;
+                if (canvas != hud && canvas.name != "CisternControls" && !(inventoryInput && canvas.name == "QuickAccessWheelCanvas")) continue;
                 if (look) foreach (var child in canvas.GetComponentsInChildren<Transform>(true))
                     child.gameObject.layer = LayerMask.NameToLayer("UI");
                 canvas.renderMode = RenderMode.ScreenSpaceCamera;
@@ -961,6 +1002,319 @@ namespace Emberdelve.Review
             InputSystem.QueueStateEvent(keyboard,keys);
         }
 
+        // Solo only. Seed a pickup and missing health on the isolated sample profile.
+        // Every interaction after that goes through the normal owner UI and server RPC.
+        private bool cryptStairs, reachedCrypt, climbedOut;
+        private Transform pyramid;
+        private void CryptWalk(double t)
+        {
+            var server = game.Server.EntityManager;
+            var client = game.Clients[0].EntityManager;
+            var pose = server.GetComponentData<LocalTransform>(owner);
+            if (!pyramid)
+            {
+                var rooms = GameObject.Find("Crypt · client").transform;
+                pyramid = rooms.Find("Pyramid");
+                if (!pyramid) throw new InvalidOperationException("No Pyramid in this layout");
+                pose.Position = pyramid.TransformPoint(new Vector3(12,.04f,11.9f));
+                server.SetComponentData(owner,pose);
+                Debug.Log($"[RaidSample] Pyramid origin={pyramid.position} turns={pyramid.eulerAngles.y}");
+            }
+            Vector3 at = pyramid.InverseTransformPoint(pose.Position);
+            if (!reachedCrypt && at.z < 3.45f && at.y < -3.8f)
+            {
+                reachedCrypt = true;
+                Debug.Log($"[RaidSample] crypt landing at {at:F2} t={t:F2}");
+            }
+            if (reachedCrypt && !climbedOut && at.z > 10.96f && at.y > -.05f)
+            {
+                climbedOut = true;
+                Debug.Log($"[RaidSample] crypt return at {at:F2} t={t:F2}");
+            }
+            using var input = client.CreateEntityQuery(ComponentType.ReadWrite<SliceControl>());
+            var controls = input.GetSingleton<SliceControl>();
+            bool back = t > 5.2;
+            controls.Aim.x = pyramid.eulerAngles.y + (back ? 0f : 180f);
+            controls.Aim.y = back ? -6 : at.z > 5 ? 41 : 5;
+            input.SetSingleton(controls);
+            var keys = new KeyboardState();
+            if ((t > 1 && !reachedCrypt && t < 4.7) || (t > 5.75 && !climbedOut && t < 10.7)) keys.Press(Key.W);
+            InputSystem.QueueStateEvent(keyboard,keys);
+            InputSystem.QueueStateEvent(mouse,new MouseState { position = new Vector2(Screen.width/2f,Screen.height/2f) });
+            Capture(t,climbedOut ? "top" : back ? "ascent" : reachedCrypt ? "crypt" : "stairs");
+        }
+
+        private bool inventoryInput, seeded;
+        private uint rapier, blade;
+        private ulong sword;
+        private int inventorySteps, initialBandages;
+        private uint linen;
+        private bool winding;
+        private string swordKey;
+        private float wounded;
+        private bool placedRival, movedClock, sawGround, sawCorpse, sawBoundary;
+
+        private void ObserveFloor(double t, EntityManager server, EntityManager client)
+        {
+            // Keep the actual camera, targeting ray, movement, death and zone systems.
+            // Set up a nearby falling rival and skip the wait between shrink phases.
+            var focus = client.GetComponentData<HoldProgress>(clientPlayer);
+            using var input = client.CreateEntityQuery(ComponentType.ReadWrite<SliceControl>());
+            var controls = input.GetSingleton<SliceControl>();
+            var pose = server.GetComponentData<LocalTransform>(owner);
+            if (t < 17.3)
+            {
+                controls.Aim.y = 64;
+                sawGround |= focus.FocusNumber != 0 && focus.FocusBody == Entity.Null;
+            }
+            else if (t < 21)
+            {
+                controls.Aim.y = 35;
+                if (!placedRival)
+                {
+                    using var bots = server.CreateEntityQuery(typeof(BotBrain),typeof(Health),typeof(LocalTransform));
+                    using var rivals = bots.ToEntityArray(Allocator.Temp);
+                    foreach (var e in rivals)
+                    {
+                        if (server.GetComponentData<Health>(e).Value <= 0) continue;
+                        var rival = server.GetComponentData<LocalTransform>(e);
+                        rival.Position = pose.Position + Unity.Mathematics.math.forward(pose.Rotation)*1.95f +
+                            Unity.Mathematics.math.up()*.55f;
+                        server.SetComponentData(e,rival);
+                        server.GetBuffer<DamageEvent>(e).Add(new DamageEvent { Tick = ReadOne<NetworkTime>(server).ServerTick,
+                            Amount = 10000, Point = rival.Position });
+                        placedRival = true;
+                        break;
+                    }
+                }
+                sawCorpse |= focus.FocusBody != Entity.Null && focus.FocusNumber != 0;
+            }
+            else
+            {
+                var grid = ReadOne<NavGrid>(server);
+                float side = grid.Width * grid.Pitch;
+                float center = grid.Origin + side*.5f;
+                var delta = new Vector2(pose.Position.x-center,pose.Position.z-center);
+                // Face into the room from the outside so the spawn alcove cannot hide the curtain.
+                controls.Aim.x = Mathf.Atan2(-delta.x,-delta.y)*Mathf.Rad2Deg;
+                controls.Aim.y = 5;
+                if (!movedClock)
+                {
+                    using var timer = server.CreateEntityQuery(ComponentType.ReadWrite<RaidClock>());
+                    var clock = timer.GetSingleton<RaidClock>();
+                    int lo = 0, hi = clock.DurationTicks - 5*SliceRoom.Hz;
+                    while (hi > lo)
+                    {
+                        int mid = (lo+hi)/2;
+                        if (Rules.RaidProgressRules.Radius(mid,clock.DurationTicks,side,out _) > delta.magnitude-1.6f)
+                            lo = mid + 1;
+                        else hi = mid;
+                    }
+                    clock.Started = ReadOne<NetworkTime>(server).ServerTick;
+                    clock.Started.Subtract((uint)lo);
+                    timer.SetSingleton(clock);
+                    movedClock = true;
+                }
+                float radius = client.GetComponentData<RaidSnapshot>(clientPlayer).Radius;
+                var curtain = GameObject.Find("Owner_ZoneBoundary");
+                sawBoundary |= Mathf.Abs(radius - delta.magnitude) < 3 && curtain &&
+                    curtain.TryGetComponent<MeshRenderer>(out var wall) && wall.enabled && wall.sharedMaterial.shader.isSupported;
+            }
+            input.SetSingleton(controls);
+        }
+
+        private void SeedInventory(EntityManager em)
+        {
+            var hp = em.GetComponentData<Health>(owner);
+            hp.Value = hp.Max - 80;
+            em.SetComponentData(owner,hp);
+            wounded = hp.Value;
+            var data = ReadOne<ItemRecipes>(em);
+            ref var book = ref data.Book.Value;
+            foreach (var row in em.GetBuffer<InventoryItem>(owner,true))
+                if (book.Lookup(row.Item).Bandage)
+                {
+                    linen = row.Item;
+                    initialBandages += row.Count;
+                }
+                else if (row.X == -1 && row.Y == 1)
+                {
+                    sword = row.Uid;
+                    swordKey = book.Lookup(row.Item).Key.ToString();
+                }
+            for (int i = 0; i < book.Items.Length; i++)
+            {
+                var spec = book.Items[i];
+                if (spec.Key.ToString() != "ember_fang_blade") continue;
+                rapier = spec.Stack.Item;
+                blade = spec.Weapon;
+                var grant = new LootGrant { Stack = spec.Stack };
+                grant.Stack.Rarity = 2;
+                for (int j = 0; j < book.Tables.Length && grant.Properties.Length == 0; j++)
+                for (int k = 0; k < book.Tables[j].Entries.Length; k++)
+                {
+                    ref var pool = ref book.Tables[j].Entries[k].Properties;
+                    if (pool.Length == 0) continue;
+                    grant.Affix = new ItemAffix { Property = pool[0].Id, Stat = pool[0].Stat, Value = 2 };
+                    break;
+                }
+                em.GetBuffer<LootGrant>(owner).Add(grant);
+                break;
+            }
+            if (sword == 0 || blade == 0) throw new InvalidOperationException("Missing starter sword or rapier");
+            seeded = true;
+        }
+
+        private void InventoryInput(double t)
+        {
+            var em = game.Server.EntityManager;
+            var client = game.Clients[0].EntityManager;
+            if (!seeded) SeedInventory(em);
+            var held = em.GetComponentData<WeaponState>(owner);
+            var seen = client.GetComponentData<WeaponState>(clientPlayer);
+            var use = client.GetComponentData<UtilityAppearance>(clientPlayer);
+            var kit = client.GetComponentData<CombatKitRef>(clientPlayer);
+            var keys = new KeyboardState();
+            var mouseState = new MouseState { position = new Vector2(960,540) };
+            var bag = GameObject.Find("Raid inventory/Inventory/Contents");
+            bool open = ReadOne<SliceControl>(client).BagOpen;
+            if ((t >= .25 && t < .45) || (t >= 2 && t < 2.2) || (t >= 3 && t < 3.2) || (t >= 6 && t < 6.2))
+                keys.Press(Key.Tab);
+            if (bag && open)
+            {
+                var at = bag.transform.Find(t < 2 || t >= 4.9 ? swordKey : "ember_fang_blade");
+                if (at)
+                {
+                    mouseState.position = RectTransformUtility.WorldToScreenPoint(view,at.position);
+                    if ((t >= 1 && t < 1.18) || (t >= 4.1 && t < 4.28)) mouseState.buttons = 2;
+                    if (t >= 5.3 && t < 5.5) keys.Press(Key.Q);
+                }
+                if (t >= .6 && t < .9) inventorySteps |= 1;
+                var tabs = bag.transform.parent.Find("InventoryTabs");
+                if (t >= 1.28 && t < 1.7)
+                {
+                    var tab = tabs.Find("TabCharacter");
+                    mouseState.position = RectTransformUtility.WorldToScreenPoint(view,tab.position);
+                    if (t >= 1.4 && t < 1.61) mouseState.buttons = 1;
+                }
+                if (t > 1.7 && t < 2 && tabs.Find("StatsPane").gameObject.activeInHierarchy)
+                    inventorySteps |= 64;
+            }
+            if (t > 2.4 && t < 3 && !open && held.Weapon == seen.Weapon && kit.Value.Value.VisualPreset == SliceLoadout.Fists)
+                inventorySteps |= 2;
+            if (t > 4.55 && held.Weapon == blade && seen.Weapon == blade)
+                foreach (var item in em.GetBuffer<InventoryItem>(owner,true))
+                    if (item.Item == rapier && item.X == -1 && item.Y == 1) inventorySteps |= 4;
+            if (t > 6.5 && !open) inventorySteps |= 8;
+            if ((t >= 6.6 && t < 7.15) || (t >= 9.7 && t < 10.3))
+            {
+                keys.Press(Key.Digit3);
+                mouseState.position = new Vector2(Screen.width/2f,Screen.height/2f) +
+                    (t < 8 ? new Vector2(0,170) : new Vector2(145,-85));
+            }
+            if ((t >= 7.4 && t < 7.6) || (t >= 10.6 && t < 10.8)) mouseState.buttons = 1;
+            if (t >= 15.1 && t < 15.3) keys.Press(Key.Digit1);
+            if (use.Start.IsValid) inventorySteps |= use.Interruptible ? 32 : 16;
+            if (!winding && use.Start.IsValid && use.Interruptible)
+                foreach (var part in actor.GetComponentsInChildren<Renderer>())
+                    if (part.enabled && part.name == "Linen on forearm") winding = true;
+            if (t >= 16) ObserveFloor(t,em,client);
+            InputSystem.QueueStateEvent(keyboard,keys);
+            InputSystem.QueueStateEvent(mouse,mouseState);
+            Capture(t, t < 2 ? "unequip" : t < 3 ? "empty" : t < 4.9 ? "equip" : t < 6 ? "drop" :
+                t < 7 ? "rapier" : t < 9.6 ? "potion" : t < 14.8 ? "bandage" : t < 16 ? "restored" :
+                t < 17.3 ? "ground" : t < 21 ? "corpse" : "zone");
+        }
+
+        private bool InventoryPassed()
+        {
+            var em = game.Server.EntityManager;
+            using var q = em.CreateEntityQuery(typeof(ContainerInfo),typeof(InventoryItem));
+            using var entities = q.ToEntityArray(Allocator.Temp);
+            int copies = 0, onFloor = 0;
+            foreach (var e in entities)
+                foreach (var row in em.GetBuffer<InventoryItem>(e,true))
+                    if (row.Uid == sword)
+                    {
+                        copies++;
+                        if (em.GetComponentData<ContainerInfo>(e).Kind == ContainerKind.Ground) onFloor++;
+                    }
+            float hp = em.GetComponentData<Health>(owner).Value;
+            Debug.Log($"[RaidSample] inventory steps={inventorySteps} sword={sword} copies={copies} ground={onFloor} hp={wounded}->{hp}");
+            Debug.Log($"[RaidSample] focus ground={sawGround} corpse={sawCorpse} boundary={sawBoundary}");
+            int bandages = 0;
+            foreach (var row in em.GetBuffer<InventoryItem>(owner,true)) if (row.Item == linen) bandages += row.Count;
+            Debug.Log($"[RaidSample] bandages={initialBandages}->{bandages} winding={winding}");
+            return inventorySteps == 127 && sawGround && sawCorpse && sawBoundary && winding && bandages == initialBandages-1 && copies == 1 && onFloor == 1 && hp > wounded;
+        }
+
+        private bool archerInput;
+        private Entity clientPlayer;
+        private readonly List<string> inputTrace = new() {
+            "seconds,rootY,eyeY,support,airTicks,pressed,held,release,charge,pending,serverLoaded,clientLoaded,serverBow,clientBow"
+        };
+        private int initialLoaded, fullDraws, slots, jumps;
+        private float jumpBase;
+        private bool queued, cancelled, jumped;
+        private bool inputFailed;
+
+        // Use the ordinary keyboard and mouse path, including the input tick between
+        // releasing a charged arrow and pressing again while the bow recovers.
+        private void ArcherInput(double t)
+        {
+            var server = game.Server.EntityManager;
+            var client = game.Clients[0].EntityManager;
+            var cmd = client.GetComponentData<PlayerCommand>(clientPlayer);
+            var draw = server.GetComponentData<DrawState>(owner);
+            var motion = client.GetComponentData<MoveState>(clientPlayer);
+            var ammo = server.GetComponentData<AmmoState>(owner);
+            int predicted = client.GetComponentData<AmmoState>(clientPlayer).Loaded;
+            ref var kit = ref server.GetComponentData<CombatKitRef>(owner).Value.Value;
+            bool bow = server.GetComponentData<WeaponState>(owner).Weapon == kit.Bow;
+            bool shown = client.GetComponentData<WeaponState>(clientPlayer).Weapon == kit.Bow;
+            if (inputTrace.Count == 1)
+            {
+                initialLoaded = ammo.Loaded;
+                jumpBase = actor.position.y;
+                inputFailed = kit.Preset != SliceLoadout.Archer || !bow || initialLoaded < 2;
+            }
+            int spent = initialLoaded - ammo.Loaded;
+            if (draw.Charge >= .999f && draw.Start.IsValid && spent == 0 && t < 2.2) fullDraws |= 1;
+            if (draw.Pending && spent == 1) queued = true;
+            if (draw.Charge >= .999f && draw.Start.IsValid && spent == 1 && t < 5) fullDraws |= 2;
+            if (bow && (spent < 0 || spent > 2 || (t < 2.2 && spent != 0) || (t < 5 && spent > 1))) inputFailed = true;
+            if (t > 6 && t < 6.46 && draw.Start.IsValid && draw.Charge > .2f) fullDraws |= 4;
+            if (t > 6.6 && t < 7 && !draw.Start.IsValid && !draw.Pending && spent == 2) cancelled = true;
+            if (!bow && !shown && t > 7.3 && t < 7.5) slots |= 1;
+            if (t > 7.8 && t < 8 && !bow && !shown) slots |= 2;
+            if (t > 8.3 && t < 8.5 && bow && shown) slots |= 4;
+            if (t > 8.8 && t < 9 && bow && shown) slots |= 8;
+            if (actor.position.y - jumpBase > .45f && !jumped) { jumps++; jumped = true; }
+            if (actor.position.y - jumpBase < .12f) jumped = false;
+            inputTrace.Add(FormattableString.Invariant($"{t:F5},{actor.position.y:F5},{view.transform.position.y:F5},{motion.Surface},{motion.AirTicks},{cmd.Attack.IsSet},{cmd.AttackHeld},{cmd.Release.IsSet},{draw.Charge:F4},{draw.Pending},{ammo.Loaded},{predicted},{bow},{shown}"));
+            var keys = new KeyboardState();
+            if ((t >= 7 && t < 7.15) || (t >= 7.5 && t < 7.65)) keys.Press(Key.Digit2);
+            if ((t >= 8 && t < 8.15) || (t >= 8.5 && t < 8.65)) keys.Press(Key.Digit1);
+            if ((t >= 9 && t < 9.16) || (t >= 10.55 && t < 10.71)) keys.Press(Key.Space);
+            if (t >= 10.35 && t < 11.25) keys.Press(Key.W);
+            bool left = (t >= .35 && t < 2.2) || (t >= 2.34 && t < 5) || (t >= 5.7 && t < 6.62);
+            bool right = t >= 6.45 && t < 6.83;
+            InputSystem.QueueStateEvent(keyboard,keys);
+            InputSystem.QueueStateEvent(mouse,new MouseState { position = new Vector2(Screen.width/2f,Screen.height/2f),
+                buttons = (ushort)((left ? 1 : 0) | (right ? 2 : 0)) });
+            Capture(t, t < 2.2 ? "draw" : t < 5.2 ? "repeat" : t < 7 ? "cancel" : t < 9 ? "slots" : t < 10.35 ? "jump" : "moving-jump");
+        }
+
+        private bool ArcherPassed()
+        {
+            File.WriteAllLines(Path.Combine(folder,"archer-input.csv"),inputTrace);
+            int loaded = game.Server.EntityManager.GetComponentData<AmmoState>(owner).Loaded;
+            int predicted = game.Clients[0].EntityManager.GetComponentData<AmmoState>(clientPlayer).Loaded;
+            Debug.Log($"[RaidSample] archer loaded={initialLoaded}->{loaded} predicted={predicted} draws={fullDraws} queued={queued} cancelled={cancelled} slots={slots} jumps={jumps} invalid={inputFailed}");
+            return !inputFailed && loaded == initialLoaded - 2 && predicted == loaded && fullDraws == 7 &&
+                queued && cancelled && slots == 15 && jumps == 2;
+        }
+
         private void Walk(double t)
         {
             var keys = new KeyboardState();
@@ -978,7 +1332,30 @@ namespace Emberdelve.Review
             });
         }
 
+        // Entities appends PresentationSystemGroup after MonoBehaviour.LateUpdate.
+        // A manual render in LateUpdate sees the Animator after Update undid last
+        // frame's IK, but before the new grip, foot solve and eye have been applied.
+        private bool afterPose;
+        private sealed class ReviewAfterPose { }
+        private void SetCapturePhase(bool enable)
+        {
+            if (enable == afterPose) return;
+            var loop = PlayerLoop.GetCurrentPlayerLoop();
+            var groups = loop.subSystemList;
+            int at = Array.FindIndex(groups, g => g.type == typeof(UnityEngine.PlayerLoop.PostLateUpdate));
+            if (at < 0) throw new InvalidOperationException("Missing PostLateUpdate");
+            var list = new List<LoopNode>(groups[at].subSystemList);
+            list.RemoveAll(node => node.type == typeof(ReviewAfterPose));
+            if (enable) list.Insert(0,new LoopNode { type = typeof(ReviewAfterPose), updateDelegate = SampleFrame });
+            groups[at].subSystemList = list.ToArray();
+            PlayerLoop.SetPlayerLoop(loop);
+            afterPose = enable;
+        }
         private void LateUpdate()
+        {
+            if (!afterPose) SampleFrame();
+        }
+        private void SampleFrame()
         {
             if (stopped) return;
             try
@@ -1010,7 +1387,9 @@ namespace Emberdelve.Review
                     if (++warmFrames == 5 && rendered == 0)
                     {
                         manual = true;
-                        Debug.Log("[RaidSample] submitting the game camera explicitly");
+                        SetCapturePhase(true);
+                        Debug.Log("[RaidSample] submitting the game camera after ECS presentation");
+                        return;
                     }
                     if (monsters && stage == 8) MonsterTour(now-start);
                     if (manual)
@@ -1030,7 +1409,7 @@ namespace Emberdelve.Review
                 {
                     case 0:
                         if (!Click("ModeSolo")) return;
-                        if (!Click("Card_warrior") || !Click("DescendButton")) throw new InvalidOperationException("Lobby selection");
+                        if (!Click(archerInput ? "Card_archer" : "Card_warrior") || !Click("DescendButton")) throw new InvalidOperationException("Lobby selection");
                         stage = 1;
                         break;
                     case 1:
@@ -1076,6 +1455,9 @@ namespace Emberdelve.Review
                         {
                             if (tour%chapterSeconds > .16 && mob && mob.gameObject.activeInHierarchy) Capture(tour,currentRole);
                         }
+                        else if (cryptStairs) CryptWalk(tour);
+                        else if (archerInput) ArcherInput(tour);
+                        else if (inventoryInput) InventoryInput(tour);
                         else if (compareEffects)
                         {
                             EffectsTour(tour);
@@ -1086,14 +1468,15 @@ namespace Emberdelve.Review
                             Walk(tour);
                             Capture(tour,tour < 1.5 ? "spawn" : tour < 4.45 ? "walk" : tour < 6 ? "attack" : "turn");
                         }
-                        if (tour >= 12)
+                        if (tour >= (inventoryInput ? 24 : 12))
                         {
                             Census("end");
                             if (compareEffects) Observe("end");
                             var pool = game.Clients[0].GetExistingSystemManaged<ViewSpawnSystem>().Pool;
                             int rigs = pool.Instances.Count(x => x.Monster != null && x.Object && x.Object.GetComponentInChildren<Animator>(true));
                             Debug.Log($"[RaidSample] look frames={shots.Count-1} renders={rendered-firstRender} monsterRigs={rigs} eye={view.transform.position}");
-                            Stop(rigs > 0 && shots.Count > 60 && rendered-firstRender >= shots.Count-1 ? 0 : 4);
+                            Stop(rigs > 0 && shots.Count > 60 && rendered-firstRender >= shots.Count-1 && (!archerInput || ArcherPassed()) &&
+                                (!cryptStairs || climbedOut) && (!inventoryInput || InventoryPassed()) ? 0 : 4);
                         }
                         break;
                     case 4:
@@ -1145,6 +1528,7 @@ namespace Emberdelve.Review
         private void ReleaseCapture()
         {
             EndTrace();
+            SetCapturePhase(false);
             RenderPipelineManager.endCameraRendering -= Count;
             if (view) view.targetTexture = null;
             if (overlay)

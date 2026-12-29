@@ -17,6 +17,7 @@ namespace Emberdelve.Authoring
     public interface ICombatImporter
     {
         BlobAssetReference<CombatProfile> Build(bool enemy, SliceLoadout preset, System.Action<Object> track);
+        EquippableKit[] Kits(SliceLoadout owner, System.Action<Object> track);
     }
 #endif
     public sealed class SliceActorAuthoring : MonoBehaviour
@@ -139,6 +140,16 @@ namespace Emberdelve.Authoring
                     AddComponent(entity, new PlayerIdentity { Value = -1 });
                     return;
                 }
+                if (a.Preset == SliceLoadout.Warrior || a.Preset == SliceLoadout.Archer)
+                {
+                    var kits = AddBuffer<EquippableKit>(entity);
+                    foreach (var entry in loader.Kits(a.Preset, asset => DependsOn(asset)))
+                    {
+                        var kit = entry;
+                        AddBlobAsset(ref kit.Value, out _);
+                        kits.Add(kit);
+                    }
+                }
                 AddComponent<FloorChanges>(entity);
                 AddComponent<RaidSnapshot>(entity);
                 AddComponent<PlayerCommand>(entity);
@@ -166,6 +177,7 @@ namespace Emberdelve.Authoring
                 AddBuffer<InteractionDone>(entity);
                 AddComponent<ContainerAccess>(entity);
                 AddBuffer<SearchProgress>(entity);
+                AddBuffer<RevealedAffix>(entity);
                 AddBuffer<NearbyLoot>(entity);
                 AddBuffer<EquipmentSlotRef>(entity);
                 AddBuffer<BeltSlot>(entity);
@@ -173,7 +185,8 @@ namespace Emberdelve.Authoring
                 AddComponent<ActiveWeapon>(entity);
                 AddComponent<GuardShapeRef>(entity);
                 AddComponent<ConsumableUse>(entity);
-                AddComponent<HealOverTime>(entity);
+                AddComponent<UtilityAppearance>(entity);
+                AddBuffer<HealOverTime>(entity);
                 AddBuffer<UseOrder>(entity);
                 AddBuffer<UseDebit>(entity);
                 var sources = UnityEditor.TypeCache.GetTypesDerivedFrom<IStartingInventory>();

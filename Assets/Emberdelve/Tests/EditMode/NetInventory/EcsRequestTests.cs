@@ -105,6 +105,7 @@ namespace Emberdelve.Tests.NetInventory
         [TestCase(typeof(InventoryVersion))]
         [TestCase(typeof(ContainerAccess))]
         [TestCase(typeof(SearchProgress))]
+        [TestCase(typeof(RevealedAffix))]
         [TestCase(typeof(RaidSnapshot))]
         public void PrivateStateIsReplicatedOnlyToOwner(Type type)
         {

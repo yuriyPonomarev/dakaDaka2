@@ -120,9 +120,45 @@ namespace Emberdelve.UI
         private void Populate()
         {
             EffectiveStatsSnapshot snapshot = _rig != null ? _rig.EffectiveStats : default;
-            AttributeSnapshot attributes = snapshot.Attributes;
             bool ready = snapshot.AttributesReady;
+            Scores(snapshot.Attributes, ready);
+            Details(ready ? Pool(_rig.Health) : "-", ready ? Pool(_rig.Mana) : "-",
+                ready ? DescribeGuard(_rig.Defense) : "nothing held", ready ? DescribeArmor(_rig.GetArmorRating()) : "-",
+                ready && _rig.Movement != null ? _rig.Movement.ResolveWalkSpeed().ToString("0.00") + " m/s" : "-",
+                ready ? DescribeWeapon() : "-", ready ? DescribeSkillPower(snapshot.AbilityEffectScale) : "-",
+                ready ? snapshot.InteractionSpeedFactor.ToString("0.##") + "x" : "-");
+        }
 
+        // Reuse the same rows without constructing a PlayerRig for a network character.
+        internal void RefreshReplicated(AttributeSnapshot attributes, Components.Health hp, Components.Mana mana,
+            Components.StatBlock stats, Components.WeaponState hands, ref Components.CombatProfile kit,
+            float walk, string weaponName)
+        {
+            _building = _rows.Count == 0;
+            _sectionCursor = _rowCursor = 0;
+            _y = 0f;
+            Scores(attributes, true);
+
+            bool ranged = hands.Weapon == kit.Bow;
+            bool shield = !ranged && kit.HasShield && !hands.Unshielded;
+            bool blocks = ranged ? kit.RangedGuard : shield || kit.BladeGuard;
+            float held = ranged ? kit.BowMove : hands.Unshielded ? kit.UnshieldedMove : kit.SwordMove;
+            float speed = walk * stats.Movement * (hands.Weapon == 0 ? 1f : Mathf.Clamp(held - stats.GearPenalty, .5f, 1f));
+            float damage = ranged ? kit.ArrowDamage : kit.SwordDamage;
+            float reference = ranged ? (damage + stats.ArrowFlat) * stats.Ranged :
+                Rules.CombatMath.Swing(damage, 1, 1, 1, stats.Flat, stats.Melee, 1);
+            // ECS tests the guard geometry and cancels all damage on contact.
+            // Skills use their baked magnitudes and chests their fixed hold time.
+            Details(Pool(hp.Value, hp.Max, kit.Regen), Pool(mana.Value, mana.Max, kit.ManaRegen + stats.BonusRegen),
+                blocks ? "blocks 100% on contact" + (shield ? "   shield" : "") : "no block with the kit in hand",
+                DescribeArmor(stats.Armor), speed.ToString("0.00") + " m/s",
+                hands.Weapon == 0 ? "nothing in hand" : $"{ShortName(weaponName)}  {damage:0.#} -> {reference:0.#} before armour",
+                "1x (base skill)", "1x");
+            _building = false;
+        }
+
+        private void Scores(AttributeSnapshot attributes, bool ready)
+        {
             Section("ABILITY SCORES   effective score  (modifier)");
 
             // Always the same six lines, ready or not: the sequence Build and Refresh walk has to be one
@@ -150,20 +186,24 @@ namespace Emberdelve.UI
 
                 Row(name, value);
             }
+        }
 
+        private void Details(string health, string mana, string guard, string armour, string walk,
+            string damage, string skillPower, string opening)
+        {
             Section("VITALS   current / maximum");
-            Row("Health", ready ? Pool(_rig.Health) : "-");
-            Row("Mana", ready ? Pool(_rig.Mana) : "-");
+            Row("Health", health);
+            Row("Mana", mana);
 
             Section("GUARD");
-            Row("Guard", ready ? DescribeGuard(_rig.Defense) : "nothing held");
-            Row("Armour", ready ? DescribeArmor(_rig.GetArmorRating()) : "-");
+            Row("Guard", guard);
+            Row("Armour", armour);
 
             Section("SPEED, WEAPON AND SKILLS");
-            Row("Walk speed", ready && _rig.Movement != null ? _rig.Movement.ResolveWalkSpeed().ToString("0.00") + " m/s" : "-");
-            Row("Weapon damage", ready ? DescribeWeapon() : "-");
-            Row("Skill power", ready ? DescribeSkillPower(snapshot.AbilityEffectScale) : "-");
-            Row("Chest opening", ready ? snapshot.InteractionSpeedFactor.ToString("0.##") + "x" : "-");
+            Row("Walk speed", walk);
+            Row("Weapon damage", damage);
+            Row("Skill power", skillPower);
+            Row("Chest opening", opening);
         }
 
         // ------------------------------------------------------------ lines

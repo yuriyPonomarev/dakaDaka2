@@ -34,7 +34,7 @@ namespace Emberdelve.Simulation.World
                 int i = prop.ValueRO.Index;
                 bool changed = prop.ValueRO.Kind switch
                 {
-                    PropKind.Door => (snapshot.Doors & (1ul << i)) != 0,
+                    PropKind.Door or PropKind.Lever or PropKind.Passage => (snapshot.Doors & (1ul << i)) != 0,
                     PropKind.Barrel => (snapshot.Broken & (1u << i)) != 0,
                     PropKind.Lamp => (snapshot.Dark & (1u << i)) != 0,
                     _ => false
@@ -43,6 +43,10 @@ namespace Emberdelve.Simulation.World
                 status.ValueRW.Changed = changed;
                 if (prop.ValueRO.Kind == PropKind.Door)
                     collider.ValueRW.Value = changed ? shapes.Jamb : shapes.Door;
+                if (prop.ValueRO.Kind == PropKind.Passage)
+                    collider.ValueRW.Value = changed ? default : shapes.Passage;
+                if (prop.ValueRO.Kind == PropKind.Lever)
+                    collider.ValueRW.Value = changed ? default : shapes.Lever;
                 if (prop.ValueRO.Kind == PropKind.Barrel)
                     collider.ValueRW.Value = changed ? default : shapes.Barrel;
             }

@@ -271,8 +271,8 @@ namespace Emberdelve.EditorTools
                     Check(metrics.Casts == 1 && metrics.Applied == _startDamage + 1, "Battle cry");
                     cmd.Swap.Set();
                     break;
-                case 2: cmd.Attack.Set(); _nextAction = now + 1.8; break;
-                case 3: cmd.Release.Set(); break;
+                case 2: cmd.Attack.Set(); cmd.AttackHeld = true; _nextAction = now + 1.8; break;
+                case 3: cmd.Release.Set(); _nextAction = now + kit.FireDelay / (double)SliceRoom.Hz + .25; break;
                 case 4:
                     Check(metrics.Arrows == 1 && ammo.Loaded == kit.Magazine - 1, "Draw and release");
                     cmd.FirstSkill.Set();

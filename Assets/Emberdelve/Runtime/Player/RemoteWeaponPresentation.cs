@@ -53,6 +53,7 @@ namespace Emberdelve.Player
         }
         private GameObject _mainObject,_offObject,_utilityObject;
         private string _utilityId;
+        private Vector3 UtilityEye => _sliceBody ? _frame.Eye : Carried(_rig.AimOrigin);
         public void PresentUtility(string itemId) => SetUtility(itemId, null);
         internal void PresentHeldUtility(ItemData item) => SetUtility(item != null ? item.itemId : "", item);
         private void SetUtility(string itemId, ItemData item)
@@ -111,7 +112,7 @@ namespace Emberdelve.Player
         /// <summary>Poses the weapons and arms immediately from the last <see cref="Present"/> (review renders; the game does it in LateUpdate).</summary>
         public void PoseNow() => PoseNow(float.PositiveInfinity);
         /// <summary>As <see cref="PoseNow()"/>, <paramref name="deltaTime"/> seconds after the previous pose (blends and the sword table's clocks run; 0 repeats the same frame).</summary>
-        public void PoseNow(float deltaTime) { _poseDt=deltaTime; _gazeLeaned=false; NextStanceEye(); TwistSpine(); if (_rig != null && _utilityObject != null) PoseUtility(); PoseHeld(); SettleLateralShoes(); PoseStationaryTurn(_poseDt); BraceRapier(); NoteShownStep(); PoseBodyMovement(_poseDt); FinishQuiverPose(); PoseWallHands(); LimitFingers(); SettleStringCarry(); RestoreFrame(); }
+        public void PoseNow(float deltaTime) { _poseDt=deltaTime; _gazeLeaned=false; NextStanceEye(); TwistSpine(); if ((_sliceBody || _rig != null) && _utilityObject != null) PoseUtility(); PoseHeld(); if (_sliceBody) ReturnFromUtility(true); SettleLateralShoes(); PoseStationaryTurn(_poseDt); BraceRapier(); NoteShownStep(); PoseBodyMovement(_poseDt); FinishQuiverPose(); PoseWallHands(); LimitFingers(); SettleStringCarry(); RestoreFrame(); }
         // Last on every pose: the fingers back inside their anatomical ranges (owner, 7 Dec 2026: no finger bent inside out).
         private FingerJointLimits _fingerLimits;
         private void LimitFingers() => _fingerLimits?.Apply(Remember);
@@ -376,6 +377,12 @@ namespace Emberdelve.Player
         public void Present(string main,string off,string pattern,bool guard,bool swing,float elapsed,SwingTiming timing,SwingFrame frame,
             bool recoil=false,float stopFraction=0f,float recoilProgress=0f,bool bot=false,float hitStopAt=0f)
         {
+            if (_sliceBody && _utilityObject != null)
+            {
+                main = off = pattern = string.Empty;
+                guard = swing = recoil = false;
+                if (_quiver != null && _quiver.activeSelf) _quiver.SetActive(false);
+            }
             if (_rapierSwing != 0 && (pattern != _patternId || main != _mainId || (!swing && !recoil))) ResetRapierContact();
             _table.HitStopAt = swing && !recoil ? hitStopAt : 0f;
             _bot=bot;

@@ -183,7 +183,7 @@ namespace Emberdelve.EditorTools
                 {
                     if (em.IsComponentEnabled<GhostOwnerIsLocal>(other)) continue;
                     Check(em.GetBuffer<InventoryItem>(other).IsEmpty && em.GetBuffer<ItemAffix>(other).IsEmpty &&
-                        em.GetBuffer<SearchProgress>(other).IsEmpty && em.GetComponentData<InventoryVersion>(other).Value == 0 &&
+                        em.GetBuffer<SearchProgress>(other).IsEmpty && em.GetBuffer<RevealedAffix>(other).IsEmpty && em.GetComponentData<InventoryVersion>(other).Value == 0 &&
                         em.GetComponentData<ContainerAccess>(other).Number == 0 && !em.HasBuffer<LootGrant>(other),
                         "Private inventory visible to another player");
                 }
@@ -322,6 +322,8 @@ namespace Emberdelve.EditorTools
                 {
                     var seen = game.Clients[i].EntityManager.GetBuffer<SearchProgress>(Actors[i]);
                     if (seen.Length < 2) return false;
+                    var shown = game.Clients[i].EntityManager.GetBuffer<RevealedAffix>(Actors[i]);
+                    Check(shown.Length == 1 && shown[0].Value.Uid == weapon && shown[0].Value.Value == 2.75f, "Revealed loot roll");
                     Check(seen[0].Uid == weapon && seen[1].Uid == coins, "Search order");
                 }
                 Hold(0,false);

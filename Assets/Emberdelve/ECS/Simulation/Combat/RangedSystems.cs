@@ -67,28 +67,49 @@ namespace Emberdelve.Simulation.Combat
                 ref var d = ref draw.ValueRW;
                 ref var k = ref kit.ValueRO.Value.Value;
                 ref var a = ref ammo.ValueRW;
-                // An AI archer losing sight cancels the draw instead of firing down an unrelated path.
-                bool cancel = d.Start.IsValid && !requests.IsEmpty && !requests[0].Held && !requests[0].Release &&
-                    state.WorldUnmanaged.IsServer() && SystemAPI.HasComponent<BotTag>(actor);
-                if (cancel || weapon.ValueRO.Weapon != k.Bow || requests.IsEmpty || requests[0].Block ||
-                    a.ReloadEnd.IsValid || CombatClock.Waiting(tick, d.Ready))
+                if (weapon.ValueRO.Weapon != k.Bow || requests.IsEmpty || requests[0].Block ||
+                    a.ReloadEnd.IsValid || (k.Magazine > 0 && a.Loaded <= 0))
                 {
-                    d.Start = default;
-                    d.Charge = 0;
+                    d = new DrawState { Ready = d.Ready };
+                    fire.Clear();
+                    continue;
+                }
+                var cmd = requests[0];
+                if (CombatClock.Waiting(tick, d.Ready))
+                {
+                    d.Pending = cmd.Held && (cmd.Press || d.Pending);
                     fire.Clear();
                     continue;
                 }
                 if (fire.IsEmpty)
                 {
-                    if (requests[0].Press && !d.Start.IsValid && (a.Loaded > 0 || k.Magazine == 0)) d.Start = tick;
-                    if (!d.Start.IsValid) continue;
+                    // Within one input tick mouse-up can end the old draw and mouse-down
+                    // can start the next. The up edge must never release the new draw.
+                    bool drawing = d.Start.IsValid;
+                    bool repressed = cmd.Release && cmd.Press && cmd.Held;
+                    bool begin = cmd.Press || (d.Pending && cmd.Held);
+                    d.Pending = false;
+                    if (drawing && !cmd.Held && !cmd.Release)
+                    {
+                        // Losing input focus or a bot losing its target is not a shot.
+                        d.Start = default;
+                        d.Charge = 0;
+                        continue;
+                    }
+                    if (!drawing)
+                    {
+                        if (!begin) continue;
+                        d.Start = tick;
+                    }
                     d.Charge = math.saturate(tick.TicksSince(d.Start) / (float)math.max(k.Draw, 1));
-                    if (!requests[0].Release) continue;
+                    if (!cmd.Release || (!drawing && repressed)) continue;
                     d.Start = default;
+                    d.Pending = repressed;
                     if (d.Charge < k.MinCharge) { d.Charge = 0; continue; }
                     fire.Add(new FireRequest { Charge = d.Charge, Shot = new AbilitySpec
                         { Count = 1, Targets = 1, Speed = 1, Gravity = 1, Damage = 1 } });
                 }
+                else d.Pending = false;
                 int count = fire[0].Shot.Count;
                 if (k.Magazine > 0)
                 {
@@ -130,7 +151,7 @@ namespace Emberdelve.Simulation.Combat
                     float yaw = spec.Count == 1 ? 0 : (i / (float)(spec.Count - 1) - .5f) * spec.Spread;
                     var direction = math.forward(CombatClock.Rotation(aim.ValueRO.Degrees + new float2(yaw, 0)));
                     float power = (k.ArrowDamage + stats.ValueRO.ArrowFlat) * math.lerp(k.WeakShot, 1, request.Charge);
-                    missiles.Add(new ProjectileState { Born = time.ServerTick, Lane = i, Position = eye,
+                    missiles.Add(new ProjectileState { Weapon = k.Bow, Born = time.ServerTick, Lane = i, Position = eye,
                         Velocity = direction * (k.Speed * spec.Speed), Gravity = k.Gravity * spec.Gravity,
                         Power = power * stats.ValueRO.Ranged * spec.Damage, Remaining = spec.Targets });
                 }
@@ -178,7 +199,6 @@ namespace Emberdelve.Simulation.Combat
                          RefRO<CombatKitRef>, DynamicBuffer<HitCandidate>>().WithAll<Simulate>().WithEntityAccess())
             {
                 if (missiles.IsEmpty) continue;
-                ref var k = ref kit.ValueRO.Value.Value;
                 bool monster = SystemAPI.HasComponent<EnemyTag>(actor);
                 if (monster && !server) continue;
                 bool delayed = server && !SystemAPI.HasComponent<BotTag>(actor) && !monster;
@@ -191,6 +211,11 @@ namespace Emberdelve.Simulation.Combat
                     var arrow = missiles[i];
                     int age = now.TicksSince(arrow.Born);
                     if (age < 0 || arrow.Remaining <= 0) continue;
+                    var profile = kit.ValueRO.Value;
+                    if (arrow.Weapon != 0 && profile.Value.Bow != arrow.Weapon && SystemAPI.HasBuffer<EquippableKit>(actor) &&
+                        EquippableKit.TryFind(SystemAPI.GetBufferLookup<EquippableKit>(true)[actor], arrow.Weapon, out var launched))
+                        profile = launched.Value;
+                    ref var k = ref profile.Value;
                     float3 a = arrow.Position, v = arrow.Velocity;
                     var flight = new Ballistics.BallisticState(a.x, a.y, a.z, v.x, v.y, v.z);
                     var next = Ballistics.ProjectileBallistics.Advance(in flight, arrow.Gravity, 1f / SliceRoom.Hz);

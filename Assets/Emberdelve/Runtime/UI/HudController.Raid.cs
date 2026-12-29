@@ -21,10 +21,12 @@ namespace Emberdelve.UI
         private ItemCatalog _raidCatalog;
         private readonly ItemData[] _beltItems = new ItemData[HotbarCapacity];
         private readonly int[] _beltCounts = new int[HotbarCapacity];
-        private uint _bagRevision, _weaponId;
+        private uint _bagRevision, _weaponId, _heldWeapon;
         private float _hpShown = -1, _maxShown, _manaShown = -1, _maxManaShown;
         private int _secondsShown = -1, _floorShown, _survivors = -1, _ammoShown = -1, _reserveShown = -1;
         private bool _beltReady, _weaponReady, _outside;
+        private int _heldSet;
+        private uint _heldUtility;
         private int _gatesShown = -1;
         private string _lastHeading, _lastRoom;
 
@@ -47,7 +49,7 @@ namespace Emberdelve.UI
             host.transform.SetParent(view._canvas.transform,false);
             view._classLabel.text = character.displayName;
             view._kitLabel.gameObject.SetActive(false);
-            view._bagSummaryLabel.text = "[Tab] weapons    [1–6] quick slots    [G] interact    [I] bag    [J] effects";
+            view._bagSummaryLabel.text = "[1/2] weapons    [3/4] hold for belt    [G] interact    [Tab] bag    [J] effects";
             if (Application.isBatchMode || camera.targetTexture)
             {
                 view._canvas.renderMode = RenderMode.ScreenSpaceCamera;
@@ -159,20 +161,30 @@ namespace Emberdelve.UI
             _promptLabel.text = string.IsNullOrEmpty(frame.Notice) ? frame.Prompt : frame.Notice;
             if (_holdProgress != frame.Progress) ApplyHold(frame.Progress);
             PresentBelt(frame.Inventory,ref book,items,belt);
+            if (frame.Wheel > 0 && QuickAccessWheelView.Active)
+                QuickAccessWheelView.Active.ShowBelt(frame.Wheel-1,frame.Sector,_beltItems,_beltCounts);
             if (!frame.Kit.Value.IsCreated) return;
             var handle = frame.Kit.Value;
             ref var kit = ref handle.Value;
             bool bow = frame.Weapon.Weapon != 0 && frame.Weapon.Weapon == kit.Bow;
-            if (!_weaponReady || _weaponId != frame.Gear.Item || _ammoShown != frame.Ammo.Loaded || _reserveShown != frame.Ammo.Reserve)
+            if (!_weaponReady || _heldUtility != frame.HeldItem || _heldSet != frame.Weapon.Set || _heldWeapon != frame.Weapon.Weapon || _weaponId != frame.Gear.Item || _ammoShown != frame.Ammo.Loaded || _reserveShown != frame.Ammo.Reserve)
             {
                 _weaponReady = true;
+                _heldSet = frame.Weapon.Set;
+                _heldWeapon = frame.Weapon.Weapon;
                 _weaponId = frame.Gear.Item;
                 _ammoShown = frame.Ammo.Loaded;
                 _reserveShown = frame.Ammo.Reserve;
-                var item = Resolve(ref book,_weaponId);
-                var weapon = item && item.grantedWeapon ? item.grantedWeapon :
-                    frame.Gear.Set == 0 ? _raidClass.primaryWeapon : _raidClass.secondaryWeapon;
-                _weaponLabel.text = (weapon ? weapon.displayName : "Unarmed")+(frame.Gear.Set == 1 ? "  (II)" : "");
+                bool primary = frame.Gear.Equipped ? frame.Weapon.Set == 0 : kit.IsPrimary(_heldWeapon);
+                var item = frame.Gear.Weapon == _heldWeapon ? Resolve(ref book,_weaponId) : null;
+                bool empty = frame.Gear.Equipped && frame.Gear.Weapon == _heldWeapon && _weaponId == 0;
+                var weapon = empty ? null : item && item.grantedWeapon ? item.grantedWeapon :
+                    primary ? _raidClass.primaryWeapon : _raidClass.secondaryWeapon;
+                _heldUtility = frame.HeldItem;
+                var utility = Resolve(ref book, _heldUtility);
+                _weaponLabel.text = utility ? utility.displayName + (utility.healAmount > 0 ? "   [LMB] use" : "   [1/2] weapons") :
+                    (weapon ? weapon.displayName : "Unarmed") + (primary ? "" : "  (II)");
+                if (utility) bow = false;
                 _ammoLabel.gameObject.SetActive(bow);
                 _ammoFill.gameObject.SetActive(bow);
                 if (bow)

@@ -21,7 +21,8 @@ namespace Emberdelve.UI
         public RaidSnapshot Raid;
         public int Remaining, FirstSkill, SecondSkill;
         public NetworkTick DrawReady;
-        public uint Inventory;
+        public uint Inventory, HeldItem;
+        public int Wheel, Sector;
         public float Progress;
         public string Room, Prompt, Notice;
     }
@@ -111,15 +112,19 @@ namespace Emberdelve.UI
                     if (controls.EffectsOpen) { hud.Hide(); return; }
                     var tick = SystemAPI.GetSingleton<NetworkTime>().ServerTick;
                     var use = SystemAPI.GetComponent<ConsumableUse>(actor);
+                    var hold = SystemAPI.GetComponent<HoldProgress>(actor);
                     var frame = new RaidHudFrame {
                         Health = hp.ValueRO, Mana = mana.ValueRO, Raid = raid, Now = tick,
+                        Wheel = controls.Wheel, Sector = controls.Wheel > 0 ? controls.Sectors[controls.Wheel-1] : 0,
+                        HeldItem = controls.HeldItem,
                         Remaining = raid.SecondsLeft(tick), Inventory = revision.ValueRO.Value,
                         Weapon = SystemAPI.GetComponent<WeaponState>(actor), Gear = SystemAPI.GetComponent<ActiveWeapon>(actor),
                         Ammo = SystemAPI.GetComponent<AmmoState>(actor), Combo = SystemAPI.GetComponent<ComboState>(actor),
                         Kit = SystemAPI.GetComponent<CombatKitRef>(actor),
                         Progress = raid.Held > 0 ? raid.Held/(float)Mathf.Max(1,raid.Required) :
-                            SystemAPI.GetComponent<HoldProgress>(actor).Ticks/36f,
-                        Room = RoomName(), Prompt = Prompt(raid,goal,SystemAPI.GetBuffer<NearbyLoot>(actor)),
+                            hold.Ticks/36f,
+                        Room = RoomName(), Prompt = Prompt(raid,goal,SystemAPI.GetBufferLookup<NearbyLoot>(true)[actor],
+                            SystemAPI.IsComponentEnabled<InputLocked>(actor) ? 0u : hold.FocusNumber),
                         Notice = use.Uid != 0 ? $"Healing  {use.Remaining/(float)SliceRoom.Hz:0.0} s" :
                             window.Pending ? "Waiting for server" : UnityEngine.Time.unscaledTime < until ? feedback : ""
                     };
@@ -141,16 +146,16 @@ namespace Emberdelve.UI
                         raid,goal,raid.SecondsLeft(SystemAPI.GetSingleton<NetworkTime>().ServerTick),
                         SystemAPI.GetComponent<ActiveWeapon>(actor), SystemAPI.GetComponent<ConsumableUse>(actor),
                         SystemAPI.GetComponent<HoldProgress>(actor), view, items, belt, SystemAPI.GetBuffer<SearchProgress>(actor),
+                        SystemAPI.GetBufferLookup<RevealedAffix>(true)[actor].Reinterpret<ItemAffix>(),
                         SystemAPI.GetBuffer<NearbyLoot>(actor), SystemAPI.GetBuffer<ItemAffix>(actor),
                         UnityEngine.Time.unscaledTime < until ? feedback : "",revision.ValueRO.Value,
                         SystemAPI.GetComponent<StatBlock>(actor),
-                        controls.BagOpen && !SystemAPI.GetComponent<WeaponState>(actor).Unshielded &&
-                        SystemAPI.GetComponent<CombatKitRef>(actor).Value.Value.HasShield);
+                        SystemAPI.GetComponent<WeaponState>(actor), SystemAPI.GetComponent<CombatKitRef>(actor),
+                        SystemAPI.GetComponent<MovementStats>(actor).Walk, SystemAPI.GetBufferLookup<SkillSlot>(true)[actor]);
                 }
-                if (!raid.Finished && !controls.BagOpen && !controls.EffectsOpen && !controls.Locked && !controls.Automated && Keyboard.current != null)
-                    foreach (var entry in belt)
-                        if (Keyboard.current[(Key)((int)Key.Digit1 + entry.Slot)].wasPressedThisFrame)
-                            intent = new InventoryRequest { Action = InventoryAction.Use, Source = entry.Uid };
+                if (!raid.Finished && !controls.BagOpen && !controls.EffectsOpen && !controls.Locked && controls.UseHeld &&
+                    recipes.Book.Value.Lookup(controls.HeldItem).Heal > 0)
+                    intent = new InventoryRequest { Action = InventoryAction.Use, Source = controls.HeldUid };
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
                 if (TakeFirstRevealed && !window.Pending && intent.Source == 0 && !raid.Finished &&
                     raid.Phase == RaidPhase.Running && view.Number != 0 && controls.BagOpen)
@@ -212,21 +217,17 @@ namespace Emberdelve.UI
             return roomName;
         }
 
-        private string Prompt(in RaidSnapshot raid, Vector3 goal, DynamicBuffer<NearbyLoot> markers)
+        private string Prompt(in RaidSnapshot raid, Vector3 goal, DynamicBuffer<NearbyLoot> markers, uint focusNumber)
         {
             if (raid.Held > 0 && raid.Held >= raid.Required && raid.Waiting > 0)
                 return "Hold [G]  ·  Waiting for party";
-            float nearest = float.MaxValue;
             string prompt = "";
             foreach (var marker in markers)
             {
-                Vector3 p = Camera.WorldToViewportPoint((Vector3)marker.Position + Vector3.up*.5f);
-                if (p.z <= 0 || p.x < 0 || p.x > 1 || p.y < .1f || p.y > .95f) continue;
-                float d = (p.x-.5f)*(p.x-.5f)+(p.y-.5f)*(p.y-.5f);
-                if (d >= nearest) continue;
-                nearest = d;
+                if (marker.Number != focusNumber) continue;
                 prompt = marker.Kind == ContainerKind.Chest ? (marker.Open ? "[G]  Search chest" : "[G]  Open chest")
                     : marker.Kind == ContainerKind.Corpse ? "[G]  Search" : "[G]  Pick up";
+                break;
             }
             if (raid.Gates <= 0) return prompt;
             var delta = goal-Camera.transform.position;

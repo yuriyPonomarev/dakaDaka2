@@ -41,6 +41,20 @@ namespace Emberdelve.Player
             _settleTime = 0f;
         }
 
+        // A retargeted prone clip can keep the pelvis at standing height. Move
+        // the whole visual only, preserving the skeleton, armor and actor root.
+        internal void GroundCorpse(Transform model, Plane floor)
+        {
+            if (!_hips || !_head || !_spine) return;
+            if (floor.normal.y <= 0f) floor = new Plane(Vector3.up, _body.position);
+            Vector3 torso = _head.position - _hips.position;
+            float down = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.9f, .15f, Mathf.Abs(torso.normalized.y)));
+            if (down <= 0f) return;
+            model.rotation = Quaternion.FromToRotation(Vector3.up, Vector3.Lerp(Vector3.up, floor.normal, down)) * model.rotation;
+            float gap = Mathf.Min(floor.GetDistanceToPoint(_hips.position) - .13f, floor.GetDistanceToPoint(_spine.position) - .14f);
+            model.position -= Vector3.up * (down * gap / floor.normal.y);
+        }
+
         internal bool TrySliceEye(out Vector3 eye)
         {
             eye = default;
@@ -703,7 +717,7 @@ namespace Emberdelve.Player
                 _jumpPose = true;
                 _airTime = 0f;
                 _landingTime = 0f;
-                _takeoffFloor = measuredFloor ? floor : _postureRoot.y;
+                _takeoffFloor = _sliceBody ? _postureRoot.y : measuredFloor ? floor : _postureRoot.y;
             }
             else if (_jumpPose && grounded && vy <= .25f && _airTime >= .10f)
             {
@@ -760,15 +774,21 @@ namespace Emberdelve.Player
             _terrainWeight = 0f;
             float crouch = Mathf.SmoothStep(0f, 1f, _crouchAmount);
             float leg = _anatomy.ThighLength[0] + _anatomy.ShinLength[0];
-            float takeoff = _jumpPose ? Mathf.Clamp01(_airTime / .115f) : 1f;
             float gather = 0f, compression = 0f, hold = 0f;
             if (_jumpPose)
             {
-                hold = 1f - Mathf.SmoothStep(0f, 1f, takeoff);
                 float fromPlate = Mathf.Max(0f, root.y - _takeoffFloor);
+                // Several motor ticks may pass before the first airborne render. Release
+                // the planted feet by the time the root has risen one short step. Keep
+                // this phase monotonic so a correction cannot replant them in mid-air.
+                if (_sliceBody)
+                    _airTime = Mathf.Max(_airTime, .115f * Mathf.InverseLerp(0f, leg * .22f, fromPlate));
+                hold = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(_airTime / .115f));
                 // The first push keeps the shoes on the launch plate briefly as the
                 // knees extend. As the root rises the feet fold under the moving hips.
-                compression = fromPlate * hold + leg * .045f * hold;
+                // The ECS motor has already launched. Adding another anticipation
+                // squat here puts the eyes below their resting height for one frame.
+                compression = (fromPlate + (_sliceBody ? 0f : leg * .045f)) * hold;
                 float aboveFloor = measuredFloor ? root.y - floor : fromPlate;
                 gather = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.08f, .55f, aboveFloor)) * (1f - hold);
                 _airTime += dt;

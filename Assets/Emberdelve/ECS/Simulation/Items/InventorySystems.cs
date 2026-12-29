@@ -40,6 +40,21 @@ namespace Emberdelve.Simulation.Items
 
         public void OnUpdate(ref SystemState state)
         {
+            // Combat updates one live magazine. Persist it by UID before an equip, drop,
+            // transfer or death can move that instance into a different container.
+            foreach (var (prepared, ammo, inventory) in SystemAPI.Query<RefRW<EntryLoadout>,
+                         RefRO<AmmoState>, DynamicBuffer<InventoryItem>>())
+            {
+                ref var entry = ref prepared.ValueRW;
+                if (entry.MagazineUid == 0 || (entry.Loaded == ammo.ValueRO.Loaded && entry.Reserve == ammo.ValueRO.Reserve))
+                    continue;
+                int at = InventoryTransfer.Index(inventory,entry.MagazineUid);
+                if (at < 0) continue;
+                inventory.ElementAt(at).Magazine = entry.Loaded = ammo.ValueRO.Loaded;
+                entry.Reserve = ammo.ValueRO.Reserve;
+                if (entry.Crossbow) entry.CrossbowReserve = entry.Reserve;
+                else entry.BowReserve = entry.Reserve;
+            }
             var counter = SystemAPI.GetSingleton<ItemUid>();
             ulong cursor = counter.Last - counter.Reserved;
             // Grant refuses UID zero. With no reserved identifiers every
@@ -176,11 +191,27 @@ namespace Emberdelve.Simulation.Items
         private static InventoryCode Drop(EntityManager em, EntityCommandBuffer ecb, Entity actor,
             in InventoryRequest cmd, DynamicBuffer<InventoryItem> items, DynamicBuffer<ItemAffix> properties)
         {
+            if (cmd.Source == 0 || cmd.Target != 0 || cmd.Amount != 0 || cmd.Container != 0 ||
+                cmd.OtherVersion != 0 || cmd.X != 0 || cmd.Y != 0) return InventoryCode.Invalid;
             int at = InventoryTransfer.Index(items, cmd.Source);
             if (at < 0) return InventoryCode.Missing;
             var item = items[at];
-            if (item.X < 0 || cmd.Target != 0 || cmd.Amount != 0 || cmd.Container != 0 || cmd.OtherVersion != 0)
+            var bag = em.GetComponentData<ContainerInfo>(actor);
+            bool worn = item.X == -1 && item.Y >= 1 && item.Y <= 13;
+            bool belt = item.X >= bag.Width && item.X < bag.Width + 6 && item.Y == 0;
+            bool packed = item.X >= 0 && item.X < bag.Width && item.Y >= 0 && item.Y < bag.Height;
+            if (bag.Kind != ContainerKind.Bag || !(packed || worn || belt) || item.Width <= 0 || item.Height <= 0)
                 return InventoryCode.Invalid;
+            if (em.HasComponent<ConsumableUse>(actor) && em.GetComponentData<ConsumableUse>(actor).Uid == item.Uid)
+                return InventoryCode.Unavailable;
+            if (worn && (item.Y <= 2 || item.Y >= 12) && em.HasComponent<WeaponState>(actor))
+            {
+                var hands = em.GetComponentData<WeaponState>(actor);
+                if (hands.Set == (item.Y <= 2 ? 0 : 1) && (hands.Phase != AttackPhase.Idle ||
+                    (em.HasComponent<DrawState>(actor) && em.GetComponentData<DrawState>(actor).Start.IsValid) ||
+                    (em.HasComponent<AmmoState>(actor) && em.GetComponentData<AmmoState>(actor).ReloadEnd.IsValid)))
+                    return InventoryCode.Unavailable;
+            }
             var pose = em.GetComponentData<LocalTransform>(actor);
             var ground = ecb.CreateEntity();
             ecb.AddComponent(ground, new PendingDrop
@@ -239,14 +270,24 @@ namespace Emberdelve.Simulation.Items
                 int at = InventoryTransfer.Index(items,cmd.Source);
                 if (at < 0) return InventoryCode.Missing;
                 var spec = recipes.Book.Value.Lookup(items[at].Item);
-                var kit = em.GetComponentData<CombatKitRef>(actor).Value;
-                var assign = cmd;
                 if (cmd.Action == InventoryAction.Equip && spec.Slot == 1)
                 {
-                    if (assign.X == 0) assign.X = spec.Weapon == kit.Value.Bow ? 12 : 1;
-                    if (spec.Weapon != (assign.X == 12 ? kit.Value.Bow : kit.Value.Sword)) return InventoryCode.Unavailable;
+                    if (em.GetComponentData<WeaponState>(actor).Phase != AttackPhase.Idle)
+                        return InventoryCode.Unavailable;
+                    if (em.HasBuffer<EquippableKit>(actor))
+                    {
+                        if (spec.Weapon == 0 || !EquippableKit.TryFind(em.GetBuffer<EquippableKit>(actor, true),
+                                spec.Weapon, out var option) || option.Visual == SliceLoadout.Fists)
+                            return InventoryCode.Unavailable;
+                    }
+                    else
+                    {
+                        var kit = em.GetComponentData<CombatKitRef>(actor).Value;
+                        if (spec.Weapon != kit.Value.Sword && spec.Weapon != kit.Value.Bow)
+                            return InventoryCode.Unavailable;
+                    }
                 }
-                code = InventoryTransfer.Assign(assign,bag,items,ref recipes.Book.Value);
+                code = InventoryTransfer.Assign(cmd,bag,items,affixes,ref recipes.Book.Value);
             }
             else if (cmd.Action == InventoryAction.Use)
             {
@@ -258,8 +299,10 @@ namespace Emberdelve.Simulation.Items
                     stack.ProfileHigh != 0 || stack.ProfileLow != 0) return InventoryCode.Invalid;
                 var hp = em.GetComponentData<Health>(actor);
                 var orders = em.GetBuffer<UseOrder>(actor);
-                if (hp.Value >= hp.Max || !orders.IsEmpty || em.GetComponentData<ConsumableUse>(actor).Uid != 0 ||
-                    em.GetComponentData<HealOverTime>(actor).Ticks > 0) return InventoryCode.Unavailable;
+                if (hp.Value <= 0 || hp.Value >= hp.Max || !orders.IsEmpty || em.GetComponentData<ConsumableUse>(actor).Uid != 0 ||
+                    em.GetComponentData<WeaponState>(actor).Phase != AttackPhase.Idle ||
+                    em.GetComponentData<DrawState>(actor).Start.IsValid ||
+                    em.GetComponentData<AmmoState>(actor).ReloadEnd.IsValid) return InventoryCode.Unavailable;
                 orders.Add(new UseOrder { Uid = stack.Uid, Hurt = hp.Hurt, Version = version.Value + 1 });
                 code = InventoryCode.Applied;
             }

@@ -36,6 +36,20 @@ namespace DakaDaka.CryptDemo
             if (!secret) CryptRaidLighting.MarkOpening(transform,at,inward);
         }
 
+        Transform passageHandle;
+        GameObject emberSeal;
+
+        public void Passage(Transform lever, Vector3 threshold, bool open)
+        {
+            if (!passageHandle)
+            {
+                passageHandle = details.BuildHandle(lever);
+                emberSeal = details.BuildSeal(lever,threshold).gameObject;
+            }
+            passageHandle.localRotation = Quaternion.Euler(open ? 35f : -35f,0,0);
+            emberSeal.SetActive(open);
+        }
+
         CryptRoomSight sight;
         public bool HidesBody(Vector3 feet) => sight && sight.HidesClientBody(feet);
 

@@ -43,6 +43,7 @@
 | `PlayerJoinSystem` | Emberdelve.Net | связывает соединение с персонажем |
 | `DisconnectSystem` | Emberdelve.Net | обрабатывает обрыв связи |
 | `RpcReceiveSystem` | Emberdelve.Net | превращает запрос клиента в компонент |
+| `EquippedProfileSystem` | Emberdelve.Simulation.Combat | на клиенте привязывает локальный профиль к оружию из снимка перед предсказанием |
 | `CommandSanitizeSystem` | Emberdelve.Net | обрезает команду до допустимых значений |
 | `IntentGateSystem` | Emberdelve.Net | проверяет повторы и частоту, формирует очередь команд |
 | `InventoryReplySystem` | Emberdelve.Net | сохраняет адресные ответы в клиентском буфере |
@@ -155,8 +156,8 @@
 | `ItemIdentitySystem` | Emberdelve.Simulation.Items | выдаёт номера экземпляров |
 | `PickupSystem` | Emberdelve.Simulation.Items | превращает подбор в запрос к контейнеру |
 | `LootSearchSystem` | Emberdelve.Simulation.Items | открывает вещи по мере обыска |
-| `InventoryCommandSystem` | Emberdelve.Simulation.Items | переносит предметы по очереди. Получение предмета ботом проходит через общие проверки доступа, версий и места |
-| `EquipSystem` | Emberdelve.Simulation.Items | обновляет слоты и вклад вещей |
+| `InventoryCommandSystem` | Emberdelve.Simulation.Items | сохраняет заряд оружия по UID перед переносом предметов по очереди. Получение предмета ботом проходит через общие проверки доступа, версий и места |
+| `EquipSystem` | Emberdelve.Simulation.Items | обновляет слоты и вклад вещей. По активному набору выбирает профиль оружия, щит и боеприпасы, сбрасывает боевое действие при замене оружия |
 | `BeltSystem` | Emberdelve.Simulation.Items | переключает пояс и активное оружие |
 | `DropSystem` | Emberdelve.Simulation.Items | превращает списанную стопку и её свойства в контейнер на полу после обработки команд |
 | `CorpseSpawnSystem` | Emberdelve.Simulation.Items | переносит вещи погибшего в новую сущность |

@@ -726,7 +726,8 @@ namespace DakaDaka.CryptDemo.EditorTools
             DetPuddle(m, new Vector3(12.4f, fy, -3.1f), 1f, 0.8f);
             DetMossFloor(m, new Vector3(10.6f, fy, -3.4f), 0.7f);
             DetWebStrands(m, new Vector3(14.8f, -0.4f, -1.5f), Vector3.left, Vector3.down, 0.9f);
-            DetBarricade(m, new Vector3(12f, fy, 2.9f), 0f, 4f);
+            // The landing is too short to get around a barricade across the stair mouth.
+            DetBarricade(m, new Vector3(12f, fy, 2.9f), 0f, 4f, centreGap: true);
             DetRatNest(m, new Vector3(14.4f, fy, 3.3f));
             if (cMin.x > cMax.x) return; // keeps cMin/cMax referenced
         }

@@ -10,6 +10,81 @@ namespace DakaDaka.CryptDemo
         public GameObject books, prisoner, statue, cage, chains, skulls, bench;
         public Material iron, gold, wood;
 
+        // Shared art only. The client never installs a second interaction or damage authority.
+        public Transform BuildHandle(Transform lever)
+        {
+            // The spindle sits in a pair of flanged iron ears. +Z points into the reveal.
+            Piece(lever,"Anchor",new Vector3(0,0,.088f),new Vector3(.255f,.415f,.186f),iron);
+            Piece(lever,"Escutcheon",new Vector3(0,0,-.021f),new Vector3(.346f,.53f,.055f),iron);
+            foreach (float side in new[]{-1f,1f})
+            {
+                Piece(lever,"Bearing",new Vector3(.078f*side,0,-.119f),new Vector3(.047f,.17f,.17f),iron);
+                foreach(float y in new[]{-.216f,.216f})
+                    Piece(lever,"Stud",new Vector3(.127f*side,y,-.059f),Vector3.one*.034f,gold,PrimitiveType.Sphere);
+            }
+            Piece(lever,"Spindle",new Vector3(0,0,-.18f),new Vector3(.092f,.134f,.092f),gold,
+                PrimitiveType.Cylinder).localRotation=Quaternion.Euler(0,0,90);
+            var handle = PassageChild(lever,"Lever_Handle");
+            handle.localPosition = new Vector3(0,0,-.18f);
+            Piece(handle,"Tang",new Vector3(0,.095f,0),new Vector3(.048f,.2f,.052f),iron);
+            Piece(handle,"Grip",new Vector3(0,.272f,0),new Vector3(.075f,.096f,.075f),wood,PrimitiveType.Cylinder);
+            foreach (float y in new[]{.188f,.355f})
+                Piece(handle,"Ferrule",new Vector3(0,y,0),new Vector3(.087f,.014f,.087f),gold,PrimitiveType.Cylinder);
+            Piece(handle,"Pommel",new Vector3(0,.39f,0),new Vector3(.096f,.082f,.096f),iron,PrimitiveType.Sphere);
+            CryptRaidLighting.Fill(lever,"Lever glint",lever.TransformPoint(0,.32f,-.73f),new Color(1,.54f,.18f),.8f,2.4f);
+            return handle;
+        }
+
+        public Transform BuildSeal(Transform lever, Vector3 position)
+        {
+            var trap = PassageChild(lever,"Ember seal");
+            trap.position = position;
+            Piece(trap,"Scorched iron",new Vector3(0,.012f,0),new Vector3(1.91f,.025f,.86f),iron);
+            var vertices = new List<Vector3>();
+            var colors = new List<Color>();
+            var triangles = new List<int>();
+            // A recessed iron grate. Thin visible seams of heat mark both edges of the contact zone.
+            void Ember(float x,float z,float w,float depth,float heat)
+            {
+                int n=vertices.Count;
+                vertices.Add(new Vector3(x,.028f,z));
+                vertices.Add(new Vector3(x,.028f,z+depth));
+                vertices.Add(new Vector3(x+w,.028f,z+depth));
+                vertices.Add(new Vector3(x+w,.028f,z));
+                triangles.AddRange(new[]{n,n+1,n+2,n,n+2,n+3});
+                for(int i=0;i<4;i++) colors.Add(i==1 || i==3 ? new Color(heat,.21f,.014f) : new Color(.49f,.033f,.006f));
+            }
+            for(int i=0;i<15;i++)
+            {
+                float x=-.90f+.12f*i;
+                for(int j=0;j<3;j++)
+                    Ember(x+.02f,-.327f+.228f*j,.076f,.195f,1.15f+.31f*((i+j)%3));
+            }
+            foreach (float z in new[]{-.397f,.374f}) Ember(-.924f,z,1.848f,.022f,1.85f);
+            CryptInlay.Build(trap,"Hot coals",vertices,triangles,colors,null);
+            CryptRaidLighting.Fill(trap,"Ember light",trap.position+Vector3.up*.29f,new Color(1,.16f,.028f),.72f,2.15f);
+            return trap;
+        }
+
+        internal static Transform PassageChild(Transform parent, string name)
+        {
+            Transform child = new GameObject(name).transform;
+            child.SetParent(parent,false);
+            return child;
+        }
+
+        static Transform Piece(Transform parent,string label,Vector3 position,Vector3 scale,Material material, PrimitiveType shape=PrimitiveType.Cube)
+        {
+            var obj = GameObject.CreatePrimitive(shape);
+            obj.name = label;
+            obj.GetComponent<Collider>().enabled = false;
+            obj.transform.SetParent(parent,false);
+            obj.transform.localPosition = position;
+            obj.transform.localScale = scale;
+            obj.GetComponent<MeshRenderer>().sharedMaterial = material;
+            return obj.transform;
+        }
+
         public void Dress(MiniMapModuleData room) => Dress(room.transform,room.moduleId,true);
 
         public void Dress(Transform t, string moduleId, bool collision)

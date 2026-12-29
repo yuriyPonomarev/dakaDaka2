@@ -45,6 +45,8 @@ namespace Emberdelve.Components
         public Stats.AttributeBonuses Attributes;
         public int Slot, BeltLimit, Heal, Channel, Duration;
         public uint Weapon;
+        public bool TwoHanded;
+        public bool Bandage;
     }
 
     public struct DropTable

@@ -59,12 +59,14 @@
 | `Interactable` | Компонент | — | Baker | тип и радиус действия |
 | `HoldProgress` | Компонент | да | `InteractionHoldSystem` | удержание кнопки игроком |
 | `InteractionDone[]` | Входящий | — | `InteractionHoldSystem` | завершённое действие с целью; разбирает система самой цели: `DoorSystem`, `ChestOpenSystem`, `WorldLightSystem`, `PickupSystem` |
-| `ConsumableUse` | Компонент | да | `ConsumableSystem` | предмет в применении и таймер |
-| `HealOverTime` | Компонент | — | `ConsumableSystem` | лечение, растянутое по времени |
+| `ConsumableUse` | Компонент | да | `ConsumableSystem` | номер стопки и остаток применения только для владельца |
+| `UtilityAppearance` | Компонент | да | `ConsumableSystem` | видимый предмет, начало и длительность применения, возможность прерывания |
+| `HealOverTime[]` | Буфер | — | `ConsumableSystem` | остаток лечения и время действия для каждого выпитого зелья |
 | `MoveImpulse[]` | Входящий | да | `DashSystem`, `HitReactionSystem` | рывок и отбрасывание; разбирает `CharacterMoveSystem` |
 | `ActionIntent[]` | Входящий | — | `ActionIntentSystem`, `ActionGateSystem`, `BrainSystem` | запросы оружия, защиты и умений, в том числе удержание для следующего удара в группе 5 |
 | `WeaponRef` | Компонент | — | `EquipSystem` | ссылка на Blob оружия |
-| `CombatKitRef` | Компонент | — | Baker, `EnemySpawnSystem` | профиль класса и оружия. При создании моба сервер выбирает профиль его вида |
+| `CombatKitRef` | Компонент | — | Baker, `EnemySpawnSystem`, `EquippedProfileSystem`, `WeaponActionSystem`, `LoadoutApplySystem`, `EquipSystem` | локальный профиль класса и оружия. При смене оружия и откате предсказания выбирается из доступных профилей |
+| `EquippableKit[]` | Буфер | — | `ActorBaker` | локальные профили оружия и кулаков для данного класса. Сервер и клиент выбирают запись по идентификатору оружия |
 | `CombatProfile` | Blob | — | Baker | параметры и траектории оружия, геометрия защиты, урон, кривые выпадов и скорости при каждом значении ловкости |
 | `StrikeStop[]` | Входящий | да | `MeleeSweepSystem` | тик контакта со стеной для WeaponActionSystem |
 | `MeleeContact[]` | Буфер | — | `MeleeSweepSystem`, `WeaponActionSystem` | окно выбора зоны для каждой цели. Только сервер и первый полный прогноз, без дублей при повторном расчёте |
@@ -72,21 +74,21 @@
 | `ParryEvent[]` | Входящий | — | `HitResolveSystem` | успешное парирование для RiposteSystem |
 | `ReactionRequest[]` | Входящий | — | `HitResolveSystem` | тип реакции и импульс для HitReactionSystem |
 | `CombatLedger[]` | Буфер | — | `DamageApplySystem` | журнал тика, цели, зоны, урона и блока только при наличии тестового буфера |
-| `WeaponState` | Компонент | да | `WeaponActionSystem`, `LoadoutApplySystem` | оружие, наличие щита, фаза и тик начала, номер удара, столкновение со стеной |
-| `SwingWindow` | Компонент | — | `WeaponActionSystem` | локальный номер замаха, уже открывшего окно контактов клиента, включая начало из сетевого снимка |
-| `ComboState` | Компонент | да | `WeaponActionSystem` | номер удара в цепочке и окно продолжения |
-| `DrawState` | Компонент | да | `RangedActionSystem` | сила натяжения |
-| `AmmoState` | Компонент | да | `RangedActionSystem`, `ReloadSystem` | заряжено и осталось |
+| `WeaponState` | Компонент | да | `WeaponActionSystem`, `LoadoutApplySystem`, `EquipSystem` | оружие, наличие щита, фаза и тик начала, номер удара, столкновение со стеной |
+| `SwingWindow` | Компонент | — | `WeaponActionSystem`, `EquipSystem` | локальный номер замаха, уже открывшего окно контактов клиента, включая начало из сетевого снимка |
+| `ComboState` | Компонент | да | `WeaponActionSystem`, `EquipSystem` | номер удара в цепочке и окно продолжения |
+| `DrawState` | Компонент | да | `RangedActionSystem`, `EquipSystem` | сила натяжения |
+| `AmmoState` | Компонент | да | `RangedActionSystem`, `ReloadSystem`, `EquipSystem` | заряжено и осталось |
 | `ProjectileState[]` | Буфер | да | `AttackChoiceSystem`, `ProjectileSpawnSystem`, `ProjectileMoveSystem`, `HitResolveSystem`, `ProjectileEndSystem` | владелец буфера и есть стрелок. Ключ стрелы состоит из тика выпуска и номера в залпе |
 | `DamagePayload` | Поля контакта | — | `ProjectileMoveSystem`, `MeleeSweepSystem` | урон, сила и замедление |
 | `ProjectileHit[]` | Буфер | да | `ProjectileMoveSystem`, `ProjectileEndSystem` | ранее задетые цели до удаления стрелы |
-| `GuardState` | Компонент | да | `GuardSystem` | момент подъёма, взгляд, тип защиты |
+| `GuardState` | Компонент | да | `GuardSystem`, `EquipSystem` | момент подъёма, взгляд, тип защиты |
 | `GuardHistory[]` | Буфер | — | `GuardSystem` | защита за последние тики, нужна, когда бьют моба или бота |
 | `GuardShapeRef` | Компонент | — | `EquipSystem` | форма защиты для этого оружия |
 | `RiposteWindow` | Компонент | да | `RiposteSystem` | до какого тика доступен ответный удар |
 | `HitVolume[]` | Буфер | — | Baker | объёмы тела и их зоны |
 | `HitCandidate[]` | Буфер | — | `MeleeSweepSystem`, `ProjectileMoveSystem` | пересечения за тик до выбора цели |
-| `DamageEvent[]` | Входящий | — | `HitResolveSystem`, `StatusTickSystem`, `ZoneSystem`, `SkillEffectSystem`, `ConsumableSystem`, `VitalsRegenSystem`, `StatRecalcSystem` | источник, тип, сила, зона; лечение идёт тем же путём; разбирает `DamageApplySystem`, у бочек `BreakableSystem` |
+| `DamageEvent[]` | Входящий | — | `HitResolveSystem`, `StatusTickSystem`, `ZoneSystem`, `DoorSystem`, `SkillEffectSystem`, `ConsumableSystem`, `VitalsRegenSystem`, `StatRecalcSystem` | источник, тип, сила, зона; лечение идёт тем же путём; разбирает `DamageApplySystem`, у бочек `BreakableSystem` |
 | `StatusEffect[]` | Буфер | да | `StatusTickSystem` | вид, сила, срок |
 | `ApplyStatus[]` | Входящий | — | `HitResolveSystem`, `SkillEffectSystem` | запрос наложить эффект; разбирает `StatusTickSystem` |
 | `HitReaction` | Компонент | да | `HitReactionSystem` | вид, сила, окончание |
@@ -160,10 +162,10 @@
 | `LootEntryBlob` | Blob | — | `LootTableBaker` | LootEntry |
 | `RarityWeightBlob` | Blob | — | `LootTableBaker` | RarityWeight |
 | `ItemCatalogRef` | Singleton | — | `WorldSetupSystem` | каталог предметов |
-| `InventoryItem[]` | Буфер | да | `InventoryCommandSystem` | стопки, размеры и позиции в контейнере, содержимое сумки получает владелец |
+| `InventoryItem[]` | Буфер | да | `InventoryCommandSystem` | стопки, размеры и позиции в контейнере, содержимое сумки получает владелец. Заряд конкретного оружия хранит сервер |
 | `ItemRecipes` | Компонент | — | Baker | таблицы и определения для комнаты |
 | `ItemShapes` | Компонент | — | Baker | коллайдеры взаимодействия |
-| `EntryLoadout` | Компонент | — | EcsLoadoutSnapshot | проверенный комплект соединения, оружие и боеприпасы |
+| `EntryLoadout` | Компонент | — | EcsLoadoutSnapshot, `InventoryCommandSystem`, `EquipSystem` | проверенный комплект соединения, выбранный набор, привязка заряда к экземпляру и запас по типу оружия |
 | `LootRoom` | Компонент | — | `ItemSpawnSystem` | seed комнаты и номер контейнера |
 | `PendingDrop` | Компонент | — | `InventoryCommandSystem` | позиция вещи, списанной из сумки вместе со свойствами. `DropSystem` оформляет контейнер до конца тика |
 | `ItemPlacement` | Компонент | — | `DropSystem`, `CorpseSpawnSystem`, `ItemSpawnSystem` | позиция ожидающего размещения контейнера |
@@ -187,10 +189,11 @@
 | `LootGrant[]` | Входящий | — | `ActorBaker`, `LootRollSystem`, `CorpseSpawnSystem`, `ItemSpawnSystem`, `DevSpawnSystem`, `LoadoutApplySystem` | вещи, которые нужно положить в контейнер; разбирает `InventoryCommandSystem` |
 | `EquipmentSlotRef[]` | Буфер | да | `EquipSystem` | номер вещи в каждом слоте |
 | `BeltSlot[]` | Буфер | да | `BeltSystem` | быстрые ячейки пояса |
-| `ActiveWeapon` | Компонент | да | `BeltSystem` | оружие, щит и ключи видимой брони в шести слотах без UID и содержимого сумки |
+| `ActiveWeapon` | Компонент | да | `BeltSystem` | оружие и щит обоих наборов, выбранный набор и ключи видимой брони в шести слотах без UID и содержимого сумки |
 | `LootTableRef` | Компонент | — | `FloorPopulateSystem` | таблица добычи |
 | `LootSeed` | Компонент | — | `FloorPopulateSystem` | число, от которого зависит бросок |
 | `ChestState` | Компонент | да | `ChestOpenSystem` | закрыт, открыт |
+| `RevealedAffix[]` | Буфер | да | `LootSearchSystem` | свойства только уже раскрытых предметов у владельца |
 | `SearchProgress[]` | Буфер | да | `LootSearchSystem` | какие вещи уже раскрыты |
 | `CorpseTag` | Метка | — | `CorpseSpawnSystem` | контейнер появился после смерти |
 | `CorpseOwner` | Компонент | — | `CorpseSpawnSystem` | чьё это тело |
@@ -204,6 +207,8 @@
 | `EnemyProfile[]` | Буфер | — | Baker | параметры поведения и ссылка на CombatProfile каждого вида из EnemyData |
 | `EnemyPostCount` | Singleton | — | `FloorPopulateSystem` | сколько мобов нужно создать до запуска часов этажа |
 | `FloorProp` | Компонент | — | `FloorBuildSystem`, `NavGridBuildSystem` | вид объекта, номер и комната |
+| `PassageLever` | Компонент | — | `DoorSystem` | положение порога и состояние рычага тайного прохода. Открытие передаётся одним битом `FloorChanges.Doors` |
+| `PassageBurn[]` | Буфер | — | `DoorSystem` | задержка между ожогами на пороге для каждого персонажа |
 | `DoorLatch` | Компонент | — | `DoorSystem`, `BotCommandSystem` | открыта ли дверь, кто проходит, сторона входа и срок приоритета. Клиенту передаётся только состояние двери через `FloorChanges` |
 | `PropHit[]` | Входящий | — | `MeleeSweepSystem`, `ProjectileMoveSystem` | урон от попадания по бочке, разбирает BreakableSystem |
 | `PropState` | Компонент | — | `ColliderStateSystem` | применённое локально состояние объекта |
@@ -262,7 +267,7 @@
 | `ExtractionPoint` | Singleton | — | `ExtractionSystem` | выход открыт или закрыт |
 | `RunResultData` | RPC | да | `RaidResultSystem` | номер, исход, время, этаж и количество вынесенных вещей |
 | `ResultAck` | RPC | да | `RaidTeardownSystem` | номер принятого итога |
-| `ResultSent` | Компонент | — | `RaidResultSystem` | неизменяемый итог на сервере и остаток боеприпасов |
+| `ResultSent` | Компонент | — | `RaidResultSystem` | неизменяемый итог на сервере, активный набор и остаток боеприпасов для лука и арбалета |
 | `ExtractedStack[]` | Буфер | — | `RaidResultSystem` | серверная копия предметов на момент выхода |
 | `ExtractedStat[]` | Буфер | — | `RaidResultSystem` | свойства вынесенных предметов |
 | `ResultAccepted` | Метка | — | `RaidResultSystem` | подтверждение получено с того же соединения |

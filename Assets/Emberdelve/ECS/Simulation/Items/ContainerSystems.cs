@@ -32,8 +32,8 @@ namespace Emberdelve.Simulation.Items
         public void OnUpdate(ref SystemState state)
         {
             var now = SystemAPI.GetSingleton<NetworkTime>().ServerTick;
-            foreach (var (focus, hold, access, found, hp) in SystemAPI.Query<RefRO<InteractionTarget>,
-                         RefRO<HoldProgress>, RefRW<ContainerAccess>, DynamicBuffer<SearchProgress>, RefRO<Health>>())
+            foreach (var (focus, hold, access, found, shown, hp) in SystemAPI.Query<RefRO<InteractionTarget>,
+                         RefRO<HoldProgress>, RefRW<ContainerAccess>, DynamicBuffer<SearchProgress>, DynamicBuffer<RevealedAffix>, RefRO<Health>>())
             {
                 ref var view = ref access.ValueRW;
                 var target = focus.ValueRO.Value;
@@ -44,12 +44,14 @@ namespace Emberdelve.Simulation.Items
                 {
                     view = default;
                     found.Clear();
+                    shown.Clear();
                     continue;
                 }
                 if (view.Target != target)
                 {
                     view = default;
                     found.Clear();
+                    shown.Clear();
                     if (!hold.ValueRO.Completed || hold.ValueRO.Target != target) continue;
                     var info = SystemAPI.GetComponent<ContainerInfo>(target);
                     view = new ContainerAccess { Kind = info.Kind, Number = info.Number, Target = target, Width = info.Width, Height = info.Height };
@@ -57,7 +59,12 @@ namespace Emberdelve.Simulation.Items
                 view.Version = SystemAPI.GetComponent<InventoryVersion>(target).Value;
                 var items = SystemAPI.GetBuffer<InventoryItem>(target);
                 for (int i = found.Length - 1; i >= 0; --i)
-                    if (InventoryTransfer.Index(items, found[i].Uid) < 0) found.RemoveAt(i);
+                    if (InventoryTransfer.Index(items, found[i].Uid) < 0)
+                    {
+                        for (int j = shown.Length-1; j >= 0; --j)
+                            if (shown[j].Value.Uid == found[i].Uid) shown.RemoveAtSwapBack(j);
+                        found.RemoveAt(i);
+                    }
 
                 bool waiting = false;
                 foreach (var stack in items)
@@ -74,6 +81,9 @@ namespace Emberdelve.Simulation.Items
                             if (SystemAPI.GetComponent<ContainerInfo>(target).Kind != ContainerKind.Ground && stack.SearchTicks > 0) view.Next.Add((uint)stack.SearchTicks);
                         }
                         if (view.Next.IsNewerThan(now)) { waiting = true; continue; }
+                        if (SystemAPI.HasBuffer<ItemAffix>(target))
+                            foreach (var affix in SystemAPI.GetBufferLookup<ItemAffix>(true)[target])
+                                if (affix.Uid == stack.Uid) shown.Add(new RevealedAffix { Value = affix });
                         found.Add(default);
                         view.Searching = 0;
                     }

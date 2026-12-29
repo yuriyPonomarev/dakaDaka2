@@ -46,6 +46,8 @@ namespace Emberdelve.EditorTools
                     Stack = StartingInventoryImporter.Grant(item, 1).Stack,
                     Slot = (int)item.equipSlot, BeltLimit = QuickBeltRules.StackLimit(item),
                     Weapon = item.grantedWeapon ? Key(item.grantedWeapon) : 0,
+                    TwoHanded = item.grantedWeapon && item.grantedWeapon.Hands == HandUse.TwoHanded,
+                    Bandage = item.IsBandage,
                     Heal = item.healAmount, Channel = Mathf.CeilToInt(item.useChannelSeconds * SliceRoom.Hz),
                     Duration = Mathf.CeilToInt(item.healOverTimeSeconds * SliceRoom.Hz),
                     Attributes = item.AttributeBonusTotals,

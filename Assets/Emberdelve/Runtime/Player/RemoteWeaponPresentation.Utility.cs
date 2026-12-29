@@ -65,13 +65,30 @@ namespace Emberdelve.Player
         private static float Ease(float from, float to, float t) =>
             Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(from, to, t));
 
+        internal void PresentSliceUtility()
+        {
+            if (_sliceMotion.Dead || _sliceMotion.Fresh)
+            {
+                SetUtility(string.Empty, null);
+                _returnTime = 0f;
+                if (_sliceMotion.Dead) return;
+            }
+
+            // The interrupted wrap keeps its roll until the original release has unwound it.
+            string key = _sliceMotion.UtilityKey ?? string.Empty;
+            if (_sliceMotion.UtilityItem == 0 && (_releasingLinen || CanReleaseLinen)) return;
+            if (key != _utilityId) SetUtility(key, null);
+        }
+
+        private bool CanReleaseLinen => _wasWrapping && _hasUtilityPose && _utilityPhase < .97f && _drinkRaise > .01f;
+
         private void PoseUtility()
         {
             LeanWithGaze();
-            bool usingItem = _drink != null && _drink.IsUsingHeldStack;
-            float p = usingItem ? _drink.Progress : 0f;
+            bool usingItem = _sliceBody ? _sliceMotion.UtilityItem != 0 : _drink != null && _drink.IsUsingHeldStack;
+            float p = _sliceBody ? _sliceMotion.UtilityProgress : usingItem ? _drink.Progress : 0f;
             var linen = _utilityObject.GetComponent<BandageVisual>();
-            if (linen != null && _wasWrapping && !usingItem && _hasUtilityPose && _utilityPhase < .97f && _drinkRaise > .01f)
+            if (linen != null && !usingItem && CanReleaseLinen)
                 BeginLinenRelease(linen);
             _wasWrapping = linen != null && usingItem;
             if (usingItem) { _utilityPhase = p; _releasingLinen = false; }
@@ -100,7 +117,7 @@ namespace Emberdelve.Player
             Quaternion turn = _leanTurn * _body.rotation;
             Vector3 right = turn * Vector3.right, forward = turn * Vector3.forward, up = turn * Vector3.up;
             Vector3 mouth = _hasMouth && _head != null ? _head.position + _head.rotation * _mouthInHead
-                : Carried(_rig.AimOrigin) - up * .085f + forward * .015f;
+                : UtilityEye - up * .085f + forward * .015f;
             bool helmet = _greatHelm != null && _greatHelm.gameObject.activeInHierarchy;
             float lift = helmet && usingItem ? Ease(.03f, .25f, p) * (1f - Ease(.77f, .99f, p)) : 0f;
             SetHelmLift(Mathf.MoveTowards(_helmLift, lift, _poseDt * 7f));
@@ -129,7 +146,7 @@ namespace Emberdelve.Player
         {
             Quaternion turn = _leanTurn * _body.rotation;
             Vector3 up = turn * Vector3.up, forward = turn * Vector3.forward, right = turn * Vector3.right;
-            Vector3 eye = Carried(_rig.AimOrigin);
+            Vector3 eye = UtilityEye;
             Vector3 carry = Carried(_body.TransformPoint(new Vector3(.21f, 1.04f, .33f)));
             Vector3 armTarget = eye + right * .055f - up * .145f + forward * .53f;
             KeyArm(1, armTarget, armTarget - right * .38f - up * .07f - forward * .10f,
@@ -245,6 +262,12 @@ namespace Emberdelve.Player
         private void ReturnFromUtility(bool visible)
         {
             if (_returnTime <= 0f) return;
+            if (_sliceBody && visible)
+            {
+                // Rigged bodies refresh these in PoseLateFrame, ECS poses directly via PoseNow.
+                Visibility(_mainRenderers, true);
+                Visibility(_offRenderers, true);
+            }
             if (!visible || _guard || _swing || _recoil || _drawing || _reaction.Kind != CombatReactionKind.None)
             { _returnTime = 0f; return; }
             _returnTime = Mathf.Max(0f, _returnTime - _poseDt);

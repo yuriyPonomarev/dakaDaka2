@@ -115,6 +115,7 @@ namespace Emberdelve.Player
             bool dead = input.Dead;
             if (Kits == null || (uint)input.Preset >= (uint)Kits.Length) return;
             var melee = Kits[input.Preset].Melee;
+            if (_sliceMotion.Dead && _model) _model.transform.localPosition = Vector3.zero;
             _sliceMotion = input;
             if (_model == null)
             {
@@ -138,12 +139,14 @@ namespace Emberdelve.Player
                 _state = _armState = null;
             }
             _weapons.PresentSliceMotion(in input);
+            _weapons.PresentSliceUtility();
             // The death clip owns the body. Leave armor, loot and the animator
             // intact without solving a weapon grip over the clip every frame.
             if (dead)
             {
                 _remoteGuard = _remoteSwing = false;
                 UpdateLocomotion();
+                _weapons.GroundCorpse(_model.transform, input.CorpseFloor);
                 return;
             }
             bool striking = !input.Bow && (input.Swing || input.Recoiling);
@@ -158,7 +161,7 @@ namespace Emberdelve.Player
                 input.ReactionTime, input.ReactionDuration) : default);
             PresentCombat(held.weaponId, off, pattern, input.Guard,
                 striking && input.Swing, input.Elapsed, timing, frame, striking && input.Recoiling, input.Stop, input.Recoil, bot: true);
-            _weapons.PresentDraw(held.weaponId, input.Drawing, input.Charge);
+            _weapons.PresentDraw(held.weaponId, input.Drawing, input.Charge, input.BowShot);
             _weapons.PresentReload(held.weaponId, input.Reloading, input.Reload);
             _weapons.PresentCrossbowLoaded(held.weaponId, input.Loaded);
             UpdateLocomotion();
@@ -291,7 +294,7 @@ namespace Emberdelve.Player
             // A walking body keeps its gait's legs and pelvis; a standing one takes the measured stance of its weapon's keys.
             if(_weapons!=null) _weapons.PresentStance(!moving && !dead);
             float stride = LocomotionStrides.StrideOf(_model.transform, _strides, _state == "Run");
-            bool archer = _class != null ? _class.classId == "archer" : _sliceMotion.Preset == (int)Emberdelve.Components.SliceLoadout.Archer;
+            bool archer = _class != null ? _class.classId == "archer" : _sliceMotion.Archer;
             float longStep = archer && _state == "Walk"
                 ? Mathf.InverseLerp(2.9f, 5.1f, speed) : 0f;
             LocomotionGait.Resolve(_velocity,transform.forward,stride * (1f + .2f * longStep),1f,out float rate,out float turn);

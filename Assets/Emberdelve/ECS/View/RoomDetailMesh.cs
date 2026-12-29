@@ -13,6 +13,18 @@ namespace Emberdelve.View
     // TRS of the old flattened hierarchy, including each primitive's lossyScale.
     internal static class RoomDressing
     {
+        // All four authored panels are active in the catalog. Only a closed edge in the
+        // replicated floor plan gets a panel, shared by the rooms on either side.
+        private static readonly string[] Panels = { "Closure_North", "Closure_East", "Closure_South", "Closure_West" };
+
+        public static Transform Panel(Transform room, int side, int turns)
+        {
+            var name = Panels[(side - turns) & 3];
+            var source = room.Find(name);
+            if (!source) throw new System.InvalidOperationException(room.name + " missing " + name);
+            return source;
+        }
+
         private readonly struct Piece
         {
             public readonly MeshRenderer Source;
@@ -49,9 +61,11 @@ namespace Emberdelve.View
             var batches = owned == null ? null : new Dictionary<(Material material, Mesh mesh, ShadowCastingMode shadows, int x, int z),List<Piece>>();
             var materials = owned == null ? null : new List<Material>(4);
             var shader = owned == null ? null : Shader.Find("Emberdelve/Lit Speckle");
+            var panels = batches == null ? null : System.Array.ConvertAll(Panels,root.Find);
             foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>())
             {
                 if (!renderer.enabled || !renderer.TryGetComponent<MeshFilter>(out var filter) || !filter.sharedMesh) continue;
+                if (panels != null && System.Array.IndexOf(panels,renderer.transform) >= 0) continue;
                 var shape = filter.sharedMesh;
                 var piece = new Piece(root,renderer,shape);
                 if (batches == null) { piece.Copy(parent); continue; }

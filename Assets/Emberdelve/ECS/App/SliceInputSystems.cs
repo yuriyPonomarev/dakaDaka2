@@ -17,10 +17,16 @@ namespace Emberdelve.App
         {
             ref var controls = ref SystemAPI.GetSingletonRW<SliceControl>().ValueRW;
             var keys = controls.Automated ? null : Keyboard.current;
-            bool bag = keys != null && keys.iKey.wasPressedThisFrame;
+            bool bag = keys != null && (keys.tabKey.wasPressedThisFrame || keys.iKey.wasPressedThisFrame);
             bool escape = keys != null && keys.escapeKey.wasPressedThisFrame;
             bool toggle = keys != null && keys.jKey.wasPressedThisFrame;
             bool wasOpen = controls.EffectsOpen;
+            bool choosing = controls.Wheel > 0;
+            if (choosing && (bag || escape || toggle))
+            {
+                controls.Wheel = 0;
+                bag = escape = toggle = false;
+            }
             if (!wasOpen)
             {
                 if (bag) controls.BagOpen = !controls.BagOpen;
@@ -46,9 +52,66 @@ namespace Emberdelve.App
             var effects = state.World.GetExistingSystemManaged<RoomViewSystem>()?.Effects;
             controls.EffectsOpen = effects != null && effects.Menu(alive && !controls.Locked && !controls.BagOpen,
                 toggle,bag || escape);
-            if (local != Entity.Null)
-                SystemAPI.SetComponentEnabled<InputLocked>(local,
-                    !alive || controls.FreeCamera || controls.Locked || controls.BagOpen || controls.EffectsOpen || wasOpen);
+            bool blocked = !alive || controls.FreeCamera || controls.Locked || controls.BagOpen || controls.EffectsOpen || wasOpen;
+            controls.UseHeld = controls.ChangeUtility = false;
+            if (blocked || keys == null) controls.Wheel = 0;
+            if (local == Entity.Null) return;
+            if (!blocked && keys != null && SystemAPI.HasBuffer<BeltSlot>(local))
+            {
+                var slots = SystemAPI.GetBufferLookup<BeltSlot>(true)[local];
+                var items = SystemAPI.GetBufferLookup<InventoryItem>(true)[local];
+                int select = -1;
+                if (!choosing)
+                {
+                    if (keys.digit3Key.wasPressedThisFrame) controls.Wheel = 1;
+                    else if (keys.digit4Key.wasPressedThisFrame) controls.Wheel = 2;
+                }
+                if (controls.Wheel > 0)
+                {
+                    int group = controls.Wheel - 1;
+                    if (choosing && Mouse.current != null)
+                    {
+                        var v = Mouse.current.position.ReadValue() - new UnityEngine.Vector2(UnityEngine.Screen.width, UnityEngine.Screen.height) * .5f;
+                        if (v.sqrMagnitude > 24f * 24f)
+                            controls.Sectors[group] = (int)((math.degrees(math.atan2(v.x,v.y)) + 420f) % 360f / 120f);
+                    }
+                    if (!(group == 0 ? keys.digit3Key : keys.digit4Key).isPressed)
+                    {
+                        select = group * 3 + controls.Sectors[group];
+                        controls.Wheel = 0;
+                    }
+                }
+                bool weapons = !choosing && controls.Wheel == 0 && (keys.digit1Key.wasPressedThisFrame || keys.digit2Key.wasPressedThisFrame);
+                if (controls.HeldUid != 0 || select >= 0 || weapons)
+                {
+                    ulong chosen = 0, prior = 0;
+                    foreach (var slot in slots)
+                    {
+                        if (slot.Uid == controls.HeldUid) prior = slot.Uid;
+                        if (select >= 0 && slot.Slot == select) chosen = slot.Uid;
+                    }
+                    bool changed = weapons || chosen != 0;
+                    if (chosen == 0) chosen = prior;
+                    if (weapons) chosen = 0;
+                    int at = InventorySlots.Index(items,chosen);
+                    var channel = SystemAPI.GetComponent<ConsumableUse>(local);
+                    controls.ChangeUtility = changed && (channel.Uid != 0 ? channel.Uid : controls.HeldUid) != chosen;
+                    controls.HeldUid = at < 0 ? 0 : chosen;
+                    controls.HeldItem = at < 0 ? 0 : items[at].Item;
+                    controls.UseHeld = at >= 0 && !choosing && controls.Wheel == 0 && Mouse.current != null &&
+                        Mouse.current.leftButton.wasPressedThisFrame;
+                }
+            }
+            SystemAPI.SetComponentEnabled<InputLocked>(local,blocked || choosing || controls.Wheel > 0);
+            if (!controls.Automated && !controls.FreeCamera && !UnityEngine.Application.isBatchMode && UnityEngine.Application.isFocused)
+            {
+                bool show = blocked || controls.Wheel > 0;
+                var mode = show ? UnityEngine.CursorLockMode.None : UnityEngine.CursorLockMode.Locked;
+                if (UnityEngine.Cursor.lockState != mode) UnityEngine.Cursor.lockState = mode;
+                if (UnityEngine.Cursor.visible != show) UnityEngine.Cursor.visible = show;
+                if (!choosing && controls.Wheel > 0 && Mouse.current != null)
+                    Mouse.current.WarpCursorPosition(new UnityEngine.Vector2(UnityEngine.Screen.width, UnityEngine.Screen.height) * .5f);
+            }
         }
     }
 
@@ -86,8 +149,10 @@ namespace Emberdelve.App
                                 kb.wKey.ReadValue() - kb.sKey.ReadValue());
                             input.Sprint = kb.leftShiftKey.isPressed;
                             input.Interact = kb.gKey.isPressed;
-                            if (kb.rKey.wasPressedThisFrame) input.Reload.Set();
-                            if (kb.tabKey.wasPressedThisFrame) input.Swap.Set();
+                            if (kb.rKey.wasPressedThisFrame || (kb.rKey.isPressed &&
+                                SystemAPI.GetComponent<CombatKitRef>(actor).Value.Value.ReloadWhileHeld)) input.Reload.Set();
+                            if (kb.digit1Key.wasPressedThisFrame) input.WeaponOne.Set();
+                            else if (kb.digit2Key.wasPressedThisFrame) input.WeaponTwo.Set();
                             if (kb.fKey.wasPressedThisFrame) input.Offhand.Set();
                             if (kb.qKey.wasPressedThisFrame) input.FirstSkill.Set();
                             if (kb.eKey.wasPressedThisFrame) input.SecondSkill.Set();
@@ -104,10 +169,18 @@ namespace Emberdelve.App
                             if (mouse.leftButton.wasReleasedThisFrame) input.Release.Set();
                             input.Guard = mouse.rightButton.isPressed;
                         }
+                        if (controls.HeldUid != 0)
+                        {
+                            input.Attack = input.Release = input.Reload = default;
+                            input.AttackHeld = input.Guard = false;
+                        }
                         input.Aim = controls.Aim;
                         if (party.ValueRO.Slot == 1) input.Aim.x += 180;
                     }
                 }
+                // Releasing a wheel is itself a captured frame. Forward only the hand
+                // change so that cancelling a bandage costs neither a swing nor a dose.
+                if (controls.ChangeUtility) input.ChangeUtility.Set();
                 cmd.ValueRW = input;
             }
         }

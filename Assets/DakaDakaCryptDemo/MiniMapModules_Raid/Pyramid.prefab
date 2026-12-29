@@ -43752,7 +43752,7 @@ Transform:
   m_GameObject: {fileID: 1712308162585209896}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 12.111871, y: -2.2910082, z: 2.847482}
+  m_LocalPosition: {x: 13.711871, y: -2.2910082, z: 2.847482}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -99233,7 +99233,7 @@ Transform:
   m_GameObject: {fileID: 4240875914865359133}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 11.799999, y: -3.4, z: 2.9}
+  m_LocalPosition: {x: 13.4, y: -3.4, z: 2.9}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -210026,7 +210026,7 @@ Transform:
   m_GameObject: {fileID: 7421275351311662895}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 11.8, y: -4, z: 2.9}
+  m_LocalPosition: {x: 13.4, y: -4, z: 2.9}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -233651,7 +233651,7 @@ MonoBehaviour:
     flicker: 2.8370385
     boxMin: {x: 8.5, y: -4.3, z: 0.4000001}
     boxMax: {x: 15.5, y: -0.4000001, z: 5.9}
-  - position: {x: 12.111871, y: -2.1310082, z: 2.847482}
+  - position: {x: 13.711871, y: -2.1310082, z: 2.847482}
     tint: {x: 2.431, y: 1.258, z: 0.5015}
     falloff: 0.6
     flicker: 7.6137376
@@ -233738,7 +233738,7 @@ MonoBehaviour:
     radii: {x: 0.7, y: 0.8, z: 0.7}
     strength: 0.12
     flicker: 7.1672482
-  - centre: {x: 12.13, y: -2.15, z: 3}
+  - centre: {x: 13.73, y: -2.15, z: 3}
     radii: {x: 0.6, y: 0.7, z: 0.6}
     strength: 0.15
     flicker: 7.6137376
@@ -275053,7 +275053,7 @@ Transform:
   m_GameObject: {fileID: 3965817103422018387}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 12.111871, y: -2.1310082, z: 2.847482}
+  m_LocalPosition: {x: 13.711871, y: -2.1310082, z: 2.847482}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []

@@ -16,6 +16,9 @@ namespace Emberdelve.UI
         private readonly UnityEngine.UI.Text[] _names = new UnityEngine.UI.Text[3];
         private readonly ItemData[] _items = new ItemData[3];
         private bool _wasOpen;
+        internal static QuickAccessWheelView Active { get; private set; }
+        private int _raidFrame = -1;
+        private void OnDestroy() { if (Active == this) Active = null; }
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Install()
         {
@@ -26,6 +29,7 @@ namespace Emberdelve.UI
         }
         private void Awake()
         {
+            Active = this;
             var scaler = gameObject.GetComponent<UnityEngine.UI.CanvasScaler>();
             if (scaler == null) scaler = gameObject.AddComponent<UnityEngine.UI.CanvasScaler>();
             scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
@@ -62,8 +66,24 @@ namespace Emberdelve.UI
             _clientStrip.raycastTarget = false;
             _wheel.gameObject.SetActive(false);
         }
+        internal void ShowBelt(int group, int selection, ItemData[] items, int[] counts)
+        {
+            _raidFrame = Time.frameCount;
+            _clientStrip.gameObject.SetActive(false);
+            _wheel.gameObject.SetActive(true);
+            _title.text = (group + 3) + "\nQUICK " + (group + 1);
+            _hint.text = "Release " + (group + 3) + " to hold. LMB uses it. 1 / 2 return to weapons.";
+            for (int i = 0; i < 3; i++)
+            {
+                int slot = group * 3 + i;
+                if (DrawSector(i, selection, items[slot], counts[slot])) LootPanelStyle.Decorate(_cards[i], items[slot]);
+            }
+            _wasOpen = true;
+        }
+
         private void LateUpdate()
         {
+            if (_raidFrame == Time.frameCount) return;
             var controller = HotbarController.Local;
             var actor = controller != null ? controller.GetComponent<Emberdelve.Player.PlayerRig>() : null;
             bool available = controller != null && controller.isActiveAndEnabled && controller.Bag != null
@@ -88,18 +108,25 @@ namespace Emberdelve.UI
                 int slot = controller.WheelGroup * 3 + i;
                 bool found = controller.Bag.Hotbar.TryGetStack(slot, out var stack);
                 ItemData item = found ? stack.Item : null;
-                var color = controller.WheelSelection == i ? new Color(.30f,.23f,.12f,.97f) : new Color(.055f,.055f,.05f,.95f);
-                if (_sectors[i].color != color) _sectors[i].color = color;
-                if (!_wasOpen || _items[i] != item)
-                {
-                    for (int c = _cards[i].transform.childCount - 1; c >= 0; c--) Object.Destroy(_cards[i].transform.GetChild(c).gameObject);
-                    var outline = _cards[i].GetComponent<UnityEngine.UI.Outline>(); if (outline != null) Object.Destroy(outline);
-                    _items[i] = item;
+                if (DrawSector(i, controller.WheelSelection, item, found ? stack.Count : 0))
                     LootPanelStyle.Decorate(_cards[i], item, found ? stack.Instance : null);
-                }
-                _names[i].text = (i + 1) + "  " + (item == null ? "Empty" : item.displayName + (item.healAmount > 0 ? " " + stack.Count + "/5" : " x" + stack.Count));
             }
             _wasOpen = true;
+        }
+
+        private bool DrawSector(int i, int selection, ItemData item, int count)
+        {
+            var color = selection == i ? new Color(.30f,.23f,.12f,.97f) : new Color(.055f,.055f,.05f,.95f);
+            if (_sectors[i].color != color) _sectors[i].color = color;
+            bool refresh = !_wasOpen || _items[i] != item;
+            if (refresh)
+            {
+                for (int c = _cards[i].transform.childCount - 1; c >= 0; c--) Object.Destroy(_cards[i].transform.GetChild(c).gameObject);
+                var outline = _cards[i].GetComponent<UnityEngine.UI.Outline>(); if (outline != null) Object.Destroy(outline);
+                _items[i] = item;
+            }
+            _names[i].text = (i + 1) + "  " + (item == null ? "Empty" : item.displayName + (item.healAmount > 0 ? " " + count + "/5" : " x" + count));
+            return refresh;
         }
     }
 

@@ -49,6 +49,7 @@ namespace Emberdelve.Components
         [GhostField] public int Rarity;
         [GhostField] public int SearchTicks;
         [GhostField(SendData = false)] public ulong ProfileHigh, ProfileLow;
+        [GhostField(SendData = false)] public int Magazine;
     }
 
     [GhostComponent(OwnerSendType = SendToOwnerType.SendToOwner)]
@@ -100,6 +101,9 @@ namespace Emberdelve.Components
     public struct HoldProgress : IComponentData
     {
         [GhostField] public int Ticks;
+        // The container is server-only. Its marker number and the fallen actor's ghost identify the visible model.
+        [GhostField] public uint FocusNumber;
+        [GhostField] public Entity FocusBody;
         public Entity Target;
         public bool Completed;
     }
@@ -117,6 +121,13 @@ namespace Emberdelve.Components
         public Entity Target;
         public NetworkTick Next;
         public ulong Searching;
+    }
+
+    [GhostComponent(OwnerSendType = SendToOwnerType.SendToOwner)]
+    public struct RevealedAffix : IBufferElementData
+    {
+        // Exactly one ItemAffix, exposed only after this viewer finishes searching its stack.
+        [GhostField] public ItemAffix Value;
     }
 
     [GhostComponent(OwnerSendType = SendToOwnerType.SendToOwner)]

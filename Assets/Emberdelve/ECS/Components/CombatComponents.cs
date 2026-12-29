@@ -66,7 +66,8 @@ namespace Emberdelve.Components
         public int3 BlockTicks;
         public float StaggerResist;
         public uint Sword, Bow;
-        public SliceLoadout Preset;
+        public SliceLoadout Preset, VisualPreset;
+        public readonly bool IsPrimary(uint weapon) => weapon == (Preset == SliceLoadout.Archer ? Bow : Sword);
         public bool HasShield, BladeGuard, RangedGuard, BypassArmor, ProjectileBypassArmor;
         public float UnshieldedMove, DotDamage;
         public int DotKind, DotTicks;
@@ -80,6 +81,7 @@ namespace Emberdelve.Components
         public BlobArray<uint> PassiveIds;
         public BlobArray<StatModifier> PassivePairs;
         public int Magazine, Reserve, Draw, Reload, FireDelay, Lifetime;
+        public bool ReloadWhileHeld;
         public float ArrowDamage, Speed, Gravity, Range, Radius, MinCharge, WeakShot;
         public BlobArray<float2> Falloff;
         public float2 ParryRegion;
@@ -186,6 +188,8 @@ namespace Emberdelve.Components
         [GhostField] public NetworkTick Start;
         [GhostField] public NetworkTick Ready;
         [GhostField] public float Charge;
+        // A new press during shot recovery remains armed only while held, including on prediction replay.
+        [GhostField] public bool Pending;
     }
     public struct AmmoState : IComponentData
     {
@@ -198,6 +202,7 @@ namespace Emberdelve.Components
     [InternalBufferCapacity(0)]
     public struct ProjectileState : IBufferElementData
     {
+        [GhostField] public uint Weapon;
         [GhostField] public NetworkTick Born;
         [GhostField] public int Lane;
         [GhostField] public float3 Position;

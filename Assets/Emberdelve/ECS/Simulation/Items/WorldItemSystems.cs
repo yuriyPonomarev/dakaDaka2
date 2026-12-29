@@ -77,7 +77,17 @@ namespace Emberdelve.Simulation.Items
                 var corpse = ecb.CreateEntity();
                 ecb.AddComponent<CorpseTag>(corpse);
                 ecb.AddComponent(corpse, new CorpseOwner { Player = id.ValueRO.Value, Actor = actor });
-                ecb.AddComponent(corpse, new ItemPlacement { Position = pose.ValueRO.Position + math.up() * .24f });
+                // The motor can still be falling. Place the one static interaction
+                // volume on the level below, ignoring other actors and parcels.
+                float3 feet = pose.ValueRO.Position;
+                if (SystemAPI.TryGetSingleton<PhysicsWorldSingleton>(out var physics) &&
+                    physics.CollisionWorld.CastRay(new RaycastInput
+                    {
+                        Start = feet + math.up() * .08f, End = feet - math.up() * 8f,
+                        Filter = new CollisionFilter { BelongsTo = (uint)CollisionLayers.Body, CollidesWith = (uint)CollisionLayers.World }
+                    }, out var support) && support.SurfaceNormal.y > .45f)
+                    feet.y = support.Position.y;
+                ecb.AddComponent(corpse, new ItemPlacement { Position = feet + math.up() * .24f });
                 ecb.AddComponent(corpse, new ContainerInfo { Kind = ContainerKind.Corpse, Width = 10, Height = 71 });
                 ecb.AddComponent(corpse, new InventoryVersion());
                 ecb.AddBuffer<InventoryItem>(corpse);

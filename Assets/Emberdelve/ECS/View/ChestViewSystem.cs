@@ -4,6 +4,7 @@ using Emberdelve.Interaction;
 using Unity.Entities;
 using Unity.NetCode;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Emberdelve.View
 {
@@ -23,6 +24,27 @@ namespace Emberdelve.View
         private readonly Dictionary<uint,Model> models = new();
         private readonly List<uint> expired = new();
         private int frame;
+        private LootOutlinePass outline;
+        private Camera ownerCamera;
+        private GameObject focused;
+
+        protected override void OnStartRunning() => RenderPipelineManager.beginCameraRendering += BeforeCamera;
+
+        protected override void OnStopRunning()
+        {
+            RenderPipelineManager.beginCameraRendering -= BeforeCamera;
+            focused = null;
+            ownerCamera = null;
+            outline?.Dispose();
+            outline = null;
+        }
+
+        private void BeforeCamera(ScriptableRenderContext context, Camera camera)
+        {
+            if (camera != ownerCamera || !focused) return;
+            outline ??= new LootOutlinePass();
+            outline.Enqueue(camera, focused.transform);
+        }
 
         private static Transform Hinge(Transform body)
         {
@@ -76,6 +98,7 @@ namespace Emberdelve.View
 
         protected override void OnUpdate()
         {
+            focused = null;
             var pool = World.GetExistingSystemManaged<ViewSpawnSystem>().Pool;
             if (pool == null || !pool.Chest || !SystemAPI.TryGetSingleton<ItemRecipes>(out var recipes)) return;
             ++frame;
@@ -104,6 +127,17 @@ namespace Emberdelve.View
                     expired.Add(pair.Key);
                 }
             foreach (uint number in expired) models.Remove(number);
+
+            ownerCamera = pool.Camera;
+            foreach (var progress in SystemAPI.Query<RefRO<HoldProgress>>().WithAll<GhostOwnerIsLocal>().WithDisabled<InputLocked>())
+            {
+                var focus = progress.ValueRO;
+                if (focus.FocusNumber == 0) continue;
+                if (models.TryGetValue(focus.FocusNumber, out var model))
+                    focused = model.Root;
+                else if (SystemAPI.HasComponent<ViewId>(focus.FocusBody) && SystemAPI.HasComponent<ViewPrefabId>(focus.FocusBody))
+                    focused = pool.Instances[SystemAPI.GetComponent<ViewId>(focus.FocusBody).Value].Object;
+            }
         }
 
         protected override void OnDestroy()

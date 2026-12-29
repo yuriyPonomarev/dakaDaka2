@@ -22,7 +22,7 @@ namespace Emberdelve.Components
     }
     public struct FloorShapes : IComponentData
     {
-        public BlobAssetReference<Collider> Door, Jamb, Wall, Barrel, Lamp, Closure;
+        public BlobAssetReference<Collider> Door, Jamb, Wall, WallPair, Rubble, RubblePair, Barrel, Lamp, Closure, Passage, Lever;
     }
     public struct EnemyProfile : IBufferElementData
     {
@@ -40,8 +40,18 @@ namespace Emberdelve.Components
         public int Windup, Cooldown, Memory;
     }
 
-    public enum PropKind : byte { Wall, Door, Barrel, Lamp, Closure }
+    public enum PropKind : byte { Wall, Door, Barrel, Lamp, Closure, Passage, Lever }
     public struct FloorProp : IComponentData { public PropKind Kind; public int Index, Room; }
+    public struct PassageLever : IComponentData
+    {
+        public float3 Threshold;
+        public bool Open;
+    }
+    public struct PassageBurn : IBufferElementData
+    {
+        public Entity Actor;
+        public NetworkTick Until;
+    }
     public struct DoorLatch : IComponentData
     {
         public bool Open;

@@ -1177,47 +1177,7 @@ namespace Emberdelve.UI
             _tipPanel.gameObject.SetActive(show);
             if (!show) return;
 
-            string sectionColor = ColorUtility.ToHtmlStringRGB(new Color(0.84f, 0.72f, 0.5f, 1f));
-            string rarityColor = ColorUtility.ToHtmlStringRGB(model.RarityColor);
-
-            System.Text.StringBuilder builder = new System.Text.StringBuilder(160);
-            int lines = 0;
-
-            builder.Append("<color=#").Append(rarityColor).Append("><b>").Append(model.Title).Append("</b></color>\n");
-            lines++;
-            if (model.HasRarity)
-            {
-                builder.Append("<color=#").Append(rarityColor).Append('>').Append(model.RarityName).Append("</color>");
-                if (model.SlotName.Length > 0) builder.Append("   ").Append(model.SlotName);
-                builder.Append('\n');
-                lines++;
-            }
-            else if (model.SlotName.Length > 0)
-            {
-                builder.Append(model.SlotName).Append('\n');
-                lines++;
-            }
-
-            builder.Append("<color=#").Append(sectionColor).Append('>').Append(ItemTooltipModel.FixedHeader).Append("</color>\n");
-            lines++;
-            for (int i = 0; i < model.FixedLines.Count; i++)
-            {
-                builder.Append("  ").Append(model.FixedLines[i]).Append('\n');
-                lines++;
-            }
-
-            if (model.HasRolledSection)
-            {
-                builder.Append("<color=#").Append(sectionColor).Append('>').Append(ItemTooltipModel.RolledHeader).Append("</color>\n");
-                lines++;
-                for (int i = 0; i < model.RolledDisplayLines.Count; i++)
-                {
-                    builder.Append("  <color=#").Append(rarityColor).Append('>').Append(model.RolledDisplayLines[i]).Append("</color>\n");
-                    lines++;
-                }
-            }
-
-            _tipBody.text = builder.ToString().TrimEnd('\n');
+            _tipBody.text = model.ToRichText(out int lines);
             _tipPanel.rectTransform.sizeDelta = new Vector2(TooltipPanelWidth, lines * TooltipLineHeight + 2f * TooltipPadding);
             PositionTooltipPanel();
         }

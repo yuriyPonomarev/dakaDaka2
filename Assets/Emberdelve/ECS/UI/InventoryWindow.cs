@@ -12,8 +12,9 @@ namespace Emberdelve.UI
     {
         void Hide();
         InventoryRequest Draw(ref ItemBook book, uint version, bool open, bool pending, string feedback,
-            Health hp, Mana mana, StatBlock stats, int set, bool shield, ContainerAccess view, DynamicBuffer<InventoryItem> items,
-            DynamicBuffer<SearchProgress> external, DynamicBuffer<ItemAffix> properties);
+            Health hp, Mana mana, StatBlock stats, WeaponState hands, CombatKitRef kit,
+            float walk, DynamicBuffer<SkillSlot> skills, ContainerAccess view, DynamicBuffer<InventoryItem> items,
+            DynamicBuffer<SearchProgress> external, DynamicBuffer<ItemAffix> revealed, DynamicBuffer<ItemAffix> properties);
     }
 
     // One retained canvas for the local owner. All hit testing uses the same reference space as the grid.
@@ -122,7 +123,8 @@ namespace Emberdelve.UI
         public InventoryRequest Draw(ref ItemBook book, bool open, bool effectsOpen, Health hp, Mana mana,
             RaidSnapshot raid, Vector3 goal, int remaining, ActiveWeapon weapon, ConsumableUse use,
             HoldProgress hold, ContainerAccess view, DynamicBuffer<InventoryItem> items, DynamicBuffer<BeltSlot> belt,
-            DynamicBuffer<SearchProgress> external, DynamicBuffer<NearbyLoot> markers, DynamicBuffer<ItemAffix> properties, string result, uint version, StatBlock stats, bool shield)
+            DynamicBuffer<SearchProgress> external, DynamicBuffer<ItemAffix> revealed, DynamicBuffer<NearbyLoot> markers, DynamicBuffer<ItemAffix> properties, string result, uint version, StatBlock stats,
+            WeaponState hands, CombatKitRef kit, float walk, DynamicBuffer<SkillSlot> skills)
         {
             canvas.enabled = true;
             images = texts = 0;
@@ -131,7 +133,8 @@ namespace Emberdelve.UI
                 if (effectsOpen || raid.Finished || raid.Phase == RaidPhase.Transit) panel.Hide();
                 else
                 {
-                    var input = panel.Draw(ref book,version,open,Pending,result,hp,mana,stats,weapon.Set,shield,view,items,external,properties);
+                    var input = panel.Draw(ref book,version,open,Pending,result,hp,mana,stats,hands,kit,
+                        walk,skills,view,items,external,revealed,properties);
                     if (open) { Finish(); return input; }
                 }
             }
@@ -217,15 +220,15 @@ namespace Emberdelve.UI
                 if (hold.Ticks > 0 && view.Number == 0) Box(575,383,130*Mathf.Clamp01(hold.Ticks/36f),4,Gold);
             }
             Box(935,628,297,68,Ink);
-            Label(950,635,261,23,weapon.Set == 0 ? "Ближний бой" : "Дальний бой",17,Gold);
-            Label(950,660,261,25,"I   Сумка      G   Взаимодействие",15,Paper);
+            Label(950,635,261,23,weapon.Set == 0 ? "Оружие I" : "Оружие II",17,Gold);
+            Label(950,660,261,25,"Tab   Сумка     G   Взаимодействие",15,Paper);
             for (int n = 0; panel == null && n < 6; n++)
             {
                 int x = 431 + n * 70;
                 ulong uid = 0;
                 foreach (var slot in belt) if (slot.Slot == n) uid = slot.Uid;
                 Box(x,628,66,68,Over(x,628,66,68) && open ? Tile : Ink);
-                Label(x+6,630,56,19,(n+1).ToString(),14,Gold);
+                Label(x+6,630,56,19,(n/3+3) + "." + (n%3+1),14,Gold);
                 foreach (var row in items)
                     if (row.Uid == uid) Label(x+4,649,58,43,book.Lookup(row.Item).Name.ToString(),13,Paper,true);
                 if (!open || !Over(x,628,66,68)) continue;

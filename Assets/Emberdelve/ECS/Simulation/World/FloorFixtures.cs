@@ -15,13 +15,28 @@ namespace Emberdelve.Simulation.World
             for (int i = 0; i < plan.Seams.Length; ++i)
             {
                 var s = plan.Seams[i];
-                bool passage = plan.Message.Passage == i;
-                if (s.Fill == SeamFill.Open && !passage) continue;
-                bool door = s.Fill == SeamFill.Door && !passage;
+                var into = new float3(s.IntoX,0,s.IntoZ);
+                if (plan.Message.Passage == i)
+                {
+                    // Reserve one door bit for both halves of this one-way latch. A
+                    // separate probe on the library side keeps the wall itself inert.
+                    bool libraryB = floor.Modules[plan.Cells[s.B].Module].Library;
+                    var turn = quaternion.LookRotationSafe(libraryB ? into : -into,math.up());
+                    var at = new float3(s.X,0,s.Z);
+                    int room = libraryB ? s.B : s.A;
+                    Put(ecb,PropKind.Passage,doors,room,at,turn,shapes.Passage);
+                    var lever = Put(ecb,PropKind.Lever,doors++,room,at + math.rotate(turn,new float3(1.23f,1.21f,-.64f)),turn,shapes.Lever);
+                    ecb.AddComponent(lever,new PassageLever { Threshold = at });
+                    ecb.AddBuffer<PassageBurn>(lever);
+                    continue;
+                }
+                if (s.Fill == SeamFill.Open) continue;
+                bool door = s.Fill == SeamFill.Door;
+                var blocker = s.Fill == SeamFill.Rubble ? (s.B >= 0 ? shapes.RubblePair : shapes.Rubble)
+                    : (s.B >= 0 ? shapes.WallPair : shapes.Wall);
                 Put(ecb,door ? PropKind.Door : PropKind.Wall,door ? doors++ : i,s.A,
-                    new float3(s.X,door ? 1.19f : 2.5f,s.Z),
-                    quaternion.LookRotationSafe(new float3(s.IntoX,0,s.IntoZ),math.up()),
-                    door ? shapes.Door : shapes.Wall);
+                    new float3(s.X,door ? 1.19f : 1.35f,s.Z),
+                    quaternion.LookRotationSafe(into,math.up()),door ? shapes.Door : blocker);
             }
             if (floor.Mini) return;
             for (int c = 0; c < 9; ++c)
@@ -32,13 +47,13 @@ namespace Emberdelve.Simulation.World
                 if (n >= 0 && n < c) continue;
                 bool open = (cell.Open & (1 << side)) != 0;
                 var rotation = quaternion.RotateY(side*math.PI*.5f);
-                var center = new float3(floor.Offset+c%3*floor.Size,2.5f,floor.Offset+c/3*floor.Size);
+                var center = new float3(floor.Offset+c%3*floor.Size,4f,floor.Offset+c/3*floor.Size);
                 var at = center+math.forward(rotation)*floor.Size*.5f;
                 if (!open) Put(ecb,PropKind.Closure,side,c,at,rotation,shapes.Closure);
             }
         }
 
-        public static void Put(EntityCommandBuffer ecb, PropKind kind, int index, int room,
+        public static Entity Put(EntityCommandBuffer ecb, PropKind kind, int index, int room,
             float3 point, quaternion rotation, BlobAssetReference<Collider> shape)
         {
             var e = ecb.CreateEntity();
@@ -55,8 +70,9 @@ namespace Emberdelve.Simulation.World
                 ecb.AddComponent(e,new Breakable { Remaining = 24 });
                 ecb.AddBuffer<PropHit>(e);
             }
-            if (kind == PropKind.Door || kind == PropKind.Lamp || kind == PropKind.Barrel)
+            if (kind == PropKind.Door || kind == PropKind.Lamp || kind == PropKind.Barrel || kind == PropKind.Lever)
                 ecb.AddComponent(e,new Interactable { Reach = 2.6f, HoldTicks = 1 });
+            return e;
         }
     }
 }

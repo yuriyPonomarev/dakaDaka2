@@ -6,6 +6,9 @@ param(
     [int]$Seed = 2043687868,
     [switch]$Video,
     [switch]$Look,
+    [switch]$ArcherInput,
+    [switch]$InventoryInput,
+    [switch]$CryptStairs,
     [switch]$Effects,
     [switch]$Monsters,
     [ValidateSet('Archer','Mage','Widow','Axeman','Knight')][string]$MonsterRole,
@@ -28,6 +31,12 @@ param(
     [switch]$Single  # Compatibility with archived ECS-only commands.
 )
 $ErrorActionPreference = 'Stop'
+if ($CryptStairs -and ($ArcherInput -or $InventoryInput)) { throw "Run crypt stairs separately" }
+if ($ArcherInput -or $InventoryInput -or $CryptStairs) {
+    if ($Effects -or $Monsters -or $MonsterRole -or ($ArcherInput -and $InventoryInput)) { throw 'Input scenarios require separate graphics runs' }
+    $Look = $true
+}
+$profileFile = if ($ArcherInput) { 'archer.json' } else { 'warrior.json' }
 if ($Soak -and ($Video -or $Look -or $Effects -or $Monsters -or $MonsterRole)) { throw 'Soak requires timed play' }
 if ($ExtendedLifecycle) { $Lifecycle = $true }
 if ($TraceHeap -and !$Lifecycle) { throw 'Heap snapshots require -Lifecycle' }
@@ -120,6 +129,9 @@ try {
             if ($TracePhases) { $options += '-ember-sample-phases' }
             if ($WorkerCount) { $options += @('-job-worker-count',"$WorkerCount") }
             if ($Look) { $options += '-ember-sample-look' }
+            if ($ArcherInput) { $options += '-ember-sample-archer-input' }
+            if ($InventoryInput) { $options += '-ember-sample-inventory-input' }
+            if ($CryptStairs) { $options += '-ember-sample-crypt-stairs' }
             if ($Effects) { $options += '-ember-sample-effects' }
             if ($Monsters) { $options += '-ember-sample-monsters' }
             if ($MonsterRole) { $options += @('-ember-sample-role',$MonsterRole) }
@@ -175,7 +187,7 @@ try {
                 if ($fault) { throw "$name Player error at $log line $($fault.LineNumber): $($fault.Line)" }
                 $evidence = if ($Descent) { "floors.csv" } elseif ($Lifecycle) { "lifecycle.csv" } elseif ($Look) { "shots.csv" } else { "frames.csv" }
                 if ($player.ExitCode -ne 0 -or !(Test-Path -LiteralPath "$profile/$evidence") -or
-                    !(Test-Path -LiteralPath "$profile/warrior.json") -or
+                    !(Test-Path -LiteralPath "$profile/$profileFile") -or
                     !(Select-String -Quiet -LiteralPath $log -SimpleMatch '[RaidSample] done=0')) { throw "$name failed, see $log" }
                 $visits = if ($ExtendedLifecycle) { 30 } else { 10 }
                 if ($Lifecycle -and @(Import-Csv -LiteralPath "$profile/$evidence").Count -ne $visits) { throw 'Incomplete lifecycle series' }

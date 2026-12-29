@@ -34,14 +34,19 @@ namespace Emberdelve.Audio
                          RefRO<LocalTransform>>().WithEntityAccess())
             {
                 var kind = prop.ValueRO.Kind;
-                if (kind != PropKind.Barrel && kind != PropKind.Door) continue;
+                if (kind != PropKind.Barrel && kind != PropKind.Door && kind != PropKind.Lever && kind != PropKind.Passage) continue;
                 bool changed = state.ValueRO.Changed;
                 if (props.TryGetValue(entity,out bool was))
                 {
                     if (changed == was) continue;
                     if (kind == PropKind.Door || changed)
-                        WorldAudio.AtPoint(kind == PropKind.Barrel ? WorldSound.BarrelBreak :
-                            changed ? WorldSound.DoorCreak : WorldSound.DoorThud,pose.ValueRO.Position,.8f,1);
+                        WorldAudio.AtPoint(kind switch
+                        {
+                            PropKind.Lever => WorldSound.Lever,
+                            PropKind.Passage => WorldSound.SecretStone,
+                            PropKind.Barrel => WorldSound.BarrelBreak,
+                            _ => changed ? WorldSound.DoorCreak : WorldSound.DoorThud
+                        },pose.ValueRO.Position,.8f,1);
                 }
                 props[entity] = changed;
             }

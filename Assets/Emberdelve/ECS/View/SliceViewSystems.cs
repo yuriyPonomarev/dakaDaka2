@@ -18,10 +18,14 @@ namespace Emberdelve.View
         public bool Loaded;
         public float StandEye, LowEye, Walk, Sprint;
         public float Windup, Active, Recovery, WallRecoil;
-        public bool Local, Sprinting, Fresh;
+        public bool Local, Sprinting, Fresh, Archer;
         public byte Reaction, Strength;
         public float ReactionDuration;
-        public bool EnemyAttack, Crouched, Grounded, Dead, Shield, Guard, Bow, Drawing, Reloading, Swing, Recoiling;
+        public UnityEngine.Plane CorpseFloor;
+        public uint UtilityItem;
+        public string UtilityKey;
+        public float UtilityProgress;
+        public bool EnemyAttack, Crouched, Grounded, Dead, Shield, Guard, Bow, Drawing, BowShot, Reloading, Swing, Recoiling;
     }
 
     public interface ISliceMonster
@@ -92,16 +96,20 @@ namespace Emberdelve.View
             public int Prefab;
             public bool Fresh, Hidden;
             public SlicePoseFrame Frame;
+            public Vector3 CorpseOrigin;
+            public UnityEngine.Plane CorpseFloor;
             public ActiveWeapon Gear;
             // Projectiles live in world space. A hidden shooter must not hide an
             // arrow in the camera or wake a distant rig on every shot.
             public readonly List<GameObject> Arrows = new();
+            public readonly List<uint> ArrowWeapons = new();
 
             public void ClearProjectiles()
             {
                 foreach (var arrow in Arrows)
                     if (arrow) UnityEngine.Object.Destroy(arrow);
                 Arrows.Clear();
+                ArrowWeapons.Clear();
             }
         }
         public readonly List<Instance> Instances = new();
@@ -239,6 +247,7 @@ namespace Emberdelve.View
             if (pool == null) return;
             var clock = SystemAPI.GetSingleton<NetworkTime>();
             bool hasRecipes = SystemAPI.TryGetSingleton<ItemRecipes>(out var recipes) && recipes.Book.IsCreated;
+            var heldItem = SystemAPI.TryGetSingleton<SliceControl>(out var controls) ? controls.HeldItem : 0;
             foreach (var (view, body, move, hp, reaction, actor) in SystemAPI.Query<RefRO<ViewId>, RefRO<KinematicCharacterBody>,
                          RefRO<MoveState>, RefRO<Health>, RefRO<HitReaction>>().WithEntityAccess())
             {
@@ -256,22 +265,42 @@ namespace Emberdelve.View
                     ref var k = ref SystemAPI.GetComponent<CombatKitRef>(actor).Value.Value;
                     frame.Pitch = SystemAPI.GetComponent<LookAngles>(actor).Degrees.y;
                     frame.Bow = weapon.Weapon == k.Bow;
-                    frame.Preset = (int)k.Preset;
+                    frame.Preset = (int)k.VisualPreset;
+                    frame.Archer = k.Preset == SliceLoadout.Archer;
                     frame.StandEye = k.Eye;
                     frame.LowEye = k.LowEye;
                     frame.Loaded = ammo.Loaded > 0;
                     frame.Shield = k.HasShield && !frame.Bow && !weapon.Unshielded;
                     frame.Guard = SystemAPI.GetComponent<GuardState>(actor).Raised.IsValid;
                     frame.Drawing = draw.Start.IsValid;
+                    frame.BowShot = draw.Ready.IsValid && draw.Ready.IsNewerThan(tick);
                     frame.Charge = draw.Charge;
                     frame.Reloading = ammo.ReloadEnd.IsValid;
                     if (item.Pose != null)
                     {
                         if (hasRecipes && SystemAPI.HasComponent<ActiveWeapon>(actor))
                             ApplyArmor(item, SystemAPI.GetComponent<ActiveWeapon>(actor), ref recipes.Book.Value);
+                        if (!frame.Dead && hasRecipes && SystemAPI.HasComponent<UtilityAppearance>(actor))
+                        {
+                            if (own && heldItem != 0) frame.UtilityKey = Key(ref recipes.Book.Value, heldItem);
+                            var utility = SystemAPI.GetComponent<UtilityAppearance>(actor);
+                            if (utility.Start.IsValid && utility.Duration > 0)
+                            {
+                                int elapsed = tick.TicksSince(utility.Start);
+                                if (elapsed >= 0 && elapsed < utility.Duration)
+                                {
+                                    frame.UtilityItem = utility.Item;
+                                    frame.UtilityKey = item.Frame.UtilityItem == utility.Item
+                                        ? item.Frame.UtilityKey : Key(ref recipes.Book.Value, utility.Item);
+                                    frame.UtilityProgress = (elapsed + 1f) / utility.Duration;
+                                }
+                            }
+                        }
                         frame.Local = own;
                         frame.Fresh = item.Fresh;
-                        frame.Grounded = move.ValueRO.AirTicks == 0;
+                        // AirTicks uses the generous landing slowdown probe. Drive the pose
+                        // from actual motor support so takeoff is not applied halfway up the jump.
+                        frame.Grounded = move.ValueRO.Surface != 0;
                         frame.Sprinting = own && SystemAPI.HasComponent<PlayerCommand>(actor) && SystemAPI.GetComponent<PlayerCommand>(actor).Sprint;
                         ref var cls = ref SystemAPI.GetComponent<CharacterTuning>(actor).Class.Value;
                         float factor = SystemAPI.GetComponent<StatBlock>(actor).Movement;
@@ -358,6 +387,29 @@ namespace Emberdelve.View
     internal static class PoseContacts
     {
         [BurstCompile]
+        public static void CorpseSupport(ref CollisionWorld world, in float3 feet, out float3 point, out float3 normal)
+        {
+            point = feet;
+            normal = math.up();
+            var ray = new RaycastInput { Start = feet + math.up() * .08f, End = feet - math.up() * 8f,
+                Filter = new CollisionFilter { BelongsTo = (uint)CollisionLayers.Body, CollidesWith = (uint)CollisionLayers.World } };
+            if (!world.CastRay(ray, out var hit) || hit.SurfaceNormal.y <= .45f) return;
+            point = hit.Position;
+            // Span several treads. A single contact normal on stairs is always flat.
+            float3 slope = default;
+            for (int i = 0; i < 4; i++)
+            {
+                float3 axis = i < 2 ? new float3(1,0,0) : new float3(0,0,1);
+                float3 offset = axis * ((i & 1) == 0 ? .6f : -.6f);
+                ray.Start = point + offset + math.up() * .55f;
+                ray.End = point + offset - math.up() * .55f;
+                if (world.CastRay(ray, out var sample) && sample.SurfaceNormal.y > .45f)
+                    slope += offset * ((sample.Position.y - point.y) / (.6f * .6f * 2f));
+            }
+            normal = math.normalize(math.up() - slope);
+        }
+
+        [BurstCompile]
         public static int Blade(ref CollisionWorld world, in float3 start, in float3 end,
             in CollisionFilter solids, out float3 point)
         {
@@ -407,6 +459,18 @@ namespace Emberdelve.View
 #endif
                 if (!item.Hidden)
                 {
+                    if (item.Frame.Dead && item.Pose != null && hasWorld)
+                    {
+                        var origin = item.Object.transform.position;
+                        if (item.Frame.Fresh || item.CorpseFloor.normal.y == 0f || (origin - item.CorpseOrigin).sqrMagnitude > .0004f)
+                        {
+                            var world = physics.CollisionWorld;
+                            PoseContacts.CorpseSupport(ref world, origin, out var point, out var normal);
+                            item.CorpseOrigin = origin;
+                            item.CorpseFloor = new UnityEngine.Plane(normal, point);
+                        }
+                        item.Frame.CorpseFloor = item.CorpseFloor;
+                    }
                     if (item.Pose != null) item.Pose.Present(in item.Frame);
                     else item.Body?.Present(in item.Frame);
                 }
@@ -443,11 +507,26 @@ namespace Emberdelve.View
                 var flight = SystemAPI.GetBuffer<ProjectileState>(actor);
                 for (int i = 0; i < flight.Length; i++)
                 {
-                    if (item.Arrows.Count <= i)
+                    uint source = flight[i].Weapon;
+                    if (item.Arrows.Count <= i || item.ArrowWeapons[i] != source)
                     {
-                        var arrow = item.Monster != null ? item.Monster.CreateProjectile() :
-                            item.Pose.CreateArrow((int)SystemAPI.GetComponent<CombatKitRef>(actor).Value.Value.Preset);
-                        item.Arrows.Add(arrow);
+                        var visual = SystemAPI.GetComponent<CombatKitRef>(actor).Value.Value.VisualPreset;
+                        if (source != 0 && SystemAPI.HasBuffer<EquippableKit>(actor) &&
+                            EquippableKit.TryFind(SystemAPI.GetBufferLookup<EquippableKit>(true)[actor], source, out var launched))
+                            visual = launched.Visual;
+                        var arrow = item.Monster != null ? item.Monster.CreateProjectile() : item.Pose.CreateArrow((int)visual);
+                        if (i == item.Arrows.Count)
+                        {
+                            item.Arrows.Add(arrow);
+                            item.ArrowWeapons.Add(source);
+                        }
+                        else
+                        {
+                            item.Arrows[i].SetActive(false);
+                            UnityEngine.Object.Destroy(item.Arrows[i]);
+                            item.Arrows[i] = arrow;
+                            item.ArrowWeapons[i] = source;
+                        }
                     }
                     var model = item.Arrows[i];
                     if (!model.activeSelf) model.SetActive(true);
@@ -465,6 +544,7 @@ namespace Emberdelve.View
                     {
                         item.Monster.EndProjectile(item.Arrows[i],SystemAPI.GetComponent<AttackChoice>(actor));
                         item.Arrows.RemoveAt(i);
+                        item.ArrowWeapons.RemoveAt(i);
                     }
                 }
             }

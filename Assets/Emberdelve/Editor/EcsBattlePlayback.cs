@@ -410,7 +410,7 @@ namespace Emberdelve.EditorTools
                         hit = legacy.hit;
                         contact = release + legacy.offset;
                         flightEnd = contact + 1;
-                        next = release + Mathf.Max(legacy.offset + 2, Ticks(weapon.cooldown)) + gap;
+                        next = release + Mathf.Max(legacy.offset + 2, Ticks(Mathf.Max(weapon.cooldown,weapon.releaseRecoverySeconds))) + gap;
                     }
                 }
                 if (t == release)

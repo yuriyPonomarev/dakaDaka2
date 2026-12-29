@@ -13,7 +13,7 @@ namespace Emberdelve.Flow
     public static class EcsLoadoutSnapshot
     {
         public static bool TryStage(EntityManager em, Entity connection, int preset, string document,
-            ItemCatalog catalog, ItemUidRegistry ledger, out string reason)
+            ItemCatalog catalog, ItemUidRegistry ledger, out string reason, OfflineAmmunition ammo = null)
         {
             reason = "Invalid entry connection or preset";
             if (!em.WorldUnmanaged.IsServer() || !em.HasComponent<NetworkId>(connection) ||
@@ -22,7 +22,9 @@ namespace Emberdelve.Flow
             if (query.CalculateEntityCount() != 1) return false;
             var choices = query.GetSingletonBuffer<RoomLoadout>(true);
             if ((uint)preset >= (uint)choices.Length) return false;
-            var kit = em.GetComponentData<CombatKitRef>(choices[preset].Prefab).Value;
+            var prefab = choices[preset].Prefab;
+            var kit = em.GetComponentData<CombatKitRef>(prefab).Value;
+            var options = em.HasBuffer<EquippableKit>(prefab) ? em.GetBuffer<EquippableKit>(prefab, true) : default;
             var recipes = query.GetSingleton<ItemRecipes>();
             if (!LoadoutSnapshot.TryFromJson(document, out var saved, out reason)) return false;
             if (!saved.ChecksumMatches()) { reason = "Loadout checksum"; return false; }
@@ -32,7 +34,7 @@ namespace Emberdelve.Flow
                 return false;
             reason = "Invalid loadout dimensions, belt, weapon or duplicate identity";
             if (bag.Width != 10 || bag.Height != 5 || bag.ContainerId != Inventory.SnapshotContainerId ||
-                gear.ContainerId != Equipment.SnapshotContainerId) return false;
+                gear.ContainerId != Equipment.SnapshotContainerId || (uint)saved.weaponSet > 1) return false;
             var occupied = new HashSet<(ulong, ulong)>();
             using (var existing = em.CreateEntityQuery(typeof(InventoryItem)))
             using (var actors = existing.ToEntityArray(Allocator.Temp))
@@ -48,6 +50,7 @@ namespace Emberdelve.Flow
             var grants = new List<LootGrant>();
             var belt = new string[LoadoutSnapshot.BeltSlotCount];
             uint active = 0;
+            int twoHanded = 0, offhands = 0;
             ref var book = ref recipes.Book.Value;
             foreach (var container in new[] { bag, gear })
             foreach (var entry in container.Entries)
@@ -67,6 +70,8 @@ namespace Emberdelve.Flow
                     stack.ProfileHigh = ulong.Parse(uid.Substring(0,16), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
                     stack.ProfileLow = ulong.Parse(uid.Substring(16), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
                     if (!occupied.Add((stack.ProfileHigh, stack.ProfileLow))) return false;
+                    if (ammo != null && entry.Definition.grantedWeapon && entry.Definition.grantedWeapon.IsRanged)
+                        stack.Magazine = ammo.LoadedCount(uid);
                     stack.Rarity = (int)entry.Instance.Rarity;
                     stack.SearchTicks = book.Search[stack.Rarity];
                     foreach (var affix in entry.Instance.Affixes)
@@ -78,21 +83,31 @@ namespace Emberdelve.Flow
                 }
                 if (container == gear && EquipmentSlots.IsMainHand(entry.Slot))
                 {
-                    if (definition.Weapon != kit.Value.Sword && definition.Weapon != kit.Value.Bow) return false;
+                    if (definition.Weapon == 0) return false;
+                    if (options.IsCreated)
+                    {
+                        if (!EquippableKit.TryFind(options, definition.Weapon, out _)) return false;
+                    }
+                    else if (definition.Weapon != kit.Value.Sword && definition.Weapon != kit.Value.Bow) return false;
                     if (entry.Slot == EquipmentSlots.MainHandOf(saved.weaponSet)) active = definition.Weapon;
-                    stack.Y = definition.Weapon == kit.Value.Sword ? 1 : 12;
-                    if (grants.Exists(x => x.Stack.X == -1 && x.Stack.Y == (definition.Weapon == kit.Value.Sword ? 1 : 12)))
-                        return false;
+                    if (definition.TwoHanded) twoHanded |= 1 << EquipmentSlots.SetOf(entry.Slot);
                 }
+                if (container == gear && EquipmentSlots.IsOffHand(entry.Slot))
+                    offhands |= 1 << EquipmentSlots.SetOf(entry.Slot);
                 if (container == bag && stack.X >= bag.Width)
                     belt[stack.X - bag.Width] = entry.Instance == null ? "i:" + entry.Definition.itemId : "u:" + entry.Instance.UidText;
                 grants.Add(grant);
             }
-            if (active == 0) return false;
+            if ((offhands & twoHanded) != 0) return false;
+            if (active == 0)
+            {
+                if (saved.weaponSet != 0 || !options.IsCreated || !EquippableKit.TryFind(options, 0, out var unarmed)) return false;
+                active = unarmed.Weapon;
+            }
             for (int i = 0; i < belt.Length; ++i)
                 if ((belt[i] ?? "") != saved.belt[i]) return false;
             em.AddBuffer<LootGrant>(connection).CopyFrom(grants.ToArray());
-            em.AddComponentData(connection, new EntryLoadout { Preset = preset, Weapon = active });
+            em.AddComponentData(connection, new EntryLoadout { Preset = preset, Set = saved.weaponSet, Weapon = active });
             reason = null;
             return true;
         }

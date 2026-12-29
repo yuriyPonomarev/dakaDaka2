@@ -115,6 +115,51 @@ namespace Emberdelve.EditorTools
             if (EcsLoadoutSnapshot.TryStage(em, em.CreateEntity(typeof(NetworkId)), 0, original, catalog, null, out _))
                 throw new InvalidOperationException("Repeated profile UID");
             Debug.Log("[Items] entry checksum, belt, equipment, 128-bit identity and duplicate refusal OK");
+
+            // A warrior can take a sword and a rapier, both melee, into different sets.
+            em.DestroyEntity(conn);
+            var warrior = query.GetSingletonBuffer<RoomLoadout>(true)[(int)SliceLoadout.Warrior].Prefab;
+            em.SetComponentData(prefab, live.GetComponentData<CombatKitRef>(warrior));
+            em.AddBuffer<EquippableKit>(prefab).CopyFrom(live.GetBuffer<EquippableKit>(warrior, true));
+            var rapier = AssetDatabase.LoadAssetAtPath<ItemData>("Assets/Emberdelve/Data/Item_EmberFangBlade.asset");
+            if (!issuer.TryCreateInstance(rapier, 1, AffixRarity.Common, Array.Empty<AffixRecord>(), catalog.Authority,
+                    out var blade, out error)) throw new InvalidOperationException(error);
+            uint id = ItemRecipeImporter.Key(rapier.grantedWeapon);
+            var choices = em.GetBuffer<EquippableKit>(prefab, true);
+            if (!EquippableKit.TryFind(choices,id,out var equipped) || equipped.Value.Value.Sword != id ||
+                equipped.Value.Value.Preset != SliceLoadout.Warrior || equipped.Visual != SliceLoadout.Archer ||
+                equipped.Value.Value.VisualPreset != equipped.Visual || !equipped.Value.Value.HasShield ||
+                !EquippableKit.TryFind(choices,0,out var bare) || bare.Visual != SliceLoadout.Fists ||
+                bare.Value.Value.Preset != SliceLoadout.Warrior || bare.Value.Value.VisualPreset != bare.Visual)
+                throw new InvalidOperationException("Warrior rapier or unarmed profile missing");
+            saved.bag.entries[0].x = 10;
+            saved.weaponSet = 1;
+            var alternate = new ContainerEntry { slot = EquipmentSlot.AltWeapon.ToString(), item = blade.ToSnapshot() };
+            saved.equipment.entries = new[] { saved.equipment.entries[0], alternate };
+            conn = em.CreateEntity(typeof(NetworkId));
+            if (!EcsLoadoutSnapshot.TryStage(em, conn, 0, saved.Seal().ToJson(), catalog, null, out error))
+                throw new InvalidOperationException("Two melee sets: " + error);
+            var selected = em.GetComponentData<EntryLoadout>(conn);
+            bool positioned = false;
+            foreach (var grant in em.GetBuffer<LootGrant>(conn))
+                if (grant.Stack.Item == ItemRecipeImporter.Key(rapier) && grant.Stack.X == -1 &&
+                    grant.Stack.Y == (int)EquipmentSlot.AltWeapon) positioned = true;
+            if (selected.Set != 1 || selected.Weapon != id || !positioned)
+                throw new InvalidOperationException("Second melee set lost its weapon or position");
+            em.DestroyEntity(conn);
+            saved.equipment.entries = new[] { saved.equipment.entries[0] };
+            conn = em.CreateEntity(typeof(NetworkId));
+            if (EcsLoadoutSnapshot.TryStage(em, conn, 0, saved.Seal().ToJson(), catalog, null, out _) ||
+                em.HasBuffer<LootGrant>(conn) || em.HasComponent<EntryLoadout>(conn))
+                throw new InvalidOperationException("Empty secondary set accepted as active");
+            em.DestroyEntity(conn);
+            saved.weaponSet = 0;
+            saved.equipment.entries = new[] { alternate };
+            conn = em.CreateEntity(typeof(NetworkId));
+            if (!EcsLoadoutSnapshot.TryStage(em, conn, 0, saved.Seal().ToJson(), catalog, null, out error) ||
+                em.GetComponentData<EntryLoadout>(conn).Weapon != bare.Weapon)
+                throw new InvalidOperationException("Empty main hand did not resolve to fists: " + error);
+            Debug.Log("[Items] warrior rapier, two melee sets and empty hand OK");
         }
     }
 }

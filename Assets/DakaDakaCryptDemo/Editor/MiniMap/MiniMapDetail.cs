@@ -763,7 +763,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             m.Pool(x.L(tx + 0.08f, 1.85f, 0.1f), new Vector3(0.6f, 0.7f, 0.6f), 0.15f, seed);
         }
 
-        private static void DetBarricade(MiniModule m, Vector3 p, float yaw, float width)
+        private static void DetBarricade(MiniModule m, Vector3 p, float yaw, float width, bool centreGap = false)
         {
             var x = new KitXf(m, p, yaw);
             Geo g = m.g;
@@ -775,13 +775,16 @@ namespace DakaDaka.CryptDemo.EditorTools
                 // 1.2 m Blender segments side by side, the 1.2 m gap kept at the +X end
                 int n = Mathf.Max(1, Mathf.FloorToInt((x1 - x0) / 1.2f + 0.2f));
                 int v = rng.Next(0, 3);
+                // Keep the passage on the stair axis. The mesh, solid and the torch
+                // on the final section must all use the same end of the line.
+                float opening = centreGap && n >= 2 ? width - n * 1.2f : 0f;
                 for (int i = 0; i < n; i++)
                 {
-                    float cx = x0 + 0.6f + i * 1.2f;
+                    float cx = x0 + 0.6f + i * 1.2f + (i >= n / 2 ? opening : 0f);
                     DetPut(m, "Barricade_" + (char)('A' + (v + i) % 3), x.L(cx, 0f, 0f), yaw);
                     KitSolid(x, "Barricade" + i, new Vector3(cx - 0.6f, 0f, -0.45f), new Vector3(cx + 0.6f, 1.2f, 0.45f));
                 }
-                DetBarricadeLights(m, x, x0, x0 + n * 1.2f, width * 0.5f);
+                DetBarricadeLights(m, x, x0, x0 + n * 1.2f + opening, width * 0.5f);
                 return;
             }
             float cur = x0;

@@ -25,6 +25,26 @@ namespace Emberdelve.Simulation.Combat
             new CueEvent { Type = kind, Tick = tick, Source = id, Point = point, Strength = .8f, Pitch = 1 };
     }
 
+    // Blob pointers are local, while the actual weapon and set are restored by NetCode.
+    // Rebind after each rollback, including interpolated players for the presentation pass.
+    [WorldSystemFilter(WorldSystemFilterFlags.ClientSimulation)]
+    [UpdateInGroup(typeof(CommandStage), OrderFirst = true)]
+    [BurstCompile]
+    public partial struct EquippedProfileSystem : ISystem
+    {
+        [BurstCompile]
+        public void OnUpdate(ref SystemState state)
+        {
+            foreach (var (weapon, gear, kit, options) in SystemAPI.Query<RefRO<WeaponState>, RefRO<ActiveWeapon>,
+                         RefRW<CombatKitRef>, DynamicBuffer<EquippableKit>>())
+            {
+                if (!gear.ValueRO.Equipped) continue;
+                if (EquippableKit.TryFind(options, weapon.ValueRO.Weapon, out var match) && kit.ValueRO.Value != match.Value)
+                    kit.ValueRW.Value = match.Value;
+            }
+        }
+    }
+
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation | WorldSystemFilterFlags.ClientSimulation)]
     [UpdateInGroup(typeof(StrikeStage), OrderFirst = true)]
     [BurstCompile]
@@ -34,12 +54,21 @@ namespace Emberdelve.Simulation.Combat
         public void OnUpdate(ref SystemState state)
         {
             if (SystemAPI.GetSingleton<NetworkTime>().IsPartialTick) return;
-            foreach (var (cmd, queue) in SystemAPI.Query<RefRO<PlayerCommand>, DynamicBuffer<ActionIntent>>().WithAll<Simulate>())
+            foreach (var (cmd, queue, actor) in SystemAPI.Query<RefRO<PlayerCommand>, DynamicBuffer<ActionIntent>>().WithAll<Simulate>().WithEntityAccess())
             {
                 ref readonly var input = ref cmd.ValueRO;
+                bool swap = input.Swap.IsSet;
+                if ((input.WeaponOne.IsSet || input.WeaponTwo.IsSet) && SystemAPI.HasComponent<WeaponState>(actor))
+                {
+                    // Resolve the requested slot on the simulation tick, never against a lagging HUD.
+                    ref var kit = ref SystemAPI.GetComponent<CombatKitRef>(actor).Value.Value;
+                    var hands = SystemAPI.GetComponent<WeaponState>(actor);
+                    bool equipped = SystemAPI.HasComponent<ActiveWeapon>(actor) && SystemAPI.GetComponent<ActiveWeapon>(actor).Equipped;
+                    swap = input.WeaponOne.IsSet != (equipped ? hands.Set == 0 : kit.IsPrimary(hands.Weapon));
+                }
                 queue.Clear();
                 queue.Add(new ActionIntent { Press = input.Attack.IsSet, Held = input.AttackHeld && !input.Guard, Release = input.Release.IsSet,
-                    Block = input.Guard, Reload = input.Reload.IsSet, Swap = input.Swap.IsSet,
+                    Block = input.Guard, Reload = input.Reload.IsSet, Swap = swap,
                     Offhand = input.Offhand.IsSet, Skill = input.FirstSkill.IsSet ? 1 : input.SecondSkill.IsSet ? 2 : 0 });
             }
         }
@@ -66,6 +95,15 @@ namespace Emberdelve.Simulation.Combat
                     continue;
                 }
                 ref var input = ref requests.ElementAt(0);
+                if (SystemAPI.HasComponent<UtilityAppearance>(entity))
+                {
+                    var use = SystemAPI.GetComponent<UtilityAppearance>(entity);
+                    if (use.Start.IsValid)
+                    {
+                        // Only changing hands can interrupt a bandage here.
+                        input = use.Interruptible ? new ActionIntent { Swap = input.Swap, Offhand = input.Offhand } : default;
+                    }
+                }
                 if (SystemAPI.HasComponent<WeaponState>(entity))
                 {
                     var weapon = SystemAPI.GetComponent<WeaponState>(entity);
@@ -76,7 +114,7 @@ namespace Emberdelve.Simulation.Combat
                         input.Swap = input.Offhand = false;
                         input.Skill = 0;
                     }
-                    if (occupied) input.Block = false;
+                    if (occupied || SystemAPI.GetComponent<AmmoState>(entity).ReloadEnd.IsValid) input.Block = false;
                     var riposte = SystemAPI.GetComponent<RiposteWindow>(entity);
                     bool canCounter = CombatClock.Waiting(time.ServerTick, riposte.Until) &&
                         (!hp.ValueRO.Hurt.IsValid || riposte.Granted.IsNewerThan(hp.ValueRO.Hurt));
@@ -103,7 +141,7 @@ namespace Emberdelve.Simulation.Combat
             bool server = state.WorldUnmanaged.IsServer();
             var now = time.ServerTick;
             foreach (var (input, weapon, combo, kit, stops, cues, entity) in SystemAPI.Query<DynamicBuffer<ActionIntent>,
-                         RefRW<WeaponState>, RefRW<ComboState>, RefRO<CombatKitRef>, DynamicBuffer<StrikeStop>,
+                         RefRW<WeaponState>, RefRW<ComboState>, RefRW<CombatKitRef>, DynamicBuffer<StrikeStop>,
                          DynamicBuffer<CueEvent>>().WithAll<Simulate>().WithEntityAccess())
             {
                 ref var w = ref weapon.ValueRW;
@@ -138,8 +176,22 @@ namespace Emberdelve.Simulation.Combat
                 var cmd = input[0];
                 if (cmd.Swap || cmd.Offhand)
                 {
-                    if (cmd.Swap) w.Weapon = w.Weapon == k.Bow ? k.Sword : k.Bow;
-                    else if (k.HasShield) w.Unshielded = !w.Unshielded;
+                    var gear = SystemAPI.HasComponent<ActiveWeapon>(entity) ? SystemAPI.GetComponent<ActiveWeapon>(entity) : default;
+                    if (cmd.Swap && gear.Equipped)
+                    {
+                        int target = w.Set == 0 ? 1 : 0;
+                        uint id = gear.WeaponAt(target);
+                        if (id == 0 || !SystemAPI.HasBuffer<EquippableKit>(entity) ||
+                            !EquippableKit.TryFind(SystemAPI.GetBufferLookup<EquippableKit>(true)[entity], id, out var selected)) continue;
+                        w.Set = target;
+                        w.Weapon = id;
+                        w.Step = 0;
+                        w.Stopped = default;
+                        w.Unshielded = !gear.ShieldAt(target);
+                        kit.ValueRW.Value = selected.Value;
+                    }
+                    else if (cmd.Swap) w.Weapon = w.Weapon == k.Bow ? k.Sword : k.Bow;
+                    else if (k.HasShield && (!gear.Equipped || gear.ShieldAt(w.Set))) w.Unshielded = !w.Unshielded;
                     chain = default;
                     input.ElementAt(0) = default;
                     continue;

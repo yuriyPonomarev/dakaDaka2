@@ -13,6 +13,7 @@ namespace Emberdelve.View
     {
         GameObject Rubble { get; }
         void Opening(int a, int b, Vector3 at, Vector3 inward, bool secret);
+        void Passage(Transform lever, Vector3 threshold, bool open);
         void Complete(GameObject[] rooms, Transform fixtures);
         bool HidesBody(Vector3 feet);
         void Bind(Camera camera);
@@ -81,7 +82,7 @@ namespace Emberdelve.View
         public Material BarrelSurface;
         private readonly GameObject[] rooms = new GameObject[9];
         private readonly Dictionary<Entity,GameObject> props = new();
-        private readonly Dictionary<Entity,bool> doorStates = new();
+        private readonly Dictionary<Entity,(Transform Hinge, float Swing)> doorStates = new();
 #if UNITY_EDITOR
         public System.Collections.Generic.IReadOnlyList<GameObject> ReviewRooms => rooms;
         public GameObject ReviewProp(Entity prop) => props.TryGetValue(prop,out var model) ? model : null;
@@ -96,6 +97,7 @@ namespace Emberdelve.View
             detailMeshes.Clear();
         }
         private Transform fixtures;
+        private bool passageOpen;
         private uint layout;
         private int loaded;
         public IRaidEffectsView Effects { get; private set; }
@@ -166,7 +168,7 @@ namespace Emberdelve.View
             go.transform.SetParent(parent,false);
             var prefab = source.transform;
             go.transform.SetPositionAndRotation(position,rotation);
-            bool original = Effects != null && source != Lamp;
+            bool original = source == Door || (Effects != null && source != Lamp);
             if (original)
             {
                 CopySurface(prefab,go);
@@ -323,9 +325,21 @@ namespace Emberdelve.View
                 Vector3 p = pose.ValueRO.Position;
                 Quaternion rotation = pose.ValueRO.Rotation;
                 bool changed = status.ValueRO.Changed;
-                if (!props.TryGetValue(entity,out var go))
+                bool created = !props.TryGetValue(entity,out var go);
+                if (created)
                 {
-                    if (kind == PropKind.Barrel)
+                    if (kind == PropKind.Lever)
+                    {
+                        go = new GameObject("Hidden passage");
+                        go.transform.SetParent(root.transform,false);
+                        go.transform.SetPositionAndRotation(p,rotation);
+                    }
+                    else if (kind == PropKind.Passage)
+                    {
+                        go = Model(Wall,root.transform,p,rotation,false);
+                        Model(Wall,go.transform,p,rotation*Quaternion.Euler(0,180,0),false);
+                    }
+                    else if (kind == PropKind.Barrel)
                     {
                         if (!BarrelMesh || !BarrelSurface) continue;
                         go = new GameObject("RusticBarrel");
@@ -338,12 +352,24 @@ namespace Emberdelve.View
                         go.transform.localScale = scale;
                         go.transform.SetPositionAndRotation(p-rotation*Vector3.Scale(b.center,scale),rotation);
                     }
+                    else if (kind == PropKind.Closure)
+                    {
+                        var map = SystemAPI.GetSingleton<FloorMap>().Plan;
+                        var cell = map.Value.Cells[prop.ValueRO.Room];
+                        var room = GetModule(map.Value.Message.Floor,cell.Module);
+                        var panel = RoomDressing.Panel(room.transform,prop.ValueRO.Index,cell.Turns);
+                        go = new GameObject(panel.name);
+                        go.transform.SetParent(fixtures,false);
+                        go.transform.SetPositionAndRotation(p,Quaternion.Euler(0,90*cell.Turns,0)*panel.localRotation);
+                        go.transform.localScale = panel.localScale;
+                        CopySurface(panel,go);
+                    }
                     else if (kind == PropKind.Wall && Effects != null)
                     {
                         var map = SystemAPI.GetSingleton<FloorMap>().Plan;
                         var seam = map.Value.Seams[prop.ValueRO.Index];
                         var halfPlug = seam.Fill == Rules.SeamFill.Rubble && Effects.Rubble ? Effects.Rubble : Wall;
-                        var at = p-Vector3.up*2.5f;
+                        var at = p-Vector3.up*1.35f;
                         go = Model(halfPlug,fixtures,at,rotation,false);
                         if (seam.B >= 0)
                             Model(halfPlug,go.transform,at,rotation*Quaternion.Euler(0,180,0),false);
@@ -352,21 +378,39 @@ namespace Emberdelve.View
                     {
                         var model = kind == PropKind.Door ? Door : kind == PropKind.Lamp ? Lamp : Wall;
                         if (!model) continue;
-                        float half = kind == PropKind.Door ? 1.19f : kind == PropKind.Lamp ? .8f : 2.5f;
-                        go = Model(model,kind == PropKind.Closure ? fixtures : root.transform,p-Vector3.up*half,rotation,false);
-                        if (kind == PropKind.Closure) go.transform.localScale = new Vector3(2,1,1);
+                        float half = kind == PropKind.Door ? 1.19f : kind == PropKind.Lamp ? .8f : 1.35f;
+                        go = Model(model,root.transform,p-Vector3.up*half,rotation,false);
                     }
                     if (kind == PropKind.Lamp)
                         Feedback.WorldLightAppearance.Configure(AddLamp(go,Vector3.up*1.6f,new Color(1,.54f,.22f),3,8));
                     props.Add(entity,go);
                 }
+                if (kind == PropKind.Lever)
+                {
+                    if (created || passageOpen != changed)
+                    {
+                        passageOpen = changed;
+                        Effects?.Passage(go.transform,SystemAPI.GetComponent<PassageLever>(entity).Threshold,changed);
+                    }
+                    continue;
+                }
+                if (kind == PropKind.Passage)
+                {
+                    float lift = changed ? 3.1f : 0f;
+                    if (go.transform.position.y != lift) go.transform.position = p + Vector3.up*lift;
+                    continue;
+                }
                 if (kind == PropKind.Door)
                 {
-                    if (doorStates.TryGetValue(entity,out bool previous) && previous == changed) continue;
-                    doorStates[entity] = changed;
-                    var turn = changed ? Quaternion.Euler(0,90,0) : Quaternion.identity;
-                    var hinge = Vector3.left*.93f;
-                    go.transform.SetPositionAndRotation(p-Vector3.up*1.19f+rotation*(hinge-turn*hinge),rotation*turn);
+                    // Plug_Door has a masonry frame on its root. Only the leaf pivots.
+                    float target = changed ? 1f : 0f;
+                    if (!doorStates.TryGetValue(entity,out var door))
+                        door = (go.transform.Find("Hinge"),target);
+                    else if (door.Swing == target) continue;
+                    else door.Swing = Mathf.MoveTowards(door.Swing,target,UnityEngine.Time.deltaTime/.43f);
+                    if (door.Hinge)
+                        door.Hinge.localRotation = Quaternion.Euler(0,Mathf.SmoothStep(0,95,door.Swing),0);
+                    doorStates[entity] = door;
                 }
                 if (kind == PropKind.Barrel && changed && go.activeSelf)
                 {
