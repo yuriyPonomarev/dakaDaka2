@@ -81,9 +81,9 @@ namespace Emberdelve.Simulation.Player
         public void OnUpdate(ref SystemState state)
         {
             var world = SystemAPI.GetSingleton<PhysicsWorldSingleton>();
-            foreach (var (cmd, stats, tuning, motion, pose, shape, output, entity) in
+            foreach (var (cmd, stats, tuning, motion, pose, output, entity) in
                 SystemAPI.Query<RefRO<PlayerCommand>, RefRO<MovementStats>, RefRO<CharacterTuning>, RefRO<MoveState>,
-                    RefRO<LocalTransform>, RefRW<PhysicsCollider>, RefRW<MoveParams>>().WithAll<Simulate>().WithEntityAccess())
+                    RefRO<LocalTransform>, RefRW<MoveParams>>().WithAll<Simulate>().WithEntityAccess())
             {
                 var input = cmd.ValueRO;
                 ref var cls = ref tuning.ValueRO.Class.Value;
@@ -96,7 +96,6 @@ namespace Emberdelve.Simulation.Player
                             new CollisionFilter { BelongsTo = (uint)CollisionLayers.Body, CollidesWith = (uint)CollisionLayers.World }))
                         low = !low;
                 }
-                shape.ValueRW.Value = low ? tuning.ValueRO.Crouching : tuning.ValueRO.Standing;
                 var weapon = SystemAPI.GetComponent<WeaponState>(entity);
                 var block = SystemAPI.GetComponent<StatBlock>(entity);
                 float factor = block.Movement;
@@ -132,6 +131,18 @@ namespace Emberdelve.Simulation.Player
             foreach (var (steer, stats, block, reaction, output) in SystemAPI.Query<RefRO<Steering>, RefRO<MovementStats>, RefRO<StatBlock>, RefRO<HitReaction>, RefRW<MoveParams>>()
                          .WithAll<Simulate>())
                 output.ValueRW = new MoveParams { Direction = steer.ValueRO.Direction, PassTarget = steer.ValueRO.PassTarget, Speed = reaction.ValueRO.Kind == 3 ? 0 : (steer.ValueRO.Speed > 0 ? steer.ValueRO.Speed : stats.ValueRO.Walk) * block.ValueRO.Movement };
+
+            // Select a baked shape before the physics world is built. Include interpolated ghosts:
+            // a dead remote actor must also be passable to the locally predicted motor.
+            foreach (var (tuning, shape, motion, move, dead, simulated) in
+                SystemAPI.Query<RefRO<CharacterTuning>, RefRW<PhysicsCollider>, RefRO<MoveState>, RefRW<MoveParams>,
+                    EnabledRefRO<Dead>, EnabledRefRO<Simulate>>().WithOptions(EntityQueryOptions.IgnoreComponentEnabledState))
+            {
+                if (dead.ValueRO) move.ValueRW = default;
+                bool low = simulated.ValueRO ? move.ValueRO.Crouch : motion.ValueRO.Crouched;
+                shape.ValueRW.Value = dead.ValueRO ? tuning.ValueRO.Fallen :
+                    low ? tuning.ValueRO.Crouching : tuning.ValueRO.Standing;
+            }
         }
     }
 

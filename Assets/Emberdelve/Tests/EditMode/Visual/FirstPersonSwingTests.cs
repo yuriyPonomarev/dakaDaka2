@@ -541,6 +541,9 @@ namespace Emberdelve.Tests.Visual
                 var visual = WeaponVisualBuilder.Build(EmberdelveViewmodelPreview.FindWeapon("ember_crossbow"), scene.Camera.transform, scene.Camera.transform);
                 var bolt = visual.transform.Find("Crossbow_Bolt");
                 var left = visual.transform.Find("Crossbow_String/Left");
+                Assert.AreEqual(new Vector3(0f,0f,.4f), visual.Muzzle.localPosition);
+                Assert.IsNull(visual.Muzzle.GetComponent<Renderer>(), "a launch point must not draw a pixel beside the bolt");
+                Assert.IsNull(visual.Muzzle.GetComponent<Collider>());
                 Vector3 muzzle = visual.Muzzle.position;
                 visual.SetCrossbowState(true, false, 0f);
                 Assert.IsTrue(bolt.gameObject.activeSelf);

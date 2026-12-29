@@ -14,6 +14,7 @@ namespace Emberdelve.UI
     public sealed partial class HudController : IRaidHud
     {
         private bool _snapshotOnly;
+        private NetworkTick _lastMarker;
         private Camera _raidCamera;
         private CharacterClassData _raidClass;
         private SkillData[] _raidSkills;
@@ -112,6 +113,13 @@ namespace Emberdelve.UI
             if (!_canvas) return;
             _canvas.enabled = true;
             TickIndicators();
+            var hit = frame.Weapon.ConfirmedHit;
+            if (hit.IsValid && (!_lastMarker.IsValid || hit.IsNewerThan(_lastMarker)))
+            {
+                _lastMarker = hit;
+                if (frame.Now.TicksSince(hit) < C.SliceRoom.Hz / 2)
+                    ShowConfirmedHit(frame.Weapon.HitZone, false);
+            }
             if (_hpShown != frame.Health.Value || _maxShown != frame.Health.Max)
             {
                 if (frame.Health.Value < _hpShown) _vignetteTimer = VignetteDuration;

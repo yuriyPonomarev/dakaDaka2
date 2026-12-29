@@ -1093,11 +1093,16 @@ namespace Emberdelve.UI
         private void OnDamageDealt(int playerId, HitFeedback feedback)
         {
             if (!PlayerView.Shows(playerId)) return;
+            ShowConfirmedHit(feedback.Location, feedback.Headshot);
+        }
+
+        private void ShowConfirmedHit(HitLocation location, bool headshot)
+        {
             if (_hitMarker != null)
             {
                 // B2: the marker's look follows the authority's hit location of a hit the local player dealt.
-                HitMarkerStyle style = HitMarkerStyleFor(feedback.Location, feedback.Headshot);
-                _lastHitLocation = feedback.Location;
+                HitMarkerStyle style = HitMarkerStyleFor(location, headshot);
+                _lastHitLocation = location;
                 if (_hitSlashA != null) _hitSlashA.color = style.Color;
                 if (_hitSlashB != null) _hitSlashB.color = style.Color;
                 _hitMarker.localScale = new Vector3(style.Scale, style.Scale, 1f);

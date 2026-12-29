@@ -17,6 +17,70 @@ namespace Emberdelve.UI
             DynamicBuffer<SearchProgress> external, DynamicBuffer<ItemAffix> revealed, DynamicBuffer<ItemAffix> properties);
     }
 
+    public static class InventoryDrag
+    {
+        // The panel's Y axis points up, but bag rows run down from the top.
+        // Keep the grabbed cell under the pointer, sliding the footprint in at the edges.
+        public static Vector2Int Origin(Rect tile, Vector2 press, int width, int height,
+            int x, int y, int columns, int rows)
+        {
+            var grab = Rect.PointToNormalized(tile, press);
+            int dx = Mathf.Min(width - 1, Mathf.FloorToInt(grab.x * width));
+            int dy = Mathf.Max(0, height - 1 - Mathf.FloorToInt(grab.y * height));
+            return new Vector2Int(Mathf.Clamp(x - dx, 0, Mathf.Max(0, columns - width)),
+                Mathf.Clamp(y - dy, 0, Mathf.Max(0, rows - height)));
+        }
+    }
+
+    // A quick equip is always one request. The server validates the target and
+    // finds room for displaced gear before it releases the original stack.
+    public static class InventoryShortcut
+    {
+        public static InventoryRequest FromLoot(ulong uid,int slot,DynamicBuffer<InventoryItem> owner)
+        {
+            // Armour and jewellery use their worn slots. Weapons and loose loot go into the bag.
+            int target = slot >= 3 && slot <= 11 ? slot : -1;
+            if (target == 10 || target == 11)
+            {
+                bool left = false, right = false;
+                foreach (var row in owner)
+                {
+                    if (row.X != -1) continue;
+                    left |= row.Y == 10;
+                    right |= row.Y == 11;
+                }
+                // With both rings worn, replacing one needs an explicit drag.
+                target = !left ? 10 : !right ? 11 : -1;
+            }
+            return new InventoryRequest { Action = InventoryAction.Take, Source = uid, X = -1, Y = target };
+        }
+
+        public static InventoryRequest FromBag(in InventoryItem row,in ItemSpec spec,ContainerKind open,
+            DynamicBuffer<InventoryItem> owner)
+        {
+            if (spec.Slot > 0 && spec.BeltLimit == 0)
+                return new InventoryRequest { Action = InventoryAction.Equip, Source = row.Uid };
+            if (open == ContainerKind.Chest)
+                return new InventoryRequest { Action = InventoryAction.Store, Source = row.Uid, X = -1, Y = -1 };
+            if (spec.BeltLimit >= row.Count)
+            {
+                int occupied = 0;
+                foreach (var stack in owner)
+                {
+                    if (stack.X < 10) continue;
+                    if (stack.Item == row.Item && stack.Count < spec.BeltLimit)
+                        return new InventoryRequest { Action = InventoryAction.Belt, Source = row.Uid, X = stack.X-10 };
+                    occupied |= 1 << (stack.X-10);
+                }
+                for (int n=0;n<6;n++)
+                    if ((occupied & (1 << n)) == 0)
+                        return new InventoryRequest { Action = InventoryAction.Belt, Source = row.Uid, X = n };
+            }
+            return spec.Heal <= 0 && spec.Slot > 0
+                ? new InventoryRequest { Action = InventoryAction.Equip, Source = row.Uid } : default;
+        }
+    }
+
     // One retained canvas for the local owner. All hit testing uses the same reference space as the grid.
     internal sealed class InventoryWindow
     {

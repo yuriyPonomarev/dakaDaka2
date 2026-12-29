@@ -54,10 +54,10 @@ namespace Emberdelve.Simulation.World
         }
 
         public static Entity Put(EntityCommandBuffer ecb, PropKind kind, int index, int room,
-            float3 point, quaternion rotation, BlobAssetReference<Collider> shape)
+            float3 point, quaternion rotation, BlobAssetReference<Collider> shape, VesselMesh vessel = default)
         {
             var e = ecb.CreateEntity();
-            ecb.AddComponent(e,new FloorProp { Kind = kind, Index = index, Room = room });
+            ecb.AddComponent(e,new FloorProp { Kind = kind, Index = index, Room = room, Vessel = vessel });
             ecb.AddComponent(e,new PropState());
             ecb.AddComponent(e,LocalTransform.FromPositionRotation(point,rotation));
             ecb.AddComponent(e,new LocalToWorld { Value = float4x4.TRS(point,rotation,new float3(1)) });
@@ -67,7 +67,9 @@ namespace Emberdelve.Simulation.World
             if (kind == PropKind.Lamp) ecb.AddComponent(e,new WorldLight());
             if (kind == PropKind.Barrel)
             {
-                ecb.AddComponent(e,new Breakable { Remaining = 24 });
+                if ((uint)index >= FloorChanges.Capacity)
+                    throw new System.InvalidOperationException("Vessel count exceeds the floor snapshot capacity");
+                ecb.AddComponent(e,new Breakable { Remaining = vessel.Sides > 0 ? 8 : 24 });
                 ecb.AddBuffer<PropHit>(e);
             }
             if (kind == PropKind.Door || kind == PropKind.Lamp || kind == PropKind.Barrel || kind == PropKind.Lever)

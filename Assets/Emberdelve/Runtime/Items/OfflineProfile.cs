@@ -55,6 +55,7 @@ namespace Emberdelve.Items
         private LoadoutSnapshot _departingKit;
         private bool _royaleDeparture;
         private OfflineAmmunition _departingAmmo;
+        private PreparationState _beforePacking;
         public void Dispose() { _raidLease?.Dispose(); _raidLease = null; }
         private readonly ItemIdentityIssuer _issuer = ItemIdentityIssuer.CreateLocalTrusted();
         public PreparationState Snapshot => _state.Clone();
@@ -280,8 +281,17 @@ namespace Emberdelve.Items
             next.Ready.bag.entries = Array.Empty<ContainerEntry>(); Normalize(next.Ready);
             return Commit(next, out reason);
         }
+        // The lobby keeps its separate ammunition counters. A live raid owns only
+        // physical stacks and UID-bound magazines, including when a player changes class weapons.
+        public bool BeginEcsRaid(bool royale, out string raidId, out LoadoutSnapshot kit, out OfflineAmmunition ammo, out string reason) =>
+            royale ? BeginRoyaleRaid(true, out raidId, out kit, out ammo, out reason)
+                   : BeginRaid(true, out raidId, out kit, out ammo, out reason);
+
         /// <summary>Atomically parks owned preparation and issues a fresh base kit. Cancelled launches cannot farm supplies.</summary>
-        public bool BeginRoyaleRaid(out string raidId, out LoadoutSnapshot kit, out OfflineAmmunition ammo, out string reason)
+        public bool BeginRoyaleRaid(out string raidId, out LoadoutSnapshot kit, out OfflineAmmunition ammo, out string reason) =>
+            BeginRoyaleRaid(false, out raidId, out kit, out ammo, out reason);
+
+        private bool BeginRoyaleRaid(bool pack, out string raidId, out LoadoutSnapshot kit, out OfflineAmmunition ammo, out string reason)
         {
             raidId = null; kit = null; ammo = null;
             if (!CanEdit(_state.Revision, out reason)) return false;
@@ -339,6 +349,7 @@ namespace Emberdelve.Items
             for (int i = 0; i < weapons.Length; i++) if (weapons[i] != null && weapons[i].IsRanged)
                 suppliedAmmo.SetReserve(weapons[i].weaponId, Math.Max(0, Math.Min(reserves[i], AmmoCarryRules.Capacity(_class, weapons[i].weaponId))), false);
             if (!suppliedAmmo.TryValidate(Owned(supplied.Ready), _catalog, _class, out reason)) return false;
+            if (pack && !PackReserves(supplied.Ready, suppliedAmmo, null, out reason)) return false;
             try { _raidLease = new FileStream(_path + ".raidlock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             { reason = "This profile is already in a raid in another game instance"; return false; }
@@ -349,7 +360,10 @@ namespace Emberdelve.Items
         }
         public bool BeginRaid(out string raidId, out LoadoutSnapshot kit, out string reason) =>
             BeginRaid(out raidId, out kit, out _, out reason);
-        public bool BeginRaid(out string raidId, out LoadoutSnapshot kit, out OfflineAmmunition ammo, out string reason)
+        public bool BeginRaid(out string raidId, out LoadoutSnapshot kit, out OfflineAmmunition ammo, out string reason) =>
+            BeginRaid(false, out raidId, out kit, out ammo, out reason);
+
+        private bool BeginRaid(bool pack, out string raidId, out LoadoutSnapshot kit, out OfflineAmmunition ammo, out string reason)
         {
             raidId = null; kit = null; ammo = null;
             if (!CanEdit(_state.Revision, out reason)) return false;
@@ -361,10 +375,14 @@ namespace Emberdelve.Items
                 loaded = next.Ammunition.loaded.Where(e => readyUids.Contains(e.uid)).Select(e => e.Clone()).ToArray(),
                 carried = next.Ammunition.carried.Select(e => e.Clone()).ToArray()
             };
+            var prior = pack && outgoingAmmo.carried.Length != 0 ? _state : null;
+            if (prior != null && !PackReserves(outgoing, outgoingAmmo, next.Ammunition, out reason))
+            { Dispose(); return false; }
             next.Ammunition.loaded = next.Ammunition.loaded.Where(e => !readyUids.Contains(e.uid)).ToArray();
             next.Ammunition.carried = Array.Empty<OfflineAmmunition.ReserveEntry>();
             next.ActiveRaid = Guid.NewGuid().ToString("N"); next.Ready = EmptyLoadout();
             if (!Commit(next, out reason)) { Dispose(); return false; }
+            _beforePacking = prior;
             _royaleDeparture = false; _departingKit = outgoing.Clone(); _departingAmmo = outgoingAmmo.Clone();
             raidId = next.ActiveRaid; kit = outgoing; ammo = outgoingAmmo; return true;
         }
@@ -384,7 +402,10 @@ namespace Emberdelve.Items
                 extracted.ToJson() != _departingKit.ToJson() || ammo.ToJson() != _departingAmmo.ToJson()))
             { reason = "Cancellation must restore the exact departing kit and ammunition"; return false; }
             var next = _state.Clone(); next.ActiveRaid = ""; if (!cancelled) next.Supplied = "";
-            if (extracted != null && !(cancelled && _royaleDeparture))
+            // Restore the exact pre-launch layout and counters on a refused admission.
+            // This also rolls back the overflow already credited to storage by BeginRaid.
+            if (cancelled && _beforePacking != null) next = _beforePacking.Clone();
+            else if (extracted != null && !(cancelled && _royaleDeparture))
             {
                 next.Ready = extracted.Clone();
                 next.Ammunition.loaded = next.Ammunition.loaded.Concat(ammo.loaded.Select(e => e.Clone())).ToArray();
@@ -392,7 +413,7 @@ namespace Emberdelve.Items
             }
             Normalize(next.Ready);
             if (!Commit(next, out reason)) return false;
-            _departingKit = null; _departingAmmo = null; _royaleDeparture = false;
+            _departingKit = null; _departingAmmo = null; _beforePacking = null; _royaleDeparture = false;
             Dispose(); return true;
         }
         private static IEnumerable<ItemSnapshot> Owned(LoadoutSnapshot kit) =>
@@ -581,16 +602,7 @@ namespace Emberdelve.Items
             foreach (var (container, itemId, units) in owed)
             {
                 if (!_catalog.TryResolveItem(itemId, out var definition, out reason)) return false;
-                int left = units;
-                while (left > 0)
-                {
-                    int before = LooseUnits(container, itemId);
-                    var stack = new ItemSnapshot { itemId = itemId, quantity = Math.Min(left, definition.StackLimitForFootprint), uid = "", rarity = 0, affixes = Array.Empty<AffixSnapshot>() };
-                    Add(container, stack, null, out _);
-                    int placed = LooseUnits(container, itemId) - before;
-                    if (placed <= 0) break;
-                    left -= placed;
-                }
+                int left = PackLooseRounds(container, definition, units);
                 if (left > 0)
                 {
                     var weapon = OfflineAmmunition.ResolveWeapon(_catalog, definition.ammoWeaponId);
@@ -602,6 +614,44 @@ namespace Emberdelve.Items
             state.Stash.Seal(); Normalize(state.Ready);
             replaced = true; reason = null; return true;
         }
+        private bool PackReserves(LoadoutSnapshot kit, OfflineAmmunition ammo, OfflineAmmunition storage, out string reason)
+        {
+            foreach (var reserve in ammo.carried)
+            {
+                var weapon = OfflineAmmunition.ResolveWeapon(_catalog, reserve.weaponId);
+                var rounds = weapon ? weapon.recoveredAmmo : null;
+                if (!rounds || !rounds.IsRecoveredAmmo || !rounds.MatchesAmmo(weapon))
+                { reason = "Missing ammunition item for " + reserve.weaponId; return false; }
+                int left = PackLooseRounds(kit.bag, rounds, reserve.quantity);
+                if (left <= 0) continue;
+                // Generated supplies may not be credited to storage on a cancelled launch.
+                if (storage == null || storage.StoredCount(reserve.weaponId) > OfflineAmmunition.StoredCapacity - left)
+                { reason = "No room to store excess " + rounds.displayName; return false; }
+                storage.SetReserve(reserve.weaponId, storage.StoredCount(reserve.weaponId) + left, true);
+            }
+            ammo.carried = Array.Empty<OfflineAmmunition.ReserveEntry>();
+            Normalize(kit);
+            reason = null;
+            return true;
+        }
+
+        private int PackLooseRounds(ContainerSnapshot container, ItemData definition, int left)
+        {
+            string itemId = definition.itemId;
+            while (left > 0)
+            {
+                int before = LooseUnits(container, itemId);
+                var stack = new ItemSnapshot { itemId = itemId, quantity = Math.Min(left, definition.StackLimitForFootprint),
+                    uid = "", rarity = 0, affixes = Array.Empty<AffixSnapshot>() };
+                // Add may fill existing stacks even when the remaining footprint cannot be placed.
+                Add(container, stack, null, out _);
+                int placed = LooseUnits(container, itemId) - before;
+                if (placed <= 0) break;
+                left -= placed;
+            }
+            return left;
+        }
+
         private static int LooseUnits(ContainerSnapshot container, string itemId) =>
             container.entries.Where(e => e.item.itemId == itemId && string.IsNullOrEmpty(e.item.uid)).Sum(e => e.item.quantity);
 

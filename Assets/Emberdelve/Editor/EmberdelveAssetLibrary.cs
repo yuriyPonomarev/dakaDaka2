@@ -829,9 +829,9 @@ namespace Emberdelve.EditorTools
             // stack. Using a stack loads as many as the weapon's reserve can hold. There are no bundles; OfflineProfile
             // replaces a bundle in an old save with eight loose rounds.
             Arrows = LooseAmmunition("Item_RecoveredArrow.asset", "recovered_arrow", "Arrow", "hollow_bow", new Vector2Int(1, 3),
-                "Arrows for a bow. Use from the bag to load as many as the reserve can hold. Up to 40 in a stack.", new Vector3(0.04f, 0.04f, 0.72f));
+                "Press R with the bow equipped to reload from your bag. Up to 40 in a stack.", new Vector3(0.04f, 0.04f, 0.72f));
             Bolts = LooseAmmunition("Item_RecoveredBolt.asset", "recovered_bolt", "Bolt", "ember_crossbow", new Vector2Int(1, 2),
-                "Bolts for a crossbow. Use from the bag to load as many as the reserve can hold. Up to 40 in a stack.", new Vector3(0.04f, 0.04f, 0.42f));
+                "Press R with the crossbow equipped to reload from your bag. Up to 40 in a stack.", new Vector3(0.04f, 0.04f, 0.42f));
 
             // Equipment items. Each one declares the cells it needs in the bag, the slot it fills, and the
             // modifiers it contributes while worn, so a new piece of gear is an asset rather than a code path.

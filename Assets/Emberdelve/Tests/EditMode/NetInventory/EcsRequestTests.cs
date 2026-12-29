@@ -2,10 +2,13 @@ using System;
 using System.Linq;
 using Emberdelve.Components;
 using Emberdelve.Net;
+using Emberdelve.Rules;
+using Emberdelve.UI;
 using NUnit.Framework;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.NetCode;
+using UnityEngine;
 using ConnectionState = Emberdelve.Components.ConnectionState;
 
 namespace Emberdelve.Tests.NetInventory
@@ -43,6 +46,18 @@ namespace Emberdelve.Tests.NetInventory
             });
             gate.Update(world.Unmanaged);
             Assert.That(em.Exists(rpc),Is.False);
+        }
+
+        [TestCase(0, 3, 2)]  // Rapier held in the middle, directly above the last row.
+        [TestCase(0, 2, 1)]  // Middle grip away from the border.
+        [TestCase(48, 1, 1)] // Grab the top cell.
+        [TestCase(-48, 1, 0)] // Lower grip at the upper edge.
+        public void RapierDropUsesTheGrabbedCell(int pressY, int row, int expectedTop)
+        {
+            var tile = new Rect(-128, -162, 48, 144); // Bag (4,0) with the search panel open.
+            var origin = InventoryDrag.Origin(tile, tile.center + Vector2.up * pressY, 1, 3, 2, row, 10, 5);
+            Assert.AreEqual(new Vector2Int(2, expectedTop), origin);
+            Assert.IsTrue(InventoryGridRules.Fits(10, 5, origin.x, origin.y, 1, 3));
         }
 
         [Test]

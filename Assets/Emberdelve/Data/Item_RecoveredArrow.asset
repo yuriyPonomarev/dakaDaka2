@@ -14,8 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Emberdelve.Data.ItemData
   itemId: recovered_arrow
   displayName: Arrow
-  description: Arrows for a bow. Use from the bag to load as many as the reserve
-    can hold. Up to 40 in a stack.
+  description: Press R with the bow equipped to reload from your bag. Up to 40 in a stack.
   gridFootprint: {x: 1, y: 3}
   maxStack: 40
   equipSlot: 0

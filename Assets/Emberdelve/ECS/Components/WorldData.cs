@@ -41,7 +41,25 @@ namespace Emberdelve.Components
     }
 
     public enum PropKind : byte { Wall, Door, Barrel, Lamp, Closure, Passage, Lever }
-    public struct FloorProp : IComponentData { public PropKind Kind; public int Index, Room; }
+    public struct VesselMesh
+    {
+        // A triangle range in a crypt batch, or a one-based index of a standalone model.
+        public int First, Count, Sides, Rows, Model;
+    }
+    public struct VesselTemplate : IBufferElementData
+    {
+        public float3 Position, Size;
+        public quaternion Rotation;
+        public BlobAssetReference<Collider> Shape;
+        public VesselMesh Mesh;
+    }
+    public struct FloorProp : IComponentData
+    {
+        public PropKind Kind;
+        public int Index, Room;
+        public VesselMesh Vessel;
+        public bool Pottery => Vessel.Sides > 0;
+    }
     public struct PassageLever : IComponentData
     {
         public float3 Threshold;
@@ -69,8 +87,29 @@ namespace Emberdelve.Components
     public struct FloorChanges : IComponentData
     {
         [GhostField] public ulong Doors;
-        [GhostField] public uint Broken;
         [GhostField] public uint Dark;
+        [GhostField] public uint Layout;
+        [GhostField] public ulong Broken, Broken1, Broken2, Broken3;
+
+        // Distinct per-floor indices. A single Urns module already needs 183 bits.
+        public const int Capacity = 256;
+        public void MarkBroken(int index)
+        {
+            ulong mask = 1UL << (index & 63);
+            switch (index >> 6)
+            {
+                case 0: Broken |= mask; break;
+                case 1: Broken1 |= mask; break;
+                case 2: Broken2 |= mask; break;
+                case 3: Broken3 |= mask; break;
+            }
+        }
+
+        public bool IsBroken(int index)
+        {
+            ulong bits = (index >> 6) switch { 0 => Broken, 1 => Broken1, 2 => Broken2, 3 => Broken3, _ => 0UL };
+            return (bits & (1UL << (index & 63))) != 0;
+        }
     }
     public struct FloorResident : IComponentData { [GhostField] public int Floor; }
     public struct RoomVisibility : IComponentData, IEnableableComponent { }

@@ -104,6 +104,32 @@ namespace Emberdelve.Combat
             streak.autodestruct = false;
         }
 
+        // ECS may roll a shot back or move it to another buffer slot. Its streak is
+        // sampled from the current trajectory, never from the previous pool occupant.
+        public static GameObject CreateFlightModel(WeaponData weapon)
+        {
+            float length = weapon ? Mathf.Max(.2f, weapon.projectileLength) : .85f;
+            if (weapon && AmmunitionGeometry.KindOf(weapon) == AmmunitionKind.Arrow)
+                length = AmmunitionGeometry.NockedArrowLength;
+            var model = CreateModel(weapon, length);
+            // Flight points denote the tip, not the midpoint of the shaft.
+            foreach (Transform child in model.transform)
+                child.localPosition -= Vector3.forward * (length * .5f);
+            model.transform.localScale = new Vector3(FlightThickness, FlightThickness, 1f);
+            if (!weapon || !weapon.projectileTrailMaterial) return model;
+            var line = model.AddComponent<LineRenderer>();
+            line.useWorldSpace = true;
+            line.sharedMaterial = weapon.projectileTrailMaterial;
+            line.startWidth = StreakWidth;
+            line.endWidth = 0f;
+            line.startColor = new Color(1f, .95f, .80f, .95f);
+            line.endColor = new Color(1f, .80f, .55f, 0f);
+            line.positionCount = 9;
+            line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            line.receiveShadows = false;
+            return model;
+        }
+
         private static Material _fallbackMaterial;
 
         /// <summary>Shared cosmetic model centered on its length, pointing along local +Z: the weapon's arrow or, for a crossbow, its

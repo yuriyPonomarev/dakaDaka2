@@ -77,6 +77,7 @@ namespace Emberdelve.Simulation.Player
                     required = 0;
                 if (++hold.Ticks < required) continue;
                 hold.Completed = true;
+                hold.CompletedAt = SystemAPI.GetSingleton<NetworkTime>().ServerTick;
                 events.Add(new InteractionDone { Target = target });
             }
         }

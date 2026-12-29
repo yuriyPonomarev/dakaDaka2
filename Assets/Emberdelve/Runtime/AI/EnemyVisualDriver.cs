@@ -120,8 +120,24 @@ namespace Emberdelve.AI
             if (_health != null) _health.Damaged += HandleDamaged;
         }
 
+        // The scattered pieces have a world-space physics root, independent of
+        // the animator. Keep them for this actor's lifetime, including after looting.
+        private SkeletonBreak _remains;
+        GameObject View.ISliceMonster.LootBody => _remains && _remains.Scattered ? _remains.gameObject : gameObject;
+
+        private void OnDisable()
+        {
+            if (_remains) _remains.ShowPieces(false);
+        }
+
+        private void OnEnable()
+        {
+            if (_remains) _remains.ShowPieces(true);
+        }
+
         private void OnDestroy()
         {
+            if (_remains) Destroy(_remains.gameObject);
             if (_health != null) _health.Damaged -= HandleDamaged;
         }
 
@@ -714,7 +730,7 @@ namespace Emberdelve.AI
             if (_knight != null) _knight.SetProxyDead();
             if (animator != null)
             {
-                SkeletonBreak.Arm(animator);
+                _remains = SkeletonBreak.Arm(animator, true);
                 if (_knight == null && HasParameter(_attackHash, AnimatorControllerParameterType.Trigger)) animator.ResetTrigger(_attackHash);
                 if (HasParameter(_hitHash, AnimatorControllerParameterType.Trigger)) animator.ResetTrigger(_hitHash);
                 if (_knight == null) animator.SetFloat(_speedHash, 0f);

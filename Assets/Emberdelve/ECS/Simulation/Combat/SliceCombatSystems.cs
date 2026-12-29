@@ -57,6 +57,20 @@ namespace Emberdelve.Simulation.Combat
             foreach (var (cmd, queue, actor) in SystemAPI.Query<RefRO<PlayerCommand>, DynamicBuffer<ActionIntent>>().WithAll<Simulate>().WithEntityAccess())
             {
                 ref readonly var input = ref cmd.ValueRO;
+                queue.Clear();
+                if (input.BeltWeapon != 0)
+                {
+                    // A missing or stowed torch must never fire the bow still in the active set.
+                    // Only the server knows which physical instance is equipped.
+                    bool ready = state.WorldUnmanaged.IsServer()
+                        ? SystemAPI.HasComponent<EquipmentRevision>(actor) &&
+                          SystemAPI.GetComponent<EquipmentRevision>(actor).BeltWeapon == input.BeltWeapon
+                        : SystemAPI.HasComponent<CombatKitRef>(actor) &&
+                          SystemAPI.GetComponent<CombatKitRef>(actor).Value.Value.VisualPreset == SliceLoadout.Torch;
+                    queue.Add(ready ? new ActionIntent { Press = input.Attack.IsSet, Held = input.AttackHeld,
+                        Release = input.Release.IsSet, Skill = input.FirstSkill.IsSet ? 1 : input.SecondSkill.IsSet ? 2 : 0 } : default);
+                    continue;
+                }
                 bool swap = input.Swap.IsSet;
                 if ((input.WeaponOne.IsSet || input.WeaponTwo.IsSet) && SystemAPI.HasComponent<WeaponState>(actor))
                 {
@@ -66,7 +80,6 @@ namespace Emberdelve.Simulation.Combat
                     bool equipped = SystemAPI.HasComponent<ActiveWeapon>(actor) && SystemAPI.GetComponent<ActiveWeapon>(actor).Equipped;
                     swap = input.WeaponOne.IsSet != (equipped ? hands.Set == 0 : kit.IsPrimary(hands.Weapon));
                 }
-                queue.Clear();
                 queue.Add(new ActionIntent { Press = input.Attack.IsSet, Held = input.AttackHeld && !input.Guard, Release = input.Release.IsSet,
                     Block = input.Guard, Reload = input.Reload.IsSet, Swap = swap,
                     Offhand = input.Offhand.IsSet, Skill = input.FirstSkill.IsSet ? 1 : input.SecondSkill.IsSet ? 2 : 0 });
@@ -116,11 +129,22 @@ namespace Emberdelve.Simulation.Combat
                     }
                     if (occupied || SystemAPI.GetComponent<AmmoState>(entity).ReloadEnd.IsValid) input.Block = false;
                     var riposte = SystemAPI.GetComponent<RiposteWindow>(entity);
-                    bool canCounter = CombatClock.Waiting(time.ServerTick, riposte.Until) &&
+                    bool canCounter = !occupied && CombatClock.Waiting(time.ServerTick, riposte.Until) &&
                         (!hp.ValueRO.Hurt.IsValid || riposte.Granted.IsNewerThan(hp.ValueRO.Hurt));
+                    if (canCounter)
+                    {
+                        ref var k = ref SystemAPI.GetComponent<CombatKitRef>(entity).Value.Value;
+                        canCounter = k.Riposte >= 0 && weapon.Weapon == k.Sword && (!k.HasShield || weapon.Unshielded);
+                    }
                     if (reaction.ValueRO.Kind == 1 && CombatClock.Waiting(time.ServerTick, reaction.ValueRO.Until)
                         && !canCounter) input.Press = input.Held = false;
-                    if (input.Block && canCounter && input.Press) input.Block = false;
+                    // A fresh right press or a left press while guarding answers the
+                    // parry. Merely keeping the guard raised never starts an attack.
+                    if (input.Block && canCounter && (input.Press || !SystemAPI.GetComponent<GuardState>(entity).Raised.IsValid))
+                    {
+                        input.Block = false;
+                        input.Press = true;
+                    }
                 }
                 if (input.Block) input.Press = input.Held = input.Reload = input.Swap = input.Offhand = false;
                 if (input.Swap || input.Offhand || input.Block || input.Press) input.Skill = 0;
@@ -193,10 +217,18 @@ namespace Emberdelve.Simulation.Combat
                     else if (cmd.Swap) w.Weapon = w.Weapon == k.Bow ? k.Sword : k.Bow;
                     else if (k.HasShield && (!gear.Equipped || gear.ShieldAt(w.Set))) w.Unshielded = !w.Unshielded;
                     chain = default;
+                    SystemAPI.SetComponent(entity, default(RiposteWindow));
                     input.ElementAt(0) = default;
                     continue;
                 }
                 if (w.Weapon != k.Sword) continue;
+                var hurt = SystemAPI.GetComponent<Health>(entity).Hurt;
+                bool follow = k.Riposte >= 0 && chain.Next > k.Riposte;
+                if (follow && hurt.IsValid && !w.Started.IsNewerThan(hurt))
+                {
+                    follow = false;
+                    chain = default;
+                }
                 if (w.Phase != AttackPhase.Idle)
                 {
                     ref var step = ref k.Steps[w.Step];
@@ -204,22 +236,24 @@ namespace Emberdelve.Simulation.Combat
                     if (w.Stopped.IsValid)
                     {
                         w.Phase = now.TicksSince(w.Stopped) < step.Recoil ? AttackPhase.Recoil : AttackPhase.Idle;
+                        follow = false;
                         chain = default;
                     }
                     else
                     {
+                        int end = step.End + (follow ? k.RiposteGap : 0);
                         w.Phase = age < step.Windup ? AttackPhase.Windup : age <= step.ActiveEnd ? AttackPhase.Active :
-                            age < step.End ? AttackPhase.Recovery : AttackPhase.Idle;
+                            age < end ? AttackPhase.Recovery : AttackPhase.Idle;
                         if (cmd.Press && age >= step.End - SliceRoom.Hz / 5 && chain.Next > 0) chain.Queued = now;
                     }
                 }
                 if (w.Phase != AttackPhase.Idle) continue;
-                if (cmd.Block || !CombatClock.Waiting(now, chain.Until)) chain = default;
-                // A held button repeats only at the ready boundary. Only an actual press can queue an extra swing.
-                if (!cmd.Press && !cmd.Held && !chain.Queued.IsValid) continue;
+                if (!follow && (cmd.Block || !CombatClock.Waiting(now, chain.Until))) chain = default;
+                // The authored second riposte strike follows the first after its gap.
+                // Ordinary combos still need held input or a queued press.
+                if (!follow && !cmd.Press && !cmd.Held && !chain.Queued.IsValid) continue;
                 var grant = SystemAPI.GetComponent<RiposteWindow>(entity);
-                var hurt = SystemAPI.GetComponent<Health>(entity).Hurt;
-                bool counter = k.Riposte >= 0 && w.Unshielded && CombatClock.Waiting(now, grant.Until)
+                bool counter = cmd.Press && k.Riposte >= 0 && (!k.HasShield || w.Unshielded) && CombatClock.Waiting(now, grant.Until)
                     && (!hurt.IsValid || grant.Granted.IsNewerThan(hurt));
                 w.Step = counter ? k.Riposte : chain.Next;
                 w.Phase = AttackPhase.Windup;

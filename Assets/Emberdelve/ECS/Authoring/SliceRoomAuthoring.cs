@@ -52,8 +52,11 @@ namespace Emberdelve.Authoring
                 var filter = CollisionMatrix.For(CollisionLayers.Interact);
                 var chest = Unity.Physics.BoxCollider.Create(new BoxGeometry
                     { Size = new float3(1.05f,.85f,.72f), Orientation = quaternion.identity }, filter);
+                // The interaction ray must still find a corpse or drop as the player walks over it.
+                var trigger = Unity.Physics.Material.Default;
+                trigger.CollisionResponse = CollisionResponsePolicy.RaiseTriggerEvents;
                 var parcel = Unity.Physics.BoxCollider.Create(new BoxGeometry
-                    { Size = new float3(.6f,.46f,.6f), Orientation = quaternion.identity }, filter);
+                    { Size = new float3(.6f,.46f,.6f), Orientation = quaternion.identity }, filter, trigger);
                 AddBlobAsset(ref book, out _);
                 AddBlobAsset(ref chest, out _);
                 AddBlobAsset(ref parcel, out _);

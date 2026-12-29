@@ -132,6 +132,7 @@ namespace Emberdelve.EditorTools
                     em.SetComponentData(template,new RoomPlacement { Module = floor.Modules[j].Id, Floor = i+1, Cell = -1 });
                     var originalRoom = templates[floor.FirstTemplate+j].Prefab;
                     em.AddComponentData(template,source.GetComponentData<RoomTerrain>(originalRoom));
+                    em.AddBuffer<VesselTemplate>(template).CopyFrom(source.GetBuffer<VesselTemplate>(originalRoom,true));
                     em.GetBuffer<RoomTemplate>(root).Add(new RoomTemplate { Prefab = template });
                 }
             }
@@ -141,6 +142,15 @@ namespace Emberdelve.EditorTools
             build.Update(world.Unmanaged);
             var original = Read<FloorMap>(em).Plan.Value.Message;
             world.GetOrCreateSystem<NavGridBuildSystem>().Update(world.Unmanaged);
+            var barrel = InspectVessels(em);
+            em.AddComponentData(root,new FloorChanges());
+            em.GetBuffer<PropHit>(barrel).Add(new PropHit { Amount = 24 });
+            world.GetOrCreateSystem<BreakableSystem>().Update(world.Unmanaged);
+            world.GetOrCreateSystem<FloorChangesSystem>().Update(world.Unmanaged);
+            world.GetOrCreateSystem<ColliderStateSystem>().Update(world.Unmanaged);
+            Check(em.GetComponentData<PropState>(barrel).Changed &&
+                !em.GetComponentData<Unity.Physics.PhysicsCollider>(barrel).Value.IsCreated,
+                "Lower floor barrel stayed solid");
             var grid = Read<NavGrid>(em);
             var path = em.AddBuffer<PathStep>(root);
             FloorNavigation.Search(grid,grid.Start,grid.Goal,path);
@@ -291,6 +301,40 @@ namespace Emberdelve.EditorTools
             Debug.Log($"[Floor] legacy passability, heights and links match cells={samples} directedLinks={links}");
         }
 
+        private static Entity InspectVessels(EntityManager em)
+        {
+            var plan = Read<FloorMap>(em).Plan;
+            int number = plan.Value.Message.Floor;
+            var catalog = FloorCatalogImporter.Catalog(number);
+            int expected = 0, actual = 0, highest = -1;
+            for (int c = 0; c < plan.Value.Cells.Length; ++c)
+            {
+                var prefab = catalog.Modules[plan.Value.Cells[c].Module];
+                expected += prefab.GetComponentsInChildren<Interaction.BreakableBarrel>().Length;
+                foreach (var box in prefab.GetComponentsInChildren<BoxCollider>())
+                    if (box.name == "Floor_wine_barrel_01") ++expected;
+            }
+            var target = Entity.Null;
+            var seen = new FloorChanges();
+            using var q = em.CreateEntityQuery(typeof(FloorProp),typeof(Breakable));
+            using var ids = q.ToEntityArray(Allocator.Temp);
+            foreach (var id in ids)
+            {
+                var prop = em.GetComponentData<FloorProp>(id);
+                Check(!seen.IsBroken(prop.Index),"Duplicate barrel bit");
+                seen.MarkBroken(prop.Index);
+                Check(seen.IsBroken(prop.Index) && em.HasBuffer<PropHit>(id),"Unaddressable vessel");
+                if (prop.Vessel.Count == 0 && prop.Vessel.Model == 0) continue;
+                ++actual;
+                if (prop.Index <= highest || em.GetComponentData<PropState>(id).Changed) continue;
+                target = id;
+                highest = prop.Index;
+            }
+            Check(actual == expected && target != Entity.Null && em.GetComponentData<Unity.Physics.PhysicsCollider>(target).Value.IsCreated,
+                $"Floor {number} has {actual}/{expected} authored breakables");
+            return target;
+        }
+
         private static Entity Fixture(EntityManager em, PropKind kind, int index = -1)
         {
             using var q = em.CreateEntityQuery(typeof(FloorProp));
@@ -360,7 +404,7 @@ namespace Emberdelve.EditorTools
             Debug.Log($"[Floor] full route rival={RivalRoute} start={grid.Start} end={grid.Goal} steps={routeLength}");
             var door = Fixture(em,PropKind.Door);
             var lamp = Fixture(em,PropKind.Lamp);
-            var barrel = Fixture(em,PropKind.Barrel);
+            var barrel = InspectVessels(em);
             doorIndex = em.GetComponentData<FloorProp>(door).Index;
             lampIndex = em.GetComponentData<FloorProp>(lamp).Index;
             barrelIndex = em.GetComponentData<FloorProp>(barrel).Index;

@@ -747,13 +747,13 @@ namespace Emberdelve.Player
                     arrow = ProjectileVisual.CreateModel(weapon, boltLength).transform;
                     arrow.name = "Crossbow_Bolt";
                     arrow.SetParent(root.transform, false);
-                    muzzle = BuildPart(root.transform, "Crossbow_Muzzle", new Vector3(0f, 0f, 0.40f), new Vector3(0.001f, 0.001f, 0.001f), Quaternion.identity, null);
+                    muzzle = BuildMuzzle(root.transform, "Crossbow_Muzzle", 0.40f);
                     CrossbowAppearance.Dress(root.transform, weapon);
                 }
                 else
                 {
                     BowPresentation.Build(root.transform, weapon).SetDrawShape(BowPresentation.FirstPersonDrawSide, BowPresentation.FirstPersonDrawDepth);
-                    muzzle = BuildPart(root.transform, "Bow_Muzzle", new Vector3(0f, 0f, .30f), Vector3.one * .001f, Quaternion.identity, null);
+                    muzzle = BuildMuzzle(root.transform, "Bow_Muzzle", .30f);
                 }
             }
             else
@@ -762,7 +762,7 @@ namespace Emberdelve.Player
                 BuildPart(root.transform, "Sword_Tip", new Vector3(0f, 0f, 0.74f), new Vector3(0.03f, 0.014f, 0.12f), Quaternion.identity, weapon.edgeMaterial);
                 BuildPart(root.transform, "Sword_Guard", new Vector3(0f, 0f, 0.02f), new Vector3(0.17f, 0.035f, 0.05f), Quaternion.identity, weapon.gripMaterial);
                 BuildPart(root.transform, "Sword_Grip", GuardBladePose.GripLocalCenterFor(weapon.twoHanded), GuardBladePose.GripSize, Quaternion.identity, weapon.gripMaterial);
-                muzzle = BuildPart(root.transform, "Sword_Muzzle", new Vector3(0f, 0f, 0.8f), new Vector3(0.001f, 0.001f, 0.001f), Quaternion.identity, null);
+                muzzle = BuildMuzzle(root.transform, "Sword_Muzzle", 0.8f);
             }
 
             WeaponVisualRig rig = root.AddComponent<WeaponVisualRig>();
@@ -781,6 +781,16 @@ namespace Emberdelve.Player
             else rig.ConfigureMelee(aimFrame != null ? aimFrame : parent, null, null);
 
             return rig;
+        }
+
+        // Visibility toggles every renderer on the body. A muzzle is only a launch
+        // point, so even a millimetre-sized primitive would leave a dot beside the bolt.
+        private static Transform BuildMuzzle(Transform parent, string name, float distance)
+        {
+            var muzzle = new GameObject(name) { layer = parent.gameObject.layer };
+            muzzle.transform.SetParent(parent, false);
+            muzzle.transform.localPosition = Vector3.forward * distance;
+            return muzzle.transform;
         }
 
         private static Transform BuildPart(Transform parent, string name, Vector3 localPosition, Vector3 scale, Quaternion rotation, Material material)

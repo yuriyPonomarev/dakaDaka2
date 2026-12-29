@@ -25,7 +25,8 @@ namespace Emberdelve.AI
         Vector3 planted;
         GameObject puppet;
         float started;
-        bool grounded;
+        bool grounded, retained;
+        internal bool Scattered { get; private set; }
         Vector3 momentum;
         readonly List<(Transform bone, Vector3 position, Quaternion rotation)> pose = new();
         readonly List<(Transform bone, Rigidbody body, Vector3 offset, Quaternion bind)> links = new();
@@ -42,20 +43,24 @@ namespace Emberdelve.AI
             _ => 0
         };
 
-        public static void Arm(Animator rig)
+        public static void Arm(Animator rig) => Arm(rig, false);
+
+        internal static SkeletonBreak Arm(Animator rig, bool ownedByCorpse)
         {
-            if (!rig || Impact(rig) <= 0) return;
+            if (!rig || Impact(rig) <= 0) return null;
             var effect = Create(rig, rig.gameObject.scene);
             if (!effect.Build())
             {
                 Destroy(effect.gameObject);
-                return;
+                return null;
             }
             rig.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             effect.Dress(false);
             effect.fragments = PrepareFragments(effect.rigid, false);
             effect.started = Time.time;
-            Destroy(effect.gameObject, Lifetime);
+            if (ownedByCorpse) effect.retained = true;
+            else Destroy(effect.gameObject, Lifetime);
+            return effect;
         }
 
         static SkeletonBreak Create(Animator rig, Scene scene)
@@ -229,7 +234,8 @@ namespace Emberdelve.AI
 
         void LateUpdate()
         {
-            if (!source || !source.isActiveAndEnabled) { Destroy(gameObject); return; }
+            if (!source || (!retained && !source.isActiveAndEnabled)) { Destroy(gameObject); return; }
+            if (!source.isActiveAndEnabled) return;
             foreach (var p in pose) p.bone.SetLocalPositionAndRotation(p.position, p.rotation);
             foreach (var link in links)
             {
@@ -260,6 +266,15 @@ namespace Emberdelve.AI
             if (fabric.Count != 0) StartCoroutine(Drape());
             // Keep the visible meshes, but remove every physics participant even on moving terrain.
             Invoke(nameof(Freeze), DriftLimit);
+        }
+
+        // Preserve the physics and cloth jobs while the room is culled. Deactivating
+        // the debris root would cancel Drape and could restart the death on return.
+        internal void ShowPieces(bool show)
+        {
+            if (!Scattered) return;
+            foreach (var renderer in GetComponentsInChildren<Renderer>(true))
+                renderer.forceRenderingOff = !show;
         }
 
         void Freeze()
@@ -875,6 +890,7 @@ namespace Emberdelve.AI
             }
             staged.Clear();
             foreach (var renderer in hidden) renderer.forceRenderingOff = true;
+            Scattered = true;
         }
 
         void Drop(Fragment fragment, int number, Vector3 center, Vector3 pos, Quaternion rotation, Material[] materials)

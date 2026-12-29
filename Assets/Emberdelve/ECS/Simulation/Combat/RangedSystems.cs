@@ -36,6 +36,16 @@ namespace Emberdelve.Simulation.Combat
                 {
                     if (CombatClock.Waiting(time.ServerTick, a.ReloadEnd)) continue;
                     int count = math.min(a.Reserve, k.Magazine - a.Loaded);
+                    if (state.WorldUnmanaged.IsServer() && SystemAPI.HasComponent<EntryLoadout>(entity))
+                    {
+                        var entry = SystemAPI.GetComponent<EntryLoadout>(entity);
+                        if (entry.PreparedAmmo)
+                        {
+                            var items = SystemAPI.GetBuffer<InventoryItem>(entity);
+                            count = entry.TakeAmmo(items, count);
+                            if (count > 0) SystemAPI.GetComponentRW<InventoryVersion>(entity).ValueRW.Value++;
+                        }
+                    }
                     a.Loaded += count;
                     a.Reserve -= count;
                     a.ReloadEnd = default;
@@ -144,6 +154,10 @@ namespace Emberdelve.Simulation.Combat
                 float3 eye = origin.ValueRO.Position + math.up() * (SystemAPI.GetComponent<MoveState>(actor).Crouched ? k.LowEye : k.Eye);
                 var request = requests[0];
                 var spec = request.Shot;
+                uint recovered = 0;
+                if (state.WorldUnmanaged.IsServer() && k.Magazine > 0 && !SystemAPI.HasComponent<BotTag>(actor) &&
+                    !SystemAPI.HasComponent<EnemyTag>(actor) && SystemAPI.TryGetSingleton<ItemRecipes>(out var recipes))
+                    recovered = k.VisualPreset == SliceLoadout.Warrior ? recipes.Book.Value.Bolt : recipes.Book.Value.Arrow;
                 requests.Clear();
                 // This is predicted ghost state, so restore the entries on resimulation. Only publish once.
                 for (int i = 0; i < spec.Count; ++i)
@@ -151,7 +165,7 @@ namespace Emberdelve.Simulation.Combat
                     float yaw = spec.Count == 1 ? 0 : (i / (float)(spec.Count - 1) - .5f) * spec.Spread;
                     var direction = math.forward(CombatClock.Rotation(aim.ValueRO.Degrees + new float2(yaw, 0)));
                     float power = (k.ArrowDamage + stats.ValueRO.ArrowFlat) * math.lerp(k.WeakShot, 1, request.Charge);
-                    missiles.Add(new ProjectileState { Weapon = k.Bow, Born = time.ServerTick, Lane = i, Position = eye,
+                    missiles.Add(new ProjectileState { Weapon = k.Bow, Recovered = recovered, Born = time.ServerTick, Lane = i, Origin = eye, Position = eye,
                         Velocity = direction * (k.Speed * spec.Speed), Gravity = k.Gravity * spec.Gravity,
                         Power = power * stats.ValueRO.Ranged * spec.Damage, Remaining = spec.Targets });
                 }
@@ -288,15 +302,42 @@ namespace Emberdelve.Simulation.Combat
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
+            bool server = state.WorldUnmanaged.IsServer();
+            using var drops = new EntityCommandBuffer(Allocator.Temp);
             foreach (var (arrows, hits) in SystemAPI.Query<DynamicBuffer<ProjectileState>, DynamicBuffer<ProjectileHit>>().WithAll<Simulate>())
             for (int i = arrows.Length - 1; i >= 0; --i)
             {
                 var shot = arrows[i];
                 if (shot.Remaining > 0) continue;
+                if (server && shot.Recovered != 0 && SystemAPI.TryGetSingleton<ItemRecipes>(out var recipes))
+                    Recover(ref recipes.Book.Value, SystemAPI.GetSingleton<PhysicsWorldSingleton>().CollisionWorld, drops, shot);
                 for (int j = hits.Length - 1; j >= 0; --j)
                     if (hits[j].Born == shot.Born && hits[j].Lane == shot.Lane) hits.RemoveAtSwapBack(j);
                 arrows.RemoveAtSwapBack(i);
             }
+            if (!drops.IsEmpty) drops.Playback(state.EntityManager);
+        }
+
+        // Match the classic pickup on the supporting surface. Use the same grant,
+        // identity, visibility and access checks as any other loose item.
+        private static void Recover(ref ItemBook book, CollisionWorld world, EntityCommandBuffer drops, in ProjectileState shot)
+        {
+            var stack = book.Lookup(shot.Recovered).Stack;
+            if (stack.Item == 0 || !math.all(math.isfinite(shot.Position))) return;
+            float3 point = shot.Position - math.normalizesafe(shot.Velocity) * .06f;
+            if (!world.CastRay(new RaycastInput
+            {
+                Start = point + math.up() * .15f, End = point - math.up() * 100f,
+                Filter = new CollisionFilter { BelongsTo = (uint)CollisionLayers.Body, CollidesWith = (uint)CollisionLayers.World }
+            }, out var hit) || hit.SurfaceNormal.y < .45f) return;
+            stack.Count = 1;
+            var pickup = drops.CreateEntity();
+            drops.AddComponent(pickup, new ContainerInfo { Kind = ContainerKind.Ground, Width = stack.Width, Height = stack.Height });
+            drops.AddComponent(pickup, new ItemPlacement { Position = hit.Position + math.up() * .24f });
+            drops.AddComponent(pickup, new InventoryVersion());
+            drops.AddBuffer<InventoryItem>(pickup);
+            drops.AddBuffer<ItemAffix>(pickup);
+            drops.AddBuffer<LootGrant>(pickup).Add(new LootGrant { Stack = stack });
         }
     }
 }

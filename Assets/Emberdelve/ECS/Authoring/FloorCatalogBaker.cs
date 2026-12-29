@@ -10,7 +10,7 @@ namespace Emberdelve.Authoring
 {
     public interface IFloorImporter
     {
-        RoomTerrain Terrain(int floor, int module, System.Action<Object> track);
+        RoomTerrain Terrain(int floor, int module, System.Action<Object> track, out VesselTemplate[] vessels);
         EnemyProfile Enemy(Rules.CryptPostPlan.Kind kind, System.Action<Object> track);
         RaidSettings Raid(System.Action<Object> track);
         BlobAssetReference<FloorDefinitions> Build(System.Action<Object> track);
@@ -114,6 +114,7 @@ namespace Emberdelve.Authoring
             for (int i = 0; i < definitions.Value.Floors.Length; ++i)
             {
                 ref var floor = ref definitions.Value.Floors[i];
+                int vesselBound = 0;
                 for (int j = 0; j < floor.Modules.Length; ++j)
                 {
                     var template = CreateAdditionalEntity(TransformUsageFlags.ManualOverride);
@@ -123,7 +124,18 @@ namespace Emberdelve.Authoring
                     AddComponent<LocalToWorld>(template);
                     if (source.Dungeon)
                     {
-                        var terrain = importer.Terrain(i+1,j,asset => DependsOn(asset));
+                        var terrain = importer.Terrain(i+1,j,asset => DependsOn(asset),out var vessels);
+                        // Crypt modules cannot repeat. Other floors can reuse a module in every cell.
+                        vesselBound = floor.Mini ? vesselBound + vessels.Length : math.max(vesselBound,9*vessels.Length);
+                        if (vesselBound + 9 > FloorChanges.Capacity)
+                            throw new System.InvalidOperationException("Vessel snapshot too small for floor "+(i+1));
+                        var destructibles = AddBuffer<VesselTemplate>(template);
+                        foreach (var item in vessels)
+                        {
+                            var baked = item;
+                            baked.Shape = Shape(item.Size);
+                            destructibles.Add(baked);
+                        }
                         AddBlobAsset(ref terrain.Surface,out _);
                         AddBlobAsset(ref terrain.Solid,out _);
                         AddComponent(template,terrain);

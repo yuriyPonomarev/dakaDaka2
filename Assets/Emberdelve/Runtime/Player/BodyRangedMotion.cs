@@ -238,6 +238,26 @@ namespace Emberdelve.Player
             default
         };
 
+        private static Pose BowDrawPose(float phase)
+        {
+            Pose pose = AtPhase(BowDraw, phase);
+            // The longbow dips 39 cm below ready while the right hand fetches the arrow.
+            // Keep the support arm on one rising arc from ready to the pull instead. The
+            // quiver hand, arrow, stance and the actual pull still use the same draw clock.
+            const float pull = .8f;
+            if (phase >= pull) return pose;
+            Pose ready = BowReady.Pose, raised = AtPhase(BowDraw, pull);
+            float lift = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(BowPresentation.ArrowTakenAt, pull, phase));
+            pose.LeftShoulder = Vector2.Lerp(ready.LeftShoulder, raised.LeftShoulder, lift);
+            pose.LeftElbow = Vector3.Lerp(ready.LeftElbow, raised.LeftElbow, lift);
+            pose.LeftHand = Vector3.Lerp(ready.LeftHand, raised.LeftHand, lift);
+            Quaternion hand = Quaternion.Slerp(HandFrame(ready.LeftFingers, ready.LeftPalm),
+                HandFrame(raised.LeftFingers, raised.LeftPalm), lift);
+            pose.LeftFingers = hand * Vector3.forward;
+            pose.LeftPalm = hand * Vector3.up;
+            return InBowHand(pose, false);
+        }
+
         private static Pose BowReleasePose(float seconds)
         {
             Pose pose = AtPhase(BowRelease, seconds / BowReleaseSeconds);
@@ -272,9 +292,9 @@ namespace Emberdelve.Player
             internal Pose Shown;
             // The hand-over from one source to the next (see PoseHandOver), on the pose as flat numbers (PoseNumbers).
             internal readonly PoseHandOver Blend = new PoseHandOver(PoseNumbers, PoseTurns, null);
-            internal readonly float[] Target = new float[PoseNumbers], Result = new float[PoseNumbers], Start = new float[PoseNumbers];
+            internal readonly float[] Target = new float[PoseNumbers], Result = new float[PoseNumbers];
             internal bool HasShown, WasDrawing, WasReloading, WasLoaded, GuardHeld, GuardFromString;
-            internal float LastCharge, ReleaseFor = float.PositiveInfinity, FireFor = float.PositiveInfinity, TailFor = float.PositiveInfinity;
+            internal float LastCharge, ReleaseDraw, ReleaseFor = float.PositiveInfinity, FireFor = float.PositiveInfinity, TailFor = float.PositiveInfinity;
             internal float GuardFor, LowerFor = float.PositiveInfinity;
             // The clocks of the guard's raise and of a reload, picking up their pace from a standstill (BodySwordMotion.EasedClock).
             internal readonly BodySwordMotion.EasedClock GuardClock = new BodySwordMotion.EasedClock(), ReloadClock = new BodySwordMotion.EasedClock(),
@@ -335,7 +355,10 @@ namespace Emberdelve.Player
             }
             float minCharge = weapon != null ? weapon.minChargeToFire : .18f;
             if (!crossbow && s.WasDrawing && !drawing && !reloading && !guard && (bowShot ?? s.LastCharge >= minCharge))
+            {
+                s.ReleaseDraw = s.Shown.Draw;
                 s.ReleaseFor = 0f;
+            }
             if (crossbow && s.WasLoaded && !loaded && !reloading && !guard) s.FireFor = 0f;
             if (s.WasReloading && !reloading) s.TailFor = 0f;
             if (drawing || guard) { s.TailFor = float.PositiveInfinity; }
@@ -396,12 +419,18 @@ namespace Emberdelve.Player
             }
             else if (!crossbow && drawing)
             {
-                target = AtPhase(BowDraw, Mathf.Clamp01(charge)); source = SourceDraw; state = "draw";
+                target = BowDrawPose(Mathf.Clamp01(charge)); source = SourceDraw; state = "draw";
                 fingers = StringDraw; fingerPhase = Mathf.Clamp01(charge);
             }
             else if (!crossbow && s.ReleaseFor < BowReleaseSeconds)
             {
-                target = BowReleasePose(s.ReleaseFor); source = SourceRelease; state = "release";
+                // An early release must not hoist the bow to the full aim in the string's
+                // snap time. Carry only the follow-through the visible pull has earned.
+                float pull = Mathf.SmoothStep(0f, 1f, s.ReleaseDraw);
+                target = Pose.Lerp(BowReady.Pose, BowReleasePose(s.ReleaseFor), pull);
+                target.Draw = s.ReleaseDraw * Mathf.SmoothStep(1f, 0f, s.ReleaseFor / SnapBlendIn);
+                blend = Mathf.Lerp(ReadyBlendIn, SnapBlendIn, pull);
+                source = SourceRelease; state = "release";
                 fingers = StringRelease; fingerPhase = s.ReleaseFor / BowReleaseSeconds;
             }
             else if (crossbow && s.FireFor < CrossbowFireSeconds)
@@ -422,24 +451,20 @@ namespace Emberdelve.Player
             if (s.TailFor < float.PositiveInfinity) s.TailFor += dt;
 
             bool switched = source != s.Source;
-            if (switched) { s.Source = source; if (source == SourceRelease || source == SourceFire) blend = SnapBlendIn; }
+            bool cancelledDraw = source == SourceReady && s.Source == SourceDraw;
+            if (switched) { s.Source = source; if (source == SourceFire) blend = SnapBlendIn; }
             if (crossbow) s.StringFingersShown = false;
             else StepStringFingers(s, fingers, fingerPhase, switched, blend, dt);
             // The guard and the blocks carry the weapon in the bow hand (see InBowHand), hand-overs into them included.
             bool inBowHand = source == SourceGuard || source == SourceLower || block != null;
             if (inBowHand) target = InBowHand(target, crossbow);
             Write(target, s.Target);
-            // The bow's release goes on from the draw's hold and the crossbow's shot from its aim: handed over from their own
-            // start (see PoseHandOver), not as a new motion.
-            // A fixed destination as the start makes PoseHandOver ease from the last shown draw
-            // over the raise, without extrapolating the pull or adding the rise of the ready arm.
+            // A charge can repeat or advance several ticks per render. Join at the
+            // sampled pose, so the hand-over never extrapolates acceleration from
+            // three uneven samples of a draw, or carries it into a cancellation.
             bool fromString = source == SourceGuard && s.GuardFromString;
-            float[] start = switched && fromString ? s.Target : null;
-            if (switched && (source == SourceRelease || source == SourceFire))
-            {
-                Write(source == SourceRelease ? BowReleasePose(0f) : AtPhase(CrossbowFire, 0f), s.Start);
-                start = s.Start;
-            }
+            bool join = fromString || source == SourceDraw || cancelledDraw || source == SourceRelease || source == SourceFire;
+            float[] start = switched && join ? s.Target : null;
             s.Blend.Step(s.Target, switched, reaction.IsActive && reaction.Kind == CombatReactionKind.GuardBroken && switched, blend, dt, s.Result, start);
             Pose pose = Read(s.Result, target);
             if (fromString && s.GuardFor < GuardRaiseSeconds)

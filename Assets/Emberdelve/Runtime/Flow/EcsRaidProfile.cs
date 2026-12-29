@@ -131,24 +131,10 @@ namespace Emberdelve.Flow
         {
             error = "No active offline lease";
             if (string.IsNullOrEmpty(raid) || profile.ActiveRaid != raid || entry == null || ammo == null) return false;
+            if (ammo.carried.Length != 0) { error = "Pack ammunition before entering the raid"; return false; }
             if (!EcsLoadoutSnapshot.TryStage(server,connection,preset,entry.ToJson(),profile.Catalog,null,out error,ammo)) return false;
             var kit = server.GetComponentData<EntryLoadout>(connection);
             kit.PreparedAmmo = true;
-            foreach (var weapon in profile.AmmoWeapons)
-            {
-                int count = ammo.CarriedCount(weapon.weaponId);
-                if (weapon.rangedGuardShape == RangedGuardShape.Crossbow) kit.CrossbowReserve = count;
-                else kit.BowReserve = count;
-            }
-            foreach (var row in entry.equipment.entries)
-            {
-                if (row.slot != EquipmentSlots.MainHandOf(kit.Set).ToString()) continue;
-                if (!profile.Catalog.TryResolveItem(row.item.itemId,out var definition,out error)) return false;
-                var weapon = definition.grantedWeapon;
-                if (!weapon || !weapon.IsRanged) continue;
-                kit.Loaded = ammo.LoadedCount(row.item.uid);
-                kit.Reserve = ammo.CarriedCount(weapon.weaponId);
-            }
             server.SetComponentData(connection,kit);
             return true;
         }
@@ -207,8 +193,6 @@ namespace Emberdelve.Flow
         {
             kit = OfflineProfile.EmptyLoadout();
             returned = new OfflineAmmunition();
-            foreach (var weapon in profile.AmmoWeapons)
-                returned.SetReserve(weapon.weaponId, weapon.rangedGuardShape == RangedGuardShape.Crossbow ? result.CrossbowReserve : result.BowReserve, false);
             error = null;
             var bag = new List<ContainerEntry>();
             var gear = new List<ContainerEntry>();

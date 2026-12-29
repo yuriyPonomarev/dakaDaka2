@@ -12,6 +12,12 @@ namespace Emberdelve.Interaction
         readonly List<Rigidbody> bodies = new();
         PhysicsMaterial surface;
 
+        // Both the supplied barrel and the furnishing variant have a level
+        // collider on their model anchor. The latter has no classic behaviour.
+        public static bool IsBarrelAnchor(Transform anchor) =>
+            anchor.name == "Floor_wine_barrel_01" ||
+            (anchor.name == "IntactAnchor" && anchor.parent && anchor.parent.Find("Broken_Staves"));
+
         internal static PropDebris Create(Transform parent, Vector3 centre)
         {
             var root = new GameObject("Prop debris");
@@ -39,6 +45,30 @@ namespace Emberdelve.Interaction
             Launch(piece, mesh.bounds.size, direction, clay, metal);
         }
 
+        internal static void ScatterBarrel(Transform parent, Vector3 bottom, Quaternion rotation,
+            Transform authored, GameObject intact)
+        {
+            var pieces = authored ? Instantiate(authored.gameObject) : new GameObject("Staves");
+            pieces.transform.SetParent(parent,false);
+            pieces.transform.SetPositionAndRotation(bottom,rotation);
+            pieces.SetActive(true);
+            if (!authored)
+            {
+                var renderer = intact.GetComponentInChildren<MeshRenderer>();
+                for (int i = 0; i < 9; ++i)
+                {
+                    var board = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    board.name = "Stave";
+                    board.transform.SetParent(pieces.transform,false);
+                    // ThrowBoards aligns the local Z axis with the barrel height.
+                    board.transform.localScale = new Vector3(.18f,.045f,.84f);
+                    if (renderer) board.GetComponent<Renderer>().sharedMaterial = renderer.sharedMaterial;
+                }
+            }
+            ThrowBoards(pieces,Vector3.zero);
+            Destroy(pieces,18f);
+        }
+
         // Older rooms already have individually modelled boards under Broken_Staves.
         internal static void ThrowBoards(GameObject broken, Vector3 direction)
         {
@@ -60,7 +90,7 @@ namespace Emberdelve.Interaction
         void Launch(GameObject piece, Vector3 size, Vector3 direction, bool clay, bool metal)
         {
             piece.layer = LayerMask.NameToLayer("Ignore Raycast");
-            var box = piece.AddComponent<BoxCollider>();
+            if (!piece.TryGetComponent<BoxCollider>(out var box)) box = piece.AddComponent<BoxCollider>();
             box.size = Vector3.Max(size * .9f, Vector3.one * .018f);
             box.sharedMaterial = surface;
             var body = piece.AddComponent<Rigidbody>();

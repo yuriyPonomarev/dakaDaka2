@@ -39,6 +39,15 @@ namespace Emberdelve.EditorTools
                 if (Key(item) == 0 || (i > 0 && Key(item) == Key(definitions[i - 1])))
                     throw new InvalidOperationException(item.itemId);
                 if (item.grantedWeapon) track(item.grantedWeapon);
+                if (item.IsRecoveredAmmo)
+                {
+                    var weapon = OfflineAmmunition.ResolveWeapon(catalog, item.ammoWeaponId);
+                    if (!weapon || weapon.recoveredAmmo != item)
+                        throw new InvalidOperationException("Unmatched ammunition " + item.itemId);
+                    track(weapon);
+                    if (weapon.rangedGuardShape == RangedGuardShape.Crossbow) book.Bolt = Key(item);
+                    else if (weapon.rangedGuardShape == RangedGuardShape.Bow) book.Arrow = Key(item);
+                }
                 items[i] = new ItemSpec
                 {
                     Key = new FixedString128Bytes(item.itemId),
@@ -60,6 +69,7 @@ namespace Emberdelve.EditorTools
                     }
                 };
             }
+            if (book.Arrow == 0 || book.Bolt == 0) throw new InvalidOperationException("Missing arrows or bolts");
             var sources = Tables();
             book.ChestTable = Array.FindIndex(sources, t => t.tableId == "ember_chest");
             book.EnemyTable = Array.FindIndex(sources, t => t.tableId == "enemy_hollow_servitor");
@@ -110,10 +120,32 @@ namespace Emberdelve.EditorTools
                     row.Stack = StartingInventoryImporter.Grant(item, 1, (int)entry.affixRarity).Stack;
                     row.Gear = entry.RequestsGearInstance;
                     if (!row.Gear) continue;
-                    if (!authority.TryCategory(item, out var category, out error)) throw new InvalidOperationException(error);
-                    var candidates = properties.Where(x => x.AllowsCategory(category)).ToArray();
-                    var pool = builder.Allocate(ref row.Properties, candidates.Length);
-                    if (pool.Length > 64 || pool.Length < (total == 0 ? counts[row.Stack.Rarity] : needed) ||
+                    BakePool(ref row.Properties, item, total == 0 ? counts[row.Stack.Rarity] : needed, false);
+                }
+
+                // A rival can wear gear that is not itself a chest drop. Reuse the
+                // authored ladder and property catalogue without adding new chest entries.
+                if (i == book.ChestTable)
+                {
+                    if (needed == 0) throw new InvalidOperationException(source.name + " missing rival rarity ladder");
+                    var pools = builder.Allocate(ref book.RivalProperties, definitions.Length);
+                    for (int j = 0; j < definitions.Length; j++)
+                        if (definitions[j].IsEquippable)
+                            BakePool(ref pools[j], definitions[j], needed, true);
+                }
+
+                void BakePool(ref BlobArray<DropProperty> destination, ItemData item, int required, bool rival)
+                {
+                    if (!authority.TryCategory(item, out var category, out var why)) throw new InvalidOperationException(why);
+                    var eligible = properties.Where(x => x.AllowsCategory(category));
+                    if (rival && category == AffixCategory.Weapon && item.grantedWeapon)
+                    {
+                        var inactive = item.grantedWeapon.IsRanged ? AffixStatKey.MeleeDamage : AffixStatKey.ProjectileDamage;
+                        eligible = eligible.Where(x => x.statKey != inactive);
+                    }
+                    var candidates = eligible.ToArray();
+                    var pool = builder.Allocate(ref destination, candidates.Length);
+                    if (pool.Length > 64 || pool.Length < required ||
                         candidates.Select(x => x.statKey).Distinct().Count() != pool.Length)
                         throw new InvalidOperationException(source.name + " invalid pool for " + item.name);
                     for (int k = 0; k < pool.Length; k++)

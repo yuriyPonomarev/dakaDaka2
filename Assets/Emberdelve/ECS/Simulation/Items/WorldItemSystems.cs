@@ -88,14 +88,22 @@ namespace Emberdelve.Simulation.Items
                     }, out var support) && support.SurfaceNormal.y > .45f)
                     feet.y = support.Position.y;
                 ecb.AddComponent(corpse, new ItemPlacement { Position = feet + math.up() * .24f });
-                ecb.AddComponent(corpse, new ContainerInfo { Kind = ContainerKind.Corpse, Width = 10, Height = 71 });
+                // Players and rivals keep their real bag, belt and worn slot coordinates.
+                // Dungeon monsters have only a rolled loot grid.
+                bool loadout = SystemAPI.HasComponent<ContainerInfo>(actor);
+                var bag = loadout ? SystemAPI.GetComponent<ContainerInfo>(actor) : default;
+                ecb.AddComponent(corpse, new ContainerInfo { Kind = ContainerKind.Corpse, HasLoadout = loadout,
+                    Width = loadout ? bag.Width : 10, Height = loadout ? bag.Height : 6 });
                 ecb.AddComponent(corpse, new InventoryVersion());
                 ecb.AddBuffer<InventoryItem>(corpse);
                 ecb.AddBuffer<ItemAffix>(corpse);
                 ecb.AddBuffer<LootGrant>(corpse);
                 if (SystemAPI.HasComponent<EnemyTag>(actor))
+                {
+                    int floor = SystemAPI.HasComponent<FloorResident>(actor) ? SystemAPI.GetComponent<FloorResident>(actor).Floor : 0;
                     ecb.AddComponent(corpse, new LootRoll { Table = recipes.Book.Value.EnemyTable,
-                        Seed = room.Seed ^ ((ulong)(uint)id.ValueRO.Value << 32) });
+                        Seed = LootRoll.SourceSeed(room.Seed, floor, LootSource.Monster, id.ValueRO.Value) });
+                }
             }
             if (!ecb.IsEmpty) ecb.Playback(state.EntityManager);
         }
@@ -170,7 +178,10 @@ namespace Emberdelve.Simulation.Items
             {
                 nearby.Clear();
                 foreach (var marker in markers)
-                    if (math.distancesq(pose.ValueRO.Position, marker.Position) <= 144) nearby.Add(marker);
+                    // Static chests must already be present when a long sightline opens.
+                    // Only their shell and lid state are public, never the contents.
+                    if (marker.Kind == ContainerKind.Chest || math.distancesq(pose.ValueRO.Position, marker.Position) <= 144)
+                        nearby.Add(marker);
             }
         }
     }

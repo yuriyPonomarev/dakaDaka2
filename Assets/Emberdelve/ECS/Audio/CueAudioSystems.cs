@@ -15,9 +15,10 @@ namespace Emberdelve.Audio
     public partial class RaidSoundSystem : SystemBase
     {
         private readonly System.Collections.Generic.Dictionary<Entity,bool> props = new();
-        private uint chest, layout, sequence, container;
+        private readonly System.Collections.Generic.Dictionary<uint,bool> chests = new();
+        private uint layout, sequence, container;
         private readonly System.Collections.Generic.HashSet<ulong> revealed = new();
-        private bool opened, inventory;
+        private bool inventory;
 
         protected override void OnCreate() => RequireForUpdate<SliceControl>();
 
@@ -28,7 +29,7 @@ namespace Emberdelve.Audio
             {
                 layout = floor.Fingerprint;
                 props.Clear();
-                chest = 0;
+                chests.Clear();
             }
             foreach (var (prop,state,pose,entity) in SystemAPI.Query<RefRO<FloorProp>,RefRO<PropState>,
                          RefRO<LocalTransform>>().WithEntityAccess())
@@ -44,26 +45,26 @@ namespace Emberdelve.Audio
                         {
                             PropKind.Lever => WorldSound.Lever,
                             PropKind.Passage => WorldSound.SecretStone,
-                            PropKind.Barrel => WorldSound.BarrelBreak,
+                            PropKind.Barrel => prop.ValueRO.Pottery ? WorldSound.PotBreak : WorldSound.BarrelBreak,
                             _ => changed ? WorldSound.DoorCreak : WorldSound.DoorThud
                         },pose.ValueRO.Position,.8f,1);
                 }
                 props[entity] = changed;
             }
-            foreach (var markers in SystemAPI.Query<DynamicBuffer<NearbyLoot>>().WithAll<GhostOwnerIsLocal>())
+            foreach (var (position, markers) in SystemAPI.Query<RefRO<LocalTransform>, DynamicBuffer<NearbyLoot>>().WithAll<GhostOwnerIsLocal>())
             foreach (var marker in markers)
             {
                 if (marker.Kind != ContainerKind.Chest) continue;
-                if (marker.Number == chest && !opened && marker.Open)
+                if (chests.TryGetValue(marker.Number, out bool opened) && !opened && marker.Open &&
+                    ((Vector3)(marker.Position - position.ValueRO.Position)).sqrMagnitude <= 144f)
                     WorldAudio.AtPoint(WorldSound.ChestOpen,marker.Position,.85f,1);
-                chest = marker.Number;
-                opened = marker.Open;
-                break;
+                chests[marker.Number] = marker.Open;
             }
-            bool open = SystemAPI.GetSingleton<SliceControl>().BagOpen;
+            var controls = SystemAPI.GetSingleton<SliceControl>();
+            bool open = controls.BagOpen;
             if (open != inventory) LocalGameAudio.Play(open ? WorldSound.UiOpen : WorldSound.UiClose,.55f,1);
             inventory = open;
-            if (open)
+            if (open && controls.LootOpen)
             {
                 foreach (var (access,items) in SystemAPI.Query<RefRO<ContainerAccess>,DynamicBuffer<SearchProgress>>()
                              .WithAll<GhostOwnerIsLocal>())

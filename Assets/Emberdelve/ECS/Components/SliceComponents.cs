@@ -12,13 +12,15 @@ namespace Emberdelve.Components
     {
         public Entity Player, Enemy;
         public bool FreezeEnemies;
-        public const int Protocol = 20, Hz = 90, History = 32;
+        public const int Protocol = 21, Hz = 90, History = 32;
     }
 
     public struct PlayerCommand : IInputComponentData
     {
         public float2 Move, Aim;
         public bool Sprint, Guard, Interact, AttackHeld;
+        // A belt selection is persistent. The server verifies ownership and the actual pocket.
+        public ulong BeltWeapon;
         public InputEvent Jump, Crouch, Attack, Release, Swap, WeaponOne, WeaponTwo, ChangeUtility, Offhand, Reload, FirstSkill, SecondSkill;
     }
 
@@ -27,7 +29,7 @@ namespace Emberdelve.Components
     public struct SliceControl : IComponentData
     {
         public PlayerCommand Next;
-        public bool Automated, Locked, BagOpen, EffectsOpen, FreeCamera;
+        public bool Automated, Locked, BagOpen, LootOpen, EffectsOpen, FreeCamera;
         // Client focus and selection only. The server validates the stack on every use.
         public int Wheel;
         public int2 Sectors;
@@ -50,6 +52,7 @@ namespace Emberdelve.Components
         public readonly float Speed => math.length(Planar);
         [GhostField] public int AirTicks;
         [GhostField] public int LandingTicks;
+        [GhostField] public bool HardLanding;
         [GhostField] public int JumpCooldown;
         [GhostField] public byte Surface;
     }
@@ -70,7 +73,7 @@ namespace Emberdelve.Components
     {
         public BasicStepAndSlopeHandlingParameters Steps;
         public BlobAssetReference<CharacterClassBlob> Class;
-        public BlobAssetReference<Collider> Standing, Crouching;
+        public BlobAssetReference<Collider> Standing, Crouching, Fallen;
         public float Gravity, Acceleration;
     }
     public struct ClassRef : IComponentData { [GhostField] public uint Id; }
@@ -133,6 +136,9 @@ namespace Emberdelve.Components
         [GhostField] public int Step;
         [GhostField] public AttackPhase Phase;
         [GhostField] public NetworkTick Stopped;
+        [GhostField] public NetworkTick FirstMeleeHit;
+        [GhostField] public NetworkTick ConfirmedHit;
+        [GhostField] public Core.HitLocation HitZone;
         [GhostField] public bool Unshielded;
     }
     public struct HitCandidate : IBufferElementData

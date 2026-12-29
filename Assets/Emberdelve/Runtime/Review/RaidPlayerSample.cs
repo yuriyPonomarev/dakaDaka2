@@ -191,6 +191,7 @@ namespace Emberdelve.Review
             review.look = args.Contains("-ember-sample-look");
             review.cryptStairs = args.Contains("-ember-sample-crypt-stairs");
             review.archerInput = args.Contains("-ember-sample-archer-input");
+            review.impactInput = args.Contains("-ember-sample-impact-input");
             review.inventoryInput = args.Contains("-ember-sample-inventory-input");
             review.compareEffects = args.Contains("-ember-sample-effects");
             review.monsters = args.Contains("-ember-sample-monsters");
@@ -359,7 +360,7 @@ namespace Emberdelve.Review
                     owner.GetSingleton<Health>().Value <= 0) return false;
                 var pool = w.GetExistingSystemManaged<ViewSpawnSystem>().Pool;
                 actor = pool.Instances[owner.GetSingleton<ViewId>().Value].Object.transform;
-                if (archerInput || inventoryInput) clientPlayer = owner.GetSingletonEntity();
+                if (archerInput || inventoryInput || impactInput) clientPlayer = owner.GetSingletonEntity();
                 if (!look && !record) watched = pool;
                 view = game.Camera;
                 using var controls = w.EntityManager.CreateEntityQuery(typeof(SliceControl));
@@ -569,14 +570,14 @@ namespace Emberdelve.Review
         private void Capture(double elapsed, string chapter)
         {
             if (elapsed < next) return;
-            if (manual && inventoryInput)
+            if (manual && (inventoryInput || impactInput))
             {
                 var stageCamera = GameObject.Find("InventoryPreviewStage/PortraitCamera");
                 if (stageCamera && stageCamera.TryGetComponent<Camera>(out var portrait) && portrait.isActiveAndEnabled)
                     portrait.Render();
             }
             if (overlay) overlay.Render();
-            next = elapsed+1.0/15;
+            next = elapsed + (impactInput && (elapsed < 9 || elapsed >= 42 && elapsed < 49) ? 1.0/40 : 1.0/15);
             var prior = RenderTexture.active;
             try
             {
@@ -586,6 +587,12 @@ namespace Emberdelve.Review
                 int number = shots.Count-1;
                 File.WriteAllBytes(Path.Combine(folder,$"image-{number:D4}.jpg"),texture.EncodeToJPG(90));
                 shots.Add(FormattableString.Invariant($"{number},{elapsed:F6},{chapter}"));
+                if (manual && impactInput && chapter == "hit" && elapsed >= .45 && elapsed <= 2.15)
+                    SideView("impact", number);
+                if (manual && impactInput && (chapter == "rapid" || chapter == "torch" && elapsed >= 50.55))
+                    SideView(chapter,number);
+                if (manual && impactInput && chapter == "floor" && elapsed >= 53.55 && elapsed < 54.85)
+                    SideView(chapter,number);
                 if (manual && (archerInput || inventoryInput))
                 {
                     if (chapter == "repeat" && elapsed >= 4.67) SideView("bow", number);
@@ -596,20 +603,67 @@ namespace Emberdelve.Review
             finally { RenderTexture.active = prior; }
         }
 
-        // Re-render this exact frame with only the camera moved. No second pose evaluation.
         private readonly HashSet<string> sideViews = new();
+        private readonly List<(Transform part, Vector3 position, Quaternion rotation)> pairedParts = new();
+        private int pairedFrames, pairedHandPoints;
+        private float pairedMetres, pairedDegrees;
+        private void RememberPose()
+        {
+            pairedParts.Clear();
+            var animator = actor.GetComponentsInChildren<Animator>().First(a => a.isHuman);
+            var main = actor.GetComponentsInChildren<Transform>().First(t => t.name == "RemoteMainHand");
+            void Include(Transform root)
+            {
+                foreach (var t in root.GetComponentsInChildren<Transform>())
+                    pairedParts.Add((t,t.position,t.rotation));
+            }
+            Include(animator.GetBoneTransform(HumanBodyBones.LeftHand));
+            Include(animator.GetBoneTransform(HumanBodyBones.RightHand));
+            pairedHandPoints += pairedParts.Count;
+            var head = animator.GetBoneTransform(HumanBodyBones.Head);
+            pairedParts.Add((head,head.position,head.rotation));
+            Include(main);
+        }
+
+        private void ComparePose()
+        {
+            // Same simulation tick, no interpolation or reposing between cameras.
+            // This also checks the weapon against both wrists and every finger joint.
+            ++pairedFrames;
+            foreach (var (part, position, rotation) in pairedParts)
+            {
+                pairedMetres = Mathf.Max(pairedMetres, Vector3.Distance(position,part.position));
+                pairedDegrees = Mathf.Max(pairedDegrees, Quaternion.Angle(rotation,part.rotation));
+            }
+        }
+
+        // Re-render this exact frame with only the camera moved. No second pose evaluation.
         private void SideView(string name, int frame)
         {
-            if (!sideViews.Add(name) || !actor.TryGetComponent<ISlicePose>(out var pose)) return;
+            if ((name != "impact" && name != "rapid" && name != "torch" && name != "floor" && !sideViews.Add(name)) || !actor.TryGetComponent<ISlicePose>(out var pose)) return;
             var eye = view.transform.position;
             var turn = view.transform.rotation;
             var centre = eye + turn * new Vector3(0,-.17f,.26f);
             var point = centre + turn * new Vector3(.94f,.03f,.32f);
+            if (name == "floor")
+            {
+                var heading = Quaternion.Euler(0f,turn.eulerAngles.y,0f);
+                centre = eye + heading * new Vector3(0,-.07f,.20f);
+                // The right-hand camera would sit inside the room's south wall.
+                point = centre + new Vector3(1.19f,.82f,.75f);
+            }
+            if (name == "impact")
+            {
+                centre = eye + turn * new Vector3(0,-.18f,.76f);
+                point = centre + turn * new Vector3(1.82f,.06f,.22f);
+            }
             try
             {
+                if (impactInput) RememberPose();
                 pose.CameraEye(false,out _);
                 view.transform.SetPositionAndRotation(point,Quaternion.LookRotation(centre-point));
                 view.Render();
+                if (impactInput) ComparePose();
                 RenderTexture.active = target;
                 texture.ReadPixels(new Rect(0,0,target.width,target.height),0,0,false);
                 File.WriteAllBytes(Path.Combine(folder,$"side-{name}-{frame:D4}.jpg"),texture.EncodeToJPG(94));
@@ -921,7 +975,7 @@ namespace Emberdelve.Review
             }
             foreach (var canvas in canvases)
             {
-                if (canvas != hud && canvas.name != "CisternControls" && !(inventoryInput && canvas.name == "QuickAccessWheelCanvas")) continue;
+                if (canvas != hud && canvas.name != "CisternControls" && !((inventoryInput || impactInput) && canvas.name == "QuickAccessWheelCanvas")) continue;
                 if (look) foreach (var child in canvas.GetComponentsInChildren<Transform>(true))
                     child.gameObject.layer = LayerMask.NameToLayer("UI");
                 canvas.renderMode = RenderMode.ScreenSpaceCamera;
@@ -1248,6 +1302,533 @@ namespace Emberdelve.Review
             return inventorySteps == 127 && sawGround && sawCorpse && sawBoundary && winding && bandages == initialBandages-1 && copies == 1 && onFloor == 1 && hp > wounded;
         }
 
+        // Isolated Solo profile only. Set up a stationary rival, an item at (4,0)
+        // and a loaded backup. Use normal mouse, key, damage and inventory paths.
+        private bool impactInput;
+        private Entity rival;
+        private Vector3 duel;
+        private bool boltReady, bowReady, fallen;
+        private float nockError = -1, corpseTime = -1;
+        private bool corpseReplayed;
+        private bool landed, reacted, slowed, marked, hitStopped, boltVisible, arrowVisible, searched, moved;
+        private readonly List<string> impacts = new() {
+            "time,hp,movement,impactAge,marker,raw,stop,weapon,loaded,range,trail,focus,container,x,y,offset,nockError,corpseTime" };
+
+        private void PlaceRival(EntityManager server, Vector3 position)
+        {
+            var body = server.GetComponentData<LocalTransform>(rival);
+            body.Position = position;
+            server.SetComponentData(rival,body);
+        }
+
+        private void EquipSample(EntityManager server, bool bow)
+        {
+            var items = server.GetBuffer<InventoryItem>(owner);
+            for (int i = items.Length-1; i >= 0; --i)
+                if (items[i].X == -1 && items[i].Y == 12) items.RemoveAt(i);
+            var data = ReadOne<ItemRecipes>(server);
+            ref var book = ref data.Book.Value;
+            for (int i = 0; i < book.Items.Length; ++i)
+            {
+                ref var spec = ref book.Items[i];
+                string id = spec.Key.ToString();
+                bool blade = !bow && rapier == 0 && id == "ember_fang_blade";
+                if (!blade && id != (bow ? "hollow_bow" : "ember_crossbow")) continue;
+                var stack = spec.Stack;
+                stack.X = blade ? 4 : -1;
+                stack.Y = blade ? 0 : 12;
+                if (blade) rapier = stack.Item;
+                else stack.Magazine = bow ? 8 : 1;
+                server.GetBuffer<LootGrant>(owner).Add(new LootGrant { Stack = stack, Positioned = true });
+            }
+        }
+
+        private void ImpactInput(double t)
+        {
+            var server = game.Server.EntityManager;
+            var client = game.Clients[0].EntityManager;
+            var keys = new KeyboardState();
+            var mouseState = new MouseState { position = new Vector2(960,540) };
+            using var input = client.CreateEntityQuery(ComponentType.ReadWrite<SliceControl>());
+            var controls = input.GetSingleton<SliceControl>();
+            controls.Aim.x = 18;
+            controls.Aim.y = t < 2.4 ? 10 : t < 9 ? -2 : 36;
+            input.SetSingleton(controls);
+            Vector3 direction = Quaternion.Euler(0,18,0) * Vector3.forward;
+            if (rival == Entity.Null)
+            {
+                using var bots = server.CreateEntityQuery(typeof(BotBrain),typeof(Health),typeof(LocalTransform));
+                using var rivals = bots.ToEntityArray(Allocator.Temp);
+                foreach (var e in rivals)
+                {
+                    if (server.GetComponentData<Health>(e).Value <= 0 ||
+                        server.GetComponentData<CombatKitRef>(e).Value.Value.Preset != SliceLoadout.Archer) continue;
+                    rival = e;
+                    break;
+                }
+                if (rival == Entity.Null) throw new InvalidOperationException("No live archer for sparring");
+                var brain = server.GetComponentData<BotBrain>(rival);
+                brain.Leaving = true; // neutral command, no AI walk/guard in the capture lane
+                server.SetComponentData(rival,brain);
+                duel = actor.position + direction * 1.48f;
+                PlaceRival(server,duel);
+                EquipSample(server,false);
+            }
+            if (t >= 2.4 && !boltReady)
+            {
+                PlaceRival(server,duel + Vector3.right * 2.6f);
+                boltReady = true;
+            }
+            if (t >= 5.35 && !bowReady)
+            {
+                EquipSample(server,true);
+                bowReady = true;
+            }
+            if (t >= 9 && !fallen)
+            {
+                PlaceRival(server,duel);
+                server.GetBuffer<DamageEvent>(rival).Add(new DamageEvent {
+                    Tick = ReadOne<NetworkTime>(server).ServerTick, Amount = 10000, Point = duel });
+                fallen = true;
+            }
+
+            if (t >= .91 && t < 1.09 || t >= 3.25 && t < 3.9 || t >= 6.35 && t < 8.15) mouseState.buttons = 1;
+            if (t >= 2.6 && t < 2.78 || t >= 5.7 && t < 5.9) keys.Press(Key.Digit2);
+            if (t >= 4.85 && t < 5.05 || t >= 8.8 && t < 8.97) keys.Press(Key.Digit1);
+            if (t >= 10 && t < 12.5) keys.Press(Key.G);
+            if (t >= 16.23 && t < 16.5 && controls.BagOpen) keys.Press(Key.Tab);
+
+            var access = client.GetComponentData<ContainerAccess>(clientPlayer);
+            var focus = client.GetComponentData<HoldProgress>(clientPlayer);
+            var bag = GameObject.Find("Raid inventory/Inventory/Contents");
+            bool inspecting = access.HasLoadout && access.Number != 0 && bag;
+            searched |= inspecting;
+            if (inspecting && t >= 13 && t < 14.8)
+            {
+                // Pick the middle cell and drag two columns left, two rows down.
+                var centre = bag.transform;
+                var from = new Vector3(-104,-90,0);
+                var to = from + new Vector3(-96,-96,0);
+                mouseState.position = RectTransformUtility.WorldToScreenPoint(view,centre.TransformPoint(
+                    Vector3.Lerp(from,to,Mathf.InverseLerp(13.45f,14f,(float)t))));
+                if (t >= 13.2 && t < 14.21) mouseState.buttons = 1;
+            }
+            if (inspecting && t >= 15 && t < 16)
+            {
+                mouseState.position = RectTransformUtility.WorldToScreenPoint(view,bag.transform.TransformPoint(
+                    new Vector3(244,-90,0)));
+                if (t >= 15.3 && t < 15.54) mouseState.buttons = 2;
+            }
+            InputSystem.QueueStateEvent(keyboard,keys);
+            InputSystem.QueueStateEvent(mouse,mouseState);
+
+            var pool = game.Clients[0].GetExistingSystemManaged<ViewSpawnSystem>().Pool;
+            var self = pool.Instances[client.GetComponentData<ViewId>(clientPlayer).Value];
+            var shot = client.GetBuffer<ProjectileState>(clientPlayer,true);
+            float range = shot.IsEmpty ? 0 : shot[0].Range;
+            bool line = range > 0 && self.Arrows.Count > 0 && self.Arrows[0].activeInHierarchy &&
+                self.Arrows[0].TryGetComponent<LineRenderer>(out var trail) && trail.enabled;
+            var hp = server.GetComponentData<Health>(rival);
+            float speed = server.GetComponentData<StatBlock>(rival).Movement;
+            float age = -1;
+            foreach (var instance in pool.Instances)
+                if (instance.Pose != null && !instance.Frame.Local && instance.Object &&
+                    Vector3.Distance(instance.Object.transform.position,duel)<.5f)
+                {
+                    age = instance.Frame.HurtAge;
+                    if (t >= 16.5 && !controls.BagOpen && instance.Frame.Dead && !instance.Hidden)
+                    {
+                        var anim = instance.Object.GetComponentInChildren<Animator>();
+                        if (anim)
+                        {
+                            var state = anim.GetCurrentAnimatorStateInfo(0);
+                            corpseTime = state.normalizedTime;
+                            corpseReplayed |= !state.IsName("Death") || corpseTime < .95f;
+                        }
+                    }
+                }
+            bool marker = GameObject.Find("HudRoot/Crosshair/HitMarker") != null;
+            int x = -1, y = -1;
+            foreach (var row in server.GetBuffer<InventoryItem>(owner,true))
+                if (row.Item == rapier) { x = row.X; y = row.Y; }
+            if (t < 2.4)
+            {
+                marked |= marker;
+                landed |= hp.Value > 0 && hp.Value < hp.Max;
+                reacted |= age > 0 && age < .45f;
+                hitStopped |= self.Frame.HitStopAt > 0 && self.Frame.Elapsed >= self.Frame.HitStopAt;
+                slowed |= server.GetComponentData<HitReaction>(rival).Impact.IsValid && speed < .99f;
+            }
+            if (line && t < 5) boltVisible = true;
+            if (line && t > 7)
+            {
+                arrowVisible = true;
+                if (nockError < 0 && self.TipTick.IsValid && self.LaunchShift != Vector3.zero)
+                    nockError = Vector3.Distance(self.ReadyTip, (Vector3)shot[0].Origin + self.LaunchShift);
+            }
+            moved |= inspecting && x == 2 && y == 2;
+            var hands = server.GetComponentData<WeaponState>(owner);
+            var ammo = server.GetComponentData<AmmoState>(owner);
+            impacts.Add(FormattableString.Invariant($"{t:F5},{hp.Value},{speed:F4},{age:F4},{marker},{self.Frame.Elapsed:F4},{self.Frame.HitStopAt:F4},{hands.Weapon},{ammo.Loaded},{range:F3},{line},{focus.FocusNumber},{access.Number},{x},{y},{self.LaunchShift.magnitude:F4},{nockError:F5},{corpseTime:F3}"));
+            Capture(t, t < 2.4 ? "hit" : t < 5 ? "bolt" : t < 9 ? "arrow" : t < 13 ? "search" : "transfer");
+        }
+
+        private bool ImpactPassed()
+        {
+            File.WriteAllLines(Path.Combine(folder,"impact.csv"),impacts);
+            Debug.Log($"[RaidSample] impact landed={landed} slowed={slowed} stop={hitStopped} marker={marked} nock={nockError:F5} death={corpseTime:F2} repeated={corpseReplayed} reacted={reacted} bolt={boltVisible} arrow={arrowVisible} search={searched} moved={moved}");
+            return landed && slowed && hitStopped && marked && reacted && boltVisible && arrowVisible && searched && moved &&
+                nockError >= 0 && nockError < .003f && corpseTime >= .95f && !corpseReplayed;
+        }
+
+        private Entity skeleton, cask, testChest;
+        private Vector3 bonesAt, bonesFeet, caskAt, chestAt, chestFeet, caskFeet;
+        private uint bonesNumber, chestNumber;
+        private bool killed, smashed, distant, bonesFocus, remainsSearched, persisted, chestOpened, chestClosed, bagAlone;
+        private int flying, rimPixels;
+        private double killedAt;
+
+        // Pick a walkable approach to a real authored prop. The normal interaction ray
+        // must reach this exact collider before the player is moved to the site.
+        private Entity ReviewSite(EntityManager server, bool chest, out Vector3 feet, out Vector3 target)
+        {
+            var grid = ReadOne<NavGrid>(server);
+            var physics = ReadOne<Unity.Physics.PhysicsWorldSingleton>(server);
+            using var q = server.CreateEntityQuery(chest ? typeof(ChestState) : typeof(Breakable),typeof(LocalTransform));
+            using var ids = q.ToEntityArray(Allocator.Temp);
+            float best = float.MaxValue;
+            var result = Entity.Null;
+            feet = target = default;
+            foreach (var e in ids)
+            {
+                if (chest)
+                {
+                    if (server.GetComponentData<ChestState>(e).Open) continue;
+                }
+                else
+                {
+                    var prop = server.GetComponentData<FloorProp>(e);
+                    if (prop.Pottery || prop.Vessel.Count <= 0 || server.GetComponentData<Breakable>(e).Remaining <= 0) continue;
+                }
+                Vector3 p = server.GetComponentData<LocalTransform>(e).Position;
+                int index = grid.Index(p);
+                for (int z = -2; z <= 2; ++z)
+                for (int x = -2; x <= 2; ++x)
+                {
+                    int i = index+grid.Width*z+x;
+                    if ((uint)i >= grid.Graph.Value.Nodes.Length || grid.Graph.Value.Nodes[i].Links == 0) continue;
+                    Vector3 at = grid.Center(i);
+                    float d = Vector3.ProjectOnPlane(p-at,Vector3.up).magnitude;
+                    if (d < 1.15f || d > 2.1f || p.y-at.y < .1f || p.y-at.y > 1.1f) continue;
+                    float score = Mathf.Abs(d-1.6f)+Vector3.Distance(at,bonesFeet)*.02f;
+                    if (score >= best) continue;
+                    var ray = new Unity.Physics.RaycastInput { Start = at+Vector3.up*1.6f, End = p,
+                        Filter = new Unity.Physics.CollisionFilter { BelongsTo = (uint)CollisionLayers.Body,
+                            CollidesWith = (uint)(CollisionLayers.World | CollisionLayers.Interact) } };
+                    if (!physics.CollisionWorld.CastRay(ray,out var hit) || hit.Entity != e) continue;
+                    best = score;
+                    result = e;
+                    feet = at;
+                    target = p;
+                }
+            }
+            if (result == Entity.Null) throw new InvalidOperationException("No clear approach to "+(chest ? "chest" : "wood barrel"));
+            return result;
+        }
+
+        private void RemainsInput(double t)
+        {
+            var server = game.Server.EntityManager;
+            var client = game.Clients[0].EntityManager;
+            var keys = new KeyboardState();
+            void StandAt(Vector3 at)
+            {
+                var pose = server.GetComponentData<LocalTransform>(owner);
+                pose.Position = at + Vector3.up*.03f;
+                server.SetComponentData(owner,pose);
+            }
+            if (skeleton == Entity.Null)
+            {
+                using var q = server.CreateEntityQuery(typeof(Components.EnemyBrain),typeof(Health));
+                using var ids = q.ToEntityArray(Allocator.Temp);
+                foreach (var e in ids)
+                    if (server.GetComponentData<Components.EnemyBrain>(e).Stats.Kind == Rules.CryptPostPlan.Kind.Axeman &&
+                        server.GetComponentData<Health>(e).Value > 0) { skeleton = e; break; }
+                if (skeleton == Entity.Null) throw new InvalidOperationException("Missing live axeman");
+                bonesFeet = server.GetComponentData<LocalTransform>(owner).Position;
+                // Keep the new parcel clear of the rival's corpse in the previous take.
+                var grid = ReadOne<NavGrid>(server);
+                float best = float.MaxValue;
+                for (int i = 0; i < grid.Graph.Value.Nodes.Length; ++i)
+                {
+                    if (grid.Graph.Value.Nodes[i].Links == 0) continue;
+                    Vector3 at = grid.Center(i);
+                    float distance = Vector3.Distance(at,bonesFeet);
+                    if (distance < 1.3f || distance > 2f || Mathf.Abs(at.y-bonesFeet.y) > .3f) continue;
+                    float score = Mathf.Abs(distance-1.6f)-Vector3.Distance(at,duel)*.2f;
+                    if (score < best) { best = score; bonesAt = at; }
+                }
+                if (best == float.MaxValue) throw new InvalidOperationException("No clear skeleton site");
+                Debug.Log($"[RaidSample] skeleton at={bonesAt} from={bonesFeet}");
+            }
+            if (!killed)
+            {
+                var pose = server.GetComponentData<LocalTransform>(skeleton);
+                pose.Position = bonesAt+Vector3.up*.02f;
+                server.SetComponentData(skeleton,pose);
+                if (t >= 1)
+                {
+                    server.GetBuffer<DamageEvent>(skeleton).Add(new DamageEvent {
+                        Tick = ReadOne<NetworkTime>(server).ServerTick, Amount = 10000, Point = bonesAt+Vector3.up });
+                    killedAt = t;
+                    killed = true;
+                }
+            }
+            if (killed && bonesNumber == 0)
+            {
+                using var bodies = server.CreateEntityQuery(typeof(CorpseOwner),typeof(Interactable));
+                using var ids = bodies.ToEntityArray(Allocator.Temp);
+                foreach (var e in ids)
+                    if (server.GetComponentData<CorpseOwner>(e).Actor == skeleton)
+                    {
+                        bonesNumber = server.GetComponentData<ContainerInfo>(e).Number;
+                        bonesAt = (Vector3)server.GetComponentData<LocalTransform>(e).Position-Vector3.up*.24f;
+                    }
+            }
+            if (t >= 7 && cask == Entity.Null)
+            {
+                cask = ReviewSite(server,false,out caskFeet,out caskAt);
+                StandAt(caskFeet);
+            }
+            if (t >= 8.6 && !smashed)
+            {
+                server.GetBuffer<PropHit>(cask).Add(new PropHit { Amount = 24 });
+                smashed = true;
+            }
+            if (smashed && t < 10 && flying < 2)
+                foreach (var group in FindObjectsByType<Interaction.PropDebris>(FindObjectsSortMode.None))
+                {
+                    if (Vector3.Distance(group.transform.position,caskAt) > 1.2f) continue;
+                    int count = group.GetComponentsInChildren<Rigidbody>().Count(b => !b.isKinematic &&
+                        b.linearVelocity.sqrMagnitude > .01f && b.TryGetComponent<BoxCollider>(out _));
+                    flying = Mathf.Max(flying,count);
+                }
+            if (t >= 11 && testChest == Entity.Null)
+            {
+                testChest = ReviewSite(server,true,out chestFeet,out chestAt);
+                chestNumber = server.GetComponentData<ContainerInfo>(testChest).Number;
+                StandAt(chestFeet);
+            }
+            if (t >= 20 && t < 20.5) StandAt(bonesFeet);
+            bool atBones = t < 7 || t >= 20;
+            var aim = atBones ? bonesAt+Vector3.up*(t < 1.3 ? 1f : .24f) : t < 11 ? caskAt : chestAt;
+            var direction = aim-view.transform.position;
+            using var input = client.CreateEntityQuery(ComponentType.ReadWrite<SliceControl>());
+            var controls = input.GetSingleton<SliceControl>();
+            controls.Aim.x = Mathf.Atan2(direction.x,direction.z)*Mathf.Rad2Deg;
+            controls.Aim.y = -Mathf.Atan2(direction.y,Vector3.ProjectOnPlane(direction,Vector3.up).magnitude)*Mathf.Rad2Deg;
+            input.SetSingleton(controls);
+            foreach (var marker in client.GetBuffer<NearbyLoot>(clientPlayer,true))
+                if (marker.Kind == ContainerKind.Chest && Vector3.Distance(actor.position,marker.Position) > 12) distant = true;
+
+            var access = client.GetComponentData<ContainerAccess>(clientPlayer);
+            var focus = client.GetComponentData<HoldProgress>(clientPlayer);
+            bool both = controls.BagOpen && controls.LootOpen;
+            if (bonesNumber != 0 && access.Number == bonesNumber && access.Kind == ContainerKind.Corpse && both)
+                remainsSearched = true;
+            if (t >= 4.2 && t < 5.85 || t >= 12.15 && t < 14.6) keys.Press(Key.G);
+            if (t >= 6.1 && t < 6.4 && controls.BagOpen || t >= 15 && t < 15.26 && controls.BagOpen ||
+                t >= 16.3 && t < 16.58 || t >= 18.5 && t < 18.8 && controls.BagOpen) keys.Press(Key.Tab);
+            if (chestNumber != 0 && access.Number == chestNumber && focus.FocusNumber == chestNumber)
+            {
+                chestOpened |= t < 15 && both && server.GetComponentData<ChestState>(testChest).Open;
+                chestClosed |= chestOpened && t > 15 && t < 16.3 && !controls.BagOpen && !controls.LootOpen;
+                bagAlone |= chestClosed && t > 16.6 && t < 18.5 && controls.BagOpen && !controls.LootOpen;
+            }
+            var mouseState = new MouseState { position = new Vector2(Screen.width/2f,Screen.height/2f) };
+            if (t >= 14 && t < 15 && both && access.Number == chestNumber)
+            {
+                var bag = GameObject.Find("Raid inventory/Inventory/Contents");
+                if (bag)
+                {
+                    mouseState.position = RectTransformUtility.WorldToScreenPoint(view,bag.transform.TransformPoint(
+                        new Vector3(268,163,0)));
+                    if (t >= 14.33 && t < 14.52) mouseState.buttons = 2;
+                }
+            }
+            InputSystem.QueueStateEvent(keyboard,keys);
+            InputSystem.QueueStateEvent(mouse,mouseState);
+            Capture(t+17,atBones ? t < 4.2 ? "skeleton" : t < 7 ? "bones-search" : "bones-late" :
+                t < 11 ? "barrel" : t < 16.3 ? "chest" : "own-bag");
+            if (!atBones || controls.BagOpen || bonesNumber == 0 || focus.FocusNumber != bonesNumber ||
+                !client.HasComponent<ViewId>(focus.FocusBody)) return;
+            var pool = game.Clients[0].GetExistingSystemManaged<ViewSpawnSystem>().Pool;
+            var body = pool.Instances[client.GetComponentData<ViewId>(focus.FocusBody).Value].Monster?.LootBody;
+            // LootBody only switches to the independent ragdoll root after Scatter.
+            if (!body || !body.TryGetComponent<SkeletonBreak>(out _)) return;
+            bool visible = body.GetComponentsInChildren<MeshRenderer>().Any(r => {
+                var p = view.WorldToViewportPoint(r.bounds.center);
+                return r.enabled && !r.forceRenderingOff && p.z > 0 && p.x > 0 && p.x < 1 && p.y > 0 && p.y < 1;
+            });
+            bonesFocus |= visible;
+            persisted |= visible && t >= 21 && t-killedAt > 18;
+            if (visible && texture && rimPixels < 100)
+            {
+                // Screen-space amber rim, sampled from the same RGB24 image as the recording.
+                var pixels = texture.GetRawTextureData<byte>();
+                int found = 0;
+                for (int y = texture.height/4; y < texture.height*3/4; y+=2)
+                for (int x = texture.width/4; x < texture.width*3/4; x+=2)
+                {
+                    int i = (y*texture.width+x)*3;
+                    if (pixels[i] > 196 && pixels[i+1] > 140 && pixels[i+1] < pixels[i] &&
+                        pixels[i+2]+32 < pixels[i+1]) ++found;
+                }
+                rimPixels = Mathf.Max(found,rimPixels);
+            }
+        }
+
+        private bool RemainsPassed()
+        {
+            Debug.Log($"[RaidSample] remains rigid={flying} skeleton={bonesNumber} focus={bonesFocus} amber={rimPixels} search={remainsSearched} late={persisted} distant={distant} chest={chestNumber} open={chestOpened} close={chestClosed} bag={bagAlone}");
+            return flying > 1 && bonesFocus && rimPixels > 20 && remainsSearched && persisted && distant && chestOpened && chestClosed && bagAlone;
+        }
+
+        private int beforeBolts, afterBolts, bowStart, bowEnd;
+        private bool pickupObserved;
+        private bool torchOn, torchSwing, floorStop, resetBolt;
+        private Vector3 previousStrikeEye;
+        private float largestStopStep, largestBraceStep;
+        private int braceCount;
+        private bool clearLane;
+        private readonly List<string> weaponFrames = new() {
+            "time,weapon,load,draw,shot,torch,swing,stop,eyeY,focus,container,bolts,brace,braceEye,hurtAge" };
+
+        private void WeaponInput(double t)
+        {
+            var server = game.Server.EntityManager;
+            var client = game.Clients[0].EntityManager;
+            var keys = new KeyboardState();
+            var mouseState = new MouseState { position = new Vector2(Screen.width/2f,Screen.height/2f) };
+            using var input = client.CreateEntityQuery(ComponentType.ReadWrite<SliceControl>());
+            var controls = input.GetSingleton<SliceControl>();
+            if (t >= 49 && !clearLane)
+            {
+                // In the last ten seconds isolate floor contact from the damage flinch.
+                // Keep the normal actor, weapon, world collision and camera systems.
+                clearLane = true;
+                using var mobs = server.CreateEntityQuery(typeof(AttackChoice));
+                using var attackers = mobs.ToEntityArray(Allocator.Temp);
+                foreach (var attacker in attackers)
+                {
+                    var attack = server.GetComponentData<AttackChoice>(attacker);
+                    attack.Cooldown = 12 * SliceRoom.Hz;
+                    server.SetComponentData(attacker,attack);
+                }
+                using var bots = server.CreateEntityQuery(typeof(BotBrain));
+                using var rivals = bots.ToEntityArray(Allocator.Temp);
+                foreach (var bot in rivals)
+                {
+                    var plan = server.GetComponentData<BotBrain>(bot);
+                    plan.Leaving = true;
+                    server.SetComponentData(bot,plan);
+                }
+            }
+            controls.Aim.x = t < 53 ? 45 : 109;
+            controls.Aim.y = t < 53 ? 0 : t < 55 ? 73 : 63;
+            input.SetSingleton(controls);
+            if (t < 42.24 || t >= 55.35 && t < 55.6) keys.Press(Key.Digit2);
+            if (t >= 42.6 && t < 43.43 || t >= 43.65 && t < 45.65 || t >= 45.83 && t < 48.5 ||
+                t >= 50.85 && t < 51.08 || t >= 53.6 && t < 53.84 || t >= 55.93 && t < 56.4)
+                mouseState.buttons = 1;
+            if (t >= 49.05 && t < 49.28 || t >= 52.86 && t < 53.1) keys.Press(Key.Digit1);
+            if (t >= 49.58 && t < 50.16)
+            {
+                keys.Press(Key.Digit3);
+                mouseState.position += new Vector2(-150,-85);
+            }
+            if (t >= 53 && t < 54.85) keys.Press(Key.C);
+            var recipes = ReadOne<ItemRecipes>(server);
+            int bolts = 0;
+            foreach (var row in server.GetBuffer<InventoryItem>(owner,true))
+                if (row.Item == recipes.Book.Value.Bolt) bolts += row.Count;
+            if (t >= 55 && !resetBolt)
+            {
+                EquipSample(server,false);
+                beforeBolts = bolts;
+                resetBolt = true;
+            }
+            if (!pickupObserved && t >= 56.4 && t < 57)
+            {
+                foreach (var marker in client.GetBuffer<NearbyLoot>(clientPlayer,true))
+                {
+                    if (marker.GroundModel != recipes.Book.Value.Bolt || Vector3.Distance(actor.position,marker.Position)>1.5f)
+                        continue;
+                    foreach (var mesh in FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+                    {
+                        if (mesh.name != "Ammunition" || Vector3.Distance(mesh.bounds.center,marker.Position) > .3f) continue;
+                        var bounds = mesh.bounds;
+                        var at = view.WorldToViewportPoint(bounds.center);
+                        Debug.Log($"[RaidSample] bolt id={marker.Number} at={bounds.center} size={bounds.size} inView={at} camera={view.transform.position}");
+                        pickupObserved |= at.z > 0 && at.x > 0 && at.x < 1 && at.y > 0 && at.y < 1 && mesh.enabled;
+                    }
+                }
+            }
+            if (t >= 56.98 && t < 57.75) keys.Press(Key.G);
+            if (t >= 57.75)
+            {
+                afterBolts = bolts;
+                var bag = GameObject.Find("Raid inventory/Inventory/Contents");
+                if (bag)
+                {
+                    mouseState.position = RectTransformUtility.WorldToScreenPoint(view,bag.transform.TransformPoint(
+                        new Vector3(244,163,0)));
+                    if (t >= 58.18 && t < 58.46) mouseState.buttons = 2;
+                }
+            }
+            InputSystem.QueueStateEvent(keyboard,keys);
+            InputSystem.QueueStateEvent(mouse,mouseState);
+            var pool = game.Clients[0].GetExistingSystemManaged<ViewSpawnSystem>().Pool;
+            var playerView = pool.Instances[client.GetComponentData<ViewId>(clientPlayer).Value];
+            var frame = playerView.Frame;
+            if (t >= 53 && t < 55 && playerView.Braced)
+            {
+                ++braceCount;
+                largestBraceStep = Mathf.Max(largestBraceStep,playerView.BraceEyeStep);
+            }
+            int ammo = server.GetComponentData<AmmoState>(owner).Loaded;
+            if (t < 43.4 && frame.Bow) bowStart = Mathf.Max(bowStart,ammo);
+            if (t > 48.6 && t < 49 && frame.Bow) bowEnd = ammo;
+            bool torch = server.GetComponentData<CombatKitRef>(owner).Value.Value.VisualPreset == SliceLoadout.Torch;
+            if (torch)
+            {
+                var flame = actor.GetComponentInChildren<HandheldTorchVisual>();
+                torchOn |= flame && flame.source && flame.source.isActiveAndEnabled && flame.source.intensity > 0;
+                torchSwing |= frame.Swing;
+            }
+            if (t >= 53 && t < 55 && frame.Recoiling)
+            {
+                largestStopStep = Mathf.Max(largestStopStep,Vector3.Distance(previousStrikeEye,view.transform.position));
+                floorStop = true;
+            }
+            previousStrikeEye = view.transform.position;
+            var focus = client.GetComponentData<HoldProgress>(clientPlayer).FocusNumber;
+            var container = client.GetComponentData<ContainerAccess>(clientPlayer).Number;
+            weaponFrames.Add(FormattableString.Invariant($"{t:F5},{frame.Preset},{ammo},{frame.Charge:F3},{frame.BowShot},{torch},{frame.Swing},{frame.Recoiling},{view.transform.position.y:F4},{focus},{container},{bolts},{playerView.Braced},{playerView.BraceEyeStep:F6},{frame.HurtAge:F3}"));
+            Capture(t, t < 49 ? "rapid" : t < 53 ? "torch" : t < 55 ? "floor" : "recover");
+        }
+
+        private bool WeaponsPassed()
+        {
+            File.WriteAllLines(Path.Combine(folder,"weapons.csv"),weaponFrames);
+            Debug.Log($"[RaidSample] weapons bow={bowStart}->{bowEnd} torch={torchOn} swing={torchSwing} floor={floorStop} pickup={pickupObserved} stopStep={largestStopStep:F4} bolts={beforeBolts}->{afterBolts}");
+            Debug.Log($"[RaidSample] pairs={pairedFrames} handPoints={pairedHandPoints} driftMm={1000*pairedMetres:F4} angle={pairedDegrees:F4}");
+            Debug.Log($"[RaidSample] braceSamples={braceCount} braceEyeMm={largestBraceStep*1000:F4}");
+            return braceCount > 0 && largestBraceStep < .001f && pairedFrames > 0 && pairedHandPoints > 2*pairedFrames && pairedMetres <= .003f && pairedDegrees <= 2f &&
+                bowStart-bowEnd == 3 && torchOn && torchSwing && floorStop && largestStopStep < .10f &&
+                pickupObserved && afterBolts == beforeBolts+1;
+        }
+
         private bool archerInput;
         private Entity clientPlayer;
         private readonly List<string> inputTrace = new() {
@@ -1336,6 +1917,7 @@ namespace Emberdelve.Review
         // A manual render in LateUpdate sees the Animator after Update undid last
         // frame's IK, but before the new grip, foot solve and eye have been applied.
         private bool afterPose;
+        private readonly List<(SkinnedMeshRenderer skin, bool matrices, bool offscreen)> pairedSkins = new();
         private sealed class ReviewAfterPose { }
         private void SetCapturePhase(bool enable)
         {
@@ -1346,7 +1928,32 @@ namespace Emberdelve.Review
             if (at < 0) throw new InvalidOperationException("Missing PostLateUpdate");
             var list = new List<LoopNode>(groups[at].subSystemList);
             list.RemoveAll(node => node.type == typeof(ReviewAfterPose));
-            if (enable) list.Insert(0,new LoopNode { type = typeof(ReviewAfterPose), updateDelegate = SampleFrame });
+            if (enable)
+            {
+                // Both cameras must sample the same frame of the skinned body and rigid gear.
+                // At the start of PostLateUpdate the body still shows the previous frame.
+                int render = list.FindIndex(node => node.type == typeof(UnityEngine.PlayerLoop.PostLateUpdate.FinishFrameRendering));
+                int skin = list.FindIndex(node => node.type == typeof(UnityEngine.PlayerLoop.PostLateUpdate.UpdateAllSkinnedMeshes));
+                if (look && (skin < 0 || render <= skin)) throw new InvalidOperationException("Capture requires skinning before render");
+                if (look && actor)
+                    foreach (var mesh in actor.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                    {
+                        pairedSkins.Add((mesh, mesh.forceMatrixRecalculationPerRender, mesh.updateWhenOffscreen));
+                        mesh.forceMatrixRecalculationPerRender = true;
+                        mesh.updateWhenOffscreen = true;
+                    }
+                list.Insert(look ? render : 0,new LoopNode { type = typeof(ReviewAfterPose), updateDelegate = SampleFrame });
+            }
+            else
+            {
+                foreach (var original in pairedSkins)
+                    if (original.skin)
+                    {
+                        original.skin.forceMatrixRecalculationPerRender = original.matrices;
+                        original.skin.updateWhenOffscreen = original.offscreen;
+                    }
+                pairedSkins.Clear();
+            }
             groups[at].subSystemList = list.ToArray();
             PlayerLoop.SetPlayerLoop(loop);
             afterPose = enable;
@@ -1456,6 +2063,21 @@ namespace Emberdelve.Review
                             if (tour%chapterSeconds > .16 && mob && mob.gameObject.activeInHierarchy) Capture(tour,currentRole);
                         }
                         else if (cryptStairs) CryptWalk(tour);
+                        else if (impactInput)
+                        {
+                            // This stationary recording exposes the owner to incoming shots for a full minute.
+                            // Restore only the test actor, leaving enemies, physics and hit reactions active.
+                            var em = game.Server.EntityManager;
+                            var health = em.GetComponentData<Health>(owner);
+                            if (health.Value > 0 && health.Value < health.Max)
+                            {
+                                health.Value = health.Max;
+                                em.SetComponentData(owner,health);
+                            }
+                            if (tour < 17) ImpactInput(tour);
+                            else if (tour < 42) RemainsInput(tour-17);
+                            else WeaponInput(tour);
+                        }
                         else if (archerInput) ArcherInput(tour);
                         else if (inventoryInput) InventoryInput(tour);
                         else if (compareEffects)
@@ -1468,7 +2090,7 @@ namespace Emberdelve.Review
                             Walk(tour);
                             Capture(tour,tour < 1.5 ? "spawn" : tour < 4.45 ? "walk" : tour < 6 ? "attack" : "turn");
                         }
-                        if (tour >= (inventoryInput ? 24 : 12))
+                        if (tour >= (inventoryInput ? 24 : impactInput ? 59 : 12))
                         {
                             Census("end");
                             if (compareEffects) Observe("end");
@@ -1476,7 +2098,7 @@ namespace Emberdelve.Review
                             int rigs = pool.Instances.Count(x => x.Monster != null && x.Object && x.Object.GetComponentInChildren<Animator>(true));
                             Debug.Log($"[RaidSample] look frames={shots.Count-1} renders={rendered-firstRender} monsterRigs={rigs} eye={view.transform.position}");
                             Stop(rigs > 0 && shots.Count > 60 && rendered-firstRender >= shots.Count-1 && (!archerInput || ArcherPassed()) &&
-                                (!cryptStairs || climbedOut) && (!inventoryInput || InventoryPassed()) ? 0 : 4);
+                                (!impactInput || (ImpactPassed() & RemainsPassed() & WeaponsPassed())) && (!cryptStairs || climbedOut) && (!inventoryInput || InventoryPassed()) ? 0 : 4);
                         }
                         break;
                     case 4:
@@ -1553,6 +2175,12 @@ namespace Emberdelve.Review
         {
             stopped = true;
             ReleaseCapture();
+            if (impactInput && code != 0 && code != 4)
+            {
+                ImpactPassed();
+                RemainsPassed();
+                WeaponsPassed();
+            }
             if (shots.Count > 1) File.WriteAllLines(Path.Combine(folder,"shots.csv"),shots);
             if (game) game.CloseSession();
             StartCoroutine(Finish(code));

@@ -239,6 +239,7 @@ namespace Emberdelve.EditorTools
             k.ComboLength = !creature && sword.HasComboChain ? sword.ComboLength : sword.swingPatterns.Length;
             k.Riposte = !creature && sword.CanRiposteWeapon ? k.ComboLength : -1;
             k.RiposteTicks = Ticks(sword.riposteWindow);
+            k.RiposteGap = Ticks(sword.riposteStrikeGap);
             var steps = builder.Allocate(ref k.Steps, k.ComboLength + (creature ? 0 : sword.RiposteStrikeCount));
             for (int i = 0; i < steps.Length; ++i)
             {

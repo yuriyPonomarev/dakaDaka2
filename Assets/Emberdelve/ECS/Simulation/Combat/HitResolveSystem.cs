@@ -50,11 +50,17 @@ namespace Emberdelve.Simulation.Combat
                     }
                     bool enemy = SystemAPI.HasComponent<EnemyTag>(target);
                     ref var k = ref SystemAPI.GetComponent<CombatKitRef>(target).Value.Value;
-                    bool ready = CombatTrace.SelectGuard(enemy, SystemAPI.HasComponent<BotTag>(target),
-                        SystemAPI.GetComponent<GuardState>(target), SystemAPI.GetBuffer<GuardHistory>(target),
-                        hit.Tick, hit.BodyTick, k.GuardDelay, out var guard);
-                    bool parry = false;
-                    bool blocked = ready && CombatTrace.Covered(ref k, hit, guard, out parry);
+                    var contact = hit.Payload.Contact;
+                    var guard = new GuardState { Shield = contact == GuardContact.Shield, Bow = contact == GuardContact.Bow };
+                    bool parry = contact == GuardContact.Parry;
+                    bool blocked = contact != GuardContact.Flesh;
+                    if (contact == GuardContact.Resolve)
+                    {
+                        bool ready = CombatTrace.SelectGuard(enemy, SystemAPI.HasComponent<BotTag>(target),
+                            SystemAPI.GetComponent<GuardState>(target), SystemAPI.GetBuffer<GuardHistory>(target),
+                            hit.Tick, hit.BodyTick, k.GuardDelay, out guard);
+                        blocked = ready && CombatTrace.Covered(ref k, hit, guard, out parry);
+                    }
                     if (blocked)
                     {
                         metrics.Blocks++;
@@ -79,6 +85,25 @@ namespace Emberdelve.Simulation.Combat
                     }
                     else
                     {
+                        // Only the server knows whether a contact got past the guard. Publish
+                        // one stop per swing, but refresh the marker for each new impact.
+                        if (SystemAPI.HasComponent<WeaponState>(entity))
+                        {
+                            ref var hands = ref SystemAPI.GetComponentRW<WeaponState>(entity).ValueRW;
+                            if (hands.ConfirmedHit != hit.Tick || hit.Zone == Core.HitLocation.Head)
+                                hands.HitZone = hit.Zone;
+                            hands.ConfirmedHit = hit.Tick;
+                            if (!hit.Payload.Ranged && hands.Started.IsValid &&
+                                (!hands.FirstMeleeHit.IsValid || hands.Started.IsNewerThan(hands.FirstMeleeHit)))
+                                hands.FirstMeleeHit = hit.Tick;
+                        }
+                        if (!enemy)
+                        {
+                            ref var hurt = ref SystemAPI.GetComponentRW<HitReaction>(target).ValueRW;
+                            hurt.Impact = hit.Tick;
+                            hurt.ImpactDirection = math.normalizesafe(hit.Payload.Ranged
+                                ? (hit.End - hit.Start).xz : (hit.Defender - origin.ValueRO.Position).xz);
+                        }
                         if (hit.Payload.SlowTicks > 0 && hit.Payload.Slow < 1)
                             SystemAPI.GetBuffer<ApplyStatus>(target).Add(new ApplyStatus { Source = id, Kind = 1,
                                 Value = hit.Payload.Slow, Duration = hit.Payload.SlowTicks });

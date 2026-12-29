@@ -74,7 +74,8 @@ namespace Emberdelve.Simulation.Player
                     ecb.SetBuffer<LootGrant>(actor).CopyFrom(grants);
                     var loadout = SystemAPI.GetComponent<EntryLoadout>(request.Connection);
                     ecb.AddComponent(actor,loadout);
-                    if (loadout.PreparedAmmo) ecb.SetComponent(actor,new AmmoState { Loaded = loadout.Loaded, Reserve = loadout.Reserve });
+                    // EquipSystem binds the issued UID and its real stacks after grants are committed.
+                    if (loadout.PreparedAmmo) ecb.SetComponent(actor, default(AmmoState));
                     ecb.RemoveComponent<LootGrant>(request.Connection);
                     ecb.RemoveComponent<EntryLoadout>(request.Connection);
                 }
@@ -100,9 +101,15 @@ namespace Emberdelve.Simulation.Player
                         if (spec.Weapon == kit.Bow) stack.Magazine = kit.Magazine;
                         ecb.AppendToBuffer(actor, new LootGrant { Stack = stack, Positioned = true });
                     }
+                    var rounds = book.Lookup(archer ? book.Arrow : book.Bolt).Stack;
+                    for (int left = kit.Reserve; left > 0 && rounds.Limit > 0; left -= rounds.Count)
+                    {
+                        rounds.Count = math.min(left, rounds.Limit);
+                        ecb.AppendToBuffer(actor, new LootGrant { Stack = rounds });
+                    }
+                    ecb.SetComponent(actor,default(AmmoState));
                     ecb.AddComponent(actor,new EntryLoadout { Preset = request.Preset, PreparedAmmo = true,
-                        Weapon = archer ? kit.Bow : kit.Sword, BowReserve = archer ? kit.Reserve : 0,
-                        CrossbowReserve = archer ? 0 : kit.Reserve });
+                        Weapon = archer ? kit.Bow : kit.Sword });
                 }
                 float side = request.Slot == 0 ? -1 : 1;
                 var spawn = new float3(0,.02f,1.65f*side);

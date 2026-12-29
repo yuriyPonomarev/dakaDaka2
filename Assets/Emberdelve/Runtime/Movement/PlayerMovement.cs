@@ -656,12 +656,13 @@ namespace Emberdelve.Movement
             IsGrounded = Physics.CheckSphere(sphere, groundedRadius, groundMask, QueryTriggerInteraction.Ignore);
         }
 
-        /// <summary>Reference landing slowdown: touching the ground after more than 0.4 s in the air slows the next 0.1 s to x0.65.</summary>
+        /// <summary>Only a fall faster than a normal jump incurs the landing penalty.</summary>
         private void TrackLanding(float dt)
         {
             if (IsGrounded)
             {
-                if (_airTime > MovementModifierRules.LandingAirTime) _landingSlowRemaining = MovementModifierRules.LandingSlowTime;
+                if (MovementModifierRules.HardLanding(_airTime, _verticalVelocity, gravity, _class.jumpHeight))
+                    _landingSlowRemaining = MovementModifierRules.LandingSlowTime;
                 _airTime = 0f;
             }
             else _airTime = Mathf.Min(_airTime + dt, 60f);
@@ -671,7 +672,7 @@ namespace Emberdelve.Movement
         {
             if (IsGrounded)
             {
-                if (_verticalVelocity < 0f) _verticalVelocity = -2f;
+                if (controller.isGrounded && _verticalVelocity < 0f) _verticalVelocity = -2f;
                 _jumpCooldown -= dt;
 
                 if (jumpPressed && !_crouched && _jumpCooldown <= 0f)

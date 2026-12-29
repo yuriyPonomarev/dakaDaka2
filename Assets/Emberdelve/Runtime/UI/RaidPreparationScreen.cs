@@ -118,6 +118,8 @@ namespace Emberdelve.UI
             _pageText=Label(right,"Page","",14,new Vector2(0,-100),new Vector2(130,28));
             _detail=Label(right,"SelectedItem","Select an item to inspect or sell.",15,new Vector2(0,-190),new Vector2(414,142));
             _detail.alignment=TextAnchor.UpperLeft; _detail.horizontalOverflow=HorizontalWrapMode.Wrap;
+            _detail.supportRichText=true; _detail.resizeTextForBestFit=true;
+            _detail.resizeTextMinSize=9; _detail.resizeTextMaxSize=15;
             _sell=Button(right,"Sell","SELL SELECTED",new Vector2(0,-285),new Vector2(414,34),SellSelected);
             _status=Label(_root,"Status","",15,new Vector2(-60,-344),new Vector2(1320,38));
             _status.horizontalOverflow=HorizontalWrapMode.Wrap;
@@ -414,8 +416,8 @@ namespace Emberdelve.UI
             ItemTooltipModel tip;
             if(item.IsEquippable && _profile.Catalog.TryRestore(entry.item,out var instance,out _))tip=ItemTooltip.ForInstance(instance);
             else tip=ItemTooltip.ForDefinition(item);
-            _detail.text=item.displayName+"  x"+entry.item.quantity+"\n"+ (tip==null?"":string.Join("\n",tip.FixedLines.Take(3)))+
-                (tip!=null && tip.RolledDisplayLines.Count>0?"\n"+string.Join("\n",tip.RolledDisplayLines.Take(2)):"");
+            if (entry.item.quantity > 1) tip.Title += "  x" + entry.item.quantity;
+            _detail.text = tip.ToRichText(out _);
             if (item.grantedWeapon != null && item.grantedWeapon.IsRanged)
                 _detail.text += "\nLoaded: " + _snapshot.Ammunition.LoadedCount(entry.item.uid) + "/" + item.grantedWeapon.magazineSize;
             _sell.GetComponentInChildren<UnityEngine.UI.Text>().text="SELL STACK  +"+_profile.SaleValue(item,entry.item)+"g";

@@ -129,11 +129,11 @@ namespace Emberdelve.EditorTools
                 if (run == 12)
                 {
                     // Reuse the last extracted archer's real gear and ammunition.
-                    Check(profile.BeginRaid(out _,out kit,out ammo,out error),error);
+                    Check(profile.BeginEcsRaid(false,out _,out kit,out ammo,out error),error);
                     Check(kit.equipment.entries.Length > 0 && kit.ToJson() == expectedKit && ammo.ToJson() == expectedAmmo,
                         "Refusal probe must start with the actual extracted loadout");
                 }
-                else Check(profile.BeginRoyaleRaid(out _,out kit,out ammo,out error),error);
+                else Check(profile.BeginEcsRaid(true,out _,out kit,out ammo,out error),error);
                 expectedKit = kit.ToJson();
                 expectedAmmo = ammo.ToJson();
                 bridge = new EcsRaidProfile(profile,kit,ammo);
@@ -339,9 +339,12 @@ namespace Emberdelve.EditorTools
                 weapon = em.GetComponentData<WeaponState>(runner).Weapon;
                 gear = em.GetBuffer<InventoryItem>(runner,true).AsNativeArray().ToArray();
                 Check(gear.Length > 0 && weapon != 0,"Empty runner loadout");
-                var affixes = em.GetBuffer<ItemAffix>(runner);
-                affixes.Add(new ItemAffix { Uid = gear[0].Uid, Stat = 6, Value = 1 });
-                properties = affixes.AsNativeArray().ToArray();
+                properties = em.GetBuffer<ItemAffix>(runner,true).AsNativeArray().ToArray();
+                var enhanced = Array.FindAll(gear, row => row.Rarity != 0);
+                Check(enhanced.Length == 1 && enhanced[0].X == -1 && properties.Length > 0 &&
+                    AffixRarities.TryExpectedAffixCount(enhanced[0].Rarity, out var expected) && expected == properties.Length &&
+                    Array.TrueForAll(properties, p => p.Uid == enhanced[0].Uid && p.Property != 0),
+                    "Expected one worn rival item with its own rolled properties");
             }
             // Start the damage-free hold before advancing the zone. Otherwise
             // the accelerated swarm can already have queued a hit at the old position.

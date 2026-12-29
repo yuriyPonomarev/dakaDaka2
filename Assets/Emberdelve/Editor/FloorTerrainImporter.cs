@@ -7,6 +7,7 @@ using Emberdelve.Components;
 using Emberdelve.Core;
 using Emberdelve.Data;
 using Emberdelve.Level;
+using Emberdelve.Interaction;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -103,7 +104,7 @@ namespace Emberdelve.EditorTools
             return (byte)links;
         }
 
-        public RoomTerrain Terrain(int floor, int module, Action<Object> track)
+        public RoomTerrain Terrain(int floor, int module, Action<Object> track, out VesselTemplate[] vessels)
         {
             string path = AssetDatabase.GetAssetPath(Catalog(floor).Modules[module]);
             var root = PrefabUtility.LoadPrefabContents(path);
@@ -124,6 +125,8 @@ namespace Emberdelve.EditorTools
                     }
                 UnityEngine.Physics.SyncTransforms();
                 int level = LayerMask.NameToLayer(LegacyLayers.Level);
+                var destructibles = new List<VesselTemplate>();
+                int standalone = 0;
                 foreach (var c in root.GetComponentsInChildren<UnityEngine.Collider>())
                 {
                     if (!c.enabled || c.isTrigger || c.gameObject.layer != level) continue;
@@ -131,6 +134,28 @@ namespace Emberdelve.EditorTools
                     if (original) track(original);
                     var t = c.transform;
                     var size = math.abs((float3)t.lossyScale);
+                    // The editor physics scene keeps these colliders for the existing
+                    // navigation bake. In the live world each has its own removable shape.
+                    if (c is UnityEngine.BoxCollider vessel)
+                    {
+                        var visual = default(VesselMesh);
+                        if (PropDebris.IsBarrelAnchor(t)) visual.Model = ++standalone;
+                        else if (t.TryGetComponent<BreakableBarrel>(out var marker))
+                        {
+                            using var fields = new SerializedObject(marker);
+                            visual.First = fields.FindProperty("firstVertex").intValue;
+                            visual.Count = fields.FindProperty("vertexCount").intValue;
+                            visual.Sides = fields.FindProperty("sides").intValue;
+                            visual.Rows = fields.FindProperty("rows").intValue;
+                            if (visual.Count <= 0) throw new InvalidOperationException(path+" missing vessel mesh "+t.name);
+                        }
+                        if (visual.Model != 0 || visual.Count != 0)
+                        {
+                            destructibles.Add(new VesselTemplate { Position = c.bounds.center, Rotation = t.rotation,
+                                Size = size * (float3)vessel.size, Mesh = visual });
+                            continue;
+                        }
+                    }
                     var filter = CollisionMatrix.For(CollisionLayers.World);
                     Solid shape;
                     if (c is UnityEngine.BoxCollider box)
@@ -180,6 +205,7 @@ namespace Emberdelve.EditorTools
                     shapes.Add(new CompoundCollider.ColliderBlobInstance
                     { Collider = shape, CompoundFromChild = new RigidTransform(t.rotation,c.bounds.center) });
                 }
+                vessels = destructibles.ToArray();
                 var layout = AssetDatabase.LoadAssetAtPath<DungeonLayoutData>("Assets/Emberdelve/Data/DungeonLayout_AshenHalls.asset");
                 grid.cellSize = mini ? 1 : layout.CellSize;
                 grid.width = grid.height = mini ? (int)MiniMapPlanner.ModuleSize : room.WidthCells;

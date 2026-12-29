@@ -74,7 +74,7 @@
 | `ParryEvent[]` | Входящий | — | `HitResolveSystem` | успешное парирование для RiposteSystem |
 | `ReactionRequest[]` | Входящий | — | `HitResolveSystem` | тип реакции и импульс для HitReactionSystem |
 | `CombatLedger[]` | Буфер | — | `DamageApplySystem` | журнал тика, цели, зоны, урона и блока только при наличии тестового буфера |
-| `WeaponState` | Компонент | да | `WeaponActionSystem`, `LoadoutApplySystem`, `EquipSystem` | оружие, наличие щита, фаза и тик начала, номер удара, столкновение со стеной |
+| `WeaponState` | Компонент | да | `WeaponActionSystem`, `LoadoutApplySystem`, `EquipSystem`, `HitResolveSystem` | подтверждение попадания, оружие, наличие щита, фаза и тик начала, номер удара, столкновение со стеной |
 | `SwingWindow` | Компонент | — | `WeaponActionSystem`, `EquipSystem` | локальный номер замаха, уже открывшего окно контактов клиента, включая начало из сетевого снимка |
 | `ComboState` | Компонент | да | `WeaponActionSystem`, `EquipSystem` | номер удара в цепочке и окно продолжения |
 | `DrawState` | Компонент | да | `RangedActionSystem`, `EquipSystem` | сила натяжения |
@@ -91,7 +91,7 @@
 | `DamageEvent[]` | Входящий | — | `HitResolveSystem`, `StatusTickSystem`, `ZoneSystem`, `DoorSystem`, `SkillEffectSystem`, `ConsumableSystem`, `VitalsRegenSystem`, `StatRecalcSystem` | источник, тип, сила, зона; лечение идёт тем же путём; разбирает `DamageApplySystem`, у бочек `BreakableSystem` |
 | `StatusEffect[]` | Буфер | да | `StatusTickSystem` | вид, сила, срок |
 | `ApplyStatus[]` | Входящий | — | `HitResolveSystem`, `SkillEffectSystem` | запрос наложить эффект; разбирает `StatusTickSystem` |
-| `HitReaction` | Компонент | да | `HitReactionSystem` | вид, сила, окончание |
+| `HitReaction` | Компонент | да | `HitReactionSystem`, `HitResolveSystem` | вид, сила, окончание, время и направление удара |
 | `SkillSlot[]` | Буфер | да | `LoadoutApplySystem` | выбранные умения и пассивные навыки из каталога класса |
 | `SkillCast` | Компонент | да | `SkillCastSystem` | текущее применение и фаза |
 | `Cooldown[]` | Буфер | да | `SkillCastSystem` | когда умение снова доступно |
@@ -168,7 +168,7 @@
 | `EntryLoadout` | Компонент | — | EcsLoadoutSnapshot, `InventoryCommandSystem`, `EquipSystem` | проверенный комплект соединения, выбранный набор, привязка заряда к экземпляру и запас по типу оружия |
 | `LootRoom` | Компонент | — | `ItemSpawnSystem` | seed комнаты и номер контейнера |
 | `PendingDrop` | Компонент | — | `InventoryCommandSystem` | позиция вещи, списанной из сумки вместе со свойствами. `DropSystem` оформляет контейнер до конца тика |
-| `ItemPlacement` | Компонент | — | `DropSystem`, `CorpseSpawnSystem`, `ItemSpawnSystem` | позиция ожидающего размещения контейнера |
+| `ItemPlacement` | Компонент | — | `DropSystem`, `CorpseSpawnSystem`, `ItemSpawnSystem`, `ProjectileEndSystem` | позиция ожидающего размещения контейнера |
 | `CorpseCreated` | Метка | — | `CorpseSpawnSystem` | исключает повторное создание тела |
 | `NearbyLoot[]` | Буфер | да | `NearbyLootSystem` | ближайшие цели и ключ модели предмета на земле, без содержимого контейнеров |
 | `LootRoll` | Компонент | — | `ItemSpawnSystem`, `CorpseSpawnSystem` | однократное наполнение по таблице |
@@ -186,7 +186,7 @@
 | `ContainerAccess` | Компонент | да | `LootSearchSystem` | доступ игрока к текущей цели, её номер, размеры и версия |
 | `InventoryRequest` | RPC | да | `HudBindSystem`, `PickupSystem`, `IntentGateSystem` | номер, ожидаемые версии, действие, адрес контейнера, номера стопок и ячейка назначения |
 | `InventoryResult` | RPC | да | `InventoryCommandSystem` | номер запроса, результат, версии сумки и внешнего контейнера |
-| `LootGrant[]` | Входящий | — | `ActorBaker`, `LootRollSystem`, `CorpseSpawnSystem`, `ItemSpawnSystem`, `DevSpawnSystem`, `LoadoutApplySystem` | вещи, которые нужно положить в контейнер; разбирает `InventoryCommandSystem` |
+| `LootGrant[]` | Входящий | — | `ActorBaker`, `LootRollSystem`, `CorpseSpawnSystem`, `ItemSpawnSystem`, `DevSpawnSystem`, `LoadoutApplySystem`, `ProjectileEndSystem` | вещи, которые нужно положить в контейнер; разбирает `InventoryCommandSystem` |
 | `EquipmentSlotRef[]` | Буфер | да | `EquipSystem` | номер вещи в каждом слоте |
 | `BeltSlot[]` | Буфер | да | `BeltSystem` | быстрые ячейки пояса |
 | `ActiveWeapon` | Компонент | да | `BeltSystem` | оружие и щит обоих наборов, выбранный набор и ключи видимой брони в шести слотах без UID и содержимого сумки |
@@ -201,6 +201,7 @@
 | `FloorSeed` | Компонент | — | SliceLauncher | серверный выбор этажа, режима и seed |
 | `FloorCatalog` | Компонент | — | `FloorCatalogBaker` | ссылка на описания этажей |
 | `FloorDefinitions` | Blob | — | `FloorCatalogBaker` | порядок модулей, доступные стороны, размеры и точки появления мобов |
+| `VesselTemplate[]` | Буфер | — | `FloorCatalogBaker` | формы и положение разбиваемых сосудов в модулях |
 | `RoomTemplate[]` | Буфер | — | `FloorCatalogBaker` | локальные префабы комнат в порядке каталога |
 | `RoomTerrain` | Компонент | — | Baker | поверхность модуля и общий составной коллайдер |
 | `FloorShapes` | Компонент | — | Baker | формы объектов |

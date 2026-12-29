@@ -54,8 +54,11 @@ namespace Emberdelve.Simulation.Items
                     shown.Clear();
                     if (!hold.ValueRO.Completed || hold.ValueRO.Target != target) continue;
                     var info = SystemAPI.GetComponent<ContainerInfo>(target);
-                    view = new ContainerAccess { Kind = info.Kind, Number = info.Number, Target = target, Width = info.Width, Height = info.Height };
+                    view = new ContainerAccess { Kind = info.Kind, Number = info.Number, Target = target,
+                        Width = info.Width, Height = info.Height, HasLoadout = info.HasLoadout };
                 }
+                if (hold.ValueRO.Completed && hold.ValueRO.Target == target)
+                    view.Opened = hold.ValueRO.CompletedAt;
                 view.Version = SystemAPI.GetComponent<InventoryVersion>(target).Value;
                 var items = SystemAPI.GetBuffer<InventoryItem>(target);
                 for (int i = found.Length - 1; i >= 0; --i)

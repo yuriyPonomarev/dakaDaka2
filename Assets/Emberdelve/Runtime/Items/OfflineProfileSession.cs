@@ -69,13 +69,23 @@ namespace Emberdelve.Items
             { LastError = reason; return false; }
             Current?.Dispose(); Current = profile; LastError = null; return true;
         }
-        public static bool Depart(out string reason)
+#if UNITY_EDITOR
+        // PlayerRig fixtures read the carried counter and consume bag stacks explicitly.
+        public static bool Depart(out string reason) => BeginSession(false, out reason);
+#endif
+        // The lobby always launches ECS, including when running inside the editor.
+        public static bool DepartEcs(out string reason) => BeginSession(true, out reason);
+
+        private static bool BeginSession(bool ecs, out string reason)
         {
             if (Current == null || PlayerView.SceneMode != LaunchMode.Offline) { reason = "Open offline preparation first"; return false; }
             if (_pendingSettlement && !RetrySettlement(out reason)) return false;
-            bool began = RunContext.SelectedRoyaleMode.HasValue
-                ? Current.BeginRoyaleRaid(out _raidId, out _departing, out _departingAmmo, out reason)
-                : Current.BeginRaid(out _raidId, out _departing, out _departingAmmo, out reason);
+            bool royale = RunContext.SelectedRoyaleMode.HasValue;
+            bool began = ecs
+                ? Current.BeginEcsRaid(royale, out _raidId, out _departing, out _departingAmmo, out reason)
+                : royale
+                    ? Current.BeginRoyaleRaid(out _raidId, out _departing, out _departingAmmo, out reason)
+                    : Current.BeginRaid(out _raidId, out _departing, out _departingAmmo, out reason);
             if (!began) return false;
             LastError = null;
             return true;

@@ -1022,7 +1022,9 @@ namespace Emberdelve.Player
             bool switched = source != s.Source;
             if (switched) { s.Fade = 0f; s.FadeLength = blend; s.Source = source; }
             if (great) GreatEntry(s, switched, state, dt, ref target);
-            pose = HandOver(s, target, switched && s.GuardCut == null, knocked, blend, dt);
+            // The blade has hit a solid surface. Carrying the attack velocity
+            // into the return would extrapolate the chest and eyes past contact.
+            pose = HandOver(s, target, switched && s.GuardCut == null, knocked || recoil, blend, dt);
             s.Fade += dt;
             s.Shown = pose; s.HasShown = true; s.State = state;
             return true;

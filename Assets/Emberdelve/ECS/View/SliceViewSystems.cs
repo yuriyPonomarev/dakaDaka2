@@ -20,7 +20,8 @@ namespace Emberdelve.View
         public float Windup, Active, Recovery, WallRecoil;
         public bool Local, Sprinting, Fresh, Archer;
         public byte Reaction, Strength;
-        public float ReactionDuration;
+        public float ReactionDuration, HitStopAt, HurtAge, DeathAge;
+        public float2 HurtDirection;
         public UnityEngine.Plane CorpseFloor;
         public uint UtilityItem;
         public string UtilityKey;
@@ -31,6 +32,7 @@ namespace Emberdelve.View
     public interface ISliceMonster
     {
         void Present(in AttackChoice attack, NetworkTick tick, in Health health, Vector3 velocity, bool fresh, in EnemyProfile profile);
+        GameObject LootBody { get; }
         GameObject CreateProjectile();
         void EndProjectile(GameObject model, in AttackChoice attack);
     }
@@ -43,6 +45,7 @@ namespace Emberdelve.View
         void YieldToWall(Vector3 retreat);
         float CrouchDrop { get; }
         bool CameraEye(bool firstPerson, out Vector3 eye);
+        bool ReleaseTip(out Vector3 tip);
         GameObject CreateArrow(int preset);
         bool Blade(out Vector3 grip, out Vector3 tip);
         void Brace(Vector3 offset);
@@ -96,6 +99,12 @@ namespace Emberdelve.View
             public int Prefab;
             public bool Fresh, Hidden;
             public SlicePoseFrame Frame;
+            public NetworkTick StoppedSwing, TipTick, Launched;
+            public Vector3 ReadyTip, LaunchShift;
+#if DEVELOPMENT_BUILD || EMBER_RAID_SAMPLE
+            public float BraceEyeStep;
+            public bool Braced;
+#endif
             public Vector3 CorpseOrigin;
             public UnityEngine.Plane CorpseFloor;
             public ActiveWeapon Gear;
@@ -110,6 +119,8 @@ namespace Emberdelve.View
                     if (arrow) UnityEngine.Object.Destroy(arrow);
                 Arrows.Clear();
                 ArrowWeapons.Clear();
+                StoppedSwing = TipTick = Launched = default;
+                LaunchShift = default;
             }
         }
         public readonly List<Instance> Instances = new();
@@ -282,7 +293,8 @@ namespace Emberdelve.View
                             ApplyArmor(item, SystemAPI.GetComponent<ActiveWeapon>(actor), ref recipes.Book.Value);
                         if (!frame.Dead && hasRecipes && SystemAPI.HasComponent<UtilityAppearance>(actor))
                         {
-                            if (own && heldItem != 0) frame.UtilityKey = Key(ref recipes.Book.Value, heldItem);
+                            if (own && heldItem != 0 && recipes.Book.Value.Lookup(heldItem).Weapon == 0)
+                                frame.UtilityKey = Key(ref recipes.Book.Value, heldItem);
                             var utility = SystemAPI.GetComponent<UtilityAppearance>(actor);
                             if (utility.Start.IsValid && utility.Duration > 0)
                             {
@@ -315,6 +327,11 @@ namespace Emberdelve.View
                         frame.Sprint = cls.sprintSpeed * factor;
                     }
                     if (frame.Reloading) frame.Reload = math.saturate(1f - ammo.ReloadEnd.TicksSince(tick) / (float)k.Reload);
+                    if (frame.Dead && hp.ValueRO.Hurt.IsValid)
+                        frame.DeathAge = math.max(0, tick.TicksSince(hp.ValueRO.Hurt)) / (float)SliceRoom.Hz;
+                    frame.HurtAge = reaction.ValueRO.Impact.IsValid
+                        ? tick.TicksSince(reaction.ValueRO.Impact) / (float)SliceRoom.Hz : -1f;
+                    frame.HurtDirection = reaction.ValueRO.ImpactDirection;
                     if (reaction.ValueRO.Until.IsValid)
                     {
                         frame.Reaction = reaction.ValueRO.Kind;
@@ -336,6 +353,15 @@ namespace Emberdelve.View
                         frame.Elapsed = math.max(0, tick.TicksSince(weapon.Started)) / (float)SliceRoom.Hz;
                         frame.Recoiling = weapon.Stopped.IsValid;
                         frame.Swing = !frame.Recoiling;
+                        if (frame.Swing && weapon.FirstMeleeHit.IsValid && weapon.FirstMeleeHit.IsNewerThan(weapon.Started))
+                        {
+                            // On a predicted body the hit may arrive after the contact pose.
+                            // Never snap back through frames the viewer already saw.
+                            float contact = weapon.FirstMeleeHit.TicksSince(weapon.Started) * seconds;
+                            frame.HitStopAt = item.StoppedSwing == weapon.Started && item.Frame.HitStopAt > 0
+                                ? item.Frame.HitStopAt : math.max(contact, item.Frame.Swing && own ? item.Frame.Elapsed : 0f);
+                            item.StoppedSwing = weapon.Started;
+                        }
                         if (frame.Recoiling)
                         {
                             frame.Stop = math.saturate((weapon.Stopped.TicksSince(weapon.Started) - step.Windup) /
@@ -444,6 +470,47 @@ namespace Emberdelve.View
         private static readonly bool traceCosts =
             System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ember-sample-phases") >= 0;
 #endif
+        // A single curve in world space, sampled backwards from the ballistic tip.
+        // Match the visible shaft on the last frame before release and converge on
+        // the authority trace. Rollback and pool reuse cannot connect two trails.
+        private static void PresentFlight(GameObject model, in ProjectileState shot, SlicePresentation.Instance item)
+        {
+            Vector3 velocity = shot.Velocity;
+            Vector3 tip = shot.Position;
+            var turn = velocity.sqrMagnitude > 1e-8f ? Quaternion.LookRotation(velocity) : Quaternion.identity;
+            if (item.Monster != null)
+            {
+                model.transform.SetPositionAndRotation(tip, turn);
+                return;
+            }
+
+            if (item.Launched != shot.Born && (!item.Launched.IsValid || shot.Born.IsNewerThan(item.Launched)))
+            {
+                item.Launched = shot.Born;
+                Vector3 offset = item.ReadyTip - (Vector3)shot.Origin;
+                item.LaunchShift = item.TipTick.IsValid && math.abs(shot.Born.TicksSince(item.TipTick)) <= SliceRoom.Hz / 5
+                    && offset.sqrMagnitude < 2.25f ? offset : Vector3.zero;
+            }
+            Vector3 shift = item.Launched == shot.Born ? item.LaunchShift : Vector3.zero;
+            float range = shot.Range;
+            float speed = Mathf.Max(1f, velocity.magnitude);
+            float gravity = shot.Gravity;
+            Vector3 Point(float t)
+            {
+                float distance = Mathf.Max(0, range - t * speed);
+                Vector3 past = tip - velocity * t - Vector3.up * (.5f * gravity * t * t);
+                float blend = Mathf.SmoothStep(1, 0, distance / 5f);
+                return past + shift * blend;
+            }
+            model.transform.SetPositionAndRotation(Point(0), turn);
+            if (!model.TryGetComponent<LineRenderer>(out var streak)) return;
+            float seconds = Mathf.Min(.28f, Mathf.Max(0, range - (shift == Vector3.zero ? .7f : 0)) / speed);
+            streak.enabled = seconds > 0;
+            if (!streak.enabled) return;
+            for (int i = 0; i < streak.positionCount; i++)
+                streak.SetPosition(i, Point(seconds * i / (streak.positionCount - 1)));
+        }
+
         protected override void OnUpdate()
         {
             var pool = World.GetExistingSystemManaged<ViewSpawnSystem>().Pool;
@@ -480,10 +547,26 @@ namespace Emberdelve.View
                 if (!item.Hidden && !item.Frame.Dead && item.Pose != null && hasWorld)
                 {
                     var world = physics.CollisionWorld;
+#if DEVELOPMENT_BUILD || EMBER_RAID_SAMPLE
+                    item.Braced = false;
+                    item.BraceEyeStep = 0f;
+#endif
                     if ((item.Frame.Swing || item.Frame.Recoiling) && item.Pose.Blade(out var grip, out var tip))
                     {
                         if (PoseContacts.Blade(ref world, grip, tip, solids, out var point) != 0)
+                        {
+#if DEVELOPMENT_BUILD || EMBER_RAID_SAMPLE
+                            bool track = item.Pose.TryEye(out var beforeBrace);
+#endif
                             item.Pose.Brace((Vector3)point - tip);
+#if DEVELOPMENT_BUILD || EMBER_RAID_SAMPLE
+                            if (track && item.Pose.TryEye(out var afterBrace))
+                            {
+                                item.Braced = true;
+                                item.BraceEyeStep = Vector3.Distance(beforeBrace,afterBrace);
+                            }
+#endif
+                        }
                     }
 
                     // A lunge can carry the eyes beyond the character capsule, even
@@ -505,6 +588,13 @@ namespace Emberdelve.View
 #endif
                 if (!SystemAPI.HasBuffer<ProjectileState>(actor) || (item.Pose == null && item.Monster == null)) continue;
                 var flight = SystemAPI.GetBuffer<ProjectileState>(actor);
+                if (!item.Hidden && item.Pose != null && item.Frame.Bow && item.Frame.Loaded &&
+                    item.Pose.ReleaseTip(out var tipPosition))
+                {
+                    var clock = SystemAPI.GetSingleton<NetworkTime>();
+                    item.TipTick = item.Frame.Local ? clock.ServerTick : clock.InterpolationTick;
+                    item.ReadyTip = tipPosition;
+                }
                 for (int i = 0; i < flight.Length; i++)
                 {
                     uint source = flight[i].Weapon;
@@ -530,9 +620,7 @@ namespace Emberdelve.View
                     }
                     var model = item.Arrows[i];
                     if (!model.activeSelf) model.SetActive(true);
-                    var velocity = flight[i].Velocity;
-                    model.transform.SetPositionAndRotation(flight[i].Position,
-                        math.lengthsq(velocity) > 1e-8f ? Quaternion.LookRotation(velocity) : Quaternion.identity);
+                    PresentFlight(model, flight[i], item);
                 }
                 for (int i = item.Arrows.Count-1; i >= flight.Length; --i)
                 {

@@ -79,10 +79,16 @@ namespace Emberdelve.Player
             eye = default;
             return _sliceView != null && _sliceView.CameraEye(firstPerson, out eye);
         }
+        bool Emberdelve.View.ISlicePose.ReleaseTip(out Vector3 tip)
+        {
+            tip = default;
+            return _weapons && _weapons.TryReleaseTip(out tip);
+        }
+
         GameObject Emberdelve.View.ISlicePose.CreateArrow(int preset)
         {
             var bow = Kits != null && (uint)preset < (uint)Kits.Length ? Kits[preset].Ranged : null;
-            return ProjectileVisual.CreateModel(bow, bow ? bow.projectileLength : .85f);
+            return ProjectileVisual.CreateFlightModel(bow);
         }
         bool Emberdelve.View.ISlicePose.Blade(out Vector3 grip, out Vector3 tip)
         {
@@ -137,6 +143,15 @@ namespace Emberdelve.Player
                 _gaitLimits = Vector2.zero;
                 _stillFrames = 0;
                 _state = _armState = null;
+                // Visibility changes or opening a menu are not a new death.
+                // Resume the non-looping clip on the authoritative clock before grounding.
+                if (dead && _animator && input.DeathAge > .1f)
+                {
+                    _animator.PlayInFixedTime("Death", 0, input.DeathAge);
+                    if (_armLayer >= 0) _animator.SetLayerWeight(_armLayer, 0f);
+                    _animator.Update(0f);
+                    _state = "Death";
+                }
             }
             _weapons.PresentSliceMotion(in input);
             _weapons.PresentSliceUtility();
@@ -160,7 +175,9 @@ namespace Emberdelve.Player
                 input.Reaction == 1 ? (CombatReactionKind)input.Strength : CombatReactionKind.Deflected,
                 input.ReactionTime, input.ReactionDuration) : default);
             PresentCombat(held.weaponId, off, pattern, input.Guard,
-                striking && input.Swing, input.Elapsed, timing, frame, striking && input.Recoiling, input.Stop, input.Recoil, bot: true);
+                striking && input.Swing,
+                WeaponVisualRig.BodySwingTime(input.Elapsed, input.HitStopAt, timing.Total, input.Recoiling),
+                timing, frame, striking && input.Recoiling, input.Stop, input.Recoil, bot: true, hitStopAt: input.HitStopAt);
             _weapons.PresentDraw(held.weaponId, input.Drawing, input.Charge, input.BowShot);
             _weapons.PresentReload(held.weaponId, input.Reloading, input.Reload);
             _weapons.PresentCrossbowLoaded(held.weaponId, input.Loaded);

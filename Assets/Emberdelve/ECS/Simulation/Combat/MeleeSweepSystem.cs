@@ -33,6 +33,7 @@ namespace Emberdelve.Simulation.Combat
             var physics = SystemAPI.GetSingleton<PhysicsWorldSingleton>().PhysicsWorld;
             bool saved = SystemAPI.TryGetSingleton<PhysicsWorldHistorySingleton>(out var history);
             var bodies = new NativeList<int>(Allocator.Temp);
+            var histories = SystemAPI.GetBufferLookup<GuardHistory>(true);
             foreach (var (pose, kit, contacts, queue, actor) in SystemAPI.Query<
                          RefRO<LocalTransform>, RefRO<CombatKitRef>, DynamicBuffer<MeleeContact>, DynamicBuffer<HitCandidate>>()
                          .WithAll<Simulate>().WithEntityAccess())
@@ -77,12 +78,51 @@ namespace Emberdelve.Simulation.Combat
                     float3 tip = eye + math.rotate(aim, edge);
                     float3 b = tip;
                     bool wall = CombatTrace.ClipWall(world, a, ref b, step.Radius,out var obstacle);
-                    CombatTrace.Bodies(world, a, b, step.Radius, ref bodies);
+                    CombatTrace.Bodies(world, a, b, step.Radius, ref bodies, server);
+                    // A guard can intercept a blade before a body is in reach. Clip the
+                    // sample to the nearest ready guard, preserving earlier flesh hits.
+                    HitCandidate block = default;
+                    float nearest = float.PositiveInfinity;
+                    if (server && contacts.Length < step.Targets)
+                    {
+                        for (int index = 0; index < bodies.Length; ++index)
+                        {
+                            var body = world.Bodies[bodies[index]];
+                            var target = body.Entity;
+                            if (target == actor || (enemy && !SystemAPI.HasComponent<PartyMember>(target)) ||
+                                !SystemAPI.HasBuffer<HitVolume>(target) ||
+                                SystemAPI.GetComponent<Health>(target).Value <= 0) continue;
+                            ref var defense = ref SystemAPI.GetComponent<CombatKitRef>(target).Value.Value;
+                            if (!CombatTrace.SelectGuard(SystemAPI.HasComponent<EnemyTag>(target),
+                                    SystemAPI.HasComponent<BotTag>(target), SystemAPI.GetComponent<GuardState>(target),
+                                    histories[target], now, seen,
+                                    defense.GuardDelay, out var guard)) continue;
+                            bool touched = false;
+                            foreach (var old in contacts)
+                                if (old.Hit.Target == target) { touched = true; break; }
+                            if (touched) continue;
+                            bool low = SystemAPI.HasComponent<MoveState>(target) && SystemAPI.GetComponent<MoveState>(target).Crouched;
+                            var hit = new HitCandidate { Target = target, BodyTick = seen, Tick = now, Start = a, End = b,
+                                Radius = step.Radius, Defender = body.WorldFromBody.pos + math.up() * (low ? defense.LowEye : defense.Eye),
+                                Payload = new DamagePayload { Power = step.Power } };
+                            if (!CombatTrace.Covered(ref defense, hit, guard, out bool parry, out float fraction) ||
+                                fraction >= nearest) continue;
+                            // A blade behind a wounded arm cannot retroactively guard it.
+                            if (fraction > 0 && CombatTrace.Touch(body.WorldFromBody, SystemAPI.GetBuffer<HitVolume>(target),
+                                    a, math.lerp(a,b,math.max(0, fraction - 1e-5f)), step.Radius, out _, out _, out _)) continue;
+                            hit.Point = math.lerp(a,b,fraction);
+                            hit.Payload.Contact = guard.Shield ? GuardContact.Shield : guard.Bow ? GuardContact.Bow :
+                                parry ? GuardContact.Parry : GuardContact.Blade;
+                            nearest = fraction;
+                            block = hit;
+                        }
+                        if (block.Target != Entity.Null) b = block.Point;
+                    }
                     for (int index = 0; index < bodies.Length; ++index)
                     {
                         var body = world.Bodies[bodies[index]];
                         var target = body.Entity;
-                        if (target == actor || (enemy && !SystemAPI.HasComponent<PartyMember>(target)) ||
+                        if (target == actor || target == block.Target || (enemy && !SystemAPI.HasComponent<PartyMember>(target)) ||
                             !SystemAPI.HasBuffer<HitVolume>(target) ||
                             SystemAPI.GetComponent<Health>(target).Value <= 0) continue;
                         int slot = 0;
@@ -100,18 +140,25 @@ namespace Emberdelve.Simulation.Combat
                         pending.Hit = new HitCandidate { Target = target, BodyTick = seen, Tick = now, Zone = zone,
                             Start = a, End = b, Point = point, Radius = step.Radius,
                             Defender = body.WorldFromBody.pos + math.up() * SystemAPI.GetComponent<CombatKitRef>(target).Value.Value.Eye,
-                            Payload = new DamagePayload { Power = step.Power, Slow = k.SwordSlow, SlowTicks = k.SwordSlowTicks,
+                            Payload = new DamagePayload { Contact = GuardContact.Flesh, Power = step.Power, Slow = k.SwordSlow, SlowTicks = k.SwordSlowTicks,
                                 BypassArmor = k.BypassArmor, DotKind = k.DotKind, DotTicks = k.DotTicks, DotDamage = k.DotDamage,
                                 Damage = CombatMath.Swing(k.SwordDamage, step.PatternScale, step.ComboScale, zoneScale,
                                     stats.Flat, stats.Melee, k.Location[(int)zone]) } };
                     }
+                    bool intercepted = block.Target != Entity.Null && contacts.Length < step.Targets;
                     for (int n = 0; n < contacts.Length; n++)
                     {
                         ref var pending = ref contacts.ElementAt(n);
-                        if (pending.Sent || (!wall && j < pending.Close)) continue;
+                        if (pending.Sent || (!intercepted && !wall && j < pending.Close)) continue;
                         pending.Sent = true;
                         pending.Hit.Tick = now;
                         queue.Add(pending.Hit);
+                    }
+                    if (intercepted)
+                    {
+                        queue.Add(block);
+                        contacts.Add(new MeleeContact { Hit = block, Sent = true });
+                        break;
                     }
                     if (!wall) continue;
                     if (server && SystemAPI.HasBuffer<PropHit>(obstacle))

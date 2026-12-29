@@ -19,6 +19,17 @@ namespace Emberdelve.Combat.Tests
             Assert.That(diagonal, Is.GreaterThan(0.6f).And.LessThan(1f));
         }
 
+        [TestCase(1.1f)]
+        [TestCase(1.25f)]
+        public void LevelJumpKeepsSpeedAndOnlyAFasterFallIsPenalized(float height)
+        {
+            const float gravity = -19f;
+            float takeoff = (float)System.Math.Sqrt(-2f * gravity * height);
+            Assert.IsFalse(MovementModifierRules.HardLanding(.51f, -takeoff + .01f, gravity, height));
+            Assert.IsFalse(MovementModifierRules.HardLanding(.4f, -9f, gravity, height));
+            Assert.IsTrue(MovementModifierRules.HardLanding(.62f, -9f, gravity, height));
+        }
+
         [Test]
         public void TheReferenceNumbers()
         {

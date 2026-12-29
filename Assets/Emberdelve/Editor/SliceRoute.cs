@@ -69,7 +69,7 @@ namespace Emberdelve.EditorTools
             var legacy = reference.AddComponent<PlayerMovement>();
             if (!legacy.ApplyPredictionParams(in stats)) throw new InvalidOperationException("Legacy movement settings");
             int within = 0, oldTime = 0, newTime = 0, samples = 0;
-            float peak = 0, crest = 0;
+            float peak = 0, crest = 0, takeoffSpeed = 0, landingSpeed = float.MaxValue;
             Vector3 current = start;
             try
             {
@@ -95,6 +95,12 @@ namespace Emberdelve.EditorTools
                     finally { world.PopTime(); }
                     current = em.GetComponentData<LocalTransform>(actor).Position;
                     crest = Mathf.Max(current.y, crest);
+                    if (lane == "jump")
+                    {
+                        var motion = em.GetComponentData<MoveState>(actor);
+                        if (jump) takeoffSpeed = motion.Speed;
+                        if (motion.LandingTicks > 0) landingSpeed = Mathf.Min(landingSpeed,motion.Speed);
+                    }
                     float error = Vector3.Distance(reference.transform.position, current);
                     if (error <= tolerance) within++;
                     samples++;
@@ -102,6 +108,12 @@ namespace Emberdelve.EditorTools
                     if (oldTime == 0 && reference.transform.position.z >= 3.6f) oldTime = tick;
                     if (newTime == 0 && current.z >= 3.6f) newTime = tick;
                     if (newTime > 0 && oldTime > 0) break;
+                }
+                if (lane == "jump")
+                {
+                    Debug.Log($"[SliceRoute] jump takeoff={takeoffSpeed:F3} landingMin={landingSpeed:F3}");
+                    if (takeoffSpeed <= 0 || landingSpeed == float.MaxValue || landingSpeed < .95f * takeoffSpeed)
+                        return false;
                 }
                 bool valid = within >= .95f * samples && newTime > 0 && oldTime > 0 &&
                     Mathf.Abs(newTime - oldTime) <= .02f * oldTime &&

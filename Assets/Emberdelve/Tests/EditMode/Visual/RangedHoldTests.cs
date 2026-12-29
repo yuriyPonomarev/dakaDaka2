@@ -99,6 +99,58 @@ namespace Emberdelve.Tests.Visual
             }
         }
 
+        [TestCase(30)]
+        [TestCase(60)]
+        [TestCase(144)]
+        public void RepeatedBowShotsKeepTheUpperLimbInViewAndReleaseFromTheShownPull(int hz)
+        {
+            var bow = AssetDatabase.LoadAssetAtPath<WeaponData>("Assets/Emberdelve/Data/Weapon_HollowBow.asset");
+            var tracker = new BodyRangedMotion.Tracker();
+            float dt = 1f / hz;
+            BodyRangedMotion.Pose Step(bool drawing, float charge, bool shot = false) =>
+                BodyRangedMotion.Step(tracker, bow, drawing, charge, false, 0f, true, false, default, dt, bowShot: shot);
+
+            Quaternion ShownTurn(BodyRangedMotion.Pose p) => Quaternion.LookRotation(p.Ahead, p.Up)
+                * Quaternion.AngleAxis(RemoteWeaponPresentation.AimBowCant * BodyRangedMotion.BowRaised(p), Vector3.forward);
+            var prior = Step(false, 0f);
+            Vector3 grip = InHand(prior);
+            float worstTurn = 0f, worstStep = 0f, worstGrip = 0f;
+            void Observe(BodyRangedMotion.Pose p)
+            {
+                Quaternion turn = ShownTurn(p);
+                worstTurn = Mathf.Max(worstTurn, Quaternion.Angle(ShownTurn(prior), turn));
+                worstStep = Mathf.Max(worstStep, Vector3.Distance(prior.Weapon, p.Weapon));
+                worstGrip = Mathf.Max(worstGrip, Vector3.Distance(grip, InHand(p)));
+                // Inner upper limb in the standing eye frame before arm IK, at 68 degrees vertical FOV.
+                Vector3 limb = p.Weapon + turn * BowSolidGeometry.Curve(.4f, 1, p.Draw);
+                Assert.That(Mathf.Max(Mathf.Abs(limb.y), Mathf.Abs(limb.x) * 9f / 16f),
+                    Is.LessThan(limb.z * Mathf.Tan(34f * Mathf.Deg2Rad)), tracker.State);
+                prior = p;
+            }
+
+            // Authoritative progress changes at 90 Hz, including repeated samples on a fast renderer.
+            const int tickRate = 90;
+            foreach (float charge in new[] { bow.minChargeToFire, .48f, .72f, .83f, 1.15f })
+            {
+                for (int i = 0; i * dt <= charge * bow.drawTime; i++)
+                {
+                    float tick = Mathf.Floor(i * dt * tickRate);
+                    Observe(Step(true, Mathf.Clamp01(tick / (tickRate * bow.drawTime))));
+                }
+                if (charge > 1f) Assert.That(prior.Draw, Is.GreaterThan(.99f));
+                for (int i = 0; i * dt < bow.releaseRecoverySeconds; i++)
+                {
+                    var p = Step(false, 0f, true);
+                    if (i == 0) Assert.That(tracker.State, Is.EqualTo("release"));
+                    Assert.That(p.Draw, Is.LessThanOrEqualTo(prior.Draw + .001f), "string pulled again after release");
+                    Observe(p);
+                }
+            }
+            Assert.That(worstTurn, Is.LessThan(480f * dt), "bow turn per frame");
+            Assert.That(worstStep, Is.LessThan(2.4f * dt), "grip movement per frame");
+            Assert.That(worstGrip, Is.LessThan(.005f), "grip slid in the hand");
+        }
+
         private static Vector3 InWeapon(in BodyRangedMotion.Pose p, Vector3 point) =>
             Quaternion.Inverse(Quaternion.LookRotation(p.Ahead, p.Up)) * (point - p.Weapon);
 

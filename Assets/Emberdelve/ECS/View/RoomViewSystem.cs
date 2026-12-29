@@ -81,6 +81,9 @@ namespace Emberdelve.View
         public Mesh BarrelMesh;
         public Material BarrelSurface;
         private readonly GameObject[] rooms = new GameObject[9];
+        private readonly List<BoxCollider>[] barrelModels = new List<BoxCollider>[9];
+        private readonly HashSet<int> brokenBatches = new();
+        private readonly HashSet<(int room, BoxCollider box)> rubbleTerrain = new();
         private readonly Dictionary<Entity,GameObject> props = new();
         private readonly Dictionary<Entity,(Transform Hinge, float Swing)> doorStates = new();
 #if UNITY_EDITOR
@@ -158,11 +161,13 @@ namespace Emberdelve.View
                 renderer.shadowCastingMode = mesh.shadowCastingMode;
                 renderer.receiveShadows = mesh.receiveShadows;
                 renderer.enabled = mesh.enabled;
+                if (source.TryGetComponent<Interaction.CryptPropBatch>(out _))
+                    group.AddComponent<Interaction.CryptPropBatch>();
             }
         }
 
         // Other floors still use the renderer-only conversion.
-        private GameObject Model(GameObject source, Transform parent, Vector3 position, Quaternion rotation, bool terrain)
+        private GameObject Model(GameObject source, Transform parent, Vector3 position, Quaternion rotation, bool terrain, int room = -1)
         {
             var go = new GameObject(source.name);
             go.transform.SetParent(parent,false);
@@ -174,7 +179,8 @@ namespace Emberdelve.View
                 CopySurface(prefab,go);
                 foreach (Transform child in prefab) CopyBranch(child,go.transform);
             }
-            else RoomDressing.Copy(prefab,go.transform,terrain ? detailMeshes : null);
+            else RoomDressing.Copy(prefab,go.transform,terrain ? detailMeshes : null,
+                terrain ? barrelModels[room] = new List<BoxCollider>() : null);
             if (terrain)
             {
                 int layer = LayerMask.NameToLayer(LegacyLayers.Level);
@@ -207,6 +213,46 @@ namespace Emberdelve.View
             return go;
         }
 
+        private static bool NoGraphics =>
+            SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null;
+
+        // The large slabs already have graphics-side collisions. Only materialize
+        // small stairs, rotated stones and nearby walls when a prop actually breaks.
+        private void DebrisTerrain(int cell, Vector3 point)
+        {
+            var plan = SystemAPI.GetSingleton<FloorMap>().Plan;
+            var prefab = GetModule(plan.Value.Message.Floor,plan.Value.Cells[cell].Module).transform;
+            var room = rooms[cell];
+            var local = room.transform.InverseTransformPoint(point);
+            int level = LayerMask.NameToLayer(LegacyLayers.Level);
+            foreach (var box in prefab.GetComponentsInChildren<BoxCollider>())
+            {
+                if (!box.enabled || box.isTrigger || box.gameObject.layer != level) continue;
+                var t = box.transform;
+                var size = Vector3.Scale(box.size,t.lossyScale);
+                if (Mathf.Abs(size.x*size.z) >= 3 && t.rotation == prefab.rotation) continue;
+                size = new Vector3(Mathf.Abs(size.x),Mathf.Abs(size.y),Mathf.Abs(size.z));
+                var center = prefab.InverseTransformPoint(t.TransformPoint(box.center));
+                var rotation = Quaternion.Inverse(prefab.rotation)*t.rotation;
+                var offset = Quaternion.Inverse(rotation)*(local-center);
+                if (new Bounds(Vector3.zero,size).SqrDistance(offset) > 16f || rubbleTerrain.Contains((cell,box))) continue;
+                if (Interaction.PropDebris.IsBarrelAnchor(t) || t.name.Contains("_KitBarrel_") ||
+                    t.name.Contains("_KitUrn_") || t.name.StartsWith("Clay_")) continue;
+                rubbleTerrain.Add((cell,box));
+                var owner = room;
+                if (rotation != Quaternion.identity)
+                {
+                    owner = new GameObject("Debris collision") { layer = level };
+                    owner.transform.SetParent(room.transform,false);
+                    owner.transform.SetLocalPositionAndRotation(center,rotation);
+                    center = Vector3.zero;
+                }
+                var collider = owner.AddComponent<BoxCollider>();
+                collider.center = center;
+                collider.size = size;
+            }
+        }
+
         private Light AddLamp(GameObject parent, Vector3 at, Color color, float intensity, float range,
             LightShadows shadows = LightShadows.None)
         {
@@ -237,6 +283,9 @@ namespace Emberdelve.View
                 root = null;
                 Effects = null;
                 System.Array.Clear(rooms,0,rooms.Length);
+                System.Array.Clear(barrelModels,0,barrelModels.Length);
+                brokenBatches.Clear();
+                rubbleTerrain.Clear();
                 loaded = 0;
                 props.Clear();
                 doorStates.Clear();
@@ -300,7 +349,7 @@ namespace Emberdelve.View
             if (pending >= 0)
             {
                 var module = GetModule(placement.Floor,placement.Choice.Module);
-                var go = rooms[pending] = Model(module,root.transform,transform.Position,transform.Rotation,true);
+                var go = rooms[pending] = Model(module,root.transform,transform.Position,transform.Rotation,true,pending);
                 if (Effects != null)
                 {
                     Effects.Register(module,go.transform,SystemAPI.GetSingletonBuffer<SpawnPoint>(true)[pending].Chest);
@@ -322,9 +371,21 @@ namespace Emberdelve.View
                 RefRO<PropState>>().WithEntityAccess())
             {
                 var kind = prop.ValueRO.Kind;
+                int cell = prop.ValueRO.Room;
+                var vessel = prop.ValueRO.Vessel;
                 Vector3 p = pose.ValueRO.Position;
                 Quaternion rotation = pose.ValueRO.Rotation;
                 bool changed = status.ValueRO.Changed;
+                if (kind == PropKind.Barrel && vessel.Count > 0)
+                {
+                    if (!changed || !rooms[cell] || !brokenBatches.Add(prop.ValueRO.Index)) continue;
+                    var batch = rooms[cell].GetComponentInChildren<Interaction.CryptPropBatch>(true);
+                    if (!batch) throw new System.InvalidOperationException("Missing vessel batch in "+rooms[cell].name);
+                    bool scatter = pending != cell && (visible & (1 << cell)) != 0 && !NoGraphics;
+                    if (scatter) DebrisTerrain(cell,p);
+                    batch.Break(vessel.First,vessel.Count,vessel.Sides,vessel.Rows,Vector3.zero,scatter);
+                    continue;
+                }
                 bool created = !props.TryGetValue(entity,out var go);
                 if (created)
                 {
@@ -338,6 +399,13 @@ namespace Emberdelve.View
                     {
                         go = Model(Wall,root.transform,p,rotation,false);
                         Model(Wall,go.transform,p,rotation*Quaternion.Euler(0,180,0),false);
+                    }
+                    else if (kind == PropKind.Barrel && vessel.Model > 0)
+                    {
+                        if (!rooms[cell]) continue;
+                        var anchor = barrelModels[cell][vessel.Model-1];
+                        go = Model(anchor.gameObject,root.transform,
+                            p-rotation*Vector3.Scale(anchor.center,anchor.transform.lossyScale),rotation,false);
                     }
                     else if (kind == PropKind.Barrel)
                     {
@@ -355,12 +423,12 @@ namespace Emberdelve.View
                     else if (kind == PropKind.Closure)
                     {
                         var map = SystemAPI.GetSingleton<FloorMap>().Plan;
-                        var cell = map.Value.Cells[prop.ValueRO.Room];
-                        var room = GetModule(map.Value.Message.Floor,cell.Module);
-                        var panel = RoomDressing.Panel(room.transform,prop.ValueRO.Index,cell.Turns);
+                        var choice = map.Value.Cells[cell];
+                        var room = GetModule(map.Value.Message.Floor,choice.Module);
+                        var panel = RoomDressing.Panel(room.transform,prop.ValueRO.Index,choice.Turns);
                         go = new GameObject(panel.name);
                         go.transform.SetParent(fixtures,false);
-                        go.transform.SetPositionAndRotation(p,Quaternion.Euler(0,90*cell.Turns,0)*panel.localRotation);
+                        go.transform.SetPositionAndRotation(p,Quaternion.Euler(0,90*choice.Turns,0)*panel.localRotation);
                         go.transform.localScale = panel.localScale;
                         CopySurface(panel,go);
                     }
@@ -412,26 +480,13 @@ namespace Emberdelve.View
                         door.Hinge.localRotation = Quaternion.Euler(0,Mathf.SmoothStep(0,95,door.Swing),0);
                     doorStates[entity] = door;
                 }
-                if (kind == PropKind.Barrel && changed && go.activeSelf)
+                if (kind == PropKind.Barrel && changed && go.activeSelf && !created && !NoGraphics)
                 {
-                    var pieces = new GameObject("Staves");
-                    pieces.transform.SetParent(root.transform,false);
-                    pieces.transform.position = p;
-                    var renderer = go.GetComponentInChildren<MeshRenderer>();
-                    for (int i = 0; i < 6; ++i)
-                    {
-                        var board = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                        board.transform.SetParent(pieces.transform,false);
-                        var turn = Quaternion.Euler(0,i*60,0);
-                        board.transform.localRotation = turn;
-                        board.transform.localPosition = turn*Vector3.forward*.28f;
-                        board.transform.localScale = new Vector3(.28f,.8f,.05f);
-                        if (renderer) board.GetComponent<Renderer>().sharedMaterial = renderer.sharedMaterial;
-                        Object.Destroy(board.GetComponent<BoxCollider>());
-                    }
-                    Interaction.PropDebris.ThrowBoards(pieces,rotation*Vector3.forward);
-                    Object.Destroy(pieces,5);
-                    go.SetActive(false);
+                    DebrisTerrain(cell,p);
+                    var anchor = vessel.Model > 0 ? barrelModels[cell][vessel.Model-1] : null;
+                    var boards = anchor ? anchor.transform.parent.Find("Broken_Staves") : null;
+                    var at = anchor ? go.transform.position : p-Vector3.up*.61f;
+                    Interaction.PropDebris.ScatterBarrel(root.transform,at,rotation,boards,go);
                 }
                 if (kind == PropKind.Lamp || kind == PropKind.Barrel)
                 {

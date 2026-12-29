@@ -19,7 +19,7 @@ namespace Emberdelve.UI
         {
             public Rect Rect;
             public Area Area;
-            public int X, Y;
+            public int X, Y, Width, Height;
             public ulong Uid;
             public Image Icon;
             public string Tip;
@@ -170,9 +170,11 @@ namespace Emberdelve.UI
         private static Vector2 Grid(int x,int y,int w,int h,float top) =>
             new((x + w*.5f - 5)*Step,top - (y + h*.5f)*Step);
 
-        private void Target(Area area,int x,int y,Vector2 at,Vector2 size,Image icon = null,ulong uid = 0,string tip = null)
+        private void Target(Area area,int x,int y,Vector2 at,Vector2 size,Image icon = null,ulong uid = 0,string tip = null,
+            int width = 1,int height = 1)
         {
-            hits.Add(new Hit { Area=area, X=x, Y=y, Uid=uid, Tip=tip, Icon=icon, Rect=new Rect(at-size*.5f,size) });
+            hits.Add(new Hit { Area=area, X=x, Y=y, Width=width, Height=height, Uid=uid, Tip=tip,
+                Icon=icon, Rect=new Rect(at-size*.5f,size) });
         }
 
         private void Panel(float x,string caption)
@@ -224,7 +226,9 @@ namespace Emberdelve.UI
                     if (affix.Uid == row.Uid)
                         model.AddAffix(affix.Property, affix.Stat, affix.Value);
             }
-            Target(area,row.X,row.Y,at,size,icon,row.Uid,model?.ToRichText(out _) ?? spec.Name.ToString());
+            bool grid = area == Area.Bag || (area == Area.Loot && row.X >= 0 && row.X < 10);
+            Target(area,row.X,row.Y,at,grid ? size+Vector2.one*2 : size,icon,row.Uid,
+                model?.ToRichText(out _) ?? spec.Name.ToString(),row.Width,row.Height);
             if (area == Area.Gear) gear[row.Y] = id;
             if (area != Area.Loot) return;
             if (!reveals.TryGetValue(row.Uid,out var start))
@@ -232,6 +236,46 @@ namespace Emberdelve.UI
                 reveals[row.Uid] = start = Time.unscaledTime;
             }
             if (Time.unscaledTime-start < LootRevealPop.FlashSeconds) LootRevealPop.Play(icon.rectTransform,tier,start);
+        }
+
+        // A fallen player or rival keeps the same silhouette and pockets as the owner.
+        // Only revealed items are targets on the right, never the empty equipment frames.
+        private void Loadout(Vector2 origin,bool loot)
+        {
+            GridCells(loot ? Area.Loot : Area.Bag,origin.x,-18,10,5);
+            for (int n=1;n<=13;n++)
+            {
+                Vector2 pos = origin+Slot(n), size = LootPanelStyle.SlotSize((EquipmentSlot)n);
+                var slot = Box(content,"Equipment",size,pos);
+                slot.rectTransform.localScale = Vector3.one*EquipmentScale;
+                LootPanelStyle.Decorate(slot,null);
+                LootPanelStyle.EmptySlot(slot,(EquipmentSlot)n);
+                size *= EquipmentScale;
+                if (!loot) Target(Area.Gear,-1,n,pos,size);
+            }
+            for (int n=0;n<6;n++)
+            {
+                var pos = origin+Belt(n);
+                var tile = Box(content,"Belt",Size(1,1),pos);
+                tile.color = Cell;
+                LootPanelStyle.Frame(tile,LootPanelStyle.Gold);
+                Label(tile.transform,(n/3+3) + "." + (n%3+1),Vector2.zero,Size(1,1));
+                if (!loot) Target(Area.Belt,10+n,0,pos,Size(1,1));
+            }
+            Label(content,loot ? "ПОЯС" : "DROP",origin+Vector2.up*18,new Vector2(90,40));
+            if (!loot) Target(Area.Ground,0,0,origin+Vector2.up*18,new Vector2(90,40));
+        }
+
+        private void LoadoutItem(ref ItemBook book,InventoryItem row,Vector2 origin,bool loot,DynamicBuffer<ItemAffix> properties)
+        {
+            if (row.X == -1 && row.Y >= 1 && row.Y <= 13)
+                Tile(ref book,row,loot ? Area.Loot : Area.Gear,origin+Slot(row.Y),
+                    LootPanelStyle.SlotSize((EquipmentSlot)row.Y)*EquipmentScale,properties);
+            else if (row.X >= 10)
+                Tile(ref book,row,loot ? Area.Loot : Area.Belt,origin+Belt(row.X-10),Size(1,1),properties);
+            else if (row.X >= 0)
+                Tile(ref book,row,loot ? Area.Loot : Area.Bag,origin+Grid(row.X,row.Y,row.Width,row.Height,-18),
+                    Size(row.Width,row.Height),properties);
         }
 
         private void Rebuild(ref ItemBook book,ContainerAccess view,DynamicBuffer<InventoryItem> items,
@@ -245,37 +289,8 @@ namespace Emberdelve.UI
             ((RectTransform)sidebar.transform).anchoredPosition = origin+Vector2.left*450;
             hint.rectTransform.anchoredPosition = origin+Vector2.down*297;
             Panel(left,"Inventory");
-            GridCells(Area.Bag,left,-18,10,5);
-            for (int n=1;n<=13;n++)
-            {
-                Vector2 pos = origin+Slot(n), size = LootPanelStyle.SlotSize((EquipmentSlot)n);
-                var slot = Box(content,"Equipment",size,pos);
-                slot.rectTransform.localScale = Vector3.one*EquipmentScale;
-                LootPanelStyle.Decorate(slot,null);
-                LootPanelStyle.EmptySlot(slot,(EquipmentSlot)n);
-                size *= EquipmentScale;
-                Target(Area.Gear,n,0,pos,size);
-            }
-            for (int n=0;n<6;n++)
-            {
-                var pos = origin+Belt(n);
-                var tile = Box(content,"Belt",Size(1,1),pos);
-                tile.color = Cell;
-                LootPanelStyle.Frame(tile,LootPanelStyle.Gold);
-                Label(tile.transform,(n/3+3) + "." + (n%3+1),Vector2.zero,Size(1,1));
-                Target(Area.Belt,n,0,pos,Size(1,1));
-            }
-            Label(content,"DROP",origin+Vector2.up*18,new Vector2(90,40));
-            Target(Area.Ground,0,0,origin+Vector2.up*18,new Vector2(90,40));
-            foreach (var row in items)
-            {
-                if (row.X == -1 && row.Y >= 1 && row.Y <= 13)
-                    Tile(ref book,row,Area.Gear,origin+Slot(row.Y),LootPanelStyle.SlotSize((EquipmentSlot)row.Y)*EquipmentScale,properties);
-                else if (row.X >= 10)
-                    Tile(ref book,row,Area.Belt,origin+Belt(row.X-10),Size(1,1),properties);
-                else if (row.X >= 0)
-                    Tile(ref book,row,Area.Bag,origin+Grid(row.X,row.Y,row.Width,row.Height,-18),Size(row.Width,row.Height),properties);
-            }
+            Loadout(origin,false);
+            foreach (var row in items) LoadoutItem(ref book,row,origin,false,properties);
             sidebar.SetAppearance(gear);
             tabs.anchoredPosition = origin;
             usedCells = 0;
@@ -285,16 +300,16 @@ namespace Emberdelve.UI
             if (view.Number == 0) return;
             float other = left+540;
             Panel(other,view.Kind == ContainerKind.Chest ? "Сундук" : view.Kind == ContainerKind.Corpse ? "Обыск" : "На земле");
-            GridCells(Area.Loot,other,235,view.Width,Mathf.Min(view.Height,6));
+            Vector2 otherOrigin = new(other,0);
+            if (view.HasLoadout) Loadout(otherOrigin,true);
+            else GridCells(Area.Loot,other,235,view.Width,Mathf.Min(view.Height,6));
             foreach (var entry in external)
             {
                 var row = new InventoryItem { Uid=entry.Uid, X=entry.X, Y=entry.Y, Width=entry.Width,
                     Height=entry.Height, Count=entry.Count, Item=entry.Item, Rarity=entry.Rarity };
-                // Corpse gear is serialized below the five backpack rows, spaced five rows per slot.
-                bool slot = view.Kind == ContainerKind.Corpse && row.Y >= 5;
-                int index = row.Y == 5 ? row.X : 6+(row.Y-6)/5;
-                var pos = slot ? Grid(index%10,index/10,1,1,-82) : Grid(row.X,row.Y,row.Width,row.Height,235);
-                Tile(ref book,row,Area.Loot,new Vector2(other,0)+pos,slot ? Size(1,1) : Size(row.Width,row.Height),revealed);
+                if (view.HasLoadout) LoadoutItem(ref book,row,otherOrigin,true,revealed);
+                else Tile(ref book,row,Area.Loot,otherOrigin+Grid(row.X,row.Y,row.Width,row.Height,235),
+                    Size(row.Width,row.Height),revealed);
             }
             Label(content,"ЛКМ  ·  Забрать       Перетаскивание  ·  Выбрать место",new Vector2(other,-287),new Vector2(488,38));
         }
@@ -407,19 +422,45 @@ namespace Emberdelve.UI
             if (pending) return default;
             Hit target = default, source = default;
             bool over = false;
+            bool drop = Keyboard.current != null && Keyboard.current.qKey.wasPressedThisFrame;
+            bool right = mouse.rightButton.wasPressedThisFrame;
             for (int i=hits.Count-1;i>=0;i--)
             {
                 var cell = hits[i];
                 if (statsPane.gameObject.activeSelf && cell.Area != Area.Loot) continue;
-                if (selected != 0 && cell.Uid == selected) source = cell;
+                if (selected != 0 && cell.Uid == selected)
+                {
+                    source = cell;
+                    if (cell.Area == Area.Bag && !drop && !right) continue; // Allow overlapping the original footprint.
+                }
                 if (!over && cell.Rect.Contains(point)) { target = cell; over = true; }
             }
             // Q always acts on the hovered personal slot, even after click-to-carry.
-            if (target.Uid != 0 && target.Area != Area.Loot && Keyboard.current != null &&
-                Keyboard.current.qKey.wasPressedThisFrame)
+            if (drop && target.Uid != 0 && target.Area != Area.Loot)
             {
                 selected = 0;
                 return Command(InventoryAction.Drop,target.Uid);
+            }
+            if (right && target.Uid != 0)
+            {
+                bool carrying = selected != 0;
+                selected = 0;
+                if (target.Area == Area.Loot)
+                {
+                    if (carrying) return default;
+                    foreach (var entry in external)
+                        if (entry.Uid == target.Uid)
+                            return InventoryShortcut.FromLoot(entry.Uid,book.Lookup(entry.Item).Slot,items);
+                    return default;
+                }
+                if (Keyboard.current != null && Keyboard.current.shiftKey.isPressed)
+                    return carrying ? default : Command(InventoryAction.Drop,target.Uid);
+                int at = InventorySlots.Index(items,target.Uid);
+                if (at < 0) return default;
+                if (target.Area != Area.Bag) return carrying ? default : Unequip(items,items[at]);
+                var quick = InventoryShortcut.FromBag(items[at],book.Lookup(items[at].Item),view.Kind,items);
+                // Classic also permits equipping a selected bag item. All other right-clicks cancel the drag.
+                return carrying && quick.Action != InventoryAction.Equip ? default : quick;
             }
             if (target.Uid != 0 && selected == 0)
             {
@@ -428,33 +469,6 @@ namespace Emberdelve.UI
                     Mathf.Clamp(point.y,-area.y+115,area.y-115));
                 details.text = target.Tip;
                 tooltip.gameObject.SetActive(true);
-                if (mouse.rightButton.wasPressedThisFrame)
-                {
-                    if (target.Area == Area.Loot) return Command(InventoryAction.Take,target.Uid,-1,-1);
-                    if (Keyboard.current != null && Keyboard.current.shiftKey.isPressed)
-                        return Command(InventoryAction.Drop,target.Uid);
-                    if (view.Kind == ContainerKind.Chest && target.Area == Area.Bag)
-                        return Command(InventoryAction.Store,target.Uid,-1,-1);
-                    int at = InventorySlots.Index(items,target.Uid);
-                    if (at < 0) return default;
-                    var spec = book.Lookup(items[at].Item);
-                    if (target.Area == Area.Bag && spec.BeltLimit >= items[at].Count)
-                    {
-                        int occupied = 0;
-                        foreach (var stack in items)
-                        {
-                            if (stack.X < 10) continue;
-                            if (stack.Item == items[at].Item && stack.Count < spec.BeltLimit)
-                                return Command(InventoryAction.Belt,target.Uid,stack.X-10);
-                            occupied |= 1 << (stack.X-10);
-                        }
-                        for (int n=0;n<6;n++) if ((occupied & (1 << n)) == 0) return Command(InventoryAction.Belt,target.Uid,n);
-                    }
-                    if (target.Area == Area.Bag && spec.Heal > 0) return default;
-                    if (target.Area == Area.Bag && spec.Slot > 0) return Command(InventoryAction.Equip,target.Uid);
-                    if (target.Area == Area.Gear || target.Area == Area.Belt)
-                        return Unequip(items,items[at]);
-                }
             }
             if (selected == 0 && mouse.leftButton.wasPressedThisFrame)
             {
@@ -463,12 +477,26 @@ namespace Emberdelve.UI
                 return default;
             }
             if (selected == 0) return default;
-            if (source.Uid == 0 || mouse.rightButton.wasPressedThisFrame)
+            if (source.Uid == 0 || right)
             {
                 selected = 0;
                 return default;
             }
             bool moved = (point-press).sqrMagnitude > 25;
+            // Keep the grabbed cell under the cursor. The server expects the top-left corner.
+            bool bagCell = over && target.Area == Area.Bag && target.Uid == 0;
+            bool chestCell = over && target.Area == Area.Loot && target.Uid == 0 &&
+                view.Kind == ContainerKind.Chest && source.Area != Area.Loot;
+            var preview = point;
+            if (bagCell || chestCell)
+            {
+                var origin = InventoryDrag.Origin(source.Rect,press,source.Width,source.Height,target.X,target.Y,
+                    bagCell ? 10 : view.Width,bagCell ? 5 : view.Height);
+                preview = target.Rect.center + new Vector2(origin.x-target.X + (source.Width-1)*.5f,
+                    target.Y-origin.y - (source.Height-1)*.5f)*Step;
+                target.X = origin.x;
+                target.Y = origin.y;
+            }
             if (!mouse.leftButton.wasPressedThisFrame && !(mouse.leftButton.wasReleasedThisFrame && (moved || source.Area == Area.Loot)))
             {
                 var art = source.Icon.transform.Find("ItemIcon");
@@ -476,7 +504,8 @@ namespace Emberdelve.UI
                 {
                     drag.enabled = true;
                     drag.sprite = art.GetComponent<Image>().sprite;
-                    drag.rectTransform.anchoredPosition = point;
+                    drag.rectTransform.sizeDelta = bagCell || chestCell ? Size(source.Width,source.Height) : new Vector2(54,54);
+                    drag.rectTransform.anchoredPosition = preview;
                 }
                 return default;
             }
@@ -484,15 +513,16 @@ namespace Emberdelve.UI
             if (source.Area == Area.Loot)
             {
                 if (!moved && target.Uid == source.Uid) return Command(InventoryAction.Take,source.Uid,-1,-1);
-                if (over && target.Area == Area.Bag) return Command(InventoryAction.Take,source.Uid,target.X,target.Y);
+                if (over && (target.Area == Area.Bag || target.Area == Area.Gear || target.Area == Area.Belt))
+                    return Command(InventoryAction.Take,source.Uid,target.X,target.Y);
                 return default;
             }
             if (!over || target.Area == Area.Ground) return Command(InventoryAction.Drop,source.Uid);
             if (target.Area == Area.Panel || target.Uid == source.Uid) return default;
             if (target.Area == Area.Loot)
                 return view.Kind == ContainerKind.Chest ? Command(InventoryAction.Store,source.Uid,target.X,target.Y) : default;
-            if (target.Area == Area.Belt) return Command(InventoryAction.Belt,source.Uid,target.Uid == 0 ? target.X : target.X-10);
-            if (target.Area == Area.Gear) return Command(InventoryAction.Equip,source.Uid,target.Uid == 0 ? target.X : target.Y);
+            if (target.Area == Area.Belt) return Command(InventoryAction.Belt,source.Uid,target.X-10);
+            if (target.Area == Area.Gear) return Command(InventoryAction.Equip,source.Uid,target.Y);
             int index = InventorySlots.Index(items,source.Uid);
             if (index < 0) return default;
             var rowFrom = items[index];
@@ -505,6 +535,7 @@ namespace Emberdelve.UI
                 swap.Target = target.Uid;
                 return swap;
             }
+            if (rowFrom.X == target.X && rowFrom.Y == target.Y) return default;
             bool split = Keyboard.current != null && rowFrom.Count > 1 &&
                          (Keyboard.current.shiftKey.isPressed || Keyboard.current.ctrlKey.isPressed);
             var move = Command(split ? InventoryAction.Split : InventoryAction.Move,source.Uid,target.X,target.Y);

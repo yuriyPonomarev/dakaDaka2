@@ -13,10 +13,15 @@ namespace Emberdelve.Stats
         public const float Crouch = 0.65f;
         public const float Backward = 0.6f;
         public const float Landed = 0.65f;
-        /// <summary>Seconds in the air after which landing slows (reference LandingSlowAirTimeThreshold).</summary>
+        /// <summary>Minimum air time for a landing penalty (reference LandingSlowAirTimeThreshold).</summary>
         public const float LandingAirTime = 0.4f;
         /// <summary>Seconds the landing slowdown lasts (reference LandingSlowTime).</summary>
         public const float LandingSlowTime = 0.1f;
+
+        // A level jump also lasts over 0.4 s. Only penalize a descent faster than
+        // this class's takeoff speed, while keeping the air-time gate for small steps.
+        public static bool HardLanding(float airTime, float verticalSpeed, float gravity, float jumpHeight) =>
+            airTime > LandingAirTime && verticalSpeed < 0f && verticalSpeed * verticalSpeed > -2f * gravity * jumpHeight;
 
         /// <summary>
         /// Multiplier for a move input (x = strafe, y = forward, magnitude at most 1): 1 for forward and sideways moves,

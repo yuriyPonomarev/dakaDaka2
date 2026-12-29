@@ -136,10 +136,11 @@ namespace Emberdelve.Simulation.Combat
             return true;
         }
 
-        public static void Bodies(CollisionWorld world, float3 a, float3 b, float radius, ref NativeList<int> indices)
+        public static void Bodies(CollisionWorld world, float3 a, float3 b, float radius, ref NativeList<int> indices, bool meleeGuard = false)
         {
             indices.Clear();
-            float pad = radius + .55f; // head, arms and shield project beyond the movement capsule
+            // The raised two-handed blade extends beyond the movement capsule.
+            float pad = radius + (meleeGuard ? 1.55f : .55f);
             var bounds = new OverlapAabbInput
             {
                 Aabb = new Aabb { Min = math.min(a,b) - pad, Max = math.max(a,b) + pad },
@@ -186,7 +187,7 @@ namespace Emberdelve.Simulation.Combat
         }
 
         // GuardBladeBox.TrySweep uses rounded corners. An expanded AABB is only a broad phase.
-        static bool Box(float3 a, float3 d, float3 half, float radius, bool findContact, out float fraction)
+        static bool Box(float3 a, float3 d, float3 half, float radius, out float fraction)
         {
             fraction = 0;
             float lo = 0, hi = 1;
@@ -204,7 +205,6 @@ namespace Emberdelve.Simulation.Combat
             }
             hi = (lo + hi) * .5f;
             if (Distance(hi) > limit) return false;
-            if (!findContact) return true;
             lo = 0;
             for (int i = 0; i < 36; ++i)
             {
@@ -232,9 +232,14 @@ namespace Emberdelve.Simulation.Combat
             return (inside ? 0 : nearest) + z*z;
         }
 
-        public static bool Covered(ref CombatProfile kit, in HitCandidate hit, in GuardState guard, out bool parry)
+        public static bool Covered(ref CombatProfile kit, in HitCandidate hit, in GuardState guard, out bool parry) =>
+            Covered(ref kit, hit, guard, out parry, out _);
+
+        public static bool Covered(ref CombatProfile kit, in HitCandidate hit, in GuardState guard,
+            out bool parry, out float fraction)
         {
             parry = false;
+            fraction = float.PositiveInfinity;
             if (math.distancesq(hit.Start, hit.End) < 1e-10f) return false;
             var inv = math.inverse(CombatClock.Rotation(guard.Aim));
             var rotation = math.inverse(guard.Bow ? kit.BowRotation : guard.Shield ? kit.ShieldRotation : kit.BladeRotation);
@@ -245,13 +250,14 @@ namespace Emberdelve.Simulation.Combat
             if (guard.Bow)
             {
                 for (int j = 0; j < kit.BowParts.Length; ++j)
-                    if (Box(a - kit.BowParts[j].A, d, kit.BowParts[j].B, r, false, out _)) return true;
-                return false;
+                    if (Box(a - kit.BowParts[j].A, d, kit.BowParts[j].B, r, out float t))
+                        fraction = math.min(fraction, t);
+                return fraction <= 1;
             }
             if (!guard.Shield)
             {
-                if (!Box(a, d, kit.BladeHalf, r, true, out float t)) return false;
-                float along = .5f + (a.z + d.z * t) / (2 * kit.BladeHalf.z);
+                if (!Box(a, d, kit.BladeHalf, r, out fraction)) return false;
+                float along = .5f + (a.z + d.z * fraction) / (2 * kit.BladeHalf.z);
                 var region = kit.ParryRegion;
                 parry = (region.x == 0 && region.y == 1) ||
                     (region.x < region.y && along >= region.x && along <= region.y);
@@ -269,14 +275,27 @@ namespace Emberdelve.Simulation.Combat
             }
             // The plane tests leave false positives where two edges meet.
             float rr = r*r + 1e-10f;
-            if (ShieldDistance(ref kit, a + d * lo) <= rr || ShieldDistance(ref kit, a + d * hi) <= rr) return true;
-            for (int j = 0; j < 28; ++j)
+            if (ShieldDistance(ref kit, a + d * lo) <= rr) { fraction = lo; return true; }
+            float first = lo;
+            if (ShieldDistance(ref kit, a + d * hi) > rr)
             {
-                float left = lo + (hi-lo)/3, right = hi - (hi-lo)/3;
-                if (ShieldDistance(ref kit, a + d * left) <= ShieldDistance(ref kit, a + d * right)) hi = right;
-                else lo = left;
+                for (int j = 0; j < 28; ++j)
+                {
+                    float left = lo + (hi-lo)/3, right = hi - (hi-lo)/3;
+                    if (ShieldDistance(ref kit, a + d * left) <= ShieldDistance(ref kit, a + d * right)) hi = right;
+                    else lo = left;
+                }
+                hi = (lo + hi) * .5f;
+                if (ShieldDistance(ref kit, a + d * hi) > rr) return false;
             }
-            return ShieldDistance(ref kit, a + d * ((lo + hi) * .5f)) <= rr;
+            for (int j = 0; j < 24; ++j)
+            {
+                float mid = (first + hi) * .5f;
+                if (ShieldDistance(ref kit, a + d * mid) <= rr) hi = mid;
+                else first = mid;
+            }
+            fraction = hi;
+            return true;
         }
     }
 }

@@ -46,14 +46,10 @@ namespace Emberdelve.Simulation.Items
                          RefRO<AmmoState>, DynamicBuffer<InventoryItem>>())
             {
                 ref var entry = ref prepared.ValueRW;
-                if (entry.MagazineUid == 0 || (entry.Loaded == ammo.ValueRO.Loaded && entry.Reserve == ammo.ValueRO.Reserve))
-                    continue;
+                if (entry.MagazineUid == 0 || entry.Loaded == ammo.ValueRO.Loaded) continue;
                 int at = InventoryTransfer.Index(inventory,entry.MagazineUid);
                 if (at < 0) continue;
                 inventory.ElementAt(at).Magazine = entry.Loaded = ammo.ValueRO.Loaded;
-                entry.Reserve = ammo.ValueRO.Reserve;
-                if (entry.Crossbow) entry.CrossbowReserve = entry.Reserve;
-                else entry.BowReserve = entry.Reserve;
             }
             var counter = SystemAPI.GetSingleton<ItemUid>();
             ulong cursor = counter.Last - counter.Reserved;
@@ -91,27 +87,34 @@ namespace Emberdelve.Simulation.Items
                 }
                 debits.Clear();
             }
+            var recipes = SystemAPI.TryGetSingleton<ItemRecipes>(out var data) ? data : default;
             foreach (var (owner, entity) in SystemAPI.Query<RefRO<CorpseOwner>>().WithAll<ItemPlacement>().WithEntityAccess())
             {
                 var actor = owner.ValueRO.Actor;
                 if (!em.HasBuffer<InventoryItem>(actor)) continue;
                 var source = em.GetBuffer<InventoryItem>(actor);
                 var target = em.GetBuffer<InventoryItem>(entity);
-                var grid = em.GetComponentData<ContainerInfo>(actor);
                 // Growing another buffer of the same type invalidates array enumerators. Copy each
                 // complete buffer into the fresh corpse before releasing any of the actor's holdings.
                 var properties = em.GetBuffer<ItemAffix>(actor);
                 var pending = em.GetBuffer<LootGrant>(actor);
                 target.CopyFrom(source);
+                // Rivals have a single class magazine, independent of which hand is active.
+                // Attach its remaining shots to the worn weapon once, never to spare loot.
+                if (em.HasComponent<BotTag>(actor) && em.HasComponent<AmmoState>(actor) &&
+                    em.HasComponent<CombatKitRef>(actor) && recipes.Book.IsCreated)
+                {
+                    uint bow = em.GetComponentData<CombatKitRef>(actor).Value.Value.Bow;
+                    for (int i = 0; i < target.Length; ++i)
+                    {
+                        if (target[i].X != -1 || (target[i].Y != 1 && target[i].Y != 12) ||
+                            recipes.Book.Value.Lookup(target[i].Item).Weapon != bow) continue;
+                        target.ElementAt(i).Magazine = em.GetComponentData<AmmoState>(actor).Loaded;
+                        break;
+                    }
+                }
                 em.GetBuffer<ItemAffix>(entity).CopyFrom(properties);
                 em.GetBuffer<LootGrant>(entity).CopyFrom(pending);
-                for (int i = 0; i < target.Length; ++i)
-                {
-                    ref var item = ref target.ElementAt(i);
-                    // Preserve bag coordinates, then one row for the belt and five rows per equipment slot.
-                    if (item.X < 0) { item.X = 0; item.Y = grid.Height + 1 + (item.Y - 1) * 5; }
-                    else if (item.X >= grid.Width) { item.X -= grid.Width; item.Y = grid.Height; }
-                }
                 source.Clear();
                 properties.Clear();
                 pending.Clear();
@@ -120,7 +123,6 @@ namespace Emberdelve.Simulation.Items
                 em.SetComponentData(actor, revision);
                 em.SetComponentData(entity, revision);
             }
-            var recipes = SystemAPI.TryGetSingleton<ItemRecipes>(out var data) ? data : default;
             foreach (var intent in queue)
             {
                 var conn = intent.Connection;
@@ -224,11 +226,26 @@ namespace Emberdelve.Simulation.Items
             return InventoryCode.Applied;
         }
 
+        private static bool CanEquip(EntityManager em, Entity actor, in ItemSpec spec)
+        {
+            if (spec.Slot != 1) return true;
+            if (em.GetComponentData<WeaponState>(actor).Phase != AttackPhase.Idle) return false;
+            if (em.HasBuffer<EquippableKit>(actor))
+                return spec.Weapon != 0 && EquippableKit.TryFind(em.GetBuffer<EquippableKit>(actor, true),
+                    spec.Weapon, out var option) && option.Visual != SliceLoadout.Fists;
+            var kit = em.GetComponentData<CombatKitRef>(actor).Value;
+            return spec.Weapon == kit.Value.Sword || spec.Weapon == kit.Value.Bow;
+        }
+
         private static InventoryCode Apply(EntityManager em, EntityCommandBuffer ecb, ItemRecipes recipes, Entity actor, in InventoryRequest cmd,
             ulong split, ref InventoryResult reply)
         {
             var version = em.GetComponentData<InventoryVersion>(actor);
             if (version.Value != cmd.BagVersion) return InventoryCode.Stale;
+            if (cmd.Source != 0 && em.HasComponent<EquipmentRevision>(actor) &&
+                cmd.Source == em.GetComponentData<EquipmentRevision>(actor).BeltWeapon &&
+                em.GetComponentData<WeaponState>(actor).Phase != AttackPhase.Idle)
+                return InventoryCode.Unavailable;
             var bag = em.GetComponentData<ContainerInfo>(actor);
             var items = em.GetBuffer<InventoryItem>(actor);
             var affixes = em.GetBuffer<ItemAffix>(actor);
@@ -251,11 +268,14 @@ namespace Emberdelve.Simulation.Items
                 var properties = em.GetBuffer<ItemAffix>(other);
                 if (cmd.Action == InventoryAction.Take)
                 {
-                    bool revealed = false;
+                    uint revealed = 0;
                     foreach (var row in em.GetBuffer<SearchProgress>(actor))
-                        if (row.Uid == cmd.Source) { revealed = true; break; }
-                    if (!revealed) return InventoryCode.Unavailable;
-                    code = InventoryTransfer.Transfer(cmd,bag,contents,properties,items,affixes);
+                        if (row.Uid == cmd.Source) { revealed = row.Item; break; }
+                    if (revealed == 0) return InventoryCode.Unavailable;
+                    if (cmd.X == -1 && cmd.Y > 0 &&
+                        (!recipes.Book.IsCreated || !CanEquip(em,actor,recipes.Book.Value.Lookup(revealed))))
+                        return InventoryCode.Unavailable;
+                    code = InventoryTransfer.Transfer(cmd,bag,contents,properties,items,affixes,recipes);
                 }
                 else code = InventoryTransfer.Transfer(cmd,grid,items,affixes,contents,properties);
                 if (code != InventoryCode.Applied) return code;
@@ -270,23 +290,7 @@ namespace Emberdelve.Simulation.Items
                 int at = InventoryTransfer.Index(items,cmd.Source);
                 if (at < 0) return InventoryCode.Missing;
                 var spec = recipes.Book.Value.Lookup(items[at].Item);
-                if (cmd.Action == InventoryAction.Equip && spec.Slot == 1)
-                {
-                    if (em.GetComponentData<WeaponState>(actor).Phase != AttackPhase.Idle)
-                        return InventoryCode.Unavailable;
-                    if (em.HasBuffer<EquippableKit>(actor))
-                    {
-                        if (spec.Weapon == 0 || !EquippableKit.TryFind(em.GetBuffer<EquippableKit>(actor, true),
-                                spec.Weapon, out var option) || option.Visual == SliceLoadout.Fists)
-                            return InventoryCode.Unavailable;
-                    }
-                    else
-                    {
-                        var kit = em.GetComponentData<CombatKitRef>(actor).Value;
-                        if (spec.Weapon != kit.Value.Sword && spec.Weapon != kit.Value.Bow)
-                            return InventoryCode.Unavailable;
-                    }
-                }
+                if (cmd.Action == InventoryAction.Equip && !CanEquip(em,actor,spec)) return InventoryCode.Unavailable;
                 code = InventoryTransfer.Assign(cmd,bag,items,affixes,ref recipes.Book.Value);
             }
             else if (cmd.Action == InventoryAction.Use)

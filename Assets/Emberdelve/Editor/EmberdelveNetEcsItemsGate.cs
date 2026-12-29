@@ -483,13 +483,39 @@ namespace Emberdelve.EditorTools
                 if (result != InventoryCode.Applied) throw new InvalidOperationException("Consume " + result);
                 if (Has(survivor,potion,1) || em.GetComponentData<Health>(remaining).Value <= 25) return false;
                 --units;
+                // Die on the way up. The static loot volume goes on the floor immediately.
+                var pose = em.GetComponentData<LocalTransform>(remaining);
+                pose.Position.y += 1f;
+                em.SetComponentData(remaining,pose);
+                var jump = em.GetComponentData<Unity.CharacterController.KinematicCharacterBody>(remaining);
+                jump.IsGrounded = false;
+                jump.RelativeVelocity = math.up() * 4f;
+                em.SetComponentData(remaining,jump);
                 em.GetBuffer<DamageEvent>(remaining).Add(new DamageEvent { Amount = 9999 });
                 return true;
             }
             if (phase == 17)
             {
                 var corpse = Single<CorpseOwner>(em);
-                if (corpse == Entity.Null) return false;
+                if (corpse == Entity.Null || !em.HasComponent<PhysicsCollider>(corpse)) return false;
+                var body = em.GetComponentData<Unity.CharacterController.KinematicCharacterBody>(remaining);
+                if (!body.IsGrounded) return false;
+                var live = em.GetComponentData<CharacterTuning>(remaining).Standing;
+                var standing = live.Value.GetCollisionFilter();
+                var fallen = em.GetComponentData<PhysicsCollider>(remaining).Value;
+                var filter = fallen.Value.GetCollisionFilter();
+                Check(CollisionFilter.IsCollisionEnabled(standing,standing) &&
+                    !CollisionFilter.IsCollisionEnabled(standing,filter) &&
+                    CollisionFilter.IsCollisionEnabled(CollisionMatrix.For(CollisionLayers.World),filter),
+                    "A corpse must settle on the floor without blocking a living motor");
+                var parcel = em.GetComponentData<PhysicsCollider>(corpse).Value;
+                var ray = new RaycastInput { Start = math.up(), End = -math.up(), Filter = new CollisionFilter
+                    { BelongsTo = (uint)CollisionLayers.Body, CollidesWith = (uint)(CollisionLayers.World | CollisionLayers.Interact) } };
+                Check(parcel.Value.CastRay(ray, out var hit) && !Unity.CharacterController.PhysicsUtilities.IsCollidable(hit.Material),
+                    "The corpse container must be searchable and passable");
+                float3 feet = em.GetComponentData<LocalTransform>(remaining).Position;
+                float3 belowLoot = em.GetComponentData<LocalTransform>(corpse).Position - math.up() * .24f;
+                Check(math.distance(feet,belowLoot) < .1f, "Airborne corpse did not settle under its loot");
                 Check(em.GetBuffer<InventoryItem>(remaining).IsEmpty && !em.GetBuffer<InventoryItem>(corpse).IsEmpty &&
                     em.GetComponentData<CorpseOwner>(corpse).Player == Players[survivor], "Corpse transfer failed");
                 Debug.Log($"[Items] healing, single debit and corpse transfer OK, remaining={Audit(em)} consumed=1");

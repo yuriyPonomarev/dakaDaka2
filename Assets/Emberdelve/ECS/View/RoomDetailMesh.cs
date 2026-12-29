@@ -52,11 +52,28 @@ namespace Emberdelve.View
                 var view = item.AddComponent<MeshRenderer>();
                 view.sharedMaterials = Source.sharedMaterials;
                 view.shadowCastingMode = Source.shadowCastingMode;
+                if (Source.TryGetComponent<Interaction.CryptPropBatch>(out _))
+                    item.AddComponent<Interaction.CryptPropBatch>();
             }
         }
 
-        public static void Copy(Transform root, Transform parent, List<Mesh> owned)
+        public static void Copy(Transform root, Transform parent, List<Mesh> owned, List<BoxCollider> barrels = null)
         {
+            // The same anchor traversal as the baker. Standalone vessels get a
+            // separate removable visual, never a second copy in a static batch.
+            HashSet<MeshRenderer> exclude = null;
+            if (barrels != null)
+            {
+                int level = LayerMask.NameToLayer(Components.LegacyLayers.Level);
+                foreach (var box in root.GetComponentsInChildren<BoxCollider>())
+                {
+                    if (!box.enabled || box.isTrigger || box.gameObject.layer != level ||
+                        !Interaction.PropDebris.IsBarrelAnchor(box.transform)) continue;
+                    barrels.Add(box);
+                    exclude ??= new HashSet<MeshRenderer>();
+                    foreach (var visual in box.GetComponentsInChildren<MeshRenderer>()) exclude.Add(visual);
+                }
+            }
             // Keep each material in local sectors, for frustum and point-light culling.
             var batches = owned == null ? null : new Dictionary<(Material material, Mesh mesh, ShadowCastingMode shadows, int x, int z),List<Piece>>();
             var materials = owned == null ? null : new List<Material>(4);
@@ -65,6 +82,7 @@ namespace Emberdelve.View
             foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>())
             {
                 if (!renderer.enabled || !renderer.TryGetComponent<MeshFilter>(out var filter) || !filter.sharedMesh) continue;
+                if (exclude != null && exclude.Contains(renderer)) continue;
                 if (panels != null && System.Array.IndexOf(panels,renderer.transform) >= 0) continue;
                 var shape = filter.sharedMesh;
                 var piece = new Piece(root,renderer,shape);

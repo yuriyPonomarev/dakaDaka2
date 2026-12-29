@@ -89,7 +89,7 @@ namespace Emberdelve.UI
             foreach (var (hp, mana, access, revision, actor) in SystemAPI.Query<RefRO<Health>, RefRO<Mana>,
                          RefRO<ContainerAccess>, RefRO<InventoryVersion>>().WithAll<GhostOwnerIsLocal>().WithEntityAccess())
             {
-                var view = access.ValueRO;
+                var view = controls.LootOpen || controls.Automated ? access.ValueRO : default;
                 var items = SystemAPI.GetBuffer<InventoryItem>(actor);
                 var belt = SystemAPI.GetBuffer<BeltSlot>(actor);
                 var raid = SystemAPI.GetComponent<RaidSnapshot>(actor);

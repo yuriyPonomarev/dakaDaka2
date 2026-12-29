@@ -78,8 +78,79 @@ namespace Emberdelve.EditorTools
             for (int table = 0; table < tables.Length; ++table)
                 for (ulong seed = 0; seed < 1000; ++seed) Compare(table, seed);
             Debug.Log($"[Items] loot parity tables={tables.Length} seeds=1000 golden=6 rolls={rolls} units={units} affixes={properties}");
+            CheckGear(ref recipes.Book.Value, grants, catalog, issuer);
             grants.Clear();
             CheckEntry(live, em, room, catalog, issuer);
+        }
+
+        private static void CheckGear(ref ItemBook book, DynamicBuffer<LootGrant> grants, ItemCatalog catalog,
+            ItemIdentityIssuer issuer)
+        {
+            var definitions = new Dictionary<uint, AffixDefinition>();
+            foreach (var affix in catalog.Affixes) definitions.Add(AssetIdentity.Number(affix.id), affix);
+            var variants = new HashSet<string>();
+            var seeds = new HashSet<ulong>();
+            // The first chest entry is guaranteed. Compare the same base item across rooms and floors.
+            for (ulong raid = 713; raid <= 714; ++raid)
+            for (int floor = 1; floor <= 3; ++floor)
+            for (int room = 0; room < 9; ++room)
+            {
+                ulong seed = LootRoll.SourceSeed(raid, floor, LootSource.Chest, room);
+                if (!seeds.Add(seed) || !seeds.Add(LootRoll.SourceSeed(raid, floor, LootSource.Monster, room)) ||
+                    !seeds.Add(LootRoll.SourceSeed(raid, floor, LootSource.Rival, room)))
+                    throw new InvalidOperationException("Repeated loot source seed");
+                grants.Clear();
+                LootRollSystem.Roll(ref book, book.ChestTable, seed, grants);
+                var first = grants[0];
+                if (first.Stack.Item != book.Tables[book.ChestTable].Entries[0].Stack.Item || first.Properties.IsEmpty)
+                    throw new InvalidOperationException("Missing guaranteed chest roll");
+                variants.Add(string.Join(",", Array.ConvertAll(Records(first), a => UI.ItemTooltip.DescribeAffixDisplay(a))));
+            }
+            if (variants.Count < 10) throw new InvalidOperationException("Chest affixes repeat across rooms");
+
+            int samples = 0;
+            for (int i = 0; i < book.Items.Length; i++)
+            {
+                var spec = book.Items[i];
+                if (spec.Slot == 0) continue;
+                if (!catalog.TryResolveItem(spec.Key.ToString(), out var item, out var error))
+                    throw new InvalidOperationException(error);
+                var displayed = new HashSet<string>();
+                for (int n = 0; n < 24; n++)
+                {
+                    ulong seed = LootRoll.SourceSeed(713, 1 + n / 8, LootSource.Rival, -100 - n);
+                    var roll = LootRoll.RollRivalGear(ref book, i, seed);
+                    var repeat = LootRoll.RollRivalGear(ref book, i, seed);
+                    if (roll.Stack.Item != spec.Stack.Item || roll.Stack.Rarity != repeat.Stack.Rarity ||
+                        roll.Properties.Length != repeat.Properties.Length || roll.Properties.IsEmpty)
+                        throw new InvalidOperationException("Unstable rival item " + spec.Key);
+                    for (int j = 0; j < roll.Properties.Length; j++)
+                        if (!roll.Properties[j].Equals(repeat.Properties[j]))
+                            throw new InvalidOperationException("Unstable rival roll " + spec.Key);
+                    if (!issuer.TryCreateInstance(item, 1, (AffixRarity)roll.Stack.Rarity, Records(roll),
+                            catalog.Authority, out var instance, out error))
+                        throw new InvalidOperationException(item.itemId + " " + error);
+                    var tip = UI.ItemTooltip.ForInstance(instance);
+                    if (tip.RolledDisplayLines.Count != roll.Properties.Length)
+                        throw new InvalidOperationException("Missing rival tooltip entries " + spec.Key);
+                    displayed.Add(string.Join(",", tip.RolledDisplayLines));
+                    samples++;
+                }
+                if (displayed.Count < 6) throw new InvalidOperationException("Repeated rival gear " + spec.Key);
+            }
+            Debug.Log($"[Items] loot diversity chestVariants={variants.Count}/54 validatedRivalRolls={samples}");
+
+            AffixRecord[] Records(LootGrant roll)
+            {
+                var records = new AffixRecord[roll.Properties.Length];
+                for (int j = 0; j < records.Length; ++j)
+                {
+                    var p = roll.Properties[j];
+                    var definition = definitions[p.Property];
+                    records[j] = new AffixRecord(definition.id, (AffixStatKey)p.Stat, p.Value);
+                }
+                return records;
+            }
         }
 
         private static void CheckEntry(EntityManager live, EntityManager em, Entity room, ItemCatalog catalog, ItemIdentityIssuer issuer)

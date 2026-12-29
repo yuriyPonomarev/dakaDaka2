@@ -47,7 +47,7 @@ namespace Emberdelve.Simulation.World
                 ecb.AddComponent(chest,new ItemPlacement { Position = site.Chest+math.up()*.43f });
                 ecb.AddComponent(chest,new ChestState());
                 ecb.AddComponent(chest,new LootRoll { Table = recipes.Book.Value.ChestTable,
-                    Seed = loot.Seed ^ ((ulong)(site.Room+1) << 32) });
+                    Seed = LootRoll.SourceSeed(loot.Seed, plan.Floor, LootSource.Chest, site.Room) });
                 ecb.AddComponent(chest,new InventoryVersion());
                 ecb.AddBuffer<InventoryItem>(chest);
                 ecb.AddBuffer<ItemAffix>(chest);
@@ -86,7 +86,7 @@ namespace Emberdelve.Simulation.World
                     used.Add(cell);
                     if (solo) patrol.Add(new BotPatrolStop { Cell = cell });
                     // The solo roster fills seats after the owner, alternating archer and warrior.
-                    var random = Random.CreateFromIndex(math.hash(new int2(plan.Seed,i+2)) & 0x7fffffffu);
+                    var random = Random.CreateFromIndex(math.hash(new int3(plan.Seed, plan.Floor, i+2)) & 0x7fffffffu);
                     var kit = (i & 1) == 0 ? SliceLoadout.Archer : random.NextInt(3) switch
                     {
                         1 => SliceLoadout.ShortSword, 2 => SliceLoadout.Greatsword, _ => SliceLoadout.Warrior
@@ -112,7 +112,27 @@ namespace Emberdelve.Simulation.World
                     else if (solo)
                     {
                         var profile = SystemAPI.GetComponent<CombatKitRef>(choices[(int)kit].Prefab).Value;
-                        Outfit(ecb,bot,ref recipes.Book.Value,ref profile.Value,ref random);
+                        // Seed only new rivals. A returning rival must keep exactly the belt it carried.
+                        var prefab = choices[(int)kit].Prefab;
+                        var starting = SystemAPI.GetBuffer<LootGrant>(prefab);
+                        int width = SystemAPI.GetComponent<ContainerInfo>(prefab).Width;
+                        var grants = ecb.SetBuffer<LootGrant>(bot);
+                        int pocket = 0;
+                        foreach (var original in starting)
+                        {
+                            var grant = original;
+                            if (!grant.Positioned && pocket < 6 &&
+                                recipes.Book.Value.Lookup(grant.Stack.Item).BeltLimit >= grant.Stack.Count)
+                            {
+                                grant.Stack.X = width + pocket++;
+                                grant.Stack.Y = 0;
+                                grant.Positioned = true;
+                            }
+                            grants.Add(grant);
+                        }
+                        var seed = LootRoll.SourceSeed(loot.Seed, plan.Floor, LootSource.Rival, id);
+                        bool shield = Outfit(grants, ref recipes.Book.Value, ref profile.Value, ref random, seed);
+                        ecb.SetComponent(bot,new WeaponState { Unshielded = !shield });
                     }
                     ecb.SetComponent(bot,new GhostOwner { NetworkId = -1 });
                     ecb.SetComponent(bot,new FloorResident { Floor = plan.Floor });
@@ -132,16 +152,18 @@ namespace Emberdelve.Simulation.World
 
         // Add actual grants before ItemIdentitySystem reserves stack IDs. The blade
         // and alternate match the combat kit so a corpse cannot drop a phantom weapon.
-        private static void Outfit(EntityCommandBuffer ecb,Entity bot,ref ItemBook book,ref CombatProfile kit,ref Random random)
+        private static bool Outfit(DynamicBuffer<LootGrant> grants, ref ItemBook book, ref CombatProfile kit,
+            ref Random random, ulong seed)
         {
             bool shield = kit.HasShield && random.NextFloat() < .7f;
-            ecb.SetComponent(bot,new WeaponState { Unshielded = !shield });
+            int first = grants.Length;
+            FixedList64Bytes<int> worn = default;
             for (int slot = 1; slot <= 12; ++slot)
             {
                 if (slot == 2 && !shield || slot > 8 && slot < 12) continue;
                 if (slot >= 3 && slot <= 8 && random.NextFloat() < .25f) continue;
                 int count = 0;
-                InventoryItem pick = default;
+                int pick = -1;
                 for (int i = 0; i < book.Items.Length; ++i)
                 {
                     ref var item = ref book.Items[i];
@@ -150,13 +172,27 @@ namespace Emberdelve.Simulation.World
                         if (item.Slot != 1 || item.Weapon != (slot == 1 ? kit.Sword : kit.Bow)) continue;
                     }
                     else if (item.Slot != slot || (slot != 2 && item.Weapon != 0)) continue;
-                    if (random.NextInt(++count) == 0) pick = item.Stack;
+                    if (random.NextInt(++count) == 0) pick = i;
                 }
-                if (count == 0) continue;
-                pick.X = -1;
-                pick.Y = slot;
-                ecb.AppendToBuffer(bot,new LootGrant { Stack = pick, Positioned = true });
+                if (pick < 0) continue;
+                var stack = book.Items[pick].Stack;
+                stack.X = -1;
+                stack.Y = slot;
+                worn.Add(pick);
+                grants.Add(new LootGrant { Stack = stack, Positioned = true });
             }
+            // One enhanced piece per new rival. Its actual worn instance grants the
+            // bonus in combat and travels with the owner or the corpse unchanged.
+            if (worn.Length > 0)
+            {
+                int at = random.NextInt(worn.Length);
+                var roll = LootRoll.RollRivalGear(ref book, worn[at], seed);
+                roll.Positioned = true;
+                roll.Stack.X = -1;
+                roll.Stack.Y = grants[first + at].Stack.Y;
+                grants[first + at] = roll;
+            }
+            return shield;
         }
 
         // Use the connected component already validated for the character capsule.

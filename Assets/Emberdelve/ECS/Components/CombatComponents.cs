@@ -71,7 +71,7 @@ namespace Emberdelve.Components
         public bool HasShield, BladeGuard, RangedGuard, BypassArmor, ProjectileBypassArmor;
         public float UnshieldedMove, DotDamage;
         public int DotKind, DotTicks;
-        public int ComboLength, Riposte, RiposteTicks;
+        public int ComboLength, Riposte, RiposteTicks, RiposteGap;
         public float SwordDamage, SwordSlow, SwordMove, BowMove, DrawMove, ReloadMove, BowSlow;
         public int SwordSlowTicks, BowSlowTicks;
         public BlobArray<SwingStep> Steps;
@@ -166,8 +166,12 @@ namespace Emberdelve.Components
         public float Amount;
         public bool Blocked;
     }
+    // A real swing resolves the first surface before the deeper body sample
+    // window closes. Synthetic contacts and projectiles still use Resolve.
+    public enum GuardContact : byte { Resolve, Flesh, Blade, Parry, Shield, Bow }
     public struct DamagePayload
     {
+        public GuardContact Contact;
         public float Damage, Power, Slow;
         public int SlowTicks, DotKind, DotTicks;
         public float DotDamage, Falloff;
@@ -177,6 +181,9 @@ namespace Emberdelve.Components
     {
         [GhostField] public NetworkTick Until;
         [GhostField] public NetworkTick ImmuneUntil;
+        // A direct wound overlays the pose. It never replaces guard or stagger.
+        [GhostField] public NetworkTick Impact;
+        [GhostField(Quantization = 100)] public float2 ImpactDirection;
         [GhostField] public byte Kind;
         [GhostField] public byte Strength;
         [GhostField] public int Duration;
@@ -205,12 +212,15 @@ namespace Emberdelve.Components
         [GhostField] public uint Weapon;
         [GhostField] public NetworkTick Born;
         [GhostField] public int Lane;
+        [GhostField(Quantization = 1000)] public float3 Origin;
         [GhostField] public float3 Position;
         [GhostField] public float3 Velocity;
         [GhostField] public float Range;
         [GhostField] public float Gravity;
         [GhostField] public float Power;
         [GhostField] public int Remaining;
+        // Set at launch on the server only. Changing kits in mid-air must not change the pickup.
+        [GhostField(SendData = false)] public uint Recovered;
     }
     [InternalBufferCapacity(0)]
     public struct ProjectileHit : IBufferElementData

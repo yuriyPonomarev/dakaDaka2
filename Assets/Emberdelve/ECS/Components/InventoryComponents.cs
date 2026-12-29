@@ -26,6 +26,7 @@ namespace Emberdelve.Components
         [GhostField] public int Width;
         [GhostField] public int Height;
         public uint Number;
+        public bool HasLoadout;
     }
 
     [GhostComponent(OwnerSendType = SendToOwnerType.SendToOwner)]
@@ -106,6 +107,7 @@ namespace Emberdelve.Components
         [GhostField] public Entity FocusBody;
         public Entity Target;
         public bool Completed;
+        public NetworkTick CompletedAt;
     }
     public struct InteractionDone : IBufferElementData { public Entity Target; }
     public struct ChestState : IComponentData { [GhostField] public bool Open; }
@@ -118,6 +120,8 @@ namespace Emberdelve.Components
         [GhostField] public uint Version;
         [GhostField] public int Width;
         [GhostField] public int Height;
+        [GhostField] public bool HasLoadout;
+        [GhostField] public NetworkTick Opened;
         public Entity Target;
         public NetworkTick Next;
         public ulong Searching;

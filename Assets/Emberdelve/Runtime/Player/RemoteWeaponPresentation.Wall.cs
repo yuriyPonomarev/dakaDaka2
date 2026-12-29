@@ -27,7 +27,7 @@ namespace Emberdelve.Player
             // Turning away can lose the predicted face before an actual stop.
             _wallTransfer = Vector3.MoveTowards(last, Vector3.zero, 1.8f * _poseDt);
             UpdateTransfer(hilt, swing);
-            if (_wallTransfer.sqrMagnitude > 1e-9f) CarryThrust(hilt, HiltEnd(hilt), _wallTransfer);
+            if (_wallTransfer.sqrMagnitude > 1e-9f) CarryThrust(hilt, HiltEnd(hilt), _wallTransfer, transferStance: true);
         }
 
         private void UpdateTransfer(Transform hilt, in MeleeSwingStatus swing)
@@ -217,10 +217,13 @@ namespace Emberdelve.Player
         internal void BraceBlade(Vector3 offset)
         {
             var hilt = _mainObject.transform;
-            CarryThrust(hilt, HiltEnd(hilt), offset);
+            // The late contact ray can switch from clear to deeply embedded in one
+            // tick. Resolve that constraint at the arms, never as an instant lunge
+            // of the spine and eyes. The authored swing still drives the body.
+            CarryThrust(hilt, HiltEnd(hilt), offset, transferStance: false);
         }
 
-        private void CarryThrust(Transform hilt, Vector3 tip, Vector3 offset)
+        private void CarryThrust(Transform hilt, Vector3 tip, Vector3 offset, bool transferStance)
         {
             Vector3 target = tip + offset;
             Vector3 ankleR = _rightFoot.position, ankleL = _leftFoot.position;
@@ -237,22 +240,27 @@ namespace Emberdelve.Player
             Vector3 shieldInHand = shield ? _left.InverseTransformPoint(shield.position) : default;
             Quaternion shieldTurn = shield ? Quaternion.Inverse(_left.rotation) * shield.rotation : default;
 
-            float advance = Vector3.Dot(offset, _body.forward);
-            float weight = Mathf.Clamp01(advance / .50f);
-            Vector3 across = Vector3.ProjectOnPlane(_rightShoulder.position - _leftShoulder.position, Vector3.up);
-            float square = Vector3.SignedAngle(across, _body.right, Vector3.up) * weight;
-            float lean = Mathf.Clamp(advance * 60f, -10f, 31f);
-            Remember(_hips);
-            Remember(_lowerSpine);
-            Remember(_head);
-            _hips.rotation = Quaternion.AngleAxis(square * .5f, Vector3.up) * _hips.rotation;
-            Vector3 shift = PlantedTransfer(_body.forward * (advance * .55f), ankleR, ankleL);
-            _hips.position += shift;
-            _lowerSpine.rotation = Quaternion.AngleAxis(lean, _body.right) *
-                Quaternion.AngleAxis(square * .5f, Vector3.up) * _lowerSpine.rotation;
-            if (_head != null) _head.rotation = look;
-            Protract(_rightClavicle, _rightShoulder);
-            if (!shield) Protract(_leftClavicle, _leftShoulder);
+            float weight = 0f;
+            Vector3 shift = default;
+            if (transferStance)
+            {
+                float advance = Vector3.Dot(offset, _body.forward);
+                weight = Mathf.Clamp01(advance / .50f);
+                Vector3 across = Vector3.ProjectOnPlane(_rightShoulder.position - _leftShoulder.position, Vector3.up);
+                float square = Vector3.SignedAngle(across, _body.right, Vector3.up) * weight;
+                float lean = Mathf.Clamp(advance * 60f, -10f, 31f);
+                Remember(_hips);
+                Remember(_lowerSpine);
+                Remember(_head);
+                _hips.rotation = Quaternion.AngleAxis(square * .5f, Vector3.up) * _hips.rotation;
+                shift = PlantedTransfer(_body.forward * (advance * .55f), ankleR, ankleL);
+                _hips.position += shift;
+                _lowerSpine.rotation = Quaternion.AngleAxis(lean, _body.right) *
+                    Quaternion.AngleAxis(square * .5f, Vector3.up) * _lowerSpine.rotation;
+                if (_head != null) _head.rotation = look;
+                Protract(_rightClavicle, _rightShoulder);
+                if (!shield) Protract(_leftClavicle, _leftShoulder);
+            }
 
             // With the point fixed, each wrist describes a sphere. Intersect it with
             // arm reach and rotate the entire grip by the smallest necessary angle.
@@ -282,8 +290,11 @@ namespace Emberdelve.Player
                 _left.rotation = turn * left.rotation;
             }
             hilt.SetPositionAndRotation(target + turn * prop, turn * grip);
-            StanceLeg(0, _rightUpperLeg, _rightLowerLeg, _rightFoot, ankleR, kneeR + shift * .5f, footR);
-            StanceLeg(1, _leftUpperLeg, _leftLowerLeg, _leftFoot, ankleL, kneeL + shift * .5f, footL);
+            if (transferStance)
+            {
+                StanceLeg(0, _rightUpperLeg, _rightLowerLeg, _rightFoot, ankleR, kneeR + shift * .5f, footR);
+                StanceLeg(1, _leftUpperLeg, _leftLowerLeg, _leftFoot, ankleL, kneeL + shift * .5f, footL);
+            }
 
             (Vector3 ray, Vector3 pole, Quaternion rotation, float reach) Capture(Transform shoulder, Transform elbow, Transform hand)
             {

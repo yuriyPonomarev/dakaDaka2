@@ -29,13 +29,15 @@ namespace Emberdelve.Simulation.World
                 foreach (var changes in SystemAPI.Query<RefRO<FloorChanges>>().WithAll<GhostOwnerIsLocal>())
                     snapshot = changes.ValueRO;
             }
+            // During descent the owner may still have the previous floor's snapshot.
+            if (!SystemAPI.TryGetSingleton<FloorBuilt>(out var built) || snapshot.Layout != built.Fingerprint) return;
             foreach (var (prop,status,collider) in SystemAPI.Query<RefRO<FloorProp>,RefRW<PropState>,RefRW<PhysicsCollider>>())
             {
                 int i = prop.ValueRO.Index;
                 bool changed = prop.ValueRO.Kind switch
                 {
                     PropKind.Door or PropKind.Lever or PropKind.Passage => (snapshot.Doors & (1ul << i)) != 0,
-                    PropKind.Barrel => (snapshot.Broken & (1u << i)) != 0,
+                    PropKind.Barrel => status.ValueRO.Changed || snapshot.IsBroken(i),
                     PropKind.Lamp => (snapshot.Dark & (1u << i)) != 0,
                     _ => false
                 };
@@ -48,7 +50,7 @@ namespace Emberdelve.Simulation.World
                 if (prop.ValueRO.Kind == PropKind.Lever)
                     collider.ValueRW.Value = changed ? default : shapes.Lever;
                 if (prop.ValueRO.Kind == PropKind.Barrel)
-                    collider.ValueRW.Value = changed ? default : shapes.Barrel;
+                    collider.ValueRW.Value = default;
             }
         }
     }

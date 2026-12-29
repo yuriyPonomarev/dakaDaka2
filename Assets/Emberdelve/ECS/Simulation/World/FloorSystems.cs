@@ -105,6 +105,8 @@ namespace Emberdelve.Simulation.World
             ref var floor = ref catalog.Value.Value.Floors[number-1];
             using var ecb = new EntityCommandBuffer(Allocator.Temp);
             var rooms = new FixedList128Bytes<Entity>();
+            // NavGridBuildSystem reserves one extra barrel per cell (indices 0..8).
+            int vesselIndex = plan.Cells.Length;
             for (int c = 0; c < plan.Cells.Length; ++c)
             {
                 var cell = plan.Cells[c];
@@ -124,6 +126,15 @@ namespace Emberdelve.Simulation.World
                 placement.Choice = cell;
                 var position = new float3(floor.Offset + c%3 * floor.Size, 0, floor.Offset + c/3 * floor.Size);
                 var rotation = quaternion.RotateY(cell.Turns * math.PI * .5f);
+                // Iterate in plan order on both peers, independent of chunk order.
+                if (SystemAPI.HasBuffer<VesselTemplate>(prefab))
+                {
+                    foreach (var vessel in SystemAPI.GetBufferLookup<VesselTemplate>(true)[prefab])
+                        FloorFixtures.Put(ecb,PropKind.Barrel,vesselIndex++,c,
+                            position + math.rotate(rotation,vessel.Position),math.mul(rotation,vessel.Rotation),
+                            vessel.Shape,vessel.Mesh);
+                    ecb.RemoveComponent<VesselTemplate>(instance);
+                }
                 ecb.SetComponent(instance,placement);
                 ecb.SetComponent(instance,LocalTransform.FromPositionRotation(position,rotation));
                 ecb.SetComponent(instance,new LocalToWorld { Value = float4x4.TRS(position,rotation,new float3(1)) });

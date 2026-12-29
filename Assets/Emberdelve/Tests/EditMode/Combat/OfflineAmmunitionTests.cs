@@ -71,6 +71,60 @@ namespace Emberdelve.Combat.Tests
             Assert.That(_profile.Snapshot.Ready.ToJson(), Is.EqualTo(ready));
             Assert.That(_profile.Snapshot.Ammunition.LoadedCount(WeaponUid), Is.Zero);
         }
+        [Test] public void EcsDeparturePacksOnlyUnloadedBoltsAndCancellationRestoresPreparation()
+        {
+            PrepareLoaded();
+            var before = _profile.Snapshot;
+            string uid = WeaponUid;
+            int loose = Units(before.Ready.bag, Pack.itemId);
+            Assert.That(_profile.BeginEcsRaid(false, out var raid, out var kit, out var ammo, out var why), Is.True, why);
+            Assert.That(ammo.carried, Is.Empty);
+            Assert.That(ammo.LoadedCount(uid), Is.EqualTo(1));
+            Assert.That(Units(kit.bag, Pack.itemId), Is.EqualTo(loose + 2));
+            Assert.That(_profile.FinishRaid(raid, kit, ammo, out why, true), Is.True, why);
+            Assert.That(_profile.Snapshot.Ready.ToJson(), Is.EqualTo(before.Ready.ToJson()));
+            Assert.That(_profile.Snapshot.Ammunition.ToJson(), Is.EqualTo(before.Ammunition.ToJson()));
+
+            Assert.That(_profile.BeginEcsRaid(false, out raid, out kit, out ammo, out why), Is.True, why);
+            Assert.That(_profile.FinishRaid(raid, kit, ammo, out why), Is.True, why);
+            Reopen();
+            Assert.That(Units(_profile.Snapshot.Ready.bag, Pack.itemId), Is.EqualTo(loose + 2));
+            Assert.That(_profile.Snapshot.Ammunition.carried, Is.Empty);
+            Assert.That(_profile.Snapshot.Ammunition.LoadedCount(uid), Is.EqualTo(1));
+            Assert.That(_profile.Snapshot.Ammunition.StoredCount(WeaponId), Is.EqualTo(PackRounds - 3));
+        }
+
+        [Test] public void EcsFullBagKeepsOnlyOverflowInStorageAfterDeath()
+        {
+            PrepareLoaded();
+            var bolts = Pack;
+            Assert.That(_profile.BeginRaid(out var raid, out var kit, out var ammo, out var why), Is.True, why);
+            // Return enough stacks to leave room for only one of the two prepared bolts.
+            int stacks = kit.bag.width * (kit.bag.height / bolts.EffectiveFootprint.y);
+            kit.bag.entries = Enumerable.Range(0, stacks).Select(i => new ContainerEntry {
+                x = i % kit.bag.width, y = i / kit.bag.width * bolts.EffectiveFootprint.y,
+                item = new ItemSnapshot { itemId = bolts.itemId, quantity = bolts.StackLimitForFootprint - (i == 0 ? 1 : 0),
+                    uid = "", affixes = Array.Empty<AffixSnapshot>() }
+            }).ToArray();
+            Assert.That(_profile.FinishRaid(raid, kit, ammo, out why), Is.True, why);
+            var before = _profile.Snapshot;
+            Assert.That(_profile.BeginEcsRaid(false, out raid, out kit, out ammo, out why), Is.True, why);
+            Assert.That(Units(kit.bag, bolts.itemId), Is.EqualTo(stacks * bolts.StackLimitForFootprint));
+            Assert.That(ammo.carried, Is.Empty);
+            Assert.That(_profile.Snapshot.Ammunition.StoredCount(WeaponId), Is.EqualTo(PackRounds - 2));
+            Assert.That(_profile.FinishRaid(raid, kit, ammo, out why, true), Is.True, why);
+            Assert.That(_profile.Snapshot.Ready.ToJson(), Is.EqualTo(before.Ready.ToJson()));
+            Assert.That(_profile.Snapshot.Ammunition.ToJson(), Is.EqualTo(before.Ammunition.ToJson()));
+
+            Assert.That(_profile.BeginEcsRaid(false, out raid, out _, out _, out why), Is.True, why);
+            Assert.That(_profile.FinishRaid(raid, null, new OfflineAmmunition(), out why), Is.True, why);
+            Reopen();
+            Assert.That(_profile.Snapshot.Ammunition.StoredCount(WeaponId), Is.EqualTo(PackRounds - 2));
+            Assert.That(_profile.Snapshot.Ammunition.carried, Is.Empty);
+            Assert.That(_profile.Snapshot.Ammunition.loaded, Is.Empty);
+            Assert.That(_profile.Snapshot.Ready.bag.entries, Is.Empty);
+        }
+
         [Test] public void ExtractionAndRestartPreserveExactSpentAmmunitionAndStash()
         {
             PrepareLoaded(); string uid = WeaponUid;

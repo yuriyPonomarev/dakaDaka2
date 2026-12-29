@@ -62,7 +62,12 @@ namespace Emberdelve.Simulation.Player
                 };
                 var settings = tuning;
                 float3 delta = default;
-                foreach (var request in requests) delta += request.Delta;
+                // A mid-jump death drops onto the floor underneath the loot marker.
+                // Discard the final hit's push and any remaining ascent, keeping gravity.
+                if (shape.ValueRO.Value == tuning.Fallen)
+                    body.ValueRW.RelativeVelocity = math.up() * math.min(0f, body.ValueRO.RelativeVelocity.y);
+                else
+                    foreach (var request in requests) delta += request.Delta;
                 requests.Clear();
                 motor.Step(ref settings, ref Context, in move, ref motion, delta);
             }
@@ -100,14 +105,20 @@ namespace Emberdelve.Simulation.Player
                 new CollisionFilter { BelongsTo = (uint)CollisionLayers.Body, CollidesWith = (uint)CollisionLayers.World });
             if (feetNearGround)
             {
-                if (state.AirTicks * dt > MovementModifierRules.LandingAirTime)
+                float airTime = state.AirTicks * dt;
+                if (airTime > MovementModifierRules.LandingAirTime)
+                {
+                    // LandingTicks also triggers the landing sound on a normal jump.
                     state.LandingTicks = (int)math.ceil(MovementModifierRules.LandingSlowTime / dt);
+                    state.HardLanding = MovementModifierRules.HardLanding(airTime,body.RelativeVelocity.y,
+                        tuning.Gravity,tuning.Class.Value.jumpHeight);
+                }
                 state.AirTicks = 0;
                 state.JumpCooldown = math.max(0, state.JumpCooldown - 1);
             }
             else state.AirTicks++;
             bool moving = math.lengthsq(move.Direction) > .01f;
-            float target = moving ? move.Speed * (state.LandingTicks > 0 ? MovementModifierRules.Landed : 1f) : 0;
+            float target = moving ? move.Speed * (state.LandingTicks > 0 && state.HardLanding ? MovementModifierRules.Landed : 1f) : 0;
             state.LandingTicks = math.max(0, state.LandingTicks - 1);
             // The acceleration integrator follows the allowed input velocity. KCC
             // projects the actual displacement onto each stair and wall separately.
@@ -117,7 +128,9 @@ namespace Emberdelve.Simulation.Player
             float requested = math.abs(target - carry) > .05f
                 ? math.lerp(carry, target, math.saturate(dt * tuning.Acceleration)) : target;
             requested = math.clamp(requested, 0, target);
-            float vertical = feetNearGround && body.RelativeVelocity.y < 0 ? -2f : body.RelativeVelocity.y;
+            // The proximity probe reaches half a metre below the feet. Keep falling at
+            // full speed until actual support, including the last part of a jump.
+            float vertical = body.IsGrounded && body.RelativeVelocity.y < 0 ? -2f : body.RelativeVelocity.y;
             float3 velocity = move.Direction * requested + delta / dt;
             if (feetNearGround && move.Jump && state.JumpCooldown == 0)
             {

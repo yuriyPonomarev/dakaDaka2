@@ -34,12 +34,15 @@ namespace Emberdelve.Authoring
 #if UNITY_EDITOR
         private sealed class ActorBaker : Baker<SliceActorAuthoring>
         {
-            private BlobAssetReference<Collider> Capsule(float radius, float height)
+            private BlobAssetReference<Collider> Capsule(float radius, float height, bool fallen = false)
             {
+                var filter = CollisionMatrix.For(CollisionLayers.Body);
+                // The corpse still settles on the floor, without obstructing a living actor or a projectile.
+                if (fallen) filter.CollidesWith = (uint)CollisionLayers.World;
                 var blob = Unity.Physics.CapsuleCollider.Create(new CapsuleGeometry
                 {
                     Radius = radius, Vertex0 = new float3(0, radius, 0), Vertex1 = new float3(0, height - radius, 0)
-                }, CollisionMatrix.For(CollisionLayers.Body));
+                }, filter);
                 AddBlobAsset(ref blob, out _);
                 return blob;
             }
@@ -81,7 +84,8 @@ namespace Emberdelve.Authoring
                 var tuning = new CharacterTuning
                 {
                     Class = blob, Steps = steps, Gravity = -19f, Acceleration = 11f,
-                    Standing = Capsule(a.Radius, a.Standing), Crouching = Capsule(a.Radius, a.Low)
+                    Standing = Capsule(a.Radius, a.Standing), Crouching = Capsule(a.Radius, a.Low),
+                    Fallen = Capsule(a.Radius, a.Low, fallen: true)
                 };
                 AddComponent(entity, tuning);
                 AddSharedComponent(entity, new PhysicsWorldIndex());

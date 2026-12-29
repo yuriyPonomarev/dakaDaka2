@@ -88,6 +88,25 @@ namespace Emberdelve.Player
         {
             _reloadSet = true; _reloadShown = reloading && weapon == _mainId; _reloadProgressShown = Mathf.Clamp01(progress);
         }
+        // Read the posed launch point while the string is still drawn. During pickup the
+        // loose arrow rides the quiver hand, so an early shot uses the bow's shelf line.
+        internal bool TryReleaseTip(out Vector3 tip)
+        {
+            tip = default;
+            if (!_mainObject || !_mainObject.activeInHierarchy || !_main || !_main.IsRanged) return false;
+            if (BodyRangedMotion.IsCrossbow(_main))
+            {
+                Transform bolt = _mainObject.transform.Find("Crossbow_Bolt");
+                if (!bolt || !bolt.gameObject.activeInHierarchy) return false;
+                tip = bolt.position + bolt.forward * (.5f * Mathf.Max(.3f, _main.projectileLength));
+                return true;
+            }
+            if (!_drawing || !_guardBow || !_guardBow.isActiveAndEnabled) return false;
+            tip = _guardBow.transform.TransformPoint(_guardBow.Nock)
+                + _guardBow.ArrowOnStringRotation * Vector3.forward * AmmunitionGeometry.NockedArrowLength;
+            return true;
+        }
+
         public void PresentDraw(string weapon, bool drawing, float progress, bool? bowShot = null)
         {
             _drawing = drawing && weapon == _mainId && !_guard && !_swing && !_recoil
@@ -1821,6 +1840,30 @@ namespace Emberdelve.Player
             return !_main.CanBowGuard && !_main.CanCrossbowGuard && HasHandFrame && !_main.IsRanged && _main.weaponId!=HandheldTorchVisual.WeaponId;
         }
 
+        // A direct hit bends the spine first, then the head follows while the
+        // chest recovers. Keep both grips on the same carrier as the gaze layer.
+        private const float HurtRecovery = .45f;
+        private void LeanFromHit(Transform low, Transform chest)
+        {
+            float age = _sliceMotion.HurtAge;
+            var away = _sliceMotion.HurtDirection;
+            Vector3 axis = new Vector3(away.y, 0f, -away.x);
+            if (axis.sqrMagnitude < .001f) axis = -_body.right;
+            float kick = Ease(0f, .075f, age) * Ease(.25f, .075f, age);
+            float follow = Ease(.045f, .17f, age) * Ease(HurtRecovery, .17f, age);
+            // Preserve the silhouette of a committed attack or raised guard.
+            float bend = (12f * kick - 3f * follow) * (_swing || _guard || _drawing ? .55f : 1f);
+            float lower = low != null ? bend * .5f : 0f;
+            Lean(low, lower, axis);
+            Lean(chest, bend - lower, axis);
+            if (_anatomy == null || !_anatomy.Head || !_anatomy.Chest) return;
+            Transform head = _anatomy.Head;
+            Quaternion turn = Quaternion.AngleAxis(7f * follow, axis) * head.rotation * Quaternion.Inverse(_anatomy.HeadRest);
+            Remember(head);
+            head.rotation = InsideRanges(_anatomy.ChestFrame, turn, HumanJointRanges.Motion.NeckTurn,
+                HumanJointRanges.Motion.NeckBend, HumanJointRanges.Motion.NeckSide) * _anatomy.HeadRest;
+        }
+
         private void LeanWithGaze()
         {
             if(_gazeLeaned) return;
@@ -1842,7 +1885,8 @@ namespace Emberdelve.Player
             bool swaying=_carrySway>1e-4f && (Mathf.Abs(_swayTurnStep)>1e-4f || Mathf.Abs(_swayRollStep)>1e-4f);
             // A raised guard is also a gameplay hit shape. Its frame stays put.
             Vector3 stair = _guard ? Vector3.zero : Vector3.up * _stairCarry;
-            if((!leaning && !swaying && stair.y==0f) || _body==null) return;
+            bool hurt = _sliceBody && _sliceMotion.HurtAge > 0f && _sliceMotion.HurtAge < HurtRecovery;
+            if((!leaning && !swaying && !hurt && stair.y==0f) || _body==null) return;
             Transform chest=_anatomy!=null && _anatomy.Chest!=null ? _anatomy.Chest : _spine;
             if(chest==null) return;
             Quaternion chestBefore=ChestNow;
@@ -1920,6 +1964,7 @@ namespace Emberdelve.Player
             }
             Lean(low,lower,right);
             Lean(chest,mid,right);
+            if (hurt && chest != _hips) LeanFromHit(low, chest);
             // With the weapon's own lean added, the chest stays inside the spine's ranges from the pelvis.
             if(_anatomy!=null && _anatomy.Chest==chest && _hips!=null && chest!=_hips)
             {

@@ -11,7 +11,7 @@ namespace Emberdelve.App
     [UpdateInGroup(typeof(GhostInputSystemGroup))]
     public partial struct UiFocusSystem : ISystem
     {
-        private uint lastContainer;
+        private NetworkTick lastSearch;
         public void OnCreate(ref SystemState state) => state.RequireForUpdate<SliceControl>();
         public void OnUpdate(ref SystemState state)
         {
@@ -42,8 +42,16 @@ namespace Emberdelve.App
                          .WithAll<GhostOwnerIsLocal>().WithEntityAccess())
             {
                 uint number = access.ValueRO.Number;
-                if (!controls.Automated && number != 0 && lastContainer != number) controls.BagOpen = true;
-                lastContainer = number;
+                // Access can persist while looking at the same chest. Only a fresh
+                // completed interaction opens loot. Tab always toggles our own bag.
+                if (number == 0 || !controls.BagOpen || bag || escape) controls.LootOpen = false;
+                var opened = access.ValueRO.Opened;
+                if (opened.IsValid && (!lastSearch.IsValid || opened.IsNewerThan(lastSearch)))
+                {
+                    lastSearch = opened;
+                    if (!controls.Automated && number != 0 && !bag && !escape && !controls.BagOpen)
+                        controls.BagOpen = controls.LootOpen = true;
+                }
                 local = actor;
                 var raid = SystemAPI.GetComponent<RaidSnapshot>(actor);
                 alive = hp.ValueRO.Value > 0 && !raid.Finished && raid.Phase != RaidPhase.Transit;
@@ -127,7 +135,14 @@ namespace Emberdelve.App
                          .WithAll<GhostOwnerIsLocal>().WithEntityAccess())
             {
                 var input = new PlayerCommand { Aim = controls.Aim };
-                if (controls.Automated) input.Aim = controls.Next.Aim;
+                if (controls.Automated)
+                {
+                    input.Aim = controls.Next.Aim;
+                    input.BeltWeapon = controls.Next.BeltWeapon;
+                }
+                else if (controls.HeldUid != 0 && SystemAPI.TryGetSingleton<ItemRecipes>(out var recipes) &&
+                         recipes.Book.Value.Lookup(controls.HeldItem).Weapon != 0)
+                    input.BeltWeapon = controls.HeldUid;
                 if (party.ValueRO.Slot == 1) input.Aim.x += 180;
                 if (!SystemAPI.IsComponentEnabled<InputLocked>(actor))
                 {
@@ -137,7 +152,7 @@ namespace Emberdelve.App
                         input.Aim.x += party.ValueRO.Slot == 1 ? 180 : 0;
                         controls.Next = new PlayerCommand { Aim = controls.Next.Aim, Move = controls.Next.Move,
                             Sprint = controls.Next.Sprint, Guard = controls.Next.Guard, Interact = controls.Next.Interact,
-                            AttackHeld = controls.Next.AttackHeld };
+                            AttackHeld = controls.Next.AttackHeld, BeltWeapon = controls.Next.BeltWeapon };
                     }
                     else
                     {
@@ -171,15 +186,20 @@ namespace Emberdelve.App
                         }
                         if (controls.HeldUid != 0)
                         {
-                            input.Attack = input.Release = input.Reload = default;
-                            input.AttackHeld = input.Guard = false;
+                            input.Offhand = input.Reload = default;
+                            input.Guard = false;
+                            if (input.BeltWeapon == 0)
+                            {
+                                input.Attack = input.Release = default;
+                                input.AttackHeld = false;
+                            }
                         }
                         input.Aim = controls.Aim;
                         if (party.ValueRO.Slot == 1) input.Aim.x += 180;
                     }
                 }
-                // Releasing a wheel is itself a captured frame. Forward only the hand
-                // change so that cancelling a bandage costs neither a swing nor a dose.
+                // Keep the hand selection through captured frames (wheel release or bag open).
+                // Cancelling a bandage costs neither a swing nor a dose.
                 if (controls.ChangeUtility) input.ChangeUtility.Set();
                 cmd.ValueRW = input;
             }

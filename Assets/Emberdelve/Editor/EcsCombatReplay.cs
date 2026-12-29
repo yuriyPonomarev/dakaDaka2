@@ -14,6 +14,7 @@ using Unity.Transforms;
 using UnityEditor;
 using UnityEngine;
 using Old = Emberdelve.Combat;
+using Dots = Unity.Physics;
 
 namespace Emberdelve.EditorTools
 {
@@ -113,6 +114,12 @@ namespace Emberdelve.EditorTools
                 var baked = server.EntityManager.GetComponentData<CombatKitRef>(choices[(int)preset].Prefab);
                 compared += GuardEdges(baked,preset,check);
             }
+            foreach (var preset in new[] { SliceLoadout.Warrior, SliceLoadout.Archer, SliceLoadout.ShortSword, SliceLoadout.Greatsword })
+            {
+                var baked = server.EntityManager.GetComponentData<CombatKitRef>(choices[(int)preset].Prefab);
+                BladeInterception(baked,preset,false,check);
+                if (preset == SliceLoadout.Warrior) BladeInterception(baked,preset,true,check);
+            }
             NeutralContacts(check);
             Debug.Log($"[CombatReplay] guard geometry={compared} client neutral=2");
         }
@@ -150,6 +157,94 @@ namespace Emberdelve.EditorTools
                 check(hits > 0 && misses > 0, "Degenerate guard sample " + preset);
             }
             return count;
+        }
+
+        // The attacking tip reaches the raised weapon, well above the only hurt volume.
+        private static void BladeInterception(CombatKitRef kit, SliceLoadout preset, bool shield, Action<bool,string> check)
+        {
+            using var world = new World("Blade interception", WorldFlags.GameServer);
+            var em = world.EntityManager;
+            var room = em.CreateEntity(typeof(SliceRoom), typeof(NetworkTime), typeof(SliceMetrics), typeof(Dots.PhysicsWorldSingleton));
+            var attacker = em.CreateEntity(typeof(Simulate), typeof(LocalTransform), typeof(PlayerIdentity), typeof(CombatKitRef),
+                typeof(MeleeContact), typeof(HitCandidate), typeof(WeaponState), typeof(LookAngles), typeof(MoveState),
+                typeof(StatBlock), typeof(CueEvent), typeof(ReactionRequest), typeof(StrikeStop), typeof(CommandDataInterpolationDelay));
+            var defender = em.CreateEntity(typeof(Simulate), typeof(LocalTransform), typeof(Health), typeof(PlayerIdentity),
+                typeof(CombatKitRef), typeof(GuardState), typeof(StatBlock), typeof(DrawState), typeof(AmmoState), typeof(WeaponState),
+                typeof(LookAngles), typeof(ComboState), typeof(PlayerCommand), typeof(HitReaction), typeof(RiposteWindow),
+                typeof(ActionIntent), typeof(GuardHistory), typeof(HitVolume), typeof(MeleeContact), typeof(CueEvent),
+                typeof(ReactionRequest), typeof(MoveImpulse), typeof(DamageEvent), typeof(ParryEvent), typeof(StrikeStop));
+            ref var k = ref kit.Value.Value;
+            var sample = k.Steps[0].Path[0];
+            float3 center = shield ? k.ShieldCenter : k.BladeCenter;
+            em.SetComponentData(attacker,kit);
+            em.SetComponentData(attacker,LocalTransform.FromPosition(center - sample.B));
+            em.SetComponentData(attacker,k.Stats);
+            em.SetComponentData(defender,kit);
+            em.SetComponentData(defender,LocalTransform.Identity);
+            em.SetComponentData(defender,new Health { Value = 100, Max = 100 });
+            em.SetComponentData(defender,new WeaponState { Weapon = k.Sword, Unshielded = !shield });
+            em.GetBuffer<HitVolume>(defender).Add(new HitVolume { Zone = HitLocation.Feet, Radius = .1f });
+
+            void Update<T>() where T : unmanaged, ISystem => world.GetOrCreateSystem<T>().Update(world.Unmanaged);
+            void Input(int frame, bool guard, bool press = false)
+            {
+                em.SetComponentData(room,new NetworkTime { ServerTick = new NetworkTick((uint)frame), ServerTickFraction = 1 });
+                var cmd = new PlayerCommand { Guard = guard };
+                if (press) cmd.Attack.Set();
+                em.SetComponentData(defender,cmd);
+                Update<ActionIntentSystem>();
+                Update<ActionGateSystem>();
+                Update<WeaponActionSystem>();
+                Update<GuardSystem>();
+            }
+            var collider = Dots.BoxCollider.Create(new Dots.BoxGeometry { Center = math.up(), Size = new float3(.6f,2,.6f),
+                Orientation = quaternion.identity }, CollisionMatrix.For(CollisionLayers.Body));
+            var physics = new Dots.PhysicsWorld(1,0,0);
+            try
+            {
+                var bodies = physics.Bodies;
+                bodies[0] = new Dots.RigidBody { Entity = defender, WorldFromBody = RigidTransform.identity, Collider = collider, Scale = 1 };
+                physics.CollisionWorld.BuildBroadphase(ref physics,1f/SliceRoom.Hz,float3.zero);
+                em.SetComponentData(room,new Dots.PhysicsWorldSingleton { PhysicsWorld = physics });
+                int tick = 1000;
+                Input(tick-k.GuardDelay-1,true);
+                Input(tick,true);
+                em.SetComponentData(attacker,new WeaponState { Weapon = k.Sword, Phase = AttackPhase.Active,
+                    Started = new NetworkTick((uint)(tick-sample.Tick)) });
+                Update<MeleeSweepSystem>();
+                Update<HitResolveSystem>();
+                Update<RiposteSystem>();
+                Update<HitReactionSystem>();
+                var damage = em.GetBuffer<DamageEvent>(defender);
+                check(damage.Length == 1 && damage[0].Blocked && damage[0].Amount == 0 &&
+                    !em.GetComponentData<WeaponState>(attacker).ConfirmedHit.IsValid, $"Intercept {preset} shield={shield}");
+                check(em.GetComponentData<RiposteWindow>(defender).Until.IsValid == !shield, $"Window {preset} shield={shield}");
+                if (shield) return;
+                Input(++tick,true);
+                check(em.GetComponentData<WeaponState>(defender).Swings == 0, $"Holding guard attacked {preset}");
+                bool right = preset == SliceLoadout.Greatsword || preset == SliceLoadout.Archer;
+                if (right) Input(++tick,false);
+                Input(++tick,true,!right);
+                Update<RiposteSystem>();
+                var reply = em.GetComponentData<WeaponState>(defender);
+                check(reply.Step == k.Riposte && reply.Phase == AttackPhase.Windup &&
+                    !em.GetComponentData<RiposteWindow>(defender).Until.IsValid, $"Riposte {preset} right={right}");
+                bool two = preset == SliceLoadout.Archer || preset == SliceLoadout.ShortSword;
+                check(k.Riposte >= 0 && k.Steps.Length-k.Riposte == (two ? 2 : 1), $"Riposte count {preset}");
+                if (!two || k.Riposte < 0) return;
+                int due = tick+k.Steps[k.Riposte].End+k.RiposteGap;
+                Input(due-1,false);
+                check(em.GetComponentData<WeaponState>(defender).Swings == 1, $"Early second riposte {preset}");
+                Input(due,false);
+                reply = em.GetComponentData<WeaponState>(defender);
+                check(reply.Swings == 2 && reply.Step == k.Riposte+1, $"Second riposte {preset}");
+            }
+            finally
+            {
+                em.SetComponentData(room,default(Dots.PhysicsWorldSingleton));
+                physics.Dispose();
+                collider.Dispose();
+            }
         }
 
         private static void NeutralContacts(Action<bool,string> check)
@@ -200,7 +295,7 @@ namespace Emberdelve.EditorTools
             foreach (bool arrow in new[] {false,true})
             foreach (uint delay in new uint[] {0,14})
             {
-                var target = em.CreateEntity(typeof(Health),typeof(PlayerIdentity),typeof(CombatKitRef),typeof(GuardState),typeof(StatBlock));
+                var target = em.CreateEntity(typeof(Health),typeof(PlayerIdentity),typeof(CombatKitRef),typeof(GuardState),typeof(StatBlock),typeof(HitReaction));
                 if (kind == 1) em.AddComponent<EnemyTag>(target);
                 if (kind == 2) em.AddComponent<BotTag>(target);
                 em.SetComponentData(target,kit);

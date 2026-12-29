@@ -8,6 +8,7 @@ param(
     [switch]$Look,
     [switch]$ArcherInput,
     [switch]$InventoryInput,
+    [switch]$ImpactInput,
     [switch]$CryptStairs,
     [switch]$Effects,
     [switch]$Monsters,
@@ -31,8 +32,9 @@ param(
     [switch]$Single  # Compatibility with archived ECS-only commands.
 )
 $ErrorActionPreference = 'Stop'
+if ($ImpactInput -and ($ArcherInput -or $InventoryInput -or $CryptStairs -or $Descent)) { throw "Run impact separately" }
 if ($CryptStairs -and ($ArcherInput -or $InventoryInput)) { throw "Run crypt stairs separately" }
-if ($ArcherInput -or $InventoryInput -or $CryptStairs) {
+if ($ArcherInput -or $InventoryInput -or $CryptStairs -or $ImpactInput) {
     if ($Effects -or $Monsters -or $MonsterRole -or ($ArcherInput -and $InventoryInput)) { throw 'Input scenarios require separate graphics runs' }
     $Look = $true
 }
@@ -130,6 +132,7 @@ try {
             if ($WorkerCount) { $options += @('-job-worker-count',"$WorkerCount") }
             if ($Look) { $options += '-ember-sample-look' }
             if ($ArcherInput) { $options += '-ember-sample-archer-input' }
+            if ($ImpactInput) { $options += '-ember-sample-impact-input' }
             if ($InventoryInput) { $options += '-ember-sample-inventory-input' }
             if ($CryptStairs) { $options += '-ember-sample-crypt-stairs' }
             if ($Effects) { $options += '-ember-sample-effects' }

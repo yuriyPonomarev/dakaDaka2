@@ -9,10 +9,37 @@ namespace Emberdelve.Components
         public int Preset, Set;
         public uint Weapon;
         public bool PreparedAmmo;
-        public int Loaded, Reserve;
+        public int Loaded;
         public ulong MagazineUid;
-        public bool Crossbow;
-        public int BowReserve, CrossbowReserve;
+        // The reserve is a projection of this ammunition's stacks. Only the weapon owns loaded rounds.
+        public uint AmmoItem;
+
+        public readonly int CountAmmo(DynamicBuffer<InventoryItem> bag)
+        {
+            if (AmmoItem == 0) return 0;
+            int units = 0;
+            foreach (var stack in bag)
+                if (stack.Item == AmmoItem && stack.X >= 0) units += stack.Count;
+            return units;
+        }
+
+        // Called once by the server on the completion tick. Repeated input, interrupted
+        // reloads and prediction replays must never remove an extra item from the bag.
+        public readonly int TakeAmmo(DynamicBuffer<InventoryItem> bag, int wanted)
+        {
+            if (AmmoItem == 0 || MagazineUid == 0 || InventorySlots.Index(bag, MagazineUid) < 0) return 0;
+            int taken = 0;
+            for (int i = bag.Length - 1; i >= 0 && taken < wanted; --i)
+            {
+                var stack = bag[i];
+                if (stack.Item != AmmoItem || stack.X < 0) continue;
+                int units = math.min(stack.Count, wanted - taken);
+                taken += units;
+                if (units == stack.Count) bag.RemoveAt(i);
+                else bag.ElementAt(i).Count -= units;
+            }
+            return taken;
+        }
     }
 
     public struct LootRoom : IComponentData { public ulong Seed; public uint Serial; }
@@ -86,7 +113,7 @@ namespace Emberdelve.Components
     public struct EquipmentRevision : IComponentData
     {
         public uint Version;
-        public ulong MainUid;
+        public ulong MainUid, BeltWeapon;
         public ActiveWeapon Current;
         public bool Unshielded, BeltPending;
     }

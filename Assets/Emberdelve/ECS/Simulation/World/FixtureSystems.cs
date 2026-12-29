@@ -139,7 +139,7 @@ namespace Emberdelve.Simulation.World
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            var snapshot = new FloorChanges();
+            var snapshot = new FloorChanges { Layout = SystemAPI.GetSingleton<FloorBuilt>().Fingerprint };
             foreach (var (prop,latch) in SystemAPI.Query<RefRO<FloorProp>,RefRO<DoorLatch>>())
                 if (latch.ValueRO.Open) snapshot.Doors |= 1ul << prop.ValueRO.Index;
             foreach (var (prop,lever) in SystemAPI.Query<RefRO<FloorProp>,RefRO<PassageLever>>())
@@ -147,7 +147,7 @@ namespace Emberdelve.Simulation.World
             foreach (var (prop,light) in SystemAPI.Query<RefRO<FloorProp>,RefRO<WorldLight>>())
                 if (light.ValueRO.Dark) snapshot.Dark |= 1u << prop.ValueRO.Index;
             foreach (var (prop,barrel) in SystemAPI.Query<RefRO<FloorProp>,RefRO<Breakable>>())
-                if (barrel.ValueRO.Remaining <= 0) snapshot.Broken |= 1u << prop.ValueRO.Index;
+                if (barrel.ValueRO.Remaining <= 0) snapshot.MarkBroken(prop.ValueRO.Index);
             foreach (var changes in SystemAPI.Query<RefRW<FloorChanges>>())
                 changes.ValueRW = snapshot;
         }

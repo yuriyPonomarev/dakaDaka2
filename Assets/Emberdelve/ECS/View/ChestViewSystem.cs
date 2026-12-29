@@ -62,7 +62,7 @@ namespace Emberdelve.View
             return pivot;
         }
 
-        private static Model Spawn(GameObject prefab,in NearbyLoot marker)
+        private static Model Spawn(GameObject prefab,in NearbyLoot marker, bool ammunition)
         {
             var model = new Model { Open = marker.Open };
             if (!prefab) return model;
@@ -84,8 +84,11 @@ namespace Emberdelve.View
                     b = parts[0].bounds;
                     for (int i=1;i<parts.Length;++i) b.Encapsulate(parts[i].bounds);
                 }
+                // Keep the normal pickup clearance above the paving, plus the same
+                // support offset as ProjectileRecovery for thin bolts and arrows.
                 var pivot = new Vector3(b.center.x,b.min.y,b.center.z);
-                t.position = (Vector3)marker.Position - Vector3.up*(chest ? .43f : .226f) - pivot;
+                float above = chest ? .43f : .226f - (ammunition ? .055f : 0f);
+                t.position = (Vector3)marker.Position - Vector3.up*above - pivot;
             }
             else t.position = marker.Position;
             if (chest)
@@ -110,7 +113,9 @@ namespace Emberdelve.View
                 {
                     var prefab = marker.Kind == ContainerKind.Chest ? pool.Chest :
                         PickupPrefab?.Invoke(recipes.Book.Value.Lookup(marker.GroundModel).Key.ToString());
-                    models.Add(marker.Number,model = Spawn(prefab,marker));
+                    bool ammunition = marker.Kind == ContainerKind.Ground && marker.GroundModel != 0 &&
+                        (marker.GroundModel == recipes.Book.Value.Bolt || marker.GroundModel == recipes.Book.Value.Arrow);
+                    models.Add(marker.Number,model = Spawn(prefab,marker,ammunition));
                 }
                 model.Seen = frame;
                 if (marker.Open && !model.Open)
@@ -136,7 +141,10 @@ namespace Emberdelve.View
                 if (models.TryGetValue(focus.FocusNumber, out var model))
                     focused = model.Root;
                 else if (SystemAPI.HasComponent<ViewId>(focus.FocusBody) && SystemAPI.HasComponent<ViewPrefabId>(focus.FocusBody))
-                    focused = pool.Instances[SystemAPI.GetComponent<ViewId>(focus.FocusBody).Value].Object;
+                {
+                    var body = pool.Instances[SystemAPI.GetComponent<ViewId>(focus.FocusBody).Value];
+                    focused = body.Monster?.LootBody ?? body.Object;
+                }
             }
         }
 
