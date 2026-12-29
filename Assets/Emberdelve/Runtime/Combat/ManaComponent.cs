@@ -14,7 +14,7 @@ namespace Emberdelve.Combat
     /// Regen stops while <see cref="SetRegenerationActive"/> is false, which is how death and any
     /// future "no magic while dead" rule is expressed without special cases elsewhere.
     /// </summary>
-    public sealed class ManaComponent : MonoBehaviour
+    public sealed class ManaComponent : MonoBehaviour, IPreviewMana
     {
         [SerializeField] private int maxMana = 100;
         [SerializeField] private float regenPerSecond = 6f;

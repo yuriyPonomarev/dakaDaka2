@@ -51,7 +51,12 @@ namespace Emberdelve.Player
         bool SuppressPrimary { get; }
         IPreviewHealth Vitals { get; }
         bool TryGetGuardShield(out GuardShieldShape shield);
-        void BindGuard(Component model);
+        void BindGuard(IPreviewGuardModel model);
+    }
+
+    public interface IPreviewGuardModel
+    {
+        bool TryGuardModel(WeaponData weapon, bool shield, out Transform model, out float length);
     }
 
     public interface IPreviewMotion
@@ -129,6 +134,8 @@ namespace Emberdelve.Player
 
     internal static class PreviewScene
     {
+        internal static Action<IPreviewBody> RefreshTransit, BindAvatar, AttachGuard;
+        internal static Func<GameObject, float, float, IHitShapeProvider> CreateVolumes;
         internal static Func<Vector3, bool> OnRetiredFloor;
         internal static Func<IPreviewBody, IPreviewBody, bool> Hostile;
         internal static Func<SwingPatternData, WeaponData, float, int, IBladeSamples> BladeSamples;
@@ -143,6 +150,8 @@ namespace Emberdelve.Player
         internal static Func<bool> CycleTarget;
         internal static Func<int> BlockerMask;
         internal static Func<bool> InventoryFocused;
+        internal static Action<object, bool> SetFocus;
+        internal static Func<GameObject, MonoBehaviour> ControlsFor;
     }
 }
 #endif

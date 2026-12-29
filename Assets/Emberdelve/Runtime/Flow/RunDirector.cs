@@ -465,15 +465,14 @@ namespace Emberdelve.Flow
         /// <summary>True while the satchel screen has the pointer.</summary>
         public bool InventoryOpen { get; private set; }
         bool IEffectsMenuHost.PlayerReady => Player;
-        bool IEffectsMenuHost.MenuRunning => Player && Player.Input && State == RunState.Running && LocalPlayerState == RunState.Running;
-        bool IEffectsMenuHost.MenuDismissed => !Player || !Player.Input || Player.Input.PausePressed || Player.Input.InventoryPressed;
-        bool IEffectsMenuHost.CanOpenEffects => !InventoryOpen && !InventoryInputFocus.OwnsEscape
-            && Player && Player.Input && Player.Input.GameplayInputEnabled;
+        bool IEffectsMenuHost.MenuRunning => Player && Player.Input != null && State == RunState.Running && LocalPlayerState == RunState.Running;
+        bool IEffectsMenuHost.MenuDismissed => !Player || Player.Input == null || Player.Input.PausePressed || Player.Input.InventoryPressed;
+        bool IEffectsMenuHost.CanOpenEffects => !InventoryOpen && !PreviewScene.InventoryFocused()
+            && Player && Player.Input != null && Player.Input.GameplayInputEnabled;
 
         void IEffectsMenuHost.ShowEffects(object owner, bool show)
         {
-            if (show) InventoryInputFocus.Open(owner);
-            else InventoryInputFocus.Close(owner);
+            PreviewScene.SetFocus(owner, show);
             if (InventoryOpen != show) SetInventoryOpen(show);
         }
 
@@ -1164,12 +1163,12 @@ namespace Emberdelve.Flow
             PlayerRig rig = Player;
             if (rig == null) return;
 
-            EmberdelveInput input = rig.Input;
+            IPreviewControls input = rig.Input;
             if (input == null) return;
 
             if (input.PausePressed)
             {
-                if (InventoryInputFocus.OwnsEscape) return;
+                if (PreviewScene.InventoryFocused()) return;
                 TogglePause();
             }
         }

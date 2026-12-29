@@ -20,7 +20,7 @@ namespace Emberdelve.Movement
     public sealed class PlayerMovement : MonoBehaviour, Emberdelve.Player.IPreviewMotion
     {
         [Header("Wiring")]
-        [SerializeField] private EmberdelveInput input;
+        [SerializeField] private MonoBehaviour input;
         [SerializeField] private CharacterController controller;
         [SerializeField] private Transform viewTransform;
 
@@ -37,7 +37,7 @@ namespace Emberdelve.Movement
         private CharacterClassData _class;
         private CharacterStatStack _stats;
         private StatsComponent _attributes;
-        private StatusComponent _status;
+        private IMovementStatus _status;
         private Func<EffectiveStatsSnapshot> _effectiveStatsSource;
         private float _horizontalSpeed;
         private float _verticalVelocity;
@@ -98,7 +98,7 @@ namespace Emberdelve.Movement
         private void Awake()
         {
             if (controller == null) controller = GetComponent<CharacterController>();
-            if (input == null) input = GetComponent<EmberdelveInput>();
+            if (input == null || !(input is IPreviewControls)) input = Player.PreviewScene.ControlsFor(gameObject);
             if (viewTransform == null)
             {
                 // WASD follows the active camera. On the stock rig the camera is a pitch-only child of the
@@ -273,7 +273,7 @@ namespace Emberdelve.Movement
                 if (snapshot.IsReady) return snapshot.StatusSpeedMultiplier;
             }
 
-            if (_status == null) _status = GetComponent<StatusComponent>();
+            if ((_status as Component) == null) _status = GetComponent<IMovementStatus>();
             return _status != null ? _status.SpeedMultiplier : 1f;
         }
 
@@ -558,17 +558,17 @@ namespace Emberdelve.Movement
         {
             if (_corpse) { SettleCorpse(Time.deltaTime); return; }
             if (ExternalDriven) return;
-            if (_class == null || input == null) return;
+            if (_class == null || input == null || !(input is IPreviewControls controls)) return;
 
             // The offline path: this frame's device input and the render frame's delta time, as one input frame.
             // Movement stays relative to the live view transform here (not to a yaw number), so this path is the
             // same computation it was before Step existed.
-            Vector2 move = input.Move;
+            Vector2 move = controls.Move;
             MoveInputFrame frame = new MoveInputFrame
             {
                 MoveX = move.x,
                 MoveY = move.y, // Yaw stays 0: this path steers by the view transform, not by a yaw number
-                Flags = MoveInputFrame.MakeFlags(input.SprintHeld, input.JumpPressed, input.CrouchPressed)
+                Flags = MoveInputFrame.MakeFlags(controls.SprintHeld, controls.JumpPressed, controls.CrouchPressed)
             };
 
             StepCore(in frame, Time.deltaTime, true);

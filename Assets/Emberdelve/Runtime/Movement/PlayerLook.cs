@@ -12,7 +12,7 @@ namespace Emberdelve.Movement
     public sealed class PlayerLook : MonoBehaviour
     {
         [Header("Wiring")]
-        [SerializeField] private EmberdelveInput input;
+        [SerializeField] private MonoBehaviour input;
         [SerializeField] private PlayerMovement movement;
         [SerializeField] private Transform lookPivot;
         [SerializeField] private Transform cameraTransform;
@@ -67,7 +67,7 @@ namespace Emberdelve.Movement
 
         private void Awake()
         {
-            if (input == null) input = GetComponent<EmberdelveInput>();
+            if (input == null || !(input is IPreviewControls)) input = Player.PreviewScene.ControlsFor(gameObject);
             if (movement == null) movement = GetComponent<PlayerMovement>();
             if (lookPivot == null) lookPivot = transform;
             if (cameraTransform == null && lookPivot != null) cameraTransform = lookPivot;
@@ -113,9 +113,9 @@ namespace Emberdelve.Movement
 
         private void LateUpdate()
         {
-            if (input == null) return;
+            if (input == null || !(input is IPreviewControls controls)) return;
 
-            Vector2 look = input.Look;
+            Vector2 look = controls.Look;
             if (look.sqrMagnitude > 0.0001f)
             {
                 float deltaTimeMultiplier = look.sqrMagnitude > 1f ? 1f : Time.deltaTime * gamepadTurnSpeed;

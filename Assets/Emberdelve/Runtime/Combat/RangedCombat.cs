@@ -162,8 +162,8 @@ namespace Emberdelve.Combat
             if (RemoteDriven) { UpdateRemoteDriven(); return; }
             if (_weapon == null || !_weapon.IsRanged || rig == null) { CancelDraw(); if (rig != null) rig.SetGuardHeld(false); return; }
 
-            EmberdelveInput input = rig.Input;
-            if (input == null || !input.GameplayInputEnabled || input.QuickWheelCaptured || InventoryInputFocus.OwnsEscape) { CancelDraw(); rig.SetGuardHeld(false); return; }
+            IPreviewControls input = rig.Input;
+            if (input == null || !input.GameplayInputEnabled || input.QuickWheelCaptured || input.InventoryFocused) { CancelDraw(); rig.SetGuardHeld(false); return; }
 
             if (rig.IsDead || rig.IsExtracted || rig.WeaponInputSuppressed)
             {

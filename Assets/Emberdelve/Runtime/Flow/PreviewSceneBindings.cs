@@ -14,7 +14,18 @@ namespace Emberdelve.Flow
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Install()
         {
+            PreviewScene.RefreshTransit = FloorTransitPresentation.UpdateActor;
+            PreviewScene.AttachGuard = GuardZoneVisual.Attach;
+            PreviewScene.BindAvatar = PlayerAvatar.Bind;
+            PreviewScene.CreateVolumes = (root, scale, height) => new HitVolumeLayout.Humanoid(root, scale, height);
             PreviewScene.OnRetiredFloor = DungeonModuleSceneAssembler.IsPositionOnRetiredFloor;
+            PreviewScene.ControlsFor = root => root.TryGetComponent<InputLayer.EmberdelveInput>(out var input)
+                ? input : root.AddComponent<InputLayer.EmberdelveInput>();
+            PreviewScene.SetFocus = (owner, open) =>
+            {
+                if (open) Core.InventoryInputFocus.Open(owner);
+                else Core.InventoryInputFocus.Close(owner);
+            };
             PreviewScene.InventoryFocused = () => Core.InventoryInputFocus.OwnsEscape;
             PreviewScene.Hostile = (a, b) => a is Core.ICombatEntity first && b is Core.ICombatEntity second &&
                 CombatTeams.AreHostile(first, second);

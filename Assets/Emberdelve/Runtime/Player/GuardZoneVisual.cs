@@ -15,6 +15,12 @@ namespace Emberdelve.Player
         private static readonly Color ZoneColor = new Color(0.25f, 0.55f, 1f, 0.42f);
         private const float Inflate = 0.012f;
 
+        internal static void Attach(IPreviewBody owner)
+        {
+            if (!owner.Actor.TryGetComponent<GuardZoneVisual>(out _))
+                owner.Actor.gameObject.AddComponent<GuardZoneVisual>();
+        }
+
         private IPreviewBody _rig;
         private Mesh _cube;
         private Mesh _shieldMesh;

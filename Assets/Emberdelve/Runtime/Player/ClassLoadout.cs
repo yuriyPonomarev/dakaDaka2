@@ -235,7 +235,7 @@ namespace Emberdelve.Player
             if (_rig == null || _rig.IsDead) return;
             if (PlayerView.SceneMode == LaunchMode.Client) return; // U3B3: a network client asks the server to swap (NetCombatSender); it never swaps locally
 
-            EmberdelveInput input = _rig.Input;
+            var input = _rig.Input;
             if (input == null) return;
 
             if (input.SwapPressed) RequestWeaponSetSwap();
@@ -822,6 +822,12 @@ namespace Emberdelve.Player
 
         /// <summary>The first-person weapon visual (null when nothing is held). Exposed for tools and gates.</summary>
         public WeaponVisualRig Visual => _visual;
+        internal Transform CameraWeapon => _visual != null ? _visual.transform : null;
+        internal Transform CameraArms => _arms != null ? _arms.transform : null;
+        internal void NoteHitStop()
+        {
+            if (_visual != null) _visual.NoteHitStop();
+        }
 
         /// <summary>R7: a rig cloned from a live one inherits a copy of the template's weapon model under the anchor; the clone builds its own, so the copy goes first.</summary>
         public void DiscardInheritedVisuals()

@@ -1236,7 +1236,7 @@ namespace Emberdelve.EditorTools
         private static void LogHotbarInputDiagnostic(Fixture f, Keyboard testKeyboard, string stage)
         {
             Keyboard currentKeyboard = Keyboard.current;
-            Emberdelve.InputLayer.EmberdelveInput input = f.Rig != null ? f.Rig.Input : null;
+            Emberdelve.InputLayer.EmberdelveInput input = f.Rig != null ? f.Rig.Input as Emberdelve.InputLayer.EmberdelveInput : null;
             InputActionMap playerMap = ReadInputMap(input, "_playerMap");
             InputActionMap systemMap = ReadInputMap(input, "_systemMap");
             InputAction playerInventory = playerMap != null ? playerMap.FindAction("Inventory") : null;

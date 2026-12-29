@@ -207,7 +207,7 @@ namespace Emberdelve.UI
             if (_director == null) Emberdelve.Flow.RunDirector.TryScene(out _director);
 
             PlayerRig rig = _director != null ? _director.Player : null;
-            EmberdelveInput input = rig != null ? rig.Input : null;
+            IPreviewControls input = rig != null ? rig.Input : null;
             bool running = _director == null || (_director.State == RunState.Running && _director.LocalPlayerState == RunState.Running);
 
             if (input != null && running && input.InventoryPressed && InventoryScreenController.LastCloseFrame != Time.frameCount)

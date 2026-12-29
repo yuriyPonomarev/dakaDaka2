@@ -115,7 +115,7 @@ namespace Emberdelve.AI
         public bool IsDormant => _brain != null && _brain.IsDormant;
         public bool IsWaking => _brain != null && _brain.IsWaking;
 
-        private HitVolume[] _hitVolumes;
+        private IHitShapeProvider _hitVolumes;
 
         /// <summary>
         /// D1a: this monster's hit volumes (head, torso, arms, legs, feet), sized from its body scale and created
@@ -124,9 +124,9 @@ namespace Emberdelve.AI
         /// </summary>
         public void CollectHitShapes(List<HitShape> shapes)
         {
-            if (_hitVolumes == null) _hitVolumes = HitVolumeLayout.EnsureHumanoid(gameObject, data != null ? data.BodyScale : 1f);
+            if (_hitVolumes == null) _hitVolumes = Player.PreviewScene.CreateVolumes(gameObject, data != null ? data.BodyScale : 1f, 0f);
             if (_restHitPose) { shapes.AddRange(_restShapes); return; }
-            HitVolumeLayout.Collect(_hitVolumes, shapes);
+            _hitVolumes.CollectHitShapes(shapes);
         }
 
         // The visual is lying on the floor, so both ranged colliders and swept hit shapes must follow it.
@@ -518,7 +518,7 @@ namespace Emberdelve.AI
             CombatRegistry.Register(_combatId, this);
             _lookRotation = transform.rotation;
             _bodyHomePosition = bodyTransform != null ? bodyTransform.localPosition : Vector3.zero;
-            if (data != null) _hitVolumes = HitVolumeLayout.EnsureHumanoid(gameObject, data.BodyScale);
+            if (data != null) _hitVolumes = Player.PreviewScene.CreateVolumes(gameObject, data.BodyScale, 0f);
         }
 
         private void Start()

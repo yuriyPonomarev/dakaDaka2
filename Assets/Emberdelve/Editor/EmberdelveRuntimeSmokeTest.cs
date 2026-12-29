@@ -1834,7 +1834,7 @@ namespace Emberdelve.EditorTools
 
                     if (interactor != null && _rig.Input != null)
                     {
-                        EmberdelveInput input = _rig.Input;
+                        EmberdelveInput input = (EmberdelveInput)_rig.Input;
                         float fullHold = gate.HoldDuration + 1.0f;
                         int endedCount = 0;
                         string lastToast = null;
@@ -2633,7 +2633,7 @@ namespace Emberdelve.EditorTools
                 if (CombatRegistry.TryScene(out ICombatAuthority resolved)) _authority = resolved;
                 _localAuthority = resolved as LocalCombatAuthority;
                 Check(_localAuthority != null, "the offline authority is the one under test");
-                input = _rig.Input;
+                input = (EmberdelveInput)_rig.Input;
                 Check(input != null, "rig exposes the input layer");
                 if (_localAuthority == null || input == null) return false;
 

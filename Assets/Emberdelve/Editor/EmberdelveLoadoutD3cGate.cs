@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using Emberdelve.InputLayer;
 using Emberdelve.Combat;
 using Emberdelve.Core;
 using Emberdelve.Data;
@@ -893,9 +894,9 @@ namespace Emberdelve.EditorTools
                 revision = _bag.Revision;
                 cancelled = channel.CancelledDrinks;
                 Check(_bag.TryUseStack(stack), "a third drink starts");
-                _rig.Input.PrimaryPressedOverride = true;
+                _rig.GetComponent<EmberdelveInput>().PrimaryPressedOverride = true;
                 channel.Tick(0.1f);
-                _rig.Input.PrimaryPressedOverride = null;
+                _rig.GetComponent<EmberdelveInput>().PrimaryPressedOverride = null;
                 Check(channel.IsChanneling && channel.CancelledDrinks == cancelled && _bag.TotalUnits == 2 && _bag.Revision == revision && Near(_rig.Health.CurrentHealth, _low, 0.0001f),
                     "the use button keeps the held potion channel running without consuming it early");
                 Check(!channel.Cancel("player request") && channel.IsChanneling, "manual cancellation is refused while drinking");
@@ -1047,7 +1048,7 @@ namespace Emberdelve.EditorTools
                 channel.Abort("gate over");
                 channel.SpeedRatioOverride = null;
                 channel.enabled = wasEnabled;
-                _rig.Input.PrimaryPressedOverride = null;
+                _rig.GetComponent<EmberdelveInput>().PrimaryPressedOverride = null;
                 if (_gear.ActiveWeaponSet != 0) _loadout.ForceSwitchToSlot(0);
                 _bag.Clear();
             }

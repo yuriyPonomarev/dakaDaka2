@@ -5,6 +5,7 @@ using System.Reflection;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using Emberdelve.InputLayer;
 using UnityEngine.UI;
 using Emberdelve.AI;
 using Emberdelve.Combat;
@@ -302,10 +303,10 @@ namespace Emberdelve.EditorTools
             // each rig's input is its own (disabling one never disables another)
             _p2.SetInputEnabled(true);
             _p3.SetInputEnabled(false);
-            Check(_p2.Input.InteractHeldOverride == null, "overrides are per rig");
-            _p2.Input.InteractHeldOverride = true;
-            Check(_p1.Input.InteractHeldOverride == null && _p3.Input.InteractHeldOverride == null, "an override on one rig is not on another");
-            _p2.Input.InteractHeldOverride = null;
+            Check(_p2.GetComponent<EmberdelveInput>().InteractHeldOverride == null, "overrides are per rig");
+            _p2.GetComponent<EmberdelveInput>().InteractHeldOverride = true;
+            Check(_p1.GetComponent<EmberdelveInput>().InteractHeldOverride == null && _p3.GetComponent<EmberdelveInput>().InteractHeldOverride == null, "an override on one rig is not on another");
+            _p2.GetComponent<EmberdelveInput>().InteractHeldOverride = null;
             _p2.SetInputEnabled(false);
             yield return null;
 
@@ -854,14 +855,14 @@ namespace Emberdelve.EditorTools
             yield return null;
             Check(interactor != null && ReferenceEquals(interactor.CurrentTarget, gate), "P2's interactor targets the gate");
             _events.Clear();
-            _p2.Input.InteractHeldOverride = true;
+            _p2.GetComponent<EmberdelveInput>().InteractHeldOverride = true;
             float guard = 0f;
             while (_director.LocalSession != null && _director.TryGetSession(_p2.PlayerId, out PlayerSession live) && live.IsRunning && guard < gate.HoldDuration + 3f)
             {
                 guard += Time.deltaTime;
                 yield return null;
             }
-            _p2.Input.InteractHeldOverride = null;
+            _p2.GetComponent<EmberdelveInput>().InteractHeldOverride = null;
             Check(_director.TryGetSession(_p2.PlayerId, out PlayerSession s2) && s2.State == RunState.Extracted && s2.HasResult && s2.Result.Outcome == RunState.Extracted
                   && s2.Result.PlayerId == _p2.PlayerId && s2.Result.LootValue == _p2.Inventory.RecoveredValue && s2.Result.LootValue > 0,
                 $"P2 extracted with its own result (loot {(s2 != null ? s2.Result.LootValue : -1)})");
@@ -870,7 +871,7 @@ namespace Emberdelve.EditorTools
             Check(_director.TryGetSession(_p1.PlayerId, out PlayerSession a1) && a1.IsRunning && _director.TryGetSession(_p3.PlayerId, out PlayerSession a3) && a3.IsRunning, "P1 and P3 are still running");
             Check(EventsFor("runstate:Extracted", _p2.PlayerId) == 1 && EventsOf("runstate:Extracted") == 1 && _runEnded.Count == 1 && _runEnded[0] == _p2.PlayerId,
                 "only P2's viewers were told (one state change, one result)");
-            Check(_p2.Input.InteractHeldOverride == null, "override cleared");
+            Check(_p2.GetComponent<EmberdelveInput>().InteractHeldOverride == null, "override cleared");
             Check(EventsFor("runstate:Dead", _p1.PlayerId) == 0 && EventsFor("runstate:Dead", _p3.PlayerId) == 0, "no state change for P1 or P3");
 
             // an extracted player is out of the fight: nobody is hostile to them, loot and the gate refuse them

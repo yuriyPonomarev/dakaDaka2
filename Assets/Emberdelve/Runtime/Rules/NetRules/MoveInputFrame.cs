@@ -3,10 +3,7 @@ using System;
 namespace Emberdelve.Net.Rules
 {
     /// <summary>
-    /// One tick of movement INTENT. A client can only ever send this (axes, view yaw/pitch, three flags); the
-    /// authority derives speed, collision and position from it with the real PlayerMovement.Step. Plain data with no
-    /// engine or package dependency, so it lives in the pure NetRules assembly that both Emberdelve.Runtime
-    /// (PlayerMovement.Step) and Emberdelve.Net (the wire layer, U3A4) reference.
+    /// One tick of movement intent. Training scenes keep the same axes and flags as the recorded inputs.
     ///
     /// In memory the axes are full-precision floats (the offline Update path builds one of these every render frame and
     /// must behave exactly as before). <see cref="Quantized"/> / the Quantize* helpers give the lossy form that goes on

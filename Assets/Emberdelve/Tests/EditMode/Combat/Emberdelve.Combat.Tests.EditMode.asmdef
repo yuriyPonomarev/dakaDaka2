@@ -2,6 +2,7 @@
   "name": "Emberdelve.Combat.Tests.EditMode",
   "references": [
     "Emberdelve.Editor",
+    "Emberdelve.App",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner",
     "Emberdelve.Runtime",

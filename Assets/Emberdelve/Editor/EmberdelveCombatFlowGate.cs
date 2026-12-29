@@ -1909,31 +1909,31 @@ namespace Emberdelve.EditorTools
             _rig.Loadout.ForceSwitchToSlot(0);
             melee.Initialize(_rig.ActiveWeapon);
             _rig.SetInputEnabled(true);
-            _rig.Input.PrimaryPressedOverride = false;
-            _rig.Input.SecondaryHeldOverride = false;
+            RigInput.PrimaryPressedOverride = false;
+            RigInput.SecondaryHeldOverride = false;
             int swings = 0;
             Action<MeleeSwingIntent> count = _ => swings++;
             melee.AttackStarted += count;
             try
             {
-                _rig.Input.PrimaryHeldOverride = true;
+                RigInput.PrimaryHeldOverride = true;
                 yield return AdvanceHeldInput(4f);
                 Check(swings >= 2, "held primary continues real authority-accepted melee without press edges");
-                _rig.Input.PrimaryHeldOverride = false;
+                RigInput.PrimaryHeldOverride = false;
                 int released = swings;
                 yield return AdvanceHeldInput(2f);
                 Check(swings == released, "released primary starts no further swings");
 
-                _rig.Input.PrimaryHeldOverride = true;
-                _rig.Input.SecondaryHeldOverride = true;
+                RigInput.PrimaryHeldOverride = true;
+                RigInput.SecondaryHeldOverride = true;
                 yield return AdvanceHeldInput(2f);
                 Check(swings == released, "held guard excludes held melee attacks");
-                _rig.Input.SecondaryHeldOverride = false;
+                RigInput.SecondaryHeldOverride = false;
                 _rig.Input.SetGameplayInputEnabled(false);
                 yield return AdvanceHeldInput(2f);
                 Check(swings == released, "disabled gameplay input prevents a held attack");
 
-                _rig.Input.PrimaryHeldOverride = false;
+                RigInput.PrimaryHeldOverride = false;
                 _rig.Input.SetGameplayInputEnabled(true);
                 melee.RemoteDriven = true;
                 melee.SetRemoteAttack(true);
@@ -1954,9 +1954,9 @@ namespace Emberdelve.EditorTools
                 melee.AttackStarted -= count;
                 melee.SetRemoteAttack(false);
                 melee.RemoteDriven = false;
-                _rig.Input.PrimaryHeldOverride = null;
-                _rig.Input.PrimaryPressedOverride = null;
-                _rig.Input.SecondaryHeldOverride = null;
+                RigInput.PrimaryHeldOverride = null;
+                RigInput.PrimaryPressedOverride = null;
+                RigInput.SecondaryHeldOverride = null;
                 _rig.SetInputEnabled(true);
             }
         }
@@ -2018,15 +2018,15 @@ namespace Emberdelve.EditorTools
             if (ranged != null && ranged.enabled)
             {
                 int magazine = ranged.Magazine;
-                _rig.Input.PrimaryPressedOverride = true;
+                RigInput.PrimaryPressedOverride = true;
                 yield return null;
-                _rig.Input.PrimaryPressedOverride = null;
+                RigInput.PrimaryPressedOverride = null;
                 yield return null;
                 Check(ranged.IsDrawing, "swap lock: the crossbow is drawing");
                 Check(!loadout.SwitchToSlot(0) && _rig.ActiveWeapon == _crossbow && ranged.Magazine == magazine, "swap lock (draw): refused, crossbow still in hand, magazine unchanged");
-                _rig.Input.PrimaryReleasedOverride = true;
+                RigInput.PrimaryReleasedOverride = true;
                 yield return null;
-                _rig.Input.PrimaryReleasedOverride = null;
+                RigInput.PrimaryReleasedOverride = null;
                 yield return null;
                 Check(!ranged.IsDrawing, "swap lock: the draw ended");
             }
@@ -2235,9 +2235,9 @@ namespace Emberdelve.EditorTools
             if (ranged.Magazine == 0)
             {
                 int setupReserve = ranged.Reserve;
-                _rig.Input.ReloadPressedOverride = true;
+                RigInput.ReloadPressedOverride = true;
                 yield return null;
-                _rig.Input.ReloadPressedOverride = null;
+                RigInput.ReloadPressedOverride = null;
                 yield return null;
                 Check(ranged.IsReloading && ranged.Magazine == 0 && ranged.Reserve == setupReserve,
                     "reload lock setup: empty crossbow starts an ordinary reload without early refill");
@@ -2251,9 +2251,9 @@ namespace Emberdelve.EditorTools
                 "reload lock: spend the one loaded bolt explicitly");
             int magazine = ranged.Magazine, reserve = ranged.Reserve;
             Check(magazine < _crossbow.magazineSize && reserve > 0, $"reload lock: a reload is possible (mag {magazine}/{_crossbow.magazineSize}, reserve {reserve})");
-            _rig.Input.ReloadPressedOverride = true;
+            RigInput.ReloadPressedOverride = true;
             yield return null;
-            _rig.Input.ReloadPressedOverride = null;
+            RigInput.ReloadPressedOverride = null;
             yield return null;
             Check(ranged.IsReloading, "reload lock: the crossbow is reloading");
             Check(loadout.IsActionLocked && loadout.IsReloadLocked, "reload lock: the loadout is action-locked by the reload");
@@ -2263,17 +2263,17 @@ namespace Emberdelve.EditorTools
             WeaponData other = UnityEngine.Object.Instantiate(_arcSword);
             _cleanup.Add(other);
             Check(loadout.TryReplaceWeaponSlot(1, other) == null && _rig.ActiveWeapon == _crossbow && loadout.Secondary == _crossbow, "reload lock: replacing the weapon in hand is refused too");
-            _rig.Input.SwapPressedOverride = true;
+            RigInput.SwapPressedOverride = true;
             yield return null;
-            _rig.Input.SwapPressedOverride = null;
+            RigInput.SwapPressedOverride = null;
             yield return null;
             Check(_rig.ActiveWeapon == _crossbow && ranged.IsReloading, "reload lock: the swap key press is refused, the reload is not disturbed");
             Check(ranged.Magazine == magazine && ranged.Reserve == reserve, "reload lock: no ammo changed by the refusal");
 
             // a primary press during the reload starts no draw and queues no shot
-            _rig.Input.PrimaryPressedOverride = true;
+            RigInput.PrimaryPressedOverride = true;
             yield return null;
-            _rig.Input.PrimaryPressedOverride = null;
+            RigInput.PrimaryPressedOverride = null;
             Check(!ranged.IsDrawing, "reload lock: a press during the reload starts no draw");
 
             // the reload finishes: exact ammo, the swap works right after, and the refused swap was not queued
@@ -2293,9 +2293,9 @@ namespace Emberdelve.EditorTools
                 "forced: spend the single loaded bolt before cancellation proof");
             magazine = ranged.Magazine;
             reserve = ranged.Reserve;
-            _rig.Input.ReloadPressedOverride = true;
+            RigInput.ReloadPressedOverride = true;
             yield return null;
-            _rig.Input.ReloadPressedOverride = null;
+            RigInput.ReloadPressedOverride = null;
             yield return null;
             Check(ranged.IsReloading && reserve > 0, "forced: a reload is running");
             Check(loadout.ForceSwitchToSlot(0) && _rig.ActiveWeapon == _sword, "forced: ForceSwitchToSlot goes through during the reload");
@@ -2307,9 +2307,9 @@ namespace Emberdelve.EditorTools
             Check(loadout.SwitchToSlot(1) && _rig.ActiveWeapon == _crossbow, "forced: swapping back works");
             Check(!ranged.IsReloading && ranged.Magazine == magazine && ranged.Reserve == reserve && !loadout.IsActionLocked, "forced: back in hand the crossbow is not reloading and has exactly its old ammo");
             // a forced change that goes sword -> crossbow -> sword -> crossbow, with a reload cancelled each time, still gains nothing
-            _rig.Input.ReloadPressedOverride = true;
+            RigInput.ReloadPressedOverride = true;
             yield return null;
-            _rig.Input.ReloadPressedOverride = null;
+            RigInput.ReloadPressedOverride = null;
             yield return null;
             Check(ranged.IsReloading, "forced: reload again");
             Check(loadout.ForceSwitchToSlot(0) && loadout.ForceSwitchToSlot(1), "forced: away and back within one frame");
@@ -2331,14 +2331,14 @@ namespace Emberdelve.EditorTools
                 float s0 = Time.time;
                 int first = melee.LastSwingId;
                 while (Time.time - s0 < RecoveryPressAt) yield return null;
-                _rig.Input.PrimaryPressedOverride = true;
+                RigInput.PrimaryPressedOverride = true;
                 yield return null;
-                _rig.Input.PrimaryPressedOverride = null;
+                RigInput.PrimaryPressedOverride = null;
                 Check(melee.BufferedPressRemaining > 0.2f, $"buffer: a press in the recovery is buffered ({melee.BufferedPressRemaining:F2} s)");
                 Check(loadout.IsActionLocked, "buffer: the swing is still running on the (frozen) authority clock");
-                _rig.Input.SwapPressedOverride = true;
+                RigInput.SwapPressedOverride = true;
                 yield return null;
-                _rig.Input.SwapPressedOverride = null;
+                RigInput.SwapPressedOverride = null;
                 Check(_rig.ActiveWeapon == _sword, "buffer: the swap key during the swing is refused");
                 Check(melee.BufferedPressRemaining > 0f, "buffer: the refusal did not touch the buffered press");
                 while (Time.time - s0 < AfterFirstSwing) yield return null;   // the client's own swing is over, the press is still inside its 0.5 s
@@ -2355,9 +2355,9 @@ namespace Emberdelve.EditorTools
                 Check(melee.TryBeginSwing(), "buffer 2: a swing begins");
                 s0 = Time.time;
                 while (Time.time - s0 < RecoveryPressAt) yield return null;
-                _rig.Input.PrimaryPressedOverride = true;
+                RigInput.PrimaryPressedOverride = true;
                 yield return null;
-                _rig.Input.PrimaryPressedOverride = null;
+                RigInput.PrimaryPressedOverride = null;
                 Check(melee.BufferedPressRemaining > 0.2f, "buffer 2: the press is buffered");
                 Check(loadout.ForceSwitchToSlot(1) && loadout.ForceSwitchToSlot(0) && _rig.ActiveWeapon == _sword, "buffer 2: forced away and back");
                 Check(melee.BufferedPressRemaining <= 0f, "buffer 2: the buffered press did not survive the weapon change");
@@ -2445,9 +2445,9 @@ namespace Emberdelve.EditorTools
                 float s0 = Time.time;
                 int firstSwing = melee.LastSwingId;
                 while (Time.time - s0 < RecoveryPressAt) yield return null;
-                _rig.Input.PrimaryPressedOverride = true;          // during the client's recovery: buffered
+                RigInput.PrimaryPressedOverride = true;          // during the client's recovery: buffered
                 yield return null;
-                _rig.Input.PrimaryPressedOverride = null;
+                RigInput.PrimaryPressedOverride = null;
                 Check(melee.BufferedPressRemaining > 0.3f, $"follow-ups: the press during the recovery is buffered ({melee.BufferedPressRemaining:F2} s)");
                 while (Time.time - s0 < AfterFirstSwing) yield return null;
                 Check(melee.LastSwingId == firstSwing, "follow-ups: the authority (frozen clock) has refused the buffered begin so far");
@@ -2580,7 +2580,7 @@ namespace Emberdelve.EditorTools
 
         // ---- real time: hit slow distance ----------------------------------------------------------------
 
-        private EmberdelveInput RigInput => _rig.Input;
+        private EmberdelveInput RigInput => (EmberdelveInput)_rig.Input;
 
         private IEnumerator Hold(float seconds, Key[] keys, bool rightMouse, Action<float> sample = null)
         {

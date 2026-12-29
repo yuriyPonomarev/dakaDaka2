@@ -201,7 +201,7 @@ namespace Emberdelve.Skills
             // U3B2: a client-only process sends its skill key presses to the server instead (NetSkillSender); it must not cast here too.
             if (PlayerView.SceneMode == LaunchMode.Client) return;
 
-            EmberdelveInput input = rig.Input;
+            IPreviewControls input = rig.Input;
             if (input == null) return;
 
             if (requested >= 0) TryCastSlot(requested);
@@ -223,7 +223,7 @@ namespace Emberdelve.Skills
             SuppressPrimary = false;
             var input = rig != null ? rig.Input : null;
             var weapon = rig != null ? rig.ActiveWeapon : null;
-            if (input == null || !input.GameplayInputEnabled || InventoryInputFocus.OwnsEscape || rig.IsDead || input.SwapPressed ||
+            if (input == null || !input.GameplayInputEnabled || input.InventoryFocused || rig.IsDead || input.SwapPressed ||
                 (_preparedSlot >= 0 && weapon != _preparedWeapon))
             { _preparedSlot = -1; _specialHeld = false; return -1; }
             if (_specialHeld)
@@ -516,7 +516,7 @@ namespace Emberdelve.Skills
 
         public string KeyLabel(int slot)
         {
-            EmberdelveInput input = rig != null ? rig.Input : GetComponent<EmberdelveInput>();
+            IPreviewControls input = rig != null ? rig.Input : GetComponent<IPreviewControls>();
             return input != null ? input.SkillKeyLabel(slot) : (slot == 0 ? "F" : "G");
         }
 

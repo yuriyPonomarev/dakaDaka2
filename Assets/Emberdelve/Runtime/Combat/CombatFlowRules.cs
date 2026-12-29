@@ -3,33 +3,6 @@ using Emberdelve.Data;
 
 namespace Emberdelve.Combat
 {
-    /// <summary>
-    /// What the combat authority knows about an entity's combat FLOW (D1b) that movement and the guard need:
-    /// the move-speed factor of its current swing phase / guard stagger and whether its guard is staggered. Implemented by
-    /// <see cref="LocalCombatAuthority"/>; a server would answer from the same replicated swing state, which is what
-    /// lets it validate a client's reported speed.
-    /// </summary>
-    public interface ICombatFlowState
-    {
-        /// <summary>Move-speed multiplier from the entity's swing phase (windup / active / recovery) and guard stagger. 1 when it is doing neither.</summary>
-        float GetMoveFactor(int combatId);
-
-        /// <summary>True while the entity's guard is broken (it cannot raise the guard) on the authority clock.</summary>
-        bool IsGuardStaggered(int combatId);
-
-        /// <summary>True while a melee swing of this entity is running (windup, active or recovery) on the authority.</summary>
-        bool IsSwingInProgress(int combatId);
-
-        /// <summary>Seconds of guard stagger left (0 when none).</summary>
-        float GuardStaggerRemaining(int combatId);
-    }
-
-    /// <summary>Supplies the combat-flow move-speed factor to <see cref="Emberdelve.Movement.PlayerMovement.ResolveGroundSpeed"/>.</summary>
-    public interface IMoveFlowSource
-    {
-        float GetMoveFlowFactor();
-    }
-
     /// <summary>Pure rules of the D1b combat flow: guard break and the held-weapon move penalty. No scene access.</summary>
     public static class CombatFlowRules
     {
@@ -62,8 +35,7 @@ namespace Emberdelve.Combat
         /// <summary>True when a guard held since <paramref name="heldSince"/> intercepts at <paramref name="now"/> (same clock).</summary>
         public static bool IsGuardReady(float heldSince, float now, float readySeconds)
         {
-            if (float.IsNaN(heldSince) || float.IsNaN(now)) return false;
-            return now - heldSince >= Mathf.Max(0f, readySeconds) - 1e-4f;
+            return Rules.CombatMath.GuardReadySeconds(heldSince, now, readySeconds);
         }
 
         /// <summary>Move-speed factor of held gear: 1 - (main-hand penalty + a contributing off-hand shield's) / 300, floored.</summary>

@@ -45,6 +45,16 @@ namespace Emberdelve.Combat
     /// <summary>Builds and reads the standard humanoid hit-volume layout (our own tunable body proportions).</summary>
     public static class HitVolumeLayout
     {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal sealed class Humanoid : IHitShapeProvider
+        {
+            private readonly HitVolume[] _parts;
+            internal Humanoid(GameObject root, float scale, float headHeight) =>
+                _parts = EnsureHumanoid(root, scale, headHeight);
+            public void CollectHitShapes(List<HitShape> shapes) => Collect(_parts, shapes);
+        }
+#endif
+
         public const string ContainerName = "HitVolumes";
 
         /// <summary>

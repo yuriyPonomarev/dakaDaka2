@@ -178,7 +178,7 @@ namespace Emberdelve.Combat
         {
             if (_weapon == null || rig == null) return;
 
-            EmberdelveInput input = rig.Input;
+            IPreviewControls input = rig.Input;
             if (input == null && !RemoteDriven) return;
 
             if (rig.IsDead || rig.WeaponInputSuppressed)

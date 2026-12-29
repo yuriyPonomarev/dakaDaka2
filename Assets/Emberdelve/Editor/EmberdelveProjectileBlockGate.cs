@@ -6,6 +6,7 @@ using System.IO;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using Emberdelve.InputLayer;
 using Emberdelve.Combat;
 using Emberdelve.Core;
 using Emberdelve.Data;
@@ -190,9 +191,9 @@ namespace Emberdelve.EditorTools
                     _defender.Loadout.RebuildWeaponVisual(_sword);
                     if (_defender.Input != null)
                     {
-                        previousSecondaryOverride = _defender.Input.SecondaryHeldOverride;
+                        previousSecondaryOverride = _defender.GetComponent<EmberdelveInput>().SecondaryHeldOverride;
                         restoreSecondaryOverride = true;
-                        _defender.Input.SecondaryHeldOverride = true;
+                        _defender.GetComponent<EmberdelveInput>().SecondaryHeldOverride = true;
                     }
                     _defender.SetGuardHeld(true);
 
@@ -293,7 +294,7 @@ namespace Emberdelve.EditorTools
             finally
             {
                 if (restoreSecondaryOverride && _defender != null && _defender.Input != null)
-                    _defender.Input.SecondaryHeldOverride = previousSecondaryOverride;
+                    _defender.GetComponent<EmberdelveInput>().SecondaryHeldOverride = previousSecondaryOverride;
                 foreach (Shooter shooter in _shooters) CombatRegistry.Unregister(shooter.CombatId, shooter);
                 foreach (UnityEngine.Object item in _cleanup) if (item != null) Destroy(item);
                 if (_defender != null) _defender.SetGuardHeld(false);

@@ -19,7 +19,6 @@ namespace Emberdelve.Player
     /// guard state, and forwards class setup. Behaviour lives in the components it references.
     /// </summary>
     [DisallowMultipleComponent]
-    [RequireComponent(typeof(EmberdelveInput))]
     [RequireComponent(typeof(PlayerMovement))]
     [RequireComponent(typeof(PlayerLook))]
     [RequireComponent(typeof(HealthComponent))]
@@ -34,7 +33,7 @@ namespace Emberdelve.Player
         public float SkillCooldownFactor => EffectiveStats.IsReady ? EffectiveStats.SkillCooldownFactor : 1f;
 
         [Header("Components")]
-        [SerializeField] private EmberdelveInput input;
+        [SerializeField] private MonoBehaviour input;
         [SerializeField] private PlayerMovement movement;
         [SerializeField] private PlayerLook look;
         [SerializeField] private HealthComponent health;
@@ -148,12 +147,7 @@ namespace Emberdelve.Player
             return true;
         }
 
-        private void RefreshFloorTransitPresentation()
-        {
-            var view = GetComponent<FloorTransitPresentation>();
-            if (view == null && IsInFloorTransit) view = gameObject.AddComponent<FloorTransitPresentation>();
-            if (view != null) view.Refresh(this);
-        }
+        private void RefreshFloorTransitPresentation() => PreviewScene.RefreshTransit(this);
 
         private static bool FiniteTransitValue(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 
@@ -190,7 +184,7 @@ namespace Emberdelve.Player
         /// <summary>This player's melee swing landed in flesh: its own shown weapon takes the hit-stop. Presentation only.</summary>
         public void NoteMeleeHitStop()
         {
-            if (IsLocallyControlled && loadout != null && loadout.Visual != null) loadout.Visual.NoteHitStop();
+            if (IsLocallyControlled && loadout != null) loadout.NoteHitStop();
         }
 
         public void OnHitDealt(in HitFeedback feedback)
@@ -202,7 +196,7 @@ namespace Emberdelve.Player
         public Vector3 CombatCenter => transform.position + Vector3.up * 1.1f;
         public Collider HeadCollider => null;
 
-        private HitVolume[] _hitVolumes;
+        private IHitShapeProvider _hitVolumes;
 
         /// <summary>
         /// D1a: the player's hit volumes (head, torso, arms, legs, feet), created once under this rig. They are
@@ -211,9 +205,9 @@ namespace Emberdelve.Player
         /// </summary>
         public void CollectHitShapes(List<HitShape> shapes)
         {
-            if (_hitVolumes == null) _hitVolumes = HitVolumeLayout.EnsureHumanoid(gameObject, 0.92f, 1.68f);
+            if (_hitVolumes == null) _hitVolumes = PreviewScene.CreateVolumes(gameObject, 0.92f, 1.68f);
             int first = shapes.Count;
-            HitVolumeLayout.Collect(_hitVolumes, shapes);
+            _hitVolumes.CollectHitShapes(shapes);
 
             // D1c3: the volumes are built for standing. While crouched they follow the lowered eye: every volume is
             // compressed vertically toward the feet by the crouch ratio (radii keep their size). Standing is an
@@ -265,7 +259,7 @@ namespace Emberdelve.Player
         // ---- what the combat authority reads about this caster (ISkillCasterState / IAmmoSource) ----
 
         IReadOnlyList<SkillData> ISkillCasterState.ActiveSkills => skills != null ? skills.ActiveSkills : null;
-        ManaComponent ISkillCasterState.Mana => mana;
+        IPreviewMana ISkillCasterState.Mana => mana != null ? mana : null;
         int ISkillCasterState.KitEpoch => skills != null ? skills.KitEpoch : 0;
         float ISkillCasterState.AbilityEffectScale => AbilityEffectScale;
 
@@ -402,20 +396,20 @@ namespace Emberdelve.Player
         ItemData IPreviewBody.HeldItem => inventory != null ? inventory.HeldItem : null;
         ulong IPreviewBody.HeldStackId => inventory != null ? inventory.HeldStackId : 0;
         Transform IPreviewBody.AimTransform => look != null ? look.AimTransform : null;
-        Transform IPreviewBody.CameraArms => loadout != null && loadout.Arms != null ? loadout.Arms.transform : null;
-        Transform IPreviewBody.CameraWeapon => loadout != null && loadout.Visual != null ? loadout.Visual.transform : null;
+        Transform IPreviewBody.CameraArms => loadout != null ? loadout.CameraArms : null;
+        Transform IPreviewBody.CameraWeapon => loadout != null ? loadout.CameraWeapon : null;
         IPreviewMotion IPreviewBody.Movement => movement != null ? movement : null;
         LayerMask IPreviewBody.ClientLevelMask => ClientLevelMask;
-        bool IPreviewBody.SprintHeld => input != null && input.SprintHeld;
-        bool IPreviewBody.PrimaryHeld => input != null && input.PrimaryHeld;
-        bool IPreviewBody.PrimaryPressed => input != null && input.PrimaryPressed;
-        bool IPreviewBody.GameplayInputEnabled => input != null && input.GameplayInputEnabled;
+        bool IPreviewBody.SprintHeld => Input != null && Input.SprintHeld;
+        bool IPreviewBody.PrimaryHeld => Input != null && Input.PrimaryHeld;
+        bool IPreviewBody.PrimaryPressed => Input != null && Input.PrimaryPressed;
+        bool IPreviewBody.GameplayInputEnabled => Input != null && Input.GameplayInputEnabled;
         bool IPreviewBody.ShotPrepared => skills != null && skills.PreparedSlot >= 0;
         bool IPreviewBody.SuppressPrimary => skills != null && skills.SuppressPrimary;
         IPreviewHealth IPreviewBody.Vitals => health != null ? health : null;
-        void IPreviewBody.BindGuard(Component model) => GuardBody = (RemoteWeaponPresentation)model;
+        void IPreviewBody.BindGuard(IPreviewGuardModel model) => _guardModel = model;
 
-        public EmberdelveInput Input => input;
+        public IPreviewControls Input => input != null ? input as IPreviewControls : null;
         public PlayerMovement Movement => movement;
         public PlayerLook Look => look;
         public HealthComponent Health => health;
@@ -557,7 +551,7 @@ namespace Emberdelve.Player
         private void Awake()
         {
             WireRig();
-            if (GetComponent<GuardZoneVisual>() == null) gameObject.AddComponent<GuardZoneVisual>();
+            PreviewScene.AttachGuard(this);
             Emberdelve.Feedback.SceneAudio.Preview.Footsteps(gameObject);
         }
 
@@ -569,7 +563,7 @@ namespace Emberdelve.Player
         /// </summary>
         public void WireRig()
         {
-            if (input == null) input = GetComponent<EmberdelveInput>();
+            if (Input == null) input = PreviewScene.ControlsFor(gameObject);
             if (movement == null) movement = GetComponent<PlayerMovement>();
             if (look == null) look = GetComponent<PlayerLook>();
             // Old saved rigs predate item-owned torch lighting. Migrate only in a running game,
@@ -608,7 +602,7 @@ namespace Emberdelve.Player
             CombatRegistry.Register(_combatId, this);
             _registered = true;
 
-            _hitVolumes = HitVolumeLayout.EnsureHumanoid(gameObject, 0.92f, 1.68f);
+            _hitVolumes = PreviewScene.CreateVolumes(gameObject, 0.92f, 1.68f);
 
             // HealthComponent only knows its own pool; GameEvents is what the HUD listens to. This rig is
             // the local player's composition root, so it is the place that turns local health into the
@@ -838,7 +832,7 @@ namespace Emberdelve.Player
             _offhand = null;
             equipment.Initialize(this);
             if (loadout != null) loadout.InitializeReplicatedClass(data, config, this);
-            PlayerAvatar.Bind(this);
+            PreviewScene.BindAvatar(this);
         }
 
         public void ApplyClass(CharacterClassData data, GameConfig config)
@@ -885,7 +879,7 @@ namespace Emberdelve.Player
             finally { _kitSeedSuppress--; }
 #endif
             SeedKit(KitSeedReason.ClassApply);
-            PlayerAvatar.Bind(this);
+            PreviewScene.BindAvatar(this);
         }
 
         /// <summary>
@@ -1038,7 +1032,7 @@ namespace Emberdelve.Player
             CharacterStatStack stack = Stats;
             if (stack == null) return 0f;
 
-            return DamageResolver.SanitizeArmorRating(stack.Flat(SkillStat.Armor));
+            return Rules.CombatMath.SanitizeArmorRating(stack.Flat(SkillStat.Armor));
         }
 
         public void ApplyStatus(StatusSpec spec, int sourceCombatId)
@@ -1117,7 +1111,8 @@ namespace Emberdelve.Player
             if (loadout != null) loadout.SetGuardHeldVisual(guarding);
         }
 
-        internal RemoteWeaponPresentation GuardBody { get; set; }
+        private IPreviewGuardModel _guardModel;
+        private IPreviewGuardModel GuardBody => (_guardModel as Component) != null ? _guardModel : null;
 
         public bool TryGetProjectileGuardBlade(out GuardBladeBox blade) => TryGetGuardBlade(out blade);
 
@@ -1352,7 +1347,7 @@ namespace Emberdelve.Player
                 if (!_guardHeld) return false;
                 float ready = CombatRegistry.TryScene(out ICombatAuthority authority) && authority is IPreviewCombatTiming local
                     ? local.GuardReadySeconds : CombatFlowTuning.DefaultGuardReadySeconds;
-                return CombatFlowRules.IsGuardReady(_guardHeldSince, AuthorityClock(), ready);
+                return Rules.CombatMath.GuardReadySeconds(_guardHeldSince, AuthorityClock(), ready);
             }
         }
 
@@ -1381,7 +1376,9 @@ namespace Emberdelve.Player
             WeaponData off = OffhandWeapon;
             bool offContributes = off != null && off.IsShield && !(main != null && main.twoHanded);
             // D3c: worn gear's authored penalty joins the held weapons' in the same factor (counted here and nowhere else).
-            float factor = CombatFlowRules.HeldFactor(main, off, offContributes, equipment != null ? equipment.MoveSpeedPenaltyPoints : 0f);
+            float factor = Rules.CombatMath.HeldFactor(main != null ? main.heldMoveSpeedPenalty : 0f,
+                off != null && offContributes ? off.heldMoveSpeedPenalty : 0f,
+                equipment != null ? equipment.MoveSpeedPenaltyPoints : 0f);
 
             if (CombatRegistry.TryScene(out ICombatAuthority authority) && authority is ICombatFlowState flow)
             {
@@ -1417,7 +1414,7 @@ namespace Emberdelve.Player
         {
             enabled = enabled && !IsInFloorTransit;
             if (!enabled) GetComponent<RangedCombat>()?.CancelDraw();
-            if (input != null) input.SetGameplayInputEnabled(enabled);
+            Input?.SetGameplayInputEnabled(enabled);
         }
     }
 }

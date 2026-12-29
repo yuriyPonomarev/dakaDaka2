@@ -270,8 +270,7 @@ namespace Emberdelve.Combat
         /// </summary>
         public static float SanitizeArmorRating(float claimedRating)
         {
-            if (float.IsNaN(claimedRating) || float.IsInfinity(claimedRating) || claimedRating < 0f) return 0f;
-            return claimedRating;
+            return Rules.CombatMath.SanitizeArmorRating(claimedRating);
         }
 
         /// <summary>

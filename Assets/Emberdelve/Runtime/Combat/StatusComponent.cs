@@ -22,7 +22,7 @@ namespace Emberdelve.Combat
     /// Temporary multipliers for one entity. Permanent passive modifiers live in CharacterStatStack;
     /// this is only for state that expires.
     /// </summary>
-    public sealed class StatusComponent : MonoBehaviour, IStatusTarget
+    public sealed class StatusComponent : MonoBehaviour, IStatusTarget, IMovementStatus
     {
         private struct Entry
         {

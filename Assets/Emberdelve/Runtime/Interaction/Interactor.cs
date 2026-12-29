@@ -49,7 +49,7 @@ namespace Emberdelve.Interaction
         {
             if (rig == null || config == null) return;
 
-            EmberdelveInput input = rig.Input;
+            IPreviewControls input = rig.Input;
             if (input == null) return;
 
             if (rig.IsDead || !rig.IsInPlay || _runEnded)

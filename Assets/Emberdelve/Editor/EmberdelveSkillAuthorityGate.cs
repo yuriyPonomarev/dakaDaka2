@@ -139,7 +139,7 @@ namespace Emberdelve.EditorTools
             public void ApplyDamage(DamageInfo damage) { }
             public WeaponData ActiveWeapon => Weapon;
             public IReadOnlyList<SkillData> ActiveSkills => Kit;
-            public ManaComponent Mana => ManaPool;
+            public IPreviewMana Mana => ManaPool != null ? ManaPool : null;
             public float AbilityEffectScale => Scale;
             public int KitEpoch => Epoch;
             public void ApplyStatus(StatusSpec spec, int sourceCombatId) => Applied.Add(spec);

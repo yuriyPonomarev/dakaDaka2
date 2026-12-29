@@ -15,6 +15,13 @@ namespace Emberdelve.Player
         private readonly Dictionary<Collider, bool> _colliders = new Dictionary<Collider, bool>();
         private readonly Dictionary<Renderer, bool> _renderers = new Dictionary<Renderer, bool>();
 
+        internal static void UpdateActor(IPreviewBody rig)
+        {
+            var view = rig.Actor.GetComponent<FloorTransitPresentation>();
+            if (view == null && rig.IsInFloorTransit) view = rig.Actor.gameObject.AddComponent<FloorTransitPresentation>();
+            if (view != null) view.Refresh(rig);
+        }
+
         public void Refresh(IPreviewBody rig)
         {
             _rig = rig;

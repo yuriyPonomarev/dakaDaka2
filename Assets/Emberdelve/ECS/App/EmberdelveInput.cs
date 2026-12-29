@@ -13,7 +13,7 @@ namespace Emberdelve.InputLayer
     /// runtime fallback, so the two can never drift.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class EmberdelveInput : MonoBehaviour
+    public sealed class EmberdelveInput : MonoBehaviour, IPreviewControls
     {
         [Header("Input asset (leave empty to use built-in fallback bindings)")]
         [SerializeField] private InputActionAsset actions;
@@ -42,6 +42,7 @@ namespace Emberdelve.InputLayer
         private bool _ownsActions;
         private bool _quickWheelCaptured;
         private int _quickWheelClosedFrame = -1;
+        bool IPreviewControls.InventoryFocused => Core.InventoryInputFocus.OwnsEscape;
         public bool QuickWheelCaptured
         {
             get => _quickWheelCaptured || _quickWheelClosedFrame == Time.frameCount;

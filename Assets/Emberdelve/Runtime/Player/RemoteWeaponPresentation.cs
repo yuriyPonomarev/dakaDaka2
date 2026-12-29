@@ -7,6 +7,9 @@ namespace Emberdelve.Player
 {
     [DefaultExecutionOrder(100)]
     public sealed partial class RemoteWeaponPresentation : MonoBehaviour, IClothPoseSource
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        , IPreviewGuardModel
+#endif
     {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         private IPreviewBody _preview;
@@ -497,7 +500,7 @@ namespace Emberdelve.Player
         }
         // Read the body's final pose, including its lean, squat and impact reaction. Only the
         // locally simulated rig supplies contacts to the authority. No client transform is sent.
-        internal bool TryGuardModel(WeaponData weapon, bool shield, out Transform model, out float length)
+        public bool TryGuardModel(WeaponData weapon, bool shield, out Transform model, out float length)
         {
             model = null;
             length = _modelLength;

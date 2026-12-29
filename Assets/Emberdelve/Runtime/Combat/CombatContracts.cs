@@ -417,32 +417,9 @@ namespace Emberdelve.Combat
     public interface ISkillCasterState
     {
         IReadOnlyList<SkillData> ActiveSkills { get; }
-        ManaComponent Mana { get; }
+        IPreviewMana Mana { get; }
         float AbilityEffectScale { get; }
         int KitEpoch { get; }
-    }
-
-    /// <summary>
-    /// R1c3: what the authority needs to validate and, when a client lied about it, undo a movement ability: where the
-    /// entity is, where its collision capsule sits, and a way to put it back. Implemented by the player rig; an enemy
-    /// has none (its movement already is server-side).
-    /// </summary>
-    public interface IMovementRollback
-    {
-        Vector3 MovementPosition { get; }
-        Vector3 MovementCenterOffset { get; }
-        float MovementRadius { get; }
-        void RollbackTo(Vector3 position);
-    }
-
-    /// <summary>
-    /// The ammunition the AUTHORITY can check and spend for an entity (the player's ranged magazine). An
-    /// instigator that is not an ammo source (an enemy) has no ammunition model and is never ammo gated.
-    /// </summary>
-    public interface IAmmoSource
-    {
-        bool HasAmmo(int count);
-        bool TryConsumeAmmo(int count);
     }
 
     /// <summary>

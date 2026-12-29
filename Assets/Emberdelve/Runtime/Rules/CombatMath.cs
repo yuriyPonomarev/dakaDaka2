@@ -29,6 +29,12 @@ namespace Emberdelve.Rules
             return Math.Max(MinHeldFactor, 1f - points / PenaltyPointScale);
         }
 
+        public static float SanitizeArmorRating(float value) =>
+            float.IsNaN(value) || float.IsInfinity(value) || value < 0f ? 0f : value;
+
+        public static bool GuardReadySeconds(float heldSince, float now, float delay) =>
+            !float.IsNaN(heldSince) && !float.IsNaN(now) && now - heldSince >= Math.Max(0f, delay) - 1e-4f;
+
         public static bool UseRecordedGuard(bool enemy, bool bot) => enemy || bot;
         public static bool Ready(int heldTicks, int delay) => heldTicks >= delay;
         public static float PhysicalReduction(float armor)

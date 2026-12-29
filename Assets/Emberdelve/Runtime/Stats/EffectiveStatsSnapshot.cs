@@ -151,7 +151,7 @@ namespace Emberdelve.Stats
             float crouchSpeed = walkSpeed * MovementModifierRules.Crouch * crouchMultiplier + crouchFlat;
 
             float armor = modifiers != null ? modifiers.Flat(SkillStat.Armor) : 0f;
-            armor = DamageResolver.SanitizeArmorRating(armor);
+            armor = Rules.CombatMath.SanitizeArmorRating(armor);
             float meleeMultiplier = modifiers != null ? modifiers.Multiplier(SkillStat.MeleeDamage) : 1f;
             float rangedMultiplier = modifiers != null ? modifiers.Multiplier(SkillStat.RangedDamage) : 1f;
             SumFlatDamage(worn, out float meleeFlatBonus, out float projectileFlatBonus);
