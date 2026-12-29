@@ -42,7 +42,8 @@ namespace Emberdelve.Simulation.Combat
                     continue;
                 }
                 var skill = k.Abilities[index];
-                if (mana.ValueRO.Value < skill.Cost || (prepared && !skill.UsesBow))
+                // A simultaneous attack confirms a bow skill and takes priority over other skills.
+                if (mana.ValueRO.Value < skill.Cost || (!skill.UsesBow && (prepared || cmd[0].Press)))
                 {
                     if (prepared) draw = new DrawState { Ready = draw.Ready };
                     continue;

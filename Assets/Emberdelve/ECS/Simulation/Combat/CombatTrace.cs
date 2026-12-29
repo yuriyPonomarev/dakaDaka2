@@ -105,16 +105,39 @@ namespace Emberdelve.Simulation.Combat
         public static bool Better(float depth, HitLocation zone, float best, HitLocation prior) =>
             best < 0 || depth > best + 1e-4f || (math.abs(depth - best) <= 1e-4f && (int)zone < (int)prior);
 
+        // Use the posture from the same tick as the collision snapshot, even with no guard raised.
+        public static bool Crouched(bool current, DynamicBuffer<GuardHistory> records, NetworkTick now, NetworkTick seen)
+        {
+            if (seen == now || !seen.IsValid || records.Length != SliceRoom.History) return current;
+            var entry = records[(int)(seen.TickIndexForValidTick % SliceRoom.History)];
+            return entry.Tick == seen ? entry.Crouched : current;
+        }
+
         public static bool Touch(RigidTransform body, DynamicBuffer<HitVolume> volumes, float3 a, float3 b,
-            float radius, out HitLocation zone, out float3 point, out float best)
+            float radius, out HitLocation zone, out float3 point, out float best, float crouchEye = 0f)
         {
             best = -1;
             zone = default;
             point = default;
             foreach (var shape in volumes)
             {
-                float depth = radius + shape.Radius - SegmentDistance(a, b, math.transform(body, shape.A),
-                    math.transform(body, shape.B), out var p);
+                float3 lo = shape.A, hi = shape.B;
+                if (crouchEye > 0f && shape.Zone != HitLocation.Feet)
+                {
+                    // In the crouch pose the head joint sits just below the eyes. Bend the
+                    // remaining volumes between the planted feet and the lowered shoulders.
+                    const float ankle = .25f, shoulder = 1.45f, eyeToShoulder = .21f;
+                    if (shape.Zone == HitLocation.Head)
+                        lo.y = hi.y = crouchEye - .05f;
+                    else
+                    {
+                        float scale = (crouchEye - eyeToShoulder - ankle) / (shoulder - ankle);
+                        lo.y = ankle + (lo.y - ankle) * scale;
+                        hi.y = ankle + (hi.y - ankle) * scale;
+                    }
+                }
+                float depth = radius + shape.Radius - SegmentDistance(a, b, math.transform(body, lo),
+                    math.transform(body, hi), out var p);
                 if (depth < 0 || !Better(depth, shape.Zone, best, zone)) continue;
                 zone = shape.Zone;
                 point = p;

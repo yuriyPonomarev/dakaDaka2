@@ -127,6 +127,13 @@ namespace Emberdelve.Components
         public ulong Searching;
     }
 
+    // Server-only on the chest or corpse. Its discoveries expire with the container on floor change.
+    public struct SearchDiscovery : IBufferElementData
+    {
+        public Entity Viewer;
+        public ulong Uid;
+    }
+
     [GhostComponent(OwnerSendType = SendToOwnerType.SendToOwner)]
     public struct RevealedAffix : IBufferElementData
     {

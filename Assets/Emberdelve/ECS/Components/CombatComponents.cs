@@ -175,7 +175,12 @@ namespace Emberdelve.Components
         [GhostField] public bool Bow;
     }
     [InternalBufferCapacity(0)]
-    public struct GuardHistory : IBufferElementData { public NetworkTick Tick; public GuardState State; }
+    public struct GuardHistory : IBufferElementData
+    {
+        public NetworkTick Tick;
+        public GuardState State;
+        public bool Crouched;
+    }
     public struct RiposteWindow : IComponentData
     {
         [GhostField] public NetworkTick Granted;

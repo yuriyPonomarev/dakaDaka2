@@ -43,7 +43,7 @@ namespace Emberdelve.UI
 
         /// <summary>The vertical extent the lines need. The host sizes its pane from this, not from a guess.</summary>
         public const float PreferredHeight = SectionCount * SectionHeight
-                                             + (AttributeRowCount + VitalRowCount + GuardRowCount + SpeedRowCount) * RowHeight;
+                                             + (AttributeRowCount + VitalRowCount + GuardRowCount + SpeedRowCount + 1) * RowHeight;
 
         private const int SectionFontSize = 15;
         private const int RowFontSize = 14;
@@ -153,7 +153,7 @@ namespace Emberdelve.UI
                 blocks ? (shield ? "shield" : "block") + " 100%" + (stats.BlockRecoilReduction > 0f
                     ? $"   -{stats.BlockRecoilReduction * 100f:0.#}% recoil" : " on contact") : "no block with the kit in hand",
                 DescribeArmor(stats.Armor), speed.ToString("0.00") + " m/s",
-                hands.Weapon == 0 ? "nothing in hand" : $"{ShortName(weaponName)}  {damage:0.#} -> {reference:0.#} before armour",
+                hands.Weapon == 0 ? "nothing in hand" : $"{ShortName(weaponName)}\n{damage:0.#} -> {reference:0.#} before armour",
                 "1x (base skill)", (stats.SearchSpeed > 0f ? stats.SearchSpeed : 1f).ToString("0.##") + "x", "Loot search speed");
             _building = false;
         }
@@ -202,7 +202,7 @@ namespace Emberdelve.UI
 
             Section("SPEED, WEAPON AND SKILLS");
             Row("Walk speed", walk);
-            Row("Weapon damage", damage);
+            Row("Weapon damage", damage, 2 * RowHeight);
             Row("Skill power", skillPower);
             Row(interactionLabel, interaction);
         }
@@ -226,7 +226,7 @@ namespace Emberdelve.UI
             _y += SectionHeight;
         }
 
-        private void Row(string label, string value)
+        private void Row(string label, string value, float height = RowHeight)
         {
             if (_building)
             {
@@ -237,7 +237,7 @@ namespace Emberdelve.UI
                 };
 
                 Place(line.Label, 0f, LabelWidth, RowHeight);
-                Place(line.Text, LabelWidth, _width - LabelWidth, RowHeight);
+                Place(line.Text, LabelWidth, _width - LabelWidth, height);
                 _rows.Add(line);
             }
             else if (_rowCursor < _rows.Count)
@@ -247,7 +247,7 @@ namespace Emberdelve.UI
             }
 
             _rowCursor++;
-            _y += RowHeight;
+            _y += height;
         }
 
         /// <summary>
@@ -287,7 +287,7 @@ namespace Emberdelve.UI
             float outgoing = Mathf.Max(0f, _rig.GetOutgoingDamageMultiplier(weapon));
             float reference = weapon.baseDamage * outgoing;
 
-            return $"{ShortName(weapon.displayName)}  {weapon.baseDamage:0.#} -> {reference:0.#} before armour";
+            return $"{ShortName(weapon.displayName)}\n{weapon.baseDamage:0.#} -> {reference:0.#} before armour";
         }
 
         /// <summary>A name long enough to push the numbers out of the row is cut, the way the hotbar cuts it.</summary>

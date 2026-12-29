@@ -30,6 +30,13 @@ namespace Emberdelve.Simulation.Items
     {
         public void OnCreate(ref SystemState state) => state.RequireForUpdate<SliceRoom>();
 
+        private static bool Discovered(DynamicBuffer<SearchDiscovery> history, Entity viewer, ulong uid)
+        {
+            foreach (var entry in history)
+                if (entry.Viewer == viewer && entry.Uid == uid) return true;
+            return false;
+        }
+
         public void OnUpdate(ref SystemState state)
         {
             var now = SystemAPI.GetSingleton<NetworkTime>().ServerTick;
@@ -62,6 +69,7 @@ namespace Emberdelve.Simulation.Items
                     view.Opened = hold.ValueRO.CompletedAt;
                 view.Version = SystemAPI.GetComponent<InventoryVersion>(target).Value;
                 var items = SystemAPI.GetBuffer<InventoryItem>(target);
+                var history = view.Kind == ContainerKind.Ground ? default : SystemAPI.GetBuffer<SearchDiscovery>(target);
                 for (int i = found.Length - 1; i >= 0; --i)
                     if (InventoryTransfer.Index(items, found[i].Uid) < 0)
                     {
@@ -77,27 +85,32 @@ namespace Emberdelve.Simulation.Items
                     while (slot < found.Length && found[slot].Uid != stack.Uid) ++slot;
                     if (slot == found.Length)
                     {
-                        if (waiting) continue;
-                        if (view.Searching != stack.Uid)
+                        // Known stacks are visible even when an earlier, newly deposited stack is still hidden.
+                        if (!history.IsCreated || !Discovered(history, actor, stack.Uid))
                         {
-                            view.Searching = stack.Uid;
-                            view.Next = now;
-                            // Capture the viewer's speed at the start of each item. A gear change
-                            // affects the next reveal without restarting this one or the opening hold.
-                            if (view.Kind != ContainerKind.Ground && stack.SearchTicks > 0)
+                            if (waiting) continue;
+                            if (view.Searching != stack.Uid)
                             {
-                                float speed = SystemAPI.HasComponent<StatBlock>(actor)
-                                    ? SystemAPI.GetComponent<StatBlock>(actor).SearchSpeed : 1f;
-                                if (!(speed > 0f) || !math.isfinite(speed)) speed = 1f;
-                                view.Next.Add((uint)math.max(1f, math.ceil(stack.SearchTicks / speed)));
+                                view.Searching = stack.Uid;
+                                view.Next = now;
+                                // Capture the viewer's speed at the start of each item. A gear change
+                                // affects the next reveal without restarting this one or the opening hold.
+                                if (view.Kind != ContainerKind.Ground && stack.SearchTicks > 0)
+                                {
+                                    float speed = SystemAPI.HasComponent<StatBlock>(actor)
+                                        ? SystemAPI.GetComponent<StatBlock>(actor).SearchSpeed : 1f;
+                                    if (!(speed > 0f) || !math.isfinite(speed)) speed = 1f;
+                                    view.Next.Add((uint)math.max(1f, math.ceil(stack.SearchTicks / speed)));
+                                }
                             }
+                            if (view.Next.IsNewerThan(now)) { waiting = true; continue; }
+                            view.Searching = 0;
+                            if (history.IsCreated) history.Add(new SearchDiscovery { Viewer = actor, Uid = stack.Uid });
                         }
-                        if (view.Next.IsNewerThan(now)) { waiting = true; continue; }
                         if (SystemAPI.HasBuffer<ItemAffix>(target))
                             foreach (var affix in SystemAPI.GetBufferLookup<ItemAffix>(true)[target])
                                 if (affix.Uid == stack.Uid) shown.Add(new RevealedAffix { Value = affix });
                         found.Add(default);
-                        view.Searching = 0;
                     }
                     found.ElementAt(slot) = new SearchProgress { Uid = stack.Uid, Item = stack.Item, Count = stack.Count,
                         Width = stack.Width, Height = stack.Height, X = stack.X, Y = stack.Y, Rarity = stack.Rarity };

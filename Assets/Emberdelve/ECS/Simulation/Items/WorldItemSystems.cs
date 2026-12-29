@@ -44,6 +44,7 @@ namespace Emberdelve.Simulation.Items
                 var pos = pending.ValueRO.Position;
                 bool chest = info.ValueRO.Kind == ContainerKind.Chest;
                 info.ValueRW.Number = ++room.Serial;
+                if (chest || info.ValueRO.Kind == ContainerKind.Corpse) ecb.AddBuffer<SearchDiscovery>(entity);
                 ecb.AddComponent(entity, new PhysicsCollider { Value = chest ? shapes.Chest : shapes.Parcel });
                 ecb.AddSharedComponent(entity, new PhysicsWorldIndex());
                 ecb.AddComponent(entity, LocalTransform.FromPosition(pos));

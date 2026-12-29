@@ -143,7 +143,10 @@ namespace Emberdelve.UI
             Label(characterTab.transform,"CHARACTER",Vector2.zero,size);
             header = Label(tabs,"",new Vector2(100,296),new Vector2(278,26),18);
             header.alignment = TextAnchor.MiddleRight;
-            var pane = Box(tabs,"StatsPane",new Vector2(488,580),new Vector2(0,-21));
+            // Cover the equipment up to the tab strip, including the weapon slot borders.
+            float top = bagTab.rectTransform.anchoredPosition.y - size.y * .5f;
+            const float bottom = -311;
+            var pane = Box(tabs,"StatsPane",new Vector2(488,top-bottom),new Vector2(0,(top+bottom)*.5f));
             pane.color = new Color(.075f,.07f,.062f);
             statsPane = pane.rectTransform;
             var rows = Group(statsPane,"StatsGroup");

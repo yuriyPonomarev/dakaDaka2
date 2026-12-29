@@ -101,7 +101,8 @@ namespace Emberdelve.Simulation.Combat
                             foreach (var old in contacts)
                                 if (old.Hit.Target == target) { touched = true; break; }
                             if (touched) continue;
-                            bool low = SystemAPI.HasComponent<MoveState>(target) && SystemAPI.GetComponent<MoveState>(target).Crouched;
+                            bool low = CombatTrace.Crouched(SystemAPI.HasComponent<MoveState>(target) &&
+                                SystemAPI.GetComponent<MoveState>(target).Crouched, histories[target], now, seen);
                             var hit = new HitCandidate { Target = target, BodyTick = seen, Tick = now, Start = a, End = b,
                                 Radius = step.Radius, Defender = body.WorldFromBody.pos + math.up() * (low ? defense.LowEye : defense.Eye),
                                 Payload = new DamagePayload { Power = step.Power } };
@@ -109,7 +110,8 @@ namespace Emberdelve.Simulation.Combat
                                 fraction >= nearest) continue;
                             // A blade behind a wounded arm cannot retroactively guard it.
                             if (fraction > 0 && CombatTrace.Touch(body.WorldFromBody, SystemAPI.GetBuffer<HitVolume>(target),
-                                    a, math.lerp(a,b,math.max(0, fraction - 1e-5f)), step.Radius, out _, out _, out _)) continue;
+                                    a, math.lerp(a,b,math.max(0, fraction - 1e-5f)), step.Radius, out _, out _, out _,
+                                    low ? defense.LowEye : 0f)) continue;
                             hit.Point = math.lerp(a,b,fraction);
                             hit.Payload.Contact = guard.Shield ? GuardContact.Shield : guard.Bow ? GuardContact.Bow :
                                 parry ? GuardContact.Parry : GuardContact.Blade;
@@ -129,8 +131,11 @@ namespace Emberdelve.Simulation.Combat
                         while (slot < contacts.Length && contacts[slot].Hit.Target != target) slot++;
                         if (slot == contacts.Length && contacts.Length >= step.Targets) continue;
                         if (slot < contacts.Length && contacts[slot].Sent) continue;
+                        ref var defense = ref SystemAPI.GetComponent<CombatKitRef>(target).Value.Value;
+                        bool low = CombatTrace.Crouched(SystemAPI.HasComponent<MoveState>(target) &&
+                            SystemAPI.GetComponent<MoveState>(target).Crouched, histories[target], now, seen);
                         if (!CombatTrace.Touch(body.WorldFromBody, SystemAPI.GetBuffer<HitVolume>(target),
-                            a, b, step.Radius, out var zone, out var point, out var depth)) continue;
+                            a, b, step.Radius, out var zone, out var point, out var depth, low ? defense.LowEye : 0f)) continue;
                         if (slot == contacts.Length)
                             contacts.Add(new MeleeContact { Depth = -1, Close = math.min(step.Path.Length - 1, j + step.Window) });
                         ref var pending = ref contacts.ElementAt(slot);
@@ -139,7 +144,7 @@ namespace Emberdelve.Simulation.Combat
                         float zoneScale = CombatTrace.ZoneScale(ref k, a, tip, point);
                         pending.Hit = new HitCandidate { Target = target, BodyTick = seen, Tick = now, Zone = zone,
                             Start = a, End = b, Point = point, Radius = step.Radius,
-                            Defender = body.WorldFromBody.pos + math.up() * SystemAPI.GetComponent<CombatKitRef>(target).Value.Value.Eye,
+                            Defender = body.WorldFromBody.pos + math.up() * (low ? defense.LowEye : defense.Eye),
                             Payload = new DamagePayload { Contact = GuardContact.Flesh, Power = step.Power, Slow = k.SwordSlow, SlowTicks = k.SwordSlowTicks,
                                 BypassArmor = k.BypassArmor, DotKind = k.DotKind, DotTicks = k.DotTicks, DotDamage = k.DotDamage,
                                 Damage = CombatMath.Swing(k.SwordDamage, step.PatternScale, step.ComboScale, zoneScale,

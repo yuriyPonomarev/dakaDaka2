@@ -57,6 +57,7 @@ namespace Emberdelve.Tests
             em.GetBuffer<InventoryItem>(fallen).Add(Stack(13,2,9,4));
             em.GetBuffer<ItemAffix>(fallen).Add(new ItemAffix { Uid = 11, Property = 8, Value = 4 });
             corpse = Bag();
+            em.AddBuffer<SearchDiscovery>(corpse);
             em.SetComponentData(corpse,new ContainerInfo { Kind = ContainerKind.Corpse, Number = 7,
                 HasLoadout = true, Width = 10, Height = 5 });
             em.AddComponentData(corpse,new CorpseOwner { Actor = fallen });
@@ -192,11 +193,6 @@ namespace Emberdelve.Tests
             em.GetBuffer<InventoryItem>(corpse).Add(second);
             // Common at 0.95x takes 44 ticks. A gear swap must not shorten a running search.
             em.SetComponentData(actor, new StatBlock { SearchSpeed = 1.12f });
-            void Advance(uint tick)
-            {
-                em.SetComponentData(queue,new NetworkTime { ServerTick = new NetworkTick(tick) });
-                search.Update(world.Unmanaged);
-            }
             Advance(53);
             Assert.AreEqual(InventoryCode.Unavailable,Take(31,-1,-1));
             Advance(54);
@@ -207,6 +203,76 @@ namespace Emberdelve.Tests
             Assert.AreEqual(InventoryCode.Unavailable,Take(32,-1,-1));
             Advance(103);
             Assert.AreEqual(InventoryCode.Applied,Take(32,-1,-1));
+        }
+
+        private void Advance(uint tick)
+        {
+            em.SetComponentData(queue,new NetworkTime { ServerTick = new NetworkTick(tick) });
+            search.Update(world.Unmanaged);
+        }
+
+        [Test]
+        public void ReopeningAfterLookingAwayRestoresOnlyThisViewersChestAndCorpseDiscoveries()
+        {
+            void Focus(Entity viewer, Entity target, bool open)
+            {
+                em.SetComponentData(viewer,new InteractionTarget { Value = target });
+                em.SetComponentData(viewer,open ? new HoldProgress { Target = target, Completed = true,
+                    CompletedAt = em.GetComponentData<NetworkTime>(queue).ServerTick } : default);
+                search.Update(world.Unmanaged);
+            }
+
+            var gear = Stack(31,1,0,0);
+            gear.SearchTicks = 10;
+            OpenWith(ContainerKind.Corpse,gear);
+            em.GetBuffer<ItemAffix>(corpse).Add(new ItemAffix { Uid = 31, Property = 8, Value = 4 });
+            Advance(20);
+            Assert.AreEqual(31UL,em.GetBuffer<SearchProgress>(actor)[0].Uid);
+            Focus(actor,Entity.Null,false);
+            Assert.AreEqual(Entity.Null,em.GetComponentData<ContainerAccess>(actor).Target);
+            Assert.IsTrue(em.GetBuffer<SearchProgress>(actor).IsEmpty);
+            Assert.IsTrue(em.GetBuffer<RevealedAffix>(actor).IsEmpty);
+            Assert.AreEqual(InventoryCode.Unauthorized,Take(31,-1,-1));
+
+            var chest = Bag();
+            em.AddBuffer<SearchDiscovery>(chest);
+            em.AddComponentData(chest,new ChestState { Open = true });
+            em.SetComponentData(chest,new ContainerInfo { Kind = ContainerKind.Chest, Number = 8, Width = 10, Height = 6 });
+            var potions = Stack(32,2,0,0,3);
+            potions.SearchTicks = 10;
+            em.GetBuffer<InventoryItem>(chest).Add(potions);
+            Focus(actor,chest,true);
+            Assert.IsTrue(em.GetBuffer<SearchProgress>(actor).IsEmpty);
+            Advance(30);
+            Assert.AreEqual(32UL,em.GetBuffer<SearchProgress>(actor)[0].Uid);
+            Focus(actor,Entity.Null,false);
+
+            var other = em.Instantiate(actor);
+            em.SetComponentData(other,new GhostOwner { NetworkId = 3 });
+            Focus(other,corpse,true);
+            Focus(actor,corpse,false);
+            Assert.IsTrue(em.GetBuffer<SearchProgress>(actor).IsEmpty, "Aiming alone must not reopen the view");
+            Focus(actor,corpse,true);
+            Assert.AreEqual(31UL,em.GetBuffer<SearchProgress>(actor)[0].Uid);
+            Assert.AreEqual(31UL,em.GetBuffer<RevealedAffix>(actor)[0].Value.Uid);
+            Assert.IsTrue(em.GetBuffer<SearchProgress>(other).IsEmpty);
+            Assert.IsTrue(em.GetBuffer<RevealedAffix>(other).IsEmpty);
+
+            // An earlier new stack gets its own timer. The known stack returns with its live count.
+            var contents = em.GetBuffer<InventoryItem>(chest);
+            contents.ElementAt(0).Count = 2;
+            var added = Stack(33,2,1,0);
+            added.SearchTicks = 10;
+            contents.Insert(0,added);
+            em.SetComponentData(chest,new InventoryVersion { Value = 1 });
+            Focus(actor,chest,true);
+            var found = em.GetBuffer<SearchProgress>(actor);
+            Assert.AreEqual(1,found.Length);
+            Assert.AreEqual((32UL,2),(found[0].Uid,found[0].Count));
+            Assert.IsTrue(em.GetBuffer<RevealedAffix>(actor).IsEmpty);
+            Assert.AreEqual(33UL,em.GetComponentData<ContainerAccess>(actor).Searching);
+            Advance(40);
+            Assert.AreEqual(2,em.GetBuffer<SearchProgress>(actor).Length);
         }
 
         private void Interact()

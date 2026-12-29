@@ -36,9 +36,10 @@ namespace Emberdelve.Tests
             k.Magazine = weapon == Bow ? 8 : 1;
             k.Reload = 4;
             k.Draw = 2;
-            var abilities = builder.Allocate(ref k.Abilities, 2);
+            var abilities = builder.Allocate(ref k.Abilities, 3);
             abilities[0] = new AbilitySpec { Id = 7, Kind = 3, Cost = 26, Count = 3, Targets = 1, Cooldown = 900, Speed = 1 };
             abilities[1] = new AbilitySpec { Id = 8, Kind = 4, Cost = 22, Count = 1, Targets = 3, Cooldown = 900, Speed = 1 };
+            abilities[2] = new AbilitySpec { Id = 9, Kind = 1, Cost = 10, Cooldown = 900 };
             k.MinCharge = .2f;
             k.Eye = 1.65f;
             k.Speed = 45;
@@ -200,6 +201,9 @@ namespace Emberdelve.Tests
         private void PrepareSkill()
         {
             em.AddComponentData(player, new Mana { Value = 90 });
+            em.AddComponent<PlayerCommand>(player);
+            em.AddComponent<HitReaction>(player);
+            em.AddComponent<RiposteWindow>(player);
             em.AddComponent<SkillCast>(player);
             em.AddBuffer<SpendMana>(player);
             var slots = em.AddBuffer<SkillSlot>(player);
@@ -208,15 +212,22 @@ namespace Emberdelve.Tests
             slots.Add(default);
             slots.Add(default);
             var cooldowns = em.AddBuffer<Cooldown>(player);
-            cooldowns.Add(default);
-            cooldowns.Add(default);
+            cooldowns.Resize(bow.Value.Abilities.Length, NativeArrayOptions.ClearMemory);
             em.SetComponentData(player, new AmmoState { Loaded = 8 });
         }
 
-        private void SkillTick(uint time, ActionIntent command)
+        private void SkillTick(uint time, int slot = 0, bool press = false, bool held = false,
+            bool release = false, bool block = false, bool cancel = false)
         {
             Tick(time);
-            Intent(command);
+            var command = new PlayerCommand { AttackHeld = held, Guard = block, CancelDraw = cancel };
+            if (slot == 1) command.FirstSkill.Set();
+            if (slot == 2) command.SecondSkill.Set();
+            if (press) command.Attack.Set();
+            if (release) command.Release.Set();
+            em.SetComponentData(player, command);
+            Run<ActionIntentSystem>();
+            Run<ActionGateSystem>();
             Run<SkillCastSystem>();
             Run<SkillEffectSystem>();
             Run<RangedActionSystem>();
@@ -228,15 +239,15 @@ namespace Emberdelve.Tests
         public void BowSkillHoldsUntilClickAndChargesOnlyOnce(int slot, int costInArrows, int mana)
         {
             PrepareSkill();
-            SkillTick(20, new ActionIntent { Skill = slot });
-            SkillTick(32, default);
+            SkillTick(20, slot);
+            SkillTick(32);
             Expect(8, 0);
             Assert.AreEqual(1, em.GetComponentData<DrawState>(player).Charge);
             Assert.IsFalse(em.GetBuffer<Cooldown>(player)[slot - 1].Ready.IsValid);
             Assert.IsTrue(em.GetBuffer<SpendMana>(player).IsEmpty);
             Assert.IsTrue(em.GetBuffer<ProjectileState>(player).IsEmpty);
-            SkillTick(33, new ActionIntent { Press = true, Held = true });
-            SkillTick(34, new ActionIntent { Release = true });
+            SkillTick(33, press: true, held: true);
+            SkillTick(34, release: true);
             Expect(8 - costInArrows, 0);
             Assert.AreEqual(costInArrows, em.GetBuffer<ProjectileState>(player).Length);
             Assert.AreEqual(1, em.GetBuffer<SpendMana>(player).Length);
@@ -245,17 +256,60 @@ namespace Emberdelve.Tests
             Assert.IsFalse(em.GetComponentData<DrawState>(player).Start.IsValid);
         }
 
+        [TestCase(1, 3, 26)]
+        [TestCase(2, 1, 22)]
+        public void SimultaneousSkillAndClickFiresOnceAtFullDraw(int slot, int arrows, int mana)
+        {
+            PrepareSkill();
+            SkillTick(20, slot, press: true, held: true);
+            var draw = em.GetComponentData<DrawState>(player);
+            Assert.AreEqual(slot, draw.PreparedSkill);
+            Assert.IsTrue(draw.ReleaseQueued);
+            SkillTick(21, release: true);
+            Expect(8, 0);
+            Assert.IsTrue(em.GetBuffer<ProjectileState>(player).IsEmpty);
+            Assert.IsTrue(em.GetBuffer<SpendMana>(player).IsEmpty);
+            Assert.IsFalse(em.GetBuffer<Cooldown>(player)[slot - 1].Ready.IsValid);
+            SkillTick(22);
+            Assert.AreEqual(arrows, em.GetBuffer<ProjectileState>(player).Length);
+            SkillTick(23);
+            Expect(8 - arrows, 0);
+            Assert.AreEqual(arrows, em.GetBuffer<ProjectileState>(player).Length);
+            Assert.AreEqual(1, em.GetBuffer<SpendMana>(player).Length);
+            Assert.AreEqual(mana, em.GetBuffer<SpendMana>(player)[0].Value);
+            Assert.IsTrue(em.GetBuffer<Cooldown>(player)[slot - 1].Ready.IsValid);
+            Assert.IsFalse(em.GetComponentData<DrawState>(player).Start.IsValid);
+        }
+
+        [TestCase(7u)]   // Not enough arrows for a volley.
+        [TestCase(9u)]   // The selected skill is a dash.
+        [TestCase(99u)]  // Unknown skill ID.
+        public void SimultaneousClickStillDrawsOrdinaryArrowWithoutAnEligibleBowSkill(uint skill)
+        {
+            PrepareSkill();
+            em.GetBuffer<SkillSlot>(player).ElementAt(0).Skill = skill;
+            em.SetComponentData(player, new AmmoState { Loaded = 2 });
+            SkillTick(20, slot: 1, press: true, held: true);
+            SkillTick(22, held: true);
+            Expect(2, 0);
+            Assert.AreEqual(0, em.GetComponentData<DrawState>(player).PreparedSkill);
+            SkillTick(23, release: true);
+            Expect(1, 0);
+            Assert.AreEqual(1, em.GetBuffer<ProjectileState>(player).Length);
+            Assert.IsTrue(em.GetBuffer<SpendMana>(player).IsEmpty);
+        }
+
         [TestCase(true, false)]
         [TestCase(false, true)]
         [TestCase(false, false)]
         public void EarlyClickWaitsForFullDrawAndCanBeCancelled(bool guard, bool bag)
         {
             PrepareSkill();
-            SkillTick(20, new ActionIntent { Skill = 1 });
-            SkillTick(21, new ActionIntent { Press = true });
+            SkillTick(20, slot: 1);
+            SkillTick(21, press: true);
             Expect(8, 0);
-            SkillTick(22, new ActionIntent { Block = guard, CancelDraw = bag });
-            SkillTick(23, default);
+            SkillTick(22, block: guard, cancel: bag);
+            SkillTick(23);
             bool cancelled = guard || bag;
             Expect(cancelled ? 8 : 5, 0);
             Assert.AreEqual(cancelled ? 0 : 1, em.GetBuffer<SpendMana>(player).Length);

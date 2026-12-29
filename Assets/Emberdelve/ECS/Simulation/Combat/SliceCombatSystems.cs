@@ -151,7 +151,7 @@ namespace Emberdelve.Simulation.Combat
                     }
                 }
                 if (input.Block) input.Press = input.Held = input.Reload = input.Swap = input.Offhand = false;
-                if (input.Swap || input.Offhand || input.Block || input.Press) input.Skill = 0;
+                if (input.Swap || input.Offhand || input.Block) input.Skill = 0;
             }
         }
     }
@@ -316,7 +316,11 @@ namespace Emberdelve.Simulation.Combat
                 if (!server) continue;
                 if (history.Length != SliceRoom.History) history.Resize(SliceRoom.History, NativeArrayOptions.ClearMemory);
                 int slot = (int)(time.ServerTick.TickIndexForValidTick % SliceRoom.History);
-                history.ElementAt(slot) = new GuardHistory { Tick = time.ServerTick, State = g };
+                history.ElementAt(slot) = new GuardHistory
+                {
+                    Tick = time.ServerTick, State = g,
+                    Crouched = SystemAPI.HasComponent<MoveState>(entity) && SystemAPI.GetComponent<MoveState>(entity).Crouched
+                };
             }
         }
     }

@@ -214,6 +214,7 @@ namespace Emberdelve.Simulation.Combat
             var physics = SystemAPI.GetSingleton<PhysicsWorldSingleton>().PhysicsWorld;
             bool saved = SystemAPI.TryGetSingleton<PhysicsWorldHistorySingleton>(out var history);
             var bodies = new NativeList<int>(Allocator.Temp);
+            var histories = SystemAPI.GetBufferLookup<GuardHistory>(true);
             foreach (var (missiles, prior, kit, queue, actor) in SystemAPI.Query<DynamicBuffer<ProjectileState>, DynamicBuffer<ProjectileHit>,
                          RefRO<CombatKitRef>, DynamicBuffer<HitCandidate>>().WithAll<Simulate>().WithEntityAccess())
             {
@@ -253,15 +254,19 @@ namespace Emberdelve.Simulation.Combat
                             SystemAPI.GetComponent<Health>(target).Value <= 0) continue;
                         bool repeat = false;
                         foreach (var h in prior) if (h.Target == target && h.Born == arrow.Born && h.Lane == arrow.Lane) repeat = true;
-                        if (repeat || !CombatTrace.Touch(body.WorldFromBody, SystemAPI.GetBuffer<HitVolume>(target),
-                            a, b, k.Radius, out var zone, out var point, out _)) continue;
+                        if (repeat) continue;
+                        ref var defense = ref SystemAPI.GetComponent<CombatKitRef>(target).Value.Value;
+                        bool low = CombatTrace.Crouched(SystemAPI.HasComponent<MoveState>(target) &&
+                            SystemAPI.GetComponent<MoveState>(target).Crouched, histories[target], now, seen);
+                        if (!CombatTrace.Touch(body.WorldFromBody, SystemAPI.GetBuffer<HitVolume>(target),
+                            a, b, k.Radius, out var zone, out var point, out _, low ? defense.LowEye : 0f)) continue;
                         prior.Add(new ProjectileHit { Born = arrow.Born, Lane = arrow.Lane, Target = target });
                         arrow.Remaining--;
                         direct = target;
                         if (!CombatClock.Fresh(time, server)) continue;
                         queue.Add(new HitCandidate { Target = target, Tick = now, BodyTick = seen, Zone = zone, Arrow = i,
                             Start = a - math.normalizesafe(v) * math.min(1, arrow.Range - math.distance(a,b)),
-                            End = b, Point = point, Radius = k.Radius, Defender = body.WorldFromBody.pos + math.up() * SystemAPI.GetComponent<CombatKitRef>(target).Value.Value.Eye,
+                            End = b, Point = point, Radius = k.Radius, Defender = body.WorldFromBody.pos + math.up() * (low ? defense.LowEye : defense.Eye),
                             Payload = new DamagePayload { Ranged = true, Power = k.BowPower, Slow = k.BowSlow, SlowTicks = k.BowSlowTicks,
                                 Damage = arrow.Power * k.Location[(int)zone], BypassArmor = monster && k.ProjectileBypassArmor,
                             Falloff = Scale(ref k, (age + 1f) / SliceRoom.Hz) } });

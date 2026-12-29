@@ -115,6 +115,32 @@ namespace Emberdelve.Tests
         }
 
         [Test]
+        public void CrouchLowersSwordAndArrowContactsButKeepsFeetAndStandingVolumes()
+        {
+            var history = em.AddBuffer<GuardHistory>(hero);
+            history.Resize(SliceRoom.History, NativeArrayOptions.ClearMemory);
+            var seen = new NetworkTick(20);
+            history[(int)(seen.TickIndexForValidTick % SliceRoom.History)] = new GuardHistory { Tick = seen, Crouched = true };
+            Assert.IsTrue(CombatTrace.Crouched(false, history, new NetworkTick(24), seen));
+            Assert.IsFalse(CombatTrace.Crouched(false, history, seen, seen));
+            var zones = em.AddBuffer<HitVolume>(hero);
+            void Add(Core.HitLocation zone, float min, float max, float radius) =>
+                zones.Add(new HitVolume { Zone = zone, A = new float3(0,min,0), B = new float3(0,max,0), Radius = radius });
+            Add(Core.HitLocation.Head,1.85f,1.85f,.24f);
+            Add(Core.HitLocation.Body,1f,1.45f,.33f);
+            Add(Core.HitLocation.Feet,.12f,.25f,.12f);
+            Core.HitLocation Trace(float y, float radius, float lowEye) =>
+                CombatTrace.Touch(RigidTransform.identity, zones, new float3(0,y,-1), new float3(0,y,1),
+                    radius,out var zone,out _,out _,lowEye) ? zone : Core.HitLocation.Unspecified;
+            Assert.AreEqual(Core.HitLocation.Unspecified,Trace(1.475f,.2015f,1.05f));
+            Assert.AreEqual(Core.HitLocation.Unspecified,Trace(1.475f,.025f,1.05f));
+            Assert.AreEqual(Core.HitLocation.Head,Trace(1f,.025f,1.05f));
+            Assert.AreEqual(Core.HitLocation.Body,Trace(.7f,.2015f,1.05f));
+            Assert.AreEqual(Core.HitLocation.Feet,Trace(.15f,.025f,1.05f));
+            Assert.AreEqual(Core.HitLocation.Body,Trace(1.475f,.2015f,0));
+        }
+
+        [Test]
         public void BulwarkAndCuirassReduceBlockRecoilWithoutCompoundingOnRecalculation()
         {
             var passive = new StatModifier { Source = StatModifier.PassiveSource, BlockRecoilReduction = .12f };
