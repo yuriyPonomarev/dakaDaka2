@@ -22,12 +22,72 @@ SKIP = {'node_modules','__pycache__','.venv','.git','obj','bin','_Recovery'}
 COOLDOWN = 27
 
 
+# Only the background watcher defers refreshes. Explicit CLI checks still run on request.
+WATCHING = False
+
+
+class RefreshDeferred(Exception):
+    pass
+
+
+def fullscreen():
+    """Check Windows presentation/game mode and borderless windows on their own monitor."""
+    if os.name != 'nt':
+        return False
+    import ctypes as ct
+    from ctypes import wintypes as wt
+
+    class MonitorInfo(ct.Structure):
+        _fields_ = [('size', wt.DWORD), ('monitor', wt.RECT), ('work', wt.RECT), ('flags', wt.DWORD)]
+
+    user = ct.windll.user32
+    state = ct.c_int()
+    # QUNS_ACCEPTS_NOTIFICATIONS is the only unrestricted state.
+    if ct.windll.shell32.SHQueryUserNotificationState(ct.byref(state)) != 0 or state.value != 5:
+        return True
+    user.GetForegroundWindow.restype = wt.HWND
+    window = wt.HWND(user.GetForegroundWindow())
+    if not window:
+        return True
+    kind = ct.create_unicode_buffer(64)
+    user.GetClassNameW(window, kind, len(kind))
+    if kind.value in ('Progman', 'WorkerW'):
+        return False
+    user.MonitorFromWindow.restype = wt.HANDLE
+    monitor = wt.HANDLE(user.MonitorFromWindow(window, 2))
+    bounds = MonitorInfo()
+    bounds.size = ct.sizeof(bounds)
+    client = wt.RECT()
+    origin = wt.POINT()
+    if not (monitor and user.GetMonitorInfoW(monitor, ct.byref(bounds)) and
+            user.GetClientRect(window, ct.byref(client)) and user.ClientToScreen(window, ct.byref(origin))):
+        return True
+    screen = bounds.monitor
+    return (origin.x <= screen.left and origin.y <= screen.top and
+            origin.x + client.right >= screen.right and origin.y + client.bottom >= screen.bottom)
+
+
+def hidden_process():
+    if os.name != 'nt':
+        return {}
+    startup = subprocess.STARTUPINFO()
+    startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW | 0x80  # STARTF_FORCEOFFFEEDBACK
+    startup.wShowWindow = subprocess.SW_HIDE
+    return dict(startupinfo=startup, creationflags=subprocess.CREATE_NO_WINDOW)
+
+
+def defer_if_busy():
+    if WATCHING and (fullscreen() or (OUT/'stop').exists()):
+        raise RefreshDeferred()
+
+
 def command(*args, timeout=240):
+    defer_if_busy()
     env = dict(os.environ, DOTNET_CLI_HOME=str(OUT.absolute()), DOTNET_NOLOGO='1',
                DOTNET_CLI_TELEMETRY_OPTOUT='1', DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE='1')
     result = subprocess.run(args, cwd=ROOT, timeout=timeout, env=env,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-        creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        **hidden_process())
     if result.returncode:
         raise RuntimeError(result.stdout.decode('utf-8','replace')[-1600:])
     return result.stdout.decode('utf-8','replace').strip()
@@ -135,7 +195,7 @@ def analyze(spec,bee,key):
         return read(OUT/'code.json')
     write('spec.json',dump(spec))
     command('dotnet','build',HERE/'Atlas.csproj','--artifacts-path',OUT/'build',
-            '--disable-build-servers','-v:q','-p:RestoreSources='+str(OUT.absolute()))
+            '--disable-build-servers','-m:1','-nodeReuse:false','-v:q','-p:RestoreSources='+str(OUT.absolute()))
     dll = OUT/'build/bin/Atlas/debug/Atlas.dll'
     command('dotnet',dll,OUT/'spec.json',bee,OUT/'next.json',timeout=480)
     result = read(OUT/'next.json')
@@ -268,6 +328,7 @@ def watch(once):
             if (OUT/'stop').exists() and not once:
                 state('stopped',rev)
                 return
+            defer_if_busy()
             paths,bee,key = scan()
             if key != rev or once:
                 if candidate != key:
@@ -295,6 +356,8 @@ def watch(once):
                 state('ready',rev)
             if once:
                 return
+        except RefreshDeferred:
+            state('waiting',rev,'fullscreen')
         except Exception as ex:
             if once:
                 raise
@@ -308,6 +371,7 @@ def watch(once):
 
 
 def main():
+    global WATCHING
     parser = argparse.ArgumentParser()
     parser.add_argument('--watch',action='store_true')
     parser.add_argument('--stop',action='store_true')
@@ -327,6 +391,7 @@ def main():
             if args.watch:
                 return
             raise SystemExit('Watcher is running')
+        WATCHING = args.watch
         if args.watch:
             (OUT/'stop').unlink(missing_ok=True)
         watch(not args.watch)

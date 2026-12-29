@@ -1132,7 +1132,7 @@ namespace Emberdelve.Items
 
         /// <summary>
         /// Mints the one Common instance a legacy gear add needs, through the run's catalog
-        /// (<see cref="ItemCatalog.TryMintCommon"/>): a definition that is not a catalog entry mints nothing.
+        /// (<see cref="CatalogItems.TryMintCommon"/>): a definition that is not a catalog entry mints nothing.
         /// A mint failure is a refusal of the whole add and rolls back every stack this call placed.
         /// </summary>
         private bool TryMintCommonInstance(ItemData definition, out ItemInstance instance, out string reason)

@@ -43,7 +43,7 @@ namespace Emberdelve.EditorTools
                 if (item.grantedWeapon) track(item.grantedWeapon);
                 if (item.IsRecoveredAmmo)
                 {
-                    var weapon = AmmoCarryRules.ResolveWeapon(catalog, item.ammoWeaponId);
+                    var weapon = catalog?.FindRangedWeapon(item.ammoWeaponId);
                     if (!weapon || weapon.recoveredAmmo != item)
                         throw new InvalidOperationException("Unmatched ammunition " + item.itemId);
                     track(weapon);

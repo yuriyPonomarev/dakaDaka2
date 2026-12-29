@@ -4,6 +4,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
@@ -22,6 +23,39 @@ class AtlasTests(unittest.TestCase):
         p.parent.mkdir(parents=True,exist_ok=True)
         p.write_text(text,encoding='utf-8')
         return p
+
+    def test_watch_does_not_scan_or_spawn_while_playing_and_recovers(self):
+        atlas.OUT.mkdir(parents=True)
+        with (mock.patch.object(atlas, 'WATCHING', True),
+              mock.patch.object(atlas, 'fullscreen', return_value=True) as busy,
+              mock.patch.object(atlas, 'scan', return_value=([], None, 'v1')) as scan,
+              mock.patch.object(atlas, 'refresh', return_value={}) as refresh,
+              mock.patch.object(atlas.subprocess, 'run') as run):
+            def tick(seconds):
+                if busy.return_value:
+                    scan.assert_not_called()
+                    refresh.assert_not_called()
+                    for tool in ('git', 'dotnet'):
+                        with self.assertRaises(atlas.RefreshDeferred):
+                            atlas.command(tool)
+                    run.assert_not_called()
+                    busy.return_value = False
+                else:
+                    (atlas.OUT/'stop').touch()
+            with mock.patch.object(atlas.time, 'sleep', side_effect=tick):
+                atlas.watch(False)
+            refresh.assert_called_once()
+            self.assertEqual('v1', atlas.read(atlas.OUT/'published.json')['rev'])
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows startup flags')
+    def test_no_console_or_activation_for_child_processes(self):
+        sp = atlas.subprocess
+        with mock.patch.object(sp, 'run', return_value=sp.CompletedProcess([],0,b'')) as run:
+            atlas.command('git','rev-parse','--show-toplevel')
+            opts = run.call_args.kwargs
+            self.assertTrue(opts['creationflags'] & sp.CREATE_NO_WINDOW)
+            self.assertTrue(opts['startupinfo'].dwFlags & sp.STARTF_USESHOWWINDOW)
+            self.assertEqual(opts['startupinfo'].wShowWindow, sp.SW_HIDE)
 
     def test_new_system_uses_nearest_assembly_before_bee_refresh(self):
         p = self.put('Assets/Runtime/Net/Shop/Price.cs')

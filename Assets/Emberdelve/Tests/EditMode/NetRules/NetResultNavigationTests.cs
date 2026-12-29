@@ -41,6 +41,44 @@ namespace Emberdelve.NetRules.Tests
         }
 
         [Test]
+        public void OnlinePanelReportsBadInputAndHandsOffOneValidConnection()
+        {
+            var online = LobbyAccess.Online;
+            Assert.NotNull(online);
+            int changes = 0, attempts = 0, cancels = 0;
+            string request = null;
+            NetLobbyBridge.Register((host, address, port, hero, slot) =>
+            {
+                attempts++;
+                request = $"{host}/{address}/{port}/{hero}";
+                return "";
+            }, () => cancels++);
+            void Changed() => changes++;
+            online.Changed += Changed;
+            try
+            {
+                Assert.True(online.IsAvailable);
+                online.StartSession(false, "127.0.0.1:7778", null);
+                Assert.AreEqual(NetLobbyPhase.Failed, online.Phase);
+                Assert.AreEqual("choose a class first", online.Status);
+                online.StartSession(false, "127.0.0.1:0", "warrior");
+                Assert.That(online.Status, Does.StartWith("invalid address"));
+                Assert.Zero(attempts);
+                online.StartSession(false, "127.0.0.1:7778", "warrior");
+                online.StartSession(true, "127.0.0.1:7779", "archer");
+                Assert.AreEqual(1, attempts);
+                Assert.AreEqual("False/127.0.0.1/7778/warrior", request);
+                Assert.True(online.ConnectingOrConnected);
+                Assert.AreEqual(3, changes);
+                online.Cancel();
+                Assert.AreEqual(1, cancels);
+            }
+            finally { online.Changed -= Changed; }
+            NetLobbyBridge.Report(NetLobbyPhase.Left, "disconnected");
+            Assert.AreEqual(3, changes);
+        }
+
+        [Test]
         public void RetryWaitsForShutdownAndPreservesDestinationExactlyOnce()
         {
             int starts = 0;

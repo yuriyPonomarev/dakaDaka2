@@ -8,6 +8,14 @@ using UnityEngine;
 
 namespace Emberdelve.Items
 {
+    // A profile owns snapshots. The inventory implementation owns the issuer and any restored instances.
+    internal interface IProfileItems
+    {
+        bool TryDescribe(ItemSnapshot snapshot, out IItemDescription description);
+        bool TryMintCommon(ItemData definition, out ItemSnapshot snapshot, out string reason);
+        bool TryValidate(ContainerSnapshot container, string kind, out IReadOnlyList<Guid> uids, out string reason);
+    }
+
     /// <summary>One local class profile. Copy/validate/write/commit: refused operations never mutate live state.</summary>
     public sealed class OfflineProfile : IDisposable, IPreparation
     {
@@ -20,7 +28,8 @@ namespace Emberdelve.Items
         private OfflineAmmunition _departingAmmo;
         private PreparationState _beforePacking;
         public void Dispose() => _store.Dispose();
-        private readonly ItemIdentityIssuer _issuer = ItemIdentityIssuer.CreateLocalTrusted();
+        internal static Func<ItemCatalog, IProfileItems> CreateItems { private get; set; }
+        private readonly IProfileItems _items;
         public PreparationState Snapshot => _state.Clone();
         public string SavePath => _store.SavePath;
         public string ClassId => _class.classId;
@@ -30,12 +39,8 @@ namespace Emberdelve.Items
         int IPreparation.Lot(ItemData item) => BuyLot(item);
         bool IPreparation.TryResolve(string id, out ItemData definition) =>
             _catalog.TryResolveItem(id, out definition, out _);
-        bool IPreparation.TryDescribe(ItemSnapshot snapshot, out IItemDescription description)
-        {
-            bool restored = _catalog.TryRestore(snapshot, out var item, out _);
-            description = restored ? item : null;
-            return restored;
-        }
+        bool IPreparation.TryDescribe(ItemSnapshot snapshot, out IItemDescription description) =>
+            _items.TryDescribe(snapshot, out description);
 
         public long Revision => _state.Revision;
         public string ActiveRaid => _state.ActiveRaid;
@@ -43,8 +48,9 @@ namespace Emberdelve.Items
         public IReadOnlyList<WeaponData> AmmoWeapons => _catalog.Items.Where(i => i != null && i.grantedWeapon != null &&
             i.grantedWeapon.IsRanged).Select(i => i.grantedWeapon).Distinct().OrderBy(w => w.weaponId, StringComparer.Ordinal).ToArray();
 
-        private OfflineProfile(string path, ItemCatalog catalog, CharacterClassData character)
+        private OfflineProfile(string path, ItemCatalog catalog, CharacterClassData character, IProfileItems items)
         {
+            _items = items;
             _catalog = catalog;
             _class = character;
             _store = new OfflineProfileStore(path, character.classId, Validate, ReplaceRemovedItems);
@@ -61,7 +67,9 @@ namespace Emberdelve.Items
         {
             profile = null;
             if (catalog == null || character == null) { reason = "Profile configuration is missing"; return false; }
-            var created = new OfflineProfile(path, catalog, character);
+            var items = CreateItems?.Invoke(catalog);
+            if (items == null) { reason = "Profile item services are unavailable"; return false; }
+            var created = new OfflineProfile(path, catalog, character, items);
             try
             {
                 if (!created._store.TryRead(out created._state, out bool replaced, out reason)) return false;
@@ -128,15 +136,12 @@ namespace Emberdelve.Items
         }
         private bool Mint(ItemData item, out ItemSnapshot snapshot, out string reason)
         {
-            snapshot = null;
-            if (item.IsEquippable)
-            {
-                if (!_catalog.TryMintCommon(_issuer, item, out var instance, out reason)) return false;
-                snapshot = instance.ToSnapshot();
-            }
-            else snapshot = new ItemSnapshot { itemId = item.itemId, quantity = 1, uid = "", rarity = 0, affixes = Array.Empty<AffixSnapshot>() };
-            reason = null; return true;
+            if (item.IsEquippable) return _items.TryMintCommon(item, out snapshot, out reason);
+            snapshot = new ItemSnapshot { itemId = item.itemId, quantity = 1, uid = "", rarity = 0, affixes = Array.Empty<AffixSnapshot>() };
+            reason = null;
+            return true;
         }
+
         /// <summary>Units one purchase gives: loose arrows and bolts come as one stack of ten, anything else alone.</summary>
         public static int BuyLot(ItemData item) =>
             item != null && item.kind == ItemKind.AmmoPack && !item.IsEquippable ? Math.Min(10, item.EffectiveMaxStack) : 1;
@@ -430,7 +435,7 @@ namespace Emberdelve.Items
             if (area != PreparationArea.Stash && area != PreparationArea.Bag) { reason = "Select arrows or bolts in storage or bag"; return false; }
             var next = _state.Clone(); var container = next.Container(area);
             if (!Entry(container, index, out var entry, out reason) || !_catalog.TryResolveItem(entry.item.itemId, out var definition, out reason)) return false;
-            var weapon = AmmoCarryRules.ResolveWeapon(_catalog, weaponId);
+            var weapon = _catalog?.FindRangedWeapon(weaponId);
             if (definition.kind != ItemKind.AmmoPack || definition.ammoGrant <= 0 || !definition.MatchesAmmo(weapon))
             { reason = "That is not ammunition for that weapon"; return false; }
             bool stored = area == PreparationArea.Stash;
@@ -446,7 +451,7 @@ namespace Emberdelve.Items
         public bool TransferAmmo(string weaponId, int quantity, bool toStash, long revision, out string reason)
         {
             if (!CanEdit(revision, out reason)) return false;
-            if (quantity <= 0 || AmmoCarryRules.ResolveWeapon(_catalog, weaponId) == null)
+            if (quantity <= 0 || _catalog?.FindRangedWeapon(weaponId) == null)
             { reason = "Select a positive quantity of known ammunition"; return false; }
             var next = _state.Clone();
             int carried = next.Ammunition.CarriedCount(weaponId), stored = next.Ammunition.StoredCount(weaponId);
@@ -579,7 +584,7 @@ namespace Emberdelve.Items
                 int left = PackLooseRounds(container, definition, units);
                 if (left > 0)
                 {
-                    var weapon = AmmoCarryRules.ResolveWeapon(_catalog, definition.ammoWeaponId);
+                    var weapon = _catalog?.FindRangedWeapon(definition.ammoWeaponId);
                     long stored = weapon == null ? long.MaxValue : (long)state.Ammunition.StoredCount(weapon.weaponId) + (long)left * definition.ammoGrant;
                     if (stored > OfflineAmmunition.StoredCapacity) { reason = "Removed items could not be replaced: no room left for " + definition.displayName; return false; }
                     state.Ammunition.SetReserve(weapon.weaponId, (int)stored, true);
@@ -592,7 +597,7 @@ namespace Emberdelve.Items
         {
             foreach (var reserve in ammo.carried)
             {
-                var weapon = AmmoCarryRules.ResolveWeapon(_catalog, reserve.weaponId);
+                var weapon = _catalog?.FindRangedWeapon(reserve.weaponId);
                 var rounds = weapon ? weapon.recoveredAmmo : null;
                 if (!rounds || !rounds.IsRecoveredAmmo || !rounds.MatchesAmmo(weapon))
                 { reason = "Missing ammunition item for " + reserve.weaponId; return false; }
@@ -639,8 +644,8 @@ namespace Emberdelve.Items
             foreach (var container in new[] { state.Stash, state.Ready.bag, state.Ready.equipment })
             {
                 string kind = ReferenceEquals(container, state.Stash) ? ContainerKinds.Stash : ReferenceEquals(container, state.Ready.bag) ? ContainerKinds.Bag : ContainerKinds.Equipment;
-                if (!ContainerSnapshotValidator.TryValidate(container, _catalog, null, kind, out var validated, out reason)) return false;
-                foreach (var uid in validated.Uids) if (!uids.Add(uid)) { reason = "The same item occurs in two containers"; return false; }
+                if (!_items.TryValidate(container, kind, out var validated, out reason)) return false;
+                foreach (var uid in validated) if (!uids.Add(uid)) { reason = "The same item occurs in two containers"; return false; }
             }
             if (state.Ready.weaponSet < 0 || state.Ready.weaponSet > 1) { reason = "Invalid weapon set"; return false; }
             foreach (string binding in state.Ready.belt)

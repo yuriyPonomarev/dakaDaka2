@@ -27,7 +27,7 @@ namespace Emberdelve.Flow
         private void Start()
         {
             // An active network session owns its scene and input.
-            if (NetLobbyBridge.HasNetworkSession)
+            if (LobbyAccess.Online.HasNetworkSession)
             {
                 Debug.Log("[Emberdelve][Lobby] skipped: network session active");
                 return;
@@ -51,12 +51,12 @@ namespace Emberdelve.Flow
             Cursor.visible = true;
 
             GameEvents.RaiseRunState(RunState.Lobby);
-            Debug.Log("[Emberdelve][Lobby] ready classes=" + (classes != null ? classes.Length : 0) + " online=" + NetLobbyBridge.IsAvailable);
+            Debug.Log("[Emberdelve][Lobby] ready classes=" + (classes != null ? classes.Length : 0) + " online=" + LobbyAccess.Online.IsAvailable);
         }
 
         private void HandleMode(RoyalePartyMode mode)
         {
-            if (NetLobbyBridge.ConnectingOrConnected) return;
+            if (LobbyAccess.Online.ConnectingOrConnected) return;
             LobbyAccess.Flow.SelectMode(mode); _view.SetMode(mode);
         }
 

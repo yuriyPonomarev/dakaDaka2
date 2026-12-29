@@ -3,19 +3,6 @@ using UnityEngine.SceneManagement;
 
 namespace Emberdelve.Core
 {
-    /// <summary>Where the lobby's Online panel is in the join flow.</summary>
-    public enum NetLobbyPhase
-    {
-        Idle = 0,
-        Connecting = 1,
-        Connected = 2,
-        /// <summary>The server (or the transport) said no before the player ever got in.</summary>
-        Refused = 3,
-        /// <summary>The player was in and the connection ended (server gone, left with Escape).</summary>
-        Left = 4,
-        Failed = 5
-    }
-
     /// <summary>
     /// Session boundary for the lobby and offline tools. ECS registers the launch handler before the first scene loads.
     /// </summary>

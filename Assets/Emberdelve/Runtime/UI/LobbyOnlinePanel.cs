@@ -4,14 +4,13 @@ using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using Emberdelve.Core;
 using Emberdelve.Data;
-using Emberdelve.Net.Rules;
 
 namespace Emberdelve.UI
 {
     /// <summary>
     /// U3A5: the lobby's Online panel: an address field, Host and Join buttons, and one status line. Hosting always starts
     /// the same authored modular crypt scene; a joining client follows the server's scene. The class is the
-    /// lobby's current selection. It only talks to <see cref="NetLobbyBridge"/>; the network layer does the rest. It exists only when
+    /// lobby's current selection. It only talks to <see cref="ILobbySession"/>; the network layer does the rest. It exists only when
     /// the bridge has a handler (the Net assembly is in the build), and it never touches the offline "Descend" flow.
     ///
     /// The text field is hand-made on purpose: the legacy InputField reads the old Input class, and this project runs the Input System
@@ -50,7 +49,7 @@ namespace Emberdelve.UI
         /// <summary>Builds the panel into <paramref name="canvas"/>. A no-op (nothing is created) when networking is not in this build.</summary>
         public void Build(Canvas canvas, Func<CharacterClassData> classProvider)
         {
-            if (_built || canvas == null || !NetLobbyBridge.IsAvailable) return;
+            if (_built || canvas == null || !LobbyAccess.Online.IsAvailable) return;
             _built = true;
             _classProvider = classProvider;
 
@@ -81,7 +80,7 @@ namespace Emberdelve.UI
                 new Vector2(100f, 38f), new Color(0.3f, 0.24f, 0.12f, 1f), new Color(1f, 0.95f, 0.85f, 1f), 20);
             PlaceTopLeft(_host, new Vector2(100f, 38f), new Vector2(170f, -112f));
 
-            _cancel = UiFactory.CreateButton(root, "CancelButton", "CANCEL", () => { SetFocus(false); NetLobbyBridge.Cancel(); },
+            _cancel = UiFactory.CreateButton(root, "CancelButton", "CANCEL", () => { SetFocus(false); LobbyAccess.Online.Cancel(); },
                 new Vector2(210f, 38f), new Color(0.45f, 0.18f, 0.14f, 1f), new Color(1f, 0.92f, 0.88f, 1f), 20);
             PlaceTopLeft(_cancel, new Vector2(210f, 38f), new Vector2(115f, -112f));
 
@@ -99,7 +98,7 @@ namespace Emberdelve.UI
                 new Vector2(320f, 34f), new Color(0.18f, 0.16f, 0.12f, 1f), new Color(0.96f, 0.9f, 0.8f, 1f), 17);
             PlaceTopLeft(kitButton, new Vector2(320f, 34f), new Vector2(170f, -268f));
 
-            NetLobbyBridge.Changed += Refresh;
+            LobbyAccess.Online.Changed += Refresh;
             Refresh();
 
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
@@ -124,7 +123,7 @@ namespace Emberdelve.UI
 
         private void OnDestroy()
         {
-            NetLobbyBridge.Changed -= Refresh;
+            LobbyAccess.Online.Changed -= Refresh;
             UnsubscribeKeyboard();
         }
 
@@ -133,7 +132,7 @@ namespace Emberdelve.UI
         private void Update()
         {
             if (!_built) return;
-            NetLobbyBridge.StartPendingRetry();
+            LobbyAccess.Online.StartPendingRetry();
             if (Time.unscaledTime >= _nextKitRefresh) { _nextKitRefresh = Time.unscaledTime + 0.5f; RefreshKit(); }
 
             if (_autoJoinAt > 0f && Time.unscaledTime >= _autoJoinAt)
@@ -229,31 +228,8 @@ namespace Emberdelve.UI
             if (!_built) return;
             SetFocus(false);
 
-            if (NetLobbyBridge.ConnectingOrConnected) return;
-
-            if (!NetLobbyBridge.TryGetRaidScene(out string scene, out string sceneError))
-            {
-                NetLobbyBridge.Report(NetLobbyPhase.Failed, sceneError);
-                GameEvents.RaiseToast(sceneError);
-                return;
-            }
-
-            CharacterClassData selected = _classProvider != null ? _classProvider() : null;
-            if (selected == null)
-            {
-                NetLobbyBridge.Report(NetLobbyPhase.Failed, "choose a class first");
-                return;
-            }
-
-            if (!NetEndpoint.TryParse(_address, out string address, out int port, out string error))
-            {
-                NetLobbyBridge.Report(NetLobbyPhase.Failed, "invalid address: " + error);
-                return;
-            }
-
-            Debug.Log(LogPrefix + "online " + (host ? "host" : "join") + " map=" + (host ? scene : "server-selected") +
-                " address=" + address + " port=" + port + " class=" + selected.classId);
-            NetLobbyBridge.TryStart(host, address, port, selected.classId, out _);
+            var selected = _classProvider?.Invoke();
+            LobbyAccess.Online.StartSession(host, _address, selected ? selected.classId : null);
         }
 
         // ---- view ----------------------------------------------------------------------------------------------
@@ -262,8 +238,8 @@ namespace Emberdelve.UI
         {
             if (!_built || _statusText == null) return;
 
-            NetLobbyPhase phase = NetLobbyBridge.Phase;
-            string status = NetLobbyBridge.Status;
+            NetLobbyPhase phase = LobbyAccess.Online.Phase;
+            string status = LobbyAccess.Online.Status;
             _statusText.text = status.Length == 0
                 ? "Host uses the selected team size. Join follows the server. Both start with base gear."
                 : status;
@@ -277,7 +253,7 @@ namespace Emberdelve.UI
                 default: _statusText.color = new Color(0.8f, 0.76f, 0.68f, 1f); break;
             }
 
-            bool busy = NetLobbyBridge.ConnectingOrConnected;
+            bool busy = LobbyAccess.Online.ConnectingOrConnected;
             _join.gameObject.SetActive(!busy);
             _host.gameObject.SetActive(!busy);
             _cancel.gameObject.SetActive(busy);

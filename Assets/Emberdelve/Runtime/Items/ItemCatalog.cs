@@ -16,10 +16,7 @@ namespace Emberdelve.Items
     /// <item>lookup of a definition by stable item id (<see cref="ItemIdentityRules.IsStableItemId"/> rules);</item>
     /// <item>the single <see cref="ItemInstanceAuthority"/> every minted or restored instance is validated
     /// against, built once and cached (<see cref="TryGetAuthority"/>);</item>
-    /// <item>the only door that mints a Common gear identity for the bag (<see cref="TryMintCommon"/>), which
-    /// refuses any definition object that is not a catalog entry;</item>
-    /// <item>snapshot restore by id (<see cref="TryRestore"/>, <see cref="TryRestoreAll"/>), atomic: an unknown
-    /// id, a malformed record or a duplicate UID refuses the whole batch and produces nothing.</item>
+    /// <item>the reference check required before minting an identity (<see cref="CanMint"/>).</item>
     /// </list>
     ///
     /// Validation (<see cref="Validate"/>): null references, malformed or duplicate item ids, an invalid affix
@@ -33,8 +30,32 @@ namespace Emberdelve.Items
     /// This is this process's own data, not a network authority: a server (U3/U4) still owns minting.
     /// </summary>
     [CreateAssetMenu(menuName = "Emberdelve/09 Item Catalog", fileName = "EmberdelveItemCatalog")]
-    public sealed class ItemCatalog : ScriptableObject
+    public sealed class ItemCatalog : ScriptableObject, IAmmoCatalog
     {
+        bool IAmmoCatalog.HasAmmoDefinitions => this != null;
+        bool IAmmoCatalog.IsRangedWeapon(string weaponId) => FindRangedWeapon(weaponId) != null;
+
+        public WeaponData FindRangedWeapon(string weaponId)
+        {
+            if (items == null) return null;
+            foreach (var item in items)
+                if (item && item.grantedWeapon && item.grantedWeapon.IsRanged && item.grantedWeapon.weaponId == weaponId)
+                    return item.grantedWeapon;
+            return null;
+        }
+
+        bool IAmmoCatalog.TryGetMagazine(string itemId, out string weaponId, out int capacity)
+        {
+            weaponId = null;
+            capacity = 0;
+            if (!TryResolveItem(itemId, out var item, out _) || !item || !item.grantedWeapon || !item.grantedWeapon.IsRanged)
+                return false;
+            weaponId = item.grantedWeapon.weaponId;
+            capacity = item.grantedWeapon.magazineSize;
+            return true;
+        }
+
+
         [Tooltip("Every ItemData asset in the project. Filled by the asset library; never edited at runtime.")]
         [SerializeField] private ItemData[] items = new ItemData[0];
 
@@ -227,27 +248,6 @@ namespace Emberdelve.Items
         }
 
         /// <summary>
-        /// Mints one explicit Common instance (quantity 1) of a catalog gear entry through the supplied issuer.
-        /// A definition that is not a catalog entry is refused with a reason and nothing is minted.
-        /// </summary>
-        public bool TryMintCommon(ItemIdentityIssuer issuer, ItemData definition, out ItemInstance instance,
-            out string reason)
-        {
-            instance = null;
-
-            if (issuer == null)
-            {
-                reason = "no identity issuer was supplied";
-                return false;
-            }
-
-            if (!CanMint(definition, out reason)) return false;
-
-            return issuer.TryCreateInstance(definition, 1, AffixRarity.Common, null, Authority,
-                out instance, out reason);
-        }
-
-        /// <summary>
         /// A rolling authority for one container (a loot table): the table's own item and affix subsets, but
         /// every member must be this catalog's own object. A definition or affix that is not in the catalog is
         /// refused, so a table can restrict what it rolls but can never widen the set of items that exist.
@@ -315,65 +315,6 @@ namespace Emberdelve.Items
             }
 
             return ItemInstanceAuthority.TryCreate(itemList, affixList, out authority, out reason);
-        }
-
-        // ------------------------------------------------------------------ restore
-
-        /// <summary>
-        /// Restore one snapshot against this catalog: the definition and affix definitions are resolved by id
-        /// through the catalog's authority, the UID is read and never minted. Any problem (unknown item id
-        /// included) refuses with a null instance.
-        /// </summary>
-        public bool TryRestore(ItemSnapshot snapshot, out ItemInstance instance, out string reason)
-        {
-            instance = null;
-            if (!TryGetAuthority(out ItemInstanceAuthority authority, out reason))
-            {
-                reason = $"the item catalog is not usable: {reason}";
-                return false;
-            }
-
-            return ItemInstance.TryRestore(snapshot, authority, out instance, out reason);
-        }
-
-        /// <summary>
-        /// Atomic batch restore: either every snapshot restores and none repeats a UID, or the result list is
-        /// null and one reason names the first offender. Nothing is produced for a partly valid batch.
-        /// </summary>
-        public bool TryRestoreAll(IReadOnlyList<ItemSnapshot> snapshots, out List<ItemInstance> restored,
-            out string reason)
-        {
-            restored = null;
-
-            if (snapshots == null)
-            {
-                reason = "no snapshots to restore";
-                return false;
-            }
-
-            List<ItemInstance> staged = new List<ItemInstance>(snapshots.Count);
-            HashSet<Guid> seen = new HashSet<Guid>();
-
-            for (int i = 0; i < snapshots.Count; i++)
-            {
-                if (!TryRestore(snapshots[i], out ItemInstance instance, out string one))
-                {
-                    reason = $"snapshot {i} refused: {one}";
-                    return false;
-                }
-
-                if (!seen.Add(instance.Uid))
-                {
-                    reason = $"snapshot {i} repeats uid {instance.UidText}: one uid is one item";
-                    return false;
-                }
-
-                staged.Add(instance);
-            }
-
-            restored = staged;
-            reason = null;
-            return true;
         }
 
         // ------------------------------------------------------------------ test seam

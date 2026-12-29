@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using Emberdelve.Stats;
+using Emberdelve.Items;
 
 namespace Emberdelve.Data
 {
@@ -9,8 +10,14 @@ namespace Emberdelve.Data
     /// asset through ClassLoadout, so new classes only need a new asset plus a weapon asset.
     /// </summary>
     [CreateAssetMenu(menuName = "Emberdelve/02 Character Class", fileName = "CharacterClassData")]
-    public class CharacterClassData : ScriptableObject
+    public class CharacterClassData : ScriptableObject, IAmmoCarrier
     {
+        bool IAmmoCarrier.HasAmmoConfiguration => this != null;
+        string IAmmoCarrier.PrimaryId => primaryWeapon ? primaryWeapon.weaponId : null;
+        string IAmmoCarrier.SecondaryId => secondaryWeapon ? secondaryWeapon.weaponId : null;
+        int IAmmoCarrier.PrimaryLimit => maxReserveAmmo;
+        int IAmmoCarrier.SecondaryLimit => secondaryMaxReserveAmmo;
+
         [Header("Identity")]
         public string classId = "class";
         public string displayName = "Class";

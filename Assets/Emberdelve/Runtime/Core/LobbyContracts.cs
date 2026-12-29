@@ -49,5 +49,6 @@ namespace Emberdelve.Core
     public static class LobbyAccess
     {
         public static ILobbyFlow Flow { get; internal set; }
+        public static ILobbySession Online { get; internal set; }
     }
 }

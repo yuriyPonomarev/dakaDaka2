@@ -736,4 +736,88 @@ namespace Emberdelve.Items
             return new ItemInstance(uid, definition, quantity, rarity, category, frozenAffixes);
         }
     }
+
+    /// <summary>Item transactions use the validated catalog. The catalog itself never creates live items.</summary>
+    public static class CatalogItems
+    {
+        /// <summary>
+        /// Mints one explicit Common instance (quantity 1) of a catalog gear entry through the supplied issuer.
+        /// A definition that is not a catalog entry is refused with a reason and nothing is minted.
+        /// </summary>
+        public static bool TryMintCommon(this ItemCatalog catalog, ItemIdentityIssuer issuer, ItemData definition, out ItemInstance instance,
+            out string reason)
+        {
+            instance = null;
+
+            if (issuer == null)
+            {
+                reason = "no identity issuer was supplied";
+                return false;
+            }
+
+            if (!catalog.CanMint(definition, out reason)) return false;
+
+            return issuer.TryCreateInstance(definition, 1, AffixRarity.Common, null, catalog.Authority,
+                out instance, out reason);
+        }
+
+        // ------------------------------------------------------------------ restore
+
+        /// <summary>
+        /// Restore one snapshot against this catalog: the definition and affix definitions are resolved by id
+        /// through the catalog's authority, the UID is read and never minted. Any problem (unknown item id
+        /// included) refuses with a null instance.
+        /// </summary>
+        public static bool TryRestore(this ItemCatalog catalog, ItemSnapshot snapshot, out ItemInstance instance, out string reason)
+        {
+            instance = null;
+            if (!catalog.TryGetAuthority(out ItemInstanceAuthority authority, out reason))
+            {
+                reason = $"the item catalog is not usable: {reason}";
+                return false;
+            }
+
+            return ItemInstance.TryRestore(snapshot, authority, out instance, out reason);
+        }
+
+        /// <summary>
+        /// Atomic batch restore: either every snapshot restores and none repeats a UID, or the result list is
+        /// null and one reason names the first offender. Nothing is produced for a partly valid batch.
+        /// </summary>
+        public static bool TryRestoreAll(this ItemCatalog catalog, IReadOnlyList<ItemSnapshot> snapshots, out List<ItemInstance> restored,
+            out string reason)
+        {
+            restored = null;
+
+            if (snapshots == null)
+            {
+                reason = "no snapshots to restore";
+                return false;
+            }
+
+            List<ItemInstance> staged = new List<ItemInstance>(snapshots.Count);
+            HashSet<Guid> seen = new HashSet<Guid>();
+
+            for (int i = 0; i < snapshots.Count; i++)
+            {
+                if (!catalog.TryRestore(snapshots[i], out ItemInstance instance, out string one))
+                {
+                    reason = $"snapshot {i} refused: {one}";
+                    return false;
+                }
+
+                if (!seen.Add(instance.Uid))
+                {
+                    reason = $"snapshot {i} repeats uid {instance.UidText}: one uid is one item";
+                    return false;
+                }
+
+                staged.Add(instance);
+            }
+
+            restored = staged;
+            reason = null;
+            return true;
+        }
+    }
 }

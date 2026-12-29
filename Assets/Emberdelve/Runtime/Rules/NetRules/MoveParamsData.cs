@@ -20,8 +20,8 @@ namespace Emberdelve.Net.Rules
         public int GroundMask;
 
         public bool IsValid =>
-            MoveInputFrame.IsFinite(Walk) && MoveInputFrame.IsFinite(Sprint) && MoveInputFrame.IsFinite(Crouch) &&
-            MoveInputFrame.IsFinite(StandHeight) && MoveInputFrame.IsFinite(CrouchHeight) && MoveInputFrame.IsFinite(JumpHeight) &&
+            float.IsFinite(Walk) && float.IsFinite(Sprint) && float.IsFinite(Crouch) &&
+            float.IsFinite(StandHeight) && float.IsFinite(CrouchHeight) && float.IsFinite(JumpHeight) &&
             Walk > 0f && StandHeight > 0f && CrouchHeight > 0f;
 
         public bool Equals(MoveParamsData other)

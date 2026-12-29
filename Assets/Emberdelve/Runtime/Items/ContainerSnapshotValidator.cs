@@ -35,7 +35,7 @@ namespace Emberdelve.Items
     /// R9: the one place that decides whether a <see cref="ContainerSnapshot"/> is a legal container. All-or-nothing:
     /// the result is either a fully resolved <see cref="ValidatedContainer"/> or a null with ONE reason; nothing is
     /// mutated either way. Item and affix rules are not re-implemented here: gear goes through
-    /// <see cref="ItemCatalog.TryRestore"/> (ItemInstance validation: uid, rarity/affix count, ids, keys, bands,
+    /// <see cref="CatalogItems.TryRestore"/> (ItemInstance validation: uid, rarity/affix count, ids, keys, bands,
     /// steps, categories, quantity 1), carried stacks use <see cref="ItemInstance.TryValidateQuantity"/>. This class
     /// adds only what a container adds: version, kind, grid, checksum, placement/slot rules and uid uniqueness.
     /// </summary>

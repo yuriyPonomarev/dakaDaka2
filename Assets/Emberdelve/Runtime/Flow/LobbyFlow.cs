@@ -2,6 +2,7 @@ using Emberdelve.Core;
 using Emberdelve.Data;
 using Emberdelve.Items;
 using Emberdelve.Rules;
+using Emberdelve.Net.Rules;
 using Emberdelve.Skills;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -9,13 +10,60 @@ using UnityEngine.SceneManagement;
 namespace Emberdelve.Flow
 {
     /// <summary>Coordinates the lobby handoff without retaining a profile across class or scene changes.</summary>
-    internal sealed class LobbyFlow : ILobbyFlow
+    internal sealed class LobbyFlow : ILobbyFlow, ILobbySession
     {
 #if UNITY_EDITOR
         [UnityEditor.InitializeOnLoadMethod]
 #endif
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        private static void Install() => LobbyAccess.Flow = new LobbyFlow();
+        private static void Install()
+        {
+            var flow = new LobbyFlow();
+            LobbyAccess.Flow = flow;
+            LobbyAccess.Online = flow;
+        }
+
+        public bool IsAvailable => NetLobbyBridge.IsAvailable;
+        public bool HasNetworkSession => NetLobbyBridge.HasNetworkSession;
+        public bool ConnectingOrConnected => NetLobbyBridge.ConnectingOrConnected;
+        public NetLobbyPhase Phase => NetLobbyBridge.Phase;
+        public string Status => NetLobbyBridge.Status;
+        public event System.Action Changed
+        {
+            add => NetLobbyBridge.Changed += value;
+            remove => NetLobbyBridge.Changed -= value;
+        }
+
+        public void Cancel() => NetLobbyBridge.Cancel();
+        public void StartPendingRetry() => NetLobbyBridge.StartPendingRetry();
+
+        public void StartSession(bool host, string endpoint, string classId)
+        {
+            if (NetLobbyBridge.ConnectingOrConnected) return;
+
+            if (!NetLobbyBridge.TryGetRaidScene(out string scene, out string sceneError))
+            {
+                NetLobbyBridge.Report(NetLobbyPhase.Failed, sceneError);
+                GameEvents.RaiseToast(sceneError);
+                return;
+            }
+
+            if (classId == null)
+            {
+                NetLobbyBridge.Report(NetLobbyPhase.Failed, "choose a class first");
+                return;
+            }
+
+            if (!NetEndpoint.TryParse(endpoint, out string address, out int port, out string error))
+            {
+                NetLobbyBridge.Report(NetLobbyPhase.Failed, "invalid address: " + error);
+                return;
+            }
+
+            Debug.Log("[Emberdelve][Lobby] online " + (host ? "host" : "join") + " map=" + (host ? scene : "server-selected") +
+                " address=" + address + " port=" + port + " class=" + classId);
+            NetLobbyBridge.TryStart(host, address, port, classId, out _);
+        }
 
         public RoyalePartyMode? Mode => RunContext.SelectedRoyaleMode;
         public RunResult LastResult => RunContext.LastResult;
