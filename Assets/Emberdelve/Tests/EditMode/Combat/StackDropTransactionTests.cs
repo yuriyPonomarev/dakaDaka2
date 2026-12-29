@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using System.Linq;
 using Emberdelve.Core;
@@ -14,14 +15,14 @@ namespace Emberdelve.Combat.Tests
         GameObject _root;
         Inventory _bag;
         ItemData _item;
-        NetRoleKind _priorRole;
+        LaunchMode _priorRole;
         InventorySlot _source;
 
         [SetUp]
         public void SetUp()
         {
-            _priorRole = NetRole.Current;
-            NetRole.ResetToOffline();
+            _priorRole = PlayerView.SceneMode;
+            PlayerView.PreviewMode = LaunchMode.Offline;
             _root = new GameObject("StackDropTransaction");
             _root.SetActive(false);
             _bag = _root.AddComponent<Inventory>();
@@ -38,7 +39,7 @@ namespace Emberdelve.Combat.Tests
         public void TearDown()
         {
             if (_root != null) UnityEngine.Object.DestroyImmediate(_root);
-            NetRole.Set(_priorRole);
+            PlayerView.PreviewMode = _priorRole;
         }
 
         [TestCase(1)]

@@ -53,7 +53,7 @@ namespace Emberdelve.EditorTools
             a.LaunchSkillProjectile(SenderFor(intent.InstigatorCombatId), intent, projectileIndex, out _);
 
         private static LocalCombatAuthority Authority =>
-            GameServices.TryGet<ICombatAuthority>(out ICombatAuthority a) ? a as LocalCombatAuthority : null;
+            CombatRegistry.TryScene(out ICombatAuthority a) ? a as LocalCombatAuthority : null;
 
         private static bool Edit(PlayerRig rig, Action<LocalCombatAuthority.KitEdit> edit)
         {

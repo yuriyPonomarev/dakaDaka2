@@ -1,11 +1,9 @@
 using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using Emberdelve.Core;
 using Emberdelve.Data;
-using Emberdelve.Level;
 using Emberdelve.Net.Rules;
 
 namespace Emberdelve.UI
@@ -231,19 +229,12 @@ namespace Emberdelve.UI
             if (!_built) return;
             SetFocus(false);
 
-            if (NetLobbyBridge.Phase == NetLobbyPhase.Connecting || NetLobbyBridge.Phase == NetLobbyPhase.Connected) return;
+            if (NetLobbyBridge.ConnectingOrConnected) return;
 
-            string modularScenePath = "Assets/Emberdelve/Scenes/" + NetTuning.ModularDungeonSceneName + ".unity";
-            if (NetLobbyBridge.UseEcs && SceneUtility.GetBuildIndexByScenePath(NetLobbyBridge.NetworkFloorPath) < 0)
+            if (!NetLobbyBridge.TryGetRaidScene(out string scene, out string sceneError))
             {
-                NetLobbyBridge.Report(NetLobbyPhase.Failed, "NetworkFloor is not included in this build");
-                return;
-            }
-            if (!NetLobbyBridge.UseEcs && (SceneUtility.GetBuildIndexByScenePath(modularScenePath) < 0 ||
-                Resources.Load<DungeonModuleCatalog>("Emberdelve/DungeonModuleCatalog") == null))
-            {
-                NetLobbyBridge.Report(NetLobbyPhase.Failed, "required Modular Crypts scene/catalog is missing from this build");
-                GameEvents.RaiseToast("This build is missing the required modular crypt scene or catalog.");
+                NetLobbyBridge.Report(NetLobbyPhase.Failed, sceneError);
+                GameEvents.RaiseToast(sceneError);
                 return;
             }
 
@@ -260,7 +251,7 @@ namespace Emberdelve.UI
                 return;
             }
 
-            Debug.Log(LogPrefix + "online " + (host ? "host" : "join") + " map=" + (host ? NetLobbyBridge.UseEcs ? "NetworkFloor" : "modular-3x3" : "server-selected") +
+            Debug.Log(LogPrefix + "online " + (host ? "host" : "join") + " map=" + (host ? scene : "server-selected") +
                 " address=" + address + " port=" + port + " class=" + selected.classId);
             NetLobbyBridge.TryStart(host, address, port, selected.classId, out _);
         }
@@ -286,7 +277,7 @@ namespace Emberdelve.UI
                 default: _statusText.color = new Color(0.8f, 0.76f, 0.68f, 1f); break;
             }
 
-            bool busy = phase == NetLobbyPhase.Connecting || phase == NetLobbyPhase.Connected;
+            bool busy = NetLobbyBridge.ConnectingOrConnected;
             _join.gameObject.SetActive(!busy);
             _host.gameObject.SetActive(!busy);
             _cancel.gameObject.SetActive(busy);

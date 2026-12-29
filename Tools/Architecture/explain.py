@@ -29,15 +29,16 @@ VERBS = {
 
 # The general sheet covers new code even if a topic has no manually listed examples.
 AREAS = {
-    'Editor':'tools', 'Tests':'proof', 'Net':'network','Net.Managed':'network','NetRules':'network',
+    'Editor':'tools', 'Tests':'proof', 'ECS/Net':'network','ECS/App':'raid','ECS/Tests':'proof','ECS/View':'view','ECS/UI':'view',
+    'ECS/Audio':'view','ECS/Simulation':'game','ECS/Components':'game','ECS/Authoring':'assets',
     'Runtime/Net':'network', 'Runtime/Review':'proof', 'Runtime/Flow':'raid',
     'Runtime/Level':'world','Runtime/AI':'world','Runtime/UI':'view','Runtime/Feedback':'view',
     'Runtime/Core':'events','Runtime/Data':'assets','Runtime/Player':'view','Art':'assets'
 }
 PACKAGES = {
-    'ngo':('netcode.gameobjects',),'utp':('transport',),'input':('inputsystem',),
+    'ngo':('netcode',),'utp':('transport',),'input':('inputsystem',),
     'urp':('render-pipelines.universal','render-pipelines.core'),
-    'online':('netcode.gameobjects','transport','collections'),
+    'online':('netcode','transport','collections'),
     'io':('ugui','inputsystem'),'render':('render-pipelines.universal','render-pipelines.core'),
     'physics':('modules.physics',),'storage':('modules.jsonserialize',),
     'verify':('test-framework',),'mcp':('pipeline','ai.assistant','ide.rider','ide.visualstudio'),
@@ -76,7 +77,7 @@ def scope(nodes,paths):
         owners['Packages/manifest.json']='upm'
     if 'role' in keys:
         for i,p in enumerate(paths):
-            if p.endswith('/NetBootstrap.cs'):
+            if p.endswith('/SliceLauncher.cs'):
                 owners[i]='role'
     if 'scene' in keys:
         for i,p in enumerate(paths):
@@ -102,9 +103,9 @@ def scope(nodes,paths):
             if not owners[i]:
                 owners[i] = 'game' if rel.startswith('Runtime/') else 'tools' if '/Editor/' in p else 'world'
         elif 'upm' in keys:
-            if rel.startswith(('Runtime/Rules/','NetRules/')):
+            if rel.startswith('Runtime/Rules/'):
                 owners[i]='pure'
-            elif rel.startswith('Net/'):
+            elif rel.startswith('ECS/Net/'):
                 owners[i]='online'
             elif rel.startswith(('Runtime/Input/','Runtime/UI/')):
                 owners[i]='io'

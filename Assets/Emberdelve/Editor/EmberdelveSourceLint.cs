@@ -26,21 +26,15 @@ namespace Emberdelve.EditorTools
         private static int _warnings;
         private static string _assets;
         private static string _runtime;
-        private static string _net;
-        private static string _netRules;
-        private static List<RpcInfo> _rpcs;
         private static readonly Dictionary<string, string> Cache = new Dictionary<string, string>();
 
         public static void Run()
         {
             _checks = 0;
             _warnings = 0;
-            _rpcs = null;
             Cache.Clear();
             _assets = Application.dataPath.Replace('\\', '/');
             _runtime = Path.Combine(Application.dataPath, "Emberdelve", "Runtime");
-            _net = Path.Combine(Application.dataPath, "Emberdelve", "Net");
-            _netRules = Path.Combine(Application.dataPath, "Emberdelve", "NetRules");
 
             RunRule("BladeDefense/parry-not-consumed-outside-data-types", ParryNotConsumed);
             RunRule("CombatFlow/no-stamina-in-runtime-code", NoStamina);
@@ -53,18 +47,7 @@ namespace Emberdelve.EditorTools
             RunRule("LootPipeline/CreateLocalTrusted-reference-set", IssuerMakerSet);
             RunRule("LootPipeline/chest-run-enemy-wiring", LootWiring);
             RunRule("LootPipeline/DeterministicRng-integer-paths-and-purity", RngPurity);
-            RunRule("Net/rpc-count-nonvacuous", RpcCount);
-            RunRule("Net/rpc-no-identity-parameter", RpcIdentityParameters);
-            RunRule("Net/rpc-no-obsolete-RequireOwnership", RpcRequireOwnership);
-            RunRule("NetMovement/movement-rpcs-exist", MovementRpcs);
-            RunRule("NetCombat+NetSkill/rpcs-outside-development-guard", RpcsOutsideGuard);
-            RunRule("NetCombat+NetSkill/intent-rpc-everyone-permission", IntentRpcPermission);
-            RunRule("NetSkill/forge-and-abuse-probes-inside-development-guard", ProbesInsideGuard);
-            RunRule("NetSkill/no-SkillIntentProofRpc", NoProofRpc);
-            RunRule("NetCombat/server-checks-identity-then-gate-then-execute", ServerOrder);
-            RunRule("NetCombat/client-combat-code-never-applies-damage", ClientNeverDamages);
-            RunRule("NetCombat/server-driven-entry-points", ServerDrivenEntryPoints);
-            RunRule("NetSkill/slot-bound-from-SkillNetLimits", SlotBound);
+            RunRule("ECS/connection-owned-requests", ConnectionOwnedRequests);
             RunRule("RetroVisual/forbidden-call-matcher-self-test", ForbiddenSelfTest);
             RunRule("RetroVisual/EnemyVisualDriver-presentation-only", DriverPresentationOnly);
 
@@ -113,7 +96,6 @@ namespace Emberdelve.EditorTools
 
         private static string[] RuntimeFiles() { return Directory.Exists(_runtime) ? Directory.GetFiles(_runtime, "*.cs", SearchOption.AllDirectories) : new string[0]; }
 
-        private static string[] NetFiles() { return Directory.Exists(_net) ? Directory.GetFiles(_net, "*.cs", SearchOption.AllDirectories) : new string[0]; }
 
         private static string RuntimeRelative(string file) { return file.Substring(_runtime.Length + 1).Replace('\\', '/'); }
 
@@ -422,225 +404,23 @@ namespace Emberdelve.EditorTools
             if (platform.Success) Warn(rule + " (RNG file depends on a platform generator or the engine)", Rel(path), LineOf(code, platform.Index));
         }
 
-        // ------------------------------------------------------------------ Net: [Rpc] structure
+        // ------------------------------------------------------------------ ECS: connection ownership
 
-        private sealed class RpcInfo
+        private static void ConnectionOwnedRequests(string rule)
         {
-            public string File;
-            public int Line;
-            public string Attribute;
-            public string Method;
-            public string Parameters;
-        }
-
-        private static List<RpcInfo> Rpcs()
-        {
-            if (_rpcs != null) return _rpcs;
-            _rpcs = new List<RpcInfo>();
-            foreach (string file in NetFiles())
+            string root = Path.Combine(Application.dataPath, "Emberdelve", "ECS");
+            string net = Path.Combine(root, "Net", "SliceConnectionSystems.cs");
+            if (Missing(rule, net)) return;
+            string code = Code(net);
+            if (!code.Contains("SourceConnection") || !code.Contains("GetComponent<NetworkId>"))
+                Warn(rule + " (missing connection identity)", Rel(net), 0);
+            foreach (var request in new[] { typeof(Emberdelve.Components.InventoryRequest),
+                typeof(Emberdelve.Components.FloorAdmissionRpc), typeof(Emberdelve.Components.PlayerCommand) })
             {
-                string code = Code(file);
-                int from = 0;
-                while (true)
-                {
-                    int at = code.IndexOf("[Rpc(", from, StringComparison.Ordinal);
-                    if (at < 0) break;
-                    from = at + 5;
-                    int close = code.IndexOf(']', at);
-                    int open = close < 0 ? -1 : code.IndexOf('(', close);
-                    int end = open < 0 ? -1 : code.IndexOf(')', open);
-                    if (close < 0 || end < 0) continue;
-                    string head = code.Substring(close + 1, open - close - 1);
-                    Match name = Regex.Match(head, @"(" + Id + @"+)\s*$");
-                    _rpcs.Add(new RpcInfo
-                    {
-                        File = Rel(file),
-                        Line = LineOf(code, at),
-                        Attribute = code.Substring(at, close - at),
-                        Method = name.Success ? name.Groups[1].Value : head.Trim(),
-                        Parameters = code.Substring(open, end - open + 1),
-                    });
-                }
-            }
-
-            return _rpcs;
-        }
-
-        private static void RpcCount(string rule)
-        {
-            int count = Rpcs().Count;
-            if (count < 14) Warn(rule + " (found " + count + ", expected >= 14)", Rel(_net), 0);
-        }
-
-        private static void RpcIdentityParameters(string rule)
-        {
-            Regex identity = new Regex(@"(?i)(player|combat|party|sender|actor)\s*_?id");
-            foreach (RpcInfo r in Rpcs()) if (identity.IsMatch(r.Parameters)) Warn(rule + " (" + r.Method + ")", r.File, r.Line);
-        }
-
-        private static void RpcRequireOwnership(string rule)
-        {
-            foreach (RpcInfo r in Rpcs()) if (r.Attribute.IndexOf("RequireOwnership", StringComparison.Ordinal) >= 0) Warn(rule + " (" + r.Method + ")", r.File, r.Line);
-        }
-
-        private static void MovementRpcs(string rule)
-        {
-            bool submit = false, forge = false, ack = false;
-            foreach (RpcInfo r in Rpcs())
-            {
-                if (r.Method.Contains("SubmitMoveRpc")) submit = true;
-                if (r.Method.Contains("ForgeMoveTestRpc")) forge = true;
-                if (r.Method.Contains("AckRpc")) ack = true;
-            }
-
-            if (!submit) Warn(rule + " (SubmitMoveRpc missing)", Rel(_net), 0);
-            if (!forge) Warn(rule + " (ForgeMoveTestRpc missing)", Rel(_net), 0);
-            if (!ack) Warn(rule + " (AckRpc missing)", Rel(_net), 0);
-        }
-
-        // ------------------------------------------------------------------ Net: development guard and structure
-
-        /// <summary>True when the index lies inside an unclosed "#if DEVELOPMENT_BUILD" block (nested #if blocks are tracked).</summary>
-        private static bool InsideDevelopmentGuard(string text, int index)
-        {
-            string[] lines = text.Substring(0, index).Split('\n');
-            List<bool> stack = new List<bool>();
-            for (int i = 0; i < lines.Length; i++)
-            {
-                string line = lines[i].Trim();
-                if (line.StartsWith("#if ", StringComparison.Ordinal)) stack.Add(line.IndexOf("DEVELOPMENT_BUILD", StringComparison.Ordinal) >= 0 && line.IndexOf('!') < 0);
-                else if (line.StartsWith("#endif", StringComparison.Ordinal) && stack.Count > 0) stack.RemoveAt(stack.Count - 1);
-                else if (line.StartsWith("#else", StringComparison.Ordinal) && stack.Count > 0) stack[stack.Count - 1] = false;
-            }
-
-            for (int i = 0; i < stack.Count; i++) if (stack[i]) return true;
-            return false;
-        }
-
-        private static void RpcsOutsideGuard(string rule)
-        {
-            string path = Path.Combine(_net, "NetPlayerRig.cs");
-            if (Missing(rule, path)) return;
-            string rig = Code(path);
-            string[] names = { "CombatIntentRpc", "CombatResultRpc", "CombatSwingRpc", "CombatShotRpc", "CombatFlightEndRpc", "CombatHitRpc", "EnemyPoseRpc", "EnemyVitalsRpc", "SkillIntentRpc", "SkillResultRpc", "SkillVisualRpc" };
-            foreach (string name in names)
-            {
-                Match m = Regex.Match(rig, @"public\s+void\s+" + name + @"\s*\(");
-                if (!m.Success) Warn(rule + " (" + name + " not found)", Rel(path), 0);
-                else if (InsideDevelopmentGuard(rig, m.Index)) Warn(rule + " (" + name + " is inside the development guard)", Rel(path), LineOf(rig, m.Index));
-            }
-        }
-
-        private static void IntentRpcPermission(string rule)
-        {
-            string path = Path.Combine(_net, "NetPlayerRig.cs");
-            if (Missing(rule, path)) return;
-            string rig = Code(path);
-            foreach (string name in new[] { "CombatIntentRpc", "SkillIntentRpc" })
-            {
-                bool ok = Regex.IsMatch(rig, @"\[Rpc\(\s*SendTo\s*\.\s*Server\s*,\s*InvokePermission\s*=\s*RpcInvokePermission\s*\.\s*Everyone\s*\)\]\s*public\s+void\s+" + name + @"\s*\(");
-                if (!ok) Warn(rule + " (" + name + " is not a default-delivery server RPC with InvokePermission Everyone)", Rel(path), 0);
-            }
-        }
-
-        private static void ProbesInsideGuard(string rule)
-        {
-            string rigPath = Path.Combine(_net, "NetPlayerRig.cs");
-            if (!Missing(rule, rigPath))
-            {
-                string rig = Code(rigPath);
-                foreach (string name in new[] { "ForgeOwnerTestRpc", "ForgeMoveTestRpc" })
-                {
-                    Match m = Regex.Match(rig, @"public\s+void\s+" + name + @"\s*\(");
-                    if (!m.Success || !InsideDevelopmentGuard(rig, m.Index)) Warn(rule + " (" + name + " is not inside the development guard)", Rel(rigPath), m.Success ? LineOf(rig, m.Index) : 0);
-                }
-            }
-
-            string combatSender = Path.Combine(_net, "NetCombatSender.cs");
-            if (!Missing(rule, combatSender))
-            {
-                string code = Code(combatSender);
-                Match m = Regex.Match(code, @"private\s+void\s+Abuse\s*\(");
-                if (!m.Success || !InsideDevelopmentGuard(code, m.Index)) Warn(rule + " (combat Abuse probe is not inside the development guard)", Rel(combatSender), m.Success ? LineOf(code, m.Index) : 0);
-            }
-
-            string skillSender = Path.Combine(_net, "NetSkillSender.cs");
-            if (!Missing(rule, skillSender))
-            {
-                string code = Code(skillSender);
-                foreach (string name in new[] { "RunAbuse", "RunProof" })
-                {
-                    Match m = Regex.Match(code, @"private\s+void\s+" + name + @"\s*\(\s*\)");
-                    if (!m.Success || !InsideDevelopmentGuard(code, m.Index)) Warn(rule + " (" + name + " is not inside the development guard)", Rel(skillSender), m.Success ? LineOf(code, m.Index) : 0);
-                }
-            }
-        }
-
-        private static void NoProofRpc(string rule)
-        {
-            string path = Path.Combine(_net, "NetPlayerRig.cs");
-            if (Missing(rule, path)) return;
-            string rig = Code(path);
-            Match m = Word("SkillIntentProofRpc").Match(rig);
-            if (m.Success) Warn(rule, Rel(path), LineOf(rig, m.Index));
-        }
-
-        private static void ServerOrder(string rule)
-        {
-            string path = Path.Combine(_net, "NetCombatServer.cs");
-            if (Missing(rule, path)) return;
-            string server = Code(path);
-            Match identity = Regex.Match(server, @"IdentityFault\s*\(\s*target\s*,\s*sender");
-            Match gate = Regex.Match(server, @"conn\s*\.\s*Gate\s*\.\s*Submit\s*\(");
-            Match execute = Regex.Match(server, @":\s*Execute\s*\(\s*conn");
-            if (!(identity.Success && gate.Success && execute.Success && gate.Index > identity.Index && execute.Index > gate.Index))
-                Warn(rule + " (identity, then gate, then execute order not found)", Rel(path), 0);
-            if (!Regex.IsMatch(server, @"(?<!" + Id + @")ChargeReject\s*\(\s*sender")) Warn(rule + " (rejects are not charged to the shared ledger)", Rel(path), 0);
-        }
-
-        private static void ClientNeverDamages(string rule)
-        {
-            foreach (string name in new[] { "NetCombatSender.cs", "NetCombatFx.cs", "NetEnemyViews.cs", "NetOwnerCombatView.cs" })
-            {
-                string path = Path.Combine(_net, name);
-                if (Missing(rule, path)) continue;
-                string code = Code(path);
-                if (code.Trim().Length == 0) Warn(rule + " (file is empty)", Rel(path), 0);
-                foreach (Regex bad in new[] { new Regex(@"\.\s*ApplyDamage\s*\("), Word("LocalCombatAuthority"), Word("TryBeginMeleeSwing") })
-                {
-                    Match m = bad.Match(code);
-                    if (m.Success) Warn(rule, Rel(path), LineOf(code, m.Index));
-                }
-            }
-        }
-
-        private static void ServerDrivenEntryPoints(string rule)
-        {
-            string healthPath = Path.Combine(_runtime, "Combat", "HealthComponent.cs");
-            if (!Missing(rule, healthPath))
-            {
-                string health = Code(healthPath);
-                if (!Regex.IsMatch(health, @"ClientBlockedDamage\s*\+\+") || !Regex.IsMatch(health, @"NetRole\s*\.\s*IsClientOnly")) Warn(rule + " (HealthComponent does not refuse damage in a client-only process)", Rel(healthPath), 0);
-            }
-
-            string meleePath = Path.Combine(_runtime, "Combat", "MeleeCombat.cs");
-            if (!Missing(rule, meleePath) && !Word("RemoteDriven").IsMatch(Code(meleePath))) Warn(rule + " (MeleeCombat has no RemoteDriven entry point)", Rel(meleePath), 0);
-            string rangedPath = Path.Combine(_runtime, "Combat", "RangedCombat.cs");
-            if (!Missing(rule, rangedPath) && !Word("ServerReleaseDraw").IsMatch(Code(rangedPath))) Warn(rule + " (RangedCombat has no ServerReleaseDraw entry point)", Rel(rangedPath), 0);
-        }
-
-        private static void SlotBound(string rule)
-        {
-            string casterPath = Path.Combine(_runtime, "Skills", "SkillCaster.cs");
-            Regex limits = new Regex(@"SkillNetLimits\s*\.\s*ActiveSlots");
-            if (!Missing(rule, casterPath) && !limits.IsMatch(Code(casterPath))) Warn(rule + " (SkillCaster does not declare its slots from SkillNetLimits.ActiveSlots)", Rel(casterPath), 0);
-            string gatePath = Path.Combine(_netRules, "SkillIntentGate.cs");
-            if (!Missing(rule, gatePath))
-            {
-                string gate = Code(gatePath);
-                if (!limits.IsMatch(gate)) Warn(rule + " (SkillIntentGate does not bound the slot with SkillNetLimits.ActiveSlots)", Rel(gatePath), 0);
-                Match literal = Regex.Match(gate, @"slot\s*>=\s*\d");
-                if (literal.Success) Warn(rule + " (literal slot bound)", Rel(gatePath), LineOf(gate, literal.Index));
+                foreach (var field in request.GetFields(System.Reflection.BindingFlags.Public |
+                    System.Reflection.BindingFlags.Instance))
+                    if (Regex.IsMatch(field.Name, @"^(?:Owner|Player|Sender|Connection|Network)(?:Id)?$", RegexOptions.IgnoreCase))
+                        Warn(rule + " (caller supplied identity " + request.Name + "." + field.Name + ")", Rel(net), 0);
             }
         }
 

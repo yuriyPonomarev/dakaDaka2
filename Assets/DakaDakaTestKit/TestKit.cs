@@ -2,6 +2,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using Emberdelve.Player;
+using Emberdelve.App;
+using Emberdelve.Components;
+using Unity.Entities;
+using Unity.Transforms;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -26,6 +30,7 @@ namespace DakaDaka.TestKit
         private readonly TestKitDebugView debug = new TestKitDebugView();
         private readonly StringBuilder text = new StringBuilder(2048);
         private PlayerRig local;
+        private SliceLauncher raid;
         private bool panel;
         private float lookupAt, hintUntil, toastUntil, fpsSmoothed = 60f;
         private string toast = "";
@@ -103,7 +108,26 @@ namespace DakaDaka.TestKit
 
         private void FindLocalPlayer()
         {
-            if (Time.unscaledTime < lookupAt && local != null) return;
+            var active = SliceLauncher.Presented;
+            if (active)
+            {
+                if (raid != active)
+                {
+                    local = null;
+                    cameras.BindRaid(active);
+                    free.BindRaid(active);
+                    raid = active;
+                }
+                return;
+            }
+            if (!ReferenceEquals(raid,null))
+            {
+                cameras.BindRaid(null);
+                free.BindRaid(null);
+                raid = null;
+                lookupAt = 0;
+            }
+            if (Time.unscaledTime < lookupAt) return;
             lookupAt = Time.unscaledTime + 1f;
             if (local != null && local.isActiveAndEnabled) return;
             PlayerRig best = null;
@@ -342,6 +366,38 @@ namespace DakaDaka.TestKit
                 GUI.Box(new Rect((w - size.x) * 0.5f, 46f, size.x, size.y), content, toastStyle);
             }
             GUI.matrix = before;
+        }
+    }
+
+    // A client ghost is diagnostic only. Direct changes are restricted to the
+    // authoritative character in a local raid with exactly one admitted connection.
+    internal static class TestKitRaid
+    {
+        public static bool Offline(SliceLauncher raid) => raid && raid == SliceLauncher.Presented &&
+            raid.Launch.Mode == LaunchMode.Offline && raid.Server?.IsCreated == true &&
+            Emberdelve.Core.NetLobbyBridge.AllowsOfflineTools;
+
+        public static bool TryOwner(SliceLauncher raid, out EntityManager em, out Entity actor)
+        {
+            em = default;
+            actor = Entity.Null;
+            if (!Offline(raid)) return false;
+            em = raid.Server.EntityManager;
+            using var peers = em.CreateEntityQuery(typeof(ConnectionState),typeof(Unity.NetCode.NetworkStreamInGame));
+            if (!peers.TryGetSingleton<ConnectionState>(out var peer)) return false;
+            actor = peer.Character;
+            return em.Exists(actor) && em.HasComponent<LocalTransform>(actor) &&
+                em.HasComponent<Health>(actor) && em.GetComponentData<Health>(actor).Value > 0 &&
+                em.HasComponent<RaidSnapshot>(actor) && em.GetComponentData<RaidSnapshot>(actor).Phase == RaidPhase.Running;
+        }
+
+        public static bool Heal(EntityManager em, Entity actor)
+        {
+            var health = em.GetComponentData<Health>(actor);
+            if (health.Value <= 0 || health.Value >= health.Max) return false;
+            health.Value = health.Max;
+            em.SetComponentData(actor,health);
+            return true;
         }
     }
 }

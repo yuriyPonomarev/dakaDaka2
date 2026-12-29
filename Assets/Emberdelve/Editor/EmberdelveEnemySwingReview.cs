@@ -57,7 +57,8 @@ namespace Emberdelve.EditorTools
         /// <summary>Batch entry for the CI mirror only: rebuilds the enemy visuals and the data library (the baked enemy sweeps), then renders.</summary>
         public static void RebuildBatch()
         {
-            UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/Emberdelve/Scenes/Emberdelve_NetBoot.unity");
+            UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene,
+                UnityEditor.SceneManagement.NewSceneMode.Single);
             try
             {
                 EmberdelveEnemyVisualFactory.EnsureAll(true);
@@ -72,7 +73,8 @@ namespace Emberdelve.EditorTools
         /// <summary>Batch entry for the CI mirror only.</summary>
         public static void RenderBatch()
         {
-            UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/Emberdelve/Scenes/Emberdelve_NetBoot.unity");
+            UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene,
+                UnityEditor.SceneManagement.NewSceneMode.Single);
             try { Render(); }
             catch (System.Exception e) { Debug.LogException(e); EditorApplication.Exit(1); return; }
             EditorApplication.Exit(0);

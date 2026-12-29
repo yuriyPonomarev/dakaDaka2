@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using Emberdelve.Core;
 using Emberdelve.Flow;
 using Emberdelve.Level;
@@ -12,7 +13,7 @@ namespace Emberdelve.Level.Tests
         [Test]
         public void AuthorityFloorContentHasSeparateIdsAndCannotBeReboundToAnotherHost()
         {
-            var prior = NetRole.Current; NetRole.ResetToOffline();
+            var prior = PlayerView.SceneMode; PlayerView.PreviewMode = LaunchMode.Offline;
             var first = new GameObject("Floor1"); var second = new GameObject("Floor2");
             var host = new GameObject("Authority"); var other = new GameObject("OtherAuthority");
             try
@@ -37,14 +38,14 @@ namespace Emberdelve.Level.Tests
             finally
             {
                 Object.DestroyImmediate(first); Object.DestroyImmediate(second);
-                Object.DestroyImmediate(host); Object.DestroyImmediate(other); NetRole.Set(prior);
+                Object.DestroyImmediate(host); Object.DestroyImmediate(other); PlayerView.PreviewMode = prior;
             }
         }
 
         [Test]
         public void ClientLegacyPresentationDoesNotDeleteStagedFloorViews()
         {
-            var prior = NetRole.Current; NetRole.Set(NetRoleKind.Client);
+            var prior = PlayerView.SceneMode; PlayerView.PreviewMode = LaunchMode.Client;
             var first = new GameObject("StagedFloor1"); var second = new GameObject("StagedFloor2");
             ChestSpawner legacy = null;
             try
@@ -62,7 +63,7 @@ namespace Emberdelve.Level.Tests
             finally
             {
                 if (legacy != null) Object.DestroyImmediate(legacy.gameObject);
-                Object.DestroyImmediate(first); Object.DestroyImmediate(second); NetRole.Set(prior);
+                Object.DestroyImmediate(first); Object.DestroyImmediate(second); PlayerView.PreviewMode = prior;
             }
         }
     }

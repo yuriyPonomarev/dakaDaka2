@@ -7,10 +7,11 @@ using Unity.Physics;
 
 namespace Emberdelve.Components
 {
-    // The local NGO world has no SliceRoom and never runs this simulation.
+    // Worlds without a raid room never run this simulation.
     public struct SliceRoom : IComponentData
     {
         public Entity Player, Enemy;
+        public bool FreezeEnemies;
         public const int Protocol = 18, Hz = 90, History = 32;
     }
 
@@ -26,7 +27,7 @@ namespace Emberdelve.Components
     public struct SliceControl : IComponentData
     {
         public PlayerCommand Next;
-        public bool Automated, Locked, BagOpen, EffectsOpen;
+        public bool Automated, Locked, BagOpen, EffectsOpen, FreeCamera;
         public int Preset;
         public uint Skills;
         public float2 Aim;
@@ -80,7 +81,19 @@ namespace Emberdelve.Components
             id > 3 ? (Rules.CryptPostPlan.Kind)(id-3) : Rules.CryptPostPlan.Kind.None;
     }
     public struct ViewId : ICleanupComponentData { public int Value; }
-    public struct FootstepPhase : IComponentData { public float Distance; public float3 Previous; public bool Started; public int Cooldown, Landing; }
+    public struct FootstepPhase : IComponentData
+    {
+        public float Distance;
+        public float3 Previous;
+        public bool Started;
+        public int Cooldown, Landing;
+        public static float Stride(bool crouched) => crouched ? .72f : 1.55f;
+        public static float Gain(bool crouched) => crouched ? .22f : .45f;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        public int Requests, JumpRequests, LandingRequests;
+        public float LastGain;
+#endif
+    }
     public struct Health : IComponentData
     {
         [GhostField] public float Value;

@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using System.Linq;
 using Emberdelve.Core;
@@ -44,17 +45,17 @@ namespace Emberdelve.Combat.Tests
         ItemData _item;
         Ground _ground;
         IGroundItemSink _previousSink;
-        NetRoleKind _previousRole;
+        LaunchMode _previousRole;
         RunDirector _previousDirector;
         [SetUp] public void SetUp()
         {
             // These transaction fixtures deliberately use the no-director ground-sink seam.
             // An ambient scene/session service must not admit or reject this isolated test rig.
-            GameServices.TryGet<RunDirector>(out _previousDirector);
-            GameServices.Unregister<RunDirector>(_previousDirector);
-            _previousRole = NetRole.Current; NetRole.ResetToOffline();
-            _previousSink = LocalInventoryAuthority.GroundSinkOverride;
-            _ground = new Ground(); LocalInventoryAuthority.GroundSinkOverride = _ground;
+            Emberdelve.Flow.RunDirector.TryScene(out _previousDirector);
+            Emberdelve.Flow.RunDirector.ReleasePreview(_previousDirector);
+            _previousRole = PlayerView.SceneMode; PlayerView.PreviewMode = LaunchMode.Offline;
+            _previousSink = PreviewInventoryCommands.GroundSinkOverride;
+            _ground = new Ground(); PreviewInventoryCommands.GroundSinkOverride = _ground;
             _root = new GameObject("StackDropAuthority"); _root.SetActive(false);
             _bag = _root.AddComponent<Inventory>(); var equipment = _root.AddComponent<Equipment>();
             _rig = _root.AddComponent<PlayerRig>(); _root.SetActive(true);
@@ -67,10 +68,10 @@ namespace Emberdelve.Combat.Tests
         }
         [TearDown] public void TearDown()
         {
-            LocalInventoryAuthority.GroundSinkOverride = _previousSink;
+            PreviewInventoryCommands.GroundSinkOverride = _previousSink;
             if (_root != null) UnityEngine.Object.DestroyImmediate(_root);
-            NetRole.Set(_previousRole);
-            if (_previousDirector != null) GameServices.Register<RunDirector>(_previousDirector);
+            PlayerView.PreviewMode = _previousRole;
+            if (_previousDirector != null) Emberdelve.Flow.RunDirector.SetPreview(_previousDirector);
             _previousDirector = null;
         }
         InventoryCommand Command(InventoryCommandKind kind)

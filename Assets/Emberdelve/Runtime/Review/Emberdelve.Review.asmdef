@@ -9,6 +9,8 @@
     "Unity.NetCode",
     "Unity.Mathematics",
     "Unity.Transforms",
+    "Unity.CharacterController",
+    "Unity.Physics",
     "Emberdelve.Rules",
     "Unity.InputSystem",
     "Unity.RenderPipelines.Core.Runtime",

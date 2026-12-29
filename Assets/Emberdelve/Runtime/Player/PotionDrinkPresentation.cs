@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using Emberdelve.Core;
 using Emberdelve.Items;
 using UnityEngine;
@@ -24,12 +25,12 @@ namespace Emberdelve.Player
             get { if (_channel == null) _channel = GetComponent<ConsumableChannel>(); return _channel; }
         }
         public bool IsDrinking => _rig != null && !_rig.IsDead && !_rig.IsExtracted &&
-            (NetRole.IsClientOnly ? _networkDrinking : Channel != null && Channel.IsChanneling);
+            (PlayerView.SceneMode == LaunchMode.Client ? _networkDrinking : Channel != null && Channel.IsChanneling);
         // A newly selected stack must not inherit the previous stack's unfinished gesture.
         // On clients the replicated pose and consumption state already come from the server.
-        internal bool IsUsingHeldStack => IsDrinking && (NetRole.IsClientOnly ||
+        internal bool IsUsingHeldStack => IsDrinking && (PlayerView.SceneMode == LaunchMode.Client ||
             (_rig.Inventory != null && Channel.ChannelStackId == _rig.Inventory.HeldStackId));
-        public float Progress => !IsDrinking ? 0f : NetRole.IsClientOnly
+        public float Progress => !IsDrinking ? 0f : PlayerView.SceneMode == LaunchMode.Client
             ? Mathf.Clamp01(_progress + Mathf.Min(.15f, Time.unscaledTime - _sampledAt) / Mathf.Max(.01f, _duration))
             : Channel.ChannelProgress;
         public void ApplyNetwork(bool drinking, float progress, float duration)

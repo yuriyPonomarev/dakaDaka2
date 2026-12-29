@@ -30,8 +30,9 @@ namespace Emberdelve.Flow
         private static void Bind()
         {
             pending = null;
+            PlayerView.ReadSceneMode = () => SliceLauncher.SceneMode;
             SliceLauncher.TakeLobbyConnection = ConsumeConnection;
-            if (NetLobbyBridge.UseEcs) NetLobbyBridge.Register(StartOnline,null);
+            NetLobbyBridge.Register(StartOnline,null);
             View.RoomViewSystem.LoadModules = (resource,ready) =>
             {
                 var catalog = ready as Level.DungeonModuleCatalog;
@@ -68,7 +69,7 @@ namespace Emberdelve.Flow
 
         private static string StartOnline(bool host, string address, int port, string classId, string slot)
         {
-            if (pending != null || OfflineProfileSession.HasRaid || NetRole.IsNetworked)
+            if (pending != null || OfflineProfileSession.HasRaid || NetLobbyBridge.HasNetworkSession)
                 return "another raid is active";
             if (port < 1 || port > ushort.MaxValue || !Net.Rules.NetEndpoint.TryParse(address,out var ip,out _,out _)
                 || ip != address || (!host && ip == "0.0.0.0")) return "invalid raid endpoint";
@@ -144,7 +145,7 @@ namespace Emberdelve.Flow
             if (committed != 0 || profile.ActiveRaid != raid) return;
             if (lobby)
             {
-                if (admitted) OfflineProfileSession.Complete(false,null,out _);
+                if (admitted) OfflineProfileSession.Settle(raid,null,new OfflineAmmunition(),out _);
                 else OfflineProfileSession.CancelDeparture(out _);
             }
             else profile.FinishRaid(raid,admitted ? null : entry,admitted ? new OfflineAmmunition() : ammo,out _,!admitted);
@@ -171,7 +172,7 @@ namespace Emberdelve.Flow
                 }
                 else reserves = new OfflineAmmunition();
             }
-            bool saved = lobby ? OfflineProfileSession.SettleEcs(raid,returning,reserves,out error)
+            bool saved = lobby ? OfflineProfileSession.Settle(raid,returning,reserves,out error)
                 : profile.FinishRaid(raid,returning,reserves,out error);
             if (!saved) return false;
             committed = result.Number;

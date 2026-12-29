@@ -48,32 +48,6 @@
         "com.dbrizov.naughtyattributes": "2.0.7"
       }
     },
-    "com.hairibar.ragdoll": {
-      "version": "file:com.hairibar.ragdoll-1.4.1.tgz",
-      "depth": 0,
-      "source": "local-tarball",
-      "dependencies": {
-        "com.unity.modules.physics": "1.0.0",
-        "com.unity.modules.animation": "1.0.0",
-        "com.unity.modules.imgui": "1.0.0",
-        "com.dbrizov.naughtyattributes": "2.0.7",
-        "com.hairibar.engineextensions": "2.3.0",
-        "com.hairibar.naughtyextensions": "1.3.0"
-      }
-    },
-    "com.nickmaltbie.openkcc": {
-      "version": "file:com.nickmaltbie.openkcc-1.5.0.tgz",
-      "depth": 0,
-      "source": "local-tarball",
-      "dependencies": {
-        "com.nickmaltbie.screenmanager": "3.2.0",
-        "com.nickmaltbie.statemachineunity": "1.4.0",
-        "com.nickmaltbie.testutilsunity": "1.1.0",
-        "com.unity.editorcoroutines": "1.0.0",
-        "com.unity.inputsystem": "1.5.0",
-        "com.unity.ugui": "2.0.0"
-      }
-    },
     "com.nickmaltbie.screenmanager": {
       "version": "file:com.nickmaltbie.screenmanager-3.2.0.tgz",
       "depth": 0,
@@ -328,15 +302,6 @@
       },
       "url": "https://packages.unity.com"
     },
-    "com.unity.netcode.gameobjects": {
-      "version": "file:com.unity.netcode.gameobjects-2.7.0-dakadaka.tgz",
-      "depth": 0,
-      "source": "local-tarball",
-      "dependencies": {
-        "com.unity.nuget.mono-cecil": "1.11.4",
-        "com.unity.transport": "2.6.0"
-      }
-    },
     "com.unity.nuget.mono-cecil": {
       "version": "1.11.6",
       "depth": 1,
@@ -555,12 +520,6 @@
         "com.unity.shadergraph": "17.2.0",
         "com.unity.render-pipelines.core": "17.2.0"
       }
-    },
-    "com.unityessentials.humanoid.ragdollbuilder": {
-      "version": "file:com.unityessentials.humanoid.ragdollbuilder-2.0.8-dakadaka.3.tgz",
-      "depth": 0,
-      "source": "local-tarball",
-      "dependencies": {}
     },
     "com.wouterapts.openik": {
       "version": "file:com.wouterapts.openik-1.0.0.tgz",

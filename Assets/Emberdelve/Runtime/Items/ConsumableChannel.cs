@@ -10,7 +10,7 @@ namespace Emberdelve.Items
 {
     /// <summary>
     /// D3c: the timed half of using a consumable, owned by the inventory command authority (R6b2: consumable effects are
-    /// authority-owned). <see cref="LocalInventoryAuthority"/> is the only caller of <see cref="TryBegin"/> and
+    /// authority-owned). The preview inventory is the only caller of <see cref="TryBegin"/> and
     /// <see cref="StartHeal"/>; the channel then runs on its own clock.
     ///
     /// Rules (decision recorded in Docs/Tasks/D3c.md):

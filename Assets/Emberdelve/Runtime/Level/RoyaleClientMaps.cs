@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using System.Collections.Generic;
 using Emberdelve.Core;
@@ -22,7 +23,7 @@ namespace Emberdelve.Level
         public bool TryRetire(int floor, uint initialHash, uint destinationHash, out string reason)
         {
             reason = "Retirement does not match installed destination";
-            if (!NetRole.IsClientOnly || floor < 1 || floor > 2 || _initial == null
+            if (PlayerView.SceneMode != LaunchMode.Client || floor < 1 || floor > 2 || _initial == null
                 || !_maps.TryGetValue(floor + 1, out var destination)
                 || destination.snapshot.InitialHash != initialHash || destination.snapshot.Hash != destinationHash) return false;
             if (_retired.Contains(floor)) { reason = null; return true; }
@@ -38,7 +39,7 @@ namespace Emberdelve.Level
         public bool TryApply(RoyaleMapSnapshot snapshot, out string reason)
         {
             reason = "Destination geometry is not ready";
-            if (!NetRole.IsClientOnly || snapshot == null || _initial == null || _catalog == null
+            if (PlayerView.SceneMode != LaunchMode.Client || snapshot == null || _initial == null || _catalog == null
                 || !_initial.AcceptsSessionPlan || !_initial.RuntimeMapValidationComplete) return false;
             if (_retired.Contains(snapshot.Floor)) { reason = "Destination has retired"; return false; }
             var initialPlan = _initial.CopyAppliedPlan(); var plan = snapshot.CopyPlan();

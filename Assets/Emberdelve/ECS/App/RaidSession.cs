@@ -36,6 +36,12 @@ namespace Emberdelve.App
         public bool Running => Clients != null || Server != null;
         private double receiptAt, retryAt, startedAt;
         private bool staged, admitted, connected, settled, ending;
+        private string quitFile;
+        private double nextQuitCheck;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private ulong observedRaid;
+        private double nextObservation;
+#endif
 
         private void ConfigureRaid()
         {
@@ -55,13 +61,26 @@ namespace Emberdelve.App
                 Mode = args[i] == "-ember-ecs-server" ? LaunchMode.Dedicated :
                     args[i] == "-ember-ecs-host" ? LaunchMode.Host : LaunchMode.Client;
                 if (++i >= args.Length) throw new ArgumentException("Expected address:port");
-                var parts = args[i].Split(':');
-                if (parts.Length != 2 || !ushort.TryParse(parts[1],out Port) || Port == 0)
-                    throw new ArgumentException("Invalid address:port");
-                HostAddress = parts[0];
+                if (string.IsNullOrWhiteSpace(args[i]) ||
+                    !Net.Rules.NetEndpoint.TryParse(args[i],out HostAddress,out int port,out _))
+                    throw new ArgumentException("Expected an IPv4 address and a valid port");
+                Port = (ushort)port;
                 ListenExternal = Mode != LaunchMode.Client && HostAddress == "0.0.0.0";
                 if (ListenExternal) HostAddress = "127.0.0.1";
                 Players = 1;
+                int hero = Array.IndexOf(args, "-ember-class");
+                if (hero >= 0 && hero + 1 < args.Length)
+                {
+                    LocalKit = args[hero + 1] switch
+                    {
+                        "archer" => SliceLoadout.Archer,
+                        "warrior" => SliceLoadout.Warrior,
+                        _ => throw new ArgumentException("Expected warrior or archer")
+                    };
+                }
+                int stop = Array.IndexOf(args, "-ember-ecs-quit-file");
+                if (Mode == LaunchMode.Dedicated && stop >= 0 && stop+1 < args.Length)
+                    quitFile = System.IO.Path.GetFullPath(args[stop+1]);
                 return;
             }
             // Entering NetworkFloor through preparation has a live departure lease.
@@ -86,6 +105,11 @@ namespace Emberdelve.App
         private void TickSession()
         {
             double now = Time.realtimeSinceStartupAsDouble;
+            if (quitFile != null && now >= nextQuitCheck)
+            {
+                nextQuitCheck = now + .5;
+                if (System.IO.File.Exists(quitFile)) { ending = true; Application.Quit(); return; }
+            }
             if (now < retryAt) return;
             // Staging copies the loadout. A disconnection before the server admits
             // the player must return the lease and the original equipment.
@@ -94,6 +118,13 @@ namespace Emberdelve.App
                 using var members = Server.EntityManager.CreateEntityQuery(typeof(ConnectionState),typeof(NetworkStreamInGame));
                 admitted = members.TryGetSingleton<ConnectionState>(out var member) && member.Character != Entity.Null;
             }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (admitted && Launch.Mode == LaunchMode.Offline && Launch.RaidNumber != observedRaid && now >= nextObservation)
+            {
+                nextObservation = now + .25;
+                if (ModularOfflineRunProof.Observe(Server, Launch.RaidNumber)) observedRaid = Launch.RaidNumber;
+            }
+#endif
             if (Clients.Length > 0)
             {
                 var received = clientReceipts.GetSingleton<RaidReceipt>().Result;

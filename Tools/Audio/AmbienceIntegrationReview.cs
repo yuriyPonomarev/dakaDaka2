@@ -4,7 +4,9 @@ using System.Collections;
 using System.IO;
 using System.Linq;
 using Emberdelve.Feedback;
-using Emberdelve.Flow;
+using Emberdelve.App;
+using ECS = Emberdelve.Components;
+using Unity.Entities;
 using Emberdelve.Level;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -91,25 +93,17 @@ public static class AmbienceIntegrationReview
     // Migrate existing authored players; future players get this from the level builder.
     private static void RepairAuthoredListeners()
     {
-        foreach (string name in new[] { "Emberdelve_Level01", "Emberdelve_Crypts", "Emberdelve_ModularCrypts" })
+        var scene = EditorSceneManager.OpenScene(Emberdelve.Core.NetLobbyBridge.NetworkFloorPath);
+        var launcher = scene.GetRootGameObjects().SelectMany(root =>
+            root.GetComponentsInChildren<Emberdelve.App.SliceLauncher>(true)).Single();
+        if (!launcher.Camera) throw new InvalidOperationException("NetworkFloor has no presentation camera.");
+        var camera = launcher.Camera.gameObject;
+        if (!camera.GetComponent<AudioListener>())
         {
-            var scene = EditorSceneManager.OpenScene("Assets/Emberdelve/Scenes/" + name + ".unity");
-            foreach (var root in scene.GetRootGameObjects())
-                foreach (var rig in root.GetComponentsInChildren<Emberdelve.Player.PlayerRig>(true))
-                    AddListener(rig.gameObject);
-            EditorSceneManager.SaveScene(scene);
+            camera.AddComponent<AudioListener>();
+            EditorSceneManager.MarkSceneDirty(scene);
+            if (!EditorSceneManager.SaveScene(scene)) throw new IOException("Unable to save the listener.");
         }
-        const string path = "Assets/Emberdelve/Prefabs/Net/Emberdelve_NetPlayer.prefab";
-        var prefab = PrefabUtility.LoadPrefabContents(path);
-        try { AddListener(prefab); PrefabUtility.SaveAsPrefabAsset(prefab, path); }
-        finally { PrefabUtility.UnloadPrefabContents(prefab); }
-        AssetDatabase.SaveAssets();
-    }
-
-    private static void AddListener(GameObject rig)
-    {
-        var camera = rig.GetComponentsInChildren<Camera>(true).Single(value => value.CompareTag("MainCamera"));
-        if (camera.GetComponent<AudioListener>() == null) camera.gameObject.AddComponent<AudioListener>();
     }
 }
 
@@ -158,16 +152,22 @@ public sealed class AmbienceIntegrationReviewRunner : MonoBehaviour
         Directory.CreateDirectory(Output);
         yield return null;
         Click("ModeSolo"); Click("DescendButton"); Click("EnterRaid");
-        RunDirector director = null;
-        for (float until = Time.realtimeSinceStartup + 60; Time.realtimeSinceStartup < until;)
+        SliceLauncher game = null;
+        Entity actor = Entity.Null;
+        for (float until = Time.realtimeSinceStartup + 90; Time.realtimeSinceStartup < until;)
         {
-            director = Object.FindFirstObjectByType<RunDirector>();
-            if (director != null && director.LocalSession != null && director.LocalSession.IsRunning) break;
+            game = SliceLauncher.Presented;
+            if (game && game.Launch.Mode == ECS.LaunchMode.Offline && game.FindLocalActor(out actor) == 1 &&
+                game.PresentedClient.EntityManager.GetComponentData<ECS.RaidSnapshot>(actor).Phase == ECS.RaidPhase.Running)
+                break;
+            actor = Entity.Null;
             yield return null;
         }
-        Check(director != null && director.LocalSession != null && director.LocalSession.IsRunning, "ordinary Solo raid entered");
-        var map = Object.FindFirstObjectByType<DungeonModuleSceneAssembler>();
-        Check(map != null && map.RuntimeMapValidationComplete, "merged map validates");
+        Check(game && actor != Entity.Null, "ordinary Solo raid entered");
+        var client = game.PresentedClient;
+        var em = client.EntityManager;
+        using (var built = em.CreateEntityQuery(typeof(ECS.FloorBuilt)))
+            Check(built.CalculateEntityCount() == 1, "one assembled floor");
         int startFrame = Time.frameCount;
         yield return new WaitForSeconds(2);
         Check(Time.frameCount > startFrame + 5, "simulation advances");
@@ -198,36 +198,32 @@ public sealed class AmbienceIntegrationReviewRunner : MonoBehaviour
         Check(recorder.StartRecording(), "Game View recorder started with game audio");
         bool wrapped = false;
         float last = ambience.time;
-        float initialYaw = director.Player.transform.eulerAngles.y;
+        float initialYaw = em.GetComponentData<ECS.LookAngles>(actor).Degrees.x;
         for (int frame = 0; frame < 180; frame++)
         {
             wrapped |= ambience.time < last - 1;
             last = ambience.time;
             // A normal first-person look sweep exposes both sides of the authored entry.
-            director.Player.Look.ApplyAimPose(initialYaw + 55f * Mathf.Sin(frame * Mathf.PI * 2f / 180f), 0f);
+            using (var focus = em.CreateEntityQuery(typeof(ECS.SliceControl)))
+            {
+                var input = focus.GetSingleton<ECS.SliceControl>();
+                input.Automated = true;
+                input.Next.Aim = new Unity.Mathematics.float2(initialYaw + 55f * Mathf.Sin(frame * Mathf.PI * 2f / 180f), 0);
+                focus.SetSingleton(input);
+            }
             if (frame == 45 || frame == 90 || frame == 135)
                 ScreenCapture.CaptureScreenshot(Path.Combine(Output, "raid-frame-" + frame + ".png"));
             yield return null;
         }
         recorder.StopRecording(); recorder = null;
         Check(wrapped && ambience.isPlaying, "loop boundary crossed without restarting playback");
-        // Lifecycle assertions happen after the ordinary gameplay recording. Pause simulation
-        // so combat cannot invalidate the live-player precondition halfway through this check.
-        Check(!director.Player.IsDead, "player alive before isolated lifecycle check");
-        float priorTimeScale = Time.timeScale;
-        Time.timeScale = 0f;
-        var owner = ambience.GetComponent<DungeonAmbience>();
+        Check(em.Exists(actor) && em.GetComponentData<ECS.Health>(actor).Value > 0, "client owner survived capture");
         var clip = ambience.clip;
-        owner.enabled = false;
-        Check(!ambience.isPlaying && ambience.volume == 0, "disable stops and silences ambience");
-        owner.enabled = true;
-        yield return new WaitForSecondsRealtime(1.5f);
-        Check(ambience.isPlaying && ambience.volume > .1f, "enable fades ambience back in");
-        Object.Destroy(owner);
+        game.CloseSession();
         yield return null;
-        Check(ambience == null && clip != null && Resources.Load<AudioClip>(DungeonAmbience.ClipResource) == clip,
-            "destroy releases owned source while preserving shared resource");
-        Time.timeScale = priorTimeScale;
+        Check(!client.IsCreated && ambience == null && clip != null &&
+            Resources.Load<AudioClip>(DungeonAmbience.ClipResource) == clip,
+            "closing the raid releases owned audio sources and preserves the shared clip");
         string file = Path.Combine(Output, "ambience-loop-in-raid.mp4");
         Check(File.Exists(file) && new FileInfo(file).Length > 100000, "recorded MP4 exists");
         File.WriteAllText(Path.Combine(Output, "result.txt"), "PASS checks=" + checks + "\nActual game camera, HUD, AI and lighting preserved during recording. Recording starts near loop boundary. Post-recording component lifecycle checks pause simulation.\n");

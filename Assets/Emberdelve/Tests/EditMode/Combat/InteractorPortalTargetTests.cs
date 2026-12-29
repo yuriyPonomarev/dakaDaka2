@@ -43,18 +43,14 @@ namespace Emberdelve.Combat.Tests
             Physics.SyncTransforms();
         }
 
-        [TestCase(false, false)]
-        [TestCase(true, false)]
-        [TestCase(false, true)]
-        [TestCase(true, true)]
-        public void RealOverlapFindsPortalInterfaceBehindVisual(bool replicated, bool childCollider)
+        [TestCase(false)]
+        [TestCase(true)]
+        public void RealOverlapFindsPortalInterfaceBehindVisual(bool childCollider)
         {
             // Use the real production factory: it installs DescentPortalVisual before the slot.
             _portal = DescentPortalVisual.Create(null, "PortalTarget", null, 31);
             _portal.transform.position = _actor.transform.position + Vector3.up + Vector3.forward * 1.5f;
-            IInteractable target = replicated
-                ? (IInteractable)_portal.AddComponent<ReplicatedDescentPortalSlot>()
-                : _portal.AddComponent<DescentPortalSlot>();
+            IInteractable target = _portal.AddComponent<DescentPortalSlot>();
             if (childCollider)
             {
                 _portal.GetComponent<BoxCollider>().enabled = false;
@@ -65,7 +61,7 @@ namespace Emberdelve.Combat.Tests
             }
             Physics.SyncTransforms();
             var found = (IInteractable)typeof(Interactor).GetMethod("ResolveTarget", Private).Invoke(_interactor, null);
-            Assert.That(found, Is.SameAs(target), "The actual physics probe must resolve the authority/replicated slot through its interface");
+            Assert.That(found, Is.SameAs(target), "The actual physics probe must resolve the portal slot through its interface");
         }
     }
 }

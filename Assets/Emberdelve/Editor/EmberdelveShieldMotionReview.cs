@@ -138,7 +138,8 @@ namespace Emberdelve.EditorTools
         /// <summary>Batch entry for the CI mirror only: guard stills of the short sword and the two-handed sword.</summary>
         public static void RenderGuardBatch()
         {
-            UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/Emberdelve/Scenes/Emberdelve_NetBoot.unity");
+            UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene,
+                UnityEditor.SceneManagement.NewSceneMode.Single);
             try
             {
                 string text = RenderGuardStill("2h", EmberdelveViewmodelPreview.FindWeapon("two_handed_sword"), true)
@@ -161,7 +162,8 @@ namespace Emberdelve.EditorTools
         public static void RenderAllBatch()
         {
             // Batch Unity starts in an unsaved untitled scene, which cannot host the preview's additive scene.
-            UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/Emberdelve/Scenes/Emberdelve_NetBoot.unity");
+            UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene,
+                UnityEditor.SceneManagement.NewSceneMode.Single);
             try { RenderTwoHanded(); }
             catch (System.Exception e) { Debug.LogException(e); EditorApplication.Exit(1); return; }
             EditorApplication.Exit(0);

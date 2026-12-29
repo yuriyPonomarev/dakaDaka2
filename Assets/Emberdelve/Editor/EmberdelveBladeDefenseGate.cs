@@ -67,7 +67,7 @@ namespace Emberdelve.EditorTools
             Section("endurance (empty pool)", EnduranceSection);
             Section("damage through the resolver", ResolverSection);
             Section("shields never parry", ShieldSection);
-            Section("wire", WireSection);
+            Section("ghost attack", GhostAttackSection);
             Debug.Log(Tag + " " + (_failures == 0 ? "PASS" : "FAIL") + " checks=" + _checks + " failures=" + _failures);
             EmberdelveGateExit.Exit(_failures == 0 ? 0 : 1);
         }
@@ -730,36 +730,23 @@ namespace Emberdelve.EditorTools
         }
 
         // ---------------------------------------------------------------------------------------------
-        // 8. the presentation event carries the committed trajectory
-        // ---------------------------------------------------------------------------------------------
-
-        private static void WireSection()
+        // A ghost carries the committed attack step, start tick and aim. The path
+        // belongs to the baked weapon, so there is no second trajectory in the packet.
+        private static void GhostAttackSection()
         {
-            EnsureData();
-            if (Cases.Count == 0) { Check(false, "wire: no cases"); return; }
-
-            foreach (Case c in Cases)
-            {
-                int k = GridFor(c);
-                BladeWarning w = BladeWarning.Describe(c.Pattern, c.Weapon, TestEye, TestYaw, TestPitch, _flow, k);
-                Emberdelve.Net.CombatSwingWire wire = default(Emberdelve.Net.CombatSwingWire);
-                wire.SetWarning(in w, true);
-                Check(wire.TrajectoryKind == w.Trajectory && wire.HeightBand == w.Height, c.Name + ": the swing event carries the warning's trajectory and height band");
-                Near(w.AimYaw, wire.AimYaw, 1e-6f, c.Name + ": event yaw");
-                Near(w.AimPitch, wire.AimPitch, 1e-6f, c.Name + ": event pitch");
-                Near(w.MinBladeYaw, wire.MinBladeYaw, 1e-6f, c.Name + ": event min blade yaw");
-                Near(w.MaxBladeYaw, wire.MaxBladeYaw, 1e-6f, c.Name + ": event max blade yaw");
-                Near(w.MinBladePitch, wire.MinBladePitch, 1e-6f, c.Name + ": event min blade pitch");
-                Near(w.MaxBladePitch, wire.MaxBladePitch, 1e-6f, c.Name + ": event max blade pitch");
-                Near(w.Reach, wire.Reach, 1e-6f, c.Name + ": event reach");
-                Check(wire.Committed == 1, c.Name + ": event carries the aim-committed flag");
-            }
-
-            // a wire byte that is not a known class decodes to "none", never to a made-up one
-            Emberdelve.Net.CombatSwingWire junk = default(Emberdelve.Net.CombatSwingWire);
-            junk.Trajectory = 200;
-            junk.Height = 200;
-            Check(junk.TrajectoryKind == BladeTrajectory.None && junk.HeightBand == BladeHeight.Unspecified, "unknown wire bytes decode to none / unspecified");
+            var swing = new Emberdelve.Components.WeaponState {
+                Started = new Unity.NetCode.NetworkTick(33), Step = 1, Swings = 12,
+                Phase = Emberdelve.Components.AttackPhase.Windup
+            };
+            var window = new Emberdelve.Components.SwingWindow();
+            Check(window.Observe(in swing), "committed swing starts one presentation window");
+            swing.Phase = Emberdelve.Components.AttackPhase.Active;
+            Check(!window.Observe(in swing), "same swing keeps its presentation window");
+            foreach (string field in new[] { "Started", "Step", "Swings", "Phase", "Weapon", "Stopped" })
+                Check(typeof(Emberdelve.Components.WeaponState).GetField(field)
+                    .IsDefined(typeof(Unity.NetCode.GhostFieldAttribute), false), field + " is replicated");
+            Check(typeof(Emberdelve.Components.LookAngles).GetField("Degrees")
+                .IsDefined(typeof(Unity.NetCode.GhostFieldAttribute), false), "aim is replicated");
         }
     }
 }

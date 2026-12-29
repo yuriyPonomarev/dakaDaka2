@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -134,8 +135,10 @@ namespace Emberdelve.Items
         // Local identity plumbing (U2B4). A local trusted issuer for one process, not a network authority.
         private ItemIdentityIssuer _issuer;
         private Equipment _equipment;
-        [NonSerialized] private LocalInventoryAuthority _localAuthority;
-        [NonSerialized] private IInventoryAuthority _networkAuthority;
+#if UNITY_EDITOR
+        internal static Func<PlayerRig, Inventory, Equipment, IInventoryAuthority> CreatePreviewCommands;
+        [NonSerialized] private IInventoryAuthority preview;
+#endif
         [NonSerialized] private HotbarBindings _hotbar;
 
         // R3: the run's one item catalog. Null until the loadout (or a test) supplies it; gear is only minted
@@ -179,15 +182,25 @@ namespace Emberdelve.Items
         public int UsedCells { get; private set; }
         public int FreeCells => Mathf.Max(0, Capacity - UsedCells);
         public IReadOnlyList<InventorySlot> Slots => _views;
-        /// <summary>Local command authority bound to this rig's exact bag and equipment pair, when wired.</summary>
-        public IInventoryAuthority CommandAuthority => NetRole.IsClientOnly && _networkAuthority != null
-            ? _networkAuthority : GetOrCreateLocalAuthority();
-
-        /// <summary>Attaches or detaches the owner client's network sender; never replaces the server authority.</summary>
-        public void SetNetworkAuthority(IInventoryAuthority authority)
+        // Only editor fixtures own a GameObject bag. A raid sends InventoryRequest to the server.
+        public IInventoryAuthority CommandAuthority
         {
-            if (NetRole.IsClientOnly) _networkAuthority = authority;
+            get
+            {
+#if UNITY_EDITOR
+                if (_rig == null) _rig = GetComponent<PlayerRig>();
+                if (_rig && preview == null && CreatePreviewCommands != null)
+                {
+                    var gear = _rig.Equipment != null ? _rig.Equipment : EquipmentPartner();
+                    if (gear) preview = CreatePreviewCommands(_rig,this,gear);
+                }
+                return preview;
+#else
+                return null;
+#endif
+            }
         }
+
         /// <summary>
         /// R6c2: the six quick-wheel assignments for this bag. Each slot names a runtime StackId, never a list index, so
         /// compaction cannot retarget a key. Cleared by <see cref="Clear"/>, re-seeded by a loadout restore and by
@@ -249,7 +262,7 @@ namespace Emberdelve.Items
         // Only starting-kit construction calls this. Restoring state never rearranges physical pockets.
         internal void SeedBeltDefaults()
         {
-            if (NetRole.IsClientOnly || !CanCommitRevision(out _)) return;
+            if (PlayerView.SceneMode == LaunchMode.Client || !CanCommitRevision(out _)) return;
             bool changed = false;
             foreach (var stack in _stacks)
             {
@@ -526,23 +539,12 @@ namespace Emberdelve.Items
         public void Initialize(PlayerRig rig)
         {
             if (_dropMutationLease != null) return;
-            if (!ReferenceEquals(_rig, rig)) _localAuthority = null;
+#if UNITY_EDITOR
+            if (!ReferenceEquals(_rig, rig)) preview = null;
+#endif
             _rig = rig;
             _rangedCombat = GetComponent<RangedCombat>();
             EnsureGrid();
-        }
-
-        private LocalInventoryAuthority GetOrCreateLocalAuthority()
-        {
-            if (_rig == null) _rig = GetComponent<PlayerRig>();
-            if (_rig == null) return null;
-            if (_localAuthority == null)
-            {
-                Equipment equipment = _rig.Equipment != null ? _rig.Equipment : EquipmentPartner();
-                if (equipment == null) return null;
-                _localAuthority = new LocalInventoryAuthority(_rig, this, equipment);
-            }
-            return _localAuthority;
         }
 
         /// <summary>Kept for callers that only know a bag size: it becomes a grid of that many cells.</summary>
@@ -1384,7 +1386,7 @@ namespace Emberdelve.Items
         /// <summary>Starts a fresh client connection; its server revision is unrelated to the preceding session.</summary>
         public void BeginNetworkSession()
         {
-            if (NetRole.IsClientOnly)
+            if (PlayerView.SceneMode == LaunchMode.Client)
             {
                 _hasNetworkRevision = false;
                 _heldStackId = 0;
@@ -1498,7 +1500,7 @@ namespace Emberdelve.Items
         /// <summary>Separates part of a definition stack into a new identity without collecting new loot.</summary>
         internal bool TrySplitStack(ulong sourceStackId, int amount, Vector2Int destination, out string reason)
         {
-            if (NetRole.IsClientOnly) { reason = "inventory changes require the server"; return false; }
+            if (PlayerView.SceneMode == LaunchMode.Client) { reason = "inventory changes require the server"; return false; }
             EnsureGrid();
             int index = IndexOfStack(sourceStackId);
             if (index < 0) { reason = "source stack is no longer available"; return false; }

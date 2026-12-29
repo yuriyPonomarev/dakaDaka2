@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Collections.Generic;
 using Emberdelve.Core;
 using Emberdelve.AI;
@@ -36,7 +37,7 @@ namespace Emberdelve.Flow
         public bool TryAdoptInitialMap(DungeonModuleSceneAssembler map, out string reason)
         {
             reason = "Initial map is not ready";
-            if (NetRole.IsClientOnly || _director == null || !_director.RoyaleMode.HasValue
+            if (PlayerView.SceneMode == LaunchMode.Client || _director == null || !_director.RoyaleMode.HasValue
                 || map == null || !map.AcceptsSessionPlan || !map.RuntimeMapValidationComplete
                 || map.RuntimeLayout != _director.Layout || map.AppliedRoyaleMode != _director.RoyaleMode
                 || _director.Chests == null || _director.Chests.BuiltLayout != map.RuntimeLayout || !_director.RuntimeLayoutInstallationComplete
@@ -94,7 +95,7 @@ namespace Emberdelve.Flow
             DungeonModulePlan plan, Vector3 origin, out string reason)
         {
             reason = "Floor preparation is unavailable";
-            if (_director == null || NetRole.IsClientOnly || !_director.RoyaleMode.HasValue
+            if (_director == null || PlayerView.SceneMode == LaunchMode.Client || !_director.RoyaleMode.HasValue
                 || floor < 2 || floor > 3 || _floors.ContainsKey(floor)) return false;
             if (source == null) return false;
             float width = DungeonModulePlan.Width * DungeonModulePlan.ModuleWidthCells * source.CellSize;
@@ -131,7 +132,7 @@ namespace Emberdelve.Flow
         public bool TryActivate(int floor, out string reason)
         {
             reason = "Destination map is not prepared";
-            if (NetRole.IsClientOnly || !_floors.TryGetValue(floor, out var target)
+            if (PlayerView.SceneMode == LaunchMode.Client || !_floors.TryGetValue(floor, out var target)
                 || target.Retired || target.Map == null || !target.Map.RuntimeMapValidationComplete || target.Chests == null || (target.OwnsMap && target.Content == null)) return false;
             target.Map.gameObject.SetActive(true);
             Physics.SyncTransforms();
@@ -154,7 +155,7 @@ namespace Emberdelve.Flow
         private bool TryReserveActor(PlayerRig rig, int floor, bool initial, out string reason, bool reserveBeforePortal = false)
         {
             reason = "Destination reservation is unavailable";
-            if (NetRole.IsClientOnly || _director == null || rig == null
+            if (PlayerView.SceneMode == LaunchMode.Client || _director == null || rig == null
                 || !_director.RoyaleMode.HasValue || !_floors.TryGetValue(floor, out var target)
                 || target.Map == null || target.AdmissionClosed || target.Mode != _director.RoyaleMode.Value
                 || _director.TryGetRoyaleFloorClock(floor, out _, out _)) return false;
@@ -198,7 +199,7 @@ namespace Emberdelve.Flow
             out PlayerRig rig, out string reason)
         {
             rig = null; reason = "Destination bot admission is unavailable";
-            if (NetRole.IsClientOnly || _director == null || party < 0
+            if (PlayerView.SceneMode == LaunchMode.Client || _director == null || party < 0
                 || !GameConfig.ShouldPopulateRaidWithAi(_director.Config)
                 || !_floors.TryGetValue(floor, out var target) || target.Map == null
                 || !target.Map.gameObject.activeInHierarchy) return false;
@@ -249,7 +250,7 @@ namespace Emberdelve.Flow
         public bool CanRetireSource(int floor, out string reason)
         {
             reason = "Source floor cannot retire before destination arrival";
-            if (NetRole.IsClientOnly || _director == null || !_director.RoyaleMode.HasValue
+            if (PlayerView.SceneMode == LaunchMode.Client || _director == null || !_director.RoyaleMode.HasValue
                 || floor < 1 || floor > 2 || !_floors.TryGetValue(floor, out var target)
                 || target.Map == null || target.Map.RuntimeLayout == null
                 || !_director.TryGetRoyaleFloorClock(floor + 1, out _, out _)) return false;
@@ -280,13 +281,12 @@ namespace Emberdelve.Flow
             if (target.Encounter != null) target.Encounter.gameObject.SetActive(false);
             foreach (var pickup in Object.FindObjectsByType<Emberdelve.Items.LootPickup>(FindObjectsSortMode.None))
                 if (bounds.Contains(new Vector2(pickup.HomePosition.x, pickup.HomePosition.z))) pickup.gameObject.SetActive(false);
-            if (GameServices.TryGet<IRetiredFloorLootSink>(out var loot)) loot.RetireFloorLoot(bounds);
             return true;
         }
 
         public bool TryCloseAdmission(int floor)
         {
-            if (NetRole.IsClientOnly || !_floors.TryGetValue(floor, out var target)
+            if (PlayerView.SceneMode == LaunchMode.Client || !_floors.TryGetValue(floor, out var target)
                 || target.ActorSlots.Count == 0 || _director.TryGetRoyaleFloorClock(floor, out _, out _)) return false;
             target.AdmissionClosed = true;
             return true;
@@ -295,7 +295,7 @@ namespace Emberdelve.Flow
         public bool TryGetVacantParty(int floor, out int party)
         {
             party = -1;
-            if (NetRole.IsClientOnly || _director == null || !GameConfig.ShouldPopulateRaidWithAi(_director.Config)
+            if (PlayerView.SceneMode == LaunchMode.Client || _director == null || !GameConfig.ShouldPopulateRaidWithAi(_director.Config)
                 || !_floors.TryGetValue(floor, out var target) || !target.AdmissionClosed) return false;
             var roster = new RoyaleRoster(target.Mode);
             if (target.ActorSlots.Count >= roster.Capacity) return false;
@@ -319,7 +319,7 @@ namespace Emberdelve.Flow
         public bool TryStartPopulation(int floor, int durationSeconds, out string reason)
         {
             reason = "Population is not complete";
-            if (NetRole.IsClientOnly || !_floors.TryGetValue(floor, out var target) || !target.AdmissionClosed
+            if (PlayerView.SceneMode == LaunchMode.Client || !_floors.TryGetValue(floor, out var target) || !target.AdmissionClosed
                 || !PopulationReady(target)
                 || _director.TryGetRoyaleFloorClock(floor, out _, out _)) return false;
             if (!TryActivate(floor, out reason)) return false;
@@ -363,7 +363,7 @@ namespace Emberdelve.Flow
         internal bool TryOpenTeamDestination(int floor, int durationSeconds, out string reason)
         {
             reason = "Team destination is unavailable";
-            if (NetRole.IsClientOnly || !_director.HasTeamDescent || floor < 2 || floor > 3
+            if (PlayerView.SceneMode == LaunchMode.Client || !_director.HasTeamDescent || floor < 2 || floor > 3
                 || !_floors.TryGetValue(floor - 1, out var source) || !_floors.TryGetValue(floor, out var target)
                 || target.AdmissionClosed) return false;
             // Keep a seat for every live member of the source roster, including teammates who
@@ -401,7 +401,7 @@ namespace Emberdelve.Flow
         public bool TryArrive(PlayerRig rig, int floor, out string reason)
         {
             reason = "Destination is not ready for arrival";
-            if (NetRole.IsClientOnly || _director == null || !_director.RoyaleMode.HasValue
+            if (PlayerView.SceneMode == LaunchMode.Client || _director == null || !_director.RoyaleMode.HasValue
                 || !_floors.TryGetValue(floor, out var target) || target.Map == null
                 || target.Mode != _director.RoyaleMode.Value || !target.Map.gameObject.activeInHierarchy
                 || !_director.IsRoyaleFloorOpen(floor)) return false;
@@ -505,7 +505,7 @@ namespace Emberdelve.Flow
         /// <summary>Only discard a destination without reservations or a started clock.</summary>
         public bool TryDiscardUnused(int floor)
         {
-            if (NetRole.IsClientOnly || !_floors.TryGetValue(floor, out var target)
+            if (PlayerView.SceneMode == LaunchMode.Client || !_floors.TryGetValue(floor, out var target)
                 || !target.OwnsMap || target.ActorSlots.Count != 0 || _director.TryGetRoyaleFloorClock(floor, out _, out _)) return false;
             if (target.Map != null) target.Map.DiscardStagedFloor();
             _floors.Remove(floor);

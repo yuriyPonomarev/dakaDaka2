@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -64,9 +65,9 @@ namespace Emberdelve.Combat
         public ServerDrawTimer ServerDraw => _serverDraw;
 
         public WeaponData Weapon => _weapon;
-        public int Magazine => NetRole.IsClientOnly ? (HasAuthoritativeAmmo ? _replicatedMagazine : 0) : _magazine;
-        public int Reserve => NetRole.IsClientOnly ? (HasAuthoritativeAmmo ? _replicatedReserve : 0) : _reserve;
-        public bool HasAuthoritativeAmmo => NetRole.IsClientOnly ? MatchesReplicatedWeapon(_replicatedAmmoWeapon) : _viewBound;
+        public int Magazine => PlayerView.SceneMode == LaunchMode.Client ? (HasAuthoritativeAmmo ? _replicatedMagazine : 0) : _magazine;
+        public int Reserve => PlayerView.SceneMode == LaunchMode.Client ? (HasAuthoritativeAmmo ? _replicatedReserve : 0) : _reserve;
+        public bool HasAuthoritativeAmmo => PlayerView.SceneMode == LaunchMode.Client ? MatchesReplicatedWeapon(_replicatedAmmoWeapon) : _viewBound;
         internal int MaxReserve => _maxReserve;
         /// <summary>R1c2: true once the combat authority pushes its ammunition record here; the numbers are then a display.</summary>
         public bool IsAuthorityView => _viewBound;
@@ -90,7 +91,7 @@ namespace Emberdelve.Combat
         }
         /// <summary>Seconds before the next draw may begin after the last released shot (0 when free to draw).</summary>
         public float DrawRecoveryRemaining => Mathf.Max(0f, _drawReadyAt - Time.time);
-        public bool IsReloading => NetRole.IsClientOnly
+        public bool IsReloading => PlayerView.SceneMode == LaunchMode.Client
             ? _replicatedReloading && rig != null && (!rig.IsLocallyControlled || MatchesReplicatedWeapon(_replicatedReloadWeapon)) && !rig.IsDead && !rig.IsExtracted
             : _reloading;
         /// <summary>Local accepted press capture; U3B must own equivalent server-clock begin/cancel state.</summary>
@@ -98,8 +99,8 @@ namespace Emberdelve.Combat
         public float ActiveAuthoredDrawTime => _drawing ? _drawAuthoredTime : 0f;
         public float Charge => _drawing && _drawDuration > 0f
             ? Mathf.Clamp01((Time.time - _drawStartedAt) / _drawDuration) : 0f;
-        public float ReloadDuration => NetRole.IsClientOnly ? (IsReloading ? _replicatedReloadDuration : 0f) : _reloadDuration;
-        public float ReloadProgress => NetRole.IsClientOnly ? (IsReloading ? _replicatedReloadProgress : 0f)
+        public float ReloadDuration => PlayerView.SceneMode == LaunchMode.Client ? (IsReloading ? _replicatedReloadDuration : 0f) : _reloadDuration;
+        public float ReloadProgress => PlayerView.SceneMode == LaunchMode.Client ? (IsReloading ? _replicatedReloadProgress : 0f)
             : _reloading && _reloadDuration > 0f ? 1f - Mathf.Clamp01(_reloadTimer / _reloadDuration) : 0f;
 
         private bool MatchesReplicatedWeapon(string id) => rig != null && rig.ActiveWeapon != null
@@ -108,7 +109,7 @@ namespace Emberdelve.Combat
         // Presentation only, including disabled client components. These never feed the authority kit.
         public void ApplyReplicatedAmmo(string weaponId, int magazine, int reserve)
         {
-            if (!NetRole.IsClientOnly) return;
+            if (PlayerView.SceneMode != LaunchMode.Client) return;
             if (rig == null) rig = GetComponent<PlayerRig>();
             bool valid = magazine >= 0 && magazine <= 99 && reserve >= 0 && !string.IsNullOrEmpty(weaponId);
             _replicatedAmmoWeapon = valid ? weaponId : "";
@@ -118,7 +119,7 @@ namespace Emberdelve.Combat
 
         public void ApplyReplicatedReload(string weaponId, bool reloading, float progress, float duration)
         {
-            if (!NetRole.IsClientOnly) return;
+            if (PlayerView.SceneMode != LaunchMode.Client) return;
             if (rig == null) rig = GetComponent<PlayerRig>();
             bool valid = !string.IsNullOrEmpty(weaponId) && !float.IsNaN(progress) && !float.IsInfinity(progress)
                 && progress >= 0f && progress <= 1f && !float.IsNaN(duration) && !float.IsInfinity(duration)
@@ -367,7 +368,7 @@ namespace Emberdelve.Combat
             if (rig.IsDead) return CombatRefusalCode.Dead;
             if (rig.IsGuarding || _remoteGuard) return CombatRefusalCode.Guarding;
             if (_reloading) return CombatRefusalCode.TooEarly;
-            if (!GameServices.TryGet<ICombatAuthority>(out ICombatAuthority authority)
+            if (!CombatRegistry.TryScene(out ICombatAuthority authority)
                 || !authority.TryStartReload(rig.CombatSender, rig.CombatId, out _)) return CombatRefusalCode.NoAmmo;
             CancelDraw();
             return CombatRefusalCode.None;
@@ -397,7 +398,7 @@ namespace Emberdelve.Combat
 
         private void RequestReload()
         {
-            if (!GameServices.TryGet<ICombatAuthority>(out ICombatAuthority authority)) return;
+            if (!CombatRegistry.TryScene(out ICombatAuthority authority)) return;
             if (!authority.TryStartReload(rig.CombatSender, rig.CombatId, out _)) return;
 
             // The authority has started it (and pushed _reloading/_reloadTimer back into this view).
@@ -440,7 +441,7 @@ namespace Emberdelve.Combat
             if (_weapon == null || amount <= 0) return;
 
             // R1c2: a reserve grant (inventory use, pickup) is an authority operation once a kit record exists.
-            if (_viewBound && rig != null && GameServices.TryGet<ICombatAuthority>(out ICombatAuthority granting)
+            if (_viewBound && rig != null && CombatRegistry.TryScene(out ICombatAuthority granting)
                 && granting is LocalCombatAuthority local && local.HostGrantReserve(rig.CombatId, amount))
             {
                 return;
@@ -520,7 +521,7 @@ namespace Emberdelve.Combat
             float range = Mathf.Max(1f, _weapon.rangedRange);
             AttackIntent intent = new AttackIntent(rig.CombatId, rig.Kind, _weapon, charge, muzzle, direction,
                 range, sequence, Time.time);
-            bool accepted = GameServices.TryGet<ICombatAuthority>(out ICombatAuthority authority)
+            bool accepted = CombatRegistry.TryScene(out ICombatAuthority authority)
                             && authority.LaunchProjectile(rig.CombatSender, intent, out rejectReason);
             // The weapon recovers from the release before the next draw (the reference bow's follow-through).
             if (accepted) _drawReadyAt = Time.time + Mathf.Max(0f, _weapon.releaseRecoverySeconds);

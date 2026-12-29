@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
 using Emberdelve.AI;
 using Emberdelve.Core;
@@ -14,7 +15,7 @@ namespace Emberdelve.Flow
 
         public DeveloperRaidSpawner(RunDirector director) => _director = director;
 
-        public static bool CanSpawn(RunDirector director) => NetRole.IsOffline && director != null
+        public static bool CanSpawn(RunDirector director) => PlayerView.SceneMode == LaunchMode.Offline && director != null
             && director.State == RunState.Running && director.LocalSession is { IsRunning: true }
             && director.Player != null && !director.Player.IsDead && director.Config != null && director.Layout != null;
 

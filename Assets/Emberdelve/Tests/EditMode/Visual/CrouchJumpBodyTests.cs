@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Reflection;
 using Emberdelve.Combat;
 using Emberdelve.Data;
@@ -18,19 +19,19 @@ namespace Emberdelve.Tests.Visual
         [TestCase("Archer")]
         public void ReplicaFindsTheRaidPlateThroughoutAnInterpolatedJump(string hero)
         {
-            var previousRole = Emberdelve.Core.NetRole.Current;
+            var previousRole = Emberdelve.Core.PlayerView.SceneMode;
             var floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
             var actor = new GameObject(hero + " interpolated replica");
             try
             {
-                Emberdelve.Core.NetRole.Set(Emberdelve.Core.NetRoleKind.Client);
+                Emberdelve.Core.PlayerView.PreviewMode = LaunchMode.Client;
                 floor.layer = LayerMask.NameToLayer(Emberdelve.Core.GameConfig.LevelLayerName);
                 floor.transform.localScale = new Vector3(6f, 1f, 8f);
                 floor.transform.position = Vector3.down * .5f;
                 var config = AssetDatabase.LoadAssetAtPath<Emberdelve.Core.GameConfig>("Assets/Emberdelve/Data/EmberdelveGameConfig.asset");
                 var data = AssetDatabase.LoadAssetAtPath<CharacterClassData>($"Assets/Emberdelve/Data/Class_{hero}.asset");
                 var rig = actor.AddComponent<PlayerRig>();
-                // NetPlayerRig.ApplyReplicatedIdentity assigns this remote role before initialization.
+                // The preview represents the remote player before initialization.
                 rig.AssignParty(0, false);
                 rig.InitializeReplicatedClass(data, config);
                 Assert.That(BodyFirstPersonView.ShowsBody(rig), Is.True, "The observer must present the remote body");
@@ -124,7 +125,7 @@ namespace Emberdelve.Tests.Visual
             {
                 Object.DestroyImmediate(actor);
                 Object.DestroyImmediate(floor);
-                Emberdelve.Core.NetRole.Set(previousRole);
+                Emberdelve.Core.PlayerView.PreviewMode = previousRole;
             }
         }
 
@@ -392,7 +393,7 @@ namespace Emberdelve.Tests.Visual
                 var motor = actor.GetComponent<PlayerMovement>();
                 var cc = actor.GetComponent<CharacterController>();
                 var template = AssetDatabase.LoadAssetAtPath<GameObject>(
-                    "Assets/Emberdelve/Prefabs/Net/Emberdelve_NetPlayer.prefab").GetComponent<CharacterController>();
+                    "Assets/Emberdelve/Editor/PreviewFighter.prefab").GetComponent<CharacterController>();
                 // A bare Unity controller has an 80 mm skin. The raid controller settles
                 // 30 mm above the plate after walking, as it does in the owner recording.
                 cc.skinWidth = template.skinWidth;

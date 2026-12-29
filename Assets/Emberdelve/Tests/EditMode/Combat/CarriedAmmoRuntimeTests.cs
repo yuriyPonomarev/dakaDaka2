@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using System.IO;
 using System.Linq;
@@ -120,7 +121,7 @@ namespace Emberdelve.Combat.Tests
         private PlayerRig _rig;
         private LocalCombatAuthority _authority;
         private ICombatAuthority _previousAuthority;
-        private NetRoleKind _previousRole;
+        private LaunchMode _previousRole;
         private float _now;
         private string WeaponId => _character.secondaryWeapon.weaponId;
         private int PreparedWeaponIndex => Array.FindIndex(_profile.Snapshot.Ready.equipment.entries,
@@ -130,9 +131,9 @@ namespace Emberdelve.Combat.Tests
         private static void Lifecycle(object target, string name) => target.GetType().GetMethod(name, InstancePrivate).Invoke(target, null);
         [SetUp] public void Setup()
         {
-            _previousRole = NetRole.Current;
-            GameServices.TryGet(out _previousAuthority);
-            NetRole.ResetToOffline(); ResetSession();
+            _previousRole = PlayerView.SceneMode;
+            Emberdelve.Combat.CombatRegistry.TryScene(out _previousAuthority);
+            PlayerView.PreviewMode = LaunchMode.Offline; ResetSession();
             _catalog = AssetDatabase.LoadAssetAtPath<ItemCatalog>("Assets/Emberdelve/Data/EmberdelveItemCatalog.asset");
             _character = AssetDatabase.LoadAssetAtPath<CharacterClassData>("Assets/Emberdelve/Data/Class_Warrior.asset");
             _config = AssetDatabase.LoadAssetAtPath<GameConfig>("Assets/Emberdelve/Data/EmberdelveGameConfig.asset");
@@ -144,10 +145,10 @@ namespace Emberdelve.Combat.Tests
         [TearDown] public void Cleanup()
         {
             if (_actor != null) UnityEngine.Object.DestroyImmediate(_actor);
-            if (_authority != null) GameServices.Unregister<ICombatAuthority>(_authority);
+            if (_authority != null) Emberdelve.Combat.CombatRegistry.ReleasePreview(_authority);
             if (_authorityObject != null) UnityEngine.Object.DestroyImmediate(_authorityObject);
-            if (_previousAuthority != null) GameServices.Register(_previousAuthority);
-            ResetSession(); _profile?.Dispose(); NetRole.Set(_previousRole);
+            if (_previousAuthority != null) Emberdelve.Combat.CombatRegistry.SetPreview(_previousAuthority);
+            ResetSession(); _profile?.Dispose(); PlayerView.PreviewMode = _previousRole;
             if (Directory.Exists(_directory)) Directory.Delete(_directory, true);
         }
         private void PrepareLoaded()
@@ -164,7 +165,7 @@ namespace Emberdelve.Combat.Tests
             Assert.That(OfflineProfileSession.Depart(out var why), Is.True, why);
             _authorityObject = new GameObject("CarriedAmmoAuthority");
             _authority = _authorityObject.AddComponent<LocalCombatAuthority>();
-            GameServices.Register<ICombatAuthority>(_authority);
+            Emberdelve.Combat.CombatRegistry.SetPreview(_authority);
             _now = 10f; _authority.SetClock(() => _now);
             _actor = new GameObject("CarriedAmmoPlayer");
             _actor.AddComponent<Inventory>(); _actor.AddComponent<Equipment>();

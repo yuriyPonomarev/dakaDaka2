@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using System.Linq;
 using Emberdelve.Core;
@@ -23,13 +24,13 @@ namespace Emberdelve.Combat.Tests
         private ItemCatalog _catalog;
         private ItemData _stackable;
         private ItemInstance _gearInstance;
-        private Emberdelve.Core.NetRoleKind _priorRole;
+        private LaunchMode _priorRole;
 
         [SetUp]
         public void SetUp()
         {
-            _priorRole = Emberdelve.Core.NetRole.Current;
-            Emberdelve.Core.NetRole.ResetToOffline();
+            _priorRole = PlayerView.SceneMode;
+            PlayerView.PreviewMode = LaunchMode.Offline;
             _catalog = AssetDatabase.LoadAssetAtPath<ItemCatalog>("Assets/Emberdelve/Data/EmberdelveItemCatalog.asset");
             Assert.That(_catalog, Is.Not.Null);
             // A stack of three must stay one stack (the capture check below looks for quantity 3).
@@ -63,7 +64,7 @@ namespace Emberdelve.Combat.Tests
         [TearDown]
         public void TearDown()
         {
-            Emberdelve.Core.NetRole.Set(_priorRole);
+            PlayerView.PreviewMode = _priorRole;
             if (_sourceObject != null) UnityEngine.Object.DestroyImmediate(_sourceObject);
             if (_otherObject != null) UnityEngine.Object.DestroyImmediate(_otherObject);
             if (_reentrantObject != null) UnityEngine.Object.DestroyImmediate(_reentrantObject);

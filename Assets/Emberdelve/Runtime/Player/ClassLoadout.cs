@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Collections.Generic;
 using UnityEngine;
 using Emberdelve.Core;
@@ -231,7 +232,7 @@ namespace Emberdelve.Player
             if (held != _shownUtility) SyncArms(ActiveWeapon);
             if (_armsPending && Application.isPlaying) SyncArms(ActiveWeapon);
             if (_rig == null || _rig.IsDead) return;
-            if (Emberdelve.Core.NetRole.IsClientOnly) return; // U3B3: a network client asks the server to swap (NetCombatSender); it never swaps locally
+            if (PlayerView.SceneMode == LaunchMode.Client) return; // U3B3: a network client asks the server to swap (NetCombatSender); it never swaps locally
 
             EmberdelveInput input = _rig.Input;
             if (input == null) return;
@@ -310,7 +311,7 @@ namespace Emberdelve.Player
         /// A player swap is refused during it.
         /// </summary>
         public bool IsActionLocked =>
-            (_rig != null && GameServices.TryGet<ICombatAuthority>(out ICombatAuthority authority)
+            (_rig != null && CombatRegistry.TryScene(out ICombatAuthority authority)
                 && authority is ICombatFlowState flow && flow.IsSwingInProgress(_rig.CombatId))
             || (rangedCombat != null && rangedCombat.enabled && (rangedCombat.IsDrawing || rangedCombat.IsReloading));
 
@@ -460,12 +461,12 @@ namespace Emberdelve.Player
             bool ranged = weapon != null && weapon.IsRanged;
             if (meleeCombat != null)
             {
-                meleeCombat.enabled = melee && !NetRole.IsClientOnly;
+                meleeCombat.enabled = melee && PlayerView.SceneMode != LaunchMode.Client;
                 meleeCombat.Initialize(weapon);
             }
             if (rangedCombat != null)
             {
-                rangedCombat.enabled = ranged && !NetRole.IsClientOnly;
+                rangedCombat.enabled = ranged && PlayerView.SceneMode != LaunchMode.Client;
                 if (ranged)
                 {
                     RangedAmmoState state = FindAmmo(weapon) ?? CreateAmmo(weapon, 0, 0);
@@ -561,7 +562,7 @@ namespace Emberdelve.Player
             if (publishEvents)
             {
                 GameEvents.RaiseActiveWeapon(OwnerId, weapon);
-                if (weapon != null && !NetRole.IsClientOnly)
+                if (weapon != null && PlayerView.SceneMode != LaunchMode.Client)
                     GameEvents.RaiseToast(OwnerId, $"Equipped {weapon.displayName}");
             }
         }
@@ -589,13 +590,13 @@ namespace Emberdelve.Player
             // Exactly one combat component is live at a time, and it is the weapon that decides which one.
             if (meleeCombat != null)
             {
-                meleeCombat.enabled = weaponIsMelee && !NetRole.IsClientOnly;
+                meleeCombat.enabled = weaponIsMelee && PlayerView.SceneMode != LaunchMode.Client;
                 meleeCombat.Initialize(weapon);
             }
 
             if (rangedCombat != null)
             {
-                rangedCombat.enabled = weaponIsRanged && !NetRole.IsClientOnly;
+                rangedCombat.enabled = weaponIsRanged && PlayerView.SceneMode != LaunchMode.Client;
 
                 if (weaponIsRanged)
                 {
@@ -745,7 +746,7 @@ namespace Emberdelve.Player
                 var pool = FindAmmoById(item.uid);
                 if (_rig.Inventory.Catalog.TryResolveItem(item.itemId, out var definition, out _)
                     && definition.grantedWeapon != null && definition.grantedWeapon.IsRanged
-                    && GameServices.TryGet<ICombatAuthority>(out var authority) && authority is LocalCombatAuthority local
+                    && CombatRegistry.TryScene(out var authority) && authority is LocalCombatAuthority local
                     && local.TryGetLoadedRounds(item.uid, definition.grantedWeapon.weaponId, out var loaded))
                     result.SetLoaded(item.uid, definition.grantedWeapon.weaponId, loaded);
                 else if (pool != null) result.SetLoaded(item.uid, pool.weaponId, pool.magazine);

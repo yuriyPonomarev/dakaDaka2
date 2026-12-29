@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Collections.Generic;
 using System.Linq;
 using Emberdelve.Core;
@@ -16,10 +17,10 @@ namespace Emberdelve.Level.Tests
             var catalog = Resources.Load<DungeonModuleCatalog>("Emberdelve/DungeonModuleCatalog");
             var ids = new HashSet<ulong>();
             int wood = 0, clay = 0;
-            var role = NetRole.Current;
+            var role = PlayerView.SceneMode;
             try
             {
-                NetRole.ResetToOffline();
+                PlayerView.PreviewMode = LaunchMode.Offline;
                 foreach (var module in catalog.Modules)
                 {
                     var room = Object.Instantiate(module.gameObject);
@@ -56,7 +57,7 @@ namespace Emberdelve.Level.Tests
                 Assert.Greater(wood, 5);
                 Assert.Greater(clay, 20);
             }
-            finally { NetRole.Set(role); }
+            finally { PlayerView.PreviewMode = role; }
         }
 
         [Test]
@@ -66,7 +67,7 @@ namespace Emberdelve.Level.Tests
             var source = catalog.Modules.First(m => m.GetComponentsInChildren<BreakableBarrel>().Length > 1);
             var first = Object.Instantiate(source.gameObject);
             var second = Object.Instantiate(source.gameObject);
-            var role = NetRole.Current;
+            var role = PlayerView.SceneMode;
             try
             {
                 first.name = "module (0,0)";
@@ -74,7 +75,7 @@ namespace Emberdelve.Level.Tests
                 var a = first.GetComponentsInChildren<BreakableBarrel>();
                 var b = second.GetComponentsInChildren<BreakableBarrel>();
                 Assert.AreNotEqual(a[0].StableId, b[0].StableId);
-                NetRole.Set(NetRoleKind.Client);
+                PlayerView.PreviewMode = LaunchMode.Client;
                 Assert.False(a[0].ApplyWeaponDamage(999));
                 var original = second.GetComponentInChildren<CryptPropBatch>().GetComponent<MeshFilter>().sharedMesh;
                 a[0].ApplyReplicatedBroken(false);
@@ -88,7 +89,7 @@ namespace Emberdelve.Level.Tests
             }
             finally
             {
-                NetRole.Set(role);
+                PlayerView.PreviewMode = role;
                 Object.DestroyImmediate(first);
                 Object.DestroyImmediate(second);
             }

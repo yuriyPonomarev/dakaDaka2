@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Collections.Generic;
 using Emberdelve.Combat;
 using Emberdelve.Core;
@@ -55,7 +56,7 @@ namespace Emberdelve.Interaction
         internal bool CanInteractAt(IInteractionActor actor, Component target, out string reason)
         {
             reason = "Portal is unavailable";
-            if (_director == null || _schedule == null || NetRole.IsClientOnly) return false;
+            if (_director == null || _schedule == null || PlayerView.SceneMode == LaunchMode.Client) return false;
             if (!_director.IsRoyaleFloorOpen(_floor)
                 || !_director.TryGetRoyaleFloorClock(_floor, out float elapsed, out float remaining)
                 || System.Math.Abs(elapsed + remaining - _schedule.Duration) > 0.01

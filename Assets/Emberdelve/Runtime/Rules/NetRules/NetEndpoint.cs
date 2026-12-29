@@ -11,11 +11,13 @@ namespace Emberdelve.Net.Rules
     public static class NetEndpoint
     {
         public const int MaxLength = 64;
+        public const int DefaultPort = 7777;
+        public const string DefaultAddress = "127.0.0.1";
 
         public static bool TryParse(string text, out string address, out int port, out string error)
         {
-            address = NetTuning.DefaultAddress;
-            port = NetTuning.DefaultPort;
+            address = DefaultAddress;
+            port = DefaultPort;
             error = "";
 
             string t = text == null ? "" : text.Trim();
@@ -45,7 +47,7 @@ namespace Emberdelve.Net.Rules
             {
                 if (!TryPort(portText, out port))
                 {
-                    port = NetTuning.DefaultPort;
+                    port = DefaultPort;
                     error = "port must be 1 to 65535";
                     return false;
                 }
@@ -55,13 +57,13 @@ namespace Emberdelve.Net.Rules
 
             if (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase))
             {
-                address = NetTuning.DefaultAddress;
+                address = DefaultAddress;
                 return true;
             }
 
             if (!TryIPv4(host, out string normalized))
             {
-                port = NetTuning.DefaultPort;
+                port = DefaultPort;
                 error = "not an IPv4 address (a.b.c.d)";
                 return false;
             }

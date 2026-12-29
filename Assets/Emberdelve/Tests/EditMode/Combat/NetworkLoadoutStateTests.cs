@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Linq;
 using Emberdelve.Core;
 using Emberdelve.Data;
@@ -14,13 +15,13 @@ namespace Emberdelve.Tests.Combat
         private GameObject _sourceObject, _targetObject;
         private Inventory _source, _target;
         private Equipment _sourceGear, _targetGear;
-        private NetRoleKind _priorRole;
+        private LaunchMode _priorRole;
 
         [SetUp]
         public void SetUp()
         {
-            _priorRole = NetRole.Current;
-            NetRole.ResetToOffline();
+            _priorRole = PlayerView.SceneMode;
+            PlayerView.PreviewMode = LaunchMode.Offline;
             var catalog = AssetDatabase.LoadAssetAtPath<ItemCatalog>("Assets/Emberdelve/Data/EmberdelveItemCatalog.asset");
             Assert.IsNotNull(catalog);
             // Usable also includes ammunition, which cannot occupy a physical utility pocket.
@@ -47,7 +48,7 @@ namespace Emberdelve.Tests.Combat
         [TearDown]
         public void TearDown()
         {
-            NetRole.Set(_priorRole);
+            PlayerView.PreviewMode = _priorRole;
             Object.DestroyImmediate(_sourceObject);
             Object.DestroyImmediate(_targetObject);
         }
@@ -64,7 +65,7 @@ namespace Emberdelve.Tests.Combat
             state.Loadout.equipment.entries = new[] { new ContainerEntry { slot = "OffHand", item = instance.ToSnapshot() } };
             state.Loadout.Seal();
 
-            NetRole.Set(NetRoleKind.Client);
+            PlayerView.PreviewMode = LaunchMode.Client;
             var loadout = _targetObject.AddComponent<ClassLoadout>();
             var rig = _targetObject.AddComponent<PlayerRig>();
             rig.InitializeReplicatedClass(warrior, config);
@@ -86,7 +87,7 @@ namespace Emberdelve.Tests.Combat
         public void AppliesServerIdsAndRevisionBeforeNotifying_RejectsStale()
         {
             var state = NetworkLoadoutState.Capture(_source, _sourceGear);
-            NetRole.Set(NetRoleKind.Client);
+            PlayerView.PreviewMode = LaunchMode.Client;
             bool observedFinal = false;
             System.Action<int> onChanged = _ => observedFinal = _target.Revision == state.Revision &&
                 _target.Slots.All(s => state.Stacks.Any(x => x.X == s.Origin.x && x.Y == s.Origin.y && x.Id == s.StackId));
@@ -106,7 +107,7 @@ namespace Emberdelve.Tests.Combat
             var config = AssetDatabase.LoadAssetAtPath<GameConfig>("Assets/Emberdelve/Data/EmberdelveGameConfig.asset");
             var warrior = AssetDatabase.LoadAssetAtPath<CharacterClassData>("Assets/Emberdelve/Data/Class_Warrior.asset");
             var state = NetworkLoadoutState.Capture(_source, _sourceGear);
-            NetRole.Set(NetRoleKind.Client);
+            PlayerView.PreviewMode = LaunchMode.Client;
             _targetObject.AddComponent<ClassLoadout>();
             var rig = _targetObject.AddComponent<PlayerRig>();
             rig.InitializeReplicatedClass(warrior, config);
@@ -126,7 +127,7 @@ namespace Emberdelve.Tests.Combat
             state.Stacks[1].Id = state.Stacks[0].Id;
             string before = LoadoutSnapshot.Capture(_target, _targetGear).ToJson();
             ulong revision = _target.Revision;
-            NetRole.Set(NetRoleKind.Client);
+            PlayerView.PreviewMode = LaunchMode.Client;
             Assert.IsFalse(state.TryApply(_target, _targetGear, out _));
             Assert.AreEqual(before, LoadoutSnapshot.Capture(_target, _targetGear).ToJson());
             Assert.AreEqual(revision, _target.Revision);
@@ -146,7 +147,7 @@ namespace Emberdelve.Tests.Combat
             state.Loadout.bag.entries[0].item.quantity += 1;
             string before = LoadoutSnapshot.Capture(_target, _targetGear).ToJson();
             ulong revision = _target.Revision;
-            NetRole.Set(NetRoleKind.Client);
+            PlayerView.PreviewMode = LaunchMode.Client;
             Assert.IsFalse(state.TryApply(_target, _targetGear, out _));
             Assert.AreEqual(before, LoadoutSnapshot.Capture(_target, _targetGear).ToJson());
             Assert.AreEqual(revision, _target.Revision);
@@ -156,7 +157,7 @@ namespace Emberdelve.Tests.Combat
         public void NewSessionAcceptsLowerServerRevision()
         {
             var state = NetworkLoadoutState.Capture(_source, _sourceGear);
-            NetRole.Set(NetRoleKind.Client);
+            PlayerView.PreviewMode = LaunchMode.Client;
             Assert.IsTrue(state.TryApply(_target, _targetGear, out string reason), reason);
             state.Revision = 0;
             Assert.IsFalse(state.TryApply(_target, _targetGear, out _));
@@ -172,7 +173,7 @@ namespace Emberdelve.Tests.Combat
             Assert.IsTrue(_source.TryMove(usable.Index, _source.BeltCell(5), out string reason), reason);
             var state = NetworkLoadoutState.Capture(_source, _sourceGear);
             state.HeldStackId = usable.StackId;
-            NetRole.Set(NetRoleKind.Client);
+            PlayerView.PreviewMode = LaunchMode.Client;
             Assert.IsTrue(state.TryApply(_target, _targetGear, out reason), reason);
             Assert.AreEqual(usable.StackId, _target.HeldStackId);
             Assert.AreSame(usable.Item, _target.HeldItem);
@@ -192,13 +193,13 @@ namespace Emberdelve.Tests.Combat
             var oldCell = usable.Origin;
             Assert.IsTrue(_source.TryMove(usable.Index, _source.BeltCell(2), out string reason), reason);
             var state = NetworkLoadoutState.Capture(_source, _sourceGear);
-            NetRole.Set(NetRoleKind.Client);
+            PlayerView.PreviewMode = LaunchMode.Client;
             Assert.IsTrue(state.TryApply(_target, _targetGear, out reason), reason);
             Assert.AreEqual(usable.StackId, _target.Hotbar.StackIdAt(2));
-            NetRole.ResetToOffline();
+            PlayerView.PreviewMode = LaunchMode.Offline;
             Assert.IsTrue(_source.TryMove(_source.IndexOfStack(usable.StackId), oldCell, out reason), reason);
             state = NetworkLoadoutState.Capture(_source, _sourceGear);
-            NetRole.Set(NetRoleKind.Client);
+            PlayerView.PreviewMode = LaunchMode.Client;
             Assert.IsTrue(state.TryApply(_target, _targetGear, out reason), reason);
             Assert.AreEqual(0, _target.Hotbar.StackIdAt(2));
             Assert.AreEqual(oldCell, _target.Slots.Single(s => s.StackId == usable.StackId).Origin);
@@ -212,7 +213,7 @@ namespace Emberdelve.Tests.Combat
             var state = NetworkLoadoutState.Capture(_source, _sourceGear);
             state.HeldStackId = usable.StackId;
             string before = LoadoutSnapshot.Capture(_target, _targetGear).ToJson();
-            NetRole.Set(NetRoleKind.Client);
+            PlayerView.PreviewMode = LaunchMode.Client;
             Assert.IsFalse(state.TryApply(_target, _targetGear, out _));
             Assert.AreEqual(before, LoadoutSnapshot.Capture(_target, _targetGear).ToJson());
             Assert.AreEqual(0, _target.HeldStackId);
@@ -225,7 +226,7 @@ namespace Emberdelve.Tests.Combat
             Assert.IsTrue(_source.TryMove(usable.Index, _source.BeltCell(0), out string reason), reason);
             var state = NetworkLoadoutState.Capture(_source, _sourceGear);
             for (int i = 0; i < state.Stacks.Length; i++) state.Stacks[i].Id += 1000;
-            NetRole.Set(NetRoleKind.Client);
+            PlayerView.PreviewMode = LaunchMode.Client;
             Assert.IsTrue(state.TryApply(_target, _targetGear, out reason), reason);
             Assert.AreEqual(usable.StackId + 1000, _target.Hotbar.StackIdAt(0));
         }

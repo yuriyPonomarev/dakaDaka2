@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using Emberdelve.Core;
 using Emberdelve.Interaction;
 using Emberdelve.Level;
@@ -22,7 +23,7 @@ namespace Emberdelve.Tests.Level
         }
         [SetUp] public void SetUp()
         {
-            NetRole.ResetToOffline();
+            PlayerView.PreviewMode = LaunchMode.Offline;
             _root = new GameObject("crypt_0_0");
             _root.AddComponent<DungeonModuleDefinition>();
             var source = new GameObject("Brazier_Light");
@@ -36,7 +37,7 @@ namespace Emberdelve.Tests.Level
             _switch = source.GetComponentInChildren<WorldLightInteractable>();
             Physics.SyncTransforms();
         }
-        [TearDown] public void TearDown() { Object.DestroyImmediate(_root); NetRole.ResetToOffline(); }
+        [TearDown] public void TearDown() { Object.DestroyImmediate(_root); PlayerView.PreviewMode = LaunchMode.Offline; }
 
         [Test] public void ExtinguishAndRelightKeepInteractionAvailableAndToggleGlow()
         {
@@ -103,7 +104,7 @@ namespace Emberdelve.Tests.Level
         }
         [Test] public void ClientCannotMutateAuthorityAndReplicatedStateIsIdempotent()
         {
-            NetRole.Set(NetRoleKind.Client);
+            PlayerView.PreviewMode = LaunchMode.Client;
             Assert.IsFalse(_switch.TrySetAuthoritatively(new Actor(), false, out _));
             Assert.IsTrue(_light.enabled);
             _switch.ApplyReplicatedState(false); _switch.ApplyReplicatedState(false);

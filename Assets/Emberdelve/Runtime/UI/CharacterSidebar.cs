@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Collections.Generic;
 using System.Text;
 using Emberdelve.Data;
@@ -126,7 +127,7 @@ namespace Emberdelve.UI
             if(_armor!=null) { _armor.Bind(_rig!=null ? _rig.Equipment : null); _armor.Refresh(); }
             IReadOnlyList<SkillData> active=_rig!=null && _rig.Skills!=null ? _rig.Skills.ActiveSkills : null;
             IReadOnlyList<SkillData> passive=_rig!=null && _rig.Skills!=null ? _rig.Skills.PassiveSkills : null;
-            if (NetRole.IsClientOnly && _rig!=null && _rig.Class!=null)
+            if (PlayerView.SceneMode == LaunchMode.Client && _rig!=null && _rig.Class!=null)
             {
                 active=_rig.Class.activeSkills;
                 passive=_rig.Class.passiveSkills;
@@ -138,7 +139,7 @@ namespace Emberdelve.UI
                 var snapshot=_rig.EffectiveStats;
                 var attributes=snapshot.Attributes;
                 bool ready=snapshot.AttributesReady;
-                if(NetRole.IsClientOnly && _rig.Class!=null)
+                if(PlayerView.SceneMode == LaunchMode.Client && _rig.Class!=null)
                 {
                     // A separate read model uses replicated worn instances. Never initialize the simulation for UI.
                     if(_displayClass!=_rig.Class) { _displayClass=_rig.Class; _displayAttributes.Initialize(_displayClass); }
@@ -148,10 +149,10 @@ namespace Emberdelve.UI
                 for(int i=0;i<AttributeRules.AttributeCount;i++)
                     _text.Append(AttributeNames[i]).Append("    ").Append(ready ? attributes.Effective.Get((SixAttribute)i).ToString() : "-").Append('\n');
                 _text.Append("Health   ").Append(_rig.CurrentHealth.ToString("0")).Append(" / ").Append(_rig.MaxHealth.ToString("0"));
-                var remoteSkills=NetRole.IsClientOnly ? _rig.GetComponent<ICharacterManaView>() : null;
+                var remoteSkills=PlayerView.SceneMode == LaunchMode.Client ? _rig.GetComponent<ICharacterManaView>() : null;
                 if(remoteSkills!=null && remoteSkills.HasCharacterMana)
                     _text.Append("     Mana   ").Append(remoteSkills.CharacterMana.ToString("0")).Append(" / ").Append(remoteSkills.CharacterMaxMana.ToString("0"));
-                else if(!NetRole.IsClientOnly && _rig.Mana!=null)
+                else if(PlayerView.SceneMode != LaunchMode.Client && _rig.Mana!=null)
                     _text.Append("     Mana   ").Append(_rig.Mana.CurrentMana.ToString("0")).Append(" / ").Append(_rig.Mana.MaxMana);
                 else _text.Append("-");
                 _text.Append("\nArmour   ").Append(_rig.GetArmorRating().ToString("0.#"));

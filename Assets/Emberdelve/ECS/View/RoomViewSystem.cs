@@ -8,7 +8,7 @@ using Object = UnityEngine.Object;
 
 namespace Emberdelve.View
 {
-    // The existing graphics prefab can also run without an NGO player or a RunDirector.
+    // The graphics prefab is driven by the client floor snapshot.
     public interface IRaidEffectsView
     {
         GameObject Rubble { get; }
@@ -82,6 +82,10 @@ namespace Emberdelve.View
         private readonly GameObject[] rooms = new GameObject[9];
         private readonly Dictionary<Entity,GameObject> props = new();
         private readonly Dictionary<Entity,bool> doorStates = new();
+#if UNITY_EDITOR
+        public System.Collections.Generic.IReadOnlyList<GameObject> ReviewRooms => rooms;
+        public GameObject ReviewProp(Entity prop) => props.TryGetValue(prop,out var model) ? model : null;
+#endif
         internal readonly List<(Light Lamp, LightShadows Shadows)> Lamps = new();
         private GameObject root;
         private readonly List<Mesh> detailMeshes = new();

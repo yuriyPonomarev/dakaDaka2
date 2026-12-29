@@ -489,6 +489,21 @@ namespace Emberdelve.Combat
     /// </summary>
     public static class CombatRegistry
     {
+        internal static ICombatAuthority SceneAuthority;
+        public static bool TryScene(out ICombatAuthority authority)
+        {
+            authority = SceneAuthority;
+            return authority != null && (!(authority is UnityEngine.Object owner) || owner);
+        }
+
+#if UNITY_EDITOR
+        public static void SetPreview(ICombatAuthority authority) => SceneAuthority = authority;
+        public static void ReleasePreview(ICombatAuthority authority)
+        {
+            if (ReferenceEquals(authority, SceneAuthority)) SceneAuthority = null;
+        }
+#endif
+
         private static readonly Dictionary<int, ICombatEntity> _entities = new Dictionary<int, ICombatEntity>();
         private static readonly List<ICombatEntity> _ordered = new List<ICombatEntity>();
         private static readonly List<int> _retired = new List<int>();

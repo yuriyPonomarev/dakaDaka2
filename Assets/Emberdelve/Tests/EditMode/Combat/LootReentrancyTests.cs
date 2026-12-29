@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using System.Collections.Generic;
 using System.Reflection;
@@ -175,21 +176,21 @@ namespace Emberdelve.Tests.Combat
         }
 
         [Test]
-        public void ClientOnly_CannotSubmitToLocalInventoryAuthority()
+        public void ClientOnly_CannotSubmitToPreviewInventoryCommands()
         {
-            var ctor = typeof(LocalInventoryAuthority).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic,
+            var ctor = typeof(PreviewInventoryCommands).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic,
                 null, new[] { typeof(Emberdelve.Player.PlayerRig), typeof(Inventory), typeof(Equipment) }, null);
-            var authority = (LocalInventoryAuthority)ctor.Invoke(new object[] { null, null, null });
-            NetRoleKind previous = NetRole.Current;
+            var authority = (PreviewInventoryCommands)ctor.Invoke(new object[] { null, null, null });
+            LaunchMode previous = PlayerView.SceneMode;
             try
             {
-                NetRole.Set(NetRoleKind.Client);
+                PlayerView.PreviewMode = LaunchMode.Client;
                 var result = authority.Submit(null, default);
                 Assert.IsFalse(result.Accepted);
                 Assert.IsFalse(result.Changed);
                 StringAssert.Contains("server", result.Reason);
             }
-            finally { NetRole.Set(previous); }
+            finally { PlayerView.PreviewMode = previous; }
         }
     }
 }

@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Linq;
 using Emberdelve.Core;
 using Emberdelve.Data;
@@ -13,12 +14,12 @@ namespace Emberdelve.Combat.Tests
         private GameObject _root;
         private Inventory _bag;
         private ItemCatalog _catalog;
-        private NetRoleKind _previousRole;
+        private LaunchMode _previousRole;
 
         [SetUp] public void SetUp()
         {
-            _previousRole = NetRole.Current;
-            NetRole.ResetToOffline();
+            _previousRole = PlayerView.SceneMode;
+            PlayerView.PreviewMode = LaunchMode.Offline;
             _root = new GameObject("HealingStackCapacity");
             _root.SetActive(false);
             _bag = _root.AddComponent<Inventory>();
@@ -29,7 +30,7 @@ namespace Emberdelve.Combat.Tests
         [TearDown] public void TearDown()
         {
             if (_root != null) Object.DestroyImmediate(_root);
-            NetRole.Set(_previousRole);
+            PlayerView.PreviewMode = _previousRole;
         }
 
         [TestCase("blood_draught")]

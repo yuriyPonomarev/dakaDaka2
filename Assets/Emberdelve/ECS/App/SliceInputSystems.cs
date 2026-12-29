@@ -48,7 +48,7 @@ namespace Emberdelve.App
                 toggle,bag || escape);
             if (local != Entity.Null)
                 SystemAPI.SetComponentEnabled<InputLocked>(local,
-                    !alive || controls.Locked || controls.BagOpen || controls.EffectsOpen || wasOpen);
+                    !alive || controls.FreeCamera || controls.Locked || controls.BagOpen || controls.EffectsOpen || wasOpen);
         }
     }
 

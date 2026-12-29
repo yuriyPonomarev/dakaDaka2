@@ -9,7 +9,6 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-DROP = "Emberdelve.EditorTools.EmberdelveNetInventoryGate.RunInventoryDropProofOnly"
 
 
 def git(root, *args):
@@ -80,7 +79,7 @@ def select(paths, sets):
             why = "documentation only"
         elif p in ("Tools/Run-EcsBaseline.ps1", "Tools/Measure-EcsStartup.ps1", "Tools/Architecture/measure_legacy.py"):
             harness_tests, why = True, "test the offline measurement harness; archived Release replay is explicit"
-        elif p.startswith(("Tools/tests/", "Tools/Architecture/Ecs/")) or p in ("Tools/Architecture/pack_ngo.py", "Tools/Architecture/check_layers.py", "Tools/Architecture/layers.json", "Tools/harness.py", "Tools/Get-WorkStatus.ps1", "Tools/Configure-TestFirewall.ps1"):
+        elif p.startswith(("Tools/tests/", "Tools/Architecture/Ecs/")) or p in ("Tools/Architecture/check_layers.py", "Tools/Architecture/layers.json", "Tools/harness.py", "Tools/Get-WorkStatus.ps1", "Tools/Configure-TestFirewall.ps1"):
             harness_tests, why = True, "harness tooling tests"
         elif p.startswith("Assets/Emberdelve/ECS/Tests/") and p.endswith(".cs"):
             file_edit, why = True, "ECS EditMode tests"
@@ -186,33 +185,33 @@ def select(paths, sets):
         elif p in ("Tools/Run-All.ps1", "Tools/MirrorGuard.ps1", "Tools/Run-GatesAfterEditorExit.ps1",
                    "Tools/Run-EmberdelveGates.ps1", "Tools/Run-EmberdelveEditModeTests.ps1",
                    "Tools/net/Build-NetPlayable.bat", "Tools/gate-sets.json") or p.startswith("Assets/Emberdelve/Editor/EmberdelvePlayerBuildCache"):
-            gates, why, file_edit, harness_tests = ["NetProof", "NetAdmission"], "runner/cache: focused real-process smoke", True, True
-        elif p in ("Assets/Emberdelve/Runtime/Interaction/WorldLightInteractable.cs", "Assets/Emberdelve/Net/NetWorldLights.cs"):
-            gates, why, file_edit = ["NetDoor", "NetFinal", "Visual"], "world-light interaction, authority and late join; focused light tests also required", True
+            gates, why, file_edit, harness_tests = ["NetEcsPlayer", "NetEcsRaid"], "runner/cache: focused real-process smoke", True, True
+        elif p == "Assets/Emberdelve/Runtime/Interaction/WorldLightInteractable.cs":
+            gates, why, file_edit = ["NetEcsFloor", "NetEcsEscape", "Visual"], "world-light interaction, authority and late join; focused light tests also required", True
         elif p in ("Assets/Emberdelve/ECS/View/WorldLightAppearance.cs", "Assets/Emberdelve/ECS/View/MoonlitRuinsEnvironment.cs",
                    "Assets/Emberdelve/Runtime/Feedback/WorldLightAppearance.cs", "Assets/Emberdelve/Resources/Emberdelve/LocalLightHaze.shader", "Assets/Emberdelve/Runtime/Level/MoonlitRuinsEnvironment.cs"):
-            gates, why, file_edit = ["Visual", "NetFinal"], "lighting presentation and player/late-join camera setup", True
+            gates, why, file_edit = ["Visual", "NetEcsEscape"], "lighting presentation and player/late-join camera setup", True
         elif p in ("Assets/Emberdelve/ECS/Audio/WorldAudio.cs", "Assets/Emberdelve/Runtime/Feedback/WorldAudio.cs", "Assets/Emberdelve/Runtime/Feedback/WorldFootsteps.cs", "Assets/Emberdelve/Runtime/Feedback/FlameAudio.cs", "Assets/Emberdelve/Runtime/Feedback/DungeonAmbience.cs", "Assets/Emberdelve/Runtime/Feedback/ProceduralAudio.cs", "Assets/Emberdelve/Runtime/Feedback/FeedbackDirector.cs"):
-            gates, why, file_edit = ["NetCombat", "NetDoor", "NetFinal", "Visual"], "spatial audio, combat presentation and lit/covered room state; audio fixtures also required", True
+            gates, why, file_edit = ["NetEcsSlice", "NetEcsFloor", "NetEcsEscape", "Visual"], "spatial audio, combat presentation and lit/covered room state; audio fixtures also required", True
         elif p == "Assets/Emberdelve/Runtime/Feedback/PlayerActionAudio.cs":
-            gates, why, file_edit = ["NetCombat", "NetInventory", "NetRoyale"], "weapon actions, equipment and floor transitions", True
+            gates, why, file_edit = ["NetEcsSlice", "NetEcsItems", "NetEcsRaid"], "weapon actions, equipment and floor transitions", True
             fixture = "AudioTests"
         elif p == "Assets/Emberdelve/Runtime/Feedback/SoundEventWindow.cs":
-            gates, why, file_edit = ["NetCombat"], "deduplicating replicated hit sounds", True
+            gates, why, file_edit = ["NetEcsSlice"], "deduplicating replicated hit sounds", True
             fixture = "AudioTests"
         elif p in ("Assets/Emberdelve/ECS/Audio/UiSoundFeedback.cs", "Assets/Emberdelve/ECS/Audio/LocalGameAudio.cs",
                    "Assets/Emberdelve/Runtime/UI/UiSoundFeedback.cs", "Assets/Emberdelve/Runtime/Feedback/LocalGameAudio.cs"):
-            gates, why, file_edit = ["Visual", "NetInventory"], "local UI and inventory feedback", True
+            gates, why, file_edit = ["Visual", "NetEcsItems"], "local UI and inventory feedback", True
             fixture = "AudioTests"
         elif (p in ("Assets/Emberdelve/Runtime/Feedback/GameSoundBank.cs", "Assets/Emberdelve/ECS/Audio/GameSoundBank.cs")
               or p.startswith("Assets/Emberdelve/Resources/Emberdelve/Audio/Sfx/") and (p.endswith(".wav") or p.endswith("/manifest.json"))
               or p in ("Tools/Audio/SynthesizeGameSfx.cjs", "Tools/Audio/BuildRecordedFoley.py")):
-            gates, why, file_edit = ["NetCombat", "NetSkill", "NetDoor", "NetInventory"], "shared cue bank, audio fixture and affected emitters", True
+            gates, why, file_edit = ["NetEcsSlice", "NetEcsFloor", "NetEcsItems"], "shared cue bank, audio fixture and affected emitters", True
             fixture = "AudioTests"
         elif p in ("Assets/Emberdelve/ECS/View/ImpactFlash.cs", "Assets/Emberdelve/Resources/Emberdelve/ImpactFlash.shader", "Assets/Emberdelve/Runtime/Feedback/ImpactFlash.cs", "Assets/Emberdelve/Runtime/Feedback/WallStopFeedback.cs"):
-            gates, why, file_edit = ["Visual", "NetCombat", "CombatFlow"], "retained impact shader and contact presentation", True
+            gates, why, file_edit = ["Visual", "NetEcsSlice", "CombatFlow"], "retained impact shader and contact presentation", True
         elif p == "Assets/Emberdelve/Runtime/Level/DungeonWayfinding.cs":
-            gates, why, file_edit = ["CombatHud", "NetFinal"], "read-only occupied-room navigation; no geometry or placement mutation", True
+            gates, why, file_edit = ["CombatHud", "NetEcsEscape"], "read-only occupied-room navigation; no geometry or placement mutation", True
         elif p.startswith("Assets/Emberdelve/Editor/"):
             name = Path(p).stem
             match = re.fullmatch(r"Emberdelve(.+)Gate", name)
@@ -227,39 +226,40 @@ def select(paths, sets):
             elif name == "EmberdelveRuntimeSmokeTest":
                 gates, why = ["RuntimeSmokeTest.RunCombatFlow"], "only combat smoke fixture changed"
             elif name == "EmberdelveWindowsBuild":
-                gates, why, file_edit = ["NetProof", "NetAdmission", "NetFinal"], "both player build profiles changed", True
+                gates, why, file_edit = ["NetEcsPlayer", "NetEcsRaid", "NetEcsEscape"], "both player build profiles changed", True
             else:
                 gates, why, file_edit, broad = ["all"], "shared editor/build infrastructure: conservative full coverage", True, True
         elif p.startswith("Assets/Emberdelve/Runtime/Player/") and Path(p).stem in ("FirstPersonArmsDriver", "WeaponVisualRig"):
-            gates, why, file_edit = ["Hands", "Visual", "NetCombat", "ProjectileBlock", "SweptMelee"], "hands and gameplay guard geometry", True
+            gates, why, file_edit = ["Hands", "Visual", "NetEcsSlice", "ProjectileBlock", "SweptMelee"], "hands and gameplay guard geometry", True
         elif p.startswith("Assets/Emberdelve/Runtime/Level/"):
-            gates, why, file_edit = ["NetMovement", "NetFinal", "NetDoor", "NetInventory", "NetRoyale", "RuntimeSmokeTest.RunCombatFlow"], "level geometry, authoritative placement and three-floor handoffs", True
+            gates, why, file_edit = ["NetEcsSlice", "NetEcsEscape", "NetEcsFloor", "NetEcsItems", "NetEcsRaid", "RuntimeSmokeTest.RunCombatFlow"], "level geometry, authoritative placement and three-floor handoffs", True
         elif p.startswith("Assets/Emberdelve/Runtime/Items/"):
-            gates, why, file_edit = ["combat", "NetInventory", DROP, "NetExtraction", "NetCombat", "NetMovement", "NetSkill"], "inventory/equipment affects stats, ownership and outcomes", True
-        elif p.startswith(("Assets/Emberdelve/Net/", "Assets/Emberdelve/NetRules/",
-                           "Assets/Emberdelve/Runtime/Rules/NetRules/")):
+            gates, why, file_edit = ["combat", "NetEcsItems", "NetEcsEscape", "NetEcsSlice"], "inventory/equipment affects stats, ownership and outcomes", True
+        elif p.startswith("Assets/Emberdelve/Runtime/Rules/NetRules/"):
             name = Path(p).stem
-            if name in ("NetEnemyViews", "EnemyHitPresentationQueue", "BloodHitWindow", "NetCombatFx"):
-                gates, why = ["NetCombat", "Visual"], "replicated enemy presentation"
-            elif name.startswith(("NetCombat", "CombatIntent", "CombatVitals", "ServerDraw")):
-                gates, why = ["NetCombat", "CombatAuthority", "SweptMelee", "ProjectileBlock", "Riposte"], "authoritative combat"
-            elif name.startswith(("NetSkill", "SkillIntent", "SkillState", "SkillAbuse", "SkillNet")):
-                gates, why = ["NetSkill", "SkillAuthority", "SkillCooldown", "SkillPower"], "authoritative skills"
-            elif name.startswith(("NetInventory", "InventoryIntent", "FloorLoot", "Corpse", "NetworkLoadout")):
-                gates, why = ["NetInventory", DROP, "NetExtraction", "Hands", "NetCombat"], "inventory ownership and equipment effects"
-            elif name.startswith(("NetExtraction", "RunResult", "RaidClock", "ExtractionHold", "NetOwnerRunResult")):
-                gates, why = ["NetExtraction", "NetInventory"], "raid outcomes and corpse ownership"
-            elif name.startswith(("NetMovement", "NetInput", "NetOwnerPrediction", "MoveInput", "InputSanitizer", "Reconcile", "Prediction", "ServerMove")):
-                gates, why = ["NetMovement", "NetFinal", "NetCombat"], "movement prediction, joins and combat positioning"
+            if name == "BloodHitWindow":
+                gates, why = ["EcsCues", "NetEcsSlice", "Visual"], "hit presentation"
+            elif name in ("CombatNetLimits", "ServerDrawTimer"):
+                gates, why = ["NetEcsSlice", "DrawSpeed", "ProjectileBlock"], "bow timing and guard"
+            elif name == "SkillNetLimits":
+                gates, why = ["NetEcsSlice", "NetEcsRaid", "NetEcsEscape"], "skill choice, spawn and handoff"
+            elif name in ("MoveInputFrame", "MoveParamsData"):
+                gates, why = ["NetEcsSlice", "MovementLifecycle"], "movement"
+            elif name in ("ChestHoldWindow", "ExtractionHoldWindow"):
+                gates, why = ["NetEcsItems", "NetEcsEscape"], "interactions and extraction"
             else:
-                gates, why = ["net"], "shared network code/protocol: all network scenarios"
+                gates, why = ["net"], "shared connection settings"
             file_edit = True
+        elif p.startswith("Assets/Emberdelve/ECS/Net/"):
+            gates, why, file_edit = ["net"], "shared NetCode systems", True
+        elif p.startswith(("Assets/DakaDakaTestKit/", "Assets/Emberdelve/Runtime/Review/")):
+            gates, why, file_edit = ["NetEcsSlice", "NetEcsItems", "NetEcsEscape"], "review tools and local owner", True
         elif p.startswith("Assets/Emberdelve/Runtime/AI/"):
-            gates, why, file_edit = ["EnemySweep", "NetCombat", "NetDoor", "Visual", "RuntimeSmokeTest.RunCombatFlow"], "AI, telegraphs and doors", True
+            gates, why, file_edit = ["EnemySweep", "NetEcsSlice", "NetEcsFloor", "Visual", "RuntimeSmokeTest.RunCombatFlow"], "AI, telegraphs and doors", True
         else:
             gates, why, file_edit, broad = ["all"], "unmapped/shared input: do not silently omit coverage", True, True
         if p in ("Assets/Emberdelve/ECS/Audio/WorldAudio.cs", "Assets/Emberdelve/ECS/Audio/GameSoundBank.cs",
-                 "Assets/Emberdelve/ECS/View/ImpactFlash.cs", "Assets/Emberdelve/Net/NetCombatFx.cs",
+                 "Assets/Emberdelve/ECS/View/ImpactFlash.cs",
                  "Assets/Emberdelve/Runtime/Feedback/FeedbackDirector.cs"):
             gates = [*gates, "EcsCues"]
         if file_edit:

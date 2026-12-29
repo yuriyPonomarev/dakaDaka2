@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using UnityEngine;
 using Emberdelve.Core;
@@ -74,8 +75,8 @@ namespace Emberdelve.UI
         {
             bagChanged = false;
             // A client screen belongs to its replicated owner, never the disabled scene rig.
-            if (NetRole.IsClientOnly && _rig != null) return false;
-            if (_director == null) GameServices.TryGet<RunDirector>(out _director);
+            if (PlayerView.SceneMode == LaunchMode.Client && _rig != null) return false;
+            if (_director == null) Emberdelve.Flow.RunDirector.TryScene(out _director);
 
             PlayerRig live = _director != null ? _director.Player : null;
             if (live == null) return false;

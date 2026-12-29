@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Linq;
 using Emberdelve.Core;
 using Emberdelve.Data;
@@ -14,17 +15,17 @@ namespace Emberdelve.Combat.Tests
         private Inventory _bag;
         private ItemData _potion;
         private ItemCatalog _catalog;
-        private NetRoleKind _previousRole;
+        private LaunchMode _previousRole;
         [SetUp] public void Setup()
         {
-            _previousRole = NetRole.Current; NetRole.ResetToOffline();
+            _previousRole = PlayerView.SceneMode; PlayerView.PreviewMode = LaunchMode.Offline;
             _host = new GameObject("PhysicalQuickBeltTests");
             _bag = _host.AddComponent<Inventory>();
             _catalog = AssetDatabase.LoadAssetAtPath<ItemCatalog>("Assets/Emberdelve/Data/EmberdelveItemCatalog.asset");
             _bag.SetCatalog(_catalog); _bag.ConfigureGrid(2, 1);
             Assert.That(_catalog.TryResolveItem("blood_draught", out _potion, out var reason), Is.True, reason);
         }
-        [TearDown] public void Cleanup() { Object.DestroyImmediate(_host); NetRole.Set(_previousRole); }
+        [TearDown] public void Cleanup() { Object.DestroyImmediate(_host); PlayerView.PreviewMode = _previousRole; }
         [Test] public void BeltFreesBagAndFullBagReturnRefusesWithoutMutation()
         {
             Assert.That(_bag.TryAddAt(_potion, 5, Vector2Int.zero, out var reason), Is.True, reason);

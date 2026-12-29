@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Linq;
 using System.Reflection;
 using Emberdelve.Core;
@@ -48,7 +49,7 @@ namespace Emberdelve.Combat.Tests
         private GameObject _authorityObject;
         private LocalCombatAuthority _authority;
         private ICombatAuthority _previousAuthority;
-        private NetRoleKind _previousRole;
+        private LaunchMode _previousRole;
         private PlayerRig _rig;
         private ItemData _torch;
         private CharacterClassData _character;
@@ -61,15 +62,15 @@ namespace Emberdelve.Combat.Tests
         [SetUp] public void Setup()
         {
             Assert.That(OfflineProfileSession.HasRaid, Is.False, "do not consume another fixture's prepared raid");
-            _previousRole = NetRole.Current;
-            NetRole.ResetToOffline();
-            GameServices.TryGet(out _previousAuthority);
-            _previousGround = LocalInventoryAuthority.GroundSinkOverride;
+            _previousRole = PlayerView.SceneMode;
+            PlayerView.PreviewMode = LaunchMode.Offline;
+            Emberdelve.Combat.CombatRegistry.TryScene(out _previousAuthority);
+            _previousGround = PreviewInventoryCommands.GroundSinkOverride;
             _ground = new Ground();
-            LocalInventoryAuthority.GroundSinkOverride = _ground;
+            PreviewInventoryCommands.GroundSinkOverride = _ground;
             _authorityObject = new GameObject("HeldTorchAuthority");
             _authority = _authorityObject.AddComponent<LocalCombatAuthority>();
-            GameServices.Register<ICombatAuthority>(_authority);
+            Emberdelve.Combat.CombatRegistry.SetPreview(_authority);
             _now = 10f;
             _authority.SetClock(() => _now);
             _character = AssetDatabase.LoadAssetAtPath<CharacterClassData>("Assets/Emberdelve/Data/Class_Warrior.asset");
@@ -94,16 +95,16 @@ namespace Emberdelve.Combat.Tests
 
         [TearDown] public void Cleanup()
         {
-            LocalInventoryAuthority.GroundSinkOverride = _previousGround;
+            PreviewInventoryCommands.GroundSinkOverride = _previousGround;
             if (_rig != null)
             {
                 Lifecycle(_rig, "OnDestroy");
                 Object.DestroyImmediate(_rig.gameObject);
             }
-            if (_authority != null) GameServices.Unregister<ICombatAuthority>(_authority);
+            if (_authority != null) Emberdelve.Combat.CombatRegistry.ReleasePreview(_authority);
             if (_authorityObject != null) Object.DestroyImmediate(_authorityObject);
-            if (_previousAuthority != null) GameServices.Register(_previousAuthority);
-            NetRole.Set(_previousRole);
+            if (_previousAuthority != null) Emberdelve.Combat.CombatRegistry.SetPreview(_previousAuthority);
+            PlayerView.PreviewMode = _previousRole;
         }
 
         [Test]

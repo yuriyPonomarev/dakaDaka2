@@ -401,7 +401,7 @@ namespace Emberdelve.EditorTools
             PotionChannel();
             BandageChannel();
 
-            if (GameServices.TryGet<ICombatAuthority>(out ICombatAuthority authority) && authority is LocalCombatAuthority clocked) clocked.SetClock(null);
+            if (CombatRegistry.TryScene(out ICombatAuthority authority) && authority is LocalCombatAuthority clocked) clocked.SetClock(null);
             _gear.Clear();
             _bag.Clear();
             Check(_gear.ActiveWeaponSet == 0 && _loadout.ActiveSlot == 0 && Near(_rig.MaxHealth, baseHp, 0.0001f) && Near(_gear.MoveSpeedPenaltyPoints, 0f, 0f), "after clearing, the weapon set, health and penalty are the baseline");
@@ -494,7 +494,7 @@ namespace Emberdelve.EditorTools
         private bool TryBeginSwing(out LocalCombatAuthority local)
         {
             local = null;
-            if (!GameServices.TryGet<ICombatAuthority>(out ICombatAuthority authority) || authority == null) return false;
+            if (!CombatRegistry.TryScene(out ICombatAuthority authority) || authority == null) return false;
             local = authority as LocalCombatAuthority;
             WeaponData weapon = _rig.ActiveWeapon;
             if (local == null || weapon == null || !weapon.UsesSweptMelee) return false;

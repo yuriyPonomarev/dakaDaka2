@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Collections.Generic;
 using System.Reflection;
 using Emberdelve.Core;
@@ -19,13 +20,13 @@ namespace Emberdelve.Combat.Tests
         [TestCase(RunState.Extracted)]
         public void TerminalLocalPlayerCannotReopenControlWhileOtherParticipantsRemain(RunState outcome)
         {
-            var priorRole = NetRole.Current;
+            var priorRole = PlayerView.SceneMode;
             var actor = new GameObject("TerminalLocal");
             var host = new GameObject("TerminalDirector");
             var view = new GameObject("TerminalHud");
             try
             {
-                NetRole.ResetToOffline();
+                PlayerView.PreviewMode = LaunchMode.Offline;
                 var rig = actor.AddComponent<PlayerRig>();
                 rig.WireRig();
                 var input = rig.Input;
@@ -75,7 +76,7 @@ namespace Emberdelve.Combat.Tests
             finally
             {
                 Object.DestroyImmediate(view); Object.DestroyImmediate(host); Object.DestroyImmediate(actor);
-                NetRole.Set(priorRole); Time.timeScale = 1f; RunContext.ResetHandoff();
+                PlayerView.PreviewMode = priorRole; Time.timeScale = 1f; RunContext.ResetHandoff();
             }
         }
     }

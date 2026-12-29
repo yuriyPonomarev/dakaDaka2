@@ -24,30 +24,18 @@ CSharpCompilation Build(string name)
 {
     if (compiled.TryGetValue(name, out var c)) return c;
     if (!building.Add(name)) throw new InvalidDataException("Cyclic assembly references");
-    var extra = name == "Emberdelve.Net.Managed";
     var path = Path.Combine(bee, name + ".rsp");
-    // A mirror sync checks layers before the Editor can regenerate Bee inputs.
-    // Reuse pre-rename inputs only while the new assemblies have no source.
-    if (!File.Exists(path) && extra) path = Path.Combine(bee, "Emberdelve.Net.Legacy.rsp");
-    if (!File.Exists(path) && (extra || name is "Emberdelve.Net.Legacy" or "Emberdelve.UI.Legacy"))
-    {
-        var old = extra ? "Emberdelve.Net" : name[..^".Legacy".Length];
-        if (!projects.Contains(old)) path = Path.Combine(bee, old + ".rsp");
-    }
     var rsp = File.Exists(path) ? File.ReadAllLines(path) : Array.Empty<string>();
     if (rsp.Length == 0) pending.Add(name);
     var symbols = rsp.Where(x => x.StartsWith("-define:")).Select(x => x.Substring(8)).ToList();
-    if (extra) symbols.Add("EMBER_UTP_MANAGED_SOCKET");
     var opt = new CSharpParseOptions(LanguageVersion.CSharp9, preprocessorSymbols:symbols);
     var refs = new List<MetadataReference>();
     foreach (var r in rsp.Where(x => x.StartsWith("-r:")).Select(x => x.Substring(3).Trim('"')).Distinct())
     {
         var title = Path.GetFileName(r).Replace(".ref.dll","").Replace(".dll","");
-        if ((title is "Emberdelve.Net" or "Emberdelve.UI") && !projects.Contains(title)
-            && projects.Contains(title + ".Legacy")) title += ".Legacy";
         if (projects.Contains(title))
         {
-            if (!extra) refs.Add(Build(title).ToMetadataReference());
+            refs.Add(Build(title).ToMetadataReference());
             continue;
         }
         if (!File.Exists(r)) continue;
@@ -108,8 +96,6 @@ foreach (var c in compiled.Values)
                 {
                     ("UnityEngine.Resources","Load" or "LoadAll") => "load",
                     ("UnityEngine.SceneManagement.SceneManager","LoadScene" or "LoadSceneAsync") => "scene",
-                    ("Unity.Netcode.CustomMessagingManager","SendNamedMessage" or "SendNamedMessageToAll") => "send",
-                    ("Unity.Netcode.CustomMessagingManager","RegisterNamedMessageHandler") => "receive",
                     _ => null
                 };
                 if (role != null && call.ArgumentList.Arguments.Count>0 &&

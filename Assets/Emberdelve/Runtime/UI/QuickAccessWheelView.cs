@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using Emberdelve.Core;
 using Emberdelve.Data;
 using Emberdelve.Items;
@@ -69,7 +70,7 @@ namespace Emberdelve.UI
                 && actor != null && actor.IsAlive && actor.IsInPlay;
             bool open = available && controller.WheelOpen;
             _wheel.gameObject.SetActive(open);
-            bool showStrip = NetRole.IsClientOnly && available && !InventoryInputFocus.OwnsEscape;
+            bool showStrip = PlayerView.SceneMode == LaunchMode.Client && available && !InventoryInputFocus.OwnsEscape;
             _clientStrip.gameObject.SetActive(showStrip);
             if (showStrip)
             {

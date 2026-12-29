@@ -24,9 +24,19 @@ namespace Emberdelve.Audio
                 if (local.Started && distance < 1)
                 {
                     if (motion.ValueRO.JumpCooldown > local.Cooldown)
+                    {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                        local.JumpRequests++;
+#endif
                         WorldAudio.AtPoint(WorldSound.Jump,point,.6f,1);
+                    }
                     if (motion.ValueRO.LandingTicks > local.Landing)
+                    {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                        local.LandingRequests++;
+#endif
                         WorldAudio.AtPoint(WorldSound.Land,point,.62f,1);
+                    }
                 }
                 local.Cooldown = motion.ValueRO.JumpCooldown;
                 local.Landing = motion.ValueRO.LandingTicks;
@@ -38,11 +48,15 @@ namespace Emberdelve.Audio
                     continue;
                 }
                 local.Distance += distance;
-                float stride = motion.ValueRO.Crouched ? .72f : 1.55f;
+                float stride = FootstepPhase.Stride(motion.ValueRO.Crouched);
                 if (local.Distance < stride) continue;
                 local.Distance -= stride;
-                WorldAudio.AtPoint(motion.ValueRO.Surface == 2 ? WorldSound.StepWood : WorldSound.Step,
-                    point, motion.ValueRO.Crouched ? .22f : .45f, 1);
+                float gain = FootstepPhase.Gain(motion.ValueRO.Crouched);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                local.Requests++;
+                local.LastGain = gain;
+#endif
+                WorldAudio.AtPoint(motion.ValueRO.Surface == 2 ? WorldSound.StepWood : WorldSound.Step, point, gain, 1);
             }
         }
     }

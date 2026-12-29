@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using System.IO;
 using System.Linq;
@@ -185,16 +186,50 @@ namespace Emberdelve.Combat.Tests
             Assert.That(_profile.FinishRaid(raid,kit,out why),Is.True,why);
             Assert.That(_profile.Move(PreparationArea.Equipment,0,PreparationArea.Stash,EquipmentSlot.None,null,_profile.Revision,out why),Is.True,why);
         }
+        [Test] public void EcsSettlementRejectsStaleRaidAndCannotRefundDeathOnWriteRetry()
+        {
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+            var session = typeof(OfflineProfileSession);
+            var reset = session.GetMethod("Reset",flags);
+            var priorRole = PlayerView.SceneMode;
+            try
+            {
+                PlayerView.PreviewMode = LaunchMode.Offline;
+                reset.Invoke(null,null);
+                session.GetField("<Current>k__BackingField",flags).SetValue(null,_profile);
+                Assert.That(_profile.Snapshot.Ready.equipment.entries, Is.Not.Empty);
+                Assert.True(OfflineProfileSession.Depart(out var reason), reason);
+                string raid = _profile.ActiveRaid;
+                Assert.False(OfflineProfileSession.Settle(raid + "-stale", null, new OfflineAmmunition(), out _));
+                Assert.That(_profile.ActiveRaid, Is.EqualTo(raid));
+                using (var lease = new FileStream(_path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+                {
+                    Assert.False(OfflineProfileSession.Settle(raid, null, new OfflineAmmunition(), out _));
+                    Assert.True(OfflineProfileSession.HasRaid);
+                }
+                // A late scene unload must retry the frozen result, never restore the entry kit.
+                Assert.True(OfflineProfileSession.CancelDeparture(out reason), reason);
+                Assert.False(OfflineProfileSession.HasRaid);
+                Assert.That(_profile.Snapshot.Ready.equipment.entries, Is.Empty);
+                Assert.False(OfflineProfileSession.Settle(raid, null, new OfflineAmmunition(), out _));
+            }
+            finally
+            {
+                reset.Invoke(null,null);
+                PlayerView.PreviewMode = priorRole;
+            }
+        }
+
         [Test] public void OfflineClassApplicationUsesPreparedUidsAndOnlyTheSelectedBag()
         {
             var flags=System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic;
             var session=typeof(OfflineProfileSession);
             var reset=session.GetMethod("Reset",flags);
-            var priorRole=Emberdelve.Core.NetRole.Current;
+            var priorRole=PlayerView.SceneMode;
             var actor=new GameObject("PreparedOfflinePlayer");
             try
             {
-                Emberdelve.Core.NetRole.ResetToOffline();
+                PlayerView.PreviewMode = LaunchMode.Offline;
                 reset.Invoke(null,null);
                 session.GetField("<Current>k__BackingField",flags).SetValue(null,_profile);
                 Assert.That(_profile.StoreBag(_profile.Revision,out var why),Is.True,why);
@@ -221,7 +256,7 @@ namespace Emberdelve.Combat.Tests
             {
                 UnityEngine.Object.DestroyImmediate(actor);
                 reset.Invoke(null,null);
-                Emberdelve.Core.NetRole.Set(priorRole);
+                PlayerView.PreviewMode = priorRole;
             }
         }
         [TestCase(0)] [TestCase(1)] [TestCase(2)] [TestCase(3)]
@@ -231,13 +266,13 @@ namespace Emberdelve.Combat.Tests
             const System.Reflection.BindingFlags fields = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
             var sessionType = typeof(OfflineProfileSession);
             var reset = sessionType.GetMethod("Reset", statics);
-            var priorRole = NetRole.Current;
+            var priorRole = PlayerView.SceneMode;
             var priorMode = RunContext.SelectedRoyaleMode;
             var actor = new GameObject("PendingExtractionPlayer");
             var host = new GameObject("PendingExtractionDirector");
             try
             {
-                NetRole.ResetToOffline(); reset.Invoke(null, null);
+                PlayerView.PreviewMode = LaunchMode.Offline; reset.Invoke(null, null);
                 RunContext.SelectRoyaleMode(partySize == 0 ? (Emberdelve.Rules.RoyalePartyMode?)null : (Emberdelve.Rules.RoyalePartyMode)partySize);
                 sessionType.GetField("<Current>k__BackingField", statics).SetValue(null, _profile);
                 Assert.True(OfflineProfileSession.Depart(out var why), why);
@@ -324,7 +359,7 @@ namespace Emberdelve.Combat.Tests
             finally
             {
                 UnityEngine.Object.DestroyImmediate(host); UnityEngine.Object.DestroyImmediate(actor);
-                reset.Invoke(null, null); NetRole.Set(priorRole); RunContext.SelectRoyaleMode(priorMode); Time.timeScale = 1f;
+                reset.Invoke(null, null); PlayerView.PreviewMode = priorRole; RunContext.SelectRoyaleMode(priorMode); Time.timeScale = 1f;
             }
         }
 

@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using Emberdelve.Combat;
 using Emberdelve.Core;
 using Emberdelve.Data;
@@ -66,7 +67,7 @@ namespace Emberdelve.Feedback
         public void ApplyReplicatedActionState(bool valid, string weaponId, string utilityId,
             bool drawing, bool reloading, bool consuming)
         {
-            if (!NetRole.IsClientOnly) return;
+            if (PlayerView.SceneMode != LaunchMode.Client) return;
             _hasReplicatedActions = valid;
             if (!valid) { _seeded = false; return; }
             _replicatedWeaponId = weaponId;
@@ -79,7 +80,7 @@ namespace Emberdelve.Feedback
         private void LateUpdate()
         {
             if (_rig == null || _rig.IsDead || _rig.IsExtracted || Time.timeScale <= 0f ||
-                (NetRole.IsClientOnly && !_hasReplicatedActions))
+                (PlayerView.SceneMode == LaunchMode.Client && !_hasReplicatedActions))
             { _seeded = false; return; }
             if (_ranged == null) _ranged = _rig.GetComponent<RangedCombat>();
             if (_channel == null) _channel = _rig.GetComponent<ConsumableChannel>();
@@ -87,9 +88,9 @@ namespace Emberdelve.Feedback
             WeaponData weapon = _rig.ActiveWeapon;
             bool ranged = _ranged != null && weapon != null && weapon.IsRanged && !_rig.WeaponInputSuppressed;
             // Remote rigs need no private inventory or first-person weapon model to make foley.
-            bool reloading = NetRole.IsClientOnly ? _replicatedReloading : ranged && _ranged.IsReloading;
-            bool drawing = NetRole.IsClientOnly ? _replicatedDrawing : ranged && !reloading && !_rig.IsGuarding && _ranged.IsDrawing;
-            bool consuming = NetRole.IsClientOnly ? _replicatedConsuming :
+            bool reloading = PlayerView.SceneMode == LaunchMode.Client ? _replicatedReloading : ranged && _ranged.IsReloading;
+            bool drawing = PlayerView.SceneMode == LaunchMode.Client ? _replicatedDrawing : ranged && !reloading && !_rig.IsGuarding && _ranged.IsDrawing;
+            bool consuming = PlayerView.SceneMode == LaunchMode.Client ? _replicatedConsuming :
                 (_drink != null && _drink.IsDrinking) || (_channel != null && _channel.IsChanneling);
             int magazine = _ranged != null ? _ranged.Magazine : 0;
             bool floorChanged = _floorChanged || _floorGeneration != _rig.FloorMovementGeneration || _inTransit != _rig.IsInFloorTransit;
@@ -104,7 +105,7 @@ namespace Emberdelve.Feedback
                     WorldAudio.PlayLocal(WorldSound.Portal, .6f);
                 }
             }
-            bool weaponChanged = NetRole.IsClientOnly ? _sampledWeaponId != _replicatedWeaponId : _weapon != weapon;
+            bool weaponChanged = PlayerView.SceneMode == LaunchMode.Client ? _sampledWeaponId != _replicatedWeaponId : _weapon != weapon;
             if (_seeded && weaponChanged && !floorChanged && !_rig.IsInFloorTransit && !_rig.IsLocallyControlled)
                 PlayActor(WorldSound.Equip, .5f);
             if (!_seeded || floorChanged || weaponChanged || _rig.IsInFloorTransit)
@@ -121,11 +122,11 @@ namespace Emberdelve.Feedback
             }
             // Cancellation also clears IsReloading. Only an observed ammunition commit earns the latch sound.
             if (_reloading && !reloading && ranged && magazine > _reloadStartMagazine &&
-                (!NetRole.IsClientOnly || _rig.IsLocallyControlled))
+                (PlayerView.SceneMode != LaunchMode.Client || _rig.IsLocallyControlled))
                 PlayActor(WorldSound.Equip, .4f);
             if (consuming && !_consuming)
             {
-                ItemData item = NetRole.IsClientOnly ? HandheldUtilityVisual.Find(_replicatedUtilityId) :
+                ItemData item = PlayerView.SceneMode == LaunchMode.Client ? HandheldUtilityVisual.Find(_replicatedUtilityId) :
                     _channel != null && _channel.IsChanneling ? _channel.ChannelItem : _rig.Inventory?.HeldItem;
                 // A late snapshot without item identity is silent rather than calling a bandage a potion.
                 if (item != null && item.useChannelSeconds > 0f)

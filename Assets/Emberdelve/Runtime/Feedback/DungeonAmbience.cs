@@ -96,7 +96,7 @@ namespace Emberdelve.Feedback
 
         private void Update()
         {
-            if (_director == null) GameServices.TryGet<RunDirector>(out _director);
+            if (_director == null) Emberdelve.Flow.RunDirector.TryScene(out _director);
             var player = _boundPlayer != null ? _boundPlayer : _director != null ? _director.Player : null;
             _player = player;
             bool running = player != null && !player.IsDead && !player.IsExtracted && (_boundPlayer != null ||
@@ -108,8 +108,7 @@ namespace Emberdelve.Feedback
                 _listener = null;
                 foreach (var candidate in FindObjectsByType<AudioListener>(FindObjectsSortMode.None))
                     if (candidate.isActiveAndEnabled) { _listener = candidate; break; }
-                _covered = _listener != null && Physics.Raycast(_listener.transform.position, Vector3.up, 14f,
-                    _mask, QueryTriggerInteraction.Ignore);
+                _covered = _listener != null && WorldAudio.HasRoof(_listener.transform.position, _mask);
                 if (_covered && _room.reverbPreset != AudioReverbPreset.User)
                 {
                     _room.reverbPreset = AudioReverbPreset.StoneCorridor;

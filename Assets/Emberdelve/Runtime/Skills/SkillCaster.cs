@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Collections.Generic;
 using UnityEngine;
 using Emberdelve.Combat;
@@ -101,7 +102,7 @@ namespace Emberdelve.Skills
             config = gameConfig;
             KitEpoch++;
 
-            if (authority == null && GameServices.TryGet<ICombatAuthority>(out ICombatAuthority resolved)) authority = resolved;
+            if (authority == null && CombatRegistry.TryScene(out ICombatAuthority resolved)) authority = resolved;
             if (mana == null) mana = ManaComponent.Ensure(gameObject);
 
             _kitProblems.Clear();
@@ -197,7 +198,7 @@ namespace Emberdelve.Skills
             if (rig.IsDead) return;
 
             // U3B2: a client-only process sends its skill key presses to the server instead (NetSkillSender); it must not cast here too.
-            if (NetRole.IsClientOnly) return;
+            if (PlayerView.SceneMode == LaunchMode.Client) return;
 
             EmberdelveInput input = rig.Input;
             if (input == null) return;
@@ -352,7 +353,7 @@ namespace Emberdelve.Skills
                 return false;
             }
 
-            if (authority == null && GameServices.TryGet<ICombatAuthority>(out ICombatAuthority resolved)) authority = resolved;
+            if (authority == null && CombatRegistry.TryScene(out ICombatAuthority resolved)) authority = resolved;
 
             if (authority == null)
             {
@@ -403,7 +404,7 @@ namespace Emberdelve.Skills
         {
             code = SkillRefusalCode.None;
 
-            if (NetRole.IsClientOnly)
+            if (PlayerView.SceneMode == LaunchMode.Client)
             {
                 ClientRoleBlocks++;
                 code = SkillRefusalCode.ClientRole;
@@ -467,7 +468,7 @@ namespace Emberdelve.Skills
         /// <summary>Presentation shared by authority casts and accepted network cast messages; never called for state snapshots.</summary>
         public static void PublishCastCue(SkillData skill, Transform emitter)
         {
-            if (skill == null || !skill.IsActive || !emitter || !NetRole.PresentsLocalPlayer) return;
+            if (skill == null || !skill.IsActive || !emitter || PlayerView.SceneMode == LaunchMode.Dedicated) return;
             WorldSound sound;
             switch (skill.effect)
             {

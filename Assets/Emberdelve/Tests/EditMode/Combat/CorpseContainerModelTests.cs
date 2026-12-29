@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using System.Linq;
 using Emberdelve.Core;
@@ -27,13 +28,13 @@ namespace Emberdelve.Combat.Tests
         private ItemInstance _gear;
         private CorpseContainerModel _model;
         private ItemUidRegistry _profile;
-        private NetRoleKind _priorRole;
+        private LaunchMode _priorRole;
 
         [SetUp]
         public void SetUp()
         {
-            _priorRole = NetRole.Current;
-            NetRole.ResetToOffline();
+            _priorRole = PlayerView.SceneMode;
+            PlayerView.PreviewMode = LaunchMode.Offline;
             _catalog = AssetDatabase.LoadAssetAtPath<ItemCatalog>("Assets/Emberdelve/Data/EmberdelveItemCatalog.asset");
             Assert.That(_catalog, Is.Not.Null);
             _stackable = _catalog.Items.FirstOrDefault(item => item != null && item.CanStack);
@@ -147,7 +148,7 @@ namespace Emberdelve.Combat.Tests
         [TearDown]
         public void TearDown()
         {
-            NetRole.Set(_priorRole);
+            PlayerView.PreviewMode = _priorRole;
             if (_sourceObject != null) Object.DestroyImmediate(_sourceObject);
             if (_targetObject != null) Object.DestroyImmediate(_targetObject);
             if (_reentrantObject != null) Object.DestroyImmediate(_reentrantObject);

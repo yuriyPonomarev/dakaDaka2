@@ -1,4 +1,5 @@
 using System;
+using UnityEngine.SceneManagement;
 
 namespace Emberdelve.Core
 {
@@ -16,10 +17,7 @@ namespace Emberdelve.Core
     }
 
     /// <summary>
-    /// U3A5: the one-way seam between the lobby UI (this assembly, no networking package) and the network layer (Emberdelve.Net).
-    /// The lobby asks <see cref="TryStart"/> to start a client or host; the Net assembly registers the handlers before the first scene
-    /// loads and reports progress through <see cref="Report"/>. With no Net assembly (or before it registered) <see cref="IsAvailable"/>
-    /// is false and the lobby shows no Online panel. Nothing here touches the offline path: it holds a status string and two delegates.
+    /// Session boundary for the lobby and offline tools. ECS registers the launch handler before the first scene loads.
     /// </summary>
     public static class NetLobbyBridge
     {
@@ -32,18 +30,26 @@ namespace Emberdelve.Core
         private static Action _pendingRetry;
         private static string _sessionSlot;
 
-        // Explicit NGO roles and the packaged legacy join test must stay on the same
-        // transport as their server. Ordinary lobby launches use the ECS floor.
-        public static bool SelectEcs(string[] args) =>
-            Array.IndexOf(args, "-ember-classic-raid") < 0 &&
-            Array.IndexOf(args, "-ember-lobby-autojoin") < 0 &&
-            Net.Rules.NetLaunchArgs.Parse(args).Mode == Net.Rules.NetLaunchMode.Offline;
+        public const string NetworkFloorPath = "Assets/Emberdelve/ECS/Scenes/" + App.SliceLauncher.SceneName + ".unity";
 
-        public static bool UseEcs { get; } = SelectEcs(Environment.GetCommandLineArgs());
-        public const string NetworkFloorPath = "Assets/Emberdelve/ECS/Scenes/NetworkFloor.unity";
+        public static bool TryGetRaidScene(out string scene, out string error)
+        {
+            scene = App.SliceLauncher.SceneName;
+            bool available = SceneUtility.GetBuildIndexByScenePath(NetworkFloorPath) >= 0;
+            error = available ? "" : scene + " is not included in this build";
+            return available;
+        }
+
         public static bool IsAvailable => _start != null;
         public static NetLobbyPhase Phase { get; private set; } = NetLobbyPhase.Idle;
         public static string Status { get; private set; } = "";
+        public static bool ConnectingOrConnected => Phase == NetLobbyPhase.Connecting || Phase == NetLobbyPhase.Connected;
+
+        // A local raid has two worlds too. Only the launch request distinguishes it.
+        public static bool HasNetworkSession => App.SliceLauncher.SceneMode is
+            Components.LaunchMode.Host or Components.LaunchMode.Client or Components.LaunchMode.Dedicated;
+
+        public static bool AllowsOfflineTools => !ConnectingOrConnected && !HasNetworkSession;
 
         /// <summary>Raised whenever <see cref="Phase"/> or <see cref="Status"/> changes.</summary>
         public static event Action Changed;
@@ -80,7 +86,7 @@ namespace Emberdelve.Core
 
         public static void StartPendingRetry()
         {
-            if (NetRole.IsNetworked || _pendingRetry == null) return;
+            if (_pendingRetry == null || ConnectingOrConnected || HasNetworkSession) return;
             Action retry = _pendingRetry;
             _pendingRetry = null;
             retry();
@@ -97,7 +103,7 @@ namespace Emberdelve.Core
                 return false;
             }
 
-            if (Phase == NetLobbyPhase.Connecting || Phase == NetLobbyPhase.Connected)
+            if (ConnectingOrConnected)
             {
                 error = "already " + (Phase == NetLobbyPhase.Connecting ? "connecting" : "connected");
                 return false;

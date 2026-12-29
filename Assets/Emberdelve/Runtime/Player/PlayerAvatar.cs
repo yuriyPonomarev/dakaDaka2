@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using UnityEngine;
 using Emberdelve.AI;
 using Emberdelve.Data;
@@ -216,7 +217,7 @@ namespace Emberdelve.Player
             bool visible=BodyFirstPersonView.ShowsBody(_rig) && !_rig.IsExtracted
                 && !DungeonModuleSceneAssembler.IsPositionOnRetiredFloor(transform.position);
             // A body simulated here (a rival bot, or the local player's own body in first person) takes its combat from the local state.
-            if (visible && (_rig.IsLocallyControlled || NetRole.RunsSimulation && TryGetComponent<RoyaleBotController>(out _)))
+            if (visible && (_rig.IsLocallyControlled || PlayerView.SceneMode != LaunchMode.Client && TryGetComponent<RoyaleBotController>(out _)))
                 PresentBotCombat();
             foreach(var renderer in _renderers) if(renderer!=null && renderer.enabled!=visible) renderer.enabled=visible;
             UpdateLocomotion();
@@ -377,15 +378,15 @@ namespace Emberdelve.Player
 
         private void PresentBotCombat()
         {
-            // Network clients render the authoritative avatar pose supplied by NetPlayerRig.
-            if (!NetRole.RunsSimulation) return;
+            // The presentation system supplies replicated poses on clients.
+            if (PlayerView.SceneMode == LaunchMode.Client) return;
             var weapon = _rig.ActiveWeapon;
             // The draw of a locally simulated body (a rival bot) comes straight from its ranged state; remote players get it
             // from the network pose. Without this a bot's bow never moved (user report, 25 Nov 2026).
             if (_ranged == null) _ranged = _rig.GetComponent<RangedCombat>();
             if (_weapons != null)
             {
-                // Clients receive the held item from NetPlayerRig. Here the local inventory owns the selection.
+                // A preview uses its own inventory selection.
                 var held = _rig.Inventory != null && _rig.HeldMeleeWeapon == null ? _rig.Inventory.HeldItem : null;
                 _weapons.PresentHeldUtility(held);
                 bool ranged = weapon != null && weapon.IsRanged && _ranged != null && !_rig.IsDead;
@@ -409,7 +410,7 @@ namespace Emberdelve.Player
                 // The swing keeps the authority's aim, from the eyes where the body stands now. The authority
                 // refreshes its eye on fixed steps before the body moves: walking, the hands trailed the body
                 // by one frame of travel (8-10 cm) and by two on a combo's first frame (14 Dec 2026). Network
-                // clients already place the frame on the body (NetPlayerRig).
+                // clients already place the frame on the body.
                 var shown = new SwingFrame(_rig.AimOrigin, swing.PresentationFrame.Rotation);
                 PresentCombat(main, off, _melee.ActivePattern.patternId, false, !swing.Recoiled,
                     WeaponVisualRig.BodySwingTime(swing.Elapsed, swing.HitStopAt, swing.Timing.Total, swing.Recoiled),

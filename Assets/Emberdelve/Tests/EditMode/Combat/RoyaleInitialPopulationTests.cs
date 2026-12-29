@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Collections.Generic;
 using System.Reflection;
 using Emberdelve.AI;
@@ -115,12 +116,12 @@ namespace Emberdelve.Combat.Tests
             bool? blockedSeatUnderMap = null)
         {
             var setup = EditorSceneManager.GetSceneManagerSetup();
-            var previousRole = NetRole.Current;
+            var previousRole = PlayerView.SceneMode;
             var actors = new List<PlayerRig>();
             DungeonModuleSceneAssembler map = null;
             try
             {
-                NetRole.ResetToOffline(); RunContext.ResetHandoff(); DungeonModulePlanSession.Reset();
+                PlayerView.PreviewMode = LaunchMode.Offline; RunContext.ResetHandoff(); DungeonModulePlanSession.Reset();
                 CombatRegistry.ResetForRun(); // ids (and bot patrol starts, PlayerId % points) must not depend on earlier fixtures
                 RunContext.SelectRoyaleMode(mode); RunContext.SetNextRaidSeed(seed);
                 EditorSceneManager.OpenScene("Assets/Emberdelve/Scenes/Emberdelve_ModularCrypts.unity", OpenSceneMode.Single);
@@ -156,7 +157,7 @@ namespace Emberdelve.Combat.Tests
                 Assert.True(coordinator.TryHoldInitialPlayer(player, out reason), "Initial hold is idempotent");
                 Assert.True(player.IsInFloorTransit);
                 Assert.False(coordinator.TryArrive(player, 1, out _));
-                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Prefabs/Net/Emberdelve_NetPlayer.prefab");
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Editor/PreviewFighter.prefab");
                 // A cancelled held human must release only its own seat, including within a partial party.
                 var cancelledObject = Object.Instantiate(prefab);
                 var cancelled = cancelledObject.GetComponent<PlayerRig>(); cancelled.WireRig();
@@ -355,7 +356,7 @@ namespace Emberdelve.Combat.Tests
                         pickup.PlaceAt(pickup.transform.position); Physics.SyncTransforms();
                         try
                         {
-                            if (networkPickup) { pickup.SetNetworkLootId(137); NetRole.Set(NetRoleKind.Host); }
+                            if (networkPickup) { pickup.SetNetworkLootId(137); PlayerView.PreviewMode = LaunchMode.Host; }
                             Assert.True(pickup.CanInteract(bot, out reason), reason);
                             int bagUnitsBefore = bot.Inventory.TotalUnits;
                             // EditMode executes the real transaction, but Unity refuses deferred destruction.
@@ -373,7 +374,7 @@ namespace Emberdelve.Combat.Tests
                             Assert.That(bot.Inventory.TotalUnits, Is.EqualTo(bagUnitsBefore + 1));
                             Assert.False(pickup.TryCollectFromNetwork(bot), "Spent source cannot be claimed twice");
                         }
-                        finally { if (pickup != null) Object.DestroyImmediate(pickup.gameObject); NetRole.ResetToOffline(); }
+                        finally { if (pickup != null) Object.DestroyImmediate(pickup.gameObject); PlayerView.PreviewMode = LaunchMode.Offline; }
                         return;
                     }
                     Assert.That(encounter.Groups.Count, Is.EqualTo(3));
@@ -512,8 +513,8 @@ namespace Emberdelve.Combat.Tests
                     float before = actors[1].CurrentHealth, heldHealth = player.CurrentHealth;
                     At(65); Assert.Less(actors[1].CurrentHealth, before, "Authority zone damages only running outside actors");
                     Assert.That(player.CurrentHealth, Is.EqualTo(heldHealth), "Transit actor is protected from source zone");
-                    before = actors[1].CurrentHealth; NetRole.Set(NetRoleKind.Client); At(67);
-                    Assert.That(actors[1].CurrentHealth, Is.EqualTo(before), "Client cannot apply zone damage"); NetRole.ResetToOffline();
+                    before = actors[1].CurrentHealth; PlayerView.PreviewMode = LaunchMode.Client; At(67);
+                    Assert.That(actors[1].CurrentHealth, Is.EqualTo(before), "Client cannot apply zone damage"); PlayerView.PreviewMode = LaunchMode.Offline;
                     At(120); foreach (var group in encounter.Groups) Assert.False(group.gameObject.activeSelf);
                     if (descend) VerifyDescentCohorts(director, map, actors, prefab, character, capacity, (int)seed);
                     if (botExtraction) VerifyBotExtraction(director, actors, networkPickup);
@@ -527,7 +528,7 @@ namespace Emberdelve.Combat.Tests
             {
                 foreach (var actor in actors) if (actor != null) Object.DestroyImmediate(actor.gameObject);
                 if (map != null) typeof(DungeonModuleSceneAssembler).GetMethod("ClearGeneratedModules", Private).Invoke(map, null);
-                DungeonModulePlanSession.Reset(); RunContext.ResetHandoff(); NetRole.Set(previousRole);
+                DungeonModulePlanSession.Reset(); RunContext.ResetHandoff(); PlayerView.PreviewMode = previousRole;
                 if (System.Array.Exists(setup, scene => scene.isActive && scene.isLoaded)) EditorSceneManager.RestoreSceneManagerSetup(setup);
                 else EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             }
@@ -753,9 +754,9 @@ namespace Emberdelve.Combat.Tests
             bot.Movement.TeleportTo(exit.transform.position - Vector3.up * 1.1f); Physics.SyncTransforms();
             Assert.True(exit.CanInteract(bot, out reason), reason);
             var brain = bot.GetComponent<RoyaleBotController>();
-            NetRole.Set(NetRoleKind.Client); brain.Step(.02f);
+            PlayerView.PreviewMode = LaunchMode.Client; brain.Step(.02f);
             Assert.False(brain.HoldingExtraction, "Client cannot advance bot outcome");
-            NetRole.Set(host ? NetRoleKind.Host : NetRoleKind.Offline);
+            PlayerView.PreviewMode = (host ? LaunchMode.Host : LaunchMode.Offline);
             brain.Step(.02f); Assert.True(brain.HoldingExtraction);
             for (int i = 0; i < 50; i++) brain.Step(.02f);
             Assert.False(bot.IsExtracted, "Cannot skip the configured hold duration");
@@ -779,7 +780,7 @@ namespace Emberdelve.Combat.Tests
             for (int i = 0; i < 200; i++) brain.Step(.02f);
             Assert.That(director.SessionOf(bot).Result, Is.EqualTo(result));
             Assert.False(brain.HoldingExtraction);
-            NetRole.ResetToOffline();
+            PlayerView.PreviewMode = LaunchMode.Offline;
         }
 
         private static string CaptureAmmo(PlayerRig rig) => JsonUtility.ToJson(typeof(ClassLoadout)

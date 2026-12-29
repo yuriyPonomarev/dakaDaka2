@@ -14,7 +14,7 @@ using World = Unity.Entities.World;
 
 namespace Emberdelve.App
 {
-    // Only the standalone slice scene owns these worlds. Keep the existing bootstrap untouched.
+    // The enabled scene launcher owns the client camera and the session worlds.
     public sealed partial class SliceLauncher : MonoBehaviour
     {
         public SubScene Content;
@@ -40,6 +40,29 @@ namespace Emberdelve.App
         [Range(1, 2)] public int Players = 2;
         public World Server { get; private set; }
         public World[] Clients { get; private set; }
+        // Secondary launchers in the same process (observers and test peers)
+        // cannot change the active scene's presentation and input policy.
+        private static SliceLauncher sceneOwner;
+        public static LaunchMode SceneMode =>
+            sceneOwner && sceneOwner.Running ? sceneOwner.Launch.Mode : LaunchMode.Offline;
+
+        // Only the first client owns the scene camera. A server or observer has no local actor.
+        public static SliceLauncher Presented => sceneOwner && sceneOwner.Running ? sceneOwner : null;
+        public World PresentedClient => Clients != null && Clients.Length > 0 &&
+            Clients[0]?.IsCreated == true ? Clients[0] : null;
+
+        public int FindLocalActor(out Entity actor)
+        {
+            actor = Entity.Null;
+            var world = PresentedClient;
+            if (world == null) return 0;
+            using var local = world.EntityManager.CreateEntityQuery(typeof(GhostOwnerIsLocal),
+                typeof(PlayerIdentity), typeof(PlayerCommand), typeof(MoveState));
+            int count = local.CalculateEntityCount();
+            if (count == 1) actor = local.GetSingletonEntity();
+            return count;
+        }
+
         private bool _oldBackground;
         private EntityQuery clientPeers, clientReceipts;
 
@@ -144,6 +167,7 @@ namespace Emberdelve.App
                 ClientServerBootstrap.AutoConnectPort = auto;
                 NetworkStreamReceiveSystem.DriverConstructor = original;
             }
+            if (isActiveAndEnabled && (!sceneOwner || !sceneOwner.Running)) sceneOwner = this;
             startedAt = Time.realtimeSinceStartupAsDouble;
         }
 
@@ -168,6 +192,7 @@ namespace Emberdelve.App
 
         public void CloseSession()
         {
+            if (sceneOwner == this) sceneOwner = null;
             if (!Running) return;
             if (Profile != null && !settled && Result.Number == 0) Profile.Abort(admitted);
             // Unity can tear down the NetCode worlds before scene OnDestroy on Play mode exit.

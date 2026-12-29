@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Collections.Generic;
 using System.Text;
 using Emberdelve.Core;
@@ -83,7 +84,7 @@ namespace Emberdelve.Interaction
 
         public bool ApplyWeaponDamage(float damage, Vector3 direction = default)
         {
-            if (!NetRole.RunsSimulation || IsBroken || float.IsNaN(damage) || float.IsInfinity(damage) || damage<=0f) return false;
+            if (PlayerView.SceneMode == LaunchMode.Client || IsBroken || float.IsNaN(damage) || float.IsInfinity(damage) || damage<=0f) return false;
             if (!_initialized) { _remaining=health; _initialized=true; }
             _remaining=Mathf.Max(0f, _remaining-damage);
             if (_remaining<=0f) Break(direction, true);
@@ -93,19 +94,19 @@ namespace Emberdelve.Interaction
         /// <summary>Called only by the server-authenticated world-state receiver, never a damage intent.</summary>
         public void ApplyReplicatedBroken(bool animate = true)
         {
-            if (NetRole.IsClientOnly && !IsBroken) Break(default, animate);
+            if (PlayerView.SceneMode == LaunchMode.Client && !IsBroken) Break(default, animate);
         }
 
         private void Break(Vector3 direction, bool animate)
         {
             IsBroken=true; _remaining=0; _initialized=true;
             foreach(var collider in GetComponentsInChildren<Collider>(true)) collider.enabled=false;
-            bool scatter = animate && Application.isPlaying && NetRole.PresentsLocalPlayer;
+            bool scatter = animate && Application.isPlaying && PlayerView.SceneMode != LaunchMode.Dedicated;
             if (scatter) Emberdelve.Components.LocalCues.Sound(IsPottery ? WorldSound.PotBreak : WorldSound.BarrelBreak,
                 transform.position, source: GetInstanceID());
             SceneState.Break(new BrokenProp
             {
-                Intact = intactVisual, Broken = brokenVisual, Batch = NetRole.PresentsLocalPlayer ? batch : null,
+                Intact = intactVisual, Broken = brokenVisual, Batch = PlayerView.SceneMode != LaunchMode.Dedicated ? batch : null,
                 First = firstVertex, Count = vertexCount, Sides = sides, Rows = rows, Direction = direction, Scatter = scatter
             });
             Debug.Log("[BreakableBarrel] broken id="+StableId+" at="+transform.position);

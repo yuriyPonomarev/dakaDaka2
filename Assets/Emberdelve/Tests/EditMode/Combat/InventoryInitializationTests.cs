@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Linq;
 using System.Reflection;
 using Emberdelve.Core;
@@ -13,19 +14,19 @@ namespace Emberdelve.Combat.Tests
     {
         private GameObject _owner;
         private Inventory _inventory;
-        private NetRoleKind _priorRole;
+        private LaunchMode _priorRole;
 
         [SetUp]
         public void SetUp()
         {
-            _priorRole = NetRole.Current;
-            NetRole.ResetToOffline();
+            _priorRole = PlayerView.SceneMode;
+            PlayerView.PreviewMode = LaunchMode.Offline;
         }
 
         [TearDown]
         public void TearDown()
         {
-            NetRole.Set(_priorRole);
+            PlayerView.PreviewMode = _priorRole;
             if (_owner != null) UnityEngine.Object.DestroyImmediate(_owner);
         }
 
@@ -60,7 +61,7 @@ namespace Emberdelve.Combat.Tests
             _inventory.ConfigureGrid(config.inventoryGridWidth, config.inventoryGridHeight);
             Assert.That(_inventory.GridWidth, Is.EqualTo(config.inventoryGridWidth));
             Assert.That(_inventory.GridHeight, Is.EqualTo(config.inventoryGridHeight));
-            Assert.That(NetRole.Current, Is.EqualTo(NetRoleKind.Offline));
+            Assert.That(PlayerView.SceneMode, Is.EqualTo(LaunchMode.Offline));
             Assert.That(_inventory.FindFreeOrigin(Vector2Int.one), Is.EqualTo(Vector2Int.zero),
                 "a fresh default-sized bag has an actually free first cell before starting items are added");
 

@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using UnityEngine;
 using Emberdelve.Core;
@@ -12,13 +13,6 @@ namespace Emberdelve.Interaction
         bool RequestDoorToggle(string doorId);
     }
 
-    /// <summary>Server-owned doorway state operation used by simulated dungeon enemies.</summary>
-    public interface IDoorAiAuthority
-    {
-        bool RequestEnemyDoorOpen(string doorId);
-        /// <summary>A server-owned adventurer bot opens a door as a player would (any door but a secret wall).</summary>
-        bool RequestAdventurerDoorOpen(string doorId);
-    }
 
     /// <summary>A server-authoritative hinged doorway. Its stable id is derived from the two adjacent plan cells.</summary>
     [DisallowMultipleComponent]
@@ -158,7 +152,7 @@ namespace Emberdelve.Interaction
 
         public bool CanInteract(IInteractionActor actor, out string reason)
         {
-            if (NetRole.IsClientOnly && (!TryGetAuthority(actor, out IDoorInteractionAuthority authority) || !authority.DoorStateReady))
+            if (PlayerView.SceneMode == LaunchMode.Client && (!TryGetAuthority(actor, out IDoorInteractionAuthority authority) || !authority.DoorStateReady))
             { reason = "Door state is syncing"; return false; }
             if (secret && !ValidateSecret(out reason)) return false;
             if (secret && _open) { reason = "Already activated"; return false; }
@@ -176,7 +170,7 @@ namespace Emberdelve.Interaction
                 GameEvents.RaiseToast(actor != null ? actor.PlayerId : GameEvents.NoPlayer, reason);
                 return;
             }
-            if (NetRole.IsNetworked)
+            if (PlayerView.SceneMode != LaunchMode.Offline)
             {
                 if (!TryGetAuthority(actor, out IDoorInteractionAuthority authority) || !authority.RequestDoorToggle(doorId))
                     GameEvents.RaiseToast(actor != null ? actor.PlayerId : GameEvents.NoPlayer, "Waiting for the server");

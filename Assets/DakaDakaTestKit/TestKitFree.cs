@@ -1,5 +1,9 @@
 using System.Collections.Generic;
 using Emberdelve.AI;
+using Emberdelve.App;
+using Unity.Entities;
+using Unity.Transforms;
+using ECS = Emberdelve.Components;
 using Emberdelve.Combat;
 using Emberdelve.Core;
 using Emberdelve.Player;
@@ -30,6 +34,24 @@ namespace DakaDaka.TestKit
         private readonly List<EnemyAgent> frozen = new List<EnemyAgent>();
         private float freezeRefreshAt;
 
+        private SliceLauncher raid;
+        private Entity spawn;
+        private int floor;
+        private Vector3 flightPosition;
+        private const string OfflineOnly = "Доступно только в одиночном рейде";
+
+        public void BindRaid(SliceLauncher session)
+        {
+            if (Noclip) SetNoclip(false);
+            if (FreezeMonsters) SetFreeze(false);
+            if (ScaleIndex != 3) { ScaleIndex = 3; Time.timeScale = 1; }
+            KeepHealth = false;
+            rig = null;
+            raid = session;
+            spawn = Entity.Null;
+            hasStart = false;
+        }
+
         public void Bind(PlayerRig localRig)
         {
             if (localRig == rig) return;
@@ -45,17 +67,24 @@ namespace DakaDaka.TestKit
             if (on) return;
             if (Noclip) SetNoclip(false);
             SetFreeze(false);   // god mode is its own switch (Alt+G) and stays as it is
-            if (ScaleIndex != 3) { ScaleIndex = 3; if (NetRole.IsOffline) Time.timeScale = 1f; }
+            if (ScaleIndex != 3) { ScaleIndex = 3; if (NetLobbyBridge.AllowsOfflineTools) Time.timeScale = 1f; }
         }
 
-        public string ToggleNoclip() { SetNoclip(!Noclip); return Noclip ? "Полёт сквозь стены: вкл (пробел/Ctrl — вверх/вниз, Shift — быстрее)" : "Полёт сквозь стены: выкл"; }
+        public string ToggleNoclip() {
+            if (!NetLobbyBridge.AllowsOfflineTools) return OfflineOnly;
+            if (raid && !Noclip)
+            {
+                if (!TestKitRaid.TryOwner(raid,out var em,out var actor)) return "Нет игрока";
+                flightPosition = em.GetComponentData<LocalTransform>(actor).Position;
+            }
+            SetNoclip(!Noclip); return Noclip ? "Полёт сквозь стены: вкл (пробел/Ctrl — вверх/вниз, Shift — быстрее)" : "Полёт сквозь стены: выкл"; }
         /// <summary>God mode: health is put back to full every frame. Works in any mode, on Alt+G.</summary>
-        public string ToggleHealth() { KeepHealth = !KeepHealth; return KeepHealth ? "Режим бога: вкл (здоровье держится полным)" : "Режим бога: выкл"; }
-        public string ToggleFreeze() { SetFreeze(!FreezeMonsters); return FreezeMonsters ? "Монстры остановлены" : "Монстры снова действуют"; }
+        public string ToggleHealth() { if (!NetLobbyBridge.AllowsOfflineTools) return OfflineOnly; KeepHealth = !KeepHealth; return KeepHealth ? "Режим бога: вкл (здоровье держится полным)" : "Режим бога: выкл"; }
+        public string ToggleFreeze() { if (!NetLobbyBridge.AllowsOfflineTools) return OfflineOnly; SetFreeze(!FreezeMonsters); return FreezeMonsters ? "Монстры остановлены" : "Монстры снова действуют"; }
 
         public string StepTime(int direction)
         {
-            if (!NetRole.IsOffline) return "Скорость времени меняется только в офлайн-игре";
+            if (!NetLobbyBridge.AllowsOfflineTools) return "Скорость времени меняется только в офлайн-игре";
             ScaleIndex = Mathf.Clamp(ScaleIndex + direction, 0, Scales.Length - 1);
             Time.timeScale = Scales[ScaleIndex];
             return "Скорость времени x" + Scales[ScaleIndex].ToString("0.##");
@@ -63,6 +92,21 @@ namespace DakaDaka.TestKit
 
         public string Teleport(Camera view)
         {
+            if (!NetLobbyBridge.AllowsOfflineTools) return OfflineOnly;
+            if (raid && view)
+            {
+                if (!TestKitRaid.TryOwner(raid,out var em,out var actor)) return "Нет игрока";
+                using var query = em.CreateEntityQuery(typeof(Unity.Physics.PhysicsWorldSingleton));
+                if (!query.TryGetSingleton<Unity.Physics.PhysicsWorldSingleton>(out var physics) ||
+                    !physics.CollisionWorld.CastRay(new Unity.Physics.RaycastInput {
+                        Start = view.transform.position, End = view.transform.position + view.transform.forward * 300,
+                        Filter = new Unity.Physics.CollisionFilter { BelongsTo = (uint)ECS.CollisionLayers.Body,
+                            CollidesWith = (uint)ECS.CollisionLayers.World }
+                    },out Unity.Physics.RaycastHit target)) return "Под прицелом нет поверхности";
+                flightPosition = target.Position + target.SurfaceNormal * (target.SurfaceNormal.y > .5f ? .05f : .6f);
+                PlaceOwner(em,actor,flightPosition);
+                return "Перенос на " + flightPosition.ToString("F1");
+            }
             if (rig == null || view == null) return "Нет игрока";
             Ray ray = new Ray(view.transform.position, view.transform.forward);
             if (!Physics.Raycast(ray, out RaycastHit hit, 300f, ~0, QueryTriggerInteraction.Ignore)) return "Под прицелом нет поверхности";
@@ -73,6 +117,14 @@ namespace DakaDaka.TestKit
 
         public string Respawn()
         {
+            if (!NetLobbyBridge.AllowsOfflineTools) return OfflineOnly;
+            if (raid && hasStart && TestKitRaid.TryOwner(raid,out var em,out var actor) && actor == spawn &&
+                em.GetComponentData<ECS.RaidSnapshot>(actor).Floor == floor)
+            {
+                flightPosition = startPosition;
+                PlaceOwner(em,actor,startPosition);
+                return "Возврат на старт этажа";
+            }
             if (rig == null || !hasStart) return "Нет игрока";
             Place(startPosition, startRotation);
             return "Возврат на старт";
@@ -101,6 +153,15 @@ namespace DakaDaka.TestKit
         private void SetFreeze(bool on)
         {
             FreezeMonsters = on;
+            if (TestKitRaid.Offline(raid))
+            {
+                using var query = raid.Server.EntityManager.CreateEntityQuery(typeof(ECS.SliceRoom));
+                if (query.TryGetSingleton<ECS.SliceRoom>(out var room))
+                {
+                    room.FreezeEnemies = on;
+                    query.SetSingleton(room);
+                }
+            }
             if (!on)
             {
                 foreach (EnemyAgent e in frozen) if (e != null) e.enabled = true;
@@ -109,8 +170,48 @@ namespace DakaDaka.TestKit
             freezeRefreshAt = 0f;
         }
 
+        private static void PlaceOwner(EntityManager em, Entity actor, Vector3 position)
+        {
+            var pose = em.GetComponentData<LocalTransform>(actor);
+            pose.Position = position;
+            em.SetComponentData(actor,pose);
+            var body = em.GetComponentData<Unity.CharacterController.KinematicCharacterBody>(actor);
+            body.RelativeVelocity = default;
+            em.SetComponentData(actor,body);
+            var motion = em.GetComponentData<ECS.MoveState>(actor);
+            motion.Planar = motion.Drive = default;
+            em.SetComponentData(actor,motion);
+        }
+
+        private void TickRaid(Camera view, bool freeCamera)
+        {
+            if (!TestKitRaid.Offline(raid) || (!Active && !KeepHealth && hasStart)) return;
+            if (!TestKitRaid.TryOwner(raid,out var em,out var actor)) return;
+            int current = em.GetComponentData<ECS.RaidSnapshot>(actor).Floor;
+            if (!hasStart || actor != spawn || current != floor)
+            {
+                floor = current;
+                spawn = actor;
+                hasStart = true;
+                Noclip = false;
+                startPosition = em.GetComponentData<LocalTransform>(actor).Position;
+            }
+            if (KeepHealth) TestKitRaid.Heal(em,actor);
+            if (!Noclip || !Active || !view) return;
+            var keys = Keyboard.current;
+            if (keys != null && !freeCamera)
+            {
+                var move = new Vector3(keys.dKey.ReadValue()-keys.aKey.ReadValue(),
+                    keys.spaceKey.ReadValue()-keys.leftCtrlKey.ReadValue(),keys.wKey.ReadValue()-keys.sKey.ReadValue());
+                flightPosition += Quaternion.Euler(0,view.transform.eulerAngles.y,0) * move.normalized *
+                    ((keys.leftShiftKey.isPressed ? 18 : 6) * Time.unscaledDeltaTime);
+            }
+            PlaceOwner(em,actor,flightPosition);
+        }
+
         public void Tick(Camera view, bool freeCamera)
         {
+            if (raid) { TickRaid(view,freeCamera); return; }
             if (rig == null) return;
             if (KeepHealth && rig.Health != null && !rig.Health.IsDead && rig.Health.CurrentHealth < rig.Health.MaxHealth)
                 rig.Health.SetHealth(rig.Health.MaxHealth);
@@ -144,6 +245,16 @@ namespace DakaDaka.TestKit
         /// <summary>Lines for the panel: where the character is and what it stands on.</summary>
         public void Describe(System.Text.StringBuilder sb)
         {
+            if (raid && raid.FindLocalActor(out var actor) == 1)
+            {
+                var em = raid.PresentedClient.EntityManager;
+                Vector3 point = em.GetComponentData<LocalTransform>(actor).Position;
+                var hp = em.GetComponentData<ECS.Health>(actor);
+                sb.Append("  позиция ").Append(point.ToString("F2")).Append("  ")
+                    .Append(em.GetComponentData<ECS.MoveState>(actor).Speed.ToString("F2")).AppendLine(" м/с");
+                sb.Append("  здоровье ").Append(hp.Value.ToString("F0")).Append(" / ").AppendLine(hp.Max.ToString("F0"));
+                return;
+            }
             if (rig == null) return;
             Vector3 p = rig.transform.position;
             Vector3 v = rig.Movement != null && rig.Movement.enabled ? rig.Movement.Velocity : Vector3.zero;

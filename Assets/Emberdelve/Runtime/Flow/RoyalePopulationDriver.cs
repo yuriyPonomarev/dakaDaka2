@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using Emberdelve.Core;
 using Emberdelve.Player;
@@ -26,7 +27,7 @@ namespace Emberdelve.Flow
         {
             reason = "Waiting for population";
             if (Started) { reason = null; return true; }
-            if (NetRole.IsClientOnly || _director == null || !_director.IsStarted || !_director.RoyaleMode.HasValue
+            if (PlayerView.SceneMode == LaunchMode.Client || _director == null || !_director.IsStarted || !_director.RoyaleMode.HasValue
                 || _spawn == null || float.IsNaN(now) || float.IsInfinity(now)) return false;
             var floors = _director.FloorCoordinator;
             if (floors.ReservedCount(_floor) == 0) { _firstParticipantAt = null; return false; }

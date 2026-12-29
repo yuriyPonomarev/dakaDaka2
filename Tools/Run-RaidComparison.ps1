@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidatePattern('^\d{8}-\d{6}-\d{3}$')][string]$BuildRun,
-    [ValidateSet('Classic','ECS')][string]$First = 'Classic',
+    [ValidateSet('ECS')][string]$First = 'ECS',
     [ValidateRange(1,6)][int]$Pairs = 1,
     [int]$Seed = 2043687868,
     [switch]$Video,
@@ -25,20 +25,20 @@ param(
     [switch]$TraceJobAlloc,
     [switch]$Descent,
     [ValidateRange(1,16)][int]$WorkerCount,
-    [switch]$Single
+    [switch]$Single  # Compatibility with archived ECS-only commands.
 )
 $ErrorActionPreference = 'Stop'
 if ($Soak -and ($Video -or $Look -or $Effects -or $Monsters -or $MonsterRole)) { throw 'Soak requires timed play' }
 if ($ExtendedLifecycle) { $Lifecycle = $true }
 if ($TraceHeap -and !$Lifecycle) { throw 'Heap snapshots require -Lifecycle' }
-if ($Descent -and (!$Single -or $First -ne 'ECS' -or $Lifecycle -or $Soak -or $Look -or $Effects -or $Monsters -or $MonsterRole -or $TracePhases)) {
-    throw 'Descent requires -Single -First ECS in a separate run'
+if ($Descent -and ($Lifecycle -or $Soak -or $Look -or $Effects -or $Monsters -or $MonsterRole -or $TracePhases)) {
+    throw 'Descent requires a separate run'
 }
-if ($Lifecycle -and (!$Single -or $First -ne 'ECS' -or $Soak -or $Video -or $Look -or $Effects -or $Monsters -or $MonsterRole -or $TracePhases)) {
-    throw 'Lifecycle requires -Single -First ECS without camera or timing modes'
+if ($Lifecycle -and ($Soak -or $Video -or $Look -or $Effects -or $Monsters -or $MonsterRole -or $TracePhases)) {
+    throw 'Lifecycle cannot be combined with camera or timing modes'
 }
 if ($MonsterRole) { $Monsters = $true }
-if ($Monsters -and (!$Single -or $First -ne 'ECS' -or $Effects)) { throw 'Use -Monsters with -First ECS -Single' }
+if ($Monsters -and ($Effects)) { throw 'Run the monster and effects samples separately' }
 if ($Effects -or $Monsters) { $Look = $true }
 $root = git rev-parse --show-toplevel
 if ($LASTEXITCODE -ne 0 -or $root -ne 'C:/Users/yrapa/OneDrive/Desktop/Unity_DakaDaka/DakaDaka_clean_handoff' -or
@@ -96,8 +96,8 @@ try {
         }
         $exe = Join-Path $target 'EmberdelveNet.exe'
     }
+    # One isolated ECS profile per iteration. Earlier A/B captures live with the baseline build.
     $order = @($First)
-    if (!$Single) { if ($First -eq 'Classic') { $order += 'ECS' } else { $order += 'Classic' } }
     for ($i=1; $i -le $Pairs; $i++) {
         foreach ($mode in $order) {
             $name = "$mode-$i"
@@ -107,8 +107,7 @@ try {
             $options = @('-batchmode','-force-d3d11','-screen-fullscreen','0','-screen-width','1920','-screen-height','1080',
                 '-ember-sample-raid','--ember-profile-dir',('"'+$profile+'"'),'-emberdelveRaidSeed',([string]([int64]$Seed -band 4294967295L)),'-logFile',('"'+$log+'"'))
             $options += @(Get-VerificationAudioArguments)
-            if ($mode -eq 'Classic') { $options += '-ember-classic-raid' }
-            elseif (!$DefaultEcs) { $options += '-ember-ecs-raid' }
+            if (!$DefaultEcs) { $options += '-ember-ecs-raid' }
             if ($ThreadedGraphics) { $options += '-force-gfx-mt' }
             if ($GraphicsJobs) { $options += @('-force-gfx-jobs','legacy') }
             if ($Soak) { $options += '-ember-sample-soak' }

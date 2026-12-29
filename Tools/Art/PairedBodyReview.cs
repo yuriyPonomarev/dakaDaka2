@@ -197,7 +197,7 @@ public sealed class PairedBodyReviewRunner : MonoBehaviour
         _move = InputOverride("MoveOverride");
         _ranged = _rig.GetComponent<RangedCombat>();
         _melee = _rig.GetComponent<MeleeCombat>();
-        if (_ranged == null || _melee == null || !GameServices.TryGet<ICombatAuthority>(out var authority) || !(authority is LocalCombatAuthority local))
+        if (_ranged == null || _melee == null || !Emberdelve.Combat.CombatRegistry.TryScene(out var authority) || !(authority is LocalCombatAuthority local))
             throw new InvalidOperationException("Offline combat authority and local weapon components required.");
         _authority = local;
         _authority.HitResolved += OnHit;

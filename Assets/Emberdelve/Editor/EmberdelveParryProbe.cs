@@ -66,7 +66,7 @@ namespace Emberdelve.EditorTools
             if (!EditorApplication.isPlaying || _rig == null) { Stop("play mode ended"); return; }
             _rig.SetGuardHeld(true);
 
-            LocalCombatAuthority authority = GameServices.TryGet<ICombatAuthority>(out ICombatAuthority a) ? a as LocalCombatAuthority : null;
+            LocalCombatAuthority authority = CombatRegistry.TryScene(out ICombatAuthority a) ? a as LocalCombatAuthority : null;
             float window = authority != null ? authority.RiposteWindowRemaining(_rig.CombatId) : 0f;
             float health = _rig.Health != null ? _rig.Health.CurrentHealth : 0f;
             if (health < _lastHealth - 0.01f)

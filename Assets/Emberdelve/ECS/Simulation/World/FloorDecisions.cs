@@ -83,6 +83,9 @@ namespace Emberdelve.Simulation.World
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (SystemAPI.TryGetSingleton<SliceRoom>(out var arena) && arena.FreezeEnemies) return;
+#endif
             var grid = SystemAPI.GetSingleton<NavGrid>();
             foreach (var (brain,focus,request,pose,attack,hp) in SystemAPI.Query<RefRW<EnemyBrain>,RefRO<AggroTarget>,
                 RefRW<PathRequest>,RefRO<LocalTransform>,RefRW<AttackChoice>,RefRO<Health>>())
@@ -263,6 +266,9 @@ namespace Emberdelve.Simulation.World
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (SystemAPI.TryGetSingleton<SliceRoom>(out var arena) && arena.FreezeEnemies) return;
+#endif
             var now = SystemAPI.GetSingleton<NetworkTime>().ServerTick;
             var world = SystemAPI.GetSingleton<PhysicsWorldSingleton>().CollisionWorld;
             SystemAPI.TryGetSingleton<RaidSeed>(out var seed);

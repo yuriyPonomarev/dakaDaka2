@@ -89,18 +89,16 @@ namespace Emberdelve.Net.Tests
         }
 
         [Test]
-        public void TheSnapshotCarriesThisPlayersSearchTimes()
+        public void ProjectionRevealsEntriesForThisPlayerOnly()
         {
             var search = new LootSearchTracker(true);
             search.Begin(Alice, Chest, 0.0);
-            Assert.That(CorpseContainerWire.TryCreate(Chest, _chest, search, Alice, 0.0, out CorpseContainerWire wire, out string reason), Is.True, reason);
-            Assert.That(wire.TryRead(out CorpseContainerDocument doc, out reason), Is.True, reason);
-            Assert.That(doc.entries.All(e => e.revealIn > 0f));
-            Assert.That(CorpseContainerWire.TryCreate(Chest, _chest, search, Alice, 60.0, out wire, out reason), Is.True, reason);
-            Assert.That(wire.TryRead(out doc, out reason), Is.True, reason);
-            Assert.That(doc.entries.All(e => e.revealIn == 0f), "a minute later everything is found");
-            Assert.That(CorpseContainerWire.TryCreate(Chest, _chest, out wire, out reason), Is.True, reason);
-            Assert.That(wire.TryRead(out doc, out reason) && doc.entries.All(e => e.revealIn == 0f), "the plain snapshot has no search");
+            Assert.That(search.Schedule(Alice, Chest, _items, 0.0).All(t => t > 0f));
+            Assert.That(search.Schedule(Alice, Chest, _items, 60.0).All(t => t == 0f));
+            Assert.That(search.Schedule(Bob, Chest, _items, 60.0).All(t => t > 0f));
+            var immediate = new LootSearchTracker(false);
+            immediate.Begin(Alice, Chest, 0.0);
+            Assert.That(immediate.Schedule(Alice, Chest, _items, 0.0).All(t => t == 0f));
         }
     }
 }

@@ -141,15 +141,19 @@ namespace Emberdelve.EditorTools
         {
             List<EditorBuildSettingsScene> scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
 
-            // Keep the legacy scene asset and any unrelated scenes, but never package Level01 as a game mode.
-            scenes.RemoveAll(scene => scene.path == EmberdelvePaths.DungeonScenePath);
-            if (!System.IO.File.Exists(EmberdelvePaths.ModularDungeonScenePath))
-                Debug.LogError("[Emberdelve] Required Modular Crypts scene is missing; player builds must fail until it is authored.");
-            else AddScene(scenes, EmberdelvePaths.ModularDungeonScenePath);
-            if (System.IO.File.Exists(EmberdelvePaths.LobbyScenePath)) AddScene(scenes, EmberdelvePaths.LobbyScenePath);
-
+            // Training and crypt art scenes remain available for authoring only.
+            scenes.RemoveAll(scene => scene.path == EmberdelvePaths.DungeonScenePath ||
+                scene.path == EmberdelvePaths.ModularDungeonScenePath);
+            const string raid = EmberdelveEcsSliceBuilder.FloorScene;
+            if (!System.IO.File.Exists(raid) || !System.IO.File.Exists(EmberdelvePaths.LobbyScenePath))
+            {
+                Debug.LogError("[Emberdelve] Both Lobby and NetworkFloor are required.");
+                return;
+            }
+            AddScene(scenes, EmberdelvePaths.LobbyScenePath);
+            AddScene(scenes, raid);
             MoveSceneToIndex(scenes, EmberdelvePaths.LobbyScenePath, 0);
-            MoveSceneToIndex(scenes, EmberdelvePaths.ModularDungeonScenePath, 1);
+            MoveSceneToIndex(scenes, raid, 1);
 
             EditorBuildSettings.scenes = scenes.ToArray();
         }

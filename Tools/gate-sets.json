@@ -1,5 +1,5 @@
 {
-  "comment": "Gate sets for EmberdelveGateSuite. Members derived from source scan of Assets/Emberdelve/Editor/Emberdelve*Gate.cs. net = gates that call Process.Start (spawn player/server processes; async, slow). visual = Visual and RetroVisual gates (asset refresh, Process.Start for RetroVisual). combat = gates that open/create scenes, enter play mode or use isPlaying (play-mode harnesses, domain reload; need the batch runner, NOT the open editor). fast = every other gate: synchronous editor-only checks with no scene open, no play mode, no build, no process. all = fast + combat + net + visual + RuntimeSmokeTest.RunCombatFlow. Gate names are short names (Emberdelve<Name>Gate.Run) or fully qualified Namespace.Type.Method.",
+  "comment": "NetCode for Entities. The network group covers local worlds, standalone transport, prediction, inventory, floor admission, raids and extraction.",
   "sets": {
     "fast": [
       "AffixDefinition",
@@ -46,7 +46,6 @@
       "LootPipeline",
       "MovementLifecycle",
       "MultiPlayer",
-      "NetSeams",
       "NumericAffix",
       "ProjectileBlock",
       "ProjectileSim",
@@ -63,20 +62,16 @@
       "TurnCeiling"
     ],
     "net": [
-      "NetAdmission",
-      "NetCombat",
-      "NetDoor",
-      "NetFinal",
-      "NetExtraction",
-      "NetInventory",
-      "Emberdelve.EditorTools.EmberdelveNetInventoryGate.RunInventoryDropProofOnly",
-      "NetMovement",
-      "NetRoyale",
-      "NetProof",
-      "NetSkill"
+      "NetEcsWorld",
+      "NetEcsPlayer",
+      "NetEcsSlice",
+      "NetEcsItems",
+      "NetEcsFloor",
+      "NetEcsRaid",
+      "NetEcsEscape"
     ],
     "net-floor-loot": [
-      "Emberdelve.EditorTools.EmberdelveNetInventoryGate.RunFloorLootProofOnly"
+      "NetEcsItems"
     ],
     "visual": [
       "RetroVisual",
@@ -130,7 +125,6 @@
       "LootPipeline",
       "MovementLifecycle",
       "MultiPlayer",
-      "NetSeams",
       "NumericAffix",
       "ProjectileBlock",
       "ProjectileSim",
@@ -145,17 +139,6 @@
       "Slots",
       "SweptMelee",
       "TurnCeiling",
-      "NetAdmission",
-      "NetCombat",
-      "NetDoor",
-      "NetFinal",
-      "NetExtraction",
-      "NetInventory",
-      "Emberdelve.EditorTools.EmberdelveNetInventoryGate.RunInventoryDropProofOnly",
-      "NetMovement",
-      "NetRoyale",
-      "NetProof",
-      "NetSkill",
       "RetroVisual",
       "Visual",
       "RuntimeSmokeTest.RunCombatFlow",
@@ -172,7 +155,7 @@
       "NetEcsEscape"
     ],
     "net-inventory-drop": [
-      "Emberdelve.EditorTools.EmberdelveNetInventoryGate.RunInventoryDropProofOnly"
+      "NetEcsItems"
     ]
   }
 }

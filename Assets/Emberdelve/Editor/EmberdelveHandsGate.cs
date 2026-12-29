@@ -216,7 +216,7 @@ namespace Emberdelve.EditorTools
             if (_catalog == null || !_catalog.TryGetAuthority(out _items, out reason)) yield break;
             _authority = _bag.CommandAuthority;
             Check(_authority != null, "the bag exposes its bound authority");
-            bool haveDirector = GameServices.TryGet<RunDirector>(out RunDirector director) && director != null;
+            bool haveDirector = Emberdelve.Flow.RunDirector.TryScene(out RunDirector director) && director != null;
             Check(haveDirector, "the level has a run director to lay ground items");
             if (_authority == null || !haveDirector) yield break;
 

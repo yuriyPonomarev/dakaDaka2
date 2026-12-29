@@ -162,7 +162,7 @@ namespace Emberdelve.Combat
         private void Awake()
         {
             if (config != null) config.EnsureValid();
-            GameServices.Register<ICombatAuthority>(this);
+            CombatRegistry.SceneAuthority = this;
         }
 
         // PlayerLook updates the camera in LateUpdate. Sample the same live aim/guard pose the user sees,

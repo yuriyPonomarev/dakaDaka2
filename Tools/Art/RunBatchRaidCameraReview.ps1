@@ -50,11 +50,11 @@ try {
         'ProjectSettings/ProjectVersion.txt',
         'Packages/packages-lock.json',
         'Assets/Emberdelve/Scenes/Lobby.unity',
-        'Assets/Emberdelve/Scenes/Emberdelve_ModularCrypts.unity',
+        'Assets/Emberdelve/ECS/Scenes/NetworkFloor.unity',
         'Assets/Emberdelve/Runtime/UI/LobbyController.cs',
-        'Assets/Emberdelve/Runtime/Flow/RunDirector.cs',
-        'Assets/Emberdelve/Runtime/Level/DungeonModuleSceneAssembler.cs',
-        'Assets/Emberdelve/Runtime/Player/BodyFirstPersonView.cs'
+        'Assets/Emberdelve/ECS/App/SliceLauncher.cs',
+        'Assets/Emberdelve/ECS/Simulation/World/FloorSystems.cs',
+        'Assets/Emberdelve/ECS/View/SliceViewSystems.cs'
     )) {
         $source = Get-CameraReviewSha256 (Join-Path $main $path)
         $copied = Get-CameraReviewSha256 (Join-Path $mirror $path)

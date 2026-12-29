@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Collections.Generic;
 using System.Text;
 using Emberdelve.Core;
@@ -6,11 +7,6 @@ using UnityEngine;
 
 namespace Emberdelve.Interaction
 {
-    public interface IWorldLightAuthority
-    {
-        bool LightStateReady { get; }
-        bool RequestLightState(IInteractionActor actor, ulong id, bool lit);
-    }
 
     /// <summary>Interaction proxy stays enabled when its flame/light is extinguished.</summary>
     public sealed class WorldLightInteractable : MonoBehaviour, IInteractable
@@ -70,7 +66,7 @@ namespace Emberdelve.Interaction
 
         public bool CanInteract(IInteractionActor actor, out string reason)
         {
-            if (NetRole.IsClientOnly && (!GameServices.TryGet<IWorldLightAuthority>(out var service) || !service.LightStateReady))
+            if (PlayerView.SceneMode == LaunchMode.Client)
             { reason = "Light state is syncing"; return false; }
             return InteractionRules.Validate(actor, this, Reach, out reason);
         }
@@ -78,24 +74,19 @@ namespace Emberdelve.Interaction
         public void OnInteractInstant(IInteractionActor actor)
         {
             if (!CanInteract(actor, out string reason)) { GameEvents.RaiseToast(actor != null ? actor.PlayerId : GameEvents.NoPlayer, reason); return; }
-            if (NetRole.IsNetworked)
-            {
-                if (!GameServices.TryGet<IWorldLightAuthority>(out var service) || !service.RequestLightState(actor, StableId, !IsLit))
-                    GameEvents.RaiseToast(actor.PlayerId, "Waiting for the server");
-            }
-            else TrySetAuthoritatively(actor, !IsLit, out _);
+            if (PlayerView.SceneMode == LaunchMode.Offline) TrySetAuthoritatively(actor, !IsLit, out _);
         }
         public void OnHoldComplete(IInteractionActor actor) => OnInteractInstant(actor);
 
         public bool TrySetAuthoritatively(IInteractionActor actor, bool lit, out string reason)
         {
-            if (!NetRole.RunsSimulation) { reason = "Server authority required"; return false; }
+            if (PlayerView.SceneMode == LaunchMode.Client) { reason = "Server authority required"; return false; }
             if (!InteractionRules.Validate(actor, this, Reach, out reason)) return false;
             SetLit(lit);
             return true;
         }
         // Network channel verifies sender and current layout before calling this.
-        public void ApplyReplicatedState(bool lit) { if (NetRole.IsClientOnly) SetLit(lit); }
+        public void ApplyReplicatedState(bool lit) { if (PlayerView.SceneMode == LaunchMode.Client) SetLit(lit); }
         private void SetLit(bool lit)
         {
             if (IsLit == lit) return;

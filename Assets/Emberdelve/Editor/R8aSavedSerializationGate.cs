@@ -30,7 +30,7 @@ namespace Emberdelve.EditorTools
         private const string RulesAssemblyName = "Emberdelve.Rules";
         private const string EditorAssemblyName = "Emberdelve.Editor";
         private const string LobbyScene = "Assets/Emberdelve/Scenes/Lobby.unity";
-        private const string NetPlayerPath = "Assets/Emberdelve/Prefabs/Net/Emberdelve_NetPlayer.prefab";
+        private const string GhostPath = "Assets/Emberdelve/ECS/Scenes/KitWarrior.prefab";
         private const string LevelScene = "Assets/Emberdelve/Scenes/Emberdelve_Level01.unity";
 
         private static int _checks;
@@ -120,16 +120,16 @@ namespace Emberdelve.EditorTools
                     CheckComponent(loaded, path, "Emberdelve.UI.ResultScreenController", UiAssemblyName);
                 }
 
-                GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(NetPlayerPath);
-                Check(prefab != null, NetPlayerPath + " loads");
+                GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(GhostPath);
+                Check(prefab != null, GhostPath + " loads");
                 if (prefab != null)
                 {
-                    var rig = prefab.GetComponentInChildren<Emberdelve.Net.NetPlayerRig>(true);
-                    Check(rig != null && rig.GetType().Assembly.GetName().Name == "Emberdelve.Net.Legacy",
-                        NetPlayerPath + " contains the legacy network rig");
+                    Check(prefab.GetComponent<Unity.NetCode.GhostAuthoringComponent>() != null &&
+                        prefab.GetComponent<Emberdelve.Authoring.SliceActorAuthoring>() != null,
+                        GhostPath + " contains the replicated ECS warrior and combat kit");
                     Check(prefab.GetComponentsInChildren<Transform>(true).All(t =>
                         GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(t.gameObject) == 0),
-                        NetPlayerPath + " has no missing MonoBehaviour scripts");
+                        GhostPath + " has no missing MonoBehaviour scripts");
                 }
                 CheckComponent(loaded, LevelScene, "Emberdelve.Player.PlayerRig", RuntimeAssemblyName);
             }

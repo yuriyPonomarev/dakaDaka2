@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Collections.Generic;
 using Emberdelve.AI;
 using Emberdelve.Combat;
@@ -345,7 +346,7 @@ namespace Emberdelve.Level.Tests
         [Test]
         public void SecretAuthorityRequiresLivingActorAtVisibleLeverRatherThanRemoteWall()
         {
-            NetRole.ResetToOffline();
+            PlayerView.PreviewMode = LaunchMode.Offline;
             var root = new GameObject("secret-authority-test");
             var occluder = GameObject.CreatePrimitive(PrimitiveType.Cube);
             try

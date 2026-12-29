@@ -49,8 +49,6 @@ public static class ModuleJoinReview
         SessionState.SetBool(Pending, true);
         EditorSceneManager.OpenScene("Assets/Emberdelve/Scenes/Lobby.unity");
         Application.runInBackground = true;
-        var view = EditorWindow.GetWindow(typeof(EditorWindow).Assembly.GetType("UnityEditor.GameView", true));
-        view.Show(); view.Focus();
         EditorApplication.EnterPlaymode();
     }
 
@@ -59,7 +57,7 @@ public static class ModuleJoinReview
 public sealed class ModuleJoinReviewRunner : MonoBehaviour
 {
     private RecorderController recorder;
-    private Emberdelve.Player.PlayerRig player;
+    private Emberdelve.EditorTools.EcsReviewPlayer player;
     private Transform room;
     private string output;
     private float low, high;
@@ -85,20 +83,17 @@ public sealed class ModuleJoinReviewRunner : MonoBehaviour
         output = Path.GetFullPath("Logs/acceptance/module-joins-20261122/live-" + seed + "-" + tag);
         Directory.CreateDirectory(output); yield return null;
         Click("ModeSolo"); Click("DescendButton"); Click("EnterRaid");
-        RunDirector director = null;
-        for (float end = Time.realtimeSinceStartup + 90; Time.realtimeSinceStartup < end;)
+        float readyAt = Time.realtimeSinceStartup + 90;
+        while ((player = Emberdelve.EditorTools.EcsReviewPlayer.Find()) == null)
         {
-            director = Object.FindFirstObjectByType<RunDirector>();
-            if (director != null && director.Player != null && director.Player.IsInPlay) break;
+            if (Time.realtimeSinceStartup >= readyAt) throw new TimeoutException("No live local ECS character in the offline raid");
             yield return null;
         }
-        if (director == null || director.Player == null || !director.Player.IsInPlay) throw new Exception("No admitted living player");
-        player = director.Player;
         for (int i=0;i<12;i++) yield return null;
-        AssertNoAI();
-        room = Object.FindObjectsByType<DungeonModuleDefinition>(FindObjectsSortMode.None)
+        player.FreezeActors();
+        room = player.Rooms
             .Where(x => x.GetComponentsInChildren<Transform>().Any(t => t.name == "Gallery_SouthStairs"))
-            .OrderBy(x => (x.transform.position-player.transform.position).sqrMagnitude).First().transform;
+            .OrderBy(x => (x.transform.position-player.Position).sqrMagnitude).First().transform;
         var movie = ScriptableObject.CreateInstance<MovieRecorderSettings>();
         movie.name="Traversal inspection"; movie.Enabled=true;
         movie.ImageInputSettings=new GameViewInputSettings { OutputWidth=1280, OutputHeight=720 };
@@ -130,13 +125,13 @@ public sealed class ModuleJoinReviewRunner : MonoBehaviour
         yield return Hold("undercroft-bottom", 60);
         yield return Walk(new Vector3(13.5f,0,-4), 18);
         yield return Hold("undercroft-exit", 45);
-        AssertNoAI();
+        player.RequireFrozen();
         if(low> -1.35f || !player.IsInPlay || player.CurrentHealth<health-.01f) throw new Exception("Traversal/inspection state failed");
         }
         yield return InspectAssembly(!doorsOnly && seed == "12345", doorsOnly);
-        AssertNoAI();
+        player.RequireFrozen();
         recorder.StopRecording(); recorder=null;
-        File.WriteAllText(Path.Combine(output,"result.txt"), "PASS seed="+seed+" proof="+(doorsOnly?"door-motion":"traversal-and-assembly")+" frames="+(Time.frameCount-start)+" viewport="+Screen.width+"x"+Screen.height+" minY="+low+" maxY="+high+" health="+player.CurrentHealth+" AI=0\nNormal new Solo raid, saved AI off. "+(doorsOnly?"Labelled free-camera door inspection; no traversal claim.":"Ordinary walking proof followed by labelled free-camera assembly inspection.")+" No player teleport, AI deactivation or lighting override.\n");
+        File.WriteAllText(Path.Combine(output,"result.txt"), "PASS seed="+seed+" proof="+(doorsOnly?"door-motion":"traversal-and-assembly")+" frames="+(Time.frameCount-start)+" viewport="+Screen.width+"x"+Screen.height+" minY="+low+" maxY="+high+" health="+player.CurrentHealth+" AI=frozen\nNormal new Solo raid, AI frozen in the inspection world. "+(doorsOnly?"Labelled free-camera door inspection; no traversal claim.":"Ordinary walking proof followed by labelled free-camera assembly inspection.")+" No player teleport or lighting override.\n");
         Debug.Log("[ModuleJoinReview] PASS seed="+seed);
     }
     private string inspectionLabel;
@@ -147,21 +142,22 @@ public sealed class ModuleJoinReviewRunner : MonoBehaviour
     }
     private IEnumerator InspectAssembly(bool catalog, bool doorsOnly)
     {
-        var original=player.GetComponentsInChildren<Camera>().First(x=>x.enabled);
+        var original=player.Camera;
         var go=new GameObject("AssemblyInspectionCamera"); var camera=go.AddComponent<Camera>(); camera.CopyFrom(original);
         camera.nearClipPlane=.08f; camera.farClipPlane=150; camera.enabled=true;
         var data=go.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();data.renderPostProcessing=true;
         original.enabled=false;
         // Free-camera views are explicitly marked inspection, separate from the preceding walking proof.
-        if(!doorsOnly) foreach(var module in Object.FindObjectsByType<DungeonModuleDefinition>(FindObjectsSortMode.None).OrderBy(x=>x.name))
+        if(!doorsOnly) foreach(var module in player.Rooms.OrderBy(x=>x.name))
         {
             inspectionLabel="LIVE MAP / "+module.name;
             yield return InspectView(camera,module.transform,new Vector3(-6,1.75f,-12),new Vector3(3,3,6),"map-"+module.name,18);
         }
-        var door=Object.FindObjectsByType<Emberdelve.Interaction.DungeonDoorInteractable>(FindObjectsSortMode.None).Where(x=>x.AllowsEnemyOpening).OrderBy(x=>(x.transform.position-player.transform.position).sqrMagnitude).First();
+        var door=player.Models(Emberdelve.Components.PropKind.Door).OrderBy(x=>(x.transform.position-player.Position).sqrMagnitude).First();
         for(int state=0;state<4;state++)
         {
-            bool open=state==1 || state==2;if(door.IsOpen!=open)door.ToggleAuthoritatively();
+            bool open=state==1 || state==2;
+            yield return player.SetFixture(door,open);
             inspectionLabel="LIVE DOOR / "+(open?"OPEN":"CLOSED")+" / "+(state<2?"FRONT":"BACK");
             yield return InspectView(camera,door.transform,new Vector3(state<2?-1.6f:1.6f,1.7f,state<2?-4.5f:4.5f),new Vector3(0,1.65f,0),"door-"+state,36);
         }
@@ -203,37 +199,31 @@ public sealed class ModuleJoinReviewRunner : MonoBehaviour
     private IEnumerator Walk(Vector3 local, float pitch)
     {
         var target=room.TransformPoint(local); float deadline=Time.time+20, wallDeadline=Time.realtimeSinceStartup+120;
-        Vector3 lastProgress=player.transform.position; float progressTime=Time.time;
+        Vector3 lastProgress=player.Position; float progressTime=Time.time;
         while(Time.time<deadline && Time.realtimeSinceStartup<wallDeadline)
         {
-            Vector3 delta=target-player.transform.position; delta.y=0;
+            Vector3 delta=target-player.Position; delta.y=0;
             if(delta.magnitude<.18f) { Input(null); yield break; }
             if(!player.IsInPlay) throw new Exception("Player died on route");
-            if(Vector3.Distance(lastProgress,player.transform.position)>.15f) { lastProgress=player.transform.position; progressTime=Time.time; }
+            if(Vector3.Distance(lastProgress,player.Position)>.15f) { lastProgress=player.Position; progressTime=Time.time; }
             if(Time.time-progressTime>3) break;
-            player.Look.ApplyAimPose(Mathf.Atan2(delta.x,delta.z)*Mathf.Rad2Deg,pitch);
+            player.Aim(Mathf.Atan2(delta.x,delta.z)*Mathf.Rad2Deg,pitch);
             Input(new Vector2(0,delta.magnitude<.5f?.4f:1));
-            float y=room.InverseTransformPoint(player.transform.position).y;
+            float y=room.InverseTransformPoint(player.Position).y;
             low=Mathf.Min(low,y); high=Mathf.Max(high,y);
             yield return null;
         }
-        Input(null); throw new Exception("Walk stalled toward "+local+" at "+room.InverseTransformPoint(player.transform.position));
+        Input(null); throw new Exception("Walk stalled toward "+local+" at "+room.InverseTransformPoint(player.Position));
     }
     private IEnumerator Hold(string label,int frames)
     {
         Input(null);
         Vector3 direction = room.TransformDirection(label == "gallery-top" ? Vector3.back : Vector3.forward);
-        player.Look.ApplyAimPose(Mathf.Atan2(direction.x,direction.z)*Mathf.Rad2Deg, label == "gallery-top" ? 30 : 16);
+        player.Aim(Mathf.Atan2(direction.x,direction.z)*Mathf.Rad2Deg, label == "gallery-top" ? 30 : 16);
         yield return null;
         ScreenCapture.CaptureScreenshot(Path.Combine(output,(++captures)+"-"+label+".png"));
         for(int i=0;i<frames;i++) yield return null;
     }
-    private static void AssertNoAI()
-    {
-        int bots=Object.FindObjectsByType<Emberdelve.AI.RoyaleBotController>(FindObjectsSortMode.None).Length;
-        int monsters=Object.FindObjectsByType<Emberdelve.AI.EnemyAgent>(FindObjectsSortMode.None).Length;
-        if(bots!=0 || monsters!=0) throw new Exception("New raid AI policy failed: "+bots+" bots / "+monsters+" monsters");
-    }
-    private void Input(object value) => player.Input.GetType().GetProperty("MoveOverride",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).SetValue(player.Input,value);
+    private void Input(Vector2? value) => player.Move(value);
     private static void Click(string name) => Object.FindObjectsByType<Button>(FindObjectsInactive.Include,FindObjectsSortMode.None).Single(x=>x.name==name).onClick.Invoke();
 }

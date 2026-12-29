@@ -1,16 +1,8 @@
 namespace Emberdelve.Net.Rules
 {
-    /// <summary>
-    /// U3B2: numbers every side of the skill channel must agree on. Pure constants (no engine or package dependency) in the
-    /// assembly both the runtime kit (Emberdelve.Runtime references this assembly, never the reverse) and the wire layer see.
-    /// </summary>
+    // The lobby and the server use the same validated choices for each class.
     public static class SkillNetLimits
     {
-        /// <summary>
-        /// Active skill slots on the wire. <c>SkillCaster.ActiveSlotCapacity</c> is declared FROM this constant, and
-        /// <see cref="SkillIntentGate"/> bounds the slot of a request with it, so the gate, the caster and the replicated
-        /// state cannot drift apart. The key bindings stay slot 0 = Skill1, slot 1 = Skill2.
-        /// </summary>
         public const int ActiveSlots = 2;
 
         // Two active and two passive choices from the class pool. Never accept

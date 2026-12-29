@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Collections.Generic;
 using UnityEngine;
 using Emberdelve.Ballistics;
@@ -620,7 +621,7 @@ namespace Emberdelve.Combat
                 // The sphere stops one radius before a wall. Local and replicated bursts
                 // use that centre, while ImpactPoint is the point on the surface.
                 ApplyProjectileSplash(flight, flight.Position, targetId);
-            if (reason == ProjectileEndReason.Wall && NetRole.PresentsLocalPlayer)
+            if (reason == ProjectileEndReason.Wall && PlayerView.SceneMode != LaunchMode.Dedicated)
                 Emberdelve.Components.LocalCues.Sound(Emberdelve.Feedback.WorldSound.ArrowImpact,
                     flight.ImpactPoint, .55f, source: flight.InstigatorId);
             ProjectileEnded?.Invoke(new ProjectileEndReport(flight.Serial, flight.InstigatorId, reason, targetId,
@@ -1017,7 +1018,7 @@ namespace Emberdelve.Combat
             _projectiles.Clear();
             _projectileSkillGroups.Clear();
             _projectileGroupCleanup.Clear();
-            GameServices.Unregister<ICombatAuthority>(this);
+            if (ReferenceEquals(CombatRegistry.SceneAuthority, this)) CombatRegistry.SceneAuthority = null;
         }
 
     }

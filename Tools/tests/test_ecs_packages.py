@@ -1,36 +1,76 @@
-"""Coexistence checks for the temporary NGO package used during migration."""
+"""Check the migration boundary without importing a Unity project."""
 import json
+import re
 from pathlib import Path
-import tarfile
 import unittest
 
-PACKAGES = Path(__file__).resolve().parents[2] / "Packages"
+ROOT = Path(__file__).resolve().parents[2]
 
 
-class NgoCompatibilityTests(unittest.TestCase):
-    def test_local_ngo_keeps_runtime_identity_and_frees_editor_names(self):
-        manifest = json.loads((PACKAGES / "manifest.json").read_bytes())["dependencies"]
-        lock = json.loads((PACKAGES / "packages-lock.json").read_bytes())["dependencies"]
-        key = "com.unity.netcode.gameobjects"
-        self.assertEqual(manifest[key], lock[key]["version"])
-        self.assertTrue(manifest[key].startswith("file:"))
-        with tarfile.open(PACKAGES / manifest[key][5:]) as archive:
-            def data(name):
-                return archive.extractfile("package/" + name).read()
+class EcsPackageTests(unittest.TestCase):
+    def test_only_the_entities_network_stack_is_resolved(self):
+        packages = ROOT / "Packages"
+        manifest = json.loads((packages / "manifest.json").read_bytes())["dependencies"]
+        lock = json.loads((packages / "packages-lock.json").read_bytes())["dependencies"]
+        for key in ("com.unity.netcode.gameobjects", "com.nickmaltbie.openkcc",
+                    "com.hairibar.ragdoll", "com.unityessentials.humanoid.ragdollbuilder"):
+            self.assertNotIn(key, manifest)
+            self.assertNotIn(key, lock)
+            self.assertFalse(list(packages.glob(key + "-*.tgz")))
+        for key in ("com.unity.netcode", "com.unity.entities", "com.unity.physics"):
+            self.assertEqual(manifest[key], lock[key]["version"])
+        self.assertIn("com.unity.transport", lock)
 
-            package = json.loads(data("package.json"))
-            self.assertEqual((package["name"], package["version"]), (key, "2.7.0"))
-            self.assertTrue(data("LICENSE.md"))
-            definitions = [json.loads(archive.extractfile(f).read()) for f in archive.getnames()
-                           if f.endswith(".asmdef")]
-            names = [d["name"].casefold() for d in definitions]
-            self.assertEqual(len(names), len(set(names)))
-            self.assertFalse({"unity.netcode.editor", "unity.netcode.editor.tests"} & set(names))
-            runtime = json.loads(data("Runtime/Unity.Netcode.Runtime.asmdef"))
-            self.assertEqual(runtime["name"], "Unity.Netcode.Runtime")
-            editor = json.loads(data("Editor/Unity.Netcode.Editor.asmdef"))
-            tests = json.loads(data("Tests/Editor/Unity.Netcode.Editor.Tests.asmdef"))
-            self.assertIn(editor["name"], tests["references"])
-            for name in (editor["name"], tests["name"]):
-                self.assertIn(f'"{name}"'.encode(), data("Runtime/AssemblyInfo.cs"))
-            self.assertIn(f'"{tests["name"]}"'.encode(), data("Editor/AssemblyInfo.cs"))
+    def test_game_assemblies_cannot_depend_on_retired_runtime(self):
+        definitions = list((ROOT / "Assets").rglob("*.asmdef"))
+        self.assertTrue(definitions)
+        for path in definitions:
+            definition = json.loads(path.read_bytes())
+            with self.subTest(path=path):
+                retired = {"Unity.Netcode.Runtime", "Emberdelve.Net.Legacy", "Emberdelve.Net.Managed"}
+                self.assertFalse(retired.intersection(definition.get("references", ())))
+                self.assertNotIn(definition["name"], retired)
+
+    def test_player_boots_into_lobby_and_entities_floor(self):
+        settings = (ROOT / "ProjectSettings/EditorBuildSettings.asset").read_text(encoding="utf-8-sig")
+        enabled = re.findall(r"- enabled: 1\s+path: (.+)", settings)
+        self.assertEqual(enabled, ["Assets/Emberdelve/Scenes/Lobby.unity",
+                                   "Assets/Emberdelve/ECS/Scenes/NetworkFloor.unity"])
+        for scene in enabled:
+            self.assertTrue((ROOT / scene).is_file())
+
+    def test_no_retired_components_in_serialized_content(self):
+        # Script names are absent from most Unity YAML, so check the former identities.
+        retired = {
+            b"bdcf6a37fa8a4997b599651e594e7b2f": "NetPlayerRig",
+            b"431ee2a730e64eeba28a1832c252f09d": "NetPrefabCatalog",
+            b"1188f4fd1b76401ab8a41f02d8429428": "NetSceneRoles",
+            b"3768a57d497248b8a8ceca2d4e38597f": "NetBootstrap",
+            b"7b2a3d48b8248c349a0aea36e12358cf": "network boot scene",
+            b"4a9a289e94f43584dab57ba4281443e7": "network catalogue",
+            b"97fd2ee80a8fafe41b7afde9f62c83ba": "default network prefabs",
+        }
+        references = re.compile(rb"guid:\s*(" + b"|".join(retired) + rb")\b")
+        for path in (ROOT / "Assets").rglob("*"):
+            if path.suffix not in {".unity", ".prefab", ".asset"} or not path.is_file():
+                continue
+            for match in references.finditer(path.read_bytes()):
+                self.fail(f"{path} still references {retired[match[1]]}")
+
+    def test_lobby_review_tools_follow_the_entities_session(self):
+        tools = [p for p in (ROOT / "Tools").rglob("*.cs")
+                 if b"Lobby.unity" in p.read_bytes()]
+        self.assertTrue(tools)
+        for path in tools:
+            with self.subTest(path=path):
+                source = path.read_bytes()
+                self.assertNotRegex(source, rb"\b(?:RunDirector|PlayerRig)\b")
+                self.assertRegex(source, rb"\b(?:SliceLauncher|EcsReviewPlayer)\b")
+
+    def test_retired_network_api_and_scene_cannot_return(self):
+        forbidden = re.compile(rb"\b(?:Unity\.Netcode|GameServices|NetRole|Emberdelve_NetBoot)\b")
+        for root in ("Assets", "Tools"):
+            for path in (ROOT / root).rglob("*.cs"):
+                source = path.read_bytes()
+                if forbidden.search(source):
+                    self.fail(f"{path} uses a retired network dependency")

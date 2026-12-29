@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using Emberdelve.Core;
 using Emberdelve.Flow;
@@ -16,13 +17,13 @@ namespace Emberdelve.Tests.NetInventory
         [TestCase("Bolt","EmberCrossbow","HollowBow")]
         public void WrongWeaponPreservesRoundAndMatchingUseGrantsExactlyOne(string itemName,string matching,string wrong)
         {
-            var previous=NetRole.Current;GameObject owner=null;
+            var previous=PlayerView.SceneMode;GameObject owner=null;
             // This is an isolated inventory fixture, not an actor in the open scene's raid.
-            GameServices.TryGet<RunDirector>(out var sceneDirector);
-            GameServices.Unregister(sceneDirector);
+            Emberdelve.Flow.RunDirector.TryScene(out var sceneDirector);
+            Emberdelve.Flow.RunDirector.ReleasePreview(sceneDirector);
             try
             {
-                NetRole.ResetToOffline();owner=new GameObject("RecoveredAmmoTest");owner.SetActive(false);
+                PlayerView.PreviewMode = LaunchMode.Offline;owner=new GameObject("RecoveredAmmoTest");owner.SetActive(false);
                 var bag=owner.AddComponent<Inventory>();var equipment=owner.AddComponent<Equipment>();
                 var rig=owner.AddComponent<PlayerRig>();var ranged=owner.AddComponent<RangedCombat>();
                 owner.SetActive(true);rig.WireRig();bag.Initialize(rig);equipment.Initialize(rig);
@@ -67,7 +68,7 @@ namespace Emberdelve.Tests.NetInventory
                 Assert.That(bag.HeldItem,Is.Null);
                 Assert.That(bag.RequestHoldStack(stack.StackId,out _),Is.False,"retired stack cannot be selected");
             }
-            finally {if(owner!=null)UnityEngine.Object.DestroyImmediate(owner);GameServices.Register(sceneDirector);NetRole.Set(previous);}
+            finally {if(owner!=null)UnityEngine.Object.DestroyImmediate(owner);Emberdelve.Flow.RunDirector.SetPreview(sceneDirector);PlayerView.PreviewMode = previous;}
         }
         static WeaponData Weapon(string name)=>AssetDatabase.LoadAssetAtPath<WeaponData>("Assets/Emberdelve/Data/Weapon_"+name+".asset");
 
@@ -75,12 +76,12 @@ namespace Emberdelve.Tests.NetInventory
         [TestCase("Bolt","EmberCrossbow",2)]
         public void LooseStackLoadsOnlyWhatFitsAndKeepsTheRest(string itemName,string weapon,int rows)
         {
-            var previous=NetRole.Current;GameObject owner=null;
-            GameServices.TryGet<RunDirector>(out var sceneDirector);
-            GameServices.Unregister(sceneDirector);
+            var previous=PlayerView.SceneMode;GameObject owner=null;
+            Emberdelve.Flow.RunDirector.TryScene(out var sceneDirector);
+            Emberdelve.Flow.RunDirector.ReleasePreview(sceneDirector);
             try
             {
-                NetRole.ResetToOffline();owner=new GameObject("LooseAmmoLoadTest");owner.SetActive(false);
+                PlayerView.PreviewMode = LaunchMode.Offline;owner=new GameObject("LooseAmmoLoadTest");owner.SetActive(false);
                 var bag=owner.AddComponent<Inventory>();var equipment=owner.AddComponent<Equipment>();
                 var rig=owner.AddComponent<PlayerRig>();var ranged=owner.AddComponent<RangedCombat>();
                 owner.SetActive(true);rig.WireRig();bag.Initialize(rig);equipment.Initialize(rig);
@@ -125,7 +126,7 @@ namespace Emberdelve.Tests.NetInventory
                 Assert.That(bag.TryGetStack(single,out _),Is.False,"an emptied stack is retired");
                 Assert.That(bag.TotalUnits,Is.EqualTo(18));
             }
-            finally {if(owner!=null)UnityEngine.Object.DestroyImmediate(owner);GameServices.Register(sceneDirector);NetRole.Set(previous);}
+            finally {if(owner!=null)UnityEngine.Object.DestroyImmediate(owner);Emberdelve.Flow.RunDirector.SetPreview(sceneDirector);PlayerView.PreviewMode = previous;}
         }
         [Test] public void RecoveryRestsAboveRealFloorAndRefusesVoid()
         {

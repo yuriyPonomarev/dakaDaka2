@@ -14,10 +14,8 @@ namespace Emberdelve.EditorTools
     ///             -executeMethod Emberdelve.EditorTools.EmberdelveWindowsBuild.BuildReview
     ///             --ember-build-output C:\absolute\path\EmberdelveReview.exe
     ///
-    /// It builds the saved lobby and required modular crypt scene (in that order), plus the
-    /// saved modular scene when present, with BuildOptions.Development. It does not launch the Player, does not regenerate data, scenes or
-    /// packages, does not touch the template Cockpit scenes, shows no dialog and changes no project
-    /// setting. The caller supplies a fresh output directory, so nothing here deletes anything.
+    /// Development reviews use the same Lobby and ECS floor as the release build.
+    /// The caller supplies a fresh output directory.
     /// </summary>
     public static class EmberdelveWindowsBuild
     {
@@ -44,19 +42,14 @@ namespace Emberdelve.EditorTools
                 }
 
                 string lobby = EmberdelvePaths.LobbyScenePath;
-                string modularDungeon = EmberdelvePaths.ModularDungeonScenePath;
-
-                // Saved scenes only. Missing scenes are a blocker, not something to regenerate here.
-                if (!File.Exists(lobby) || !File.Exists(modularDungeon))
+                string floor = EmberdelveEcsSliceBuilder.FloorScene;
+                if (!File.Exists(lobby) || !File.Exists(floor))
                 {
-                    Debug.LogError(Tag + " FAIL: required saved scene(s) missing - lobby='" + lobby + "' exists=" + File.Exists(lobby) +
-                                   " modular='" + modularDungeon + "' exists=" + File.Exists(modularDungeon) +
-                                   ". Build Modular Crypts first; Level01 is not a gameplay fallback.");
+                    Debug.LogError(Tag + " Missing scene " + (!File.Exists(lobby) ? lobby : floor));
                     EmberdelveGateExit.Exit(1);
                     return;
                 }
-
-                string[] scenes = { lobby, modularDungeon, EmberdelveEcsSliceBuilder.FloorScene };
+                string[] scenes = { lobby, floor };
 
                 string parent = Path.GetDirectoryName(location);
                 if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
@@ -121,64 +114,8 @@ namespace Emberdelve.EditorTools
         }
 
         /// <summary>
-        /// Builds the network proof Player (Development, Windows x64) from NetBoot and the required Modular Crypts scene. Does not touch the
-        /// editor build settings, other scenes or the existing BuildReview flow, and never exits the
-        /// Editor. Returns true only for BuildResult.Succeeded with the .exe present.
-        /// </summary>
-        internal static bool BuildNetProofPlayer(string exePath, out string error)
-        {
-            error = null;
-            try
-            {
-                if (!EmberdelveNetBuilder.EnsureNetBootScene(out string sceneError))
-                {
-                    error = "NetBoot scene unavailable: " + sceneError;
-                    return false;
-                }
-
-                // U3A3: the server loads the dungeon through NGO scene management, so the dungeon scene ships in the proof
-                // player after the NetBoot scene, and the network player prefab + its catalog (Resources) must exist.
-                if (!File.Exists(EmberdelvePaths.ModularDungeonScenePath))
-                {
-                    error = "required modular dungeon scene missing: " + EmberdelvePaths.ModularDungeonScenePath;
-                    return false;
-                }
-
-                string[] proofScenes = { EmberdelveNetBuilder.NetBootScenePath, EmberdelvePaths.ModularDungeonScenePath };
-
-                if (!EmberdelveNetBuilder.EnsureNetPlayerPrefab(out string prefabError))
-                {
-                    error = "net player prefab unavailable: " + prefabError;
-                    return false;
-                }
-
-                string parent = Path.GetDirectoryName(exePath);
-                if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
-
-                BuildPlayerOptions options = new BuildPlayerOptions
-                {
-                    scenes = proofScenes,
-                    locationPathName = exePath,
-                    target = BuildTarget.StandaloneWindows64,
-                    options = BuildOptions.Development
-                };
-
-                Debug.Log(Tag + " net-proof start scenes=[" + string.Join(", ", proofScenes) + "] output=" + exePath +
-                          " modularSceneRequired=true");
-                return EmberdelvePlayerBuildCache.Build(options, "net-proof", out error);
-            }
-            catch (Exception exception)
-            {
-                error = "exception: " + exception.Message;
-                return false;
-            }
-        }
-
-        /// <summary>
-        /// U3A5: batch entry for the playable network build (lobby first, then required Modular Crypts, Development unless --ember-build-release, with the network player
-        /// prefab and its catalog generated first when missing). The same exe is the offline game (no arguments), the dedicated
-        /// server (-ember-net server), a command-line client, and a client/host started from the lobby's Online panel.
-        ///
+        /// Lobby and the ECS raid share a Windows player. Use -ember-ecs-server,
+        /// -ember-ecs-host or -ember-ecs-client followed by address:port for direct launches.
         ///   Unity.exe -batchmode -nographics -quit -projectPath . -logFile Logs/net_playable_build.log
         ///             -executeMethod Emberdelve.EditorTools.EmberdelveWindowsBuild.BuildNetPlayable
         ///             --ember-build-output C:\absolute\path\EmberdelveNet.exe
@@ -235,28 +172,16 @@ namespace Emberdelve.EditorTools
             return true;
         }
 
-        /// <summary>
-        /// U3A5: builds the Windows x64 player with scenes [Lobby, ModularCrypts], plus everything the
-        /// network layer needs at run time (the generated player prefab and its Resources catalog; the Net assembly is auto-referenced).
-        /// Used by the final proof gate and by BuildNetPlayable. Does not touch the editor build settings and never exits the Editor.
-        /// </summary>
         internal static bool BuildNetFinalPlayer(string exePath, out string error, bool release = false, bool clean = false, bool sample = false)
         {
             error = null;
             try
             {
                 string lobby = EmberdelvePaths.LobbyScenePath;
-                string modularDungeon = EmberdelvePaths.ModularDungeonScenePath;
-                if (!File.Exists(lobby) || !File.Exists(modularDungeon))
+                string floor = EmberdelveEcsSliceBuilder.FloorScene;
+                if (!File.Exists(lobby) || !File.Exists(floor))
                 {
-                    error = "required saved scene(s) missing - lobby exists=" + File.Exists(lobby) +
-                            " modular crypts exists=" + File.Exists(modularDungeon);
-                    return false;
-                }
-
-                if (!EmberdelveNetBuilder.EnsureNetPlayerPrefab(out string prefabError))
-                {
-                    error = "net player prefab unavailable: " + prefabError;
+                    error = "Missing ECS build scene: " + (!File.Exists(lobby) ? lobby : floor);
                     return false;
                 }
 
@@ -265,7 +190,7 @@ namespace Emberdelve.EditorTools
 
                 BuildPlayerOptions options = new BuildPlayerOptions
                 {
-                    scenes = new[] { lobby, modularDungeon, EmberdelveEcsSliceBuilder.FloorScene },
+                    scenes = new[] { lobby, floor },
                     locationPathName = exePath,
                     target = BuildTarget.StandaloneWindows64,
                     options = release ? BuildOptions.None : BuildOptions.Development

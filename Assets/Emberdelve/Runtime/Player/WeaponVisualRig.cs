@@ -297,7 +297,7 @@ namespace Emberdelve.Player
             _timing = timing;
             _bladeLength = pattern.BladeLength(weapon);
             _visibleLength = _bladeLength;
-            _clipMask = GameServices.TryGet<ICombatAuthority>(out ICombatAuthority authority) && authority is LocalCombatAuthority local
+            _clipMask = CombatRegistry.TryScene(out ICombatAuthority authority) && authority is LocalCombatAuthority local
                 ? local.SwingBlockerMask.value
                 : 0;
             _swingStart = Time.time;

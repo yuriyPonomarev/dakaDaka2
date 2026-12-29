@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Collections.Generic;
 using UnityEngine;
 using Emberdelve.Core;
@@ -87,8 +88,8 @@ namespace Emberdelve.Interaction
         /// and layout index. Renaming a chest changes its loot, like changing its salt does.
         /// </summary>
         public string ChestId => name;
-        public bool Opened => Emberdelve.Core.NetRole.IsClientOnly && _replicatedStateKnown ? _replicatedOpened : _opened;
-        public bool IsRolled => Emberdelve.Core.NetRole.IsClientOnly && _replicatedStateKnown ? _replicatedRolled : _rolled;
+        public bool Opened => PlayerView.SceneMode == LaunchMode.Client && _replicatedStateKnown ? _replicatedOpened : _opened;
+        public bool IsRolled => PlayerView.SceneMode == LaunchMode.Client && _replicatedStateKnown ? _replicatedRolled : _rolled;
         public uint StateRevision => _stateRevision;
         public IReadOnlyList<LootDrop> Remaining => _remaining;
 
@@ -103,7 +104,7 @@ namespace Emberdelve.Interaction
         {
             get
             {
-                if (Emberdelve.Core.NetRole.IsClientOnly && _replicatedStateKnown) return _replicatedRemainingUnits;
+                if (PlayerView.SceneMode == LaunchMode.Client && _replicatedStateKnown) return _replicatedRemainingUnits;
                 int units = 0;
                 if (LootContainer != null) { foreach (CorpseItemView entry in LootContainer.CopyEntries()) units += entry.Quantity; return units; }
                 for (int i = 0; i < _remaining.Count; i++) units += Mathf.Max(0, _remaining[i].Amount);
@@ -128,7 +129,7 @@ namespace Emberdelve.Interaction
         {
             get
             {
-                if (Emberdelve.Core.NetRole.IsClientOnly)
+                if (PlayerView.SceneMode == LaunchMode.Client)
                 {
                     if (!_replicatedStateKnown) return "Syncing chest...";
                     if (_replicatedRolled && _replicatedRemainingUnits == 0) return "Chest (empty)";
@@ -218,7 +219,7 @@ namespace Emberdelve.Interaction
 
         public bool CanInteract(IInteractionActor actor, out string blockedReason)
         {
-            if (Emberdelve.Core.NetRole.IsClientOnly)
+            if (PlayerView.SceneMode == LaunchMode.Client)
             {
                 if (!TryGetNetworkAuthority(actor, out IChestInteractionAuthority authority) || !authority.ChestStateReady)
                 {
@@ -241,7 +242,7 @@ namespace Emberdelve.Interaction
             }
 
             // A chest that has been opened through the loot window stays openable, showing an empty window.
-            if (!Emberdelve.Core.NetRole.IsClientOnly && _rolled && RemainingUnits == 0 && LootContainer == null)
+            if (PlayerView.SceneMode != LaunchMode.Client && _rolled && RemainingUnits == 0 && LootContainer == null)
             {
                 blockedReason = "This chest is empty";
                 return false;
@@ -266,25 +267,25 @@ namespace Emberdelve.Interaction
 
         public bool OnHoldStarted(IInteractionActor actor)
         {
-            if (!Emberdelve.Core.NetRole.IsClientOnly) return true;
+            if (PlayerView.SceneMode != LaunchMode.Client) return true;
             return TryGetNetworkAuthority(actor, out IChestInteractionAuthority authority) && authority.BeginChestHold(ChestId);
         }
 
         public void OnHoldCanceled(IInteractionActor actor)
         {
-            if (Emberdelve.Core.NetRole.IsClientOnly && TryGetNetworkAuthority(actor, out IChestInteractionAuthority authority))
+            if (PlayerView.SceneMode == LaunchMode.Client && TryGetNetworkAuthority(actor, out IChestInteractionAuthority authority))
                 authority.CancelChestHold(ChestId);
         }
 
         public void OnHoldProgress(IInteractionActor actor)
         {
-            if (Emberdelve.Core.NetRole.IsClientOnly && TryGetNetworkAuthority(actor, out IChestInteractionAuthority authority))
+            if (PlayerView.SceneMode == LaunchMode.Client && TryGetNetworkAuthority(actor, out IChestInteractionAuthority authority))
                 authority.ContinueChestHold(ChestId);
         }
 
         public void OnHoldComplete(IInteractionActor actor)
         {
-            if (!Emberdelve.Core.NetRole.IsClientOnly) { Open(actor); return; }
+            if (PlayerView.SceneMode != LaunchMode.Client) { Open(actor); return; }
             if (TryGetNetworkAuthority(actor, out IChestInteractionAuthority authority)) authority.CompleteChestHold(ChestId);
         }
 
@@ -305,7 +306,7 @@ namespace Emberdelve.Interaction
         /// </summary>
         public bool Open(IInteractionActor actor)
         {
-            if (Emberdelve.Core.NetRole.IsClientOnly)
+            if (PlayerView.SceneMode == LaunchMode.Client)
             {
                 if (!CanInteract(actor, out string reason))
                 {
@@ -387,11 +388,6 @@ namespace Emberdelve.Interaction
                 return false;
             }
 
-            if (LootContainer != null && GameServices.TryGet<IWorldLootContainerHost>(out var existingHost))
-            {
-                existingHost.OpenLoot(actor, _containerId);
-                return true;
-            }
 
             if (!_rolled)
             {
@@ -427,23 +423,6 @@ namespace Emberdelve.Interaction
                 return false;
             }
 
-            if (GameServices.TryGet<IWorldLootContainerHost>(out var containers))
-            {
-                if (!CorpseContainerModel.TryCreateLoot("chest", variant.ToString().ToUpperInvariant() + " CHEST",
-                        transform.position + Vector3.up * 0.5f, _remaining, actor.Inventory.Catalog, out var model, out reason) ||
-                    !containers.TryPublishLoot(model, out _containerId, out reason))
-                {
-                    GameEvents.RaiseToast(owner, reason ?? "Cannot open loot");
-                    return false;
-                }
-                LootContainer = model;
-                _remaining.Clear(); // Registry now owns the exact roll, never roll or grant it a second time.
-                if (!_opened) OpenLid(false);
-                _opened = true;
-                AdvanceStateRevision();
-                containers.OpenLoot(actor, _containerId);
-                return true;
-            }
 
             int takenUnits = 0;
             int takenValue = 0;
@@ -518,7 +497,7 @@ namespace Emberdelve.Interaction
         }
 
         /// <summary>True once the chest has been rolled and has nothing left to give.</summary>
-        public bool IsEmpty => Emberdelve.Core.NetRole.IsClientOnly && _replicatedStateKnown
+        public bool IsEmpty => PlayerView.SceneMode == LaunchMode.Client && _replicatedStateKnown
             ? _replicatedRolled && _replicatedRemainingUnits == 0
             : _rolled && RemainingUnits == 0;
 

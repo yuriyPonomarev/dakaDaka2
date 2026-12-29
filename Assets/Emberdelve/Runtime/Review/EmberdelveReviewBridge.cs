@@ -8,6 +8,13 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
+using Emberdelve.App;
+using Emberdelve.Components;
+using Unity.CharacterController;
+using Unity.Entities;
+using Unity.NetCode;
+using Unity.Transforms;
+using World = Unity.Entities.World;
 
 namespace Emberdelve.Review
 {
@@ -160,12 +167,8 @@ namespace Emberdelve.Review
         // ------------------------------------------------------------------ read-only hold telemetry
 
         /// <summary>
-        /// What actually happened during one key hold, summarised into that command's ack. Every value is
-        /// a plain read of state the game already keeps: the rig transform, the Move value the player's own
-        /// EmberdelveInput reads, PlayerMovement.DesiredMoveIntent, the CharacterController's own
-        /// velocity / collisionFlags / enabled / minMoveDistance, Time.deltaTime and the virtual review
-        /// keyboard's own key controls. Nothing is ever written back to the game, and the sampler lives on
-        /// the command that created it, so an ack cannot report stale state from an earlier hold.
+        /// Keep the ack schema for existing review scripts. Data comes from the current
+        /// client owner's predicted movement and KCC contacts during a single key hold.
         /// </summary>
         [Serializable]
         public sealed class MovementTelemetry
@@ -221,10 +224,13 @@ namespace Emberdelve.Review
         /// sampled inside the ordinary hold loop, finished after the release.</summary>
         private sealed class MovementProbe
         {
-            private readonly Emberdelve.Player.PlayerRig _rig;
-            private readonly Emberdelve.Movement.PlayerMovement _movement;
-            private readonly Emberdelve.InputLayer.EmberdelveInput _input;
-            private readonly CharacterController _controller;
+            private readonly World world;
+            private readonly Entity actor;
+            private bool Current => world?.IsCreated == true && world.EntityManager.Exists(actor) &&
+                world.EntityManager.HasComponent<PlayerCommand>(actor) &&
+                world.EntityManager.HasComponent<GhostOwnerIsLocal>(actor) &&
+                world.EntityManager.IsComponentEnabled<GhostOwnerIsLocal>(actor);
+            private Vector3 Position => world.EntityManager.GetComponentData<LocalTransform>(actor).Position;
             private readonly Keyboard _device;
             private readonly UnityEngine.InputSystem.Controls.KeyControl[] _deviceKeys;
 
@@ -242,39 +248,20 @@ namespace Emberdelve.Review
                 _traceEveryFrames = traceEveryFrames;
                 _traceEverySeconds = traceEverySeconds;
 
-                // Network scenes contain both owner and remote rigs. Never sample an arbitrary
-                // disabled remote controller, or silently guess when local ownership is ambiguous.
-                Emberdelve.Player.PlayerRig local = null;
-                foreach (var candidate in UnityEngine.Object.FindObjectsByType<Emberdelve.Player.PlayerRig>(FindObjectsSortMode.None))
-                {
-                    if (!candidate.IsLocallyControlled) continue;
-                    local = candidate;
-                    _data.localRigCandidates++;
-                }
-                _rig = _data.localRigCandidates == 1 ? local : null;
-                _data.rigFound = _rig != null;
-                _data.rigLocallyControlled = _rig != null && _rig.IsLocallyControlled;
+                var session = SliceLauncher.Presented;
+                world = session?.PresentedClient;
+                _data.localRigCandidates = session ? session.FindLocalActor(out actor) : 0;
+                _data.rigFound = _data.rigLocallyControlled = actor != Entity.Null;
                 _data.keys = DescribeKeys(keys);
                 _data.collisionFlagsSummary = "none";
-                _data.deviceKeyFirstSample = -1;
-
-                if (_rig != null)
+                if (_data.rigFound)
                 {
-                    _data.rigName = _rig.name;
-                    _movement = _rig.Movement != null ? _rig.Movement : _rig.GetComponent<Emberdelve.Movement.PlayerMovement>();
-                    _input = _rig.Input != null ? _rig.Input : _rig.GetComponent<Emberdelve.InputLayer.EmberdelveInput>();
-                    _controller = _rig.GetComponent<CharacterController>();
-                    _data.controllerFound = _controller != null;
-                    if (_movement == null) AppendNote("PlayerRig has no PlayerMovement");
-                    if (_input == null) AppendNote("PlayerRig has no EmberdelveInput");
-                    if (_controller == null) AppendNote("PlayerRig has no CharacterController");
+                    var em = world.EntityManager;
+                    _data.rigName = "Player " + em.GetComponentData<PlayerIdentity>(actor).Value;
+                    _data.controllerFound = em.HasComponent<KinematicCharacterBody>(actor);
                 }
-                else
-                {
-                    _data.rigNote = _data.localRigCandidates == 0
-                        ? "no locally controlled PlayerRig in the active scene (a menu or pending spawn is valid)"
-                        : "multiple locally controlled PlayerRigs; movement telemetry unavailable rather than guessing";
-                }
+                else _data.rigNote = _data.localRigCandidates > 1 ?
+                    "multiple local ghosts" : "no owned character in the presented client";
 
                 if (_device != null && keys != null && keys.Count > 0)
                 {
@@ -295,8 +282,7 @@ namespace Emberdelve.Review
             {
                 _data.minDeltaTime = float.MaxValue;
                 _data.deviceKeyPressedAtSeed = AnyDeviceKeyPressed();
-                if (_rig != null) _data.positionStart = _rig.transform.position;
-                if (_controller != null) _data.controllerMinMoveDistance = _controller.minMoveDistance;
+                if (Current) _data.positionStart = Position;
             }
 
             /// <summary>One read-only sample of the frame that just ran its ordinary Update.</summary>
@@ -311,17 +297,17 @@ namespace Emberdelve.Review
 
                 try
                 {
-                    if (_rig == null) return; // already reported as unavailable
-
-                    _data.rigActiveInHierarchy = _rig.gameObject.activeInHierarchy;
-                    _data.rigBehaviourEnabled = _rig.enabled;
-                    _data.movementEnabled = _movement != null && _movement.enabled;
-                    _data.inputEnabled = _input != null && _input.enabled;
-                    _data.controllerEnabled = _controller != null && _controller.enabled;
-
-                    Vector2 move = _input != null ? _input.Move : Vector2.zero;
-                    Vector3 intent = _movement != null ? _movement.DesiredMoveIntent : Vector3.zero;
-                    Vector3 velocity = _controller != null ? _controller.velocity : Vector3.zero;
+                    if (!Current || !_data.controllerFound) return;
+                    var em = world.EntityManager;
+                    var command = em.GetComponentData<PlayerCommand>(actor);
+                    var motor = em.GetComponentData<MoveParams>(actor);
+                    var body = em.GetComponentData<KinematicCharacterBody>(actor);
+                    _data.rigActiveInHierarchy = _data.rigBehaviourEnabled = true;
+                    _data.inputEnabled = !em.HasComponent<InputLocked>(actor) || !em.IsComponentEnabled<InputLocked>(actor);
+                    _data.controllerEnabled = _data.movementEnabled = !em.HasComponent<Dead>(actor) || !em.IsComponentEnabled<Dead>(actor);
+                    Vector2 move = command.Move;
+                    Vector3 intent = motor.Direction;
+                    Vector3 velocity = body.RelativeVelocity;
 
                     if (move.magnitude > _data.maxMoveMagnitude)
                     {
@@ -337,26 +323,32 @@ namespace Emberdelve.Review
 
                     if (velocity.magnitude > _data.maxVelocityMagnitude) _data.maxVelocityMagnitude = velocity.magnitude;
 
-                    if (_movement != null)
+                    _data.groundedObserved |= body.IsGrounded;
+                    _data.movingObserved |= em.GetComponentData<MoveState>(actor).Speed > .01f;
+                    _data.sprintObserved |= command.Sprint;
+                    _data.maxResolvedSpeed = Mathf.Max(_data.maxResolvedSpeed, motor.Speed);
+                    if (!_data.dashObserved && em.HasComponent<SkillCast>(actor) && em.HasComponent<CombatKitRef>(actor))
                     {
-                        if (_movement.IsGrounded) _data.groundedObserved = true;
-                        if (_movement.IsMoving) _data.movingObserved = true;
-                        if (_movement.IsDashing) _data.dashObserved = true;
-
-                        // Side-effect free by design (see PlayerMovement.ResolveGroundSpeed): it proves whether
-                        // a class was applied at all, which is the first thing PlayerMovement.Update checks.
-                        bool sprint = _input != null && _input.SprintHeld;
-                        if (sprint) _data.sprintObserved = true;
-                        float speed = _movement.ResolveGroundSpeed(sprint, _movement.IsCrouched);
-                        if (speed > _data.maxResolvedSpeed) _data.maxResolvedSpeed = speed;
+                        var cast = em.GetComponentData<SkillCast>(actor);
+                        var kit = em.GetComponentData<CombatKitRef>(actor).Value;
+                        if (cast.Start.IsValid && kit.IsCreated && (uint)cast.Index < kit.Value.Abilities.Length)
+                        {
+                            var skill = kit.Value.Abilities[cast.Index];
+                            using var time = em.CreateEntityQuery(typeof(NetworkTime));
+                            if (skill.Kind == 1 && time.TryGetSingleton<NetworkTime>(out var tick) && tick.ServerTick.IsValid)
+                            {
+                                int age = tick.ServerTick.TicksSince(cast.Start);
+                                _data.dashObserved = age >= 0 && age < skill.Duration;
+                            }
+                        }
                     }
-
-                    if (_controller != null)
-                    {
-                        CollisionFlags flags = _controller.collisionFlags;
-                        _data.collisionFlagsLast = (int)flags;
-                        _data.collisionFlagsObserved |= (int)flags;
-                    }
+                    // Ack contact bits retain the original sides/above/below encoding.
+                    int flags = body.IsGrounded ? 4 : 0;
+                    if (em.HasBuffer<KinematicCharacterHit>(actor))
+                        foreach (var hit in em.GetBuffer<KinematicCharacterHit>(actor,true))
+                            flags |= hit.IsGroundedOnHit ? 4 : hit.Normal.y < -.5f ? 2 : 1;
+                    _data.collisionFlagsLast = flags;
+                    _data.collisionFlagsObserved |= flags;
 
                     bool pressed = AnyDeviceKeyPressed();
                     if (pressed)
@@ -378,7 +370,12 @@ namespace Emberdelve.Review
             {
                 try
                 {
-                    if (_rig != null) _data.positionEnd = _rig.transform.position;
+                    if (Current) _data.positionEnd = Position;
+                    else
+                    {
+                        _data.positionEnd = _data.positionStart;
+                        if (_data.rigFound) AppendNote("owner despawned during the sample");
+                    }
                     _data.displacement = Vector3.Distance(_data.positionStart, _data.positionEnd);
                     _data.collisionFlagsSummary = DescribeFlags(_data.collisionFlagsObserved);
                     _data.deviceIsCurrentKeyboard = _device != null && Keyboard.current == _device;
@@ -441,7 +438,7 @@ namespace Emberdelve.Review
                            " it" + N2(intent.magnitude) + "(" + N2(intent.x) + "," + N2(intent.y) + "," +
                            N2(intent.z) + ")" +
                            " vel" + N2(velocity.magnitude) +
-                           " pos" + Pos(_rig != null ? _rig.transform.position : Vector3.zero) +
+                           " pos" + Pos(Position) +
                            " fl" + _data.collisionFlagsLast +
                            " key" + (pressed ? 1 : 0));
             }
@@ -476,9 +473,9 @@ namespace Emberdelve.Review
                 if (flags == 0) return "none";
 
                 StringBuilder builder = new StringBuilder();
-                if ((flags & (int)CollisionFlags.CollidedAbove) != 0) builder.Append("above|");
-                if ((flags & (int)CollisionFlags.CollidedBelow) != 0) builder.Append("below|");
-                if ((flags & (int)CollisionFlags.CollidedSides) != 0) builder.Append("sides|");
+                if ((flags & 2) != 0) builder.Append("above|");
+                if ((flags & 4) != 0) builder.Append("below|");
+                if ((flags & 1) != 0) builder.Append("sides|");
 
                 return builder.Length == 0 ? flags.ToString() : builder.ToString(0, builder.Length - 1);
             }
@@ -1550,14 +1547,22 @@ namespace Emberdelve.Review
         private static FootstepTelemetry[] ReadFootsteps()
         {
             var result = new List<FootstepTelemetry>();
-            foreach (var rig in UnityEngine.Object.FindObjectsByType<Emberdelve.Player.PlayerRig>(FindObjectsSortMode.None))
+            var client = SliceLauncher.Presented?.PresentedClient;
+            if (client == null) return Array.Empty<FootstepTelemetry>();
+            var em = client.EntityManager;
+            using var query = em.CreateEntityQuery(typeof(FootstepPhase), typeof(PlayerIdentity),
+                typeof(LocalTransform), typeof(MoveState));
+            using var players = query.ToEntityArray(Unity.Collections.Allocator.Temp);
+            foreach (var actor in players)
             {
-                var steps = rig.GetComponent<Emberdelve.Feedback.WorldFootsteps>();
-                if (steps == null) continue;
-                result.Add(new FootstepTelemetry { playerId = rig.PlayerId, local = rig.IsLocallyControlled,
-                    replicated = steps.ReplicatedCrouched.HasValue, crouched = steps.IsCrouched,
-                    gain = steps.StepGain, lastRequestedGain = steps.LastRequestedGain, stride = steps.StepStride,
-                    stepRequests = steps.StepRequests, position = rig.transform.position });
+                var phase = em.GetComponentData<FootstepPhase>(actor);
+                bool crouched = em.GetComponentData<MoveState>(actor).Crouched;
+                bool local = em.HasComponent<GhostOwnerIsLocal>(actor) && em.IsComponentEnabled<GhostOwnerIsLocal>(actor);
+                result.Add(new FootstepTelemetry { playerId = em.GetComponentData<PlayerIdentity>(actor).Value,
+                    local = local, replicated = !local, crouched = crouched,
+                    gain = FootstepPhase.Gain(crouched), lastRequestedGain = phase.LastGain,
+                    stride = FootstepPhase.Stride(crouched), stepRequests = phase.Requests,
+                    position = em.GetComponentData<LocalTransform>(actor).Position });
             }
             return result.ToArray();
         }

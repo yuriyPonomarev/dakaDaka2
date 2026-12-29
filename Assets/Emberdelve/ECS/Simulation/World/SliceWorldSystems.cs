@@ -78,6 +78,14 @@ namespace Emberdelve.Simulation.World
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (SystemAPI.TryGetSingleton<SliceRoom>(out var room) && room.FreezeEnemies)
+            {
+                foreach (var movement in SystemAPI.Query<RefRW<Steering>>().WithAll<EnemyTag>())
+                    movement.ValueRW = default;
+                return;
+            }
+#endif
             if (SystemAPI.TryGetSingleton<NavGrid>(out var grid))
             {
                 var now = SystemAPI.GetSingleton<NetworkTime>().ServerTick;

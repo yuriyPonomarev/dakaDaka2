@@ -1,5 +1,9 @@
 using System.Collections.Generic;
 using Emberdelve.AI;
+using Emberdelve.App;
+using Unity.Entities;
+using Unity.Transforms;
+using ECS = Emberdelve.Components;
 using Emberdelve.Combat;
 using Emberdelve.Core;
 using Emberdelve.Data;
@@ -40,7 +44,67 @@ namespace DakaDaka.TestKit
         private PlayerRig[] players = new PlayerRig[0];
         private static readonly List<int> Expired = new List<int>(8);
 
-        public bool HasAuthority => authority != null;
+        private World ledgerWorld;
+        private Entity ledgerRoom;
+        private readonly Dictionary<int,Vector3> targets = new();
+        private int readIndex;
+        private bool addedLedger;
+        public bool HasAuthority => authority != null || ledgerWorld?.IsCreated == true;
+
+        private void ReleaseLedger()
+        {
+            if (addedLedger && ledgerWorld?.IsCreated == true && ledgerWorld.EntityManager.Exists(ledgerRoom))
+                ledgerWorld.EntityManager.RemoveComponent<ECS.CombatLedger>(ledgerRoom);
+            ledgerWorld = null;
+            ledgerRoom = Entity.Null;
+            addedLedger = false;
+            readIndex = 0;
+        }
+
+        private void ReadRaid(SliceLauncher raid)
+        {
+            var world = raid.Server ?? raid.PresentedClient;
+            if (world?.IsCreated != true) return;
+            var em = world.EntityManager;
+            targets.Clear();
+            using var query = em.CreateEntityQuery(typeof(ECS.PlayerIdentity),typeof(LocalTransform),typeof(ECS.Health));
+            using var actors = query.ToEntityArray(Unity.Collections.Allocator.Temp);
+            foreach (var actor in actors)
+            {
+                var pose = em.GetComponentData<LocalTransform>(actor);
+                Vector3 point = pose.Position;
+                targets[em.GetComponentData<ECS.PlayerIdentity>(actor).Value] = point + Vector3.up;
+                if (NumbersOnly || !raid.Camera || (raid.Camera.transform.position - point).sqrMagnitude > 225 ||
+                    em.GetComponentData<ECS.Health>(actor).Value <= 0 || !em.HasBuffer<ECS.HitVolume>(actor)) continue;
+                foreach (var shape in em.GetBuffer<ECS.HitVolume>(actor,true))
+                    TestKitDraw.Capsule(pose.TransformPoint(shape.A),pose.TransformPoint(shape.B),shape.Radius,ZoneColour(shape.Zone));
+            }
+            if (world != raid.Server) return;
+            if (world != ledgerWorld || !em.Exists(ledgerRoom))
+            {
+                ReleaseLedger();
+                using var rooms = em.CreateEntityQuery(typeof(ECS.SliceRoom));
+                if (rooms.CalculateEntityCount() != 1) return;
+                ledgerWorld = world;
+                ledgerRoom = rooms.GetSingletonEntity();
+                addedLedger = !em.HasBuffer<ECS.CombatLedger>(ledgerRoom);
+                if (addedLedger) em.AddBuffer<ECS.CombatLedger>(ledgerRoom);
+                else readIndex = em.GetBuffer<ECS.CombatLedger>(ledgerRoom,true).Length;
+            }
+            var ledger = em.GetBuffer<ECS.CombatLedger>(ledgerRoom,!addedLedger);
+            if (readIndex > ledger.Length) readIndex = 0;
+            for (; readIndex < ledger.Length; ++readIndex)
+            {
+                var hit = ledger[readIndex];
+                if (!hit.Blocked) { Hits++; DamageDealt += hit.Amount; }
+                string label = hit.Blocked ? "БЛОК" : hit.Amount.ToString("0.#");
+                AddLog($"{hit.Source} → {hit.Target}  {hit.Zone}  {label}");
+                if (targets.TryGetValue(hit.Target,out var point))
+                    popups.Add(new Popup { position = point, text = label, born = Time.unscaledTime,
+                        colour = hit.Blocked ? Color.cyan : Color.white, size = 18 });
+            }
+            if (addedLedger) { ledger.Clear(); readIndex = 0; }
+        }
 
         public void SetActive(bool on)
         {
@@ -53,6 +117,7 @@ namespace DakaDaka.TestKit
             }
             if (guardSubscribed) { GameEvents.GuardContact -= OnGuard; guardSubscribed = false; }
             Unhook();
+            ReleaseLedger();
             Clear();
         }
 
@@ -67,6 +132,16 @@ namespace DakaDaka.TestKit
         public string HealAll()
         {
             int n = 0;
+            var raid = SliceLauncher.Presented;
+            if (!NetLobbyBridge.AllowsOfflineTools) return "Лечение доступно только в одиночном режиме";
+            if (raid)
+            {
+                if (!TestKitRaid.TryOwner(raid,out var em,out _)) return "Нет активного рейда";
+                using var query = em.CreateEntityQuery(typeof(ECS.Health));
+                using var actors = query.ToEntityArray(Unity.Collections.Allocator.Temp);
+                foreach (var actor in actors) if (TestKitRaid.Heal(em,actor)) ++n;
+                return "Здоровье восстановлено у " + n;
+            }
             foreach (HealthComponent h in Object.FindObjectsByType<HealthComponent>(FindObjectsSortMode.None))
                 if (!h.IsDead && h.CurrentHealth < h.MaxHealth) { h.SetHealth(h.MaxHealth); n++; }
             return "Здоровье восстановлено: " + n;
@@ -195,6 +270,34 @@ namespace DakaDaka.TestKit
         {
             if (!Active) return;
             float now = Time.unscaledTime;
+            var raid = SliceLauncher.Presented;
+            if (raid) ReadRaid(raid);
+            else TickPreview(now);
+
+            // hit and guard markers, damage numbers
+            for (int i = markers.Count - 1; i >= 0; i--)
+            {
+                Marker m = markers[i];
+                float age = now - m.born;
+                if (age > 5f) { markers.RemoveAt(i); continue; }
+                Color c = m.colour; c.a = Mathf.Clamp01(1.3f - age / 5f);
+                if (!NumbersOnly) TestKitDraw.Cross(m.position, 0.08f, c, true);
+                if (age < 2.5f) TestKitDraw.Label(m.position + Vector3.down * 0.12f, m.text, c, 11);
+            }
+            for (int i = popups.Count - 1; i >= 0; i--)
+            {
+                Popup p = popups[i];
+                float age = now - p.born;
+                if (age > 1.6f) { popups.RemoveAt(i); continue; }
+                Color c = p.colour; c.a = Mathf.Clamp01(1.6f - age);
+                TestKitDraw.Label(p.position + Vector3.up * (0.25f + age * 0.7f), p.text, c, p.size);
+            }
+            if (markers.Count > 60) markers.RemoveRange(0, markers.Count - 60);
+        }
+
+        private void TickPreview(float now)
+        {
+            if (ledgerWorld != null) ReleaseLedger();
             if (now >= lookupAt)
             {
                 lookupAt = now + 1f;
@@ -280,26 +383,6 @@ namespace DakaDaka.TestKit
                 for (int k = 1; k < f.path.Count; k++) TestKitDraw.Line(f.path[k - 1], f.path[k], c);
                 if (f.ended) TestKitDraw.Cross(f.end, 0.15f, c, true);
             }
-
-            // hit and guard markers, damage numbers
-            for (int i = markers.Count - 1; i >= 0; i--)
-            {
-                Marker m = markers[i];
-                float age = now - m.born;
-                if (age > 5f) { markers.RemoveAt(i); continue; }
-                Color c = m.colour; c.a = Mathf.Clamp01(1.3f - age / 5f);
-                if (!NumbersOnly) TestKitDraw.Cross(m.position, 0.08f, c, true);
-                if (age < 2.5f) TestKitDraw.Label(m.position + Vector3.down * 0.12f, m.text, c, 11);
-            }
-            for (int i = popups.Count - 1; i >= 0; i--)
-            {
-                Popup p = popups[i];
-                float age = now - p.born;
-                if (age > 1.6f) { popups.RemoveAt(i); continue; }
-                Color c = p.colour; c.a = Mathf.Clamp01(1.6f - age);
-                TestKitDraw.Label(p.position + Vector3.up * (0.25f + age * 0.7f), p.text, c, p.size);
-            }
-            if (markers.Count > 60) markers.RemoveRange(0, markers.Count - 60);
         }
     }
 }

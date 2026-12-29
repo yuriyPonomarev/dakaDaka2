@@ -41,8 +41,8 @@ namespace Emberdelve.NetRules.Tests
         {
             Assert.That(NetEndpoint.TryParse(text, out string a, out int p, out string error), Is.False, text);
             Assert.That(error, Is.Not.Empty);
-            Assert.That(a, Is.EqualTo(NetTuning.DefaultAddress));
-            Assert.That(p, Is.EqualTo(NetTuning.DefaultPort));
+            Assert.That(a, Is.EqualTo(NetEndpoint.DefaultAddress));
+            Assert.That(p, Is.EqualTo(NetEndpoint.DefaultPort));
         }
 
         [Test]

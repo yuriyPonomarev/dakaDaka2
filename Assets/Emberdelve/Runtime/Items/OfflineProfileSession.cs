@@ -1,9 +1,12 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using System.IO;
-using System.Linq;
 using Emberdelve.Core;
 using Emberdelve.Data;
+#if UNITY_EDITOR
+using System.Linq;
 using Emberdelve.Player;
+#endif
 using UnityEngine;
 
 namespace Emberdelve.Items
@@ -18,22 +21,40 @@ namespace Emberdelve.Items
         private static LoadoutSnapshot _returning;
         private static OfflineAmmunition _departingAmmo, _returningAmmo;
         private static bool _pendingSettlement;
+#if UNITY_EDITOR
         private static bool _applied;
+#endif
         private static bool _cancelled;
         public static bool HasRaid => !string.IsNullOrEmpty(_raidId);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset()
-        { Current?.Dispose(); Current = null; LastError = null; _raidId = null; _departing = _returning = null; _departingAmmo = _returningAmmo = null; _pendingSettlement = _applied = _cancelled = false; }
+        {
+            Current?.Dispose();
+            Current = null;
+            LastError = null;
+            ClearRaid();
+        }
+
+        private static void ClearRaid()
+        {
+            _raidId = null;
+            _departing = _returning = null;
+            _departingAmmo = _returningAmmo = null;
+            _pendingSettlement = _cancelled = false;
+#if UNITY_EDITOR
+            _applied = false;
+#endif
+        }
 
         public static bool Select(GameConfig config, CharacterClassData character, out string reason)
         {
-            if (!NetRole.IsOffline) { reason = "Persistent preparation is available offline"; return false; }
+            if (PlayerView.SceneMode != LaunchMode.Offline) { reason = "Persistent preparation is available offline"; return false; }
             if (_pendingSettlement && !RetrySettlement(out reason)) return false;
             if (HasRaid)
             {
                 // Returning to preparation before extraction is abandonment.
-                if (!Complete(false, null, out reason)) return false;
+                if (!Abandon(out reason)) return false;
             }
             if (Current != null && Current.ClassId == character.classId) { reason = null; return true; }
             if (!ItemIdentityRules.IsStableItemId(character.classId, out reason)) return false;
@@ -50,17 +71,28 @@ namespace Emberdelve.Items
         }
         public static bool Depart(out string reason)
         {
-            if (Current == null || !NetRole.IsOffline) { reason = "Open offline preparation first"; return false; }
+            if (Current == null || PlayerView.SceneMode != LaunchMode.Offline) { reason = "Open offline preparation first"; return false; }
             if (_pendingSettlement && !RetrySettlement(out reason)) return false;
             bool began = RunContext.SelectedRoyaleMode.HasValue
                 ? Current.BeginRoyaleRaid(out _raidId, out _departing, out _departingAmmo, out reason)
                 : Current.BeginRaid(out _raidId, out _departing, out _departingAmmo, out reason);
             if (!began) return false;
-            _applied = false; LastError = null; return true;
+            LastError = null;
+            return true;
         }
+
+        internal static bool Abandon(out string reason)
+        {
+            reason = null;
+            if (!HasRaid || PlayerView.SceneMode != LaunchMode.Offline) return true;
+            return Settle(_raidId, null, new OfflineAmmunition(), out reason);
+        }
+
+#if UNITY_EDITOR
+        // Model and equipment fixtures can equip a preview rig in an editor scene.
         public static void ApplyPrepared(PlayerRig rig)
         {
-            if (!NetRole.IsOffline || !HasRaid || _applied || _departing == null || rig == null || !rig.IsLocallyControlled || rig.Class?.classId != Current.ClassId) return;
+            if (PlayerView.SceneMode != LaunchMode.Offline || !HasRaid || _applied || _departing == null || rig == null || !rig.IsLocallyControlled || rig.Class?.classId != Current.ClassId) return;
             string reason = "Prepared ammunition is missing";
             if (_departingAmmo == null || rig.Loadout == null || _departingAmmo.stored == null || _departingAmmo.stored.Length != 0
                 || !_departingAmmo.TryValidate(_departing.bag.entries.Concat(_departing.equipment.entries).Select(e => e.item),
@@ -78,20 +110,19 @@ namespace Emberdelve.Items
         }
         public static bool Complete(bool extracted, PlayerRig rig, out string reason)
         {
+            if (!extracted || rig == null) return Abandon(out reason);
             reason = null;
-            if (!NetRole.IsOffline || !HasRaid) return true;
-            if (!_pendingSettlement)
-            {
-                _returning = extracted && rig != null ? LoadoutSnapshot.Capture(rig.Inventory, rig.Equipment) : null;
-                _returningAmmo = _returning != null ? rig.Loadout.CapturePreparedAmmo(_returning) : new OfflineAmmunition();
-                _pendingSettlement = true;
-            }
-            return RetrySettlement(out reason);
+            if (PlayerView.SceneMode != LaunchMode.Offline || !HasRaid) return true;
+            if (_pendingSettlement) return RetrySettlement(out reason);
+            var kit = LoadoutSnapshot.Capture(rig.Inventory, rig.Equipment);
+            return Settle(_raidId, kit, rig.Loadout.CapturePreparedAmmo(kit), out reason);
         }
+#endif
+
         internal static LoadoutSnapshot Departing => _departing;
         internal static OfflineAmmunition DepartingAmmo => _departingAmmo;
 
-        internal static bool SettleEcs(string raidId, LoadoutSnapshot kit, OfflineAmmunition ammo, out string reason)
+        internal static bool Settle(string raidId, LoadoutSnapshot kit, OfflineAmmunition ammo, out string reason)
         {
             if (!HasRaid || raidId != _raidId) { reason = "Wrong raid"; return false; }
             if (!_pendingSettlement)
@@ -106,6 +137,7 @@ namespace Emberdelve.Items
         public static bool CancelDeparture(out string reason)
         {
             if (!HasRaid) { reason = null; return true; }
+            if (_pendingSettlement) return RetrySettlement(out reason);
             _returning = _departing; _returningAmmo = _departingAmmo; _pendingSettlement = true; _cancelled = true;
             return RetrySettlement(out reason);
         }
@@ -114,7 +146,8 @@ namespace Emberdelve.Items
             reason = null;
             if (!_pendingSettlement) return true;
             if (!Current.FinishRaid(_raidId, _returning, _returningAmmo, out reason, _cancelled)) { LastError = reason; return false; }
-            _raidId = null; _departing = _returning = null; _departingAmmo = _returningAmmo = null; _pendingSettlement = _applied = _cancelled = false; LastError = null;
+            ClearRaid();
+            LastError = null;
             Debug.Log("[Emberdelve][Profile] raid settled and saved class=" + Current.ClassId);
             return true;
         }

@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using System.Collections.Generic;
 using Emberdelve.Core;
@@ -31,7 +32,7 @@ namespace Emberdelve.Items
             out ulong corpseId, out string reason)
         {
             corpseId = 0;
-            if (NetRole.Current == NetRoleKind.Client)
+            if (PlayerView.SceneMode == LaunchMode.Client)
             {
                 reason = "only the server may create corpse loot";
                 return false;
@@ -107,7 +108,7 @@ namespace Emberdelve.Items
         public bool TryLootAll(ulong corpseId, Inventory recipientBag, Equipment recipientEquipment,
             ItemUidRegistry recipientUidRegistry, out string reason)
         {
-            if (NetRole.Current == NetRoleKind.Client)
+            if (PlayerView.SceneMode == LaunchMode.Client)
             {
                 reason = "only the server may transfer corpse loot";
                 return false;

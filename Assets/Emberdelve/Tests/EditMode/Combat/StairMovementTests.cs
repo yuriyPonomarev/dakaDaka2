@@ -88,12 +88,12 @@ namespace Emberdelve.Combat.Tests
         {
             Physics.SyncTransforms();
             float dt = 1f / hz;
-            motor.CapturePredictionState(out var state);
+            motor.CaptureStep(out var state);
             state.VerticalVelocity = -2f;
             state.PlanarVx = Speed;
             foreach (float yaw in new[] { 90f, 100f, 135f, 0f, -90f })
             {
-                motor.RestorePredictionState(in state);
+                motor.RestoreStep(in state);
                 var input = new MoveInputFrame { MoveY = 1f, Yaw = yaw };
                 motor.Step(in input, dt);
                 Vector3 desired = motor.DesiredMoveIntent;
@@ -140,12 +140,12 @@ namespace Emberdelve.Combat.Tests
         {
             Stairs();
             for (int i = 0; i < 10; ++i) motor.Step(in walk, Dt);
-            motor.CapturePredictionState(out var state);
+            motor.CaptureStep(out var state);
             var position = cc.transform.position;
             for (int i = 0; i < 10; ++i) motor.Step(in walk, Dt);
             var expected = cc.transform.position;
             motor.TeleportTo(position);
-            motor.RestorePredictionState(in state);
+            motor.RestoreStep(in state);
             for (int i = 0; i < 10; ++i) motor.Step(in walk, Dt);
             Assert.That(Vector3.Distance(cc.transform.position, expected), Is.LessThan(.005f));
         }
@@ -179,10 +179,10 @@ namespace Emberdelve.Combat.Tests
             }
             ramp.AddComponent<BoxCollider>().size = new Vector3(2f, 1f, 3f);
             motor.TeleportTo(lip + Vector3.up * .18f);
-            motor.CapturePredictionState(out var state);
+            motor.CaptureStep(out var state);
             state.PlanarVx = Speed;
             state.VerticalVelocity = -2f;
-            motor.RestorePredictionState(in state);
+            motor.RestoreStep(in state);
             Physics.SyncTransforms();
 
             float y = cc.transform.position.y;

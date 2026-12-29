@@ -6,6 +6,7 @@ using System.Linq;
 using Emberdelve.Components;
 using Emberdelve.Feedback;
 using Emberdelve.Net;
+using Emberdelve.Net.Rules;
 using Unity.Core;
 using Unity.Entities;
 using Unity.NetCode;
@@ -125,7 +126,15 @@ namespace Emberdelve.EditorTools
             var manager = world.EntityManager;
             var recorded = File.ReadAllLines(Fight).Skip(1).Select(line => line.Split(',')).ToArray();
             Check(recorded.Length == 62, "Missing fight data");
-            NetCombatFx.ClearBloodHistory();
+            // The recording predates ghosts. Translate measured impacts to ECS cues
+            // using the source and damage fields, independently of the expected columns.
+            var blood = new BloodHitWindow();
+            var sounds = new SoundEventWindow();
+            void Contact(ulong sequence, bool parried)
+            {
+                if (sounds.Accept(sequence))
+                    FeedbackDirector.PlayGuardContact(Vector3.forward, parried, source: 100);
+            }
             int peak = 0;
             foreach (var frame in recorded.GroupBy(row => row[1]))
             {
@@ -136,22 +145,27 @@ namespace Emberdelve.EditorTools
                     expected.Clear();
                     foreach (var row in frame)
                     {
-                        var hit = new CombatHitWire
+                        ulong sequence = ulong.Parse(row[3]);
+                        int attacker = int.Parse(row[4]), victim = int.Parse(row[5]);
+                        float damage = float.Parse(row[8], CultureInfo.InvariantCulture);
+                        bool enemy = bool.Parse(row[13]);
+                        if (blood.Accept(sequence, enemy, damage, 0f, 0f, 1f))
+                            LocalCues.TryPost(new CueEvent { Type = CueKind.Blood, Source = victim,
+                                Strength = 18, Point = Vector3.forward });
+                        if (damage > 0 && sounds.Accept(sequence))
                         {
-                            EventId = ulong.Parse(row[3]), Attacker = int.Parse(row[4]), Target = int.Parse(row[5]),
-                            Source = byte.Parse(row[6]), Location = byte.Parse(row[7]),
-                            Amount = float.Parse(row[8], CultureInfo.InvariantCulture),
-                            Blocked = bool.Parse(row[9]), Parried = bool.Parse(row[10]), GuardBroken = bool.Parse(row[11]),
-                            Killed = bool.Parse(row[12]), TargetIsEnemy = bool.Parse(row[13]),
-                            // Old traces have no coordinates or equipped weapon. Use an audible fixed point
-                            // and the production neutral melee fallback for absent avatars.
-                            PointZ = 1f
-                        };
-                        if (hit.TargetIsEnemy) expected.Add(CueKind.Blood);
+                            LocalCues.Sound(byte.Parse(row[6]) == 0 ? WorldSound.Impact : WorldSound.ArrowImpact,
+                                Vector3.forward, source: attacker);
+                            if (enemy)
+                                LocalCues.Sound(bool.Parse(row[12]) ? WorldSound.EnemyDeath : WorldSound.EnemyHurt,
+                                    Vector3.forward, .6f, source: victim);
+                            ImpactFlash.Spawn(Vector3.forward, enemy ? new Color(1f, .85f, .45f) :
+                                new Color(1f, .4f, .35f), .16f, source: attacker);
+                        }
+                        if (enemy) expected.Add(CueKind.Blood);
                         expected.Add((CueKind)Enum.Parse(typeof(CueKind), row[14]));
                         if (row[15] != "-") expected.Add((CueKind)Enum.Parse(typeof(CueKind), row[15]));
                         expected.Add(CueKind.ImpactFlash);
-                        NetCombatFx.OnHit(null, in hit);
                     }
 
                     voices.Clear();
@@ -193,12 +207,9 @@ namespace Emberdelve.EditorTools
                 world.GetExistingSystem<CueTrimSystem>().Update(world.Unmanaged);
                 Check(manager.GetBuffer<CueEvent>(owner).Length == 0, "Inbox did not drain");
                 voices.Clear();
-                var block = new CombatHitWire { EventId = 900, Attacker = 99, Target = 100, Blocked = true, PointZ = 1 };
-                NetCombatFx.OnHit(null, in block);
-                NetCombatFx.OnHit(null, in block);
-                block.Parried = true;
-                block.EventId++;
-                NetCombatFx.OnHit(null, in block);
+                Contact(900, false);
+                Contact(900, false);
+                Contact(901, true);
                 LocalCues.Sound(WorldSound.ChestOpenSealed, Vector3.forward, source: 200);
                 WorldAudio.PlayAttached(WorldSound.Equip, root.transform, Vector3.up);
                 world.GetExistingSystemManaged<PresentationSystemGroup>().Update();

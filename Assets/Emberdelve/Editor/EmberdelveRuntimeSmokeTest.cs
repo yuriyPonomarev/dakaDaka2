@@ -249,8 +249,6 @@ namespace Emberdelve.EditorTools
                     yield return WaitUntil(() => _director.IsInteractionActorAdmitted(_rig, out _), 10f);
                     Check(_director.IsInteractionActorAdmitted(_rig, out _),
                         "combat fixture completes the real initial floor admission");
-                    foreach (var population in FindObjectsByType<Emberdelve.Net.OfflineRoyalePopulation>(FindObjectsSortMode.None))
-                        population.enabled = false;
                     foreach (var bot in FindObjectsByType<RoyaleBotController>(FindObjectsSortMode.None))
                         bot.gameObject.SetActive(false);
                     Check(FindObjectsByType<RoyaleBotController>(FindObjectsSortMode.None).Length == 0,
@@ -329,13 +327,13 @@ namespace Emberdelve.EditorTools
 
             private IEnumerator DungeonBaseline()
             {
-                bool hasAuthority = GameServices.TryGet<ICombatAuthority>(out ICombatAuthority resolved);
+                bool hasAuthority = CombatRegistry.TryScene(out ICombatAuthority resolved);
                 _authority = resolved;
                 _localAuthority = resolved as LocalCombatAuthority;
                 // D2: the smoke test places enemies on precomputed straight rays and asserts range-falloff literals; run it with the
                 // legacy straight-line flights. Ballistics (drop, air-time falloff, walls) are covered by EmberdelveProjectileSimGate.
                 if (_localAuthority != null) _localAuthority.SimulateBallistics = false;
-                Check(hasAuthority, "combat authority registered in GameServices");
+                Check(hasAuthority, "scene combat authority available");
                 Check(_authority != null, "combat authority resolved");
                 Check(_layout != null && _grid != null, "layout and nav grid loadable at runtime");
                 Check(_director.State == RunState.Running, $"run state is Running (got {_director.State})");
@@ -2178,7 +2176,7 @@ namespace Emberdelve.EditorTools
                 _director = FindFirstObjectByType<RunDirector>();
                 if (_rig == null || _director == null) { Check(false, "archer flow found rig and director"); yield break; }
 
-                if (!GameServices.TryGet<ICombatAuthority>(out ICombatAuthority resolved)) resolved = null;
+                if (!CombatRegistry.TryScene(out ICombatAuthority resolved)) resolved = null;
                 _authority = resolved;
                 _localAuthority = resolved as LocalCombatAuthority;
 
@@ -2633,7 +2631,7 @@ namespace Emberdelve.EditorTools
                 }
 
                 _authority = null;
-                if (GameServices.TryGet<ICombatAuthority>(out ICombatAuthority resolved)) _authority = resolved;
+                if (CombatRegistry.TryScene(out ICombatAuthority resolved)) _authority = resolved;
                 _localAuthority = resolved as LocalCombatAuthority;
                 Check(_localAuthority != null, "the offline authority is the one under test");
                 input = _rig.Input;
@@ -3103,7 +3101,7 @@ namespace Emberdelve.EditorTools
                     Check(_rig.Status == null || _rig.Status.ActiveCount == 0, "fresh run starts with no statuses");
                 }
 
-                if (!GameServices.TryGet<ICombatAuthority>(out ICombatAuthority resolved)) resolved = null;
+                if (!CombatRegistry.TryScene(out ICombatAuthority resolved)) resolved = null;
                 _authority = resolved;
                 _localAuthority = resolved as LocalCombatAuthority;
 
@@ -3168,7 +3166,7 @@ namespace Emberdelve.EditorTools
                 Check(_rig != null && _director != null, "item flow found a rig and a director");
                 if (_rig == null || _director == null) yield break;
 
-                if (!GameServices.TryGet<ICombatAuthority>(out ICombatAuthority resolved)) resolved = null;
+                if (!CombatRegistry.TryScene(out ICombatAuthority resolved)) resolved = null;
                 _authority = resolved;
                 _localAuthority = resolved as LocalCombatAuthority;
                 Check(_authority != null, "combat authority resolved for the armor measurement");

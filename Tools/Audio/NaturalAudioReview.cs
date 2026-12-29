@@ -49,8 +49,6 @@ public static class NaturalAudioReview
         SessionState.SetBool(Pending, true);
         EditorSceneManager.OpenScene("Assets/Emberdelve/Scenes/Lobby.unity");
         Application.runInBackground = true;
-        var view = EditorWindow.GetWindow(typeof(EditorWindow).Assembly.GetType("UnityEditor.GameView", true));
-        view.Show(); view.Focus();
         EditorApplication.EnterPlaymode();
     }
 
@@ -130,19 +128,17 @@ public sealed class NaturalAudioReviewRunner : MonoBehaviour
         Directory.CreateDirectory(Output);
         yield return null;
         Click("ModeSolo"); Click("DescendButton"); Click("EnterRaid");
-        RunDirector director = null;
-        for (float until = Time.realtimeSinceStartup + 90; Time.realtimeSinceStartup < until;)
+        Emberdelve.EditorTools.EcsReviewPlayer player;
+        float readyAt = Time.realtimeSinceStartup + 90;
+        while ((player = Emberdelve.EditorTools.EcsReviewPlayer.Find()) == null)
         {
-            director = Object.FindFirstObjectByType<RunDirector>();
-            if (director != null && director.Player != null && director.Player.IsInPlay) break;
+            if (Time.realtimeSinceStartup >= readyAt) throw new TimeoutException("No live local ECS character in the offline raid");
             yield return null;
         }
-        Check(director != null && director.Player != null && director.Player.IsInPlay, "ordinary Solo raid entered");
-        var player = director.Player;
         for (int i = 0; i < 8; i++) yield return null;
-        var footsteps = player.GetComponent<WorldFootsteps>();
+        var footsteps = player.Steps;
         var world = Object.FindFirstObjectByType<WorldAudio>();
-        Check(footsteps != null && world != null && player.GetComponent<PlayerActionAudio>() != null, "all player sound presenters bound");
+        Check(world != null && player.Camera && player.IsInPlay, "ECS owner, camera and world sound pool bound");
         Check(Object.FindObjectsByType<AudioListener>(FindObjectsSortMode.None).Count(x => x.isActiveAndEnabled) == 1, "exactly one active listener");
         var config = ScriptableObject.CreateInstance<RecorderControllerSettings>();
         var movie = ScriptableObject.CreateInstance<MovieRecorderSettings>();
@@ -156,30 +152,24 @@ public sealed class NaturalAudioReviewRunner : MonoBehaviour
         Check(recorder.StartRecording(), "Game View recording with game audio started");
         Debug.Log("[NaturalAudio] actual Game View=" + Screen.width + "x" + Screen.height + " frame=" + Time.frameCount);
         int initialFrame = Time.frameCount, initialPlayed = world.PlayedCount;
-        int steps = footsteps.StepRequests, jumps = footsteps.JumpRequests, lands = footsteps.LandingRequests;
-        var input = player.Input;
-        int meleeStarts = 0;
-        var melee = player.GetComponent<Emberdelve.Combat.MeleeCombat>();
-        Action<Emberdelve.Combat.MeleeSwingIntent> onAttack = _ => meleeStarts++;
-        if (melee != null) melee.AttackStarted += onAttack;
+        int steps = footsteps.Requests, jumps = footsteps.JumpRequests, lands = footsteps.LandingRequests;
+        int initialSwings = player.Swings;
         for (int frame = 0; frame < 210; frame++)
         {
-            Input(input, "MoveOverride", frame < 100 ? new Vector2(0f, 1f) : new Vector2(.7f, -.5f));
-            Input(input, "JumpPressedOverride", frame == 25);
-            Input(input, "PrimaryPressedOverride", frame == 95 || frame == 145);
-            Input(input, "PrimaryHeldOverride", frame >= 95 && frame < 110 || frame >= 145 && frame < 160);
-            Input(input, "PrimaryReleasedOverride", frame == 110 || frame == 160);
+            player.Input(frame < 100 ? new Vector2(0f,1f) : new Vector2(.7f,-.5f),
+                jump: frame == 25, attack: frame >= 95 && frame < 110 || frame >= 145 && frame < 160);
             if (frame == 35 || frame == 100 || frame == 175)
                 ScreenCapture.CaptureScreenshot(Path.Combine(Output, "frame-" + frame + ".png"));
             yield return null;
         }
-        foreach (string name in new[] { "MoveOverride", "JumpPressedOverride", "PrimaryPressedOverride", "PrimaryHeldOverride", "PrimaryReleasedOverride" }) Input(input, name, null);
+        player.Release();
+        footsteps = player.Steps;
+        int meleeStarts = player.Swings - initialSwings;
         recorder.StopRecording(); recorder = null;
-        if (melee != null) melee.AttackStarted -= onAttack;
-        Debug.Log("[NaturalAudio] observed steps=" + (footsteps.StepRequests - steps) + " jumps=" + (footsteps.JumpRequests - jumps) + " landings=" + (footsteps.LandingRequests - lands) + " attacks=" + meleeStarts + " voices=" + (world.PlayedCount - initialPlayed));
+        Debug.Log("[NaturalAudio] observed steps=" + (footsteps.Requests - steps) + " jumps=" + (footsteps.JumpRequests - jumps) + " landings=" + (footsteps.LandingRequests - lands) + " attacks=" + meleeStarts + " voices=" + (world.PlayedCount - initialPlayed));
         Check(meleeStarts > 0, "real player melee input started attacks");
         Check(Time.frameCount >= initialFrame + 210, "real gameplay frames advanced");
-        Check(footsteps.StepRequests > steps, "walking requested surface footsteps");
+        Check(footsteps.Requests > steps, "walking requested surface footsteps");
         Check(footsteps.JumpRequests > jumps, "real movement takeoff requested jump");
         Check(footsteps.LandingRequests > lands, "real movement landing requested landing");
         Check(world.PlayedCount > initialPlayed + 3, "spatial pool played gameplay cues");
@@ -207,7 +197,7 @@ public sealed class NaturalAudioReviewRunner : MonoBehaviour
         Check(shared != null && GameSoundBank.Get(WorldSound.Step, 0) == shared, "shared imported clip survives world teardown");
         Check(ownedVoices.All(x => x == null), "world teardown releases owned sources");
         Time.timeScale = 1f;
-        File.WriteAllText(Path.Combine(Output, "result.txt"), "PASS checks=" + checks + "\nsteps=" + (footsteps.StepRequests - steps) + " jumps=" + (footsteps.JumpRequests - jumps) + " lands=" + (footsteps.LandingRequests - lands) + " voices=" + (played - initialPlayed) + "\nOrdinary camera/HUD/AI/lighting, real player input path. Isolated save.\n");
+        File.WriteAllText(Path.Combine(Output, "result.txt"), "PASS checks=" + checks + "\nsteps=" + (footsteps.Requests - steps) + " jumps=" + (footsteps.JumpRequests - jumps) + " lands=" + (footsteps.LandingRequests - lands) + " voices=" + (played - initialPlayed) + "\nOrdinary camera/HUD/AI/lighting, real player input path. Isolated save.\n");
         yield return ControlledAcoustics();
     }
 
@@ -364,8 +354,6 @@ public sealed class NaturalAudioReviewRunner : MonoBehaviour
         GUI.Label(new Rect(28, 50, Screen.width - 56, 30), "Cyan: listener facing +Z. Gold: emitter. Red: Level obstruction. Measurements use actual listener stereo output.");
     }
 
-    private static void Input(object input, string name, object value) => input.GetType().GetProperty(name,
-        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(input, value);
 
     private void Check(bool condition, string message)
     {

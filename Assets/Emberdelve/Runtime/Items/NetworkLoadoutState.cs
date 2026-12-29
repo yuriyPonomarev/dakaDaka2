@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Collections.Generic;
 using Emberdelve.Core;
 using UnityEngine;
@@ -37,7 +38,7 @@ namespace Emberdelve.Items
 
         public bool TryApply(Inventory bag, Equipment equipment, out string reason)
         {
-            if (!NetRole.IsClientOnly) { reason = "network loadout is client-only"; return false; }
+            if (PlayerView.SceneMode != LaunchMode.Client) { reason = "network loadout is client-only"; return false; }
             if (bag == null || equipment == null || Loadout == null || Loadout.bag == null || Loadout.bag.entries == null || Stacks == null)
             { reason = "network loadout is incomplete"; return false; }
             if (!bag.CanApplyNetworkRevision(Revision)) { reason = "network loadout revision is stale"; return false; }

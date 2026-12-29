@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Linq;
 using Emberdelve.Core;
 using Emberdelve.Data;
@@ -30,10 +31,10 @@ namespace Emberdelve.Tests.Visual
             Assert.That(config?.itemCatalog, Is.Not.Null);
 
             var actor = new GameObject(className + " cloak test");
-            var previousRole = NetRole.Current;
+            var previousRole = PlayerView.SceneMode;
             try
             {
-                NetRole.Set(NetRoleKind.Offline);
+                PlayerView.PreviewMode = LaunchMode.Offline;
                 actor.transform.SetPositionAndRotation(new Vector3(3.2f, 0.1f, -4.7f), Quaternion.Euler(0f, 53f, 0f));
                 var bag = actor.AddComponent<Inventory>();
                 bag.SetCatalog(config.itemCatalog);
@@ -97,7 +98,7 @@ namespace Emberdelve.Tests.Visual
             finally
             {
                 Object.DestroyImmediate(actor);
-                NetRole.Set(previousRole);
+                PlayerView.PreviewMode = previousRole;
             }
         }
     }

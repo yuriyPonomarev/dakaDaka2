@@ -20,7 +20,7 @@ namespace DakaDaka.CryptDemo
 
         void Start()
         {
-            if (!NetRole.IsOffline) { enabled = false; return; }
+            if (!NetLobbyBridge.AllowsOfflineTools) { enabled = false; return; }
             var run = GetComponent<RunDirector>();
             if (!run.TryJoin(bot, 1, false, fighter, out var reason))
                 throw new System.InvalidOperationException("Cistern bot: " + reason);

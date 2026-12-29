@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Collections.Generic;
 using System.Reflection;
 using Emberdelve.Core;
@@ -23,12 +24,12 @@ namespace Emberdelve.Combat.Tests
         private PlayerRig _rig;
         private RunDirector _director;
         private PlayerSession _session;
-        private NetRoleKind _priorRole;
+        private LaunchMode _priorRole;
         private readonly List<GameObject> _portals = new List<GameObject>();
 
         [SetUp] public void Setup()
         {
-            _priorRole = NetRole.Current; NetRole.ResetToOffline();
+            _priorRole = PlayerView.SceneMode; PlayerView.PreviewMode = LaunchMode.Offline;
             _actor = new GameObject("DescendingPlayer"); _host = new GameObject("FloorAuthority");
             _actor.AddComponent<Inventory>(); _actor.AddComponent<Equipment>(); _actor.AddComponent<ClassLoadout>();
             _rig = _actor.AddComponent<PlayerRig>();
@@ -52,7 +53,7 @@ namespace Emberdelve.Combat.Tests
         {
             foreach (var go in _portals) Object.DestroyImmediate(go);
             _portals.Clear(); Object.DestroyImmediate(_host); Object.DestroyImmediate(_actor);
-            NetRole.Set(_priorRole);
+            PlayerView.PreviewMode = _priorRole;
         }
 
         private DescentPortalGroup Portal(int floor, Vector3 position, double appearsAt = 60)
@@ -154,7 +155,7 @@ namespace Emberdelve.Combat.Tests
         {
             Assert.False(_director.TryStartRoyaleFloor(3, 120, out _));
             Assert.False(_director.TryStartRoyaleFloor(2, 0, out _));
-            NetRole.Set(NetRoleKind.Client);
+            PlayerView.PreviewMode = LaunchMode.Client;
             Assert.False(_director.TryStartRoyaleFloor(2, 120, out _));
         }
 
@@ -223,7 +224,7 @@ namespace Emberdelve.Combat.Tests
                 typeof(RunDirector).GetField("_local", Private).SetValue(_director, _session);
                 typeof(RunDirector).GetField("config", Private).SetValue(_director,
                     AssetDatabase.LoadAssetAtPath<GameConfig>("Assets/Emberdelve/Data/EmberdelveGameConfig.asset"));
-                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Prefabs/Net/Emberdelve_NetPlayer.prefab");
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Editor/PreviewFighter.prefab");
                 Assert.False(coordinator.TrySpawnBot(2, 1, _rig.gameObject, _session.Class, out _, out _), "Never clone a survivor in transit");
                 Assert.False(coordinator.TrySpawnBot(2, 0, prefab, _session.Class, out _, out _), "Reserved solo seat belongs to the survivor");
                 Assert.True(coordinator.TrySpawnBot(2, 1, prefab, _session.Class, out var bot, out reason), reason);
@@ -312,7 +313,7 @@ namespace Emberdelve.Combat.Tests
         [Test] public void ClientCannotConsumePortalOrStartAuthoritativeTransfer()
         {
             var portal = Portal(1, _rig.InteractionOrigin);
-            NetRole.Set(NetRoleKind.Client);
+            PlayerView.PreviewMode = LaunchMode.Client;
             Assert.False(portal.TryEnter(_rig, out _));
             Assert.False(_director.TryQueueDescent(_rig, 1, out _));
             Assert.False(_rig.TryBeginFloorTransit(out _));

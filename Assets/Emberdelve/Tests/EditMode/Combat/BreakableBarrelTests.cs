@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using Emberdelve.Core;
 using Emberdelve.Interaction;
 using Emberdelve.Level;
@@ -12,17 +13,17 @@ namespace Emberdelve.Tests.Combat
         BreakableBarrel _barrel;
         [SetUp] public void SetUp()
         {
-            NetRole.ResetToOffline();
+            PlayerView.PreviewMode = LaunchMode.Offline;
             _root=new GameObject("Barrel_0");
             _intact=GameObject.CreatePrimitive(PrimitiveType.Cylinder); _intact.transform.SetParent(_root.transform);
             _broken=new GameObject("Debris"); _broken.transform.SetParent(_root.transform);
             _barrel=_root.AddComponent<BreakableBarrel>(); _barrel.Configure(_intact,_broken,24);
         }
-        [TearDown] public void TearDown() { Object.DestroyImmediate(_root); NetRole.ResetToOffline(); }
+        [TearDown] public void TearDown() { Object.DestroyImmediate(_root); PlayerView.PreviewMode = LaunchMode.Offline; }
 
         [Test] public void ClientCannotDamageButServerSnapshotRemovesCollision()
         {
-            NetRole.Set(NetRoleKind.Client);
+            PlayerView.PreviewMode = LaunchMode.Client;
             Assert.IsFalse(_barrel.ApplyWeaponDamage(100));
             Assert.IsFalse(_barrel.IsBroken); Assert.IsTrue(_intact.activeSelf);
             _barrel.ApplyReplicatedBroken();

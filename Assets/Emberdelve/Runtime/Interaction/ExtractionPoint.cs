@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using UnityEngine;
 using Emberdelve.Core;
 using Emberdelve.Data;
@@ -105,7 +106,7 @@ namespace Emberdelve.Interaction
         public bool CanInteract(IInteractionActor actor, out string reason)
         {
             if (!isActiveAndEnabled) { reason = "Exit is unavailable"; return false; }
-            if (NetRole.IsClientOnly)
+            if (PlayerView.SceneMode == LaunchMode.Client)
             {
                 if (!TryGetNetworkAuthority(actor, out var authority)
                     || !(authority is IExtractionFloorAuthority floors) || !floors.AcceptsExtractionFloor(Floor))
@@ -131,7 +132,7 @@ namespace Emberdelve.Interaction
 
         public void OnHoldComplete(IInteractionActor actor)
         {
-            if (NetRole.IsNetworked)
+            if (PlayerView.SceneMode != LaunchMode.Offline)
             {
                 if (TryGetNetworkAuthority(actor, out IExtractionInteractionAuthority authority))
                     authority.CompleteExtractionHold();
@@ -150,20 +151,20 @@ namespace Emberdelve.Interaction
 
         public bool OnHoldStarted(IInteractionActor actor)
         {
-            if (!NetRole.IsNetworked) return Floor != 3 || CanInteract(actor, out _);
+            if (PlayerView.SceneMode == LaunchMode.Offline) return Floor != 3 || CanInteract(actor, out _);
             return TryGetNetworkAuthority(actor, out IExtractionInteractionAuthority authority) &&
                 authority.BeginExtractionHold();
         }
 
         public void OnHoldProgress(IInteractionActor actor)
         {
-            if (NetRole.IsNetworked && TryGetNetworkAuthority(actor, out IExtractionInteractionAuthority authority))
+            if (PlayerView.SceneMode != LaunchMode.Offline && TryGetNetworkAuthority(actor, out IExtractionInteractionAuthority authority))
                 authority.ContinueExtractionHold();
         }
 
         public void OnHoldCanceled(IInteractionActor actor)
         {
-            if (NetRole.IsNetworked && TryGetNetworkAuthority(actor, out IExtractionInteractionAuthority authority))
+            if (PlayerView.SceneMode != LaunchMode.Offline && TryGetNetworkAuthority(actor, out IExtractionInteractionAuthority authority))
                 authority.CancelExtractionHold();
         }
 

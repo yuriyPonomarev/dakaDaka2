@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using UnityEngine;
 using Emberdelve.AI;
@@ -126,8 +127,7 @@ namespace Emberdelve.Feedback
             float dt = Time.deltaTime;
             bool alive = Audible && (_player == null || (!_player.IsDead && _player.IsInPlay)) &&
                 (_enemy == null || (!_enemy.IsDead && !_enemy.IsDormant && !_enemy.IsWaking));
-            bool grounded = Physics.Raycast(position + Vector3.up * .25f, Vector3.down,
-                out RaycastHit ground, .55f, _mask, QueryTriggerInteraction.Ignore) && ground.normal.y >= .55f;
+            bool grounded = WorldAudio.FindFooting(position, _mask, out RaycastHit ground);
             uint generation = _player != null ? _player.FloorMovementGeneration : 0;
             Vector3 delta = position - _previousPosition;
             float planarDistance = new Vector2(delta.x, delta.z).magnitude;
@@ -153,9 +153,9 @@ namespace Emberdelve.Feedback
                     // This also works on interpolated remote rigs, whose movement component is disabled.
                     // Walking off a ledge has no upward takeoff and must remain silent.
                     bool upwardTakeoff = verticalSpeed > 1.2f;
-                    if (_player != null && _player.Movement != null && (!NetRole.IsClientOnly || _player.IsLocallyControlled))
+                    if (_player != null && _player.Movement != null && (PlayerView.SceneMode != LaunchMode.Client || _player.IsLocallyControlled))
                     {
-                        _player.Movement.CapturePredictionState(out var motion);
+                        _player.Movement.CaptureStep(out var motion);
                         upwardTakeoff &= motion.VerticalVelocity > 0f;
                     }
                     if (!_suppressUntilGrounded && upwardTakeoff)

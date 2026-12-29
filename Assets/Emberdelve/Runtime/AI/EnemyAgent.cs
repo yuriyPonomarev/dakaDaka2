@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
@@ -282,7 +283,7 @@ namespace Emberdelve.AI
             get
             {
                 if (IsArcher) return EnemyAttackPhase.ArcherReleaseSeconds + RangedRecoverySeconds;
-                if (_swingId != 0 && GameServices.TryGet<ICombatAuthority>(out ICombatAuthority authority) &&
+                if (_swingId != 0 && CombatRegistry.TryScene(out ICombatAuthority authority) &&
                     authority.TryGetMeleeSwingStatus(_swingId, out MeleeSwingStatus status))
                     return status.Timing.Total;
                 SwingPatternData pattern = AttackPattern;
@@ -300,7 +301,7 @@ namespace Emberdelve.AI
                 if (IsDead) return default;
                 if (IsArcher) return ArcherPresentation();
                 float telegraph = Mathf.Max(0.05f, WindupSeconds);
-                if (_swingId != 0 && GameServices.TryGet<ICombatAuthority>(out ICombatAuthority authority) &&
+                if (_swingId != 0 && CombatRegistry.TryScene(out ICombatAuthority authority) &&
                     authority.TryGetMeleeSwingStatus(_swingId, out MeleeSwingStatus status) && !status.Finished)
                 {
                     SwingTiming timing = status.Timing;
@@ -469,7 +470,7 @@ namespace Emberdelve.AI
         public static EnemyAgent CreateForFloor(EnemyData definition, NavGridData grid, GameConfig gameConfig,
             MonoBehaviour host, Transform parent, Vector3 position, GameObject visualPrefab, string objectName)
         {
-            if (NetRole.IsClientOnly || definition == null || grid == null || !(host is IEnemyDropHost)
+            if (PlayerView.SceneMode == LaunchMode.Client || definition == null || grid == null || !(host is IEnemyDropHost)
                 || parent == null || visualPrefab == null) return null;
             var root = new GameObject(objectName);
             root.SetActive(false);
@@ -1169,7 +1170,7 @@ namespace Emberdelve.AI
 
         private void TryOpenDoorForCurrentTarget(DungeonDoorInteractable door)
         {
-            if (door == null || !door.AllowsEnemyOpening || !NetRole.RunsSimulation || !CombatRegistry.TryGet(_currentTargetId, out ICombatEntity target) ||
+            if (door == null || !door.AllowsEnemyOpening || PlayerView.SceneMode == LaunchMode.Client || !CombatRegistry.TryGet(_currentTargetId, out ICombatEntity target) ||
                 target == null || target.IsDead || !EntityKinds.IsPlayer(target.Kind)) return;
 
             Vector3 delta = door.transform.position - transform.position;
@@ -1178,14 +1179,12 @@ namespace Emberdelve.AI
 
             // Throttle attempts even if the network service is not ready yet; no client is allowed to mutate door state.
             _enemyDoorCooldown = 1.25f;
-            if (NetRole.IsOffline)
+            if (PlayerView.SceneMode == LaunchMode.Offline)
             {
                 door.ApplyReplicatedState(door.DoorId, true);
                 return;
             }
 
-            if (GameServices.TryGet<IDoorAiAuthority>(out IDoorAiAuthority authority))
-                authority.RequestEnemyDoorOpen(door.DoorId);
         }
 
         /// <summary>
@@ -1194,7 +1193,7 @@ namespace Emberdelve.AI
         /// </summary>
         public float AttackLockRemaining()
         {
-            if (!GameServices.TryGet<ICombatAuthority>(out ICombatAuthority authority) || !(authority is LocalCombatAuthority local)) return 0f;
+            if (!CombatRegistry.TryScene(out ICombatAuthority authority) || !(authority is LocalCombatAuthority local)) return 0f;
             float lockLeft = local.WeaponCooldownRemaining(_combatId, ActiveWeapon);
             lockLeft = Mathf.Max(lockLeft, local.DeflectedRemaining(_combatId));
             lockLeft = Mathf.Max(lockLeft, local.BlockReactionRemaining(_combatId));
@@ -1474,7 +1473,7 @@ namespace Emberdelve.AI
         private static float ArrowGravity(WeaponData bow)
         {
             if (bow == null) return 0f;
-            if (GameServices.TryGet<ICombatAuthority>(out ICombatAuthority authority) && authority is LocalCombatAuthority local && !local.SimulateBallistics)
+            if (CombatRegistry.TryScene(out ICombatAuthority authority) && authority is LocalCombatAuthority local && !local.SimulateBallistics)
                 return 0f;
             return Mathf.Clamp(bow.projectileGravity, 0f, 100f);
         }
@@ -1511,7 +1510,7 @@ namespace Emberdelve.AI
             WeaponData bow = ActiveWeapon;
             if (bow == null || !bow.IsRanged) { reason = "no ranged weapon in hand"; return false; }
             if (!_hasAimPoint) { reason = "no aim point"; return false; }
-            if (!GameServices.TryGet<ICombatAuthority>(out ICombatAuthority authority)) { reason = "no combat authority"; return false; }
+            if (!CombatRegistry.TryScene(out ICombatAuthority authority)) { reason = "no combat authority"; return false; }
             if (!TryGetAimPose(out Vector3 eye, out float yaw, out float pitch)) { reason = "no aim pose"; return false; }
 
             Vector3 facing = transform.forward;
@@ -1544,7 +1543,7 @@ namespace Emberdelve.AI
             WeaponData weapon = ActiveWeapon;
             if (weapon == null) { reason = "no attack weapon in hand"; return false; }
             if (!weapon.UsesSweptMelee) { reason = "the attack weapon has no swing pattern"; return false; }
-            if (!GameServices.TryGet<ICombatAuthority>(out ICombatAuthority authority)) { reason = "no combat authority"; return false; }
+            if (!CombatRegistry.TryScene(out ICombatAuthority authority)) { reason = "no combat authority"; return false; }
             if (IsSwinging) { reason = "a swing is already running"; return false; }
 
             flatDirection.y = 0f;
@@ -1587,7 +1586,7 @@ namespace Emberdelve.AI
         {
             if (_swingId == 0) return;
 
-            if (!GameServices.TryGet<ICombatAuthority>(out ICombatAuthority authority)
+            if (!CombatRegistry.TryScene(out ICombatAuthority authority)
                 || !authority.TryGetMeleeSwingStatus(_swingId, out MeleeSwingStatus status))
             {
                 _swingId = 0;

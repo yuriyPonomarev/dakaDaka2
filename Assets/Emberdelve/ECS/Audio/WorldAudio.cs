@@ -256,16 +256,19 @@ namespace Emberdelve.Feedback
             }
         }
 
-        private bool IsObstructed(Vector3 position)
+        public delegate bool GroundQuery(Vector3 position, int mask, out RaycastHit hit);
+        public static GroundQuery Ground { private get; set; }
+        public static System.Func<Vector3,int,bool> Roof { private get; set; }
+        public static System.Func<Vector3,Vector3,int,bool> BlocksSound { private get; set; }
+        public static bool HasRoof(Vector3 position,int mask) => Roof?.Invoke(position,mask) == true;
+        public static bool FindFooting(Vector3 position,int mask,out RaycastHit ground)
         {
-            if (_listener == null || _levelMask == 0) return false;
-            Vector3 offset = _listener.position - position;
-            float distance = offset.magnitude;
-            if (distance <= .16f) return false;
-            // Trim both ends so an impact placed on a wall does not occlude itself on the listener's side.
-            return Physics.Raycast(position + offset / distance * .08f, offset / distance,
-                distance - .16f, _levelMask, QueryTriggerInteraction.Ignore);
+            ground = default;
+            return Ground != null && Ground(position,mask,out ground);
         }
+
+        private bool IsObstructed(Vector3 position) =>
+            _listener && BlocksSound != null && BlocksSound(position,_listener.position,_levelMask);
 
         private void ApplyAcoustics(int index, float dt, bool immediate)
         {

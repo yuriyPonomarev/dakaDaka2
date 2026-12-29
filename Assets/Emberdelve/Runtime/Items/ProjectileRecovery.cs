@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using UnityEngine;
 using Emberdelve.Core;
 using Emberdelve.Data;
@@ -10,7 +11,7 @@ namespace Emberdelve.Items
         public const int MaxLivePickups=224;
         public static bool TrySpawn(ItemData item,Vector3 terminal,int levelMask)
         {
-            if(NetRole.IsClientOnly || item==null || !item.IsRecoveredAmmo) return false;
+            if(PlayerView.SceneMode == LaunchMode.Client || item==null || !item.IsRecoveredAmmo) return false;
             var director=Object.FindFirstObjectByType<RunDirector>();
             if(director==null || director.State!=RunState.Running) return false;
             if(Object.FindObjectsByType<LootPickup>(FindObjectsInactive.Exclude,FindObjectsSortMode.None).Length>=MaxLivePickups) return false;

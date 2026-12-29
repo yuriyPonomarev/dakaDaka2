@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using System.Reflection;
 using Emberdelve.AI;
@@ -20,7 +21,7 @@ namespace Emberdelve.Level.Tests
     {
         private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
         private string _priorEnvironment;
-        private NetRoleKind _priorRole;
+        private LaunchMode _priorRole;
         private SceneSetup[] _priorScenes;
         private RunDirector _director;
         private DungeonModuleSceneAssembler _map;
@@ -30,7 +31,7 @@ namespace Emberdelve.Level.Tests
         public void SetUp()
         {
             _priorEnvironment = Environment.GetEnvironmentVariable(GameConfig.RaidAiEnvironmentVariable);
-            _priorRole = NetRole.Current;
+            _priorRole = PlayerView.SceneMode;
             _priorScenes = EditorSceneManager.GetSceneManagerSetup();
             Environment.SetEnvironmentVariable(GameConfig.RaidAiEnvironmentVariable, "off");
         }
@@ -47,7 +48,7 @@ namespace Emberdelve.Level.Tests
             finally
             {
                 Environment.SetEnvironmentVariable(GameConfig.RaidAiEnvironmentVariable, _priorEnvironment);
-                NetRole.Set(_priorRole);
+                PlayerView.PreviewMode = _priorRole;
             }
         }
 
@@ -77,9 +78,9 @@ namespace Emberdelve.Level.Tests
             finally { Object.DestroyImmediate(config); }
         }
 
-        [TestCase(NetRoleKind.Offline)]
-        [TestCase(NetRoleKind.Host)]
-        public void InspectionPreservesAdmissionLandingAndContentBarriersOnAllFloors(NetRoleKind role)
+        [TestCase(LaunchMode.Offline)]
+        [TestCase(LaunchMode.Host)]
+        public void InspectionPreservesAdmissionLandingAndContentBarriersOnAllFloors(LaunchMode role)
         {
             OpenRaid(false, role);
             var floors = _director.FloorCoordinator;
@@ -122,9 +123,9 @@ namespace Emberdelve.Level.Tests
                 Assert.False(_director.TryGetRoyaleFloorClock(1, out _, out _));
             }
             finally { Object.DestroyImmediate(blocker); Physics.SyncTransforms(); }
-            NetRole.Set(NetRoleKind.Client);
+            PlayerView.PreviewMode = LaunchMode.Client;
             Assert.False(population.Tick(16, true, out _), "Clients cannot start inspection floors");
-            NetRole.Set(role);
+            PlayerView.PreviewMode = role;
             Assert.True(population.Tick(16, true, out why), why);
             Assert.False(_player.IsInFloorTransit);
             Assert.False(floors.TrySpawnBot(1, 1, PlayerPrefab(), Character(), out _, out _));
@@ -164,7 +165,7 @@ namespace Emberdelve.Level.Tests
             // from an EditMode test. No player save/loadout is written by this fixture.
             foreach (bool populateAi in new[] { false, true, false })
             {
-                OpenRaid(populateAi, NetRoleKind.Offline);
+                OpenRaid(populateAi, LaunchMode.Offline);
                 JoinHuman();
                 var floors = _director.FloorCoordinator;
                 Assert.True(floors.TryCloseAdmission(1));
@@ -190,12 +191,12 @@ namespace Emberdelve.Level.Tests
             }
         }
 
-        private void OpenRaid(bool populateAi, NetRoleKind role)
+        private void OpenRaid(bool populateAi, LaunchMode role)
         {
             Environment.SetEnvironmentVariable(GameConfig.RaidAiEnvironmentVariable, populateAi ? "on" : "off");
-            NetRole.Set(role); RunContext.ResetHandoff(); DungeonModulePlanSession.Reset();
+            PlayerView.PreviewMode = role; RunContext.ResetHandoff(); DungeonModulePlanSession.Reset();
             RunContext.SelectRoyaleMode(RoyalePartyMode.Solo); RunContext.SetNextRaidSeed(11);
-            if (NetRole.IsNetworked)
+            if (PlayerView.SceneMode != LaunchMode.Offline)
             {
                 // NetServer installs the authoritative plan before loading the dungeon. Networked
                 // assemblers must consume that plan instead of using the offline seed fallback.
@@ -241,6 +242,6 @@ namespace Emberdelve.Level.Tests
         }
 
         private static CharacterClassData Character() => AssetDatabase.LoadAssetAtPath<CharacterClassData>("Assets/Emberdelve/Data/Class_Archer.asset");
-        private static GameObject PlayerPrefab() => AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Prefabs/Net/Emberdelve_NetPlayer.prefab");
+        private static GameObject PlayerPrefab() => AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Editor/PreviewFighter.prefab");
     }
 }

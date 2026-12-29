@@ -70,7 +70,6 @@ namespace Emberdelve.EditorTools
                     Debug.LogError("Modular crypt scene was not saved; it was not added to Build Settings.");
                     return;
                 }
-                EnsureBuildSettingsScene(EmberdelvePaths.ModularDungeonScenePath);
                 Debug.Log("Built modular crypt scene without closing or replacing the previously open scene.");
             }
             finally
@@ -78,19 +77,6 @@ namespace Emberdelve.EditorTools
                 if (generated.IsValid() && generated.isLoaded) EditorSceneManager.CloseScene(generated, true);
                 if (previousActive.IsValid() && previousActive.isLoaded) SceneManager.SetActiveScene(previousActive);
             }
-        }
-
-        private static void EnsureBuildSettingsScene(string path)
-        {
-            EditorBuildSettingsScene[] current = EditorBuildSettings.scenes;
-            for (int i = 0; i < current.Length; i++)
-                if (current[i].path == path) return;
-
-            List<EditorBuildSettingsScene> updated = new List<EditorBuildSettingsScene>(current)
-            {
-                new EditorBuildSettingsScene(path, true)
-            };
-            EditorBuildSettings.scenes = updated.ToArray();
         }
 
         private static Scene BuildScene(string scenePath, NewSceneMode sceneMode, bool modularScene)
@@ -124,7 +110,6 @@ namespace Emberdelve.EditorTools
             EmberdelvePropFactory.BuildProps(layout);
             BuildExtractionGate(layout, config, director);
             BuildDungeonModuleAssembler(layout, modularScene);
-            BuildNetSceneRoles(master, rig, modularScene);
 
             // V1: material / mesh / volume-profile assets were created or modified through the AssetDatabase.
             AssetDatabase.SaveAssets();
@@ -612,38 +597,6 @@ namespace Emberdelve.EditorTools
         }
 
         // ---------------------------------------------------------------- network roles (U3A2)
-
-        /// <summary>
-        /// One scene object that switches the offline-only parts off for networked roles (see NetSceneRoles). Offline it is a
-        /// no-op, so the authored offline scene behaves exactly as before. The scene rig is switched off for every networked
-        /// role (players come from the network prefab); clients also lose the game master (combat authority, run director,
-        /// HUD) and enemies. The modular scene keeps a visible, read-only floor-loot presentation and its extraction interactable;
-        /// the legacy scene keeps its original client deactivations. A dedicated server disables its HUD, result screen and feedback.
-        /// </summary>
-        private static void BuildNetSceneRoles(GameObject master, PlayerRig rig, bool modularScene)
-        {
-            GameObject enemies = GameObject.Find("Enemies");
-            GameObject loot = GameObject.Find("Loot");
-            GameObject gate = GameObject.Find("Ember_Gate");
-
-            List<GameObject> client = new List<GameObject> { master };
-            if (enemies != null) client.Add(enemies);
-            if (loot != null && !modularScene) client.Add(loot);
-            if (gate != null && !modularScene) client.Add(gate);
-
-            List<Behaviour> server = new List<Behaviour>();
-            HudController hud = master.GetComponent<HudController>();
-            ResultScreenController result = master.GetComponent<ResultScreenController>();
-            FeedbackDirector feedback = master.GetComponent<FeedbackDirector>();
-            if (hud != null) server.Add(hud);
-            if (result != null) server.Add(result);
-            if (feedback != null) server.Add(feedback);
-
-            GameObject roles = new GameObject("Net_SceneRoles");
-            NetSceneRoles component = roles.AddComponent<NetSceneRoles>();
-            component.Configure(new[] { rig.gameObject }, client.ToArray(), server.ToArray(), modularScene);
-            EditorUtility.SetDirty(component);
-        }
 
         /// <summary>Wires authored prefab modules into newly built dungeon scenes; existing/open scenes are never rewritten by this helper.</summary>
         private static void BuildDungeonModuleAssembler(DungeonLayoutData layout, bool enableOfflineModules)

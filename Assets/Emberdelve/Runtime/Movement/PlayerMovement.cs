@@ -399,15 +399,20 @@ namespace Emberdelve.Movement
             _predictionClass = null;
         }
 
-        /// <summary>The state the next <see cref="Step"/> depends on, plus the position (see <see cref="PredictedState"/>), including a dash in progress.</summary>
-        public void CapturePredictionState(out PredictedState state)
+        // A local preview can restore a step for stair and landing fixtures.
+        // Network prediction and resimulation belong to NetCode for Entities.
+        public struct PreviewStep
         {
-            Vector3 p = transform.position;
-            state = new PredictedState
+            public float VerticalVelocity, PlanarVx, PlanarVz, JumpCooldown, CapsuleHeight;
+            public float AirTime, LandingSlow, DashRemaining, DashSpeed, DashDirX, DashDirZ;
+            public bool SideContact, Crouched;
+            public bool IsDashing => DashRemaining > 0;
+        }
+
+        public void CaptureStep(out PreviewStep state)
+        {
+            state = new PreviewStep
             {
-                X = p.x,
-                Y = p.y,
-                Z = p.z,
                 VerticalVelocity = _verticalVelocity,
                 PlanarVx = _stepVelocity.x,
                 PlanarVz = _stepVelocity.y,
@@ -424,8 +429,8 @@ namespace Emberdelve.Movement
             };
         }
 
-        /// <summary>Restores everything <see cref="CapturePredictionState"/> captured EXCEPT the position (use <see cref="TeleportTo"/> first: it also clears the velocities this then sets).</summary>
-        public void RestorePredictionState(in PredictedState state)
+        /// <summary>Restore a local step after teleporting the preview character.</summary>
+        public void RestoreStep(in PreviewStep state)
         {
             _verticalVelocity = state.VerticalVelocity;
             _stepVelocity = new Vector2(state.PlanarVx, state.PlanarVz);

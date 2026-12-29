@@ -26,7 +26,8 @@ namespace Emberdelve.EditorTools
         public static void RenderBatch()
         {
             if (!Application.isBatchMode) throw new InvalidOperationException("Use the isolated batch mirror");
-            UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/Emberdelve/Scenes/Emberdelve_NetBoot.unity");
+            UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene,
+                UnityEditor.SceneManagement.NewSceneMode.Single);
             foreach (string theme in new[] { "", "Crypt/", "Infernal/" })
             {
                 string prefix = theme.Length == 0 ? "" : theme.TrimEnd('/') + "_";

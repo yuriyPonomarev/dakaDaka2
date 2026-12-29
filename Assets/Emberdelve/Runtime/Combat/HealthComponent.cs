@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using UnityEngine;
 using Emberdelve.Core;
@@ -77,7 +78,7 @@ namespace Emberdelve.Combat
 
         public void ApplyDamage(DamageInfo damage)
         {
-            if (NetRole.IsClientOnly)
+            if (PlayerView.SceneMode == LaunchMode.Client)
             {
                 ClientBlockedDamage++;
                 return;
@@ -104,7 +105,7 @@ namespace Emberdelve.Combat
         /// </summary>
         public bool ApplyReplicatedState(float current, float max, bool dead)
         {
-            if (!NetRole.IsClientOnly) return false;
+            if (PlayerView.SceneMode != LaunchMode.Client) return false;
             if (float.IsNaN(current) || float.IsNaN(max) || float.IsInfinity(current) || float.IsInfinity(max)) return false;
 
             maxHealth = Mathf.Max(1, Mathf.RoundToInt(max));
@@ -140,7 +141,7 @@ namespace Emberdelve.Combat
         private void Update()
         {
             if (IsDead || regenPerSecond <= 0f) return;
-            if (NetRole.IsClientOnly) return; // U3B3: a client shows the server's number, it does not regenerate its own
+            if (PlayerView.SceneMode == LaunchMode.Client) return; // U3B3: a client shows the server's number, it does not regenerate its own
             if (_current >= maxHealth) return;
 
             _timeSinceDamage += Time.deltaTime;

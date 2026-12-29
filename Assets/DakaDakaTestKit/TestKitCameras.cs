@@ -1,4 +1,7 @@
 using Emberdelve.Combat;
+using Emberdelve.App;
+using Emberdelve.Components;
+using Emberdelve.View;
 using Emberdelve.Core;
 using Emberdelve.Data;
 using Emberdelve.Player;
@@ -35,6 +38,22 @@ namespace DakaDaka.TestKit
         /// <summary>The camera the tester is looking through right now.</summary>
         public Camera Active => View != TestKitView.FirstPerson && viewCamera != null && viewCamera.enabled ? viewCamera : gameCamera;
 
+        private SliceLauncher raid;
+        private bool previousFirstPerson;
+
+        public void BindRaid(SliceLauncher session)
+        {
+            if (View != TestKitView.FirstPerson) Set(TestKitView.FirstPerson);
+            if (viewCamera) viewCamera.enabled = false;
+            if (TimeFrozen) { Time.timeScale = timeScaleBefore; TimeFrozen = false; }
+            rig = null;
+            raid = session;
+            View = TestKitView.FirstPerson;
+            gameCameraMasked = inputSuspended = false;
+            gameCamera = raid ? raid.Camera : null;
+            previousFirstPerson = raid && raid.FirstPerson;
+        }
+
         public void Bind(PlayerRig localRig)
         {
             if (localRig == rig && (rig == null || gameCamera != null)) return;
@@ -55,14 +74,20 @@ namespace DakaDaka.TestKit
                 SuspendInput(false);
                 if (TimeFrozen) ToggleTimeFreeze();
             }
-            if (next == TestKitView.FirstPerson)
+            if (raid)
+            {
+                var world = raid.PresentedClient;
+                var pool = world?.GetExistingSystemManaged<ViewSpawnSystem>()?.Pool;
+                if (pool != null) pool.FirstPerson = next == TestKitView.FirstPerson && previousFirstPerson;
+            }
+            if (next == TestKitView.FirstPerson || (raid && next == TestKitView.ThirdPerson))
             {
                 if (viewCamera != null) viewCamera.enabled = false;
                 if (gameCameraMasked) { gameCamera.cullingMask = gameCameraMask; gameCameraMasked = false; }
                 foreach (Renderer r in hiddenViewModel) if (r != null) r.forceRenderingOff = false;
                 hiddenViewModel = new Renderer[0];
                 View = next;
-                return "Камера: от первого лица";
+                return next == TestKitView.ThirdPerson ? "Камера от третьего лица" : "Камера от первого лица";
             }
 
             EnsureViewCamera();
@@ -95,7 +120,7 @@ namespace DakaDaka.TestKit
 
         public string ToggleTimeFreeze()
         {
-            if (!NetRole.IsOffline) return "Стоп-кадр доступен только в офлайн-игре";
+            if (!NetLobbyBridge.AllowsOfflineTools) return "Стоп-кадр доступен только в офлайн-игре";
             if (!TimeFrozen) { timeScaleBefore = Time.timeScale > 0f ? Time.timeScale : 1f; Time.timeScale = 0f; TimeFrozen = true; return "Время остановлено"; }
             Time.timeScale = timeScaleBefore;
             TimeFrozen = false;
@@ -104,6 +129,16 @@ namespace DakaDaka.TestKit
 
         private void SuspendInput(bool suspend)
         {
+            if (raid && raid.PresentedClient != null)
+            {
+                using var query = raid.PresentedClient.EntityManager.CreateEntityQuery(typeof(SliceControl));
+                if (query.TryGetSingleton<SliceControl>(out var controls))
+                {
+                    controls.FreeCamera = suspend;
+                    query.SetSingleton(controls);
+                }
+                return;
+            }
             if (rig == null || rig.Input == null || suspend == inputSuspended) return;
             rig.Input.SetGameplayInputEnabled(!suspend);
             inputSuspended = suspend;
@@ -134,8 +169,8 @@ namespace DakaDaka.TestKit
         /// <summary>Called late, after the game has placed its own camera and its avatar has hidden itself.</summary>
         public void LateTick()
         {
-            if (View == TestKitView.FirstPerson || viewCamera == null || gameCamera == null) return;
-            if (rig == null) { Set(TestKitView.FirstPerson); return; }
+            if (View == TestKitView.FirstPerson || (raid && View == TestKitView.ThirdPerson) || viewCamera == null || gameCamera == null) return;
+            if (!rig && !raid) { Set(TestKitView.FirstPerson); return; }
             float dt = Time.unscaledDeltaTime;
             Mouse mouse = Mouse.current;
             Keyboard keys = Keyboard.current;
@@ -179,8 +214,7 @@ namespace DakaDaka.TestKit
                 viewCamera.transform.rotation = rot;
             }
 
-            HideViewModel();
-            ShowBody();
+            if (!raid) { HideViewModel(); ShowBody(); }
         }
 
         /// <summary>The first-person arms, weapon and anything else hung on the eyes is not drawn from outside.</summary>

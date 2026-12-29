@@ -50,6 +50,11 @@ namespace Emberdelve.UI
         private IRaidHud hud;
         private InventoryWindow window;
         private uint sequence;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        // A packaged review may request a single ordinary take from the first
+        // revealed container. It shares the owner's sequence and pending reply.
+        public bool TakeFirstRevealed;
+#endif
         private string feedback = "";
         private float until;
 
@@ -146,6 +151,19 @@ namespace Emberdelve.UI
                     foreach (var entry in belt)
                         if (Keyboard.current[(Key)((int)Key.Digit1 + entry.Slot)].wasPressedThisFrame)
                             intent = new InventoryRequest { Action = InventoryAction.Use, Source = entry.Uid };
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                if (TakeFirstRevealed && !window.Pending && intent.Source == 0 && !raid.Finished &&
+                    raid.Phase == RaidPhase.Running && view.Number != 0 && controls.BagOpen)
+                {
+                    foreach (var row in SystemAPI.GetBuffer<SearchProgress>(actor))
+                    {
+                        if (row.Uid == 0 || row.Count <= 0) continue;
+                        intent = new InventoryRequest { Action = InventoryAction.Take, Source = row.Uid, X = -1, Y = -1 };
+                        TakeFirstRevealed = false;
+                        break;
+                    }
+                }
+#endif
                 if (window.Pending || intent.Source == 0) return;
                 intent.Sequence = ++sequence;
                 intent.BagVersion = revision.ValueRO.Value;

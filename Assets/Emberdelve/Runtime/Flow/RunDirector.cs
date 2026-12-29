@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -58,6 +59,30 @@ namespace Emberdelve.Flow
     public sealed class RunDirector : MonoBehaviour, IExtractionSink, ILootHost, ICountedLootHost, IInstanceLootHost,
         IEnemyDropHost, IRaidSessionHost, ILocalPlayerSource, IExtractionFloorSource, IInteractionRulesSource, IInteractionAdmissionSource, IGroundItemSink, IGroundStackSink
     {
+        // A pre-authored training scene has one director. ECS raid worlds
+        // carry their own player, clock and settlement data and never use this.
+        private static RunDirector SceneDirector
+        {
+            get => PlayerView.LocalSource as RunDirector;
+            set => PlayerView.LocalSource = value;
+        }
+        public static bool TryScene(out RunDirector director)
+        {
+            director = SceneDirector;
+            return director != null;
+        }
+        public static bool TryLocalSource(out ILocalPlayerSource source)
+        {
+            source = SceneDirector;
+            return SceneDirector != null;
+        }
+#if UNITY_EDITOR
+        public static void SetPreview(RunDirector director) => SceneDirector = director;
+        public static void ReleasePreview(RunDirector director)
+        {
+            if (ReferenceEquals(SceneDirector,director)) SceneDirector = null;
+        }
+#endif
         [Header("Configuration")]
         [SerializeField] private GameConfig config;
         [SerializeField] private CharacterClassData fallbackClass;
@@ -68,7 +93,7 @@ namespace Emberdelve.Flow
         [SerializeField] private PlayerRig playerRig;
 
         [Header("Network (U3A2)")]
-        [Tooltip("The run is hosted for networked players: Start does not join the scene rig (players come from TrySpawnNetworkPlayer) and nothing here touches the pointer. Also implied by NetRole DedicatedServer / Host. Off for the offline game.")]
+        [Tooltip("The run is hosted for networked players: Start does not join the scene rig (players come from TrySpawnNetworkPlayer) and nothing here touches the pointer. Off for the offline game.")]
         [SerializeField] private bool serverMode;
         [Tooltip("Classes a network client may ask for by id (the server's approved catalog). The fallback class is always approved.")]
         [SerializeField] private CharacterClassData[] approvedClasses;
@@ -111,7 +136,7 @@ namespace Emberdelve.Flow
         public bool TryStartRoyaleFloor(int floor, int durationSeconds, out string reason)
         {
             reason = "Floor cannot start";
-            if (NetRole.IsClientOnly || !RoyaleMode.HasValue || _state != RunState.Running
+            if (PlayerView.SceneMode == LaunchMode.Client || !RoyaleMode.HasValue || _state != RunState.Running
                 || floor < 1 || floor > 3 || durationSeconds <= 0 || _floorDuration[floor] != 0
                 || (floor > 1 && _floorDuration[floor - 1] == 0)) return false;
             _floorStartedAt[floor] = Elapsed;
@@ -134,7 +159,7 @@ namespace Emberdelve.Flow
 
         private void TickRoyaleFloors()
         {
-            if (NetRole.IsClientOnly || !RoyaleMode.HasValue || _state != RunState.Running) return;
+            if (PlayerView.SceneMode == LaunchMode.Client || !RoyaleMode.HasValue || _state != RunState.Running) return;
             for (int floor = 1; floor <= 3; floor++)
             {
                 if (_floorExpired[floor] || !TryGetRoyaleFloorClock(floor, out _, out float remaining) || remaining > 0f) continue;
@@ -151,7 +176,7 @@ namespace Emberdelve.Flow
 
         public bool ConfigureRoyale(RoyalePartyMode mode)
         {
-            if (_started || _floorDuration[1] != 0 || NetRole.IsClientOnly || mode < RoyalePartyMode.Solo || mode > RoyalePartyMode.Trio) return false;
+            if (_started || _floorDuration[1] != 0 || PlayerView.SceneMode == LaunchMode.Client || mode < RoyalePartyMode.Solo || mode > RoyalePartyMode.Trio) return false;
             RoyaleMode = mode;
             SetPartySizeOverride((int)mode);
             return true;
@@ -171,7 +196,7 @@ namespace Emberdelve.Flow
         internal bool CanQueueDescent(IInteractionActor actor, int sourceFloor, out string reason)
         {
             reason = "Descent is not available";
-            if (NetRole.IsClientOnly || !RoyaleMode.HasValue || sourceFloor < 1 || sourceFloor >= 3) return false;
+            if (PlayerView.SceneMode == LaunchMode.Client || !RoyaleMode.HasValue || sourceFloor < 1 || sourceFloor >= 3) return false;
             if (!IsInteractionActorAdmitted(actor, out reason)) return false;
             PlayerSession session = SessionOf(actor);
             if (session.Floor != sourceFloor) { reason = "Portal belongs to a different floor"; return false; }
@@ -191,7 +216,7 @@ namespace Emberdelve.Flow
             Vector3 position, Quaternion rotation, out string reason)
         {
             reason = "No pending floor transfer";
-            if (NetRole.IsClientOnly || !RoyaleMode.HasValue) return false;
+            if (PlayerView.SceneMode == LaunchMode.Client || !RoyaleMode.HasValue) return false;
             PlayerSession session = SessionOf(actor);
             if (session == null || session.State != RunState.Running || !session.Rig.IsInFloorTransit
                 || (destinationFloor != session.Floor + 1 && !(session.AwaitingInitialFloor && destinationFloor == session.Floor)) || destinationFloor > 3) return false;
@@ -229,7 +254,7 @@ namespace Emberdelve.Flow
         /// <see cref="Player"/> is whatever local player (host) was admitted, else null. False for the offline game.
         /// </summary>
         public bool IsServerMode =>
-            serverMode || NetRole.Current == NetRoleKind.DedicatedServer || NetRole.Current == NetRoleKind.Host;
+            serverMode || PlayerView.SceneMode == LaunchMode.Dedicated || PlayerView.SceneMode == LaunchMode.Host;
 
         /// <summary>Marks the run as server hosted. Only meaningful before Start (tools and gates).</summary>
         public void SetServerMode(bool enabled) => serverMode = enabled;
@@ -301,9 +326,9 @@ namespace Emberdelve.Flow
 
         /// <summary>
         /// Restart and return-to-lobby load a scene, which would unload a network-synchronised one. Only the offline game
-        /// (NetRole Offline) may do it; online both calls are ignored until the network lifecycle (U3A5) owns them.
+        /// may do it. The launcher owns scene transitions during network sessions.
         /// </summary>
-        public bool SceneFlowAllowed => NetRole.IsOffline && !ExtractionSettlementPending;
+        public bool SceneFlowAllowed => PlayerView.SceneMode == LaunchMode.Offline && !ExtractionSettlementPending;
 
         /// <summary>The local player's own run state (Running until they die or extract), not the run's.</summary>
         public RunState LocalPlayerState => _local != null ? _local.State : _state;
@@ -318,7 +343,7 @@ namespace Emberdelve.Flow
             Time.unscaledTime,
             _offlinePausedDuration,
             _offlinePauseStartedAt,
-            _paused && NetRole.IsOffline);
+            _paused && PlayerView.SceneMode == LaunchMode.Offline);
         public bool RaidCountdownEnabled =>
             RoyaleMode.HasValue ||
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
@@ -356,7 +381,7 @@ namespace Emberdelve.Flow
             config != null ? config.raidDurationSeconds : RaidCountdownRules.DefaultDurationSeconds);
 
         private bool RaidDeadlineReached => !RoyaleMode.HasValue && RaidCountdownEnabled &&
-            !RaidCountdownRules.IsExtractionWindowOpen(RaidDurationSeconds, Elapsed, !NetRole.IsClientOnly);
+            !RaidCountdownRules.IsExtractionWindowOpen(RaidDurationSeconds, Elapsed, PlayerView.SceneMode != LaunchMode.Client);
 
         public float InteractionReach => config != null ? Mathf.Max(0.5f, config.interactionAuthorityRange) : InteractionRules.DefaultReach;
 
@@ -438,8 +463,7 @@ namespace Emberdelve.Flow
                     ReportCatalogCoverage(config.itemCatalog);
             }
 
-            GameServices.Register<RunDirector>(this);
-            GameServices.Register<ILocalPlayerSource>(this);
+            SceneDirector = this;
         }
 
 
@@ -590,25 +614,7 @@ namespace Emberdelve.Flow
 
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            RecordModularOfflineRunProof();
-#endif
         }
-
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-        private void RecordModularOfflineRunProof()
-        {
-            if (IsServerMode || !_runtimeLayoutRequiredBeforeStart || !_started) return;
-            DungeonModulePlan plan = DungeonModulePlanSession.Current;
-            DungeonModuleSceneAssembler assembler = FindFirstObjectByType<DungeonModuleSceneAssembler>(FindObjectsInactive.Include);
-            bool layoutInstalled = _runtimeLayoutInstallationComplete && layout != null && plan != null;
-            bool assemblyValidated = assembler != null && assembler.RuntimeMapValidationComplete &&
-                                     assembler.AppliedLayoutHash == plan?.LayoutHash && assembler.RuntimeLayout == layout;
-            ModularOfflineRunProof.RecordStartedRun(Session != null ? Session.RaidSeed : 0UL,
-                plan != null ? plan.Seed : 0, plan != null ? plan.LayoutHash : string.Empty,
-                _started, layoutInstalled, assemblyValidated);
-        }
-#endif
 
         /// <summary>
         /// U3A2: the hosted run starts with nobody in it. No scene rig joins, the pointer and the pause clock are left
@@ -624,7 +630,7 @@ namespace Emberdelve.Flow
 
             Chests = ChestSpawner.Ensure(layout, config, this);
             GameEvents.RaiseObjective(config != null ? config.objectiveText : "Survive and extract");
-            Debug.Log("[Emberdelve][RunDirector] server mode: running with 0 players (role " + NetRole.Current + ")");
+            Debug.Log("[Emberdelve][RunDirector] server mode: running with 0 players (role " + PlayerView.SceneMode + ")");
         }
 
         private CharacterClassData ClassFor(PlayerRig rig) => RunContext.GetSelectedClassOrDefault(fallbackClass);
@@ -938,11 +944,11 @@ namespace Emberdelve.Flow
             int floor, Vector3 position, out PlayerRig rig, out string reason, bool fillStartedTeamFloor = false)
         {
             rig = null; reason = "Bot creation is unavailable";
-            if (NetRole.IsClientOnly || !RoyaleMode.HasValue || party < 0 || floor < 1 || floor > 3
+            if (PlayerView.SceneMode == LaunchMode.Client || !RoyaleMode.HasValue || party < 0 || floor < 1 || floor > 3
                 || prefab == null || prefab.scene.IsValid() || selectedClass == null || config == null
                 || (TryGetRoyaleFloorClock(floor, out _, out _)
                     && !(fillStartedTeamFloor && HasTeamDescent && floor > 1 && IsRoyaleFloorOpen(floor)))
-                || (NetRole.IsOffline && LocalSession == null)) return false;
+                || (PlayerView.SceneMode == LaunchMode.Offline && LocalSession == null)) return false;
             var instance = Instantiate(prefab, position, Quaternion.identity);
             bool committed = false;
             var spawned = instance.GetComponent<PlayerRig>();
@@ -1077,14 +1083,13 @@ namespace Emberdelve.Flow
         /// <summary>Offline only: the process-wide time scale belongs to the local game; a networked process never changes it.</summary>
         private static void ResetTimeScale()
         {
-            if (NetRole.IsOffline) Time.timeScale = 1f;
+            if (PlayerView.SceneMode == LaunchMode.Offline) Time.timeScale = 1f;
         }
 
         private void OnDestroy()
         {
             _floorCoordinator?.ReleaseOwnedMaps();
-            GameServices.Unregister<RunDirector>(this);
-            GameServices.Unregister<ILocalPlayerSource>(this);
+            if (ReferenceEquals(SceneDirector, this)) SceneDirector = null;
             GameEvents.DamageDealt -= HandleDamageDealt;
 
             for (int i = 0; i < _sessions.Count; i++)
@@ -1114,7 +1119,6 @@ namespace Emberdelve.Flow
                 ExpireRaid();
             if (_started) TickRoyaleFloors();
 
-            RetryPendingDeathCustody();
 
             PlayerRig rig = Player;
             if (rig == null) return;
@@ -1165,7 +1169,7 @@ namespace Emberdelve.Flow
             if (_state != RunState.Running && _state != RunState.Paused) return;
 
             // Online, pause is the local player's menu only: the clock and the run-wide state belong to everybody.
-            bool offline = NetRole.IsOffline;
+            bool offline = PlayerView.SceneMode == LaunchMode.Offline;
             if (offline)
             {
                 if (_paused)
@@ -1206,52 +1210,8 @@ namespace Emberdelve.Flow
         private void HandlePlayerDeath(PlayerSession session)
         {
             if (session == null || !session.IsRunning) return;
-            // Offline bots leave a searchable corpse when a loot window is running; the local player's raid just ends.
-            bool offlineBotCorpse = NetRole.IsOffline && !session.IsLocal &&
-                GameServices.TryGet<ICorpseDeathCustodian>(out _);
-            if (NetRole.IsNetworked || offlineBotCorpse)
-            {
-                session.DeathCustodyPending = true;
-                session.NextDeathCustodyAttemptAt = 0f;
-                if (session.Rig != null) session.Rig.SetInputEnabled(false);
-                TryCommitDeathCustody(session);
-                return;
-            }
-            CompletePlayer(session, RunState.Dead);
-        }
-
-        private void RetryPendingDeathCustody()
-        {
-            float now = Time.unscaledTime;
-            for (int i = 0; i < _sessions.Count; i++)
-            {
-                PlayerSession session = _sessions[i];
-                if (session.DeathCustodyPending && now >= session.NextDeathCustodyAttemptAt)
-                    TryCommitDeathCustody(session);
-            }
-        }
-
-        private void TryCommitDeathCustody(PlayerSession session)
-        {
-            if (session == null || !session.IsRunning || !session.DeathCustodyPending) return;
-            session.NextDeathCustodyAttemptAt = Time.unscaledTime + 1f;
-            if (!GameServices.TryGet<ICorpseDeathCustodian>(out ICorpseDeathCustodian custodian) || custodian == null)
-            {
-                Debug.LogError("[RunDirector] dead player " + session.PlayerId + " remains pending: network corpse custody service is unavailable");
-                return;
-            }
-            PlayerRig rig = session.Rig;
-            if (rig == null || rig.Inventory == null || rig.Equipment == null)
-            {
-                Debug.LogError("[RunDirector] dead player " + session.PlayerId + " remains pending: source rig/loadout is unavailable");
-                return;
-            }
-            if (!custodian.TryCommitDeath(session.PlayerId, rig.transform.position, rig.Inventory, rig.Equipment, out string reason))
-            {
-                Debug.LogWarning("[RunDirector] death custody pending for player " + session.PlayerId + ": " + reason);
-                return;
-            }
-            session.DeathCustodyPending = false;
+            // The training scene ends locally. Raid custody and settlement run
+            // in the server world before the replicated result is acknowledged.
             CompletePlayer(session, RunState.Dead);
         }
 
@@ -1374,7 +1334,7 @@ namespace Emberdelve.Flow
         {
             reason = null;
             if (_pendingExtraction == null) return true;
-            if (!NetRole.IsOffline) { reason = "Offline settlement belongs to the offline authority"; return false; }
+            if (PlayerView.SceneMode != LaunchMode.Offline) { reason = "Offline settlement belongs to the offline authority"; return false; }
             if (!OfflineProfileSession.RetrySettlement(out reason)) return false;
             PlayerSession session = _pendingExtraction;
             _pendingExtraction = null;
@@ -1391,7 +1351,8 @@ namespace Emberdelve.Flow
         {
             if (session == null || !session.IsRunning) return;
 
-            if (session.IsLocal && NetRole.IsOffline && !Emberdelve.Items.OfflineProfileSession.Complete(
+#if UNITY_EDITOR
+            if (session.IsLocal && PlayerView.SceneMode == LaunchMode.Offline && !Emberdelve.Items.OfflineProfileSession.Complete(
                     outcome == RunState.Extracted, session.Rig, out string saveReason))
             {
                 Debug.LogError("[Emberdelve][Profile] " + saveReason);
@@ -1410,6 +1371,7 @@ namespace Emberdelve.Flow
                     return;
                 }
             }
+#endif
 
             session.State = outcome;
             session.EndedAt = Elapsed;
@@ -1695,14 +1657,6 @@ namespace Emberdelve.Flow
                 return;
             }
 
-            // Every body is searchable; a body that dropped nothing opens an empty loot window.
-            if (GameServices.TryGet<IWorldLootContainerHost>(out var containers))
-            {
-                if (CorpseContainerModel.TryCreateLoot("enemy", enemy.displayName, position + Vector3.up * 0.35f,
-                        drops, catalog, out var container, out reason) && containers.TryPublishLoot(container, out _, out reason, body)) return;
-                if (drops.Count > 0) Debug.LogWarning("[Emberdelve][EnemyDrop] Container unavailable; preserving loot as pickups: " + reason);
-            }
-
             DeterministicRng scatter = Session.ScatterRng(dropKey);
             for (int i = 0; i < drops.Count; i++)
             {
@@ -1766,7 +1720,7 @@ namespace Emberdelve.Flow
         {
             if (!SceneFlowAllowed)
             {
-                Debug.LogWarning("[Emberdelve][RunDirector] RestartRun ignored: the scene is network-controlled (role " + NetRole.Current + ")");
+                Debug.LogWarning("[Emberdelve][RunDirector] RestartRun ignored: the scene is network-controlled (role " + PlayerView.SceneMode + ")");
                 return;
             }
 
@@ -1785,11 +1739,11 @@ namespace Emberdelve.Flow
         {
             if (!SceneFlowAllowed)
             {
-                Debug.LogWarning("[Emberdelve][RunDirector] ReturnToLobby ignored: the scene is network-controlled (role " + NetRole.Current + ")");
+                Debug.LogWarning("[Emberdelve][RunDirector] ReturnToLobby ignored: the scene is network-controlled (role " + PlayerView.SceneMode + ")");
                 return;
             }
 
-            if (!Emberdelve.Items.OfflineProfileSession.Complete(false, _local?.Rig, out string saveReason))
+            if (!Emberdelve.Items.OfflineProfileSession.Abandon(out string saveReason))
             {
                 GameEvents.RaiseToast(saveReason);
                 return;

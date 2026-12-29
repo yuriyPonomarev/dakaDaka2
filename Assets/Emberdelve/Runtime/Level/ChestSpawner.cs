@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Collections.Generic;
 using UnityEngine;
 using Emberdelve.Core;
@@ -32,7 +33,7 @@ namespace Emberdelve.Level
         /// </summary>
         public static ChestSpawner EnsureClientPresentation(DungeonLayoutData layout)
         {
-            if (!NetRole.IsClientOnly || layout == null) return null;
+            if (PlayerView.SceneMode != LaunchMode.Client || layout == null) return null;
             ChestSpawner[] existingSpawners = FindObjectsByType<ChestSpawner>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             ChestSpawner matching = null;
             for (int i = 0; i < existingSpawners.Length; i++)
@@ -82,7 +83,7 @@ namespace Emberdelve.Level
         public static ChestSpawner CreateForFloor(DungeonLayoutData layout, GameConfig config,
             MonoBehaviour lootHost, Transform floorRoot, int floorNumber)
         {
-            if (NetRole.IsClientOnly || lootHost == null) return null;
+            if (PlayerView.SceneMode == LaunchMode.Client || lootHost == null) return null;
             return CreateFloorScoped(layout, config, lootHost, floorRoot, floorNumber, false);
         }
 
@@ -90,7 +91,7 @@ namespace Emberdelve.Level
         public static ChestSpawner CreateClientPresentationForFloor(DungeonLayoutData layout,
             Transform floorRoot, int floorNumber)
         {
-            if (!NetRole.IsClientOnly) return null;
+            if (PlayerView.SceneMode != LaunchMode.Client) return null;
             return CreateFloorScoped(layout, null, null, floorRoot, floorNumber, true);
         }
 

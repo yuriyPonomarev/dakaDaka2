@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Linq;
 using Emberdelve.Core;
 using Emberdelve.Data;
@@ -23,10 +24,10 @@ namespace Emberdelve.Tests.Visual
             var config = AssetDatabase.LoadAssetAtPath<GameConfig>(DataPath + "EmberdelveGameConfig.asset");
             var gloves = AssetDatabase.LoadAssetAtPath<ItemData>(DataPath + "Item_GraspwrapGloves.asset");
             var actor = new GameObject(className + " glove test");
-            var previousRole = NetRole.Current;
+            var previousRole = PlayerView.SceneMode;
             try
             {
-                NetRole.Set(NetRoleKind.Offline);
+                PlayerView.PreviewMode = LaunchMode.Offline;
                 var bag = actor.AddComponent<Inventory>();
                 bag.SetCatalog(config.itemCatalog);
                 bag.ConfigureGrid(10, 4);
@@ -179,7 +180,7 @@ namespace Emberdelve.Tests.Visual
             finally
             {
                 Object.DestroyImmediate(actor);
-                NetRole.Set(previousRole);
+                PlayerView.PreviewMode = previousRole;
             }
         }
     }

@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using System.Linq;
 using System.Reflection;
@@ -15,11 +16,11 @@ namespace Emberdelve.Combat.Tests
         GameObject _root;
         Inventory _bag;
         InventorySlot _source;
-        NetRoleKind _previousRole;
+        LaunchMode _previousRole;
         ItemCatalog _catalog;
         [SetUp] public void SetUp()
         {
-            _previousRole = NetRole.Current; NetRole.ResetToOffline();
+            _previousRole = PlayerView.SceneMode; PlayerView.PreviewMode = LaunchMode.Offline;
             _root = new GameObject("StackSplit"); _root.SetActive(false);
             _bag = _root.AddComponent<Inventory>();
             _catalog = AssetDatabase.LoadAssetAtPath<ItemCatalog>("Assets/Emberdelve/Data/EmberdelveItemCatalog.asset");
@@ -33,7 +34,7 @@ namespace Emberdelve.Combat.Tests
         [TearDown] public void TearDown()
         {
             if (_root != null) UnityEngine.Object.DestroyImmediate(_root);
-            NetRole.Set(_previousRole);
+            PlayerView.PreviewMode = _previousRole;
         }
         [TestCase(1)] [TestCase(2)]
         public void SplitRetainsSourceIdentityCreatesDistinctDestinationAndConservesAllCounters(int amount)

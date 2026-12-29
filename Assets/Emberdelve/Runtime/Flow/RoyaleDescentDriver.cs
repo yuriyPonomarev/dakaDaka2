@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using System.Collections.Generic;
 using Emberdelve.Core;
@@ -32,7 +33,7 @@ namespace Emberdelve.Flow
         public bool Tick(float now, out string reason)
         {
             reason = "Waiting for descending survivors";
-            if (NetRole.IsClientOnly || _director == null || !_director.IsStarted
+            if (PlayerView.SceneMode == LaunchMode.Client || _director == null || !_director.IsStarted
                 || _director.State != RunState.Running || !_director.RoyaleMode.HasValue
                 || _prepare == null || _ready == null || !float.IsFinite(now)) return false;
             if (_director.HasTeamDescent) return TickTeamArrivals(out reason);
@@ -60,7 +61,7 @@ namespace Emberdelve.Flow
                     }
                     else sourceHasRunners = true;
                 }
-                bool soloDeparture = NetRole.IsOffline && !_director.IsServerMode && _director.RoyaleMode == RoyalePartyMode.Solo
+                bool soloDeparture = PlayerView.SceneMode == LaunchMode.Offline && !_director.IsServerMode && _director.RoyaleMode == RoyalePartyMode.Solo
                     && localIsDescending;
                 if (pending.Count == 0) continue;
                 var coordinator = _director.FloorCoordinator;

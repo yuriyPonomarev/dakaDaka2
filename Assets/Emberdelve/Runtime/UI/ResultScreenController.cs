@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using UnityEngine;
 using UnityEngine.UI;
 using Emberdelve.Core;
@@ -60,12 +61,12 @@ namespace Emberdelve.UI
                 $"Loot value: {Mathf.RoundToInt(result.LootValue)}   Items: {result.ItemsCollected}\n" +
                 $"Slain: {result.EnemiesSlain}   Time: {FormatTime(result.DurationSeconds)}";
 
-            if (_director == null) GameServices.TryGet<RunDirector>(out _director);
-            bool team = NetRole.IsClientOnly
+            if (_director == null) Emberdelve.Flow.RunDirector.TryScene(out _director);
+            bool team = PlayerView.SceneMode == LaunchMode.Client
                 ? DungeonModulePlanSession.Current?.RoyaleMode is RoyalePartyMode.Duo or RoyalePartyMode.Trio
                 : _director != null && _director.HasTeamDescent;
             _fallenPlayer = result.Outcome == RunState.Dead && team
-                ? (NetRole.IsClientOnly ? GetComponent<PlayerRig>() : _director.Player) : null;
+                ? (PlayerView.SceneMode == LaunchMode.Client ? GetComponent<PlayerRig>() : _director.Player) : null;
             if (!TryWatchTeam()) ShowResult();
         }
 
@@ -163,25 +164,25 @@ namespace Emberdelve.UI
 
         private void OnRestart()
         {
-            if (NetRole.IsNetworked)
+            if (PlayerView.SceneMode != LaunchMode.Offline)
             {
                 if (!_navigationRequested) _navigationRequested = NetLobbyBridge.NavigateResult(true);
                 return;
             }
-            if (_director == null) GameServices.TryGet<RunDirector>(out _director);
+            if (_director == null) Emberdelve.Flow.RunDirector.TryScene(out _director);
             if (_director != null) _director.RestartRun();
         }
 
         private void OnLobby()
         {
-            if (NetRole.IsNetworked)
+            if (PlayerView.SceneMode != LaunchMode.Offline)
             {
                 if (!_navigationRequested) _navigationRequested = NetLobbyBridge.NavigateResult(false);
                 return;
             }
-            if (_director == null) GameServices.TryGet<RunDirector>(out _director);
+            if (_director == null) Emberdelve.Flow.RunDirector.TryScene(out _director);
             if (_director != null) _director.ReturnToLobby();
-            else if (GameServices.TryGet<LobbyReturnTarget>(out LobbyReturnTarget target)) target.ReturnToLobby();
+            else GetComponent<LobbyReturnTarget>()?.ReturnToLobby();
         }
 
         private static string FormatTime(float seconds)

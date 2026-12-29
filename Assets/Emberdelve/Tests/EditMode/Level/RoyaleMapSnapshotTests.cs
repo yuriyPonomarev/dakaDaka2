@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using System.Reflection;
 using System.Collections.Generic;
@@ -68,11 +69,11 @@ namespace Emberdelve.Level.Tests
         public void ClientStagesBothMapsWithoutReplacingInitialWorld(RoyalePartyMode mode, int seed)
         {
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
-            var setup = EditorSceneManager.GetSceneManagerSetup(); var role = NetRole.Current;
+            var setup = EditorSceneManager.GetSceneManagerSetup(); var role = PlayerView.SceneMode;
             RoyaleClientMaps maps = null; DungeonModuleSceneAssembler initial = null;
             try
             {
-                NetRole.ResetToOffline(); RunContext.ResetHandoff(); DungeonModulePlanSession.Reset();
+                PlayerView.PreviewMode = LaunchMode.Offline; RunContext.ResetHandoff(); DungeonModulePlanSession.Reset();
                 RunContext.SelectRoyaleMode(mode); RunContext.SetNextRaidSeed((ulong)seed);
                 EditorSceneManager.OpenScene("Assets/Emberdelve/Scenes/Emberdelve_ModularCrypts.unity", OpenSceneMode.Single);
                 initial = Object.FindFirstObjectByType<DungeonModuleSceneAssembler>(FindObjectsInactive.Include);
@@ -82,7 +83,7 @@ namespace Emberdelve.Level.Tests
                 maps = new RoyaleClientMaps(initial, Catalog);
                 Assert.True(RoyaleMapSnapshot.TryCreate(2, originalHash, new Vector3(1000, 0, 1000), Plan(unchecked(seed + 15838), mode, 2), out var second));
                 Assert.False(maps.TryApply(second, out _), "Authority cannot run client geometry installer");
-                NetRole.Set(NetRoleKind.Client);
+                PlayerView.PreviewMode = LaunchMode.Client;
                 Assert.True(RoyaleMapSnapshot.TryCreate(3, originalHash, new Vector3(2000, 0, 1000), Plan(unchecked(seed + 23757), mode, 3), out var third));
                 Assert.False(maps.TryApply(third, out _), "Do not skip floor2");
                 Assert.True(RoyaleMapSnapshot.TryCreate(2, originalHash, originalLayout.origin, second.CopyPlan(), out var overlap));
@@ -143,7 +144,7 @@ namespace Emberdelve.Level.Tests
             {
                 maps?.Dispose();
                 if (initial != null) typeof(DungeonModuleSceneAssembler).GetMethod("ClearGeneratedModules", flags).Invoke(initial, null);
-                DungeonModulePlanSession.Reset(); RunContext.ResetHandoff(); NetRole.Set(role);
+                DungeonModulePlanSession.Reset(); RunContext.ResetHandoff(); PlayerView.PreviewMode = role;
                 if (Array.Exists(setup, scene => scene.isActive && scene.isLoaded)) EditorSceneManager.RestoreSceneManagerSetup(setup);
                 else EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             }

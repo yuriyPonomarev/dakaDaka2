@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using UnityEngine;
 using Emberdelve.Core;
 using Emberdelve.Combat;
@@ -78,7 +79,7 @@ namespace Emberdelve.Feedback
             PlayReactionCue();
             if (_subscribedToPlayer && _player == null) UnhookPlayer();
             if (_subscribedToPlayer) return;
-            if (GameServices.TryGet<RunDirector>(out RunDirector director)) HookPlayer(director.Player);
+            if (Emberdelve.Flow.RunDirector.TryScene(out RunDirector director)) HookPlayer(director.Player);
         }
 
         public void BindPlayer(PlayerRig player)
@@ -176,7 +177,7 @@ namespace Emberdelve.Feedback
             if (!float.IsFinite(info.Amount) || info.Amount <= 0f) return;
             // Client hit reports supply their own deduplicated voice; authority events cover all nearby actors.
             PlayerRig actor = ResolveActor(playerId);
-            if (!NetRole.IsClientOnly && actor != null && !actor.IsDead && actor.Health != null && actor.Health.CurrentHealth > 0f)
+            if (PlayerView.SceneMode != LaunchMode.Client && actor != null && !actor.IsDead && actor.Health != null && actor.Health.CurrentHealth > 0f)
                 WorldAudio.PlayAttached(WorldSound.Hurt, actor.transform, Vector3.up * 1.4f, .65f);
             ImpactFlash.Spawn(info.Point, new Color(1f, 0.3f, 0.25f), info.Blocked ? blockFlashSize : hitFlashSize, source: info.SourceCombatId);
         }
@@ -230,7 +231,7 @@ namespace Emberdelve.Feedback
             if (_player != null && _player.PlayerId == playerId) return _player;
             if (CombatRegistry.TryGet(playerId, out ICombatEntity entity) && entity is PlayerRig actor && actor.PlayerId == playerId)
                 return actor;
-            if (GameServices.TryGet<RunDirector>(out var director) && director.TryGetSession(playerId, out var session))
+            if (Emberdelve.Flow.RunDirector.TryScene(out var director) && director.TryGetSession(playerId, out var session))
                 return session.Rig;
             return null;
         }

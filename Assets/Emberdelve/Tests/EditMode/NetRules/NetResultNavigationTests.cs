@@ -5,22 +5,14 @@ namespace Emberdelve.NetRules.Tests
 {
     public sealed class NetResultNavigationTests
     {
-        private NetRoleKind _priorRole;
-
         [SetUp]
-        public void SetUp()
-        {
-            _priorRole = NetRole.Current;
-            NetRole.ResetToOffline();
-            NetLobbyBridge.ResetForTests();
-        }
+        public void SetUp() => NetLobbyBridge.ResetForTests();
 
         [TearDown]
         public void TearDown()
         {
             NetLobbyBridge.Register(null, null);
             NetLobbyBridge.ResetForTests();
-            NetRole.Set(_priorRole);
         }
 
         [Test]
@@ -37,14 +29,15 @@ namespace Emberdelve.NetRules.Tests
         }
 
         [Test]
-        public void NormalLobbyUsesEcsAndExplicitLegacySessionsKeepTheirTransport()
+        public void LobbyTargetsNetworkFloorAndRejectsDuplicateHandoffs()
         {
-            Assert.That(NetLobbyBridge.SelectEcs(new string[0]), Is.True);
-            Assert.That(NetLobbyBridge.SelectEcs(new[] { "-ember-ecs-raid" }), Is.True);
-            Assert.That(NetLobbyBridge.SelectEcs(new[] { "-ember-classic-raid" }), Is.False);
-            Assert.That(NetLobbyBridge.SelectEcs(new[] { "-ember-net", "host" }), Is.False);
-            Assert.That(NetLobbyBridge.SelectEcs(new[] { "--ember-net=client" }), Is.False);
-            Assert.That(NetLobbyBridge.SelectEcs(new[] { "-ember-lobby-autojoin", "127.0.0.1:7777" }), Is.False);
+            Assert.That(NetLobbyBridge.NetworkFloorPath, Does.EndWith("/NetworkFloor.unity"));
+            int attempts = 0;
+            NetLobbyBridge.Register((host, address, port, hero, slot) => { ++attempts; return ""; }, null);
+            Assert.IsTrue(NetLobbyBridge.TryStart(true, "127.0.0.1", 7777, "warrior", out _));
+            Assert.IsFalse(NetLobbyBridge.TryStart(false, "127.0.0.1", 7777, "archer", out _));
+            Assert.IsFalse(NetLobbyBridge.AllowsOfflineTools);
+            Assert.AreEqual(1,attempts);
         }
 
         [Test]
@@ -61,11 +54,11 @@ namespace Emberdelve.NetRules.Tests
                 Assert.AreEqual(NetLobbyBridge.SessionSlot, slot);
                 return "";
             }, null);
-            NetRole.Set(NetRoleKind.Client);
+            NetLobbyBridge.Report(NetLobbyPhase.Connected, "in raid");
             NetLobbyBridge.QueueRetry(false, "127.0.0.1", 7778, "ranger");
             NetLobbyBridge.StartPendingRetry();
             Assert.AreEqual(0, starts);
-            NetRole.ResetToOffline();
+            NetLobbyBridge.Report(NetLobbyPhase.Left, "disconnected");
             NetLobbyBridge.StartPendingRetry();
             NetLobbyBridge.StartPendingRetry();
             Assert.AreEqual(1, starts);

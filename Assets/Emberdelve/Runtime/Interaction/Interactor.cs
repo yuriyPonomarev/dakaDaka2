@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using UnityEngine;
 using Emberdelve.Combat;
 using Emberdelve.Core;
@@ -82,8 +83,8 @@ namespace Emberdelve.Interaction
             {
                 // Every extraction is an uninterrupted channel offline too (R0: moving or a hit cancels it and the progress
                 // resets), as the network server already enforces; it used to apply only to the floor 3 exit.
-                bool offlineExtraction = NetRole.IsOffline && _current is ExtractionPoint;
-                bool uninterrupted = offlineExtraction || _current is DescentPortalSlot or ReplicatedDescentPortalSlot;
+                bool offlineExtraction = PlayerView.SceneMode == LaunchMode.Offline && _current is ExtractionPoint;
+                bool uninterrupted = offlineExtraction || _current is DescentPortalSlot;
                 if (input.InteractHeld)
                 {
                     float moveTolerance = ExtractionHoldWindow.MovementToleranceMeters;
@@ -139,7 +140,7 @@ namespace Emberdelve.Interaction
                         }
                     }
                 }
-                else if (_holdLifecycleActive && (NetRole.IsClientOnly || uninterrupted))
+                else if (_holdLifecycleActive && (PlayerView.SceneMode == LaunchMode.Client || uninterrupted))
                 {
                     // Extraction, descent portals and client holds are uninterrupted: releasing cancels them.
                     CancelActiveHold();

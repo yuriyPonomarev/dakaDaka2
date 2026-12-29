@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using System.Collections.Generic;
 using Emberdelve.Core;
@@ -189,7 +190,7 @@ namespace Emberdelve.Level
         public bool TryScatterAuthoritatively(Vector3 threatPosition)
         {
             // threatPosition is deliberately unused: the outcome must not depend on it.
-            if (NetRole.IsClientOnly || _scattered) return false;
+            if (PlayerView.SceneMode == LaunchMode.Client || _scattered) return false;
             EnsureId();
             _epoch++;
             ulong h = Fnv(Fnv(Fnv(14695981039346656037UL, unchecked((int)_stableId)), unchecked((int)(_stableId >> 32))), _epoch);
@@ -201,7 +202,7 @@ namespace Emberdelve.Level
 
         public bool TryRestoreAuthoritatively()
         {
-            if (NetRole.IsClientOnly || !_scattered) return false;
+            if (PlayerView.SceneMode == LaunchMode.Client || !_scattered) return false;
             RestoreRats();
             RestoredAuthoritatively?.Invoke(this);
             return true;
@@ -209,7 +210,7 @@ namespace Emberdelve.Level
 
         public void ApplyReplicatedState(int epoch, bool scattered, int seed, bool playEffects)
         {
-            if (!NetRole.IsClientOnly) return;
+            if (PlayerView.SceneMode != LaunchMode.Client) return;
             if (epoch < _epoch) return;
             if (scattered)
             {
@@ -426,7 +427,7 @@ namespace Emberdelve.Level
                 if (horizontal < RestoreClearRadius * RestoreClearRadius) clear = false;
             }
             _near = near;
-            if (NetRole.IsClientOnly) return;
+            if (PlayerView.SceneMode == LaunchMode.Client) return;
             if (!_scattered) { if (trigger) TryScatterAuthoritatively(center); }
             else if (_scatteredFor >= RestoreDelay && clear) TryRestoreAuthoritatively();
         }

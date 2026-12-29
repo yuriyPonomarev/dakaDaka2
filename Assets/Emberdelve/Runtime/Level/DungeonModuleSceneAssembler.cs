@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -402,7 +403,7 @@ namespace Emberdelve.Level
             }
 
             DungeonModulePlanSession.Changed += OnPlanChanged;
-            if (!NetRole.IsNetworked)
+            if (PlayerView.SceneMode == LaunchMode.Offline)
             {
                 RoyalePartyMode mode = RunContext.SelectedRoyaleMode ?? RoyalePartyMode.Solo;
                 RunContext.SelectRoyaleMode(mode);
@@ -501,13 +502,13 @@ namespace Emberdelve.Level
             { reason = "the center cell must use the catalog's dedicated bridge module"; return false; }
             if (sourceLayout == null) { reason = "source layout is missing"; return false; }
             if (sourceLayout.CellSize != 2) { reason = "module prefabs require a two-metre cell size"; return false; }
-            // A plan can be applied from this component's earlier Awake, before NetSceneRoles applies its role switches.
+            // A plan can be applied from this component's earlier Awake, before scene initialization finishes.
             // Revalidate the completed scene each time the network layer asks for readiness.
             if (plan.LayoutHash == _appliedHash) return ValidateAppliedRuntimeState(plan, out reason);
             if (!string.IsNullOrEmpty(_appliedHash))
             { reason = "an installed floor cannot be replaced in place; stage a separate floor"; return false; }
 
-            if (!_stagedFloor && !NetRole.IsClientOnly)
+            if (!_stagedFloor && PlayerView.SceneMode != LaunchMode.Client)
             {
                 var authority = FindFirstObjectByType<RunDirector>(FindObjectsInactive.Include);
                 if (authority == null) { reason = "RunDirector is missing"; return false; }
@@ -594,7 +595,7 @@ namespace Emberdelve.Level
             if (!string.IsNullOrEmpty(_appliedHash))
             { reason = "an installed floor cannot be replaced in place; stage a separate floor"; return false; }
             if (!MiniMapRaidPlan.TryReplan(plan, catalog.Modules, out DakaDaka.CryptDemo.MiniMapPlan mini, out reason)) return false;
-            if (!NetRole.IsClientOnly)
+            if (PlayerView.SceneMode != LaunchMode.Client)
             {
                 var authority = FindFirstObjectByType<RunDirector>(FindObjectsInactive.Include);
                 if (authority == null) { reason = "RunDirector is missing"; return false; }
@@ -614,7 +615,7 @@ namespace Emberdelve.Level
             {
                 parent = generatedRoot,
                 template = sourceLayout,
-                authority = !NetRole.IsClientOnly && !NetRole.EnemiesDisabled
+                authority = PlayerView.SceneMode != LaunchMode.Client
             };
             string built = host.AssembleForRaid(mini, _miniFloor);
             if (!_miniFloor.ok) { reason = "mini-map floor failed: " + built; ClearGeneratedModules(); return false; }
@@ -697,7 +698,7 @@ namespace Emberdelve.Level
             PlayerRig sceneRig = FindFirstObjectByType<PlayerRig>(FindObjectsInactive.Include);
             if (sceneRig != null) sceneRig.transform.position = _runtimeLayout.PlayerSpawnWorld(0) + Vector3.up * 0.15f;
             var director = FindFirstObjectByType<RunDirector>(FindObjectsInactive.Include);
-            _initialAiSuppressed = !NetRole.IsClientOnly && director != null && !GameConfig.ShouldPopulateRaidWithAi(director.Config);
+            _initialAiSuppressed = PlayerView.SceneMode != LaunchMode.Client && director != null && !GameConfig.ShouldPopulateRaidWithAi(director.Config);
             foreach (EnemyAgent monster in _miniFloor.monsters)
             {
                 monster.ConfigureNavigationGrid(_runtimeNav);
@@ -734,7 +735,7 @@ namespace Emberdelve.Level
             RunDirector director = FindFirstObjectByType<RunDirector>(FindObjectsInactive.Include);
             if (director == null || director.Layout != _runtimeLayout || !director.RuntimeLayoutInstallationComplete)
             { reason = "RunDirector has not committed the runtime modular layout"; return false; }
-            if (!NetRole.IsClientOnly && director.RoyaleMode != plan.RoyaleMode)
+            if (PlayerView.SceneMode != LaunchMode.Client && director.RoyaleMode != plan.RoyaleMode)
             { reason = "RunDirector mode differs from the installed map"; return false; }
             if (!ValidateClosureState(plan, out reason)) return false;
             if (!ValidateNavConnectivity(_runtimeLayout, out reason)) return false;
@@ -1418,7 +1419,7 @@ namespace Emberdelve.Level
             if (sceneRig != null) sceneRig.transform.position = _runtimeLayout.PlayerSpawnWorld(0) + Vector3.up * 0.15f;
 
             var director = FindFirstObjectByType<RunDirector>(FindObjectsInactive.Include);
-            _initialAiSuppressed = !NetRole.IsClientOnly && director != null
+            _initialAiSuppressed = PlayerView.SceneMode != LaunchMode.Client && director != null
                 && !GameConfig.ShouldPopulateRaidWithAi(director.Config);
 
             for (int i = 0; i < enemies.Length; i++)
@@ -1434,7 +1435,7 @@ namespace Emberdelve.Level
             // and the content-ready count (records == monsters) holds. Clients only show proxies, so they create nothing.
             // Only a scene that authors its population is completed this way; a scene with no authored monsters (network proofs, inspection
             // shells) stays empty. The new monsters share the authored root, so a deactivated root (--ember-net-no-enemies) keeps them inert.
-            if (!NetRole.IsClientOnly && !NetRole.EnemiesDisabled && director != null && enemies.Length > 0 && enemies[0].transform.parent != null
+            if (PlayerView.SceneMode != LaunchMode.Client && director != null && enemies.Length > 0 && enemies[0].transform.parent != null
                 && _runtimeLayout.enemySpawns != null && _runtimeLayout.enemySpawns.Count > enemies.Length)
             {
                 var all = new List<EnemyAgent>(enemies);

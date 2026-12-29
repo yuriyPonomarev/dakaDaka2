@@ -288,7 +288,7 @@ catch { if ($_.Exception.Message -notlike 'REFUSED: no ready mirror*') { throw }
 
     def test_network_and_named_sets_stay_on_the_primary(self):
         self.shell(r"""
-foreach ($set in @('fast', 'net', 'all', 'combat', 'visual', 'NetCombat', 'Hands,NetDoor', '')) {
+foreach ($set in @('fast', 'net', 'all', 'combat', 'visual', 'NetEcsSlice', 'Hands,NetEcsFloor', '')) {
     if (Test-PoolableGateSet $set) { throw ('Set must stay on the primary: ' + $set) }
 }
 foreach ($set in @('Hands', 'Visual,Hands', 'Hands, RetroVisual')) {

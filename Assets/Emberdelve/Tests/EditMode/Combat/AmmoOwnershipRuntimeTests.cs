@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using System.Linq;
 using System.Reflection;
@@ -56,7 +57,7 @@ namespace Emberdelve.Combat.Tests
         private LocalCombatAuthority _authority;
         private ICombatAuthority _previousAuthority;
         private IGroundItemSink _previousGround;
-        private NetRoleKind _previousRole;
+        private LaunchMode _previousRole;
         private Ground _ground;
         private CharacterClassData _character;
         private GameConfig _config;
@@ -65,15 +66,15 @@ namespace Emberdelve.Combat.Tests
         [SetUp] public void Setup()
         {
             Assert.That(OfflineProfileSession.HasRaid, Is.False, "this fixture must not consume another fixture's departure");
-            _previousRole = NetRole.Current; NetRole.ResetToOffline();
-            GameServices.TryGet(out _previousAuthority);
-            _previousGround = LocalInventoryAuthority.GroundSinkOverride;
-            _ground = new Ground(); LocalInventoryAuthority.GroundSinkOverride = _ground;
+            _previousRole = PlayerView.SceneMode; PlayerView.PreviewMode = LaunchMode.Offline;
+            Emberdelve.Combat.CombatRegistry.TryScene(out _previousAuthority);
+            _previousGround = PreviewInventoryCommands.GroundSinkOverride;
+            _ground = new Ground(); PreviewInventoryCommands.GroundSinkOverride = _ground;
             _character = AssetDatabase.LoadAssetAtPath<CharacterClassData>("Assets/Emberdelve/Data/Class_Warrior.asset");
             _config = AssetDatabase.LoadAssetAtPath<GameConfig>("Assets/Emberdelve/Data/EmberdelveGameConfig.asset");
             _authorityObject = new GameObject("AmmoOwnershipAuthority");
             _authority = _authorityObject.AddComponent<LocalCombatAuthority>();
-            GameServices.Register<ICombatAuthority>(_authority);
+            Emberdelve.Combat.CombatRegistry.SetPreview(_authority);
             _now = 10f; _authority.SetClock(() => _now);
             _a = Actor("AmmoOwnerA"); _b = Actor("AmmoOwnerB");
             Assert.That(_a.Equipment.MainHandInstance(1).Uid, Is.Not.EqualTo(_b.Equipment.MainHandInstance(1).Uid));
@@ -95,13 +96,13 @@ namespace Emberdelve.Combat.Tests
         }
         [TearDown] public void Cleanup()
         {
-            LocalInventoryAuthority.GroundSinkOverride = _previousGround;
+            PreviewInventoryCommands.GroundSinkOverride = _previousGround;
             if (_a != null) DestroyActor(_a);
             if (_b != null) DestroyActor(_b);
-            if (_authority != null) GameServices.Unregister<ICombatAuthority>(_authority);
+            if (_authority != null) Emberdelve.Combat.CombatRegistry.ReleasePreview(_authority);
             if (_authorityObject != null) UnityEngine.Object.DestroyImmediate(_authorityObject);
-            if (_previousAuthority != null) GameServices.Register(_previousAuthority);
-            NetRole.Set(_previousRole);
+            if (_previousAuthority != null) Emberdelve.Combat.CombatRegistry.SetPreview(_previousAuthority);
+            PlayerView.PreviewMode = _previousRole;
         }
         private static void DestroyActor(PlayerRig rig)
         {
@@ -240,7 +241,7 @@ namespace Emberdelve.Combat.Tests
             UnityEngine.Object.DestroyImmediate(_authorityObject);
             _authorityObject = new GameObject("NextRunAmmoAuthority");
             _authority = _authorityObject.AddComponent<LocalCombatAuthority>();
-            GameServices.Register<ICombatAuthority>(_authority); _authority.SetClock(() => _now);
+            Emberdelve.Combat.CombatRegistry.SetPreview(_authority); _authority.SetClock(() => _now);
             Assert.That(_authority.TryGetLoadedRounds(oldUid, _character.secondaryWeapon.weaponId, out _), Is.False);
             _a = Actor("NextRunAmmoOwner");
             Assert.That(_a.Equipment.MainHandInstance(1).UidText, Is.Not.EqualTo(oldUid));

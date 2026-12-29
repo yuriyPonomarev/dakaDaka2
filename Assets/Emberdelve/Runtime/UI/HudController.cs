@@ -12,6 +12,11 @@ using Emberdelve.Level;
 using Emberdelve.Player;
 using Emberdelve.Skills;
 
+#if UNITY_EDITOR
+// Hud fixtures inspect the live combat readout only in the editor.
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Emberdelve.Editor")]
+#endif
+
 namespace Emberdelve.UI
 {
     /// <summary>
@@ -246,7 +251,7 @@ namespace Emberdelve.UI
             }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            if (_director == null) GameServices.TryGet<RunDirector>(out _director);
+            if (_director == null) Emberdelve.Flow.RunDirector.TryScene(out _director);
             _developerSpawn?.Tick(_director);
             if (_developerSpawn == null || !_developerSpawn.IsOpen)
 #endif
@@ -357,12 +362,12 @@ namespace Emberdelve.UI
         {
             if (_comboPips == null) return;
 
-            if (_director == null) GameServices.TryGet<RunDirector>(out _director);
+            if (_director == null) Emberdelve.Flow.RunDirector.TryScene(out _director);
             PlayerRig rig = _director != null ? _director.Player : null;
             WeaponData weapon = rig != null ? rig.ActiveWeapon : null;
 
             if (weapon != null && weapon.HasComboChain
-                && GameServices.TryGet<ICombatAuthority>(out ICombatAuthority authority) && authority is IComboStateSource source
+                && CombatRegistry.TryScene(out ICombatAuthority authority) && authority is IComboStateSource source
                 && source.TryGetComboState(rig.CombatId, out int step, out int total, out float remaining))
             {
                 // "step" is the NEXT step of the chain, so the open window belongs to the step before it
@@ -438,7 +443,7 @@ namespace Emberdelve.UI
         {
             if (_inventoryScreen == null || _inventoryScreen.IsLootCompanion) return;
 
-            if (_director == null) GameServices.TryGet<RunDirector>(out _director);
+            if (_director == null) Emberdelve.Flow.RunDirector.TryScene(out _director);
 
             PlayerRig rig = _director != null ? _director.Player : null;
             EmberdelveInput input = rig != null ? rig.Input : null;
@@ -460,7 +465,7 @@ namespace Emberdelve.UI
         {
             if (_roomLabel == null || Time.unscaledTime < _nextWayfinding) return;
             _nextWayfinding = Time.unscaledTime + .12f;
-            if (_director == null) GameServices.TryGet<RunDirector>(out _director);
+            if (_director == null) Emberdelve.Flow.RunDirector.TryScene(out _director);
             PlayerRig player = _director != null ? _director.Player : null;
             var layout = _director == null ? null : _director.RoyaleMode.HasValue && _director.LocalSession != null
                 ? _director.FloorCoordinator.ActiveLayoutFor(_director.LocalSession.Floor) : _director.Layout;
@@ -638,7 +643,7 @@ namespace Emberdelve.UI
 
         private void UpdateRaidCountdown()
         {
-            if (_director == null) GameServices.TryGet<RunDirector>(out _director);
+            if (_director == null) Emberdelve.Flow.RunDirector.TryScene(out _director);
             bool visible = _director != null && _director.RaidCountdownEnabled;
             if (_raidCountdownBack != null && _raidCountdownBack.gameObject.activeSelf != visible)
                 _raidCountdownBack.gameObject.SetActive(visible);
@@ -734,7 +739,7 @@ namespace Emberdelve.UI
             GameObject screenObject = new GameObject("Emberdelve_InventoryScreen");
             screenObject.transform.SetParent(_canvas.transform, false);
 
-            if (_director == null) GameServices.TryGet<RunDirector>(out _director);
+            if (_director == null) Emberdelve.Flow.RunDirector.TryScene(out _director);
 
             _inventoryScreen = screenObject.AddComponent<InventoryScreenController>();
             _inventoryScreen.Configure(_director, _director != null ? _director.Player : null);
@@ -942,7 +947,7 @@ namespace Emberdelve.UI
                 UnityEngine.Object.Destroy(_inventoryRow.GetChild(i).gameObject);
             }
 
-            if (_director == null && !GameServices.TryGet<RunDirector>(out _director)) return;
+            if (_director == null && !Emberdelve.Flow.RunDirector.TryScene(out _director)) return;
 
             Inventory inventory = _director != null ? _director.Inventory : null;
             if (inventory == null) return;
@@ -1350,14 +1355,14 @@ namespace Emberdelve.UI
             if (_root == null) return;
 
             bool gameplay = state == RunState.Running || state == RunState.Paused || state == RunState.Briefing;
-            if (_director == null) GameServices.TryGet<RunDirector>(out _director);
+            if (_director == null) Emberdelve.Flow.RunDirector.TryScene(out _director);
             if (_director != null && (_director.LocalPlayerState == RunState.Dead || _director.LocalPlayerState == RunState.Extracted))
                 gameplay = false;
             _root.gameObject.SetActive(gameplay);
 
             if (gameplay && state == RunState.Running)
             {
-                if (_director == null) GameServices.TryGet<RunDirector>(out _director);
+                if (_director == null) Emberdelve.Flow.RunDirector.TryScene(out _director);
                 if (_director != null && _director.Player != null)
                 {
                     CharacterClassData classData = _director.Player.Class;
@@ -1430,7 +1435,7 @@ namespace Emberdelve.UI
             if (_pauseLabel != null) _pauseLabel.gameObject.SetActive(paused);
 
             if (_inventoryScreen == null) return;
-            if (_director == null) GameServices.TryGet<RunDirector>(out _director);
+            if (_director == null) Emberdelve.Flow.RunDirector.TryScene(out _director);
 
             // Closed, this is the same call the toggle already made: the run layer keeps control and keeps
             // the cursor locked. Open, it is the difference between a tab that can be clicked and a swing.

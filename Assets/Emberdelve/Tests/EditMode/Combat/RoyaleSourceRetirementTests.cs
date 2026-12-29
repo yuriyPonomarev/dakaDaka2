@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -20,16 +21,15 @@ namespace Emberdelve.Combat.Tests
         private DungeonModuleSceneAssembler _map;
         private DungeonLayoutData _layout;
         private PlayerSession _source;
-        private NetRoleKind _role;
+        private LaunchMode _role;
         private RunDirector _previousDirector;
-        private ILocalPlayerSource _previousLocalSource;
         private static void Set(object target, string field, object value) => target.GetType().GetField(field, Private).SetValue(target, value);
 
         [SetUp] public void Setup()
         {
-            GameServices.TryGet<RunDirector>(out _previousDirector);
-            GameServices.TryGet<ILocalPlayerSource>(out _previousLocalSource);
-            _role = NetRole.Current; NetRole.ResetToOffline();
+            Emberdelve.Flow.RunDirector.TryScene(out _previousDirector);
+
+            _role = PlayerView.SceneMode; PlayerView.PreviewMode = LaunchMode.Offline;
             _host = new GameObject("RetirementHost");
             _director = _host.AddComponent<RunDirector>();
             if (_director.Session == null) typeof(RunDirector).GetMethod("Awake", Private).Invoke(_director, null);
@@ -52,13 +52,11 @@ namespace Emberdelve.Combat.Tests
         [TearDown] public void Cleanup()
         {
             // Awake is invoked manually in EditMode; do not rely on Unity calling OnDestroy.
-            GameServices.Unregister<RunDirector>(_director);
-            GameServices.Unregister<ILocalPlayerSource>(_director);
-            Object.DestroyImmediate(_host); Object.DestroyImmediate(_layout); NetRole.Set(_role);
-            if (_previousDirector != null) GameServices.Register<RunDirector>(_previousDirector);
-            if (_previousLocalSource != null && !(_previousLocalSource is Object obj && obj == null))
-                GameServices.Register<ILocalPlayerSource>(_previousLocalSource);
-            _previousDirector = null; _previousLocalSource = null;
+            Emberdelve.Flow.RunDirector.ReleasePreview(_director);
+
+            Object.DestroyImmediate(_host); Object.DestroyImmediate(_layout); PlayerView.PreviewMode = _role;
+            if (_previousDirector != null) Emberdelve.Flow.RunDirector.SetPreview(_previousDirector);
+            _previousDirector = null;
         }
         [Test] public void DestinationMustStartBeforeRetirement()
         {
@@ -97,7 +95,7 @@ namespace Emberdelve.Combat.Tests
         [Test] public void ClientCannotRetireAuthorityContent()
         {
             Assert.True(_director.TryStartRoyaleFloor(2, 120, out _));
-            NetRole.Set(NetRoleKind.Client);
+            PlayerView.PreviewMode = LaunchMode.Client;
             Assert.False(_director.FloorCoordinator.TryRetireSource(1, out _));
             Assert.True(_geometry.activeSelf);
         }

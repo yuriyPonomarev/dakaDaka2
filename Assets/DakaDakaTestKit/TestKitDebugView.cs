@@ -106,6 +106,8 @@ namespace DakaDaka.TestKit
         /// <summary>Switches the collider under the crosshair off (or back on if it was switched off here).</summary>
         public string ToggleTargetCollider(Camera view)
         {
+            if (Emberdelve.App.SliceLauncher.Presented)
+                return "В рейде доступен просмотр физических тел без изменения коллайдеров";
             if (view == null) return "Нет камеры";
             Ray ray = new Ray(view.transform.position, view.transform.forward);
             if (!Physics.Raycast(ray, out RaycastHit hit, 200f, ~0, QueryTriggerInteraction.Collide)) return "Под прицелом нет коллайдера";
@@ -172,6 +174,39 @@ namespace DakaDaka.TestKit
             }
             if (view == null) return;
 
+            var client = Emberdelve.App.SliceLauncher.Presented?.PresentedClient;
+            if (client != null)
+            {
+                if (Colliders == TestKitColliders.Off && now < targetAt) return;
+                var em = client.EntityManager;
+                using var query = em.CreateEntityQuery(typeof(Unity.Physics.PhysicsWorldSingleton));
+                if (!query.TryGetSingleton<Unity.Physics.PhysicsWorldSingleton>(out var physics)) return;
+                var world = physics.CollisionWorld;
+                var eye = view.transform.position;
+                if (now >= targetAt)
+                {
+                    targetAt = now + .2f;
+                    Target = world.CastRay(new Unity.Physics.RaycastInput { Start = eye,
+                        End = eye + view.transform.forward * 200, Filter = Unity.Physics.CollisionFilter.Default },
+                        out Unity.Physics.RaycastHit target) ? $"{target.Entity}  {target.Fraction * 200:F1} м" : "";
+                }
+                if (Colliders == TestKitColliders.Off) return;
+                foreach (var body in world.Bodies)
+                {
+                    if (!body.Collider.IsCreated) continue;
+                    var bounds = body.CalculateAabb();
+                    if (((Vector3)bounds.Center - eye).sqrMagnitude > 1225) continue;
+                    var layers = (Emberdelve.Components.CollisionLayers)body.Collider.Value.GetCollisionFilter().BelongsTo;
+                    bool actor = (layers & (Emberdelve.Components.CollisionLayers.Body | Emberdelve.Components.CollisionLayers.Hitbox)) != 0;
+                    bool trigger = (layers & Emberdelve.Components.CollisionLayers.Interact) != 0;
+                    if ((Colliders == TestKitColliders.Level && (actor || trigger)) ||
+                        (Colliders == TestKitColliders.Bodies && !actor) ||
+                        (Colliders == TestKitColliders.Triggers && !trigger)) continue;
+                    TestKitDraw.Box(Matrix4x4.identity,bounds.Center,bounds.Extents,
+                        actor ? Color.cyan : trigger ? Color.yellow : Color.green,SeeThrough);
+                }
+                return;
+            }
             if (now >= targetAt)
             {
                 targetAt = now + 0.2f;

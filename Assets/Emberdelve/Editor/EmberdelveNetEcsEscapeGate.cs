@@ -703,7 +703,7 @@ namespace Emberdelve.EditorTools
             if (now-phaseTime > 360) throw new TimeoutException("Lobby scene or subscene not loaded, stage "+stage);
             if (stage == 0)
             {
-                Check(NetLobbyBridge.UseEcs && NetLobbyBridge.IsAvailable,"ECS lobby not registered");
+                Check(NetLobbyBridge.IsAvailable && NetLobbyBridge.TryGetRaidScene(out var scene, out _) && scene == SliceLauncher.SceneName,"ECS lobby not registered");
                 Check(!OfflineProfileSession.HasRaid,"Unexpected departure");
                 using (var socket = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback,0)))
                     lobbyPort = ((System.Net.IPEndPoint)socket.Client.LocalEndPoint).Port;

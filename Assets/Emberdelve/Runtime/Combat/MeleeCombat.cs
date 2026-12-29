@@ -130,7 +130,7 @@ namespace Emberdelve.Combat
         {
             status = default;
             return IsSwinging && _pattern != null && rig != null && !rig.IsDead
-                && GameServices.TryGet<ICombatAuthority>(out var authority)
+                && CombatRegistry.TryScene(out var authority)
                 && authority.TryGetMeleeSwingStatus(_swingId, out status)
                 && !status.Finished && (status.EndReason == SwingEndReason.None || status.Recoiled);
         }
@@ -284,7 +284,7 @@ namespace Emberdelve.Combat
             if (_weapon == null || rig == null) return false;
 
             int step = 0;
-            if (GameServices.TryGet<ICombatAuthority>(out ICombatAuthority authority)
+            if (CombatRegistry.TryScene(out ICombatAuthority authority)
                 && authority.TryGetExpectedComboStep(rig.CombatId, out int expected))
             {
                 step = expected;
@@ -321,7 +321,7 @@ namespace Emberdelve.Combat
         {
             if (_weapon == null || rig == null || rig.WeaponInputSuppressed || rig.ActiveWeapon != _weapon) return false;
 
-            if (!GameServices.TryGet<ICombatAuthority>(out ICombatAuthority authority))
+            if (!CombatRegistry.TryScene(out ICombatAuthority authority))
             {
                 Debug.LogError("[MeleeCombat] No ICombatAuthority in the scene; swings cannot deal damage.", this);
                 return false;
@@ -377,7 +377,7 @@ namespace Emberdelve.Combat
         private bool ParryWindowOpen()
         {
             if (_weapon == null || rig == null || !_weapon.CanRiposteWeapon || rig.GuardHasShield) return false;
-            return GameServices.TryGet<ICombatAuthority>(out ICombatAuthority authority)
+            return CombatRegistry.TryScene(out ICombatAuthority authority)
                 && authority is LocalCombatAuthority local && local.RiposteWindowRemaining(rig.CombatId) > 0f;
         }
 
@@ -388,7 +388,7 @@ namespace Emberdelve.Combat
         private bool TryBeginRiposte()
         {
             if (_weapon == null || rig == null || !_weapon.CanRiposteWeapon) return false;
-            if (!GameServices.TryGet<ICombatAuthority>(out ICombatAuthority authority) || !(authority is IRiposteAuthority riposter)) return false;
+            if (!CombatRegistry.TryScene(out ICombatAuthority authority) || !(authority is IRiposteAuthority riposter)) return false;
             if (!rig.TryGetAimPose(out _, out float yaw, out float pitch)) return false;
 
             if (rig.IsGuarding) rig.SetGuardHeld(false);
@@ -411,7 +411,7 @@ namespace Emberdelve.Combat
         /// <summary>Asks for the next strike of the riposte the authority opened; NotYet keeps asking (same request) until its gap has passed.</summary>
         private void ContinueRiposte()
         {
-            if (!GameServices.TryGet<ICombatAuthority>(out ICombatAuthority authority) || !(authority is IRiposteAuthority riposter))
+            if (!CombatRegistry.TryScene(out ICombatAuthority authority) || !(authority is IRiposteAuthority riposter))
             {
                 _riposteStrikesLeft = 0;
                 return;
@@ -473,7 +473,7 @@ namespace Emberdelve.Combat
         private bool AuthoritySwingEnded()
         {
             if (_swingId == 0 || _recoilStarted) return false;
-            if (!GameServices.TryGet<ICombatAuthority>(out ICombatAuthority authority)) return false;
+            if (!CombatRegistry.TryScene(out ICombatAuthority authority)) return false;
             return authority.TryGetMeleeSwingStatus(_swingId, out MeleeSwingStatus status)
                 && status.Elapsed >= status.Timing.Total;
         }
@@ -482,7 +482,7 @@ namespace Emberdelve.Combat
         private void PollAuthority()
         {
             if (_swingId == 0 || _recoilStarted || _pattern == null) return;
-            if (!GameServices.TryGet<ICombatAuthority>(out ICombatAuthority authority)) return;
+            if (!CombatRegistry.TryScene(out ICombatAuthority authority)) return;
             if (!authority.TryGetMeleeSwingStatus(_swingId, out MeleeSwingStatus status)) return;
             if (!status.Recoiled) return;
 

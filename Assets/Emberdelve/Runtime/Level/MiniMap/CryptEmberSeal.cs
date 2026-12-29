@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Collections.Generic;
 using Emberdelve.Core;
 using Emberdelve.Flow;
@@ -27,7 +28,7 @@ namespace DakaDaka.CryptDemo
 
         void LateUpdate()
         {
-            if (!NetRole.RunsSimulation || !_door.IsOpen || _director == null ||
+            if (PlayerView.SceneMode == LaunchMode.Client || !_door.IsOpen || _director == null ||
                 _director.State != RunState.Running || Time.timeScale <= 0f) return;
             _targets.Clear();
             foreach (var session in _director.Players)

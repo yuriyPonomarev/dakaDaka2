@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -163,7 +164,7 @@ namespace Emberdelve.UI
             || _director.LocalPlayerState == RunState.Dead || _director.LocalPlayerState == RunState.Extracted);
 
         /// <summary>R7: the bag screen shows the bag of the player it is bound to; an event about another player never rebuilds it.</summary>
-        private bool IsMine(int playerId) => NetRole.IsClientOnly && _rig != null
+        private bool IsMine(int playerId) => PlayerView.SceneMode == LaunchMode.Client && _rig != null
             ? playerId == _rig.PlayerId : PlayerView.Shows(playerId);
 
         private int ToastOwner => _model.ToastOwner;

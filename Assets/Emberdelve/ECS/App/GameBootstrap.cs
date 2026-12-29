@@ -8,7 +8,7 @@ using Unity.Networking.Transport;
 
 namespace Emberdelve.App
 {
-    // The existing Lobby, NGO host, client and dedicated server all take the local branch.
+    // Lobby and local cues start here. SliceLauncher owns the network worlds.
     public sealed class GameBootstrap : ClientServerBootstrap
     {
         public const string LoopbackFlag = "-ember-ecs-loopback";
@@ -28,6 +28,17 @@ namespace Emberdelve.App
                 return LaunchMode.Loopback;
 #endif
             return RequestedMode(Environment.GetCommandLineArgs());
+        }
+
+#if UNITY_EDITOR
+        [UnityEditor.InitializeOnLoadMethod]
+#endif
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void BindPresentation()
+        {
+            Feedback.WorldAudio.BlocksSound = View.SceneSurfaces.BlocksSound;
+            Feedback.WorldAudio.Roof = View.SceneSurfaces.HasRoof;
+            Feedback.WorldAudio.Ground = View.SceneSurfaces.FindFooting;
         }
 
         public override bool Initialize(string defaultWorldName)

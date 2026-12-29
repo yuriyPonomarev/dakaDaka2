@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -31,13 +32,13 @@ namespace Emberdelve.Combat.Tests
         public void SpawnedBotsWearRandomArmorAndKeepAUsableClassWeapon()
         {
             var setup = EditorSceneManager.GetSceneManagerSetup();
-            var previousRole = NetRole.Current;
+            var previousRole = PlayerView.SceneMode;
             var actors = new List<PlayerRig>();
             DungeonModuleSceneAssembler map = null;
             RunDirector director = null;
             try
             {
-                NetRole.ResetToOffline(); RunContext.ResetHandoff(); DungeonModulePlanSession.Reset();
+                PlayerView.PreviewMode = LaunchMode.Offline; RunContext.ResetHandoff(); DungeonModulePlanSession.Reset();
                 CombatRegistry.ResetForRun(); // ids (and bot patrol starts, PlayerId % points) must not depend on earlier fixtures
                 RunContext.SelectRoyaleMode(RoyalePartyMode.Solo); RunContext.SetNextRaidSeed(11);
                 EditorSceneManager.OpenScene("Assets/Emberdelve/Scenes/Emberdelve_ModularCrypts.unity", OpenSceneMode.Single);
@@ -58,7 +59,7 @@ namespace Emberdelve.Combat.Tests
                 actors.Add(player);
                 Assert.That(player.Equipment.EquippedInstance(EquipmentSlot.Head), Is.Null, "A human player is not outfitted");
 
-                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Prefabs/Net/Emberdelve_NetPlayer.prefab");
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Emberdelve/Editor/PreviewFighter.prefab");
                 var seen = new Dictionary<EquipmentSlot, HashSet<string>>();
                 foreach (var slot in Armor) seen[slot] = new HashSet<string>();
                 var mains = new HashSet<string>();
@@ -117,12 +118,12 @@ namespace Emberdelve.Combat.Tests
             }
             finally
             {
-                // Edit mode never calls OnDestroy when the scene closes: unregister the run's director (GameServices) and the bots
+                // Edit mode never calls OnDestroy when the scene closes: unregister the run's director and the bots
                 // explicitly, or a later fixture's rig is checked against this run ("Not a player of this run").
                 foreach (var actor in actors) if (actor != null) { Lifecycle(actor, "OnDestroy"); Object.DestroyImmediate(actor.gameObject); }
                 if (director != null) Lifecycle(director, "OnDestroy");
                 if (map != null) typeof(DungeonModuleSceneAssembler).GetMethod("ClearGeneratedModules", Private).Invoke(map, null);
-                DungeonModulePlanSession.Reset(); RunContext.ResetHandoff(); NetRole.Set(previousRole);
+                DungeonModulePlanSession.Reset(); RunContext.ResetHandoff(); PlayerView.PreviewMode = previousRole;
                 if (Array.Exists(setup, scene => scene.isActive && scene.isLoaded)) EditorSceneManager.RestoreSceneManagerSetup(setup);
                 else EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             }

@@ -5,23 +5,6 @@ namespace Emberdelve.NetRules.Tests
 {
     public sealed class PredictionStateTests
     {
-        [Test]
-        public void Distance_IsThreeDimensional()
-        {
-            PredictedState a = new PredictedState { X = 1f, Y = 2f, Z = 3f };
-            PredictedState b = new PredictedState { X = 4f, Y = 6f, Z = 3f };
-            Assert.That(a.DistanceTo(b), Is.EqualTo(5f).Within(1e-5f));
-        }
-
-        [Test]
-        public void IsFinite_RejectsNaNAndInfinity()
-        {
-            Assert.That(new PredictedState { CapsuleHeight = 1.8f }.IsFinite, Is.True);
-            Assert.That(new PredictedState { X = float.NaN }.IsFinite, Is.False);
-            Assert.That(new PredictedState { PlanarVz = float.PositiveInfinity }.IsFinite, Is.False);
-            Assert.That(new PredictedState { JumpCooldown = float.NegativeInfinity }.IsFinite, Is.False);
-        }
-
         private static MoveParamsData Good()
         {
             return new MoveParamsData { Walk = 4.2f, Sprint = 6.4f, Crouch = 2f, StandHeight = 1.8f, CrouchHeight = 1.15f, JumpHeight = 1.1f, GroundMask = 1 << 8 };

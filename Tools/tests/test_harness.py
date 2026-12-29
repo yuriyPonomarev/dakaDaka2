@@ -55,9 +55,9 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(tables["gates"], ["EcsCollision", "EcsTables"])
         self.assertTrue(set(tables["gates"]) <= set(SETS["all"]))
         self.assertFalse(tables["requiresFullApproval"])
-        for name in ("CorpseInteractionGate.cs", "CombatIntentGate.cs", "InputSanitizer.cs"):
+        for name, expected in (("MoveInputFrame.cs", "MovementLifecycle"), ("ServerDrawTimer.cs", "DrawSpeed"), ("SkillNetLimits.cs", "NetEcsRaid")):
             moved = self.plan(root + "Runtime/Rules/NetRules/" + name)
-            self.assertEqual(moved["gates"], self.plan(root + "NetRules/" + name)["gates"])
+            self.assertIn(expected, moved["gates"])
             self.assertTrue(moved["editMode"])
 
     def test_ecs_cue_replay_is_selected_for_the_buffer_and_its_consumers(self):
@@ -68,7 +68,7 @@ class SelectionTests(unittest.TestCase):
         self.assertIn("EcsCues", SETS["all"])
         self.assertEqual(self.plan("Assets/Emberdelve/Editor/EcsCueFight.csv")["gates"], ["EcsCues"])
         self.assertEqual(set(self.plan("Assets/Emberdelve/ECS/Audio/WorldAudio.cs")["gates"]),
-                         {"EcsCues", "NetCombat", "NetDoor", "NetFinal", "Visual"})
+                         {"EcsCues", "NetEcsSlice", "NetEcsFloor", "NetEcsEscape", "Visual"})
 
     def test_network_inventory_has_a_focused_gate(self):
         for path in ("ECS/Components/InventoryComponents.cs", "ECS/Simulation/Items/InventorySystems.cs",
@@ -117,14 +117,14 @@ class SelectionTests(unittest.TestCase):
     def test_audio_routes_combine_with_other_changes(self):
         base = "Assets/Emberdelve/"
         player = base + "Runtime/Feedback/PlayerActionAudio.cs"
-        expected = {"NetCombat", "NetInventory", "NetRoyale"}
+        expected = {"NetEcsSlice", "NetEcsItems", "NetEcsRaid"}
         self.assertEqual(set(self.plan(player)["gates"]), expected)
         self.assertEqual(self.plan(player)["editModeFilter"], "AudioTests")
         self.assertEqual(self.plan(player, "Assets/Other/new.cs")["editModeFilter"], "Emberdelve")
         for asset in ["ArrowImpact_01.wav.meta", "manifest.json"]:
             bank = base + "Resources/Emberdelve/Audio/Sfx/" + asset
             plan = self.plan(player, bank, "Tasks/GAME_AUDIO_20261122.md")
-            self.assertEqual(set(plan["gates"]), expected | {"NetDoor", "NetSkill"})
+            self.assertEqual(set(plan["gates"]), expected | {"NetEcsFloor"})
             self.assertTrue(plan["editMode"])
             self.assertFalse(plan["requiresFullApproval"])
         self.assertTrue(self.plan(player, "Packages/manifest.json")["requiresFullApproval"])
@@ -136,62 +136,62 @@ class SelectionTests(unittest.TestCase):
             self.assertEqual(p["gates"], SETS["all"])
 
     def test_gate_fix_only_selects_its_gate(self):
-        self.assertEqual(self.plan("Assets/Emberdelve/Editor/EmberdelveNetMovementGate.cs")["gates"], ["NetMovement"])
+        self.assertEqual(self.plan("Assets/Emberdelve/Editor/EmberdelveNetEcsSliceGate.cs")["gates"], ["NetEcsSlice"])
 
     def test_royale_is_in_network_and_full_sets_and_owns_its_gate(self):
-        self.assertIn("NetRoyale", SETS["net"])
-        self.assertIn("NetRoyale", SETS["all"])
-        p = self.plan("Assets/Emberdelve/Editor/EmberdelveNetRoyaleGate.cs")
-        self.assertEqual(p["gates"], ["NetRoyale"])
+        self.assertIn("NetEcsRaid", SETS["net"])
+        self.assertIn("NetEcsRaid", SETS["all"])
+        p = self.plan("Assets/Emberdelve/Editor/EmberdelveNetEcsRaidGate.cs")
+        self.assertEqual(p["gates"], ["NetEcsRaid"])
         self.assertFalse(p["requiresFullApproval"])
 
     def test_map_change_includes_three_floor_handoff(self):
         p = self.plan("Assets/Emberdelve/Runtime/Level/RoyaleFloorCatalogs.cs")
-        self.assertIn("NetRoyale", p["gates"])
+        self.assertIn("NetEcsRaid", p["gates"])
         self.assertTrue(p["editMode"])
 
     def test_cache_selection_uses_existing_short_process_gates(self):
         p = self.plan("Assets/Emberdelve/Editor/EmberdelvePlayerBuildCache.cs")
-        self.assertEqual(set(p["gates"]), {"NetProof", "NetAdmission"})
+        self.assertEqual(set(p["gates"]), {"NetEcsPlayer", "NetEcsRaid"})
         self.assertTrue(p["editMode"] and p["harnessTests"])
 
     def test_metadata_routes_like_asset_and_duplicates_removed(self):
-        p = self.plan("Assets/Emberdelve/Net/NetServer.cs", "Assets/Emberdelve/Net/NetServer.cs.meta")
+        p = self.plan("Assets/Emberdelve/ECS/Net/Emberdelve.Net.asmdef", "Assets/Emberdelve/ECS/Net/Emberdelve.Net.asmdef.meta")
         self.assertEqual(set(p["gates"]), set(SETS["net"]))
         self.assertEqual(len(p["gates"]), len(set(p["gates"])))
 
     def test_test_only_uses_editmode_without_gates(self):
-        p = self.plan("Assets/Emberdelve/Tests/EditMode/NetRules/NetApprovalTests.cs")
+        p = self.plan("Assets/Emberdelve/Tests/EditMode/NetInventory/EcsRequestTests.cs")
         self.assertTrue(p["editMode"])
         self.assertEqual(p["gates"], [])
 
     def test_weapon_visual_change_keeps_gameplay_guard_checks(self):
         p = self.plan("Assets/Emberdelve/Runtime/Player/WeaponVisualRig.cs")
-        self.assertTrue({"NetCombat", "ProjectileBlock", "SweptMelee", "Visual"}.issubset(p["gates"]))
+        self.assertTrue({"NetEcsSlice", "ProjectileBlock", "SweptMelee", "Visual"}.issubset(p["gates"]))
 
     def test_enemy_presentation_does_not_replay_inventory_and_skills(self):
-        p = self.plan("Assets/Emberdelve/Net/NetEnemyViews.cs")
-        self.assertEqual(set(p["gates"]), {"NetCombat", "Visual"})
+        p = self.plan("Assets/Emberdelve/ECS/View/SliceViewSystems.cs")
+        self.assertEqual(p["gates"], ["NetEcsSlice"])
 
     def test_inventory_selection_keeps_drop_and_outcome_coverage(self):
-        p = self.plan("Assets/Emberdelve/Net/NetInventoryServer.cs")
-        self.assertTrue({"NetInventory", h.DROP, "NetExtraction", "Hands", "NetCombat"}.issubset(p["gates"]))
+        p = self.plan("Assets/Emberdelve/Runtime/Items/Inventory.cs")
+        self.assertTrue({"NetEcsItems", "NetEcsEscape", "Hands", "NetEcsSlice"}.issubset(p["gates"]))
 
     def test_world_lights_select_interaction_join_and_visual_checks(self):
-        for path in ["Assets/Emberdelve/Runtime/Interaction/WorldLightInteractable.cs", "Assets/Emberdelve/Net/NetWorldLights.cs.meta"]:
+        for path in ["Assets/Emberdelve/Runtime/Interaction/WorldLightInteractable.cs", "Assets/Emberdelve/Runtime/Interaction/WorldLightInteractable.cs.meta"]:
             p = self.plan(path)
-            self.assertEqual(set(p["gates"]), {"NetDoor", "NetFinal", "Visual"})
+            self.assertEqual(set(p["gates"]), {"NetEcsFloor", "NetEcsEscape", "Visual"})
             self.assertTrue(p["editMode"])
             self.assertFalse(p["requiresFullApproval"])
 
     def test_lighting_routes_rendering_and_player_setup(self):
         for path in ["Assets/Emberdelve/Runtime/Feedback/WorldLightAppearance.cs", "Assets/Emberdelve/Resources/Emberdelve/LocalLightHaze.shader.meta", "Assets/Emberdelve/Runtime/Level/MoonlitRuinsEnvironment.cs"]:
-            self.assertEqual(set(self.plan(path)["gates"]), {"Visual", "NetFinal"})
+            self.assertEqual(set(self.plan(path)["gates"]), {"Visual", "NetEcsEscape"})
 
     def test_spatial_audio_keeps_combat_and_lighting_checks(self):
         for name in ["WorldAudio", "WorldFootsteps", "FlameAudio", "DungeonAmbience", "ProceduralAudio", "FeedbackDirector"]:
             p = self.plan("Assets/Emberdelve/Runtime/Feedback/" + name + ".cs")
-            expected = {"NetCombat", "NetDoor", "NetFinal", "Visual"}
+            expected = {"NetEcsSlice", "NetEcsFloor", "NetEcsEscape", "Visual"}
             if name == "FeedbackDirector":
                 expected.add("EcsCues")
             self.assertEqual(set(p["gates"]), expected)
@@ -199,11 +199,11 @@ class SelectionTests(unittest.TestCase):
 
     def test_impact_shader_keeps_contact_and_player_render_checks(self):
         for path in ["Resources/Emberdelve/ImpactFlash.shader", "Runtime/Feedback/ImpactFlash.cs", "Runtime/Feedback/WallStopFeedback.cs"]:
-            self.assertEqual(set(self.plan("Assets/Emberdelve/" + path)["gates"]), {"Visual", "NetCombat", "CombatFlow"})
+            self.assertEqual(set(self.plan("Assets/Emberdelve/" + path)["gates"]), {"Visual", "NetEcsSlice", "CombatFlow"})
 
     def test_wayfinding_has_no_map_mutations_but_checks_hud_and_join(self):
         p = self.plan("Assets/Emberdelve/Runtime/Level/DungeonWayfinding.cs")
-        self.assertEqual(set(p["gates"]), {"CombatHud", "NetFinal"})
+        self.assertEqual(set(p["gates"]), {"CombatHud", "NetEcsEscape"})
         self.assertTrue(p["editMode"])
 
     def test_traversal_rejected(self):

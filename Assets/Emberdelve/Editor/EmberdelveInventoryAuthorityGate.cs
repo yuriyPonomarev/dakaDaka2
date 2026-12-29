@@ -85,7 +85,7 @@ namespace Emberdelve.EditorTools
                 "live level rig has a live bag/equipment pair");
             if (_rig == null || _rig.IsDead || _rig.Inventory == null || _rig.Equipment == null) return;
 
-            if (GameServices.TryGet<RunDirector>(out RunDirector director) && director.Config != null)
+            if (Emberdelve.Flow.RunDirector.TryScene(out RunDirector director) && director.Config != null)
             {
                 CharacterClassData archer = AssetDatabase.LoadAssetAtPath<CharacterClassData>("Assets/Emberdelve/Data/Class_Archer.asset");
                 Check(archer != null, "real Archer class data is available for the ammunition fixture");

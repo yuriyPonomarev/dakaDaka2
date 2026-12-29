@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Collections.Generic;
 using Emberdelve.Combat;
 using Emberdelve.Core;
@@ -50,7 +51,7 @@ namespace Emberdelve.AI
             IReadOnlyList<Vector3> patrol)
         {
             var session = director != null ? director.SessionOf(rig) : null;
-            if (NetRole.IsClientOnly || session == null || !session.IsBot || navigation == null
+            if (PlayerView.SceneMode == LaunchMode.Client || session == null || !session.IsBot || navigation == null
                 || rig == null || rig.Movement == null || rig.Look == null || rig.gameObject != gameObject
                 || floor < 1 || floor > 3 || (floor != session.Floor && !(rig.IsInFloorTransit && floor == session.Floor + 1))) return false;
             StopIntent();
@@ -94,7 +95,7 @@ namespace Emberdelve.AI
         {
             if (float.IsNaN(dt) || float.IsInfinity(dt) || dt <= 0f || dt > .1f) return;
             var session = _director != null && _rig != null ? _director.SessionOf(_rig) : null;
-            if (!NetRole.RunsSimulation || session == null || !session.IsBot || !session.IsRunning
+            if (PlayerView.SceneMode == LaunchMode.Client || session == null || !session.IsBot || !session.IsRunning
                 || session.Floor != Floor || _rig.IsDead || !_rig.IsInPlay || _navigation == null
                 || !_director.IsRoyaleFloorOpen(Floor) || _director.State != RunState.Running)
             { StopIntent(); return; }
@@ -198,7 +199,7 @@ namespace Emberdelve.AI
                     // This controller runs only for the authority's admitted bot. The existing
                     // pickup transaction revalidates its exact actor against the loot host and
                     // owns UID/partial-stack conservation. Public network loot sync observes it.
-                    if (NetRole.IsOffline) _lootTarget.OnInteractInstant(_rig);
+                    if (PlayerView.SceneMode == LaunchMode.Offline) _lootTarget.OnInteractInstant(_rig);
                     else _lootTarget.TryCollectFromNetwork(_rig);
                     _lootTarget = null; _lootScan = 2f; _repath = 0f;
                 }
@@ -268,7 +269,7 @@ namespace Emberdelve.AI
             {
                 int step = 0;
                 if (_melee != null && _melee.IsSwinging) step = _melee.ComboStep;
-                else if (GameServices.TryGet<ICombatAuthority>(out var authority))
+                else if (CombatRegistry.TryScene(out var authority))
                     authority.TryGetExpectedComboStep(_rig.CombatId, out step);
                 var pattern = MeleePattern(weapon, step);
                 var path = WeaponContactPath.Find(weapon, pattern);
@@ -454,15 +455,7 @@ namespace Emberdelve.AI
             // an adventurer opens doors as a player does (the mini-map's doors stay shut only to monsters); never a secret wall
             if (door == null || door.IsSecret || door.IsOpen || !door.CanInteract(_rig, out _)) return;
             _doorCooldown = 1f;
-            if (NetRole.IsOffline) door.OnInteractInstant(_rig);
-            else if (GameServices.TryGet<IDoorAiAuthority>(out var authority))
-            {
-                // The current network door protocol uses a global ID. Never route a staged-floor
-                // intent to a different floor with the same ID; floor-scoped wire identity is pending.
-                foreach (var other in FindObjectsByType<DungeonDoorInteractable>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
-                    if (other != door && other.DoorId == door.DoorId) return;
-                authority.RequestAdventurerDoorOpen(door.DoorId);
-            }
+            if (PlayerView.SceneMode == LaunchMode.Offline) door.OnInteractInstant(_rig);
         }
 
         internal static SwingPatternData MeleePattern(WeaponData weapon, int step)

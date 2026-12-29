@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Collections.Generic;
 using Emberdelve.AI;
 using Emberdelve.Core;
@@ -20,7 +21,7 @@ namespace Emberdelve.Level
             GameConfig config, MonoBehaviour host, Transform floorRoot, int floor, out string reason)
         {
             reason = "Invalid destination content request";
-            if (NetRole.IsClientOnly || layout == null || nav == null || !(host is IEnemyDropHost)
+            if (PlayerView.SceneMode == LaunchMode.Client || layout == null || nav == null || !(host is IEnemyDropHost)
                 || floorRoot == null || floorRoot.gameObject.activeInHierarchy || floor < 1 || floor > 3
                 || nav.origin != layout.origin || nav.width != layout.gridWidth || nav.height != layout.gridHeight
                 || floorRoot.GetComponentInChildren<FloorContentSpawner>(true) != null) return null;

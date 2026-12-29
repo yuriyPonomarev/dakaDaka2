@@ -10,7 +10,9 @@ using Emberdelve.Core;
 using Emberdelve.Flow;
 using Emberdelve.Items;
 using Emberdelve.Level;
-using Emberdelve.Player;
+using Emberdelve.App;
+using ECS = Emberdelve.Components;
+using Unity.Entities;
 using Emberdelve.Rules;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -26,7 +28,7 @@ public static class BatchRaidCameraReview
     private const string Pending = "Emberdelve.BatchRaidCameraReview";
     internal const string OutputArg = "-emberBatchRaidReviewOutput";
     internal const string ClassArg = "-emberBatchRaidReviewClass";
-    internal const string RaidScene = "Assets/Emberdelve/Scenes/Emberdelve_ModularCrypts.unity";
+    internal const string RaidScene = NetLobbyBridge.NetworkFloorPath;
     internal const string DisableAudioArg = "-disableaudio";
 
     static BatchRaidCameraReview()
@@ -157,7 +159,7 @@ public sealed class BatchRaidCameraReviewRunner : MonoBehaviour
 
     private IEnumerator<object> Review(string[] args, string output)
     {
-        if (!NetRole.IsOffline || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+        if (!NetLobbyBridge.AllowsOfflineTools || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
             throw new InvalidOperationException("Expected an offline raid with a graphics device.");
         string classId = BatchRaidCameraReview.Arg(args, BatchRaidCameraReview.ClassArg);
         string requestedSeed = BatchRaidCameraReview.Arg(args, RunContext.RaidSeedArgument, false);
@@ -169,51 +171,39 @@ public sealed class BatchRaidCameraReviewRunner : MonoBehaviour
         yield return null;
         Click("EnterRaid");
 
-        RunDirector director;
-        DungeonModuleSceneAssembler assembler;
-        PlayerRig player;
+        SliceLauncher game;
+        Entity player = Entity.Null;
         Camera camera;
         Scene scene;
+        ECS.FloorPlanMessage plan = default;
         double deadline = Time.realtimeSinceStartupAsDouble + 90;
         while (true)
         {
             scene = SceneManager.GetActiveScene();
-            director = Object.FindFirstObjectByType<RunDirector>();
-            assembler = Object.FindFirstObjectByType<DungeonModuleSceneAssembler>();
-            player = director != null ? director.LocalSession?.Rig : null;
-            camera = Camera.main;
-            bool mapReady = assembler != null && assembler.RuntimeMapValidationComplete;
-            bool runReady = director != null && director.IsStarted && director.State == RunState.Running
-                && director.RuntimeLayoutInstallationComplete;
-            bool playerReady = player != null && player.IsInPlay && player.IsLocallyControlled;
-            bool cameraReady = playerReady && camera != null && camera.isActiveAndEnabled
-                && player.Look != null && player.Look.AimTransform == camera.transform;
-            if (scene.path == BatchRaidCameraReview.RaidScene && mapReady && runReady && playerReady && cameraReady) break;
+            game = SliceLauncher.Presented;
+            camera = game ? game.Camera : null;
+            if (scene.path == BatchRaidCameraReview.RaidScene && game && game.Launch.Mode == ECS.LaunchMode.Offline &&
+                camera && camera.isActiveAndEnabled && game.FindLocalActor(out player) == 1 &&
+                TryReady(game.PresentedClient.EntityManager,player,out plan)) break;
             if (Time.realtimeSinceStartupAsDouble >= deadline)
-                throw new TimeoutException($"Raid boot timed out: scene={scene.path}, map={mapReady}, " +
-                    $"run={runReady}, local={playerReady}, camera={cameraReady}, profileRaid={OfflineProfileSession.HasRaid}.");
+                throw new TimeoutException($"Raid boot timed out in {scene.path}, profile={OfflineProfileSession.HasRaid}.");
             yield return null;
         }
-
-        var plan = assembler.CopyAppliedPlan();
-        var session = director.Session;
-        if (!OfflineProfileSession.HasRaid || OfflineProfileSession.Current?.ClassId != classId)
-            throw new InvalidOperationException("The isolated profile does not have the requested prepared raid.");
-        if (RunContext.SelectedRoyaleMode != RoyalePartyMode.Solo || player.Class?.classId != classId)
-            throw new InvalidOperationException($"Unexpected admitted class={player.Class?.classId}, mode={RunContext.SelectedRoyaleMode}.");
-        if (plan == null || plan.LayoutHash != DungeonModulePlanSession.Current?.LayoutHash ||
-            assembler.RuntimeLayout != director.Layout || session == null)
-            throw new InvalidOperationException($"Generated map differs from the active run: applied={plan?.LayoutHash}, " +
-                $"planned={DungeonModulePlanSession.Current?.LayoutHash}, hasRaidSession={session != null}.");
-        if (requestedSeed != null && (!ulong.TryParse(requestedSeed, out ulong seed) || session.RaidSeed != seed))
-            throw new InvalidOperationException("The admitted raid used a different seed than requested.");
+        var em = game.PresentedClient.EntityManager;
+        if (!OfflineProfileSession.HasRaid || OfflineProfileSession.Current?.ClassId != classId ||
+            RunContext.SelectedRoyaleMode != RoyalePartyMode.Solo ||
+            game.LocalKit.ToString().ToLowerInvariant() != classId)
+            throw new InvalidOperationException("The prepared profile and admitted class differ.");
+        if (requestedSeed != null && (!ulong.TryParse(requestedSeed,out ulong seed) ||
+            game.Launch.Seed != unchecked((uint)seed)))
+            throw new InvalidOperationException("Unexpected launch seed.");
 
         var evidence = new ReviewEvidence
         {
             entry = "Offline lobby button callbacks: ModeSolo, Card_" + classId + ", DescendButton, EnterRaid",
             scene = scene.path,
             playerClass = classId,
-            playerId = player.PlayerId,
+            playerId = em.GetComponentData<ECS.PlayerIdentity>(player).Value,
             camera = camera.name,
             unityVersion = Application.unityVersion,
             graphicsApi = SystemInfo.graphicsDeviceType.ToString(),
@@ -222,10 +212,10 @@ public sealed class BatchRaidCameraReviewRunner : MonoBehaviour
             audioArgument = args.Single(arg => arg == BatchRaidCameraReview.DisableAudioArg),
             audioDspTimeAtAdmission = AudioSettings.dspTime,
             requestedSeed = requestedSeed ?? "entropy",
-            raidSeed = session.RaidSeed.ToString(CultureInfo.InvariantCulture),
-            raidSeedSource = session.SeedSource,
+            raidSeed = game.Launch.Seed.ToString(CultureInfo.InvariantCulture),
+            raidSeedSource = requestedSeed == null ? "entropy" : "command",
             mapSeed = plan.Seed,
-            mapHash = plan.LayoutHash,
+            mapHash = plan.Layout.ToString("X8"),
             frames = new FrameEvidence[3],
         };
         var target = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32);
@@ -242,18 +232,25 @@ public sealed class BatchRaidCameraReviewRunner : MonoBehaviour
                 yield return null;
             }
 
-            float initialYaw = player.transform.eulerAngles.y;
+            var initial = em.GetComponentData<ECS.LookAngles>(player).Degrees;
+            float initialYaw = initial.x;
             float[] yawOffsets = { 0, -28, 28 };
-            float[] pitches = { player.Look.Pitch, 10, 4 };
+            float[] pitches = { initial.y, 10, 4 };
             Color32[] lastPixels = null;
             FrameEvidence previous = null;
             for (int i = 0; i < evidence.frames.Length; i++)
             {
-                player.Look.ApplyAimPose(initialYaw + yawOffsets[i], pitches[i]);
+                using (var focus = em.CreateEntityQuery(typeof(ECS.SliceControl)))
+                {
+                    var input = focus.GetSingleton<ECS.SliceControl>();
+                    input.Automated = true;
+                    input.Next.Aim = new Unity.Mathematics.float2(initialYaw + yawOffsets[i], pitches[i]);
+                    focus.SetSingleton(input);
+                }
                 int aimedAt = Time.frameCount;
                 yield return new WaitForSecondsRealtime(0.2f);
                 while (Time.frameCount < aimedAt + 2) yield return null;
-                if (!player.IsInPlay || !camera.isActiveAndEnabled || Camera.main != camera)
+                if (!game || game.PresentedClient == null || !TryReady(em,player,out _) || !camera.isActiveAndEnabled || game.Camera != camera)
                     throw new InvalidOperationException("The live player camera became unavailable before capture.");
 
                 RenderTexture active = RenderTexture.active;
@@ -305,9 +302,24 @@ public sealed class BatchRaidCameraReviewRunner : MonoBehaviour
         }
 
         string result = $"PASS scene={scene.name} class={classId} raidSeed={evidence.raidSeed} " +
-            $"map={plan.Seed}/{plan.LayoutHash} device={evidence.graphicsApi} frames={evidence.frames.Length} size={Width}x{Height}";
+            $"map={plan.Seed}/{plan.Layout.ToString("X8")} device={evidence.graphicsApi} frames={evidence.frames.Length} size={Width}x{Height}";
         File.WriteAllText(Path.Combine(output, "result.txt"), result + Environment.NewLine);
         Debug.Log("[BatchRaidCameraReview] " + result);
+    }
+
+    private static bool TryReady(EntityManager em, Entity actor, out ECS.FloorPlanMessage plan)
+    {
+        plan = default;
+        using var maps = em.CreateEntityQuery(typeof(ECS.FloorMap));
+        using var geometry = em.CreateEntityQuery(typeof(ECS.FloorBuilt));
+        if (!em.Exists(actor) || !em.HasComponent<ECS.RaidSnapshot>(actor) || !em.HasComponent<ECS.ViewId>(actor) ||
+            em.GetComponentData<ECS.Health>(actor).Value <= 0 ||
+            !maps.TryGetSingleton<ECS.FloorMap>(out var map) || !map.Plan.IsCreated ||
+            !geometry.TryGetSingleton<ECS.FloorBuilt>(out var ready)) return false;
+        plan = map.Plan.Value.Message;
+        var state = em.GetComponentData<ECS.RaidSnapshot>(actor);
+        return state.Phase == ECS.RaidPhase.Running && state.Floor == plan.Floor &&
+            ready.Fingerprint == ECS.FloorPlanCodec.Fingerprint(plan);
     }
 
     private static void Click(string name)

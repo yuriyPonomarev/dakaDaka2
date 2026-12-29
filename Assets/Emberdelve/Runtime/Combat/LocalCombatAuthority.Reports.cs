@@ -107,7 +107,7 @@ namespace Emberdelve.Combat
             float charge, float airTime, float airTimeScale,
             float outgoingMultiplier = -1f, float flatBonus = -1f, float armorRating = -1f, bool parried = false)
         {
-            if (NetRole.PresentsLocalPlayer && (damage.Blocked ? damage.GuardBroken || damage.Amount != 0f : damage.Amount > 0f))
+            if (PlayerView.SceneMode != LaunchMode.Dedicated && (damage.Blocked ? damage.GuardBroken || damage.Amount != 0f : damage.Amount > 0f))
             {
                 var sound = damage.GuardBroken ? WorldSound.ShieldBreak : damage.Blocked ? WorldSound.Metal :
                     source != CombatHitSource.Melee ? WorldSound.ArrowImpact : LocalCues.ImpactFor(weapon?.weaponId);
@@ -150,7 +150,7 @@ namespace Emberdelve.Combat
         private void ReportLaunch(ProjectileFlight flight)
         {
             if (flight == null || flight.Weapon == null) return;
-            if (NetRole.PresentsLocalPlayer)
+            if (PlayerView.SceneMode != LaunchMode.Dedicated)
                 LocalCues.Sound(WorldSound.Bow, flight.Origin, .8f, source: flight.InstigatorId);
             Action<CombatLaunchReport> listeners = ProjectileLaunched;
             if (listeners == null) return;

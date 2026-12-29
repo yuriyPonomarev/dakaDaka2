@@ -41,7 +41,7 @@ namespace Emberdelve.Review
         private readonly List<string> shots = new() { "frame,seconds,chapter" };
         private readonly FrameTiming[] timing = new FrameTiming[1];
         private ProfilerRecorder main, render, draws, tris, alloc;
-        private bool ecs, record, look, monsters, tracePhases, noCounters;
+        private bool record, look, monsters, tracePhases, noCounters;
         private LoopNode originalLoop;
         private double phaseStamp;
         private long phaseAllocated;
@@ -150,7 +150,6 @@ namespace Emberdelve.Review
         private int snapshots, remoteFlightFrames;
         private bool manual, timingValid;
         private SliceLauncher game;
-        private PlayerRig rig;
         private Entity owner;
         private RenderTexture target;
         private Texture2D texture;
@@ -180,25 +179,18 @@ namespace Emberdelve.Review
             var owner = new GameObject("Local raid sample");
             DontDestroyOnLoad(owner);
             var review = owner.AddComponent<RaidPlayerSample>();
-            review.ecs = Emberdelve.Core.NetLobbyBridge.UseEcs;
             review.tracePhases = args.Contains("-ember-sample-phases");
             review.lifecycle = args.Contains("-ember-sample-lifecycle");
             review.traceHeap = Debug.isDebugBuild && review.lifecycle && args.Contains("-ember-sample-heap");
             if (args.Contains("-ember-sample-extended")) review.visitLimit = 30;
             review.descent = args.Contains("-ember-sample-descent");
             if (review.descent) review.crossings = new List<Crossing>(4096);
-            if ((review.lifecycle || review.descent) && !review.ecs)
-            {
-                Debug.LogError("[RaidSample] Lifecycle and descent require the ECS offline route");
-                Application.Quit(2);
-                return;
-            }
             review.noCounters = review.lifecycle || args.Contains("-ember-sample-no-counters");
             review.folder = Path.GetFullPath(args[at+1]);
             review.record = args.Contains("-ember-sample-video");
             review.look = args.Contains("-ember-sample-look");
             review.compareEffects = args.Contains("-ember-sample-effects");
-            review.monsters = review.ecs && args.Contains("-ember-sample-monsters");
+            review.monsters = args.Contains("-ember-sample-monsters");
             if (args.Contains("-ember-sample-soak"))
             {
                 review.duration = 120;
@@ -355,7 +347,6 @@ namespace Emberdelve.Review
 
         private bool Bind()
         {
-            if (ecs)
             {
                 if (!game) game = FindFirstObjectByType<SliceLauncher>();
                 if (!game || game.Clients == null || game.Clients.Length != 1 || game.Mode != LaunchMode.Offline) return false;
@@ -371,14 +362,6 @@ namespace Emberdelve.Review
                 var input = controls.GetSingleton<SliceControl>();
                 input.Automated = false;
                 controls.SetSingleton(input);
-            }
-            else
-            {
-                rig = FindObjectsByType<PlayerRig>(FindObjectsSortMode.None).FirstOrDefault(x => x.IsLocallyControlled);
-                if (!rig || !rig.IsInPlay || rig.IsDead || !rig.Look) return false;
-                actor = rig.transform;
-                view = rig.Look.AimTransform.GetComponentInChildren<Camera>();
-                if (!view) view = Camera.main;
             }
             if (!view || !view.isActiveAndEnabled) return false;
             target = new RenderTexture(1920,1080,24,RenderTextureFormat.ARGB32);
@@ -396,7 +379,7 @@ namespace Emberdelve.Review
                 tris = ProfilerRecorder.StartNew(ProfilerCategory.Render,"Triangles Count");
                 alloc = ProfilerRecorder.StartNew(ProfilerCategory.Memory,"GC Allocated In Frame");
             }
-            Debug.Log($"[RaidSample] ecs={ecs} screen={Screen.width}x{Screen.height} target={target.width}x{target.height} quality={QualitySettings.names[QualitySettings.GetQualityLevel()]} vsync={QualitySettings.vSyncCount} cap={Application.targetFrameRate} gpu={SystemInfo.graphicsDeviceName} api={SystemInfo.graphicsDeviceVersion} camera={view.name} fov={view.fieldOfView} actor={actor.name} time={Time.realtimeSinceStartupAsDouble}");
+            Debug.Log($"[RaidSample] ecs=True screen={Screen.width}x{Screen.height} target={target.width}x{target.height} quality={QualitySettings.names[QualitySettings.GetQualityLevel()]} vsync={QualitySettings.vSyncCount} cap={Application.targetFrameRate} gpu={SystemInfo.graphicsDeviceName} api={SystemInfo.graphicsDeviceVersion} camera={view.name} fov={view.fieldOfView} actor={actor.name} time={Time.realtimeSinceStartupAsDouble}");
             return true;
         }
 
@@ -407,14 +390,6 @@ namespace Emberdelve.Review
 
         private void Census(string name)
         {
-            if (!ecs)
-            {
-                var enemies = FindObjectsByType<EnemyAgent>(FindObjectsSortMode.None);
-                var bots = FindObjectsByType<RoyaleBotController>(FindObjectsSortMode.None);
-                string types = string.Join(" ",enemies.GroupBy(x => x.Data ? x.Data.name : x.name).Select(x => $"{x.Key}={x.Count()}"));
-                Debug.Log($"[RaidSample] {name} pos={actor.position} hp={rig.CurrentHealth} bots={bots.Length} aliveBots={bots.Count(x => x.TryGetComponent<PlayerRig>(out var b) && !b.IsDead && b.IsInPlay)} mobs={enemies.Length} live={enemies.Count(x=>!x.IsDead)} awake={enemies.Count(x=>!x.IsDormant)} {types}");
-                return;
-            }
             var em = game.Server.EntityManager;
             using var ai = em.CreateEntityQuery(typeof(Emberdelve.Components.EnemyBrain),typeof(Health));
             using var botsQuery = em.CreateEntityQuery(typeof(BotBrain));
@@ -524,20 +499,11 @@ namespace Emberdelve.Review
                 Reported = reported, Device = reported ? timing[0] : default });
             var pos = actor.position;
             float intended, actual;
-            if (ecs)
-            {
-                var em = game.Server.EntityManager;
-                var move = em.GetComponentData<MoveParams>(owner);
-                intended = move.Direction.Equals(default(Unity.Mathematics.float3)) ? 0 : move.Speed;
-                actual = em.GetComponentData<MoveState>(owner).Speed;
-                if (watched != null && HasIndependentProjectile()) remoteFlightFrames++;
-            }
-            else
-            {
-                intended = rig.Movement.DesiredMoveIntent.magnitude;
-                actual = Time.deltaTime > 0 && series.Count > 0 ?
-                    Vector2.Distance(new Vector2(pos.x,pos.z),new Vector2(series[series.Count-1].x,series[series.Count-1].z))/Time.deltaTime : 0;
-            }
+            var em = game.Server.EntityManager;
+            var move = em.GetComponentData<MoveParams>(owner);
+            intended = move.Direction.Equals(default(Unity.Mathematics.float3)) ? 0 : move.Speed;
+            actual = em.GetComponentData<MoveState>(owner).Speed;
+            if (watched != null && HasIndependentProjectile()) remoteFlightFrames++;
             if (!noCounters && snapshots < managed.Length && now-start >= snapshots)
             {
                 managed[snapshots] = GC.GetTotalMemory(false);
@@ -764,7 +730,6 @@ namespace Emberdelve.Review
         private SlicePresentation watched;
         private void Observe()
         {
-            if (ecs)
             {
                 var client = game.Clients[0];
                 var em = client.EntityManager;
@@ -793,14 +758,6 @@ namespace Emberdelve.Review
                     { botDistance = distance; bot = item.Object.transform; }
                 }
                 watched.ObserverTarget = bot;
-            }
-            else
-            {
-                mob = FindObjectsByType<EnemyAgent>(FindObjectsSortMode.None).Where(x => !x.IsDead)
-                    .OrderBy(x => (x.transform.position-actor.position).sqrMagnitude).FirstOrDefault()?.transform;
-                bot = FindObjectsByType<RoyaleBotController>(FindObjectsSortMode.None)
-                    .Where(x => x.TryGetComponent<PlayerRig>(out var player) && !player.IsDead && player.IsInPlay)
-                    .OrderBy(x => (x.transform.position-actor.position).sqrMagnitude).FirstOrDefault()?.transform;
             }
             Debug.Log($"[RaidSample] observer mob={mob?.name} at={mob?.position} bot={bot?.name} at={bot?.position}");
         }
@@ -1040,7 +997,7 @@ namespace Emberdelve.Review
                 {
                     // A scene change can dispose the ECS worlds one player loop
                     // before Unity destroys the old camera and actor.
-                    if (!view || !actor || (ecs && (!game || game.Server == null || !game.Server.IsCreated ||
+                    if (!view || !actor || ((!game || game.Server == null || !game.Server.IsCreated ||
                         (stage == 5 && !game.Server.EntityManager.Exists(owner)))))
                     {
                         // A legitimate elimination can return the raid to the lobby before
@@ -1080,7 +1037,7 @@ namespace Emberdelve.Review
                         if (Click("EnterRaid")) stage = 2;
                         break;
                     case 2:
-                        if (ecs && !Emberdelve.Items.OfflineProfileSession.HasRaid)
+                        if (!Emberdelve.Items.OfflineProfileSession.HasRaid)
                             throw new InvalidOperationException("Raid ended before the player was admitted");
                         if (!Bind()) return;
                         start = now;
@@ -1088,7 +1045,7 @@ namespace Emberdelve.Review
                         break;
                     case 3:
                         if (descent) { Descend(now); return; }
-                        if (tracePhases && ecs && warmFrames%30 == 0)
+                        if (tracePhases && warmFrames%30 == 0)
                             visibilityChecks += DakaDaka.CryptDemo.CryptRoomSight.CheckClientVisibility(view);
                         Commands(-1);
                         if (lifecycle)
@@ -1097,7 +1054,7 @@ namespace Emberdelve.Review
                             return;
                         }
                         if (now-start < (look ? 3 : Warmup) || rendered < 5) return;
-                        if (tracePhases && ecs)
+                        if (tracePhases)
                         {
                             if (visibilityChecks == 0) throw new InvalidOperationException("No visible room sample");
                             Debug.Log($"[RaidSample] visibility comparisons={visibilityChecks}");
@@ -1157,7 +1114,7 @@ namespace Emberdelve.Review
                         stage = 6;
                         break;
                     case 6:
-                        if (tracePhases && ecs && !record)
+                        if (tracePhases && !record)
                             DakaDaka.CryptDemo.CryptRoomSight.CheckClientVisibility(view);
                         double t = now-start;
                         if (t < 6)

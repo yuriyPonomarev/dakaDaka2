@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using System.Reflection;
 using Emberdelve.Core;
@@ -19,13 +20,13 @@ namespace Emberdelve.Tests.NetInventory
         {
             // GroundSinkOverride exercises inventory rollback without a raid. A director left
             // registered by the open scene must not reject this fixture's standalone player.
-            GameServices.TryGet<RunDirector>(out _previousDirector);
-            GameServices.Unregister<RunDirector>(_previousDirector);
+            Emberdelve.Flow.RunDirector.TryScene(out _previousDirector);
+            Emberdelve.Flow.RunDirector.ReleasePreview(_previousDirector);
         }
 
         [TearDown] public void RestoreAmbientDirector()
         {
-            if (_previousDirector != null) GameServices.Register<RunDirector>(_previousDirector);
+            if (_previousDirector != null) Emberdelve.Flow.RunDirector.SetPreview(_previousDirector);
             _previousDirector = null;
         }
 
@@ -84,17 +85,17 @@ namespace Emberdelve.Tests.NetInventory
         public void RefusedBagDrop_RestoresExactStackWithoutRevisionOrObserverGap()
         {
             const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
-            FieldInfo sinkField = typeof(LocalInventoryAuthority).GetField("GroundSinkOverride", flags);
+            FieldInfo sinkField = typeof(PreviewInventoryCommands).GetField("GroundSinkOverride", flags);
             Assert.That(sinkField, Is.Not.Null);
 
-            NetRoleKind previousRole = NetRole.Current;
+            LaunchMode previousRole = PlayerView.SceneMode;
             object previousSink = sinkField.GetValue(null);
             GameObject owner = null;
             Action<int> observer = null;
             var sink = new RefusingGround();
             try
             {
-                NetRole.ResetToOffline();
+                PlayerView.PreviewMode = LaunchMode.Offline;
                 owner = new GameObject("InventoryDropRollback_Test");
                 owner.SetActive(false);
                 Inventory inventory = owner.AddComponent<Inventory>();
@@ -162,7 +163,7 @@ namespace Emberdelve.Tests.NetInventory
             {
                 if (observer != null) GameEvents.InventoryChanged -= observer;
                 sinkField.SetValue(null, previousSink);
-                NetRole.Set(previousRole);
+                PlayerView.PreviewMode = previousRole;
                 if (owner != null) UnityEngine.Object.DestroyImmediate(owner);
             }
         }
@@ -171,9 +172,9 @@ namespace Emberdelve.Tests.NetInventory
         public void EquipmentDrop_PreparationRefusalKeepsExactWornUidAndRevision()
         {
             const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
-            FieldInfo sinkField = typeof(LocalInventoryAuthority).GetField("GroundSinkOverride", flags);
+            FieldInfo sinkField = typeof(PreviewInventoryCommands).GetField("GroundSinkOverride", flags);
             Assert.That(sinkField, Is.Not.Null);
-            NetRoleKind previousRole = NetRole.Current;
+            LaunchMode previousRole = PlayerView.SceneMode;
             object previousSink = sinkField.GetValue(null);
             GameObject owner = null;
             Action<int> inventoryObserver = null;
@@ -181,7 +182,7 @@ namespace Emberdelve.Tests.NetInventory
             var sink = new StagingGround { RefusePrepare = true };
             try
             {
-                NetRole.ResetToOffline();
+                PlayerView.PreviewMode = LaunchMode.Offline;
                 owner = new GameObject("EquipmentDropPrepareRefusal_Test");
                 owner.SetActive(false);
                 Inventory inventory = owner.AddComponent<Inventory>();
@@ -228,7 +229,7 @@ namespace Emberdelve.Tests.NetInventory
             {
                 if (inventoryObserver != null) GameEvents.InventoryChanged -= inventoryObserver;
                 if (equipmentObserver != null) GameEvents.EquipmentChanged -= equipmentObserver;
-                sinkField.SetValue(null, previousSink); NetRole.Set(previousRole);
+                sinkField.SetValue(null, previousSink); PlayerView.PreviewMode = previousRole;
                 if (owner != null) UnityEngine.Object.DestroyImmediate(owner);
             }
         }
@@ -240,10 +241,10 @@ namespace Emberdelve.Tests.NetInventory
         public void EquipmentDrop_FinalOutcomesAreAtomicAndPrepareReentryIsBlocked(bool throwOnPublish, bool throwOnFinalize, bool throwOnRollback)
         {
             const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
-            FieldInfo sinkField = typeof(LocalInventoryAuthority).GetField("GroundSinkOverride", flags);
+            FieldInfo sinkField = typeof(PreviewInventoryCommands).GetField("GroundSinkOverride", flags);
             FieldInfo finalizeFaultField = typeof(Equipment).GetField("DropFinalizeFaultForTest", flags);
             FieldInfo rollbackFaultField = typeof(Equipment).GetField("DropRollbackFaultForTest", flags);
-            NetRoleKind previousRole = NetRole.Current;
+            LaunchMode previousRole = PlayerView.SceneMode;
             object previousSink = sinkField.GetValue(null);
             object previousFinalizeFault = finalizeFaultField.GetValue(null);
             object previousRollbackFault = rollbackFaultField.GetValue(null);
@@ -253,7 +254,7 @@ namespace Emberdelve.Tests.NetInventory
             bool observerSawFinalState = false;
             try
             {
-                NetRole.ResetToOffline();
+                PlayerView.PreviewMode = LaunchMode.Offline;
                 owner = new GameObject("EquipmentDropPublishRollback_Test"); owner.SetActive(false);
                 Inventory inventory = owner.AddComponent<Inventory>();
                 Equipment equipment = owner.AddComponent<Equipment>();
@@ -349,7 +350,7 @@ namespace Emberdelve.Tests.NetInventory
                 if (equipmentObserver != null) GameEvents.EquipmentChanged -= equipmentObserver;
                 finalizeFaultField.SetValue(null, previousFinalizeFault);
                 rollbackFaultField.SetValue(null, previousRollbackFault);
-                sinkField.SetValue(null, previousSink); NetRole.Set(previousRole);
+                sinkField.SetValue(null, previousSink); PlayerView.PreviewMode = previousRole;
                 if (owner != null) UnityEngine.Object.DestroyImmediate(owner);
             }
         }
@@ -361,18 +362,18 @@ namespace Emberdelve.Tests.NetInventory
         public void EquipmentDrop_FinalizationFailureRestoresExactMainOffhandAndKitState(EquipmentSlot slot, bool itemKit)
         {
             const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
-            FieldInfo sinkField = typeof(LocalInventoryAuthority).GetField("GroundSinkOverride", flags);
+            FieldInfo sinkField = typeof(PreviewInventoryCommands).GetField("GroundSinkOverride", flags);
             FieldInfo finalizeFaultField = typeof(Equipment).GetField("DropFinalizeFaultForTest", flags);
             FieldInfo rollbackFaultField = typeof(Equipment).GetField("DropRollbackFaultForTest", flags);
             FieldInfo kitField = typeof(Equipment).GetField("_kitIsItems", BindingFlags.Instance | BindingFlags.NonPublic);
-            NetRoleKind previousRole = NetRole.Current;
+            LaunchMode previousRole = PlayerView.SceneMode;
             object previousSink = sinkField.GetValue(null);
             object previousFinalizeFault = finalizeFaultField.GetValue(null);
             object previousRollbackFault = rollbackFaultField.GetValue(null);
             GameObject owner = null;
             try
             {
-                NetRole.ResetToOffline();
+                PlayerView.PreviewMode = LaunchMode.Offline;
                 owner = new GameObject("EquipmentDropHandRollback_Test"); owner.SetActive(false);
                 Inventory inventory = owner.AddComponent<Inventory>();
                 Equipment equipment = owner.AddComponent<Equipment>();
@@ -419,7 +420,7 @@ namespace Emberdelve.Tests.NetInventory
             {
                 finalizeFaultField.SetValue(null, previousFinalizeFault);
                 rollbackFaultField.SetValue(null, previousRollbackFault);
-                sinkField.SetValue(null, previousSink); NetRole.Set(previousRole);
+                sinkField.SetValue(null, previousSink); PlayerView.PreviewMode = previousRole;
                 if (owner != null) UnityEngine.Object.DestroyImmediate(owner);
             }
         }

@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using System.Collections.Generic;
 using Emberdelve.AI;
 using Emberdelve.Core;
@@ -42,7 +43,7 @@ namespace Emberdelve.Flow
             int duration, out RoyaleFloorEncounter encounter, out string reason)
         {
             encounter = null; reason = "Floor encounter is not ready";
-            if (NetRole.IsClientOnly || director == null || !director.RoyaleMode.HasValue || map == null
+            if (PlayerView.SceneMode == LaunchMode.Client || director == null || !director.RoyaleMode.HasValue || map == null
                 || !map.RuntimeMapValidationComplete || floor < 1 || floor > 3 || duration < 90) return false;
             var nav = map.RuntimeNavGrid; var layout = map.RuntimeLayout;
             if (nav == null || layout == null) return false;
@@ -140,7 +141,7 @@ namespace Emberdelve.Flow
         private void Update() { Tick(); UpdateLocalBoundary(); }
         private void UpdateLocalBoundary()
         {
-            if (Application.isBatchMode || NetRole.IsClientOnly || _director == null) return;
+            if (Application.isBatchMode || PlayerView.SceneMode == LaunchMode.Client || _director == null) return;
             var actor = _director.Player;
             var session = _director.SessionOf(actor);
             if (actor == null || session == null || session.Floor != _floor || !actor.IsInPlay || actor.IsDead
@@ -153,7 +154,7 @@ namespace Emberdelve.Flow
         private void OnDestroy() { if (_localBoundary != null) Destroy(_localBoundary.gameObject); }
         public void Tick()
         {
-            if (NetRole.IsClientOnly || _director == null) return;
+            if (PlayerView.SceneMode == LaunchMode.Client || _director == null) return;
             bool open = _director.IsRoyaleFloorOpen(_floor);
             if (FinalExit != null) FinalExit.gameObject.SetActive(open);
             _director.TryGetRoyaleFloorClock(_floor, out float elapsed, out _);

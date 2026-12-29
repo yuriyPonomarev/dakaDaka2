@@ -1,3 +1,4 @@
+using LaunchMode = Emberdelve.Components.LaunchMode;
 using Emberdelve.Core;
 using Emberdelve.Level;
 using UnityEngine;
@@ -135,7 +136,7 @@ namespace Emberdelve.Player
 
         private bool HasTargetMap(PlayerRig target)
         {
-            if (!IsDeathSpectating || !NetRole.IsClientOnly) return true;
+            if (!IsDeathSpectating || PlayerView.SceneMode != LaunchMode.Client) return true;
             var position = target.transform.position;
             bool Contains(DungeonModuleSceneAssembler map)
             {

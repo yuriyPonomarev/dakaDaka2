@@ -49,8 +49,6 @@ public static class WallSurfaceReview
         SessionState.SetBool(Pending, true);
         EditorSceneManager.OpenScene("Assets/Emberdelve/Scenes/Lobby.unity");
         Application.runInBackground = true;
-        var view = EditorWindow.GetWindow(typeof(EditorWindow).Assembly.GetType("UnityEditor.GameView", true));
-        view.Show(); view.Focus();
         EditorApplication.EnterPlaymode();
     }
 
@@ -81,17 +79,14 @@ public sealed class WallSurfaceReviewRunner : MonoBehaviour
         Directory.CreateDirectory(output);
         yield return null;
         Click("ModeSolo"); Click("DescendButton"); Click("EnterRaid");
-        RunDirector director = null;
-        float deadline = Time.realtimeSinceStartup + 90;
-        while (Time.realtimeSinceStartup < deadline)
+        Emberdelve.EditorTools.EcsReviewPlayer player;
+        float readyAt = Time.realtimeSinceStartup + 90;
+        while ((player = Emberdelve.EditorTools.EcsReviewPlayer.Find()) == null)
         {
-            director = Object.FindFirstObjectByType<RunDirector>();
-            if (director != null && director.Player != null && director.Player.IsInPlay) break;
+            if (Time.realtimeSinceStartup >= readyAt) throw new TimeoutException("No live local ECS character in the offline raid");
             yield return null;
         }
-        if (director == null || director.Player == null || !director.Player.IsInPlay) throw new Exception("No living player");
-        var player = director.Player;
-        int disabledBots = DisableBots();
+        int disabledBots = player.FreezeActors();
         for (int i = 0; i < 8; i++) yield return null;
         var walls = Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None).Where(x => x.sharedMesh != null && x.sharedMesh.name.StartsWith("WeatheredMasonry_")).ToArray();
         if (walls.Length == 0) throw new Exception("No softened walls instantiated");
@@ -107,35 +102,24 @@ public sealed class WallSurfaceReviewRunner : MonoBehaviour
         recorder = new RecorderController(config); recorder.PrepareRecording();
         if (!recorder.StartRecording()) throw new Exception("Recorder did not start");
         int first = Time.frameCount;
-        var look = player.GetComponent<Emberdelve.Movement.PlayerLook>();
-        float yaw = player.transform.eulerAngles.y;
-        Vector3 start = player.transform.position;
+        float yaw = player.Yaw;
+        Vector3 start = player.Position;
         for (int frame = 0; frame < 300; frame++)
         {
-            disabledBots += DisableBots();
+            player.RequireFrozen();
             // Ordinary character movement, camera/HUD/lighting. The user explicitly
             // requested disabling bots during environment inspection.
-            Input(player.Input, frame < 110 ? new Vector2(.35f, .7f) : Vector2.zero);
-            if (look != null) look.ApplyAimPose(yaw + (frame < 110 ? 0 : (frame - 110) * .9f), -10f);
+            player.Move(frame < 110 ? new Vector2(.35f, .7f) : Vector2.zero);
+            player.Aim(yaw + (frame < 110 ? 0 : (frame - 110) * .9f), -10f);
             if (frame == 45 || frame == 140 || frame == 245) ScreenCapture.CaptureScreenshot(Path.Combine(output, "frame-" + frame + ".png"));
             yield return null;
         }
-        Input(player.Input, null);
+        player.Release();
         recorder.StopRecording(); recorder = null;
         if (Time.frameCount < first + 300 || !player.IsInPlay) throw new Exception("Review did not finish with living player and advancing frames");
-        File.WriteAllText(Path.Combine(output, "result.txt"), "PASS seed=" + seed + " frames=" + (Time.frameCount-first) + " viewport=" + Screen.width + "x" + Screen.height + " walls=" + walls.Length + " originalColliders=" + intact + " distance=" + Vector3.Distance(start, player.transform.position) + " disabledBots=" + disabledBots + "\nOrdinary camera/HUD/lighting, bots disabled at user request, isolated save.\n");
+        File.WriteAllText(Path.Combine(output, "result.txt"), "PASS seed=" + seed + " frames=" + (Time.frameCount-first) + " viewport=" + Screen.width + "x" + Screen.height + " walls=" + walls.Length + " originalColliders=" + intact + " distance=" + Vector3.Distance(start, player.Position) + " frozenActors=" + disabledBots + "\nOrdinary camera/HUD/lighting, AI frozen in the inspection world, isolated save.\n");
         Debug.Log("[Walls] PASS " + seed);
         yield return null;
     }
-    private static int DisableBots()
-    {
-        int count = 0;
-        foreach (var bot in Object.FindObjectsByType<Emberdelve.AI.RoyaleBotController>(FindObjectsSortMode.None))
-        { bot.gameObject.SetActive(false); count++; }
-        foreach (var enemy in Object.FindObjectsByType<Emberdelve.AI.EnemyAgent>(FindObjectsSortMode.None))
-        { enemy.gameObject.SetActive(false); count++; }
-        return count;
-    }
-    private static void Input(object input, object value) => input.GetType().GetProperty("MoveOverride", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(input, value);
     private static void Click(string name) => Object.FindObjectsByType<Button>(FindObjectsInactive.Include, FindObjectsSortMode.None).Single(x => x.name == name).onClick.Invoke();
 }
