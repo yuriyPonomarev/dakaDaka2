@@ -32,6 +32,9 @@ MonoBehaviour:
   impactZones: []
   hitSlowMultiplier: 0.75
   hitSlowDuration: 1
+  hitDotKind: 0
+  hitDotDamage: 0
+  hitDotDuration: 0
   heldMoveSpeedPenalty: 12
   impactPower: 0
   impactResist: 15
@@ -56,6 +59,7 @@ MonoBehaviour:
   projectileLength: 0.5
   projectileTrailMaterial: {fileID: 2100000, guid: f7920b32ca5c58345afaa7b757cc9827, type: 2}
   recoveredAmmo: {fileID: 11400000, guid: bdaefd2c952e45e1a8478a4fdfb09b57, type: 2}
+  armorPenetration: 0
   drawTime: 0.3
   drawMoveMultiplier: 0.65
   reloadMoveMultiplier: 0.5
@@ -79,6 +83,10 @@ MonoBehaviour:
     scale: 0.9
   - time: 0.9
     scale: 0.75
+  projectilePrefab: {fileID: 0}
+  projectileSpeedMin: 0
+  projectileSplashRadius: 0
+  projectileSplashDamage: 0
   defenseRole: 1
   capabilities: 1
   blockReductionOverride: -1

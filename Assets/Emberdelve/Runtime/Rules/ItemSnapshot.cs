@@ -1,5 +1,4 @@
 using System;
-using UnityEngine;
 using Emberdelve.Data;
 
 namespace Emberdelve.Items
@@ -67,14 +66,14 @@ namespace Emberdelve.Items
     /// and the affix records. JsonUtility-compatible plain fields only.
     ///
     /// Deliberately dumb. It stores raw values, so a hand-edited or tampered file arrives as what it is - a
-    /// rarity of 7, a quantity of 0, a key that no definition owns - and <see cref="ItemInstance.TryRestore"/>
+    /// rarity of 7, a quantity of 0, a key that no definition owns - and the item catalog
     /// refuses it. Nothing in this type clamps, defaults, trims, fills in a category or mints a UID, and the
     /// helpers below only report: they never repair.
     ///
     /// R9: this JsonUtility form is a single-item transfer DTO only (JsonUtility ignores unknown fields and defaults
     /// a missing rarity to Common). Anything that is persisted goes through <see cref="ContainerSnapshot"/> /
     /// <see cref="LoadoutSnapshot"/>: versioned, strict (unknown/missing/repeated fields refused), culture-
-    /// independent exact floats, checksummed, and validated through <see cref="ItemInstance.TryRestore"/>.
+    /// independent exact floats, checksummed, and validated through the item catalog.
     /// </summary>
     [Serializable]
     public sealed class ItemSnapshot
@@ -116,47 +115,6 @@ namespace Emberdelve.Items
 
             copy.affixes = entries;
             return copy;
-        }
-
-        public string ToJson(bool pretty = false)
-        {
-            return JsonUtility.ToJson(this, pretty);
-        }
-
-        /// <summary>
-        /// Parse only. A null/blank string, a parse failure or a parse that produced no object is a refusal
-        /// with a reason and a null snapshot; a syntactically valid but semantically broken document still
-        /// parses and is left for <see cref="ItemInstance.TryValidateSnapshot"/> to refuse on the facts.
-        /// </summary>
-        public static bool TryFromJson(string json, out ItemSnapshot snapshot, out string reason)
-        {
-            snapshot = null;
-            reason = null;
-
-            if (string.IsNullOrEmpty(json) || string.IsNullOrWhiteSpace(json))
-            {
-                reason = "item snapshot json is empty";
-                return false;
-            }
-
-            try
-            {
-                snapshot = JsonUtility.FromJson<ItemSnapshot>(json);
-            }
-            catch (Exception e)
-            {
-                snapshot = null;
-                reason = $"item snapshot json could not be parsed: {e.Message}";
-                return false;
-            }
-
-            if (snapshot == null)
-            {
-                reason = "item snapshot json did not produce an item snapshot";
-                return false;
-            }
-
-            return true;
         }
 
         /// <summary>The stored UID text as a Guid, or false with the out parameter at Guid.Empty. The stored

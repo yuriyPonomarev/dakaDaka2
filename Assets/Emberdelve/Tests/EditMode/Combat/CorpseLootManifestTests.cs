@@ -73,7 +73,7 @@ namespace Emberdelve.Combat.Tests
         [Test]
         public void CapturePreservesCarriedStacksAndExactGearIdentityWithoutChangingSource()
         {
-            string before = LoadoutSnapshot.Capture(_bag, _equipment).ToJson();
+            string before = LoadoutTransfer.Capture(_bag, _equipment).ToJson();
             ulong revision = _bag.Revision;
 
             Assert.That(CorpseLootManifest.TryCapture(42, new Vector3(1.25f, 2f, -3f), _bag, _equipment,
@@ -89,7 +89,7 @@ namespace Emberdelve.Combat.Tests
             Assert.That(manifest.SourceRevision, Is.EqualTo(revision));
             Assert.That(manifest.StillMatches(_bag, _equipment), Is.True);
 
-            Assert.That(LoadoutSnapshot.Capture(_bag, _equipment).ToJson(), Is.EqualTo(before));
+            Assert.That(LoadoutTransfer.Capture(_bag, _equipment).ToJson(), Is.EqualTo(before));
             Assert.That(_bag.Revision, Is.EqualTo(revision));
             Assert.That(_bag.HoldsInstanceUid(_gearInstance.Uid), Is.True);
         }
@@ -140,7 +140,7 @@ namespace Emberdelve.Combat.Tests
         public void DeathMovesExactLoadoutIntoRegistryAndWholeLootTransferPreservesUid()
         {
             CorpseLootRegistry registry = new CorpseLootRegistry();
-            string original = LoadoutSnapshot.Capture(_bag, _equipment).ToJson();
+            string original = LoadoutTransfer.Capture(_bag, _equipment).ToJson();
             Assert.That(registry.TryCommitDeath(42, new Vector3(2f, 0f, 4f), _bag, _equipment,
                 out ulong corpseId, out string reason), Is.True, reason);
             Assert.That(corpseId, Is.GreaterThan(0));
@@ -153,7 +153,7 @@ namespace Emberdelve.Combat.Tests
 
             ItemUidRegistry recipientUidRegistry = new ItemUidRegistry();
             Assert.That(registry.TryLootAll(corpseId, _otherBag, _otherEquipment, recipientUidRegistry, out reason), Is.True, reason);
-            Assert.That(LoadoutSnapshot.Capture(_otherBag, _otherEquipment).ToJson(), Is.EqualTo(original));
+            Assert.That(LoadoutTransfer.Capture(_otherBag, _otherEquipment).ToJson(), Is.EqualTo(original));
             Assert.That(_otherBag.HoldsInstanceUid(_gearInstance.Uid), Is.True);
             Assert.That(recipientUidRegistry.TryGetOwner(_gearInstance.Uid, out string owner), Is.True);
             Assert.That(owner, Is.EqualTo(Inventory.SnapshotContainerId));
@@ -166,14 +166,14 @@ namespace Emberdelve.Combat.Tests
         public void FailedSourceClearRollsBackStagedCorpseAndLeavesLoadoutUntouched()
         {
             CorpseLootRegistry registry = new CorpseLootRegistry();
-            string original = LoadoutSnapshot.Capture(_bag, _equipment).ToJson();
+            string original = LoadoutTransfer.Capture(_bag, _equipment).ToJson();
             _bag.SetCatalog(null);
 
             Assert.That(registry.TryCommitDeath(9, Vector3.zero, _bag, _equipment, out ulong corpseId, out string reason), Is.False);
             Assert.That(reason, Does.Contain("catalog"));
             Assert.That(corpseId, Is.Zero);
             Assert.That(registry.Count, Is.Zero);
-            Assert.That(LoadoutSnapshot.Capture(_bag, _equipment).ToJson(), Is.EqualTo(original));
+            Assert.That(LoadoutTransfer.Capture(_bag, _equipment).ToJson(), Is.EqualTo(original));
             Assert.That(_bag.HoldsInstanceUid(_gearInstance.Uid), Is.True);
         }
 

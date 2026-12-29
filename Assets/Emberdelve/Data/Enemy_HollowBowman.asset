@@ -26,6 +26,12 @@ MonoBehaviour:
   rangedMinDistance: 8
   rangedMaxDistance: 14
   rangedFleeDistance: 5
+  castLaunchAngle: 0
+  castRecoverySeconds: 0
+  castReleaseFraction: 0.58
+  castUnderhandAngle: 0
+  castUnderhandReleaseFraction: 0.62
+  castUnderhandChance: 0.5
   ringsAlarm: 0
   alarmInterval: 1.5
   alarmSafeDistance: 14

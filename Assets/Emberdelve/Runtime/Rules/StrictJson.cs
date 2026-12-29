@@ -403,9 +403,6 @@ namespace Emberdelve.Items
             sb.Append('"');
         }
 
-        /// <summary>TEST-ONLY seam: a different float spelling, to prove the checksum does not depend on spelling. Null in production.</summary>
-        internal static Func<float, string> SpellFloatForTest;
-
         /// <summary>The exact bit pattern of a float as a quoted hex string. What checksums hash instead of decimal text.</summary>
         public static void AppendFloatBits(StringBuilder sb, float value)
         {
@@ -472,12 +469,6 @@ namespace Emberdelve.Items
             if (float.IsNaN(value) || float.IsInfinity(value))
             {
                 sb.Append("null");
-                return;
-            }
-
-            if (SpellFloatForTest != null)
-            {
-                sb.Append(SpellFloatForTest(value));
                 return;
             }
 

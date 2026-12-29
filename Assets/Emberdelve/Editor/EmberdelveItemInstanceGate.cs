@@ -26,7 +26,7 @@ records[0]=new AffixRecord("hearty",AffixStatKey.Constitution,3);Check(uncommon.
 Check(!(uncommon.Affixes is System.Collections.IList)&&!(uncommon.Affixes is AffixRecord[]),"immutable collection view");
 Check(ItemInstance.TryCreateNew(boots,1,AffixRarity.Rare,new[]{new AffixRecord("agile",AffixStatKey.Dexterity,2),new AffixRecord("hearty",AffixStatKey.Constitution,3)},auth,out rare,out reason),"rare distinct affixes");
 var dto=rare.ToSnapshot();dto.affixes[0].value=1;Check(rare.Affixes[0].Value==2,"snapshot alias independent");
-ItemSnapshot decoded;Check(ItemSnapshot.TryFromJson(rare.ToSnapshot().ToJson(),out decoded,out reason),"JSON read");
+ItemSnapshot decoded;Check(ItemSnapshotJson.TryFromJson(rare.ToSnapshot().ToJson(),out decoded,out reason),"JSON read");
 ItemInstance restored;Check(ItemInstance.TryRestore(decoded,auth,out restored,out reason),"strict restore");
 Check(restored.Uid==rare.Uid&&restored.Quantity==1&&restored.Affixes[0].Equals(rare.Affixes[0])&&restored.Affixes[1].Equals(rare.Affixes[1]),"exact UID and rolls roundtrip");
 ItemInstance copy;Check(rare.TryCopy(auth,out copy,out reason)&&copy.Uid==rare.Uid&&copy.Affixes[0].Equals(rare.Affixes[0]),"copy retains UID and rolls");

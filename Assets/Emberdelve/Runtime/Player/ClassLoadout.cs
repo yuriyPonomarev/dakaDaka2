@@ -713,14 +713,14 @@ namespace Emberdelve.Player
             _ammo.Clear();
             foreach (var entry in saved.loaded)
             {
-                var weapon = OfflineAmmunition.ResolveWeapon(_rig.Inventory.Catalog, entry.weaponId);
+                var weapon = AmmoCarryRules.ResolveWeapon(_rig.Inventory.Catalog, entry.weaponId);
                 var state = CreateAmmo(weapon, saved.CarriedCount(entry.weaponId), AmmoCarryRules.Capacity(_appliedClass, entry.weaponId), poolId: entry.uid);
                 state.magazine = entry.magazine;
             }
             // Loose ammunition survives even when no matching weapon is currently worn/carried.
             foreach (var entry in saved.carried)
             {
-                var weapon = OfflineAmmunition.ResolveWeapon(_rig.Inventory.Catalog, entry.weaponId);
+                var weapon = AmmoCarryRules.ResolveWeapon(_rig.Inventory.Catalog, entry.weaponId);
                 CreateAmmo(weapon, entry.quantity, AmmoCarryRules.Capacity(_appliedClass, entry.weaponId), poolId: "reserve:" + entry.weaponId);
             }
             for (int i = 0; i < SlotCapacity; i++)

@@ -90,12 +90,12 @@ namespace Emberdelve.Combat.Tests
         [Test]
         public void PlayerCorpseRetainsEquipmentSlotsAndBagOriginsAfterTransfer()
         {
-            var equipped = LoadoutSnapshot.Capture(_sourceBag, _sourceEquipment);
+            var equipped = LoadoutTransfer.Capture(_sourceBag, _sourceEquipment);
             var gearEntry = equipped.bag.entries.Single(e => e.item.uid == _gear.Uid.ToString("N"));
             equipped.bag.entries = equipped.bag.entries.Where(e => e != gearEntry).ToArray();
             gearEntry.slot = _gear.Definition.equipSlot.ToString(); gearEntry.x = 0; gearEntry.y = 0;
             equipped.equipment.entries = new[] { gearEntry }; equipped.Seal();
-            Assert.That(LoadoutSnapshot.TryRestore(equipped, _sourceBag, _sourceEquipment, null, out string reason), Is.True, reason);
+            Assert.That(LoadoutTransfer.TryRestore(equipped, _sourceBag, _sourceEquipment, null, out string reason), Is.True, reason);
             Assert.That(CorpseLootManifest.TryCapture(37, Vector3.zero, _sourceBag, _sourceEquipment, out var manifest, out reason), Is.True, reason);
             Assert.That(CorpseContainerModel.TryCreate(manifest, out var corpse, out reason), Is.True, reason);
             Assert.That(corpse.Width, Is.EqualTo(10)); Assert.That(corpse.Height, Is.EqualTo(6));

@@ -32,13 +32,22 @@ MonoBehaviour:
   impactZones: []
   hitSlowMultiplier: 1
   hitSlowDuration: 0
+  hitDotKind: 0
+  hitDotDamage: 0
+  hitDotDuration: 0
   heldMoveSpeedPenalty: 8
   impactPower: 8
   impactResist: 20
   guardMoveMultiplier: 0.65
+  rangedGuardShape: 0
+  impactGuard: 0
+  impactGuardDuration: 0.35
+  impactGuardResistance: 10
+  impactGuardRearmDelay: 0.65
   canRiposte: 0
   riposteWindow: 1
   riposteDamageMultiplier: 1.5
+  parryBladeRegion: {x: 0, y: 1}
   riposteSwingPatterns: 
   riposteStrikeGap: 0.1
   twoHanded: 0
@@ -48,18 +57,28 @@ MonoBehaviour:
   projectileSpeed: 36
   projectileRadius: 0.07
   projectileLength: 0.9
+  projectileTrailMaterial: {fileID: 0}
   recoveredAmmo: {fileID: 0}
+  armorPenetration: 0
   drawTime: 0.8
+  drawMoveMultiplier: 0.55
+  reloadMoveMultiplier: 1
+  releaseRecoverySeconds: 0
   minChargeToFire: 0.18
   minChargeDamageScale: 0.45
   magazineSize: 7
   reloadTime: 1.7
+  reloadWhileHeld: 0
   falloffStartRange: 16
   falloffEndRange: 42
   falloffMinScale: 0.45
   projectileGravity: 0
   projectileMaxFlightTime: 0
   projectileFalloff: []
+  projectilePrefab: {fileID: 0}
+  projectileSpeedMin: 0
+  projectileSplashRadius: 0
+  projectileSplashDamage: 0
   defenseRole: 2
   capabilities: 3
   blockReductionOverride: -1

@@ -107,7 +107,7 @@ namespace Emberdelve.Level.Tests
             enemies[0].gameObject.SetActive(false);
 
             JoinHuman();
-            string kit = LoadoutSnapshot.Capture(_player.Inventory, _player.Equipment).ToJson();
+            string kit = LoadoutTransfer.Capture(_player.Inventory, _player.Equipment).ToJson();
             Assert.False(population.Tick(0, false, out _));
             Assert.False(population.Tick(14, true, out _), "Admission delay is unchanged");
             Assert.False(population.Tick(15, false, out _), "A pending map ACK still blocks admission");
@@ -152,7 +152,7 @@ namespace Emberdelve.Level.Tests
                 Assert.That(_director.SessionOf(_player).Floor, Is.EqualTo(floor));
                 Assert.False(_player.IsInFloorTransit);
                 Assert.That(floors.ReservedCount(floor), Is.EqualTo(1));
-                Assert.That(LoadoutSnapshot.Capture(_player.Inventory, _player.Equipment).ToJson(), Is.EqualTo(kit));
+                Assert.That(LoadoutTransfer.Capture(_player.Inventory, _player.Equipment).ToJson(), Is.EqualTo(kit));
             }
             Assert.That(spawnCalls, Is.Zero);
             Assert.False(_director.SessionOf(_player).HasResult);

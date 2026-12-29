@@ -45,14 +45,14 @@ namespace Emberdelve.Items
         {
             if (bag == null || equipment == null || !ReferenceEquals(equipment.BagPartner(), bag) ||
                 bag.Revision != SourceRevision) return false;
-            LoadoutSnapshot current = LoadoutSnapshot.Capture(bag, equipment);
+            LoadoutSnapshot current = LoadoutTransfer.Capture(bag, equipment);
             return current != null && string.Equals(current.checksum, _loadout.checksum, StringComparison.Ordinal);
         }
 
         /// <summary>
         /// Captures the current bag and equipment without changing them. Refuses broken pairing, missing content,
         /// checksum drift, malformed gear identities, or duplicate identities across the two containers.
-        /// Full catalog/slot validation remains the responsibility of LoadoutSnapshot.TryRestore at the destination.
+        /// Full catalog/slot validation remains the responsibility of LoadoutTransfer.TryRestore at the destination.
         /// </summary>
         public static bool TryCapture(int sourcePlayerId, Vector3 worldPosition, Inventory bag, Equipment equipment,
             out CorpseLootManifest manifest, out string reason)
@@ -81,7 +81,7 @@ namespace Emberdelve.Items
                 return false;
             }
 
-            LoadoutSnapshot captured = LoadoutSnapshot.Capture(bag, equipment);
+            LoadoutSnapshot captured = LoadoutTransfer.Capture(bag, equipment);
             if (captured == null || captured.bag == null || captured.equipment == null ||
                 !captured.ChecksumMatches() || !captured.bag.ChecksumMatches() || !captured.equipment.ChecksumMatches())
             {

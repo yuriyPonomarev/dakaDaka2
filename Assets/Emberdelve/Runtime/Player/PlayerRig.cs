@@ -860,7 +860,7 @@ namespace Emberdelve.Player
             // Restoring gear may publish weapon changes. Suppress intermediate metadata seeds;
             // the final ClassApply below replaces the authority record with the validated kit/ammo.
             _kitSeedSuppress++;
-            try { Emberdelve.Items.OfflineProfileSession.ApplyPrepared(this); }
+            try { Emberdelve.Items.PreviewProfile.ApplyPrepared(this); }
             finally { _kitSeedSuppress--; }
 #endif
             SeedKit(KitSeedReason.ClassApply);

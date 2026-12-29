@@ -157,7 +157,7 @@ namespace Emberdelve.Combat.Tests
         [Test] public void HeldTorchUsesItsOwnMeleeWithoutMovingBagOrEquipment()
         {
             ulong stack = TorchStack();
-            string before = LoadoutSnapshot.Capture(_rig.Inventory, _rig.Equipment).ToJson();
+            string before = LoadoutTransfer.Capture(_rig.Inventory, _rig.Equipment).ToJson();
             var main = _rig.Equipment.MainHandInstance(0);
             int epoch = _rig.WeaponChangeCount;
             Hold(stack);
@@ -172,11 +172,11 @@ namespace Emberdelve.Combat.Tests
             Assert.That(_rig.IsGuarding, Is.False);
             Assert.That(_rig.WeaponChangeCount, Is.GreaterThan(epoch));
             Assert.That(_rig.Equipment.MainHandInstance(0), Is.SameAs(main));
-            Assert.That(LoadoutSnapshot.Capture(_rig.Inventory, _rig.Equipment).ToJson(), Is.EqualTo(before));
+            Assert.That(LoadoutTransfer.Capture(_rig.Inventory, _rig.Equipment).ToJson(), Is.EqualTo(before));
             Stow(0);
             Assert.That(_rig.ActiveWeapon, Is.SameAs(_character.primaryWeapon));
             Assert.That(_rig.HeldMeleeWeapon, Is.Null);
-            Assert.That(LoadoutSnapshot.Capture(_rig.Inventory, _rig.Equipment).ToJson(), Is.EqualTo(before));
+            Assert.That(LoadoutTransfer.Capture(_rig.Inventory, _rig.Equipment).ToJson(), Is.EqualTo(before));
         }
 
         [Test] public void DifferentTorchIdentityChangesEpochButRepeatedSelectionDoesNot()
@@ -455,7 +455,7 @@ namespace Emberdelve.Combat.Tests
             Assert.That(melee.TryBeginSwing(), Is.True);
             int swing = melee.LastSwingId, epoch = _rig.WeaponChangeCount;
             ulong revision = _rig.Inventory.Revision;
-            string before = LoadoutSnapshot.Capture(_rig.Inventory, _rig.Equipment).ToJson();
+            string before = LoadoutTransfer.Capture(_rig.Inventory, _rig.Equipment).ToJson();
             var underlying = _rig.Equipment.MainHandInstance(0);
             _ground.FailPublication = failPublication;
             var authority = _rig.Inventory.CommandAuthority;
@@ -472,7 +472,7 @@ namespace Emberdelve.Combat.Tests
                 Assert.That(_rig.Inventory.HeldStackId, Is.EqualTo(stack));
                 Assert.That(_rig.Inventory.Slots.Single(s => s.StackId == stack).Instance, Is.SameAs(item));
                 Assert.That(_rig.Inventory.Revision, Is.EqualTo(revision));
-                Assert.That(LoadoutSnapshot.Capture(_rig.Inventory, _rig.Equipment).ToJson(), Is.EqualTo(before));
+                Assert.That(LoadoutTransfer.Capture(_rig.Inventory, _rig.Equipment).ToJson(), Is.EqualTo(before));
                 Assert.That(_rig.WeaponChangeCount, Is.EqualTo(epoch));
                 Assert.That(_rig.ActiveWeapon, Is.SameAs(_torch.grantedWeapon));
                 Assert.That(melee.Weapon, Is.SameAs(_torch.grantedWeapon));

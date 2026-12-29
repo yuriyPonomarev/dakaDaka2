@@ -115,7 +115,7 @@ namespace Emberdelve.Flow
             RunContext.SelectClass(Emberdelve.Skills.SkillLoadoutStore.Apply(_selected)); // the chosen skill kit rides on the class that enters the raid
             RunContext.SelectRoyaleMode(RunContext.SelectedRoyaleMode ?? RoyalePartyMode.Solo);
             RunContext.ClearNextRaidSeed();
-            if (!Emberdelve.Items.OfflineProfileSession.DepartEcs(out string reason))
+            if (!Emberdelve.Items.OfflineProfileSession.DepartEcs(RunContext.SelectedRoyaleMode.HasValue, out string reason))
             {
                 GameEvents.RaiseToast(reason);
                 GetComponent<RaidPreparationScreen>()?.ShowFailure(reason);

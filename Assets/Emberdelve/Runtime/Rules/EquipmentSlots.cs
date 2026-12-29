@@ -3,6 +3,44 @@ using System;
 namespace Emberdelve.Data
 {
     /// <summary>
+    /// Which equipment slot an item belongs in, or None when it is carried rather than worn. The slot is
+    /// data: Equipment never branches on an item id or a display name, and a new slot is one enum value plus
+    /// one place in the equipment screen.
+    /// </summary>
+    public enum EquipmentSlot
+    {
+        None = 0,
+        Weapon = 1,
+        OffHand = 2,
+        Head = 3,
+        Chest = 4,
+        Legs = 5,
+        /// <summary>Back / cloak slot (U2B11). Appended, never reordered: assets store the integer.</summary>
+        Back = 6,
+        /// <summary>Gloves / gauntlets (D3b). Appended, never reordered: assets and saves store the integer.</summary>
+        Hands = 7,
+        /// <summary>Boots (D3b). Footpad Boots moved here from <see cref="Legs"/>; Legs stays for trousers and old saves.</summary>
+        Feet = 8,
+        /// <summary>Necklace (D3b). Jewelry: no armour, rolls the Jewelry affix family.</summary>
+        Necklace = 9,
+        /// <summary>
+        /// First ring slot (D3b). A ring item authors RingLeft as its canonical slot and may be worn in either ring
+        /// slot (<see cref="EquipmentSlots.Accepts"/>); the two ring slots are otherwise independent.
+        /// </summary>
+        RingLeft = 10,
+        /// <summary>Second ring slot (D3b). See <see cref="RingLeft"/>.</summary>
+        RingRight = 11,
+        /// <summary>
+        /// Main hand of weapon set 2 (D3c). Nothing authors this slot: a weapon item authors <see cref="Weapon"/> and
+        /// <see cref="EquipmentSlots.Accepts"/> lets it stand in either main-hand slot, the way a ring fits either ring slot.
+        /// Weapon (set 1) and this slot (set 2) are the two sets' main hands; the set that is NOT active contributes no stats.
+        /// </summary>
+        AltWeapon = 12,
+        /// <summary>Off hand of weapon set 2 (D3c). A shield or off-hand item authors <see cref="OffHand"/> and fits either off-hand slot.</summary>
+        AltOffHand = 13,
+    }
+
+    /// <summary>
     /// D3b: pure rules over <see cref="EquipmentSlot"/> that more than one place needs. An item definition authors ONE
     /// slot (<see cref="ItemData.equipSlot"/>); the only family with more than one place to stand is the ring: a ring
     /// authors <see cref="EquipmentSlot.RingLeft"/> and is accepted by either ring slot. Every other slot accepts

@@ -125,11 +125,11 @@ namespace Emberdelve.Tests.Combat
             var state = NetworkLoadoutState.Capture(_source, _sourceGear);
             Assert.GreaterOrEqual(state.Stacks.Length, 2);
             state.Stacks[1].Id = state.Stacks[0].Id;
-            string before = LoadoutSnapshot.Capture(_target, _targetGear).ToJson();
+            string before = LoadoutTransfer.Capture(_target, _targetGear).ToJson();
             ulong revision = _target.Revision;
             PlayerView.PreviewMode = LaunchMode.Client;
             Assert.IsFalse(state.TryApply(_target, _targetGear, out _));
-            Assert.AreEqual(before, LoadoutSnapshot.Capture(_target, _targetGear).ToJson());
+            Assert.AreEqual(before, LoadoutTransfer.Capture(_target, _targetGear).ToJson());
             Assert.AreEqual(revision, _target.Revision);
         }
 
@@ -145,11 +145,11 @@ namespace Emberdelve.Tests.Combat
         {
             var state = NetworkLoadoutState.Capture(_source, _sourceGear);
             state.Loadout.bag.entries[0].item.quantity += 1;
-            string before = LoadoutSnapshot.Capture(_target, _targetGear).ToJson();
+            string before = LoadoutTransfer.Capture(_target, _targetGear).ToJson();
             ulong revision = _target.Revision;
             PlayerView.PreviewMode = LaunchMode.Client;
             Assert.IsFalse(state.TryApply(_target, _targetGear, out _));
-            Assert.AreEqual(before, LoadoutSnapshot.Capture(_target, _targetGear).ToJson());
+            Assert.AreEqual(before, LoadoutTransfer.Capture(_target, _targetGear).ToJson());
             Assert.AreEqual(revision, _target.Revision);
         }
 
@@ -212,10 +212,10 @@ namespace Emberdelve.Tests.Combat
             var usable = _source.Slots.First(s => QuickBeltRules.CanStore(s.Item));
             var state = NetworkLoadoutState.Capture(_source, _sourceGear);
             state.HeldStackId = usable.StackId;
-            string before = LoadoutSnapshot.Capture(_target, _targetGear).ToJson();
+            string before = LoadoutTransfer.Capture(_target, _targetGear).ToJson();
             PlayerView.PreviewMode = LaunchMode.Client;
             Assert.IsFalse(state.TryApply(_target, _targetGear, out _));
-            Assert.AreEqual(before, LoadoutSnapshot.Capture(_target, _targetGear).ToJson());
+            Assert.AreEqual(before, LoadoutTransfer.Capture(_target, _targetGear).ToJson());
             Assert.AreEqual(0, _target.HeldStackId);
         }
 

@@ -167,6 +167,9 @@ namespace Emberdelve.EditorTools
                 Time(greatRL, 0.679f, 0.234f, 0.054f, 0.825f, 0.65f);       // spare wide slash
                 Time(greatLR, 0.679f, 0.234f, 0.054f, 0.825f, 0.65f);       // attack 2, transition 0.967
                 SwingPatternData cut3 = Cut(great, "Pattern_GreatCut3", "great_cut_3", greatRL, -35f, true, 3, 0.757f, 0.233f, 0.727f, 0.825f, 0.65f);
+                // Keep the spare overhead's saved timings aligned with the third attack on rebuild.
+                Time(greatOverhead, cut3.windupTime, cut3.activeTime, cut3.recoveryTime,
+                    cut3.windupMoveMultiplier, cut3.activeMoveMultiplier);
                 Time(greatRiposte, 0.333f, 0.167f, 0.333f, 0.85f, 0.85f);
                 LongswordPaths(greatLR, cut3, greatRiposte);
                 Assign(great, greatLR, greatRL, greatOverhead, greatThrust, greatRiposte, cut3);

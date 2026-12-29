@@ -7,7 +7,7 @@ namespace Emberdelve.Items
     /// <summary>Physical utility pockets use reserved cells beside the bag grid; each holds one stack.</summary>
     public static class QuickBeltRules
     {
-        public const int SlotCount = 6;
+        public const int SlotCount = LoadoutSnapshot.BeltSlotCount;
         public static Vector2Int Cell(int slot, int bagWidth) => slot >= 0 && slot < SlotCount
             ? new Vector2Int(bagWidth + slot, 0) : new Vector2Int(-1, -1);
         public static bool TryGetSlot(Vector2Int cell, int bagWidth, out int slot)

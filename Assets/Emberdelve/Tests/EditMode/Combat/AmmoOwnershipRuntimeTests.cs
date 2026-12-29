@@ -115,7 +115,7 @@ namespace Emberdelve.Combat.Tests
             Assert.That(_authority.TryGetKit(rig.CombatId, out var view), Is.True);
             return view;
         }
-        private static OfflineAmmunition Capture(PlayerRig rig) => rig.Loadout.CapturePreparedAmmo(LoadoutSnapshot.Capture(rig.Inventory, rig.Equipment));
+        private static OfflineAmmunition Capture(PlayerRig rig) => rig.Loadout.CapturePreparedAmmo(LoadoutTransfer.Capture(rig.Inventory, rig.Equipment));
         private InventoryCommandResult Drop(PlayerRig rig, ItemInstance item, bool fromBag)
         {
             ulong stackId = fromBag ? rig.Inventory.Slots.Single(s => s.UidText == item.UidText).StackId : 0;
@@ -218,7 +218,7 @@ namespace Emberdelve.Combat.Tests
             DestroyActor(_a); _a = null;
             Advance(0.125f);
             var registry = new ItemUidRegistry();
-            var recipient = LoadoutSnapshot.Capture(_b.Inventory, _b.Equipment);
+            var recipient = LoadoutTransfer.Capture(_b.Inventory, _b.Equipment);
             Assert.That(registry.TryReplaceOwner(Inventory.SnapshotContainerId,
                 recipient.bag.entries.Where(e => !string.IsNullOrEmpty(e.item.uid)).Select(e => Guid.Parse(e.item.uid)).ToArray(), out why), Is.True, why);
             Assert.That(registry.TryReplaceOwner(Equipment.SnapshotContainerId,
@@ -253,7 +253,7 @@ namespace Emberdelve.Combat.Tests
         {
             var item = _a.Equipment.MainHandInstance(1);
             if (fromBag) Assert.That(_a.Equipment.TryUnequip(EquipmentSlot.AltWeapon, out var why), Is.True, why);
-            string before = LoadoutSnapshot.Capture(_a.Inventory, _a.Equipment).ToJson();
+            string before = LoadoutTransfer.Capture(_a.Inventory, _a.Equipment).ToJson();
             string ammo = Capture(_a).ToJson();
             ulong revision = _a.Inventory.Revision;
             _ground.FailPublication = true;
@@ -261,7 +261,7 @@ namespace Emberdelve.Combat.Tests
             Assert.That(result.Accepted, Is.False); Assert.That(result.Changed, Is.False);
             Assert.That(_ground.Cancelled, Is.True); Assert.That(_ground.Item, Is.Null);
             Assert.That(_a.Inventory.Revision, Is.EqualTo(revision));
-            Assert.That(LoadoutSnapshot.Capture(_a.Inventory, _a.Equipment).ToJson(), Is.EqualTo(before));
+            Assert.That(LoadoutTransfer.Capture(_a.Inventory, _a.Equipment).ToJson(), Is.EqualTo(before));
             Assert.That(Capture(_a).ToJson(), Is.EqualTo(ammo));
             Assert.That(Capture(_a).LoadedCount(item.UidText), Is.EqualTo(1));
             if (fromBag) Equip(_a, item);

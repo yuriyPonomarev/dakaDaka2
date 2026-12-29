@@ -134,7 +134,7 @@ namespace Emberdelve.Items
             Array.Sort(entries, (a, b) => CompareEntries(a, b, grid));
         }
 
-        internal static int CompareEntries(ContainerEntry a, ContainerEntry b, bool grid)
+        public static int CompareEntries(ContainerEntry a, ContainerEntry b, bool grid)
         {
             if (a == null || b == null) return a == null ? (b == null ? 0 : 1) : -1;
 
@@ -168,7 +168,7 @@ namespace Emberdelve.Items
         }
 
         /// <summary>Exact (ordinal, case-sensitive) slot name read. "None", "weapon", "" and numbers are not slots.</summary>
-        internal static bool TryParseSlot(string name, out EquipmentSlot slot)
+        public static bool TryParseSlot(string name, out EquipmentSlot slot)
         {
             slot = EquipmentSlot.None;
             if (string.IsNullOrEmpty(name)) return false;
@@ -207,7 +207,7 @@ namespace Emberdelve.Items
             return !string.IsNullOrEmpty(checksum) && string.Equals(checksum, ComputeChecksum(), StringComparison.Ordinal);
         }
 
-        internal static string ChecksumOf(string canonicalBody)
+        public static string ChecksumOf(string canonicalBody)
         {
             using (SHA256 sha = SHA256.Create())
             {
@@ -220,7 +220,7 @@ namespace Emberdelve.Items
         }
 
         /// <summary>True when the text has the exact "sha256:" + 64 lowercase hex shape.</summary>
-        internal static bool IsChecksumShape(string text)
+        public static bool IsChecksumShape(string text)
         {
             if (string.IsNullOrEmpty(text) || text.Length != ChecksumPrefix.Length + 64) return false;
             if (!text.StartsWith(ChecksumPrefix, StringComparison.Ordinal)) return false;
@@ -495,7 +495,7 @@ namespace Emberdelve.Items
     /// changes in-memory data, never a file. The loadout wrapper and its containers share one version number, so a
     /// container-only change still bumps both and migrates both.
     /// </summary>
-    internal static class ContainerSchema
+    public static class ContainerSchema
     {
         private static readonly Dictionary<int, MigrationStep> Steps = CreateProductionSteps();
 
@@ -751,7 +751,7 @@ namespace Emberdelve.Items
         /// Reads the root's schemaVersion; newer is refused, current passes, older runs the registered chain (integrity
         /// check on the original first). <paramref name="migrated"/> tells the caller the tree was rewritten and must be re-sealed.
         /// </summary>
-        public static bool TryReadVersionAndUpgrade(JsonNode root, string what, out bool migrated, out string reason)
+        internal static bool TryReadVersionAndUpgrade(JsonNode root, string what, out bool migrated, out string reason)
         {
             migrated = false;
 

@@ -67,7 +67,7 @@ namespace Emberdelve.Combat.Tests
 
         [Test] public void TwoDescentsKeepExactRigLoadoutAmmoAndOnlyFloorThreeAllowsExtraction()
         {
-            var loadout = LoadoutSnapshot.Capture(_rig.Inventory, _rig.Equipment);
+            var loadout = LoadoutTransfer.Capture(_rig.Inventory, _rig.Equipment);
             string items = loadout.ToJson(), ammo = JsonUtility.ToJson(_rig.Loadout.CapturePreparedAmmo(loadout));
             float health = _rig.CurrentHealth;
             var oldGate = new GameObject("OldFloorExit"); _portals.Add(oldGate);
@@ -92,7 +92,7 @@ namespace Emberdelve.Combat.Tests
                 Assert.True(_director.TryArriveAtNextFloor(_rig, floor + 1, new Vector3(floor * 100, 0, 0), Quaternion.identity, out reason), reason);
                 typeof(RunDirector).GetField("_startedAt", Private).SetValue(_director, Time.unscaledTime - (floor + 1) * 90f);
                 Assert.That(_session.Rig, Is.SameAs(_rig)); Assert.That(_session.Floor, Is.EqualTo(floor + 1));
-                var carried = LoadoutSnapshot.Capture(_rig.Inventory, _rig.Equipment);
+                var carried = LoadoutTransfer.Capture(_rig.Inventory, _rig.Equipment);
                 Assert.That(carried.ToJson(), Is.EqualTo(items));
                 Assert.That(JsonUtility.ToJson(_rig.Loadout.CapturePreparedAmmo(carried)), Is.EqualTo(ammo));
                 Assert.That(_rig.CurrentHealth, Is.EqualTo(health)); Assert.False(_session.HasResult);
@@ -200,7 +200,7 @@ namespace Emberdelve.Combat.Tests
                 Assert.IsNull(FloorContentSpawner.CreateForFloor(stage.RuntimeLayout, stage.RuntimeNavGrid,
                     _director.Config, _director, stage.transform, 2, out _), "Duplicate content must not mint another floor population");
                 Assert.False(coordinator.TryPrepare(3, layout, catalog, plan, new Vector3(1000, 0, 1000), out _));
-                string carried = LoadoutSnapshot.Capture(_rig.Inventory, _rig.Equipment).ToJson();
+                string carried = LoadoutTransfer.Capture(_rig.Inventory, _rig.Equipment).ToJson();
                 Assert.False(coordinator.TryReserveIncoming(_rig, 2, out _));
                 Assert.True(Portal(1, _rig.InteractionOrigin).TryEnter(_rig, out reason), reason);
                 Assert.True(coordinator.TryReserveIncoming(_rig, 2, out reason), reason);
@@ -243,13 +243,13 @@ namespace Emberdelve.Combat.Tests
                 Assert.True(CombatSenders.Authorize(bot.CombatSender, bot.CombatId, out _));
                 Assert.False(CombatSenders.Authorize(bot.CombatSender, _rig.CombatId, out _));
                 Assert.False(coordinator.TrySpawnBot(2, 2, prefab, _session.Class, out _, out _));
-                string botKit = LoadoutSnapshot.Capture(bot.Inventory, bot.Equipment).ToJson();
+                string botKit = LoadoutTransfer.Capture(bot.Inventory, bot.Equipment).ToJson();
                 Assert.True(_director.TryStartRoyaleFloor(2, 120, out reason), reason);
                 Assert.False(coordinator.TrySpawnBot(2, 2, prefab, _session.Class, out _, out _), "No refill after clock start");
                 Assert.True(coordinator.TryArrive(bot, 2, out reason), reason);
                 Assert.False(bot.IsInFloorTransit);
                 Assert.That(bot.transform.position, Is.EqualTo(stage.RuntimeLayout.PlayerSpawnWorld(1) + Vector3.up * .15f));
-                Assert.That(LoadoutSnapshot.Capture(bot.Inventory, bot.Equipment).ToJson(), Is.EqualTo(botKit));
+                Assert.That(LoadoutTransfer.Capture(bot.Inventory, bot.Equipment).ToJson(), Is.EqualTo(botKit));
                 Assert.False(coordinator.TryArrive(bot, 2, out _));
                 var brain = bot.GetComponent<Emberdelve.AI.RoyaleBotController>();
                 Assert.NotNull(brain); Assert.That(brain.Floor, Is.EqualTo(2));
@@ -273,7 +273,7 @@ namespace Emberdelve.Combat.Tests
                 Physics.SyncTransforms();
                 Assert.True(coordinator.TryArrive(_rig, 2, out reason), reason);
                 Assert.That(_rig.transform.position, Is.EqualTo(stage.RuntimeLayout.PlayerSpawnWorld(0) + Vector3.up * .15f));
-                Assert.That(LoadoutSnapshot.Capture(_rig.Inventory, _rig.Equipment).ToJson(), Is.EqualTo(carried));
+                Assert.That(LoadoutTransfer.Capture(_rig.Inventory, _rig.Equipment).ToJson(), Is.EqualTo(carried));
                 Assert.That(_session.Floor, Is.EqualTo(2)); Assert.False(_session.HasResult);
                 Assert.False(coordinator.TryArrive(_rig, 2, out _));
                 Assert.False(coordinator.TryDiscardUnused(2));

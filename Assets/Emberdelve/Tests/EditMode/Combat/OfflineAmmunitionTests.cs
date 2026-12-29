@@ -335,7 +335,7 @@ namespace Emberdelve.Combat.Tests
             var copy = ammo.Clone(); copy.loaded[0].magazine = 0;
             Assert.That(ammo.LoadedCount(WeaponUid), Is.EqualTo(1), "clone must own its records");
             ammo.loaded = new[] { ammo.loaded[0], ammo.loaded[0].Clone() };
-            Assert.That(OfflineAmmunition.TryFromJson(ammo.ToJson(), out _, out _), Is.False);
+            Assert.That(AmmunitionJson.TryFromJson(ammo.ToJson(), out _, out _), Is.False);
             ammo.loaded = new[] { ammo.loaded[0] }; ammo.loaded[0].magazine = -1;
             Assert.That(ammo.TryValidate(owned, _catalog, _character, out _), Is.False);
             ammo.loaded[0].magazine = 1; ammo.loaded[0].weaponId = "unknown";
@@ -346,7 +346,7 @@ namespace Emberdelve.Combat.Tests
             Assert.That(ammo.TryValidate(owned, _catalog, _character, out _), Is.False);
             ammo = new OfflineAmmunition(); ammo.SetReserve(WeaponId, 1, false);
             ammo.carried = new[] { ammo.carried[0], ammo.carried[0].Clone() };
-            Assert.That(OfflineAmmunition.TryFromJson(ammo.ToJson(), out _, out _), Is.False);
+            Assert.That(AmmunitionJson.TryFromJson(ammo.ToJson(), out _, out _), Is.False);
             Assert.Throws<ArgumentException>(() => new OfflineAmmunition().SetLoaded(WeaponUid, WeaponId, -1));
         }
         [Test] public void ReserveCapacityUsesMatchingSlotAndUnknownFallbackWithoutNegativeCapacity()
@@ -461,7 +461,7 @@ namespace Emberdelve.Combat.Tests
         {
             PrepareLoaded(); _profile.Dispose();
             var envelope = UnityEngine.JsonUtility.FromJson<OfflineProfileEnvelope>(File.ReadAllText(_path));
-            Assert.That(OfflineAmmunition.TryFromJson(envelope.ammunition, out var ammo, out var why), Is.True, why);
+            Assert.That(AmmunitionJson.TryFromJson(envelope.ammunition, out var ammo, out var why), Is.True, why);
             ammo.SetReserve(WeaponId, 0, false); envelope.ammunition = ammo.ToJson();
             string altered = UnityEngine.JsonUtility.ToJson(envelope);
             File.WriteAllText(_path, altered);

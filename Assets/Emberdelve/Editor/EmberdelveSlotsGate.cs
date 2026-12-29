@@ -642,19 +642,19 @@ namespace Emberdelve.EditorTools
 
             // ---- snapshot: slots by name, exact restore
             string beforeRestore = State();
-            LoadoutSnapshot saved = LoadoutSnapshot.Capture(_bag, _gear);
+            LoadoutSnapshot saved = LoadoutTransfer.Capture(_bag, _gear);
             string json = saved.ToJson();
             Check(saved.schemaVersion == 6 && saved.equipment.schemaVersion == 6 && json.Contains("\"slot\":\"RingLeft\"") && json.Contains("\"slot\":\"RingRight\"") && json.Contains("\"slot\":\"Feet\"") &&
                   json.Contains("\"slot\":\"Hands\"") && json.Contains("\"slot\":\"Necklace\"") && !json.Contains("\"Legs\""), "the snapshot is version 6 and names the new slots; nothing is in Legs");
             _gear.ClearToBare();
             _bag.Clear();
-            Check(LoadoutSnapshot.TryRestoreJson(json, _bag, _gear, null, out why), "the loadout restores from its JSON: " + why);
+            Check(LoadoutTransfer.TryRestoreJson(json, _bag, _gear, null, out why), "the loadout restores from its JSON: " + why);
             string afterRestore = State();
             Check(afterRestore == beforeRestore, "restored state equals the saved state exactly (uids per slot, health, gear score; the bag revision is excluded: Clear and the restore each commit one)\n  before: " + beforeRestore + "\n  after:  " + afterRestore);
             Check(WornUid(EquipmentSlot.RingLeft) == r1.Uid && WornUid(EquipmentSlot.RingRight) == r2.Uid, "each ring is back in its own ring slot");
 
             // restoring over the same state twice accumulates nothing
-            Check(LoadoutSnapshot.TryRestoreJson(json, _bag, _gear, null, out why) && Mathf.Approximately(_rig.MaxHealth, baseHp + 35f), "a second restore adds nothing: " + why);
+            Check(LoadoutTransfer.TryRestoreJson(json, _bag, _gear, null, out why) && Mathf.Approximately(_rig.MaxHealth, baseHp + 35f), "a second restore adds nothing: " + why);
 
             // a forged slot assignment is refused and changes nothing
             ContainerSnapshot gearOnly = _gear.ToContainerSnapshot();

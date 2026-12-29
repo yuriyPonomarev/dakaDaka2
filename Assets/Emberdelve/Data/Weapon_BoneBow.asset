@@ -75,6 +75,10 @@ MonoBehaviour:
   projectileGravity: 9.81
   projectileMaxFlightTime: 2
   projectileFalloff: []
+  projectilePrefab: {fileID: 0}
+  projectileSpeedMin: 0
+  projectileSplashRadius: 0
+  projectileSplashDamage: 0
   defenseRole: 1
   capabilities: 0
   blockReductionOverride: -1

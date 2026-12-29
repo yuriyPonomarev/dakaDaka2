@@ -23,6 +23,21 @@ MonoBehaviour:
   attackTelegraphHeight: 0.5
   attackTelegraphCone: 110.54
   telegraphColor: {r: 1, g: 0.32, b: 0.18, a: 1}
+  rangedMinDistance: 6
+  rangedMaxDistance: 14
+  rangedFleeDistance: 3.5
+  castLaunchAngle: 0
+  castRecoverySeconds: 0
+  castReleaseFraction: 0.58
+  castUnderhandAngle: 0
+  castUnderhandReleaseFraction: 0.62
+  castUnderhandChance: 0.5
+  ringsAlarm: 0
+  alarmInterval: 1.5
+  alarmSafeDistance: 14
+  wakeDurationOverride: 0
+  meleeRetreatDistance: 0
+  meleeRetreatSpeed: 0
   patrolSpeed: 1.05
   chaseSpeed: 2.7
   patrolRadius: 6

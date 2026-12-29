@@ -2,64 +2,27 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text;
 using Emberdelve.Core;
 using Emberdelve.Data;
 using UnityEngine;
 
 namespace Emberdelve.Items
 {
-    public enum PreparationArea { Stash, Bag, Equipment }
-
-    public sealed class PreparationState
-    {
-        public long Revision;
-        public int Gold;
-        public string ActiveRaid = "";
-        public string Supplied = "";
-        public ContainerSnapshot Stash;
-        public LoadoutSnapshot Ready;
-        public OfflineAmmunition Ammunition = new OfflineAmmunition();
-        public PreparationState Clone() => new PreparationState { Revision = Revision, Gold = Gold,
-            ActiveRaid = ActiveRaid, Supplied = Supplied, Stash = Stash.Clone(), Ready = Ready.Clone(), Ammunition = Ammunition.Clone() };
-        public ContainerSnapshot Container(PreparationArea area) => area == PreparationArea.Stash ? Stash :
-            area == PreparationArea.Bag ? Ready.bag : Ready.equipment;
-    }
-
-    [Serializable]
-    public sealed class OfflineProfileEnvelope
-    {
-        public int version = 2;
-        public string classId;
-        public long revision;
-        public int gold;
-        public string activeRaid;
-        public string supplied;
-        public string stash;
-        public string loadout;
-        public string ammunition;
-        public string ammunitionChecksum;
-        public string checksum;
-        public string Digest() => ContainerSnapshot.ChecksumOf(version + "|" + classId + "|" + revision + "|" + gold + "|" + activeRaid + "|" + stash + "|" + loadout + (string.IsNullOrEmpty(supplied) ? "" : "|" + supplied) +
-            (version == 1 ? "" : "|" + ammunition + "|" + ammunitionChecksum));
-    }
-
     /// <summary>One local class profile. Copy/validate/write/commit: refused operations never mutate live state.</summary>
     public sealed class OfflineProfile : IDisposable
     {
-        private readonly string _path;
+        private readonly OfflineProfileStore _store;
         private readonly ItemCatalog _catalog;
         private readonly CharacterClassData _class;
         private PreparationState _state;
-        private FileStream _raidLease;
         private LoadoutSnapshot _departingKit;
         private bool _royaleDeparture;
         private OfflineAmmunition _departingAmmo;
         private PreparationState _beforePacking;
-        public void Dispose() { _raidLease?.Dispose(); _raidLease = null; }
+        public void Dispose() => _store.Dispose();
         private readonly ItemIdentityIssuer _issuer = ItemIdentityIssuer.CreateLocalTrusted();
         public PreparationState Snapshot => _state.Clone();
-        public string SavePath => _path;
+        public string SavePath => _store.SavePath;
         public string ClassId => _class.classId;
         public int AmmoCapacity(string weaponId) => AmmoCarryRules.Capacity(_class, weaponId);
         public ItemCatalog Catalog => _catalog;
@@ -71,7 +34,9 @@ namespace Emberdelve.Items
 
         private OfflineProfile(string path, ItemCatalog catalog, CharacterClassData character)
         {
-            _path = path; _catalog = catalog; _class = character;
+            _catalog = catalog;
+            _class = character;
+            _store = new OfflineProfileStore(path, character.classId, Validate, ReplaceRemovedItems);
             Stock = catalog.Items.Where(i => i != null &&
                 ((i.grantedWeapon != null && (i.grantedWeapon == character.primaryWeapon ||
                     i.grantedWeapon == character.secondaryWeapon || i.grantedWeapon == character.offhandShield)) ||
@@ -88,15 +53,16 @@ namespace Emberdelve.Items
             var created = new OfflineProfile(path, catalog, character);
             try
             {
-                if (File.Exists(path))
+                if (!created._store.TryRead(out created._state, out bool replaced, out reason)) return false;
+                if (created._state != null)
                 {
-                    if (!created.Decode(File.ReadAllText(path, Encoding.UTF8), out created._state, out bool replaced, out reason)) return false;
                     // Save the replacement of removed items at once; the previous file stays as the .bak copy.
                     if (replaced && !created.Commit(created._state.Clone(), out reason)) return false;
                     // A previous process never completed this raid. Keep the stash; the carried kit was already debited.
                     if (!string.IsNullOrEmpty(created._state.ActiveRaid))
                     {
-                        using (var raidLease = new FileStream(path + ".raidlock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+                        if (!created._store.TryLockRaid(out reason)) return false;
+                        using (created._store)
                         {
                             var abandoned = created._state.Clone(); abandoned.ActiveRaid = "";
                             if (!created.Commit(abandoned, out reason)) return false;
@@ -350,9 +316,7 @@ namespace Emberdelve.Items
                 suppliedAmmo.SetReserve(weapons[i].weaponId, Math.Max(0, Math.Min(reserves[i], AmmoCarryRules.Capacity(_class, weapons[i].weaponId))), false);
             if (!suppliedAmmo.TryValidate(Owned(supplied.Ready), _catalog, _class, out reason)) return false;
             if (pack && !PackReserves(supplied.Ready, suppliedAmmo, null, out reason)) return false;
-            try { _raidLease = new FileStream(_path + ".raidlock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
-            { reason = "This profile is already in a raid in another game instance"; return false; }
+            if (!_store.TryLockRaid(out reason)) return false;
             next.ActiveRaid = Guid.NewGuid().ToString("N");
             if (!Commit(next, out reason)) { Dispose(); return false; }
             _royaleDeparture = true; _departingKit = supplied.Ready.Clone(); _departingAmmo = suppliedAmmo.Clone();
@@ -367,8 +331,7 @@ namespace Emberdelve.Items
         {
             raidId = null; kit = null; ammo = null;
             if (!CanEdit(_state.Revision, out reason)) return false;
-            try { _raidLease = new FileStream(_path + ".raidlock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { reason = "This profile is already in a raid in another game instance"; return false; }
+            if (!_store.TryLockRaid(out reason)) return false;
             var outgoing = _state.Ready.Clone(); var next = _state.Clone();
             var readyUids = new HashSet<string>(Owned(outgoing).Select(i => i.uid), StringComparer.Ordinal);
             var outgoingAmmo = new OfflineAmmunition {
@@ -456,7 +419,7 @@ namespace Emberdelve.Items
             if (area != PreparationArea.Stash && area != PreparationArea.Bag) { reason = "Select arrows or bolts in storage or bag"; return false; }
             var next = _state.Clone(); var container = next.Container(area);
             if (!Entry(container, index, out var entry, out reason) || !_catalog.TryResolveItem(entry.item.itemId, out var definition, out reason)) return false;
-            var weapon = OfflineAmmunition.ResolveWeapon(_catalog, weaponId);
+            var weapon = AmmoCarryRules.ResolveWeapon(_catalog, weaponId);
             if (definition.kind != ItemKind.AmmoPack || definition.ammoGrant <= 0 || !definition.MatchesAmmo(weapon))
             { reason = "That is not ammunition for that weapon"; return false; }
             bool stored = area == PreparationArea.Stash;
@@ -472,7 +435,7 @@ namespace Emberdelve.Items
         public bool TransferAmmo(string weaponId, int quantity, bool toStash, long revision, out string reason)
         {
             if (!CanEdit(revision, out reason)) return false;
-            if (quantity <= 0 || OfflineAmmunition.ResolveWeapon(_catalog, weaponId) == null)
+            if (quantity <= 0 || AmmoCarryRules.ResolveWeapon(_catalog, weaponId) == null)
             { reason = "Select a positive quantity of known ammunition"; return false; }
             var next = _state.Clone();
             int carried = next.Ammunition.CarriedCount(weaponId), stored = next.Ammunition.StoredCount(weaponId);
@@ -605,7 +568,7 @@ namespace Emberdelve.Items
                 int left = PackLooseRounds(container, definition, units);
                 if (left > 0)
                 {
-                    var weapon = OfflineAmmunition.ResolveWeapon(_catalog, definition.ammoWeaponId);
+                    var weapon = AmmoCarryRules.ResolveWeapon(_catalog, definition.ammoWeaponId);
                     long stored = weapon == null ? long.MaxValue : (long)state.Ammunition.StoredCount(weapon.weaponId) + (long)left * definition.ammoGrant;
                     if (stored > OfflineAmmunition.StoredCapacity) { reason = "Removed items could not be replaced: no room left for " + definition.displayName; return false; }
                     state.Ammunition.SetReserve(weapon.weaponId, (int)stored, true);
@@ -618,7 +581,7 @@ namespace Emberdelve.Items
         {
             foreach (var reserve in ammo.carried)
             {
-                var weapon = OfflineAmmunition.ResolveWeapon(_catalog, reserve.weaponId);
+                var weapon = AmmoCarryRules.ResolveWeapon(_catalog, reserve.weaponId);
                 var rounds = weapon ? weapon.recoveredAmmo : null;
                 if (!rounds || !rounds.IsRecoveredAmmo || !rounds.MatchesAmmo(weapon))
                 { reason = "Missing ammunition item for " + reserve.weaponId; return false; }
@@ -670,60 +633,18 @@ namespace Emberdelve.Items
             }
             if (state.Ready.weaponSet < 0 || state.Ready.weaponSet > 1) { reason = "Invalid weapon set"; return false; }
             foreach (string binding in state.Ready.belt)
-                if (!LoadoutSnapshot.TryParseBeltText(binding, _catalog, out _, out reason)) return false;
+            {
+                if (!LoadoutSnapshot.TryReadBeltKey(binding, out string itemId, out _, out reason)) return false;
+                if (itemId != null && (!_catalog.TryResolveItem(itemId, out var item, out reason) || item == null)) return false;
+            }
             return state.Ammunition != null && state.Ammunition.TryValidate(
                 state.Stash.entries.Select(e => e.item).Concat(Owned(state.Ready)), _catalog, _class, out reason);
         }
         private bool Commit(PreparationState next, out string reason)
         {
-            next.Stash.Seal(); next.Ready.Seal();
-            if (!Validate(next, out reason)) return false;
-            if (_state.Revision == long.MaxValue) { reason = "Profile revision limit reached"; return false; }
-            next.Revision = _state.Revision + 1;
-            var envelope = new OfflineProfileEnvelope { classId = ClassId, revision = next.Revision, gold = next.Gold,
-                activeRaid = next.ActiveRaid, supplied = next.Supplied, stash = next.Stash.ToJson(), loadout = next.Ready.ToJson(), ammunition = next.Ammunition.ToJson() };
-            envelope.ammunitionChecksum = ContainerSnapshot.ChecksumOf(envelope.ammunition);
-            envelope.checksum = envelope.Digest();
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(_path));
-                using (var lease = new FileStream(_path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
-                {
-                    if (File.Exists(_path))
-                    {
-                        if (!Decode(File.ReadAllText(_path, Encoding.UTF8), out var disk, out reason)) return false;
-                        if (disk.Revision != _state.Revision) { reason = "Profile changed in another game instance. Reopen preparation."; return false; }
-                    }
-                    else if (_state.Revision != -1) { reason = "Profile file disappeared; refusing to recreate it"; return false; }
-                    using (var file = new FileStream(_path + ".tmp", FileMode.Create, FileAccess.Write, FileShare.None))
-                    {
-                        byte[] bytes = Encoding.UTF8.GetBytes(JsonUtility.ToJson(envelope, true));
-                        file.Write(bytes, 0, bytes.Length); file.Flush(true);
-                    }
-                    if (File.Exists(_path)) File.Replace(_path + ".tmp", _path, _path + ".bak");
-                    else File.Move(_path + ".tmp", _path);
-                }
-                _state = next; reason = null; return true;
-            }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
-            { reason = "Could not save profile. Nothing changed: " + e.Message; return false; }
-        }
-        private bool Decode(string json, out PreparationState state, out string reason) => Decode(json, out state, out _, out reason);
-        private bool Decode(string json, out PreparationState state, out bool replaced, out string reason)
-        {
-            state = null; replaced = false; reason = "Profile is damaged or from an unsupported version; the file was kept unchanged";
-            OfflineProfileEnvelope envelope;
-            try { envelope = JsonUtility.FromJson<OfflineProfileEnvelope>(json); } catch (ArgumentException) { return false; }
-            if (envelope == null || (envelope.version != 1 && envelope.version != 2) || envelope.classId != ClassId || envelope.revision < 0 || envelope.checksum != envelope.Digest()) return false;
-            if (!ContainerSnapshot.TryFromJson(envelope.stash, out var stash, out reason) ||
-                !LoadoutSnapshot.TryFromJson(envelope.loadout, out var kit, out reason)) return false;
-            var ammunition = new OfflineAmmunition();
-            if (envelope.version == 2 && (string.IsNullOrEmpty(envelope.ammunition) ||
-                envelope.ammunitionChecksum != ContainerSnapshot.ChecksumOf(envelope.ammunition) ||
-                !OfflineAmmunition.TryFromJson(envelope.ammunition, out ammunition, out reason))) return false;
-            var candidate = new PreparationState { Ammunition = ammunition, Revision = envelope.revision, Gold = envelope.gold, ActiveRaid = envelope.activeRaid ?? "", Supplied = envelope.supplied ?? "", Stash = stash, Ready = kit };
-            if (!ReplaceRemovedItems(candidate, out replaced, out reason) || !Validate(candidate, out reason)) return false;
-            state = candidate; return true;
+            if (!_store.TryCommit(next, _state.Revision, out reason)) return false;
+            _state = next;
+            return true;
         }
     }
 }

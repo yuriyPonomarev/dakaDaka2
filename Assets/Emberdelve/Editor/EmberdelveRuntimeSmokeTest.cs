@@ -2105,8 +2105,7 @@ namespace Emberdelve.EditorTools
                 enterRaid.onClick.Invoke();
                 // Royale issues a new base kit and parks owned preparation in stash. Check the actual
                 // departure snapshot identities, not the deliberately replaced pre-Royale kit.
-                var departingKit = typeof(OfflineProfileSession).GetField("_departing", System.Reflection.BindingFlags.Static |
-                    System.Reflection.BindingFlags.NonPublic).GetValue(null) as LoadoutSnapshot;
+                var departingKit = OfflineProfileSession.Departing;
                 Check(departingKit != null, "departure captured its authoritative equipment snapshot");
                 if (departingKit == null) yield break;
                 if (RunContext.SelectedRoyaleMode.HasValue)
@@ -2138,7 +2137,7 @@ namespace Emberdelve.EditorTools
                 if (rig == null || director == null) yield break;
 
                 Check(rig.Class == chosen, "dungeon run uses the class chosen in the lobby");
-                Check(LoadoutSnapshot.Capture(rig.Inventory, rig.Equipment).equipment.ToJson() == departingKit.equipment.ToJson(),
+                Check(LoadoutTransfer.Capture(rig.Inventory, rig.Equipment).equipment.ToJson() == departingKit.equipment.ToJson(),
                     "dungeon restores the authoritative departing equipment with the same item identities");
                 Check(director.State == RunState.Running, $"run started (state {director.State})");
                 // U2A8 fixture migration. Old assumption: the live ceiling equals the class asset's

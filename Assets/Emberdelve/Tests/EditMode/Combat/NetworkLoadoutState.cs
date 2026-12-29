@@ -26,7 +26,7 @@ namespace Emberdelve.Items
         public static NetworkLoadoutState Capture(Inventory bag, Equipment equipment)
         {
             if (bag == null || equipment == null) return null;
-            var state = new NetworkLoadoutState { Loadout = LoadoutSnapshot.Capture(bag, equipment), Revision = bag.Revision, HeldStackId = bag.HeldStackId,
+            var state = new NetworkLoadoutState { Loadout = LoadoutTransfer.Capture(bag, equipment), Revision = bag.Revision, HeldStackId = bag.HeldStackId,
                 Stacks = new StackIdentity[bag.Slots.Count] };
             for (int i = 0; i < state.Stacks.Length; i++)
             {
@@ -73,7 +73,7 @@ namespace Emberdelve.Items
 
             using (GameEventTransaction.Defer())
             {
-                if (!LoadoutSnapshot.TryRestore(Loadout, bag, equipment, null, out reason)) return false;
+                if (!LoadoutTransfer.TryRestore(Loadout, bag, equipment, null, out reason)) return false;
                 bag.ApplyNetworkIdentities(ids, Revision);
                 bag.ApplyNetworkHeldStack(HeldStackId);
                 // Belt ownership and placement come from this server snapshot; never reapply local bindings.

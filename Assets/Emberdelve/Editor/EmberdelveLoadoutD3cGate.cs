@@ -173,8 +173,8 @@ namespace Emberdelve.EditorTools
             ItemData sample = MakeItem("blood_draught_probe");
             Check(new BeltIdentity(sample, Guid.Empty).ToSnapshotText() == "i:blood_draught_probe" && new BeltIdentity(sample, probe).ToSnapshotText() == "u:0123456789abcdef0123456789abcdef",
                 "a definition identity spells i: + the item id, and a uid wins over a definition");
-            Check(LoadoutSnapshot.TryParseBeltText("u:0123456789abcdef0123456789abcdef", null, out BeltIdentity parsed, out reason) && parsed.Uid == probe &&
-                  LoadoutSnapshot.TryParseBeltText("", null, out parsed, out reason) && parsed.IsEmpty, "belt text parses back to the identity it spells: " + reason);
+            Check(LoadoutTransfer.TryParseBeltText("u:0123456789abcdef0123456789abcdef", null, out BeltIdentity parsed, out reason) && parsed.Uid == probe &&
+                  LoadoutTransfer.TryParseBeltText("", null, out parsed, out reason) && parsed.IsEmpty, "belt text parses back to the identity it spells: " + reason);
 
             // ---- move-speed penalty: one factor, one division, one floor
             Check(Near(CombatFlowRules.HeldFactor(null, null, false, 0f), 1f, 1e-6f), "nothing held, nothing worn: factor 1");
@@ -579,12 +579,12 @@ namespace Emberdelve.EditorTools
             Check(Near(_rig.MaxHealth, baseHp + 10f, 0.0001f), "repeated refreshes add nothing");
 
             // a snapshot carries the live set and restores it
-            LoadoutSnapshot saved = LoadoutSnapshot.Capture(_bag, _gear);
+            LoadoutSnapshot saved = LoadoutTransfer.Capture(_bag, _gear);
             string json = saved.ToJson();
             Check(saved.weaponSet == 1 && json.Contains("\"weaponSet\":1") && json.Contains("\"slot\":\"AltWeapon\""), "the loadout snapshot records weapon set 2 and the worn AltWeapon");
             result = _authority.Submit(_rig, SwapCommand());
             Check(result.Accepted && _gear.ActiveWeaponSet == 0 && _rig.ActiveWeapon == setOne && Near(_rig.MaxHealth, baseHp, 0.0001f), "swapping back drops the blade's contribution in the same step");
-            Check(LoadoutSnapshot.TryRestoreJson(json, _bag, _gear, null, out string restoreWhy), "the snapshot restores: " + restoreWhy);
+            Check(LoadoutTransfer.TryRestoreJson(json, _bag, _gear, null, out string restoreWhy), "the snapshot restores: " + restoreWhy);
             Check(_gear.ActiveWeaponSet == 1 && _loadout.ActiveSlot == 1 && _rig.ActiveWeapon == blade.grantedWeapon && WornUid(EquipmentSlot.AltWeapon) == bladeInstance.Uid && Near(_rig.MaxHealth, baseHp + 10f, 0.0001f),
                 "a restore brings back set 2 live, the blade in its hand, and its stats exactly once");
 
@@ -744,13 +744,13 @@ namespace Emberdelve.EditorTools
                 "after the reorder the belt still points at the same two items");
 
             // snapshot -> restore into a differently ordered bag: identities, not indices or old stack ids
-            LoadoutSnapshot saved = LoadoutSnapshot.Capture(_bag, _gear);
+            LoadoutSnapshot saved = LoadoutTransfer.Capture(_bag, _gear);
             string json = saved.ToJson();
             Check(saved.belt != null && saved.belt.Length == 6 && saved.belt[0] == "i:blood_draught" && saved.belt[1] == "i:linen_bandage" && saved.belt[2] == "" && saved.belt[3] == "" &&
                   json.Contains("\"belt\":[\"i:blood_draught\",\"i:linen_bandage\",\"\",\"\",\"\",\"\"]"), "the snapshot spells the belt by item id: " + string.Join(",", saved.belt ?? new string[0]));
             Check(_bag.TrySwap(0, 1, out why), "the bag is reordered again before the restore: " + why);
             _bag.Clear();
-            Check(LoadoutSnapshot.TryRestoreJson(json, _bag, _gear, null, out why), "the loadout restores: " + why);
+            Check(LoadoutTransfer.TryRestoreJson(json, _bag, _gear, null, out why), "the loadout restores: " + why);
             Check(_bag.Hotbar.IdentityAt(0).Definition == draught && _bag.Hotbar.IdentityAt(1).Definition == bandages && _bag.Hotbar.IdentityAt(2).IsEmpty && _bag.Hotbar.IdentityAt(3).IsEmpty,
                 "after the restore key 1 is the draught again and key 2 the bandages (not the default seeding by bag order)");
             Check(_bag.Hotbar.StackIdAt(0) == StackOf(draught) && _bag.Hotbar.StackIdAt(0) != draughtStack, "the binding resolves to the NEW live stack: a retired stack id is never revived");
@@ -784,11 +784,11 @@ namespace Emberdelve.EditorTools
             ulong liveStack = _bag.Hotbar.StackIdAt(0);
             ItemData liveDefinition = _bag.Hotbar.IdentityAt(0).Definition;
             Check(liveStack != 0 && liveDefinition != null, "a live belt exists before the empty-belt restore");
-            Check(LoadoutSnapshot.TryRestoreJson(emptyBeltJson, _bag, _gear, null, out why), "a loadout with an empty belt restores over a live belt: " + why);
+            Check(LoadoutTransfer.TryRestoreJson(emptyBeltJson, _bag, _gear, null, out why), "a loadout with an empty belt restores over a live belt: " + why);
             Check(_bag.Hotbar.StackIdAt(0) == 0 && _bag.Hotbar.StackIdAt(1) == 0 && _bag.Hotbar.StackIdAt(2) == 0 && _bag.Hotbar.StackIdAt(3) == 0, "an explicitly empty saved belt clears all live bindings");
-            Check(LoadoutSnapshot.Capture(_bag, _gear).ToJson() == emptyBeltJson, "empty-belt snapshot restores and captures byte for byte");
+            Check(LoadoutTransfer.Capture(_bag, _gear).ToJson() == emptyBeltJson, "empty-belt snapshot restores and captures byte for byte");
             _bag.Clear();
-            Check(LoadoutSnapshot.TryRestoreJson(emptyBeltJson, _bag, _gear, null, out why), "a loadout with an empty belt restores into a bag with no belt: " + why);
+            Check(LoadoutTransfer.TryRestoreJson(emptyBeltJson, _bag, _gear, null, out why), "a loadout with an empty belt restores into a bag with no belt: " + why);
             Check(_bag.Slots.Count > 0 && _bag.Hotbar.HasSeeded && _bag.Hotbar.StackIdAt(0) == 0, "an empty full-loadout belt stays empty with no lazy auto-fill");
 
             _gear.Clear();

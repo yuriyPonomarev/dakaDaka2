@@ -24,11 +24,28 @@ MonoBehaviour:
   activeMoveMultiplier: 0.7
   recoveryMoveMultiplier: 0.85
   maxTargets: 2
+  strikeStarts: []
+  enemyStartDistance: {x: 0, y: 0}
+  enemyTravel:
+    serializedVersion: 2
+    m_Curve: []
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  enemyTravelStop: 0.7
+  enemyPassThrough: 0
+  enemyFollowUp: -1
+  enemyClipWindows: {x: 0, y: 0, z: 0, w: 0}
+  enemyChopLeadSeconds: 0.14
+  enemyStateName: 
+  enemyClipSeconds: 1
   reachScale: 1
   reachInset: 0.7220006
   sweepRadius: 0.16
   contactWindow: 0.02
   trailMaterial: {fileID: 0}
+  offSideStart: 0
+  crossBodyCut: 0
   restBase: {x: 0.5283891, y: -0.120361686, z: -0.48773834}
   restYaw: 26.873802
   restPitch: 51.369476

@@ -86,7 +86,7 @@ namespace Emberdelve.Items
             for (int i = 0; i < gearUids.Length; i++) _gearUids.Add(gearUids[i]);
 
             // Main-thread server execution makes this compare-and-commit boundary atomic with respect to game RPCs.
-            if (!candidate.StillMatches(bag, equipment) || !LoadoutSnapshot.TryRestore(empty, bag, equipment, null, out reason))
+            if (!candidate.StillMatches(bag, equipment) || !LoadoutTransfer.TryRestore(empty, bag, equipment, null, out reason))
             {
                 _corpses.Remove(stagedId);
                 for (int i = 0; i < gearUids.Length; i++) _gearUids.Remove(gearUids[i]);
@@ -130,7 +130,7 @@ namespace Emberdelve.Items
                 return false;
             }
 
-            LoadoutSnapshot existing = LoadoutSnapshot.Capture(recipientBag, recipientEquipment);
+            LoadoutSnapshot existing = LoadoutTransfer.Capture(recipientBag, recipientEquipment);
             if (existing == null || existing.bag.entries.Length != 0 || existing.equipment.entries.Length != 0)
             {
                 reason = "the recipient must have empty bag and equipment to take a complete corpse loadout";
@@ -145,7 +145,7 @@ namespace Emberdelve.Items
 
             try
             {
-                if (!LoadoutSnapshot.TryRestore(manifest.CopyLoadout(), recipientBag, recipientEquipment,
+                if (!LoadoutTransfer.TryRestore(manifest.CopyLoadout(), recipientBag, recipientEquipment,
                         recipientUidRegistry, out reason))
                     return false;
 

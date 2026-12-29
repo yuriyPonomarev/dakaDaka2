@@ -11,6 +11,7 @@
     "Unity.Burst",
     "Emberdelve.Runtime",
     "Emberdelve.Rules",
+    "Emberdelve.Profile",
     "Emberdelve.UI.Legacy",
     "Emberdelve.Review",
     "Emberdelve.Components",

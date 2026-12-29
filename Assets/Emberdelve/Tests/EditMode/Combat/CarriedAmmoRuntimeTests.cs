@@ -162,7 +162,7 @@ namespace Emberdelve.Combat.Tests
         }
         private void DepartAndCreateRig(bool switchToCrossbow = true)
         {
-            Assert.That(OfflineProfileSession.Depart(out var why), Is.True, why);
+            Assert.That(PreviewProfile.Depart(out var why), Is.True, why);
             _authorityObject = new GameObject("CarriedAmmoAuthority");
             _authority = _authorityObject.AddComponent<LocalCombatAuthority>();
             Emberdelve.Combat.CombatRegistry.SetPreview(_authority);
@@ -186,7 +186,7 @@ namespace Emberdelve.Combat.Tests
             Assert.That(_authority.TryGetKit(_rig.CombatId, out var view), Is.True);
             return view;
         }
-        private OfflineAmmunition Capture() => _rig.Loadout.CapturePreparedAmmo(LoadoutSnapshot.Capture(_rig.Inventory, _rig.Equipment));
+        private OfflineAmmunition Capture() => _rig.Loadout.CapturePreparedAmmo(LoadoutTransfer.Capture(_rig.Inventory, _rig.Equipment));
         private void Advance(float duration)
         {
             while (duration > 0f)
@@ -218,7 +218,7 @@ namespace Emberdelve.Combat.Tests
             Advance(duration * 0.5f + 0.02f);
             Assert.That(View().Magazine, Is.EqualTo(1));
             Assert.That(View().Reserve, Is.EqualTo(1));
-            Assert.That(OfflineProfileSession.Complete(true, _rig, out why), Is.True, why);
+            Assert.That(PreviewProfile.Complete(true, _rig, out why), Is.True, why);
             Assert.That(OfflineProfile.TryOpen(_path, _catalog, _character, out var reopened, out why), Is.True, why);
             using (reopened)
             {
@@ -269,7 +269,7 @@ namespace Emberdelve.Combat.Tests
             Assert.That(_profile.Move(PreparationArea.Stash, index, PreparationArea.Bag, EquipmentSlot.None, null, _profile.Revision, out why), Is.True, why);
             DepartAndCreateRig();
             Assert.That(View().Reserve, Is.EqualTo(capacity - 1));
-            var before = LoadoutSnapshot.Capture(_rig.Inventory, _rig.Equipment).ToJson();
+            var before = LoadoutTransfer.Capture(_rig.Inventory, _rig.Equipment).ToJson();
             var ammunition = Capture().ToJson();
             ulong revision = _rig.Inventory.Revision;
             var slot = _rig.Inventory.Slots.First(s => s.Item == pack);
@@ -283,12 +283,12 @@ namespace Emberdelve.Combat.Tests
             Assert.That(retained.Count, Is.EqualTo(slot.Count - 1), "the rounds that did not fit stay in the stack");
             Assert.That(retained.Item, Is.SameAs(pack));
             // Full: the next use refuses without consuming anything or committing a revision.
-            before = LoadoutSnapshot.Capture(_rig.Inventory, _rig.Equipment).ToJson();
+            before = LoadoutTransfer.Capture(_rig.Inventory, _rig.Equipment).ToJson();
             ammunition = Capture().ToJson();
             revision = _rig.Inventory.Revision;
             Assert.That(_rig.Inventory.TryUseStack(slot.StackId), Is.False);
             Assert.That(_rig.Inventory.Revision, Is.EqualTo(revision));
-            Assert.That(LoadoutSnapshot.Capture(_rig.Inventory, _rig.Equipment).ToJson(), Is.EqualTo(before));
+            Assert.That(LoadoutTransfer.Capture(_rig.Inventory, _rig.Equipment).ToJson(), Is.EqualTo(before));
             Assert.That(Capture().ToJson(), Is.EqualTo(ammunition));
             Assert.That(_rig.Inventory.TryGetStack(slot.StackId, out retained), Is.True);
             Assert.That(retained.Count, Is.EqualTo(slot.Count - 1));
@@ -319,7 +319,7 @@ namespace Emberdelve.Combat.Tests
             Assert.That(View().Magazine, Is.EqualTo(1));
             Assert.That(View().Reserve, Is.EqualTo(2));
             Assert.That(Capture().LoadedCount(emptyUid), Is.Zero);
-            Assert.That(OfflineProfileSession.Complete(true, _rig, out why), Is.True, why);
+            Assert.That(PreviewProfile.Complete(true, _rig, out why), Is.True, why);
             Assert.That(_profile.Snapshot.Ammunition.LoadedCount(loadedUid), Is.EqualTo(1));
             Assert.That(_profile.Snapshot.Ammunition.LoadedCount(emptyUid), Is.Zero);
         }

@@ -1352,7 +1352,7 @@ namespace Emberdelve.Flow
             if (session == null || !session.IsRunning) return;
 
 #if UNITY_EDITOR
-            if (session.IsLocal && PlayerView.SceneMode == LaunchMode.Offline && !Emberdelve.Items.OfflineProfileSession.Complete(
+            if (session.IsLocal && PlayerView.SceneMode == LaunchMode.Offline && !Emberdelve.Items.PreviewProfile.Complete(
                     outcome == RunState.Extracted, session.Rig, out string saveReason))
             {
                 Debug.LogError("[Emberdelve][Profile] " + saveReason);

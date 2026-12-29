@@ -4,6 +4,7 @@
     "OpenIK.Runtime",
     "Emberdelve.App",
     "Emberdelve.Rules",
+    "Emberdelve.Profile",
     "Emberdelve.Components",
     "Unity.InputSystem",
     "Unity.RenderPipelines.Core.Runtime",

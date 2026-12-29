@@ -2087,9 +2087,14 @@ namespace Emberdelve.EditorTools
             // Classify the clip we just sampled without mirroring its grip or sweep.
             var direction = keys[keys.Length - 1].bladeYaw > keys[0].bladeYaw
                 ? SwingKind.HorizontalLeftToRight : SwingKind.HorizontalRightToLeft;
+            // The narrow bake runs without the material library. Keep an authored null trail
+            // on a sweep just as on its overhead counterpart when rebuilding the entire catalog.
+            var existing = AssetDatabase.LoadAssetAtPath<SwingPatternData>(EmberdelvePaths.Data + "/" + assetName + ".asset");
+            var keptTrail = existing != null ? existing.trailMaterial : null;
             SwingPatternData p = AuthorPattern(assetName, patternId, direction, weapon,
                 1f, reachValue - length, sweepRadius, 0.020f, 2, 1f, keys);
             if (p == null) return null;
+            if (existing != null) p.trailMaterial = keptTrail;
 
             p.restBase = rest.basePos;
             p.restYaw = rest.bladeYaw;

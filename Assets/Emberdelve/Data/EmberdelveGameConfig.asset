@@ -38,6 +38,16 @@ MonoBehaviour:
     guardBreakReductionScale: 0.3
     guardStaggerSeconds: 0.8
     guardStaggerMoveMultiplier: 0.6
+    guardReadySeconds: 0.15
+    blockReactionWeakSeconds: 0.45
+    blockReactionMidSeconds: 0.9
+    blockReactionHeavySeconds: 1.3
+    blockReactionMidRatio: 0.75
+    blockReactionHeavyRatio: 1
+    blockReactionMoveMultiplier: 0.97
+    deflectedSeconds: 1.267
+    deflectedTwoHandedSeconds: 1.133
+    deflectedMoveMultiplier: 0.6
     swingTurnCeilingDegPerSec: 720
     horizontalHeight: 2
     overheadHeight: 3

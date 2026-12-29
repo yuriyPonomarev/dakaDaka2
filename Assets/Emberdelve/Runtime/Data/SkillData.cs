@@ -25,28 +25,6 @@ namespace Emberdelve.Data
         PassiveStat = 5,
     }
 
-    /// <summary>What a passive is allowed to change. Consumed through CharacterStatStack.</summary>
-    public enum SkillStat
-    {
-        MoveSpeed = 0,
-        SprintSpeed = 1,
-        CrouchSpeed = 2,
-        MeleeDamage = 3,
-        RangedDamage = 4,
-        BlockReduction = 5,
-        MaxMana = 6,
-        ManaRegen = 7,
-        MaxHealth = 8,
-        /// <summary>
-        /// Physical armor POINTS (Docs/Design/ARMOR_RULES.md, U2B8). Appended after the existing 0..8 values so
-        /// every already-authored modifier keeps its numeric meaning. It is a FLAT rating summed once over the
-        /// passives and worn gear that declare it, read through the defender contract the rig implements and
-        /// mitigated by <see cref="Emberdelve.Combat.DamageResolver"/> on Physical damage only. It is not a pool,
-        /// not a multiplier and deliberately not <see cref="BlockReduction"/>: an armor affix never becomes guard.
-        /// </summary>
-        Armor = 9,
-    }
-
     public enum SkillModifierMode
     {
         /// <summary>value = 1.2 means +20% of the base value.</summary>

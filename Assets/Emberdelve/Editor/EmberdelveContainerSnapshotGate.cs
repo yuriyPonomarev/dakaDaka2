@@ -221,7 +221,7 @@ namespace Emberdelve.EditorTools
         private void RefuseLoadout(string label, LoadoutSnapshot s, string part, ItemUidRegistry others = null)
         {
             string before = State();
-            bool ok = LoadoutSnapshot.TryRestore(s, bag, gear, others, out string reason);
+            bool ok = LoadoutTransfer.TryRestore(s, bag, gear, others, out string reason);
             Check(!ok, label + " is refused as a loadout");
             Check(Has(reason, part), $"{label} reason names '{part}' (got: {reason})");
             Check(State() == before, label + " changed neither the bag nor the equipment");
@@ -237,7 +237,7 @@ namespace Emberdelve.EditorTools
         private void RefuseLoadoutJson(string label, string json, string part)
         {
             string before = State();
-            bool ok = LoadoutSnapshot.TryRestoreJson(json, bag, gear, null, out string reason);
+            bool ok = LoadoutTransfer.TryRestoreJson(json, bag, gear, null, out string reason);
             Check(!ok, label + " loadout json is refused");
             Check(Has(reason, part), $"{label} loadout json reason names '{part}' (got: {reason})");
             Check(State() == before, label + " loadout json changed neither container");
@@ -368,7 +368,7 @@ namespace Emberdelve.EditorTools
             carriedValue0 = bag.CarriedValue;
             Check(statsNoPools0 != pristineStats, "wearing the fixture changes the stats");
 
-            loadout0 = LoadoutSnapshot.Capture(bag, gear);
+            loadout0 = LoadoutTransfer.Capture(bag, gear);
             // D3c: the version 4 members. The fixture states them explicitly (weapon set 1 in hand, an empty belt) so every older
             // document, which migrates to exactly these defaults, can be compared byte for byte with the current one.
             loadout0.weaponSet = 0;
@@ -458,7 +458,7 @@ namespace Emberdelve.EditorTools
             {
                 WithCulture(c, () =>
                 {
-                    LoadoutSnapshot snap = LoadoutSnapshot.Capture(bag, gear);
+                    LoadoutSnapshot snap = LoadoutTransfer.Capture(bag, gear);
                     Check(snap.ToJson() == loadoutJson0, c + ": capture writes the identical loadout bytes");
                     Check(bag.ToContainerSnapshot().ToJson() == bagJson0 && gear.ToContainerSnapshot().ToJson() == gearJson0, c + ": container captures write the identical bytes");
                     Check(!loadoutJson0.Contains("0,09") && !loadoutJson0.Contains("0,3"), c + ": no decimal comma in the document");
@@ -474,20 +474,20 @@ namespace Emberdelve.EditorTools
                     bag.Clear();
                     Check(Describe() != describe0, c + ": wiped target differs from the fixture");
 
-                    bool ok = parsed != null && LoadoutSnapshot.TryRestore(parsed, bag, gear, null, out reason);
+                    bool ok = parsed != null && LoadoutTransfer.TryRestore(parsed, bag, gear, null, out reason);
                     Check(ok, c + ": restore of the parsed loadout: " + reason);
                     Check(Describe() == describe0, c + ": restored bag and equipment are instance-equal (uid, rarity, exact float bits, cells) to the original");
                     Check(StatsNoPools() == statsNoPools0, c + ": stats re-applied exactly");
                     Check(bag.TotalUnits == totalUnits0 && bag.CarriedValue == carriedValue0, c + ": totals recomputed from the content");
                     Check(bag.LifetimeCollected == life && bag.RecoveredValue == rec, c + ": run statistics are not touched by a restore");
-                    Check(LoadoutSnapshot.Capture(bag, gear).ToJson() == loadoutJson0, c + ": capturing again gives the same bytes");
+                    Check(LoadoutTransfer.Capture(bag, gear).ToJson() == loadoutJson0, c + ": capturing again gives the same bytes");
                 });
             }
 
             // Restore over a different populated state replaces it.
             bag.TryRemoveAt(0, 1);
             Check(Describe() != describe0, "changed state differs");
-            Check(LoadoutSnapshot.TryRestore(loadout0.Clone(), bag, gear, null, out string r2) && Describe() == describe0, "restore over a changed state replaces it exactly: " + r2);
+            Check(LoadoutTransfer.TryRestore(loadout0.Clone(), bag, gear, null, out string r2) && Describe() == describe0, "restore over a changed state replaces it exactly: " + r2);
         }
 
         // ------------------------------------------------------------------ determinism
@@ -1044,7 +1044,7 @@ namespace Emberdelve.EditorTools
             l = loadout0.Clone(); l.bag.height = 7; l.Seal(); RefuseLoadout("loadout whose bag grid differs", l, "grid");
             l = loadout0.Clone(); l.bag = loadout0.equipment.Clone(); l.equipment = loadout0.bag.Clone(); l.Seal();
             RefuseLoadout("sections swapped", l, "section refused");
-            Check(!LoadoutSnapshot.TryRestore(null, bag, gear, null, out string reason) && Has(reason, "no loadout"), "null loadout refused: " + reason);
+            Check(!LoadoutTransfer.TryRestore(null, bag, gear, null, out string reason) && Has(reason, "no loadout"), "null loadout refused: " + reason);
 
             RefuseLoadoutJson("loadout json with an unknown field", Rep(loadoutJson0, "\"bag\":{", "\"extra\":1,\"bag\":{", "loadout extra"), "unknown field");
             RefuseLoadoutJson("loadout json with an unknown field inside the bag", Rep(loadoutJson0, "\"kind\":\"bag\",", "\"kind\":\"bag\",\"extra\":1,", "bag extra"), "unknown field");
@@ -1054,12 +1054,12 @@ namespace Emberdelve.EditorTools
             Check(State() == changed, "after every loadout refusal neither container changed");
 
             // a valid loadout restores both
-            Check(LoadoutSnapshot.TryRestore(loadout0.Clone(), bag, gear, null, out reason), "the valid loadout restores both containers: " + reason);
+            Check(LoadoutTransfer.TryRestore(loadout0.Clone(), bag, gear, null, out reason), "the valid loadout restores both containers: " + reason);
             Check(Describe() == describe0 && StatsNoPools() == statsNoPools0, "bag and equipment are exactly the saved ones");
             // a valid loadout through json
             bag.TryRemoveAt(0, 1);
-            Check(LoadoutSnapshot.TryRestoreJson(loadoutJson0, bag, gear, null, out reason) && Describe() == describe0, "restore from the json text: " + reason);
-            Check(LoadoutSnapshot.TryRestore(loadout0.Clone(), bag, gear, new ItemUidRegistry(), out reason), "restoring over its own uids with an empty ledger works: " + reason);
+            Check(LoadoutTransfer.TryRestoreJson(loadoutJson0, bag, gear, null, out reason) && Describe() == describe0, "restore from the json text: " + reason);
+            Check(LoadoutTransfer.TryRestore(loadout0.Clone(), bag, gear, new ItemUidRegistry(), out reason), "restoring over its own uids with an empty ledger works: " + reason);
         }
 
         // ------------------------------------------------------------------ restore, then equip/unequip
@@ -1080,7 +1080,7 @@ namespace Emberdelve.EditorTools
 
             for (int round = 0; round < 6; round++)
             {
-                Check(LoadoutSnapshot.TryRestore(loadout0.Clone(), bag, gear, null, out reason), $"restore round {round}: {reason}");
+                Check(LoadoutTransfer.TryRestore(loadout0.Clone(), bag, gear, null, out reason), $"restore round {round}: {reason}");
                 Check(StatsNoPools() == statsNoPools0, $"restore round {round}: stats equal the single-equip stats (no accumulation)");
                 Check(rig.CurrentHealth == hp && Mathf.Approximately(rig.Mana.CurrentMana, mana), $"restore round {round}: no free healing or mana (hp {rig.CurrentHealth}, was {hp})");
             }
@@ -1090,18 +1090,18 @@ namespace Emberdelve.EditorTools
             // restoring an empty equipment hands the class weapons back and removes the stats
             LoadoutSnapshot bare = new LoadoutSnapshot { bag = bag.ToContainerSnapshot(), equipment = new ContainerSnapshot { kind = ContainerKinds.Equipment, containerId = Equipment.SnapshotContainerId, entries = new ContainerEntry[0] } };
             bare.Seal();
-            Check(LoadoutSnapshot.TryRestore(bare, bag, gear, null, out reason), "an empty-equipment loadout restores: " + reason);
+            Check(LoadoutTransfer.TryRestore(bare, bag, gear, null, out reason), "an empty-equipment loadout restores: " + reason);
             Check(gear.FilledCount == 0 && StatsNoPools() == pristineStats, "everything worn is removed, the class hands and pristine stats are back");
             Check(rig.MainHandWeapon == pristineMain && rig.OffhandWeapon == pristineOff, "class weapons returned to the hands");
             Check(rig.CurrentHealth <= hp, "unequipping through a restore refills nothing");
-            Check(LoadoutSnapshot.TryRestore(loadout0.Clone(), bag, gear, null, out reason) && Describe() == describe0, "and the saved loadout restores again exactly: " + reason);
+            Check(LoadoutTransfer.TryRestore(loadout0.Clone(), bag, gear, null, out reason) && Describe() == describe0, "and the saved loadout restores again exactly: " + reason);
 
             // equip / unequip keep uid and rolls. The fixture bag is too fragmented to take five pieces of gear back,
             // so restore the saved equipment over an empty bag (also a legal loadout) and unequip from there.
             ContainerSnapshot emptyBag = new ContainerSnapshot { kind = ContainerKinds.Bag, containerId = Inventory.SnapshotContainerId, width = bag.GridWidth, height = bag.GridHeight, entries = new ContainerEntry[0] };
             LoadoutSnapshot roomy = new LoadoutSnapshot { bag = emptyBag, equipment = gearSnap0.Clone() };
             roomy.Seal();
-            Check(LoadoutSnapshot.TryRestore(roomy, bag, gear, null, out reason) && bag.UsedSlots == 0 && gear.FilledCount == 5, "the saved equipment restores over an empty bag: " + reason);
+            Check(LoadoutTransfer.TryRestore(roomy, bag, gear, null, out reason) && bag.UsedSlots == 0 && gear.FilledCount == 5, "the saved equipment restores over an empty bag: " + reason);
             Dictionary<EquipmentSlot, string> wornBefore = new Dictionary<EquipmentSlot, string>();
             for (int s = 1; s < Equipment.SlotCount; s++)
             {
@@ -1135,11 +1135,11 @@ namespace Emberdelve.EditorTools
 
             // a snapshot taken now round-trips through json and restores into the very same state
             string midState = Describe();
-            LoadoutSnapshot now = LoadoutSnapshot.Capture(bag, gear);
+            LoadoutSnapshot now = LoadoutTransfer.Capture(bag, gear);
             Check(LoadoutSnapshot.TryFromJson(now.ToJson(), out LoadoutSnapshot parsedNow, out reason) && parsedNow.ToJson() == now.ToJson(), "capture, json, parse is string-equal: " + reason);
             gear.ClearToBare();
             bag.Clear();
-            Check(LoadoutSnapshot.TryRestore(parsedNow, bag, gear, null, out reason) && Describe() == midState, "and restores to the same state: " + reason);
+            Check(LoadoutTransfer.TryRestore(parsedNow, bag, gear, null, out reason) && Describe() == midState, "and restores to the same state: " + reason);
         }
 
         // ------------------------------------------------------------------ the state the game really produces
@@ -1152,16 +1152,16 @@ namespace Emberdelve.EditorTools
             if (bag.UsedSlots + gear.FilledCount == 0 && rig.Class != null) bag.GiveStartingItems(rig.Class.startingItems, rig.Class.startingItemCounts);
             string label = $"production {bag.GridWidth}x{bag.GridHeight} bag with {bag.UsedSlots} stack(s) and {gear.FilledCount} worn";
             string described = Describe();
-            LoadoutSnapshot prod = LoadoutSnapshot.Capture(bag, gear);
+            LoadoutSnapshot prod = LoadoutTransfer.Capture(bag, gear);
             string json = prod.ToJson();
             Check(bag.UsedSlots + gear.FilledCount > 0, label + ": the starting kit is present");
 
             Check(LoadoutSnapshot.TryFromJson(json, out LoadoutSnapshot parsed, out string reason) && parsed.ToJson() == json, label + ": json round trip is string-equal: " + reason);
             gear.ClearToBare();
             bag.Clear();
-            Check(LoadoutSnapshot.TryRestore(parsed, bag, gear, null, out reason), label + ": restore: " + reason);
+            Check(LoadoutTransfer.TryRestore(parsed, bag, gear, null, out reason), label + ": restore: " + reason);
             Check(Describe() == described, label + ": restored state is instance-equal to the original");
-            Check(LoadoutSnapshot.Capture(bag, gear).ToJson() == json, label + ": captures to the same bytes after the restore");
+            Check(LoadoutTransfer.Capture(bag, gear).ToJson() == json, label + ": captures to the same bytes after the restore");
         }
 
         // ------------------------------------------------------------------ integer overflow in placement (M1)
@@ -1231,17 +1231,24 @@ namespace Emberdelve.EditorTools
         private void ChecksumSpellingAndMigration()
         {
             string checksum = bagSnap0.ComputeChecksum();
-            string alt;
-            StrictJson.SpellFloatForTest = v => v.ToString("G9", CultureInfo.InvariantCulture);
-            try
+            // Vary the document locally, without changing the serializer of another world or test.
+            var alternative = ParseTree(bagJson0);
+            foreach (var entry in ContainerSchema.Member(alternative, "entries").Items)
             {
-                alt = bagSnap0.ToJson();
-                Check(alt != bagJson0, "a different float spelling changes the document text");
-                Check(bagSnap0.ComputeChecksum() == checksum && bagSnap0.ChecksumMatches(), "but the checksum (hashed over exact float bits) does not change");
+                var item = ContainerSchema.Member(entry, "item");
+                foreach (var affix in ContainerSchema.Member(item, "affixes").Items)
+                {
+                    var value = ContainerSchema.Member(affix, "value");
+                    if (value.Text.IndexOfAny(new[] { 'e', 'E' }) < 0) value.Text += "e0";
+                }
             }
-            finally { StrictJson.SpellFloatForTest = null; }
+            string alt = StrictJson.Serialize(alternative, null);
+            Check(alt != bagJson0, "a different float spelling changes the document text");
+            Check(ContainerSnapshot.TryRead(ParseTree(alt), "alternate spelling", out var reloaded, out bool migratedAlt, out _) &&
+                  !migratedAlt && reloaded.ComputeChecksum() == checksum && reloaded.ChecksumMatches(),
+                  "the checksum (hashed over exact float bits) survives parsing the alternate text");
             RefuseJson("the same document spelled by another formatter", alt, "canonical");
-            Check(bagSnap0.ToJson() == bagJson0, "the default spelling is restored");
+            Check(bagSnap0.ToJson() == bagJson0, "the default spelling is unchanged");
 
             // ---- migration: verify the ORIGINAL under the old rule, migrate, re-seal
             ContainerSchema.ClearMigrationsForTest();
@@ -1275,7 +1282,7 @@ namespace Emberdelve.EditorTools
                 Check(LoadoutSnapshot.TryFromJson(v0Loadout, out LoadoutSnapshot lo, out reason) && lo.ToJson() == loadoutJson0, "an intact v0 loadout migrates to the original bytes: " + reason);
                 bag.TryRemoveAt(0, 1);
                 Check(Describe() != describe0, "target differs before the migrated restore");
-                Check(LoadoutSnapshot.TryRestoreJson(v0Loadout, bag, gear, null, out reason) && Describe() == describe0, "a migrated loadout restores both containers: " + reason);
+                Check(LoadoutTransfer.TryRestoreJson(v0Loadout, bag, gear, null, out reason) && Describe() == describe0, "a migrated loadout restores both containers: " + reason);
                 RefuseLoadoutJson("a v0 loadout edited after it was written", v0Loadout.Replace("\"quantity\":8", "\"quantity\":7"), "integrity");
 
                 // a current wrapper holding an old container is refused
@@ -1389,7 +1396,7 @@ namespace Emberdelve.EditorTools
             bool ok;
             try
             {
-                ok = LoadoutSnapshot.TryRestore(moved, bag, gear, reg, out reason);
+                ok = LoadoutTransfer.TryRestore(moved, bag, gear, reg, out reason);
             }
             finally
             {
@@ -1405,10 +1412,10 @@ namespace Emberdelve.EditorTools
             Check(gear.EquippedInstance(EquipmentSlot.Feet).Uid == uidB && bag.HoldsInstanceUid(uidA) && !bag.HoldsInstanceUid(uidB), "A moved to the bag and B is worn");
             Check(DescribeInstance(gear.EquippedInstance(EquipmentSlot.Feet)) == descB, "B keeps its exact uid and rolls on the worn side");
             Check(reg.Count == count && reg.TryGetOwner(uidA, out owner) && owner == "bag" && reg.TryGetOwner(uidB, out owner) && owner == "equipment", "the ledger moved both uids atomically with the restore");
-            Check(LoadoutSnapshot.Capture(bag, gear).ToJson() == moved.ToJson(), "capturing now gives the moved loadout's bytes");
+            Check(LoadoutTransfer.Capture(bag, gear).ToJson() == moved.ToJson(), "capturing now gives the moved loadout's bytes");
 
             // ---- the same ledger accepts the move back
-            Check(LoadoutSnapshot.TryRestore(loadout0.Clone(), bag, gear, reg, out reason) && Describe() == describe0, "moving the uids back against the same ledger works: " + reason);
+            Check(LoadoutTransfer.TryRestore(loadout0.Clone(), bag, gear, reg, out reason) && Describe() == describe0, "moving the uids back against the same ledger works: " + reason);
             Check(reg.Count == count && reg.TryGetOwner(uidA, out owner) && owner == "equipment" && reg.TryGetOwner(uidB, out owner) && owner == "bag", "ledger follows");
 
             // ---- atomic multi-owner replace
@@ -1428,9 +1435,9 @@ namespace Emberdelve.EditorTools
             Check(noCat.Catalog == null, "fixture bag without a catalog");
             Check(!noCat.TryRestore(bagSnap0, out string reason) && Has(reason, "no item catalog"), "a bag without a catalog refuses every restore: " + reason);
             Check(!noCatGear.TryRestore(gearSnap0, out reason) && Has(reason, "no item catalog"), "equipment whose bag has no catalog refuses every restore: " + reason);
-            Check(!LoadoutSnapshot.TryRestore(loadout0.Clone(), noCat, noCatGear, null, out reason) && Has(reason, "no item catalog"), "a loadout restore without a catalog is refused: " + reason);
+            Check(!LoadoutTransfer.TryRestore(loadout0.Clone(), noCat, noCatGear, null, out reason) && Has(reason, "no item catalog"), "a loadout restore without a catalog is refused: " + reason);
             Check(noCat.ToContainerSnapshot().ToJson() == beforeJson && noCat.UsedSlots == 0, "the catalog-less bag stayed empty");
-            Check(!LoadoutSnapshot.TryRestore(loadout0.Clone(), noCat, gear, null, out reason) && Has(reason, "does not belong"), "an equipment that belongs to another bag is refused: " + reason);
+            Check(!LoadoutTransfer.TryRestore(loadout0.Clone(), noCat, gear, null, out reason) && Has(reason, "does not belong"), "an equipment that belongs to another bag is refused: " + reason);
             Destroy(noCat.gameObject);
 
             Inventory small = NewBag(cat, 8, 6, out Equipment smallGear);

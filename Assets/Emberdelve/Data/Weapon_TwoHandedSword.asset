@@ -62,6 +62,9 @@ MonoBehaviour:
     multiplier: 1.05
   hitSlowMultiplier: 0.82
   hitSlowDuration: 1
+  hitDotKind: 0
+  hitDotDamage: 0
+  hitDotDuration: 0
   heldMoveSpeedPenalty: 40
   impactPower: 12
   impactResist: 22
@@ -86,7 +89,11 @@ MonoBehaviour:
   projectileLength: 0.9
   projectileTrailMaterial: {fileID: 0}
   recoveredAmmo: {fileID: 0}
+  armorPenetration: 0
   drawTime: 0.8
+  drawMoveMultiplier: 0.55
+  reloadMoveMultiplier: 1
+  releaseRecoverySeconds: 0
   minChargeToFire: 0.18
   minChargeDamageScale: 0.45
   magazineSize: 7
@@ -98,6 +105,10 @@ MonoBehaviour:
   projectileGravity: 0
   projectileMaxFlightTime: 0
   projectileFalloff: []
+  projectilePrefab: {fileID: 0}
+  projectileSpeedMin: 0
+  projectileSplashRadius: 0
+  projectileSplashDamage: 0
   defenseRole: 1
   capabilities: 1
   blockReductionOverride: -1

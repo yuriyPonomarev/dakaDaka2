@@ -186,6 +186,36 @@ namespace Emberdelve.Combat.Tests
             Assert.That(_profile.FinishRaid(raid,kit,out why),Is.True,why);
             Assert.That(_profile.Move(PreparationArea.Equipment,0,PreparationArea.Stash,EquipmentSlot.None,null,_profile.Revision,out why),Is.True,why);
         }
+        [Test] public void EcsExtractionRetryCommitsTheOriginalSnapshotOnlyOnce()
+        {
+            Assert.True(_profile.BeginEcsRaid(false, out var id, out var kit, out var ammo, out var reason), reason);
+            var raid = new ProfileRaid(id, kit, ammo, _profile.FinishRaid);
+            var returned = kit.Clone();
+            var returnedAmmo = ammo.Clone();
+            string expected = returned.ToJson();
+            long revision = _profile.Revision;
+            using (new FileStream(_path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+            {
+                Assert.True(raid.QueueResult(id, returned, returnedAmmo));
+                Assert.False(raid.TrySave(out _));
+                Assert.AreEqual(revision, _profile.Revision);
+                Assert.True(raid.Pending);
+            }
+
+            // The caller can reuse buffers while the disk is unavailable. Neither a later
+            // cancellation nor changes to those buffers may overwrite a confirmed extraction.
+            returned.equipment.entries = Array.Empty<ContainerEntry>();
+            returnedAmmo.stored = null;
+            raid.QueueCancellation();
+            Assert.True(raid.TrySave(out reason), reason);
+            Assert.False(raid.Pending);
+            Assert.False(raid.QueueResult(id, null, new OfflineAmmunition()));
+            Assert.True(raid.TrySave(out reason), reason);
+            Assert.AreEqual(revision + 1, _profile.Revision);
+            Assert.True(OfflineProfile.TryOpen(_path, _catalog, _character, out var reopened, out reason), reason);
+            using (reopened) Assert.AreEqual(expected, reopened.Snapshot.Ready.ToJson());
+        }
+
         [Test] public void EcsSettlementRejectsStaleRaidAndCannotRefundDeathOnWriteRetry()
         {
             const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
@@ -198,8 +228,10 @@ namespace Emberdelve.Combat.Tests
                 reset.Invoke(null,null);
                 session.GetField("<Current>k__BackingField",flags).SetValue(null,_profile);
                 Assert.That(_profile.Snapshot.Ready.equipment.entries, Is.Not.Empty);
-                Assert.True(OfflineProfileSession.Depart(out var reason), reason);
+                Assert.True(OfflineProfileSession.DepartEcs(false, out var reason), reason);
                 string raid = _profile.ActiveRaid;
+                Assert.False(OfflineProfileSession.DepartEcs(false, out _));
+                Assert.True(OfflineProfileSession.HasRaid);
                 Assert.False(OfflineProfileSession.Settle(raid + "-stale", null, new OfflineAmmunition(), out _));
                 Assert.That(_profile.ActiveRaid, Is.EqualTo(raid));
                 using (var lease = new FileStream(_path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
@@ -234,7 +266,7 @@ namespace Emberdelve.Combat.Tests
                 session.GetField("<Current>k__BackingField",flags).SetValue(null,_profile);
                 Assert.That(_profile.StoreBag(_profile.Revision,out var why),Is.True,why);
                 var expected=_profile.Snapshot.Ready;
-                Assert.That(OfflineProfileSession.Depart(out why),Is.True,why);
+                Assert.That(PreviewProfile.Depart(out why),Is.True,why);
                 actor.AddComponent<Inventory>(); actor.AddComponent<Equipment>();
                 actor.AddComponent<Emberdelve.Player.ClassLoadout>();
                 var rig=actor.AddComponent<Emberdelve.Player.PlayerRig>();
@@ -242,14 +274,14 @@ namespace Emberdelve.Combat.Tests
                 typeof(Emberdelve.Movement.PlayerMovement).GetMethod("Awake",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).Invoke(actor.GetComponent<Emberdelve.Movement.PlayerMovement>(),null);
                 rig.AssignParty(1,false);
                 rig.ApplyClass(_character,config);
-                Assert.That((bool)session.GetField("_applied",flags).GetValue(null),Is.False,"a bot must not consume the pending player kit");
-                Assert.That(LoadoutSnapshot.Capture(rig.Inventory,rig.Equipment).equipment.ToJson(),Is.Not.EqualTo(expected.equipment.ToJson()));
+                Assert.That(PreviewProfile.Applied,Is.False,"a bot must not consume the pending player kit");
+                Assert.That(LoadoutTransfer.Capture(rig.Inventory,rig.Equipment).equipment.ToJson(),Is.Not.EqualTo(expected.equipment.ToJson()));
                 rig.AssignParty(0,true);
                 rig.ApplyClass(_character,config);
                 Assert.That(rig.Inventory.TotalUnits,Is.Zero,"class defaults must not replace the prepared empty bag");
-                var actual=LoadoutSnapshot.Capture(rig.Inventory,rig.Equipment);
+                var actual=LoadoutTransfer.Capture(rig.Inventory,rig.Equipment);
                 Assert.That(actual.equipment.ToJson(),Is.EqualTo(expected.equipment.ToJson()),"prepared identities must reach the real offline rig");
-                Assert.That(OfflineProfileSession.Complete(true,rig,out why),Is.True,why);
+                Assert.That(PreviewProfile.Complete(true,rig,out why),Is.True,why);
                 Assert.That(_profile.Snapshot.Ready.equipment.ToJson(),Is.EqualTo(expected.equipment.ToJson()));
             }
             finally
@@ -275,7 +307,7 @@ namespace Emberdelve.Combat.Tests
                 PlayerView.PreviewMode = LaunchMode.Offline; reset.Invoke(null, null);
                 RunContext.SelectRoyaleMode(partySize == 0 ? (Emberdelve.Rules.RoyalePartyMode?)null : (Emberdelve.Rules.RoyalePartyMode)partySize);
                 sessionType.GetField("<Current>k__BackingField", statics).SetValue(null, _profile);
-                Assert.True(OfflineProfileSession.Depart(out var why), why);
+                Assert.True(PreviewProfile.Depart(out var why), why);
                 actor.AddComponent<Inventory>(); actor.AddComponent<Equipment>();
                 actor.AddComponent<Emberdelve.Player.ClassLoadout>();
                 var rig = actor.AddComponent<Emberdelve.Player.PlayerRig>();
@@ -303,7 +335,7 @@ namespace Emberdelve.Combat.Tests
                         Assert.False(director.BeginExtraction(rig, out _), "Intermediate floors cannot bank loot");
                         var loot = _catalog.Items.First(i => i != null && i.IsEquippable && i.equipSlot == EquipmentSlot.Necklace);
                         Assert.True(rig.Inventory.TryAdd(loot, 1, out why), why);
-                        var carried = LoadoutSnapshot.Capture(rig.Inventory, rig.Equipment);
+                        var carried = LoadoutTransfer.Capture(rig.Inventory, rig.Equipment);
                         string ammunition = JsonUtility.ToJson(rig.Loadout.CapturePreparedAmmo(carried));
                         var portalObject = new GameObject("ProfileDescent_" + floor);
                         portalObject.transform.SetParent(host.transform, false);
@@ -315,7 +347,7 @@ namespace Emberdelve.Combat.Tests
                         Assert.False(portal.TryEnter(rig, out _), "A used portal cannot duplicate a traveller");
                         Assert.True(director.TryStartRoyaleFloor(floor + 1, 120, out why), why);
                         Assert.True(director.TryArriveAtNextFloor(rig, floor + 1, new Vector3(floor * 100, 0, 0), Quaternion.identity, out why), why);
-                        var arrived = LoadoutSnapshot.Capture(rig.Inventory, rig.Equipment);
+                        var arrived = LoadoutTransfer.Capture(rig.Inventory, rig.Equipment);
                         Assert.That(arrived.ToJson(), Is.EqualTo(carried.ToJson()));
                         Assert.That(JsonUtility.ToJson(rig.Loadout.CapturePreparedAmmo(arrived)), Is.EqualTo(ammunition));
                         Assert.That(_profile.Snapshot.Stash.ToJson(), Is.EqualTo(parked));
@@ -323,8 +355,8 @@ namespace Emberdelve.Combat.Tests
                         Assert.True(OfflineProfileSession.HasRaid); Assert.False(player.HasResult);
                     }
                 }
-                var expected = LoadoutSnapshot.Capture(rig.Inventory, rig.Equipment).ToJson();
-                var expectedAmmo = JsonUtility.ToJson(rig.Loadout.CapturePreparedAmmo(LoadoutSnapshot.Capture(rig.Inventory, rig.Equipment)));
+                var expected = LoadoutTransfer.Capture(rig.Inventory, rig.Equipment).ToJson();
+                var expectedAmmo = JsonUtility.ToJson(rig.Loadout.CapturePreparedAmmo(LoadoutTransfer.Capture(rig.Inventory, rig.Equipment)));
                 using (var lease = new FileStream(_path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
                 {
                     UnityEngine.TestTools.LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("\\[Emberdelve\\]\\[Profile\\]"));

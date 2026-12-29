@@ -203,7 +203,7 @@ namespace Emberdelve.EditorTools
             Check(inventoryEvents == 1 && equipmentEvents == 1 && observersSawExpectedState,
                 "equipment-restore subscribers observe final gear, bag and revision");
 
-            LoadoutSnapshot combined = LoadoutSnapshot.Capture(bag, equipment);
+            LoadoutSnapshot combined = LoadoutTransfer.Capture(bag, equipment);
             string combinedBagJson = combined.bag.ToJson();
             string combinedGearJson = combined.equipment.ToJson();
             before = bag.Revision;
@@ -222,7 +222,7 @@ namespace Emberdelve.EditorTools
                 ? combinedUid
                 : Guid.Empty;
             observe = true;
-            Check(LoadoutSnapshot.TryRestore(combined, bag, equipment, null, out string combinedReason),
+            Check(LoadoutTransfer.TryRestore(combined, bag, equipment, null, out string combinedReason),
                 "combined loadout restore succeeds: " + combinedReason);
             observe = false;
             Check(bag.Revision == before + 1 && bag.ToContainerSnapshot().ToJson() == combinedBagJson &&
@@ -235,7 +235,7 @@ namespace Emberdelve.EditorTools
             ResetEvents();
             LoadoutSnapshot invalidCombined = combined.Clone();
             invalidCombined.checksum = "tampered";
-            Check(!LoadoutSnapshot.TryRestore(invalidCombined, bag, equipment, null, out string invalidReason),
+            Check(!LoadoutTransfer.TryRestore(invalidCombined, bag, equipment, null, out string invalidReason),
                 "tampered combined restore is refused: " + invalidReason);
             Check(bag.Revision == before && inventoryEvents == 0 && equipmentEvents == 0,
                 "failed combined restore changes neither revision nor outward events");

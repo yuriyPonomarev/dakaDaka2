@@ -502,7 +502,7 @@ namespace Emberdelve.EditorTools
             restoreBag.SetCatalog(catalog);
             ItemSnapshot rareSnap = rare.ToSnapshot();
             string json = rareSnap.ToJson();
-            Check(ItemSnapshot.TryFromJson(json, out ItemSnapshot parsed, out reason), "snapshot json parses");
+            Check(ItemSnapshotJson.TryFromJson(json, out ItemSnapshot parsed, out reason), "snapshot json parses");
             Check(catalog.TryRestore(parsed, out ItemInstance restored, out reason) && restored.Uid == rare.Uid && ReferenceEquals(restored.Definition, shield) &&
                   restored.Rarity == AffixRarity.Rare && restored.AffixCount == 2 && restored.Affixes[0] == rare.Affixes[0] && restored.Affixes[1] == rare.Affixes[1],
                 "a snapshot restores through the catalog with its exact uid, definition and rolls: " + reason);
