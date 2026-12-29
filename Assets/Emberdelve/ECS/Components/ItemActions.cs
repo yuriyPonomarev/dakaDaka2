@@ -25,7 +25,7 @@ namespace Emberdelve.Components
 
         // Called once by the server on the completion tick. Repeated input, interrupted
         // reloads and prediction replays must never remove an extra item from the bag.
-        public readonly int TakeAmmo(DynamicBuffer<InventoryItem> bag, int wanted)
+        public readonly int ReserveAmmo(DynamicBuffer<InventoryItem> bag, DynamicBuffer<UseDebit> debits, int wanted)
         {
             if (AmmoItem == 0 || MagazineUid == 0 || InventorySlots.Index(bag, MagazineUid) < 0) return 0;
             int taken = 0;
@@ -34,9 +34,9 @@ namespace Emberdelve.Components
                 var stack = bag[i];
                 if (stack.Item != AmmoItem || stack.X < 0) continue;
                 int units = math.min(stack.Count, wanted - taken);
+                if (units <= 0) continue;
+                debits.Add(new UseDebit { Uid = stack.Uid, Rounds = units });
                 taken += units;
-                if (units == stack.Count) bag.RemoveAt(i);
-                else bag.ElementAt(i).Count -= units;
             }
             return taken;
         }
@@ -142,5 +142,17 @@ namespace Emberdelve.Components
     [InternalBufferCapacity(3)]
     public struct HealOverTime : IBufferElementData { public float Left; public int Ticks; }
     public struct UseOrder : IBufferElementData { public ulong Uid; public NetworkTick Hurt; public uint Version; }
-    public struct UseDebit : IBufferElementData { public ulong Uid; }
+    public struct UseDebit : IBufferElementData
+    {
+        public ulong Uid;
+        // A reload reserves one or more units on a specific stack. Other uses consume one.
+        public int Rounds;
+    }
+
+    // The authoritative floor receives a grant after a shot hits a supporting surface.
+    public struct RecoveredRound : IBufferElementData
+    {
+        public float3 Position;
+        public InventoryItem Stack;
+    }
 }

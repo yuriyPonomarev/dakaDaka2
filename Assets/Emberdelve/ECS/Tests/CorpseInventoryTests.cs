@@ -279,8 +279,28 @@ namespace Emberdelve.Tests
         {
             em.SetComponentData(actor,new HoldProgress { Target = corpse, Completed = true,
                 CompletedAt = em.GetComponentData<NetworkTime>(queue).ServerTick });
-            search.Update(world.Unmanaged);
             apply.Update(world.Unmanaged);
+            search.Update(world.Unmanaged);
+        }
+
+        [Test]
+        public void GroundAmmoNeedsAFreshCompletedHoldOnTheCurrentTarget()
+        {
+            OpenWith(ContainerKind.Ground, Arrows(13,0,1));
+            em.SetComponentData(actor, default(ContainerAccess));
+            em.GetBuffer<SearchProgress>(actor).Clear();
+            em.SetComponentData(actor, default(HoldProgress));
+            Assert.AreEqual(InventoryCode.Unauthorized, Take(13,-1,-1));
+            Assert.AreEqual(0u, em.GetComponentData<ContainerAccess>(actor).Number);
+            var tick = em.GetComponentData<NetworkTime>(queue).ServerTick;
+            em.SetComponentData(actor, new HoldProgress { Target = actor, Completed = true, CompletedAt = tick });
+            apply.Update(world.Unmanaged);
+            Assert.AreEqual(1, em.GetBuffer<InventoryItem>(corpse).Length);
+            Assert.IsTrue(em.GetBuffer<InventoryItem>(actor).IsEmpty);
+            Interact();
+            Assert.IsFalse(em.Exists(corpse));
+            Assert.AreEqual(1, em.GetBuffer<InventoryItem>(actor).Length);
+            Assert.AreEqual(0u, em.GetComponentData<ContainerAccess>(actor).Number);
         }
 
         [TestCase(3u)]
@@ -325,8 +345,8 @@ namespace Emberdelve.Tests
             Assert.AreEqual(7u,em.GetComponentData<ContainerAccess>(actor).Number);
             em.GetBuffer<InventoryItem>(actor).RemoveAt(1);
             em.SetComponentData(queue,new NetworkTime { ServerTick = new NetworkTick(11) });
-            search.Update(world.Unmanaged);
             apply.Update(world.Unmanaged);
+            search.Update(world.Unmanaged);
             Assert.AreEqual(left,em.GetBuffer<InventoryItem>(corpse)[0].Count);
             Assert.AreEqual(InventoryCode.Applied,Take(13,-1,-1));
         }

@@ -93,6 +93,8 @@ namespace Emberdelve.EditorTools
             em.AddBuffer<InventoryItem>(entity);
             em.AddBuffer<ItemAffix>(entity);
             em.AddBuffer<LootGrant>(entity);
+            if (kind == ContainerKind.Chest || kind == ContainerKind.Corpse)
+                em.AddBuffer<SearchDiscovery>(entity);
             return entity;
         }
 
@@ -326,6 +328,8 @@ namespace Emberdelve.EditorTools
                     Check(shown.Length == 1 && shown[0].Value.Uid == weapon && shown[0].Value.Value == 2.75f, "Revealed loot roll");
                     Check(seen[0].Uid == weapon && seen[1].Uid == coins, "Search order");
                 }
+                var history = em.GetBuffer<SearchDiscovery>(chest);
+                Check(history.Length == 4, "Both viewers discover the two stacks once");
                 Hold(0,false);
                 Hold(1,false);
                 Privacy();

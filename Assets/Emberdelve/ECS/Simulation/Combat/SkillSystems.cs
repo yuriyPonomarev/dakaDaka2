@@ -31,21 +31,21 @@ namespace Emberdelve.Simulation.Combat
                 }
                 if (cmd.IsEmpty || cmd[0].CancelDraw || cmd[0].Block || cmd[0].Reload) continue;
                 bool ranged = weapon.ValueRO.Weapon == k.Bow;
-                ref var draw = ref SystemAPI.GetComponentRW<DrawState>(actor).ValueRW;
+                var draw = SystemAPI.GetComponent<DrawState>(actor);
                 bool prepared = draw.PreparedSkill != 0;
                 if (!prepared && (cmd[0].Skill < 1 || cmd[0].Skill > 2)) continue;
                 int index = prepared ? draw.PreparedSkill - 1 :
                     AbilitySpec.IndexForSlot(ref k,SystemAPI.GetBufferLookup<SkillSlot>(true)[actor],cmd[0].Skill-1,ranged);
                 if ((uint)index >= k.Abilities.Length || index >= cooldown.Length || CombatClock.Waiting(tick, cooldown[index].Ready))
                 {
-                    if (prepared) draw = new DrawState { Ready = draw.Ready };
+                    if (prepared) cmd.ElementAt(0).CancelDraw = true;
                     continue;
                 }
                 var skill = k.Abilities[index];
                 // A simultaneous attack confirms a bow skill and takes priority over other skills.
                 if (mana.ValueRO.Value < skill.Cost || (!skill.UsesBow && (prepared || cmd[0].Press)))
                 {
-                    if (prepared) draw = new DrawState { Ready = draw.Ready };
+                    if (prepared) cmd.ElementAt(0).CancelDraw = true;
                     continue;
                 }
                 if (skill.UsesBow)
@@ -53,20 +53,17 @@ namespace Emberdelve.Simulation.Combat
                     var ammo = SystemAPI.GetComponent<AmmoState>(actor);
                     if (!ranged || ammo.ReloadEnd.IsValid || ammo.Loaded < skill.Count || CombatClock.Waiting(tick, draw.Ready))
                     {
-                        if (prepared) draw = new DrawState { Ready = draw.Ready };
+                        if (prepared) cmd.ElementAt(0).CancelDraw = true;
                         continue;
                     }
-                    if (!prepared)
+                    // Only the ranged system changes the draw. Confirm a queued click once
+                    // the validated ability reaches full charge, including on prediction replay.
+                    if (!prepared || !(draw.ReleaseQueued || cmd[0].Press) ||
+                        tick.TicksSince(draw.Start) < math.max(1, draw.DrawTicks))
                     {
-                        draw = new DrawState { PreparedSkill = index + 1, Start = tick, Ready = draw.Ready,
-                            DrawTicks = k.DrawTicks(SystemAPI.GetComponent<StatBlock>(actor)) };
+                        cmd.ElementAt(0).NockSkill = index + 1;
+                        continue;
                     }
-                    // Buffer a short click during nocking. Cancel, death and stowing discard
-                    // the buffered edge without spending ammunition, cooldown or mana.
-                    draw.ReleaseQueued |= cmd[0].Press;
-                    draw.Charge = math.saturate(tick.TicksSince(draw.Start) / (float)math.max(1, draw.DrawTicks));
-                    if (!draw.ReleaseQueued || draw.Charge < 1) continue;
-                    draw = new DrawState { Ready = draw.Ready };
                 }
                 cast.ValueRW = new SkillCast { Index = index, Start = tick,
                     Direction = SystemAPI.GetComponent<LocalTransform>(actor).Forward() };

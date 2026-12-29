@@ -41,9 +41,8 @@ namespace Emberdelve.Simulation.Combat
                         var entry = SystemAPI.GetComponent<EntryLoadout>(entity);
                         if (entry.PreparedAmmo)
                         {
-                            var items = SystemAPI.GetBuffer<InventoryItem>(entity);
-                            count = entry.TakeAmmo(items, count);
-                            if (count > 0) SystemAPI.GetComponentRW<InventoryVersion>(entity).ValueRW.Value++;
+                            var items = SystemAPI.GetBufferLookup<InventoryItem>(true)[entity];
+                            count = entry.ReserveAmmo(items, SystemAPI.GetBuffer<UseDebit>(entity), count);
                         }
                     }
                     a.Loaded += count;
@@ -92,9 +91,21 @@ namespace Emberdelve.Simulation.Combat
                     fire.Clear();
                     continue;
                 }
-                // A skill holds its nock without a held mouse button. SkillCastSystem
-                // owns the release and the cost, ordinary draw still fires on mouse-up.
-                if (d.PreparedSkill != 0) continue;
+                if (cmd.NockSkill > 0)
+                {
+                    if (d.PreparedSkill != cmd.NockSkill)
+                        d = new DrawState { PreparedSkill = cmd.NockSkill, Start = tick, Ready = d.Ready,
+                            DrawTicks = k.DrawTicks(SystemAPI.GetComponent<StatBlock>(actor)) };
+                    d.ReleaseQueued |= cmd.Press;
+                    d.Charge = math.saturate(tick.TicksSince(d.Start) / (float)math.max(1, d.DrawTicks));
+                    continue;
+                }
+                if (d.PreparedSkill != 0)
+                {
+                    // A missing intent must not turn a skill into an ordinary mouse-up shot.
+                    if (fire.IsEmpty) continue;
+                    d = new DrawState { Ready = d.Ready };
+                }
                 if (fire.IsEmpty)
                 {
                     // Within one input tick mouse-up can end the old draw and mouse-down
@@ -313,24 +324,24 @@ namespace Emberdelve.Simulation.Combat
         public void OnUpdate(ref SystemState state)
         {
             bool server = state.WorldUnmanaged.IsServer();
-            using var drops = new EntityCommandBuffer(Allocator.Temp);
+            // Only the server records recoverable rounds. The item stage creates the pickup.
             foreach (var (arrows, hits) in SystemAPI.Query<DynamicBuffer<ProjectileState>, DynamicBuffer<ProjectileHit>>().WithAll<Simulate>())
             for (int i = arrows.Length - 1; i >= 0; --i)
             {
                 var shot = arrows[i];
                 if (shot.Remaining > 0) continue;
-                if (server && shot.Recovered != 0 && SystemAPI.TryGetSingleton<ItemRecipes>(out var recipes))
+                if (server && shot.Recovered != 0 && SystemAPI.TryGetSingleton<ItemRecipes>(out var recipes) &&
+                    SystemAPI.TryGetSingletonBuffer<RecoveredRound>(out var drops))
                     Recover(ref recipes.Book.Value, SystemAPI.GetSingleton<PhysicsWorldSingleton>().CollisionWorld, drops, shot);
                 for (int j = hits.Length - 1; j >= 0; --j)
                     if (hits[j].Born == shot.Born && hits[j].Lane == shot.Lane) hits.RemoveAtSwapBack(j);
                 arrows.RemoveAtSwapBack(i);
             }
-            if (!drops.IsEmpty) drops.Playback(state.EntityManager);
         }
 
         // Match the classic pickup on the supporting surface. Use the same grant,
         // identity, visibility and access checks as any other loose item.
-        private static void Recover(ref ItemBook book, CollisionWorld world, EntityCommandBuffer drops, in ProjectileState shot)
+        private static void Recover(ref ItemBook book, CollisionWorld world, DynamicBuffer<RecoveredRound> drops, in ProjectileState shot)
         {
             var stack = book.Lookup(shot.Recovered).Stack;
             if (stack.Item == 0 || !math.all(math.isfinite(shot.Position))) return;
@@ -341,13 +352,7 @@ namespace Emberdelve.Simulation.Combat
                 Filter = new CollisionFilter { BelongsTo = (uint)CollisionLayers.Body, CollidesWith = (uint)CollisionLayers.World }
             }, out var hit) || hit.SurfaceNormal.y < .45f) return;
             stack.Count = 1;
-            var pickup = drops.CreateEntity();
-            drops.AddComponent(pickup, new ContainerInfo { Kind = ContainerKind.Ground, Width = stack.Width, Height = stack.Height });
-            drops.AddComponent(pickup, new ItemPlacement { Position = hit.Position + math.up() * .24f });
-            drops.AddComponent(pickup, new InventoryVersion());
-            drops.AddBuffer<InventoryItem>(pickup);
-            drops.AddBuffer<ItemAffix>(pickup);
-            drops.AddBuffer<LootGrant>(pickup).Add(new LootGrant { Stack = stack });
+            drops.Add(new RecoveredRound { Stack = stack, Position = hit.Position + math.up() * .24f });
         }
     }
 }

@@ -153,10 +153,10 @@
 | `NearbyLootSystem` | Emberdelve.Simulation.Items | передаёт игрокам координаты контейнеров и модель открыто лежащего предмета без содержимого сундуков и тел |
 | `ChestViewSystem` | Emberdelve.View | отображает сундук по публичному состоянию |
 | `LootRollSystem` | Emberdelve.Simulation.Items | бросает добычу по таблице и seed |
-| `ItemIdentitySystem` | Emberdelve.Simulation.Items | выдаёт номера экземпляров |
+| `ItemIdentitySystem` | Emberdelve.Simulation.Items | создаёт подборы стрел и болтов из очереди сервера и выдаёт номера экземпляров |
 | `PickupSystem` | Emberdelve.Simulation.Items | превращает подбор в запрос к контейнеру |
-| `LootSearchSystem` | Emberdelve.Simulation.Items | открывает вещи по мере обыска |
 | `InventoryCommandSystem` | Emberdelve.Simulation.Items | сохраняет заряд оружия по UID перед переносом предметов по очереди. Получение предмета ботом проходит через общие проверки доступа, версий и места |
+| `LootSearchSystem` | Emberdelve.Simulation.Items | после переноса публикует оставшиеся предметы и открывает вещи по мере обыска |
 | `EquipSystem` | Emberdelve.Simulation.Items | обновляет слоты и вклад вещей. По активному набору выбирает профиль оружия, щит и боеприпасы, сбрасывает боевое действие при замене оружия |
 | `BeltSystem` | Emberdelve.Simulation.Items | переключает пояс и активное оружие |
 | `DropSystem` | Emberdelve.Simulation.Items | превращает списанную стопку и её свойства в контейнер на полу после обработки команд |

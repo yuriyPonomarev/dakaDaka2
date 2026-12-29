@@ -147,7 +147,7 @@ namespace Emberdelve.Simulation.Items
                 {
                     var target = events[i].Target;
                     if (SystemAPI.HasComponent<ContainerInfo>(target) && !SystemAPI.HasComponent<ChestState>(target))
-                        events.RemoveAt(i); // InventoryCommandSystem commits eligible pickups after the server reveal.
+                        events.RemoveAt(i); // InventoryCommandSystem checks the completed hold on the current focus.
                 }
         }
     }

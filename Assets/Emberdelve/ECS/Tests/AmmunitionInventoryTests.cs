@@ -85,7 +85,7 @@ namespace Emberdelve.Tests
             bow = Kit(Bow);
             crossbow = Kit(Crossbow);
             room = em.CreateEntity(typeof(SliceRoom), typeof(NetworkTime), typeof(SliceMetrics), typeof(ItemRecipes),
-                typeof(ItemUid), typeof(BagDeparture), typeof(InventoryIntent), typeof(RaidState), typeof(RaidSettings),
+                typeof(ItemUid), typeof(RecoveredRound), typeof(BagDeparture), typeof(InventoryIntent), typeof(RaidState), typeof(RaidSettings),
                 typeof(RaidClock), typeof(LaunchRequest));
             em.SetComponentData(room, new ItemRecipes { Book = book });
             em.SetComponentData(room, new ItemUid { Last = 100 });
@@ -94,7 +94,7 @@ namespace Emberdelve.Tests
             player = em.CreateEntity(typeof(Simulate), typeof(LocalTransform), typeof(PlayerIdentity), typeof(Health),
                 typeof(GhostOwner), typeof(CombatKitRef), typeof(EquipmentRevision), typeof(WeaponState), typeof(ActiveWeapon),
                 typeof(GuardShapeRef), typeof(EntryLoadout), typeof(AmmoState), typeof(DrawState), typeof(EquippableKit),
-                typeof(InventoryItem), typeof(InventoryVersion), typeof(ContainerInfo), typeof(ItemAffix), typeof(LootGrant),
+                typeof(InventoryItem), typeof(UseDebit), typeof(InventoryVersion), typeof(ContainerInfo), typeof(ItemAffix), typeof(LootGrant),
                 typeof(StatModifier), typeof(StatsDirty), typeof(EquipmentSlotRef), typeof(BeltSlot), typeof(InteractionTarget),
                 typeof(ContainerAccess), typeof(SearchProgress), typeof(ActionIntent), typeof(CueEvent), typeof(FireRequest),
                 typeof(ProjectileState), typeof(ProjectileHit), typeof(HitCandidate), typeof(CommandDataInterpolationDelay),
@@ -329,8 +329,13 @@ namespace Emberdelve.Tests
             Run<ReloadSystem>();
             Expect(0,8);
             Tick(14);
+            uint before = em.GetComponentData<InventoryVersion>(player).Value;
             Run<ReloadSystem>();
+            Assert.AreEqual(before, em.GetComponentData<InventoryVersion>(player).Value);
+            Assert.AreEqual(2, em.GetBuffer<UseDebit>(player).Length);
             Inventory();
+            Assert.AreEqual(before + 1, em.GetComponentData<InventoryVersion>(player).Value);
+            Assert.IsTrue(em.GetBuffer<UseDebit>(player).IsEmpty);
             Expect(8,0);
             Assert.AreEqual(3, em.GetBuffer<InventoryItem>(player).Length);
             Fire();
@@ -393,7 +398,9 @@ namespace Emberdelve.Tests
                     Run<ProjectileEndSystem>();
                 }
                 Assert.IsTrue(em.GetBuffer<ProjectileState>(player).IsEmpty);
+                Assert.AreEqual(1, em.GetBuffer<RecoveredRound>(room).Length);
                 Run<ItemIdentitySystem>();
+                Assert.IsTrue(em.GetBuffer<RecoveredRound>(room).IsEmpty);
                 Inventory();
                 using var drops = em.CreateEntityQuery(typeof(ItemPlacement), typeof(InventoryItem));
                 var parcel = drops.GetSingletonEntity();

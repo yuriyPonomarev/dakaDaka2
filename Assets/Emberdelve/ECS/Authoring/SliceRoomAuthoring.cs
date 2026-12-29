@@ -44,6 +44,7 @@ namespace Emberdelve.Authoring
                 AddBuffer<FloorReady>(room);
                 AddBuffer<RosterChange>(room);
                 AddComponent<ItemUid>(room);
+                AddBuffer<RecoveredRound>(room);
 #if UNITY_EDITOR
                 var sources = UnityEditor.TypeCache.GetTypesDerivedFrom<IItemRecipes>();
                 if (sources.Count != 1) throw new System.InvalidOperationException("Room item importer required");

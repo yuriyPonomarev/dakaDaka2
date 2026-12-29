@@ -159,6 +159,8 @@ namespace Emberdelve.Components
     {
         public bool Press, Held, Release, Block, Reload, Swap, Offhand, CancelDraw;
         public int Skill;
+        // Validated ability index + 1 for this tick. Recomputed on prediction replay.
+        public int NockSkill;
     }
     public enum AttackPhase : byte { Idle, Windup, Active, Recovery, Recoil }
     public struct ComboState : IComponentData

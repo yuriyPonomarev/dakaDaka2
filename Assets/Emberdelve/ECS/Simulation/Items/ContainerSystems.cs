@@ -25,7 +25,8 @@ namespace Emberdelve.Simulation.Items
     }
 
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
-    [UpdateInGroup(typeof(ItemStage))]
+    // Publish the post-transfer contents. A consumed pickup must never open a loot window.
+    [UpdateInGroup(typeof(ItemStage), OrderLast = true), UpdateAfter(typeof(InventoryCommandSystem))]
     public partial struct LootSearchSystem : ISystem
     {
         public void OnCreate(ref SystemState state) => state.RequireForUpdate<SliceRoom>();

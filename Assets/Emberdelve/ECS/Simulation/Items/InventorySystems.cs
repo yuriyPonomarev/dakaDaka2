@@ -18,6 +18,24 @@ namespace Emberdelve.Simulation.Items
         [Unity.Burst.BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
+            // Materialize the server's landings before reserving IDs, so pickups are ready this tick.
+            if (SystemAPI.TryGetSingletonBuffer<RecoveredRound>(out var drops) && !drops.IsEmpty)
+            {
+                using var ecb = new EntityCommandBuffer(Allocator.Temp);
+                foreach (var drop in drops)
+                {
+                    var pickup = ecb.CreateEntity();
+                    ecb.AddComponent(pickup, new ContainerInfo { Kind = ContainerKind.Ground,
+                        Width = drop.Stack.Width, Height = drop.Stack.Height });
+                    ecb.AddComponent(pickup, new ItemPlacement { Position = drop.Position });
+                    ecb.AddComponent(pickup, new InventoryVersion());
+                    ecb.AddBuffer<InventoryItem>(pickup);
+                    ecb.AddBuffer<ItemAffix>(pickup);
+                    ecb.AddBuffer<LootGrant>(pickup).Add(new LootGrant { Stack = drop.Stack });
+                }
+                drops.Clear();
+                ecb.Playback(state.EntityManager);
+            }
             // Reserve a contiguous range for this update. Failed commands may leave gaps.
             // No ID is ever reissued, including when a stack is merged away.
             ulong count = 0;
@@ -31,7 +49,7 @@ namespace Emberdelve.Simulation.Items
     }
 
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
-    [UpdateInGroup(typeof(ItemStage), OrderLast = true), UpdateAfter(typeof(LootSearchSystem))]
+    [UpdateInGroup(typeof(ItemStage), OrderLast = true)]
     public partial struct InventoryCommandSystem : ISystem
     {
         public void OnCreate(ref SystemState state) => state.RequireForUpdate<ItemUid>();
@@ -40,6 +58,24 @@ namespace Emberdelve.Simulation.Items
 
         public void OnUpdate(ref SystemState state)
         {
+            // Finish debits before grants, transfers and corpse creation can change the stacks.
+            // One reload has one revision even if the ammunition spans several stacks.
+            foreach (var (debits, stacks, revision) in SystemAPI.Query<DynamicBuffer<UseDebit>,
+                         DynamicBuffer<InventoryItem>, RefRW<InventoryVersion>>())
+            {
+                if (debits.IsEmpty) continue;
+                bool reloaded = false;
+                foreach (var debit in debits)
+                {
+                    int index = InventoryTransfer.Index(stacks, debit.Uid);
+                    stacks.ElementAt(index).Count -= math.max(1, debit.Rounds);
+                    if (stacks[index].Count == 0) stacks.RemoveAt(index);
+                    if (debit.Rounds > 0) reloaded = true;
+                    else revision.ValueRW.Value++;
+                }
+                if (reloaded) revision.ValueRW.Value++;
+                debits.Clear();
+            }
             // Combat updates one live magazine. Persist it by UID before an equip, drop,
             // transfer or death can move that instance into a different container.
             foreach (var (prepared, ammo, inventory) in SystemAPI.Query<RefRW<EntryLoadout>,
@@ -75,18 +111,6 @@ namespace Emberdelve.Simulation.Items
             using var ecb = new EntityCommandBuffer(Allocator.Temp);
             var queue = SystemAPI.GetSingletonBuffer<InventoryIntent>();
             var em = state.EntityManager;
-            // The debit and its healing event were accepted together before any inventory requests.
-            foreach (var (debits, stacks, revision) in SystemAPI.Query<DynamicBuffer<UseDebit>,
-                         DynamicBuffer<InventoryItem>, RefRW<InventoryVersion>>())
-            {
-                foreach (var debit in debits)
-                {
-                    int index = InventoryTransfer.Index(stacks, debit.Uid);
-                    if (--stacks.ElementAt(index).Count == 0) stacks.RemoveAt(index);
-                    revision.ValueRW.Value++;
-                }
-                debits.Clear();
-            }
             var recipes = SystemAPI.TryGetSingleton<ItemRecipes>(out var data) ? data : default;
             foreach (var (owner, entity) in SystemAPI.Query<RefRO<CorpseOwner>>().WithAll<ItemPlacement>().WithEntityAccess())
             {
@@ -150,29 +174,34 @@ namespace Emberdelve.Simulation.Items
             }
             queue.Clear();
 
-            // A completed G on loose ammunition is already the owner's pickup intent.
-            // Reuse the same reveal, identity, version and placement checks as a manual Take.
+            // Ground parcels have no search delay. Only a completed server interaction on the
+            // current target authorizes an immediate take. RPCs still need an existing reveal.
             var now = SystemAPI.GetSingleton<NetworkTime>().ServerTick;
-            foreach (var (access,found,hp,actor) in SystemAPI.Query<RefRW<ContainerAccess>,
-                         DynamicBuffer<SearchProgress>,RefRO<Health>>().WithEntityAccess())
+            foreach (var (focus,hold,access,hp,actor) in SystemAPI.Query<RefRO<InteractionTarget>,
+                         RefRO<HoldProgress>,RefRO<ContainerAccess>,RefRO<Health>>().WithEntityAccess())
             {
-                var view = access.ValueRO;
-                if (hp.ValueRO.Value <= 0 || view.Kind != ContainerKind.Ground ||
-                    view.Target == Entity.Null || found.IsEmpty) continue;
+                var target = focus.ValueRO.Value;
+                if (hp.ValueRO.Value <= 0 || target == Entity.Null) continue;
+                bool completed = hold.ValueRO.Completed && hold.ValueRO.Target == target &&
+                    hold.ValueRO.CompletedAt.IsValid && hold.ValueRO.CompletedAt == now;
                 bool rival = SystemAPI.HasComponent<BotBrain>(actor);
                 if (rival)
                 {
                     var bot = SystemAPI.GetComponent<BotBrain>(actor);
-                    if (!bot.Rival || bot.Target != view.Target) continue;
+                    if (!bot.Rival || bot.Target != target || (!completed && access.ValueRO.Target != target)) continue;
                 }
-                else if (!SystemAPI.HasComponent<GhostOwner>(actor) || !view.Opened.IsValid ||
-                    view.Opened != now || found.Length != 1 || !recipes.Book.IsCreated ||
-                    !recipes.Book.Value.IsAmmo(found[0].Item)) continue;
-                var request = new InventoryRequest { Action = InventoryAction.Take, Source = found[0].Uid,
-                    Container = view.Number, OtherVersion = view.Version, X = -1, Y = -1,
-                    BagVersion = em.GetComponentData<InventoryVersion>(actor).Value };
+                else if (!completed || !SystemAPI.HasComponent<GhostOwner>(actor)) continue;
+                if (!em.HasComponent<ContainerInfo>(target)) continue;
+                var grid = em.GetComponentData<ContainerInfo>(target);
+                if (grid.Kind != ContainerKind.Ground || grid.Number == 0) continue;
+                var contents = em.GetBuffer<InventoryItem>(target, true);
+                if (contents.IsEmpty || (!rival && (contents.Length != 1 || !recipes.Book.IsCreated ||
+                    !recipes.Book.Value.IsAmmo(contents[0].Item)))) continue;
+                var request = new InventoryRequest { Action = InventoryAction.Take, Source = contents[0].Uid,
+                    Container = grid.Number, OtherVersion = em.GetComponentData<InventoryVersion>(target).Value,
+                    X = -1, Y = -1, BagVersion = em.GetComponentData<InventoryVersion>(actor).Value };
                 InventoryResult result = default;
-                var code = Apply(em,ecb,recipes,actor,request,0,ref result);
+                var code = Apply(em,ecb,recipes,actor,request,0,ref result,target);
                 if (rival)
                 {
                     ref var bot = ref SystemAPI.GetComponentRW<BotBrain>(actor).ValueRW;
@@ -180,21 +209,6 @@ namespace Emberdelve.Simulation.Items
                     bot.Target = Entity.Null;
                     bot.LootScan = now;
                     bot.LootScan.Add(2*SliceRoom.Hz);
-                    continue;
-                }
-                // Suppress the loot window for a consumed parcel, including one another
-                // viewer just won. A full bag keeps the remainder available for manual pickup.
-                var remaining = em.GetBuffer<InventoryItem>(view.Target);
-                if (remaining.IsEmpty)
-                {
-                    access.ValueRW = default;
-                    found.Clear();
-                    SystemAPI.GetBuffer<RevealedAffix>(actor).Clear();
-                }
-                else if (code == InventoryCode.Applied)
-                {
-                    access.ValueRW.Version = result.OtherVersion;
-                    found.ElementAt(0).Count = remaining[0].Count;
                 }
             }
 
@@ -265,7 +279,7 @@ namespace Emberdelve.Simulation.Items
         }
 
         private static InventoryCode Apply(EntityManager em, EntityCommandBuffer ecb, ItemRecipes recipes, Entity actor, in InventoryRequest cmd,
-            ulong split, ref InventoryResult reply)
+            ulong split, ref InventoryResult reply, Entity groundPickup = default)
         {
             var version = em.GetComponentData<InventoryVersion>(actor);
             if (version.Value != cmd.BagVersion) return InventoryCode.Stale;
@@ -280,11 +294,14 @@ namespace Emberdelve.Simulation.Items
             if (cmd.Action == InventoryAction.Take || cmd.Action == InventoryAction.Store)
             {
                 var access = em.GetComponentData<ContainerAccess>(actor);
-                var other = access.Target;
-                if (cmd.Container == 0 || cmd.Container != access.Number || other == actor ||
+                bool pickup = groundPickup != Entity.Null;
+                var other = pickup ? groundPickup : access.Target;
+                if (cmd.Container == 0 || (!pickup && cmd.Container != access.Number) || other == actor ||
                     !em.HasComponent<ContainerInfo>(other) || em.GetComponentData<InteractionTarget>(actor).Value != other)
                     return InventoryCode.Unauthorized;
                 var grid = em.GetComponentData<ContainerInfo>(other);
+                if (pickup && (cmd.Action != InventoryAction.Take || grid.Kind != ContainerKind.Ground ||
+                    cmd.X != -1 || cmd.Y != -1)) return InventoryCode.Unauthorized;
                 if (grid.Kind == ContainerKind.Bag || grid.Number != cmd.Container ||
                     (cmd.Action == InventoryAction.Store && grid.Kind != ContainerKind.Chest))
                     return InventoryCode.Unauthorized;
@@ -295,13 +312,16 @@ namespace Emberdelve.Simulation.Items
                 var properties = em.GetBuffer<ItemAffix>(other);
                 if (cmd.Action == InventoryAction.Take)
                 {
-                    uint revealed = 0;
-                    foreach (var row in em.GetBuffer<SearchProgress>(actor))
-                        if (row.Uid == cmd.Source) { revealed = row.Item; break; }
-                    if (revealed == 0) return InventoryCode.Unavailable;
-                    if (cmd.X == -1 && cmd.Y > 0 &&
-                        (!recipes.Book.IsCreated || !CanEquip(em,actor,recipes.Book.Value.Lookup(revealed))))
-                        return InventoryCode.Unavailable;
+                    if (!pickup)
+                    {
+                        uint revealed = 0;
+                        foreach (var row in em.GetBuffer<SearchProgress>(actor))
+                            if (row.Uid == cmd.Source) { revealed = row.Item; break; }
+                        if (revealed == 0) return InventoryCode.Unavailable;
+                        if (cmd.X == -1 && cmd.Y > 0 &&
+                            (!recipes.Book.IsCreated || !CanEquip(em,actor,recipes.Book.Value.Lookup(revealed))))
+                            return InventoryCode.Unavailable;
+                    }
                     code = InventoryTransfer.Transfer(cmd,bag,contents,properties,items,affixes,recipes);
                 }
                 else code = InventoryTransfer.Transfer(cmd,grid,items,affixes,contents,properties);

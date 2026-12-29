@@ -63,7 +63,7 @@
 | `UtilityAppearance` | Компонент | да | `ConsumableSystem` | видимый предмет, начало и длительность применения, возможность прерывания |
 | `HealOverTime[]` | Буфер | — | `ConsumableSystem` | остаток лечения и время действия для каждого выпитого зелья |
 | `MoveImpulse[]` | Входящий | да | `DashSystem`, `HitReactionSystem` | рывок и отбрасывание; разбирает `CharacterMoveSystem` |
-| `ActionIntent[]` | Входящий | — | `ActionIntentSystem`, `ActionGateSystem`, `BrainSystem` | запросы оружия, защиты и умений, в том числе удержание для следующего удара в группе 5 |
+| `ActionIntent[]` | Входящий | — | `ActionIntentSystem`, `ActionGateSystem`, `BrainSystem`, `SkillCastSystem` | запросы натяжения для выбранного умения, оружия, защиты и умений, в том числе удержание для следующего удара в группе 5 |
 | `WeaponRef` | Компонент | — | `EquipSystem` | ссылка на Blob оружия |
 | `CombatKitRef` | Компонент | — | Baker, `EnemySpawnSystem`, `EquippedProfileSystem`, `WeaponActionSystem`, `LoadoutApplySystem`, `EquipSystem` | локальный профиль класса и оружия. При смене оружия и откате предсказания выбирается из доступных профилей |
 | `EquippableKit[]` | Буфер | — | `ActorBaker` | локальные профили оружия и кулаков для данного класса. Сервер и клиент выбирают запись по идентификатору оружия |
@@ -174,7 +174,7 @@
 | `LootRoll` | Компонент | — | `ItemSpawnSystem`, `CorpseSpawnSystem` | однократное наполнение по таблице |
 | `EquipmentRevision` | Компонент | — | `EquipSystem` | применённая версия экипировки и рук |
 | `UseOrder[]` | Входящий | — | `InventoryCommandSystem` | применение проверенного предмета в ConsumableSystem |
-| `UseDebit[]` | Входящий | — | `ConsumableSystem` | списание после завершения в InventoryCommandSystem |
+| `UseDebit[]` | Входящий | — | `ConsumableSystem`, `ReloadSystem` | списание расходника или патронов по UID в InventoryCommandSystem |
 | `InventoryVersion` | Компонент | да | `InventoryCommandSystem` | номер последнего изменения, у сумки передаётся только владельцу |
 | `InventoryIntent[]` | Входящий | — | `IntentGateSystem` | проверенная очередь с отправителем и статусом, разбирает InventoryCommandSystem |
 | `InventoryReply[]` | Буфер | — | `InventoryReplySystem` | последние адресные ответы на клиенте для экрана сумки |
@@ -183,10 +183,12 @@
 | `ItemAffix[]` | Буфер | да | `InventoryCommandSystem` | номер вещи, свойство, значение |
 | `ItemUid` | Singleton | — | `ItemIdentitySystem` | счётчик номеров вещей на сервере |
 | `ContainerInfo` | Компонент | да | Baker, `ItemSpawnSystem` | вид и размер задаёт шаблон, сервер назначает номер при размещении |
+| `RecoveredRound[]` | Входящий | — | `ProjectileEndSystem` | только сервер передаёт тип боеприпаса и место падения в ItemIdentitySystem до выделения UID |
+| `SearchDiscovery[]` | Буфер | — | `LootSearchSystem` | открытые UID для каждого обыскивающего на этом сундуке или теле до конца этажа |
 | `ContainerAccess` | Компонент | да | `LootSearchSystem` | доступ игрока к текущей цели, её номер, размеры и версия |
 | `InventoryRequest` | RPC | да | `HudBindSystem`, `PickupSystem`, `IntentGateSystem` | номер, ожидаемые версии, действие, адрес контейнера, номера стопок и ячейка назначения |
 | `InventoryResult` | RPC | да | `InventoryCommandSystem` | номер запроса, результат, версии сумки и внешнего контейнера |
-| `LootGrant[]` | Входящий | — | `ActorBaker`, `LootRollSystem`, `CorpseSpawnSystem`, `ItemSpawnSystem`, `DevSpawnSystem`, `LoadoutApplySystem`, `ProjectileEndSystem` | вещи, которые нужно положить в контейнер; разбирает `InventoryCommandSystem` |
+| `LootGrant[]` | Входящий | — | `ActorBaker`, `LootRollSystem`, `CorpseSpawnSystem`, `ItemSpawnSystem`, `DevSpawnSystem`, `LoadoutApplySystem`, `ItemIdentitySystem` | вещи, которые нужно положить в контейнер; разбирает `InventoryCommandSystem` |
 | `EquipmentSlotRef[]` | Буфер | да | `EquipSystem` | номер вещи в каждом слоте |
 | `BeltSlot[]` | Буфер | да | `BeltSystem` | быстрые ячейки пояса |
 | `ActiveWeapon` | Компонент | да | `BeltSystem` | оружие и щит обоих наборов, выбранный набор и ключи видимой брони в шести слотах без UID и содержимого сумки |
