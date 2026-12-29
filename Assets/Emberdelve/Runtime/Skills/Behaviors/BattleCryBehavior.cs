@@ -45,7 +45,7 @@ namespace Emberdelve.Skills
         public bool Cast(SkillContext context)
         {
             SkillData skill = context.Skill;
-            PlayerRig rig = context.Rig;
+            ITrainingFighter rig = context.Rig;
             Vector3 center = rig.CombatCenter;
 
             context.ResetScratch();

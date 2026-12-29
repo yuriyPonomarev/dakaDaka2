@@ -1085,7 +1085,6 @@
     "Assets/Emberdelve/Runtime/Skills/Behaviors/DashBehavior.cs": "Simulation.Combat",
     "Assets/Emberdelve/Runtime/Skills/Behaviors/MultiShotBehavior.cs": "Simulation.Combat",
     "Assets/Emberdelve/Runtime/Skills/Behaviors/PiercingShotBehavior.cs": "Simulation.Combat",
-    "Assets/Emberdelve/Runtime/Skills/CharacterStatStack.cs": "Simulation.Player",
     "Assets/Emberdelve/Runtime/Skills/RangedSkillUtility.cs": "Simulation.Combat",
     "Assets/Emberdelve/Runtime/Skills/SkillCaster.cs": "Simulation.Combat",
     "Assets/Emberdelve/Runtime/Skills/SkillContracts.cs": "Simulation.Combat",
@@ -1103,6 +1102,9 @@
     "Assets/Emberdelve/Runtime/Core/AvatarPreview.cs": "Components",
     "Assets/Emberdelve/Runtime/Flow/PreviewSceneBindings.cs": "App",
     "Assets/Emberdelve/Runtime/Rules/WallContactRules.cs": "Rules",
-    "Assets/Emberdelve/Runtime/Rules/EmberSealRules.cs": "Rules"
+    "Assets/Emberdelve/Runtime/Rules/EmberSealRules.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Core/TrainingCombat.cs": "Components",
+    "Assets/Emberdelve/Runtime/Rules/CharacterStatStack.cs": "Rules",
+    "Assets/Emberdelve/Runtime/Rules/StatModifier.cs": "Rules"
   }
 }

@@ -128,6 +128,11 @@ namespace Emberdelve.Core
         float GetFlatWeaponDamageBonus(Emberdelve.Data.WeaponData weapon);
     }
 
+    public interface IWeaponBreakable
+    {
+        bool ApplyWeaponDamage(float damage, Vector3 direction = default);
+    }
+
     /// <summary>One object that is both damageable and a combat participant (player rig, enemy agent).</summary>
     public interface ICombatEntity : IDamageable, ICombatant
     {

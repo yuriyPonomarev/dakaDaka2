@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using UnityEngine;
 using Emberdelve.Data;
 
 namespace Emberdelve.Skills
@@ -16,7 +15,7 @@ namespace Emberdelve.Skills
     {
         private readonly Dictionary<SkillStat, float> _multipliers = new Dictionary<SkillStat, float>();
         private readonly Dictionary<SkillStat, float> _flats = new Dictionary<SkillStat, float>();
-        private readonly List<SkillData> _passives = new List<SkillData>(4);
+        private readonly List<IPassiveSkill> _passives = new List<IPassiveSkill>(4);
 
         /// <summary>
         /// Where a set of modifiers came from. Passives and equipment both feed this stack, and keeping them
@@ -34,7 +33,7 @@ namespace Emberdelve.Skills
         /// <summary>Changes whenever a direct stack mutation changes its resolved values.</summary>
         public int Version { get; private set; }
 
-        public IReadOnlyList<SkillData> Passives => _passives;
+        public IReadOnlyList<IPassiveSkill> Passives => _passives;
         public bool IsBuilt => _passives.Count > 0 || _sources.Count > 0;
 
         public void Clear()
@@ -46,28 +45,28 @@ namespace Emberdelve.Skills
             Version++;
         }
 
-        public void Build(CharacterClassData classData)
+        public void Build(IPassiveSource classData)
         {
             Clear();
             if (classData == null) return;
 
-            SkillData[] declared = classData.passiveSkills;
-            if (declared == null) return;
+            int count = classData.PassiveCount;
+            if (count < 0) return;
 
             Source passives = new Source { Key = PassiveSourceKey };
 
-            for (int i = 0; i < declared.Length; i++)
+            for (int i = 0; i < count; i++)
             {
-                SkillData passive = declared[i];
+                IPassiveSkill passive = classData.PassiveAt(i);
                 if (passive == null) continue;
 
                 _passives.Add(passive);
-                passives.Summaries.Add($"{passive.displayName} ({passive.ShortSummary})");
+                passives.Summaries.Add($"{passive.DisplayName} ({passive.ShortSummary})");
 
-                StatModifier[] modifiers = passive.modifiers;
+                IReadOnlyList<StatModifier> modifiers = passive.Modifiers;
                 if (modifiers == null) continue;
 
-                for (int m = 0; m < modifiers.Length; m++)
+                for (int m = 0; m < modifiers.Count; m++)
                 {
                     passives.Modifiers.Add(modifiers[m]);
                 }
@@ -143,7 +142,7 @@ namespace Emberdelve.Skills
                     if (modifier.mode == SkillModifierMode.Multiplier)
                     {
                         _multipliers.TryGetValue(modifier.stat, out float current);
-                        _multipliers[modifier.stat] = (current > 0f ? current : 1f) * Mathf.Max(0f, modifier.value);
+                        _multipliers[modifier.stat] = (current > 0f ? current : 1f) * System.Math.Max(0f, modifier.value);
                     }
                     else
                     {

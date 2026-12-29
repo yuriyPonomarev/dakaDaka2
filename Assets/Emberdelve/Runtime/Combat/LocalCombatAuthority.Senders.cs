@@ -9,7 +9,7 @@ namespace Emberdelve.Combat
     ///
     /// The sender-less overloads (<c>SubmitAttack(intent, hit)</c>, <c>TryBeginSkillCast(casterId, ...)</c>, ...) are
     /// the local trusted path kept for fixtures, tools and enemies; player code goes through these overloads with
-    /// <c>PlayerRig.CombatSender</c>. R1c3 closed the sender-less path for player-owned ids (see LegacyAllowed); it stays trusted for unowned ids only.
+    /// <c>Emberdelve.Player.ITrainingFighter.CombatSender</c>. R1c3 closed the sender-less path for player-owned ids (see LegacyAllowed); it stays trusted for unowned ids only.
     /// </summary>
     public sealed partial class LocalCombatAuthority
     {
@@ -27,7 +27,7 @@ namespace Emberdelve.Combat
             LastCommandSender = sender;
             if (CombatSenders.Authorize(sender, entityId, out reason))
             {
-                if (CombatRegistry.TryGet(entityId, out var entity) && entity is Emberdelve.Player.PlayerRig rig && rig.IsInFloorTransit)
+                if (CombatRegistry.TryGet(entityId, out var entity) && entity is Emberdelve.Player.ITrainingFighter rig && rig.IsInFloorTransit)
                 {
                     reason = "floor transfer pending";
                     if (skill) LastSkillRejectReason = reason; else LastAttackRejectReason = reason;

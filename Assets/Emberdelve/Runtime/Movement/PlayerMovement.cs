@@ -17,7 +17,7 @@ namespace Emberdelve.Movement
     /// DesiredMoveIntent is the value a future client would send to the server.
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
-    public sealed class PlayerMovement : MonoBehaviour, Emberdelve.Player.IPreviewMotion
+    public sealed class PlayerMovement : MonoBehaviour, Emberdelve.Player.IPreviewMotion, IDashMotion
     {
         [Header("Wiring")]
         [SerializeField] private MonoBehaviour input;
@@ -284,7 +284,7 @@ namespace Emberdelve.Movement
         /// </summary>
         public bool TryStartDash(Vector3 direction, float distance, float duration, int activationId = 0)
         {
-            if (_flow is Emberdelve.Player.PlayerRig rig && rig.IsInFloorTransit) return false;
+            if (_flow is Emberdelve.Player.ITrainingFighter rig && rig.IsInFloorTransit) return false;
             if (controller == null || _class == null) return false;
             _dashActivationId = activationId;
 
@@ -593,7 +593,7 @@ namespace Emberdelve.Movement
 
         private void StepCore(in MoveInputFrame f, float dt, bool relativeToViewTransform)
         {
-            if (_flow is Emberdelve.Player.PlayerRig rig && rig.IsInFloorTransit)
+            if (_flow is Emberdelve.Player.ITrainingFighter rig && rig.IsInFloorTransit)
             {
                 IsMoving = false;
                 DesiredMoveIntent = Vector3.zero;

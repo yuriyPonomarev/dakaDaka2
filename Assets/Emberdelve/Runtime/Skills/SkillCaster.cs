@@ -41,10 +41,11 @@ namespace Emberdelve.Skills
         public const int PassiveSlotCapacity = 2;
 
         [Header("Wiring")]
-        [SerializeField] private PlayerRig rig;
+        [SerializeField] private MonoBehaviour rig;
+        private ITrainingFighter Fighter => rig != null ? rig as ITrainingFighter : null;
 
-        private ClassLoadout loadout;
-        private ManaComponent mana;
+        private ITrainingLoadout loadout;
+        private IPreviewMana mana;
         private GameConfig config;
         private ICombatAuthority authority;
 
@@ -84,16 +85,16 @@ namespace Emberdelve.Skills
         {
             get
             {
-                if (rig == null) rig = GetComponent<PlayerRig>();
-                return rig != null ? rig.PlayerId : GameEvents.NoPlayer;
+                if (rig == null || !(rig is ITrainingFighter)) rig = GetComponent<ITrainingFighter>() as MonoBehaviour;
+                return rig != null ? Fighter.PlayerId : GameEvents.NoPlayer;
             }
         }
 
         private void Awake()
         {
-            if (rig == null) rig = GetComponent<PlayerRig>();
-            if (loadout == null) loadout = GetComponent<ClassLoadout>();
-            if (mana == null) mana = ManaComponent.Ensure(gameObject);
+            if (rig == null || !(rig is ITrainingFighter)) rig = GetComponent<ITrainingFighter>() as MonoBehaviour;
+            if ((loadout as Component) == null) loadout = GetComponent<ITrainingLoadout>();
+            if ((mana as Component) == null) mana = PreviewScene.EnsureMana(gameObject);
         }
 
         /// <summary>Applies the class kit. Called by ClassLoadout, which owns class application.</summary>
@@ -104,7 +105,7 @@ namespace Emberdelve.Skills
             KitEpoch++;
 
             if (authority == null && CombatRegistry.TryScene(out ICombatAuthority resolved)) authority = resolved;
-            if (mana == null) mana = ManaComponent.Ensure(gameObject);
+            if ((mana as Component) == null) mana = PreviewScene.EnsureMana(gameObject);
 
             _kitProblems.Clear();
             _stats.Build(data);
@@ -175,7 +176,7 @@ namespace Emberdelve.Skills
             {
                 // R1c2: with a kit record the displayed cooldown IS the authority's (its stamp on its clock).
                 if (authority != null && _active[i] != null
-                    && authority.TryGetSkillCooldown(rig.CombatId, _active[i].skillId, out float authorityRemaining))
+                    && authority.TryGetSkillCooldown(Fighter.CombatId, _active[i].skillId, out float authorityRemaining))
                 {
                     _cooldownRemaining[i] = authorityRemaining;
                 }
@@ -196,12 +197,12 @@ namespace Emberdelve.Skills
             }
 
             int requested = PollSkillInput();
-            if (rig.IsDead) return;
+            if (Fighter.IsDead) return;
 
             // U3B2: a client-only process sends its skill key presses to the server instead (NetSkillSender); it must not cast here too.
             if (PlayerView.SceneMode == LaunchMode.Client) return;
 
-            IPreviewControls input = rig.Input;
+            IPreviewControls input = Fighter.Input;
             if (input == null) return;
 
             if (requested >= 0) TryCastSlot(requested);
@@ -221,9 +222,9 @@ namespace Emberdelve.Skills
             _inputFrame = Time.frameCount;
             _inputRequest = -1;
             SuppressPrimary = false;
-            var input = rig != null ? rig.Input : null;
-            var weapon = rig != null ? rig.ActiveWeapon : null;
-            if (input == null || !input.GameplayInputEnabled || input.InventoryFocused || rig.IsDead || input.SwapPressed ||
+            var input = rig != null ? Fighter.Input : null;
+            var weapon = rig != null ? Fighter.ActiveWeapon : null;
+            if (input == null || !input.GameplayInputEnabled || input.InventoryFocused || Fighter.IsDead || input.SwapPressed ||
                 (_preparedSlot >= 0 && weapon != _preparedWeapon))
             { _preparedSlot = -1; _specialHeld = false; return -1; }
             if (_specialHeld)
@@ -282,7 +283,7 @@ namespace Emberdelve.Skills
             reason = null;
             code = SkillRefusalCode.None;
 
-            if (rig != null && rig.IsInFloorTransit)
+            if (rig != null && Fighter.IsInFloorTransit)
             {
                 reason = "Cannot cast while descending";
                 code = SkillRefusalCode.Requirement;
@@ -311,14 +312,14 @@ namespace Emberdelve.Skills
                 return false;
             }
 
-            if (rig.IsDead)
+            if (Fighter.IsDead)
             {
                 reason = "dead";
                 code = SkillRefusalCode.Dead;
                 return false;
             }
 
-            if (rig.IsHoldingUtility && (skill.requiresRangedWeapon || skill.requiresMeleeWeapon || skill.IsProjectileSkill))
+            if (Fighter.IsHoldingUtility && (skill.requiresRangedWeapon || skill.requiresMeleeWeapon || skill.IsProjectileSkill))
             {
                 reason = "Put away the utility item and draw a weapon first";
                 code = SkillRefusalCode.Requirement;
@@ -425,7 +426,7 @@ namespace Emberdelve.Skills
             // The authority decides: it re-checks kit, weapon, cooldown (its own clock), mana and ammo and
             // spends mana and ammo itself. Nothing is spent here, and the activation id the hits must carry
             // is the one the authority hands back.
-            if (!authority.TryBeginSkillCast(rig.CombatSender, rig.CombatId, skill.skillId, out int activationId, out string authorityReason))
+            if (!authority.TryBeginSkillCast(Fighter.CombatSender, Fighter.CombatId, skill.skillId, out int activationId, out string authorityReason))
             {
                 code = SkillRefusalCode.Authority;
                 Reject(slot, authorityReason);
@@ -433,8 +434,8 @@ namespace Emberdelve.Skills
             }
 
             // Capture the accepted stamp now; regear after begin cannot change this cast's clock.
-            float acceptedCooldown = authority.TryGetSkillCooldown(rig.CombatId, skill.skillId, out float acceptedRemaining)
-                ? acceptedRemaining : SkillCooldownRules.Duration(skill.EffectiveCooldown, rig.SkillCooldownFactor);
+            float acceptedCooldown = authority.TryGetSkillCooldown(Fighter.CombatId, skill.skillId, out float acceptedRemaining)
+                ? acceptedRemaining : SkillCooldownRules.Duration(skill.EffectiveCooldown, Fighter.SkillCooldownFactor);
             _cooldownDuration[slot] = acceptedCooldown;
             _context.ActivationId = activationId;
 
@@ -443,7 +444,7 @@ namespace Emberdelve.Skills
             // The authority closes the activation either way and never refunds: mana, ammo and cooldown were
             // spent when it opened the cast. Feasibility (e.g. a dash needs a controller) is checked in the
             // behavior's CanCast BEFORE the cast opens, so a behavior failing here is a bug, not a refund.
-            authority.CompleteSkillCast(rig.CombatSender, rig.CombatId, activationId);
+            authority.CompleteSkillCast(Fighter.CombatSender, Fighter.CombatId, activationId);
 
             if (!performed)
             {
@@ -509,14 +510,14 @@ namespace Emberdelve.Skills
 
             return new SkillSnapshot(slot, true, skill.skillId, skill.displayName, skill.description,
                 skill.ShortSummary, skill.EffectiveManaCost,
-                CooldownRemaining(slot) > 0f ? _cooldownDuration[slot] : SkillCooldownRules.Duration(skill.EffectiveCooldown, rig != null ? rig.SkillCooldownFactor : 1f),
+                CooldownRemaining(slot) > 0f ? _cooldownDuration[slot] : SkillCooldownRules.Duration(skill.EffectiveCooldown, rig != null ? Fighter.SkillCooldownFactor : 1f),
                 CooldownRemaining(slot),
                 ready, castable, KeyLabel(slot), skill.iconColor);
         }
 
         public string KeyLabel(int slot)
         {
-            IPreviewControls input = rig != null ? rig.Input : GetComponent<IPreviewControls>();
+            IPreviewControls input = rig != null ? Fighter.Input : GetComponent<IPreviewControls>();
             return input != null ? input.SkillKeyLabel(slot) : (slot == 0 ? "F" : "G");
         }
 
@@ -534,12 +535,12 @@ namespace Emberdelve.Skills
 
             if (rig != null)
             {
-                if (rig.Movement != null) rig.Movement.CancelDash();
-                if (rig.Status != null) rig.Status.ClearStatuses();
+                if (Fighter.Movement != null) Fighter.Movement.CancelDash();
+                Fighter.ClearStatuses();
             }
 
             if (mana != null) mana.SetRegenerationActive(false);
-            if (rig != null) rig.SeedKit(KitSeedReason.Death);
+            if (rig != null) Fighter.SeedKit(KitSeedReason.Death);
         }
 
         /// <summary>Re-enables the kit after a respawn or a fresh run.</summary>
@@ -553,15 +554,15 @@ namespace Emberdelve.Skills
                 GameEvents.RaiseSkillState(OwnerId, Snapshot(i));
             }
 
-            if (rig != null) rig.SeedKit(KitSeedReason.Respawn);
+            if (rig != null) Fighter.SeedKit(KitSeedReason.Respawn);
         }
 
         private void BuildContext(SkillData skill)
         {
-            if (loadout == null) loadout = GetComponent<ClassLoadout>();
-            if (mana == null) mana = ManaComponent.Ensure(gameObject);
+            if ((loadout as Component) == null) loadout = GetComponent<ITrainingLoadout>();
+            if ((mana as Component) == null) mana = PreviewScene.EnsureMana(gameObject);
 
-            _context.Rig = rig;
+            _context.Rig = Fighter;
             _context.Loadout = loadout;
             _context.Melee = GetComponent<MeleeCombat>();
             _context.Ranged = GetComponent<RangedCombat>();
@@ -569,7 +570,6 @@ namespace Emberdelve.Skills
             _context.Config = config;
             _context.Authority = authority;
             _context.Skill = skill;
-            _context.Stats = _stats;
             _context.SnapshotEffectScale(ResolveEffectScale());
             _context.ActivationId = 0;
             _context.ResetScratch();
@@ -577,11 +577,11 @@ namespace Emberdelve.Skills
 
         /// <summary>
         /// The caster's own ability effect scale for the cast about to run (Docs/Design/ATTRIBUTES.md),
-        /// from the one definition on the rig. Used here only for LOCAL movement effects (the dash length);
+        /// from the one definition on the Fighter. Used here only for LOCAL movement effects (the dash length);
         /// statuses and damage use the scale the combat authority reads from the same rig itself, and no
         /// scale is ever sent to the authority.
         /// </summary>
-        private float ResolveEffectScale() => rig != null ? rig.AbilityEffectScale : 1f;
+        private float ResolveEffectScale() => rig != null ? Fighter.AbilityEffectScale : 1f;
 
         private void Reject(int slot, string reason)
         {

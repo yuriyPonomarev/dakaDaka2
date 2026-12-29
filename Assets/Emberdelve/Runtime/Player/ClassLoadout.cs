@@ -20,7 +20,7 @@ namespace Emberdelve.Player
     /// Switching only changes which component is live and which weapon the rig reports as its main hand.
     /// Damage still goes exclusively through the combat authority.
     /// </summary>
-    public sealed class ClassLoadout : MonoBehaviour
+    public sealed class ClassLoadout : MonoBehaviour, ITrainingLoadout
     {
         private const int SlotCapacity = 2;
 

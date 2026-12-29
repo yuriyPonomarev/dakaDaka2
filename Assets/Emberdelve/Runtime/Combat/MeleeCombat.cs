@@ -28,7 +28,6 @@ namespace Emberdelve.Combat
     /// down while a swing runs). Nothing else about the flow changes, so the swing the server resolves is the one the offline game resolves.
     /// </summary>
     [DisallowMultipleComponent]
-    [RequireComponent(typeof(PlayerRig))]
     // Before PlayerMovement (0): a strike chained on the frame the previous one ends reaches the authority before the
     // walk reads its move factor. Otherwise that frame walked without the attack's penalty (+0.34 m/s, 14 Dec 2026).
     [DefaultExecutionOrder(-10)]
@@ -44,7 +43,8 @@ namespace Emberdelve.Combat
         public float PressBufferSeconds { get; set; } = DefaultPressBuffer;
 
         [Header("Wiring")]
-        [SerializeField] private PlayerRig rig;
+        [SerializeField] private MonoBehaviour rig;
+        private ITrainingFighter Fighter => rig != null ? rig as ITrainingFighter : null;
         [SerializeField] private GameConfig config;
 
         private WeaponData _weapon;
@@ -139,7 +139,7 @@ namespace Emberdelve.Combat
         public bool TryGetSwingPresentation(out MeleeSwingStatus status)
         {
             status = default;
-            return IsSwinging && _pattern != null && rig != null && !rig.IsDead
+            return IsSwinging && _pattern != null && rig != null && !Fighter.IsDead
                 && CombatRegistry.TryScene(out var authority)
                 && authority.TryGetMeleeSwingStatus(_swingId, out status)
                 && !status.Finished && (status.EndReason == SwingEndReason.None || status.Recoiled);
@@ -150,7 +150,7 @@ namespace Emberdelve.Combat
 
         private void Awake()
         {
-            if (rig == null) rig = GetComponent<PlayerRig>();
+            if (rig == null || !(rig is ITrainingFighter)) rig = PreviewScene.FighterFor(gameObject);
         }
 
         public void Initialize(WeaponData weapon)
@@ -178,17 +178,17 @@ namespace Emberdelve.Combat
         {
             if (_weapon == null || rig == null) return;
 
-            IPreviewControls input = rig.Input;
+            IPreviewControls input = Fighter.Input;
             if (input == null && !RemoteDriven) return;
 
-            if (rig.IsDead || rig.WeaponInputSuppressed)
+            if (Fighter.IsDead || Fighter.WeaponInputSuppressed)
             {
                 _bufferedUntil = -1f;
                 _remoteAttackUntil = -1f;
                 _remoteGuard = false;
                 _remotePressPending = false;
                 _riposteStrikesLeft = 0;
-                rig.SetGuardHeld(false);
+                Fighter.SetGuardHeld(false);
                 _phase = Phase.Idle;
                 return;
             }
@@ -213,7 +213,7 @@ namespace Emberdelve.Combat
             }
             if (_riposteStrikesLeft > 0 && _phase == Phase.Idle) ContinueRiposte();
 
-            rig.SetGuardHeld(secondaryHeld && !IsSwinging && _riposteStrikesLeft == 0);
+            Fighter.SetGuardHeld(secondaryHeld && !IsSwinging && _riposteStrikesLeft == 0);
 
             float dt = Time.deltaTime;
 
@@ -284,7 +284,7 @@ namespace Emberdelve.Combat
 
             int step = 0;
             if (CombatRegistry.TryScene(out ICombatAuthority authority)
-                && authority.TryGetExpectedComboStep(rig.CombatId, out int expected))
+                && authority.TryGetExpectedComboStep(Fighter.CombatId, out int expected))
             {
                 step = expected;
             }
@@ -318,7 +318,7 @@ namespace Emberdelve.Combat
         /// </summary>
         private bool TryBeginRequest(int step, int patternIndex)
         {
-            if (_weapon == null || rig == null || rig.WeaponInputSuppressed || rig.ActiveWeapon != _weapon) return false;
+            if (_weapon == null || rig == null || Fighter.WeaponInputSuppressed || Fighter.ActiveWeapon != _weapon) return false;
 
             if (!CombatRegistry.TryScene(out ICombatAuthority authority))
             {
@@ -334,15 +334,15 @@ namespace Emberdelve.Combat
                 return false;
             }
 
-            if (!rig.TryGetAimPose(out _, out float yaw, out float pitch)) return false;
+            if (!Fighter.TryGetAimPose(out _, out float yaw, out float pitch)) return false;
 
             // Sequence comes from the combat registry, keyed by combat id: the same player can swing a
             // sword and shoot a crossbow, and a private counter here would make one weapon's first attack
             // look like a replay of the other's.
-            int sequence = CombatRegistry.NextSequence(rig.CombatId);
-            MeleeSwingIntent intent = new MeleeSwingIntent(rig.CombatId, _weapon.weaponId, patternIndex, step, yaw, pitch, sequence);
+            int sequence = CombatRegistry.NextSequence(Fighter.CombatId);
+            MeleeSwingIntent intent = new MeleeSwingIntent(Fighter.CombatId, _weapon.weaponId, patternIndex, step, yaw, pitch, sequence);
 
-            if (!authority.TryBeginMeleeSwing(rig.CombatSender, intent, out int swingId, out string reason))
+            if (!authority.TryBeginMeleeSwing(Fighter.CombatSender, intent, out int swingId, out string reason))
             {
                 CombatDiagnostics.Log("melee-refused", $"[MeleeCombat] swing #{sequence} ({_weapon.weaponId} step {step}) refused by the authority: {reason}", this);
                 return false;
@@ -374,9 +374,9 @@ namespace Emberdelve.Combat
         /// <summary>True while the authority holds a live parry for this rig (sword kit, no shield): the attack press then ripostes.</summary>
         private bool ParryWindowOpen()
         {
-            if (_weapon == null || rig == null || !_weapon.CanRiposteWeapon || rig.GuardHasShield) return false;
+            if (_weapon == null || rig == null || !_weapon.CanRiposteWeapon || Fighter.GuardHasShield) return false;
             return CombatRegistry.TryScene(out ICombatAuthority authority)
-                && authority is IPreviewCombatTiming local && local.RiposteWindowRemaining(rig.CombatId) > 0f;
+                && authority is IPreviewCombatTiming local && local.RiposteWindowRemaining(Fighter.CombatId) > 0f;
         }
 
         /// <summary>
@@ -387,12 +387,12 @@ namespace Emberdelve.Combat
         {
             if (_weapon == null || rig == null || !_weapon.CanRiposteWeapon) return false;
             if (!CombatRegistry.TryScene(out ICombatAuthority authority) || !(authority is IRiposteAuthority riposter)) return false;
-            if (!rig.TryGetAimPose(out _, out float yaw, out float pitch)) return false;
+            if (!Fighter.TryGetAimPose(out _, out float yaw, out float pitch)) return false;
 
-            if (rig.IsGuarding) rig.SetGuardHeld(false);
-            int sequence = CombatRegistry.NextSequence(rig.CombatId);
-            MeleeSwingIntent intent = new MeleeSwingIntent(rig.CombatId, _weapon.weaponId, 0, 0, yaw, pitch, sequence);
-            if (!riposter.TryBeginRiposte(rig.CombatSender, intent, out int swingId, out int strikes, out string reason))
+            if (Fighter.IsGuarding) Fighter.SetGuardHeld(false);
+            int sequence = CombatRegistry.NextSequence(Fighter.CombatId);
+            MeleeSwingIntent intent = new MeleeSwingIntent(Fighter.CombatId, _weapon.weaponId, 0, 0, yaw, pitch, sequence);
+            if (!riposter.TryBeginRiposte(Fighter.CombatSender, intent, out int swingId, out int strikes, out string reason))
             {
                 // a block press with no parry on record is just a guard being raised: nothing to report
                 if (reason == null || !reason.EndsWith(Emberdelve.BladeDefense.RiposteVerdict.NoParry.ToString())) CombatDiagnostics.Log("riposte-refused", $"[MeleeCombat] riposte refused by the authority: {reason}", this);
@@ -415,10 +415,10 @@ namespace Emberdelve.Combat
                 return;
             }
 
-            if (!rig.TryGetAimPose(out _, out float yaw, out float pitch)) return;
-            if (_riposteSequence == 0) _riposteSequence = CombatRegistry.NextSequence(rig.CombatId);
-            MeleeSwingIntent intent = new MeleeSwingIntent(rig.CombatId, _weapon.weaponId, 0, 0, yaw, pitch, _riposteSequence);
-            RiposteResult result = riposter.TryContinueRiposte(rig.CombatSender, intent, out int swingId, out string reason);
+            if (!Fighter.TryGetAimPose(out _, out float yaw, out float pitch)) return;
+            if (_riposteSequence == 0) _riposteSequence = CombatRegistry.NextSequence(Fighter.CombatId);
+            MeleeSwingIntent intent = new MeleeSwingIntent(Fighter.CombatId, _weapon.weaponId, 0, 0, yaw, pitch, _riposteSequence);
+            RiposteResult result = riposter.TryContinueRiposte(Fighter.CombatSender, intent, out int swingId, out string reason);
             if (result == RiposteResult.NotYet) return;
 
             _riposteSequence = 0;
@@ -501,7 +501,7 @@ namespace Emberdelve.Combat
             _remoteGuard = false;
             _remotePressPending = false;
             _riposteStrikesLeft = 0;
-            if (rig != null) rig.SetGuardHeld(false);
+            if (rig != null) Fighter.SetGuardHeld(false);
             _phase = Phase.Idle;
             // B1: a press buffered during a recovery must not outlive the weapon in hand (it would fire on the next melee swap-in).
             _bufferedUntil = -1f;

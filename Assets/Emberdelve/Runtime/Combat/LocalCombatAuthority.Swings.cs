@@ -374,7 +374,7 @@ namespace Emberdelve.Combat
                 _chains.Remove(intent.InstigatorCombatId);
             }
 
-            bool axeBody = instigator is Emberdelve.AI.EnemyAgent enemy && enemy.HasAxeClips;
+            bool axeBody = instigator is Emberdelve.Player.ITrainingMonster enemy && enemy.HasAxeClips;
             SwingRecord record = new SwingRecord
             {
                 Id = _nextSwingId++,
@@ -892,8 +892,8 @@ namespace Emberdelve.Combat
             for (int i = 0; i < _registryBuffer.Count; i++)
             {
                 ICombatEntity target = _registryBuffer[i];
-                if (!(target is PlayerRig defender) || !defender || target == rec.Instigator || target.IsDead
-                    || !defender.gameObject.activeInHierarchy || !CombatTeams.AreHostile(rec.Instigator, target)
+                if (!(target is Emberdelve.Player.ITrainingFighter defender) || defender.Actor == null || target == rec.Instigator || target.IsDead
+                    || !defender.Actor.gameObject.activeInHierarchy || !CombatTeams.AreHostile(rec.Instigator, target)
                     || rec.Hit.Contains(target.CombatId) || FindPending(rec, target.CombatId) != null
                     || (target.CombatCenter - frame.Eye).sqrMagnitude > reachSqr
                     || !defender.TrySweepGuard(bladeBase, clippedTip, sweepRadius, out float distance, out bool shieldContact, out bool weaponContact)) continue;
@@ -961,7 +961,7 @@ namespace Emberdelve.Combat
                 // A hand on the grip can be the first flesh touched even when the blade
                 // continues deeper into the head/torso in this same sample. Preserve that
                 // Arms wound rather than upgrading it through the ordinary depth selector.
-                bool gripContact = target is PlayerRig gripOwner && gripOwner.TryGetGuardGripHitShape(out HitShape grip)
+                bool gripContact = target is Emberdelve.Player.ITrainingFighter gripOwner && gripOwner.TryGetGuardGripHitShape(out HitShape grip)
                     && TrySweepCapsule(bladeBase, dir, clip, grip.A, grip.B, grip.Radius + sweepRadius, out float gripEntry)
                     && gripEntry <= entryDistance + .00001f;
                 if (gripContact)
@@ -1046,7 +1046,7 @@ namespace Emberdelve.Combat
                 ResolveAllPending(rec, sampleTime, sample, frame.Eye);
                 if (breakableContact != null)
                 {
-                    var barrel = breakableContact.GetComponentInParent<Emberdelve.Interaction.BreakableBarrel>();
+                    var barrel = breakableContact.GetComponentInParent<Emberdelve.Core.IWeaponBreakable>();
                     if (barrel != null) barrel.ApplyWeaponDamage(rec.Weapon.baseDamage * rec.StepMultiplier, wallPoint - frame.Eye);
                 }
                 rec.Stopped = true;
@@ -1217,7 +1217,7 @@ namespace Emberdelve.Combat
             {
                 // The defender reacts to the blocked hit for a time set by how hard it was (weak / mid / heavy). A later, weaker
                 // block never shortens a reaction that is already running.
-                float resist = target is Emberdelve.Player.PlayerRig defender ? defender.Defense.ImpactResist : 0f;
+                float resist = target is Emberdelve.Player.ITrainingFighter defender ? defender.Defense.ImpactResist : 0f;
                 CombatReactionKind blockKind = CombatReactionRules.BlockKind(damage.ImpactPower, resist, FlowTuning);
                 float until = Now + CombatReactionRules.BlockSeconds(blockKind, FlowTuning);
                 if (until > Now && (!_blockReactionUntil.TryGetValue(target.CombatId, out float running) || until > running))

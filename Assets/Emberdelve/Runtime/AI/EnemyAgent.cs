@@ -22,7 +22,7 @@ namespace Emberdelve.AI
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(HealthComponent))]
-    public sealed class EnemyAgent : MonoBehaviour, Player.IPreviewEnemy, Components.IClothOwner, ICombatEntity, IStatusTarget, IDamageOutgoingProvider, IActiveWeaponProvider, IHitShapeProvider, IAimPoseProvider,
+    public sealed class EnemyAgent : MonoBehaviour, Player.ITrainingMonster, Player.IPreviewEnemy, Components.IClothOwner, ICombatEntity, IStatusTarget, IDamageOutgoingProvider, IActiveWeaponProvider, IHitShapeProvider, IAimPoseProvider,
         IGuardBreakDefender, IStaggerable
     {
         [Header("Data")]
@@ -106,6 +106,7 @@ namespace Emberdelve.AI
         float Player.IPreviewEnemy.WakeElapsed => _brain != null ? _brain.WakeElapsed : 0f;
         void Player.IPreviewEnemy.BindAxeClips(bool present) => HasAxeClips = present;
 
+        bool Player.ITrainingMonster.HasAxeClips => HasAxeClips;
         internal bool HasAxeClips { get; set; }
         public bool UsesCinderClub => data != null && data.IsCinderWarden;
         public Vector3 CombatCenter => _restHitPose && _restShapes.Count > 1

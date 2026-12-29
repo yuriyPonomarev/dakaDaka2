@@ -8,6 +8,16 @@ namespace Emberdelve.Combat
         bool HasAmount(int amount);
         bool TrySpend(int amount);
         void Restore(float amount);
+        void SetRegenerationActive(bool active);
+    }
+
+    public interface IDashMotion
+    {
+        bool IsDashing { get; }
+        bool CanDash { get; }
+        Vector3 DesiredMoveIntent { get; }
+        bool TryStartDash(Vector3 direction, float distance, float duration, int activationId = 0);
+        void CancelDash();
     }
 
     /// <summary>Timing shared by the inspection movement, blocking and attack controllers.</summary>

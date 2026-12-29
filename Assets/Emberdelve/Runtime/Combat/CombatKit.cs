@@ -5,21 +5,6 @@ using Emberdelve.Data;
 
 namespace Emberdelve.Combat
 {
-    /// <summary>Why a rig is handing the authority a kit seed (R1c2). The reason decides what the seed may change.</summary>
-    public enum KitSeedReason
-    {
-        /// <summary>A class was (re)applied: new kit epoch, pools rebuilt and refilled, ammo pools rebuilt. A run start, not a gear change.</summary>
-        ClassApply,
-        /// <summary>The rig respawned / the kit was restored: new epoch (cooldowns die), regen resumes. Mana and ammo are carried, not refilled.</summary>
-        Respawn,
-        /// <summary>The rig died: new epoch, regen and reload suspended.</summary>
-        Death,
-        /// <summary>Worn equipment changed (the shared inventory/equipment revision): mana ceiling and regen rules only, clamp-only, never a refill.</summary>
-        Revision,
-        /// <summary>The weapon in hand changed: ammo pools the authority already knows are KEPT (no free refill); only pools it has never seen are adopted.</summary>
-        Weapon,
-    }
-
     /// <summary>One weapon's ammunition as the loadout reports it.</summary>
     public struct KitAmmoSeed
     {

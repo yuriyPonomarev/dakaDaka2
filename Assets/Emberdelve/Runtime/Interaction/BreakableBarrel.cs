@@ -9,7 +9,7 @@ using UnityEngine;
 namespace Emberdelve.Interaction
 {
     /// <summary>Saved world prop. Only authoritative weapon contacts remove its collision.</summary>
-    public sealed class BreakableBarrel : MonoBehaviour
+    public sealed class BreakableBarrel : MonoBehaviour, IWeaponBreakable
     {
         [SerializeField] private GameObject intactVisual;
         [SerializeField] private GameObject brokenVisual;

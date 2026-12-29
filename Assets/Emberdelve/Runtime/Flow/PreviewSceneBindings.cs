@@ -19,6 +19,9 @@ namespace Emberdelve.Flow
             PreviewScene.BindAvatar = PlayerAvatar.Bind;
             PreviewScene.CreateVolumes = (root, scale, height) => new HitVolumeLayout.Humanoid(root, scale, height);
             PreviewScene.OnRetiredFloor = DungeonModuleSceneAssembler.IsPositionOnRetiredFloor;
+            PreviewScene.FighterFor = root => root.GetComponent<ITrainingFighter>() is MonoBehaviour fighter
+                ? fighter : root.AddComponent<PlayerRig>();
+            PreviewScene.EnsureMana = ManaComponent.Ensure;
             PreviewScene.ControlsFor = root => root.TryGetComponent<InputLayer.EmberdelveInput>(out var input)
                 ? input : root.AddComponent<InputLayer.EmberdelveInput>();
             PreviewScene.SetFocus = (owner, open) =>

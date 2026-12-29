@@ -9,8 +9,10 @@ namespace Emberdelve.Data
     /// component hard-codes a single skill.
     /// </summary>
     [CreateAssetMenu(menuName = "Emberdelve/07 Skill", fileName = "SkillData")]
-    public class SkillData : ScriptableObject, ISkillCard
+    public class SkillData : ScriptableObject, ISkillCard, IPassiveSkill
     {
+        string IPassiveSkill.DisplayName => displayName;
+        System.Collections.Generic.IReadOnlyList<StatModifier> IPassiveSkill.Modifiers => modifiers;
         string ISkillCard.displayName => displayName;
         string ISkillCard.skillId => skillId;
         string ISkillCard.description => description;

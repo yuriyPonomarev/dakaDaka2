@@ -15,15 +15,14 @@ namespace Emberdelve.Skills
     /// </summary>
     public sealed class SkillContext
     {
-        public PlayerRig Rig;
-        public ClassLoadout Loadout;
+        public ITrainingFighter Rig;
+        public ITrainingLoadout Loadout;
         public MeleeCombat Melee;
         public RangedCombat Ranged;
-        public ManaComponent Mana;
+        public IPreviewMana Mana;
         public GameConfig Config;
         public ICombatAuthority Authority;
         public SkillData Skill;
-        public CharacterStatStack Stats;
 
         /// <summary>
         /// Id of this activation, shared by every intent one button press produces. Set by SkillCaster.

@@ -20,17 +20,17 @@ namespace Emberdelve.Combat
     /// U3B3: on a SERVER the rig of a remote player is <see cref="RemoteDriven"/>. The draw is then the server's own record
     /// (<see cref="ServerDraw"/>, stamped on the server clock by <see cref="ServerBeginDraw"/>), the release carries no charge, and
     /// <see cref="ServerReleaseDraw"/> measures it from that record and fires through the same <see cref="Fire(float)"/> path
-    /// (and so the same authority validation) the offline game uses. Update never reads the input device of a remote-driven rig.
+    /// (and so the same authority validation) the offline game uses. Update never reads the input device of a remote-driven Fighter.
     /// </summary>
     [DisallowMultipleComponent]
-    [RequireComponent(typeof(PlayerRig))]
     public sealed class RangedCombat : MonoBehaviour, Emberdelve.Player.IPreviewRanged
     {
         private const int MaxRayResults = 16;
         private static readonly RaycastHit[] _rayBuffer = new RaycastHit[MaxRayResults];
 
         [Header("Wiring")]
-        [SerializeField] private PlayerRig rig;
+        [SerializeField] private MonoBehaviour rig;
+        private ITrainingFighter Fighter => rig != null ? rig as ITrainingFighter : null;
         [SerializeField] private GameConfig config;
 
         private WeaponData _weapon;
@@ -103,14 +103,14 @@ namespace Emberdelve.Combat
         {
             get
             {
-                if (rig == null) rig = GetComponent<PlayerRig>();
-                return rig != null ? rig.PlayerId : GameEvents.NoPlayer;
+                if (rig == null || !(rig is ITrainingFighter)) rig = PreviewScene.FighterFor(gameObject);
+                return rig != null ? Fighter.PlayerId : GameEvents.NoPlayer;
             }
         }
 
         private void Awake()
         {
-            if (rig == null) rig = GetComponent<PlayerRig>();
+            if (rig == null || !(rig is ITrainingFighter)) rig = PreviewScene.FighterFor(gameObject);
         }
 
         /// <summary>
@@ -124,8 +124,8 @@ namespace Emberdelve.Combat
 
             // R1c2: the hand changed, so the authority's record learns it. Pools it already holds win over what is passed
             // here (a swap is not a refill); only a weapon it has never seen is adopted.
-            if (rig == null) rig = GetComponent<PlayerRig>();
-            if (rig != null) rig.SeedKit(KitSeedReason.Weapon);
+            if (rig == null || !(rig is ITrainingFighter)) rig = PreviewScene.FighterFor(gameObject);
+            if (rig != null) Fighter.SeedKit(KitSeedReason.Weapon);
         }
 
         private void InitializeLocal(WeaponData weapon, int startingReserve, int maxReserve, int startingMagazine)
@@ -133,7 +133,7 @@ namespace Emberdelve.Combat
             CancelDraw();
             _remoteGuard = false;
             _localGuardHeld = false;
-            if (rig != null) rig.SetGuardHeld(false);
+            if (rig != null) Fighter.SetGuardHeld(false);
             _weapon = weapon;
             _reloadTimer = _reloadDuration = 0f;
 
@@ -160,21 +160,21 @@ namespace Emberdelve.Combat
         private void Update()
         {
             if (RemoteDriven) { UpdateRemoteDriven(); return; }
-            if (_weapon == null || !_weapon.IsRanged || rig == null) { CancelDraw(); if (rig != null) rig.SetGuardHeld(false); return; }
+            if (_weapon == null || !_weapon.IsRanged || rig == null) { CancelDraw(); if (rig != null) Fighter.SetGuardHeld(false); return; }
 
-            IPreviewControls input = rig.Input;
-            if (input == null || !input.GameplayInputEnabled || input.QuickWheelCaptured || input.InventoryFocused) { CancelDraw(); rig.SetGuardHeld(false); return; }
+            IPreviewControls input = Fighter.Input;
+            if (input == null || !input.GameplayInputEnabled || input.QuickWheelCaptured || input.InventoryFocused) { CancelDraw(); Fighter.SetGuardHeld(false); return; }
 
-            if (rig.IsDead || rig.IsExtracted || rig.WeaponInputSuppressed)
+            if (Fighter.IsDead || Fighter.IsExtracted || Fighter.WeaponInputSuppressed)
             {
                 CancelDraw();
-                rig.SetGuardHeld(false);
+                Fighter.SetGuardHeld(false);
                 return;
             }
 
             var skills = rig.GetComponent<Emberdelve.Skills.SkillCaster>();
             if (skills != null) skills.PollSkillInput();
-            if (skills != null && skills.SuppressPrimary) { CancelDraw(); rig.SetGuardHeld(false); return; }
+            if (skills != null && skills.SuppressPrimary) { CancelDraw(); Fighter.SetGuardHeld(false); return; }
 
             bool requestedGuard = input.SecondaryHeld && !input.QuickWheelCaptured;
             if (requestedGuard != _localGuardHeld)
@@ -183,7 +183,7 @@ namespace Emberdelve.Combat
                 SetRemoteGuard(requestedGuard);
             }
             bool guard = _remoteGuard && _weapon.CanRangedGuard && !_reloading;
-            rig.SetGuardHeld(guard);
+            Fighter.SetGuardHeld(guard);
             if (guard) { CancelDraw(); return; }
             if (_drawing && _drawWeapon != _weapon) CancelDraw();
 
@@ -220,7 +220,7 @@ namespace Emberdelve.Combat
                 _waitingForRecovery = false;
                 _drawWeapon = _weapon;
                 _drawAuthoredTime = _weapon.drawTime;
-                _drawDuration = ActionSpeedRules.DrawDuration(_drawAuthoredTime, rig.ActionSpeedFactor);
+                _drawDuration = ActionSpeedRules.DrawDuration(_drawAuthoredTime, Fighter.ActionSpeedFactor);
                 _drawing = true;
                 _lastDrawShot = false;
                 _drawStartedAt = Time.time;
@@ -232,7 +232,7 @@ namespace Emberdelve.Combat
             if (_drawing)
             {
                 GameEvents.Draw(rig.transform, Charge);
-                rig.SetAimingPenalty(MoveMultiplier(_weapon, true, false));
+                Fighter.SetAimingPenalty(MoveMultiplier(_weapon, true, false));
 
                 if (releaseDraw)
                 {
@@ -248,28 +248,28 @@ namespace Emberdelve.Combat
             else
             {
                 GameEvents.Draw(rig.transform, 0f);
-                rig.SetAimingPenalty(MoveMultiplier(_weapon, false, IsReloading));
+                Fighter.SetAimingPenalty(MoveMultiplier(_weapon, false, IsReloading));
             }
         }
 
         /// <summary>U3B3: per-frame upkeep of a remote-driven rig: the server draw dies with the weapon, the wielder, a reload or an abandoned client.</summary>
         private void UpdateRemoteDriven()
         {
-            if (_weapon == null || !_weapon.IsRanged || rig == null || rig.IsDead || rig.WeaponInputSuppressed || _reloading)
-            { CancelDraw(); _remoteGuard = false; if (rig != null) rig.SetGuardHeld(false); return; }
-            rig.SetGuardHeld(_remoteGuard && _weapon.CanRangedGuard);
+            if (_weapon == null || !_weapon.IsRanged || rig == null || Fighter.IsDead || Fighter.WeaponInputSuppressed || _reloading)
+            { CancelDraw(); _remoteGuard = false; if (rig != null) Fighter.SetGuardHeld(false); return; }
+            Fighter.SetGuardHeld(_remoteGuard && _weapon.CanRangedGuard);
             if (_remoteGuard) { CancelDraw(); return; }
             if (_drawing && (_drawWeapon != _weapon || _serverDraw.IsStale(Time.time))) CancelDraw();
 
             if (_drawing)
             {
                 GameEvents.Draw(rig.transform, Charge);
-                rig.SetAimingPenalty(MoveMultiplier(_weapon, true, false));
+                Fighter.SetAimingPenalty(MoveMultiplier(_weapon, true, false));
             }
             else
             {
                 GameEvents.Draw(rig.transform, 0f);
-                rig.SetAimingPenalty(MoveMultiplier(_weapon, false, IsReloading));
+                Fighter.SetAimingPenalty(MoveMultiplier(_weapon, false, IsReloading));
             }
         }
 
@@ -281,15 +281,15 @@ namespace Emberdelve.Combat
         {
             refusal = CombatRefusalCode.None;
             if (!RemoteDriven) { refusal = CombatRefusalCode.Unsupported; return false; }
-            if (rig == null || rig.IsHoldingUtility || _weapon == null || !_weapon.IsRanged) { refusal = CombatRefusalCode.WrongWeapon; return false; }
-            if (rig.IsDead) { refusal = CombatRefusalCode.Dead; return false; }
-            if (rig.IsGuarding || _remoteGuard) { refusal = CombatRefusalCode.Guarding; return false; }
+            if (rig == null || Fighter.IsHoldingUtility || _weapon == null || !_weapon.IsRanged) { refusal = CombatRefusalCode.WrongWeapon; return false; }
+            if (Fighter.IsDead) { refusal = CombatRefusalCode.Dead; return false; }
+            if (Fighter.IsGuarding || _remoteGuard) { refusal = CombatRefusalCode.Guarding; return false; }
             if (_reloading || _magazine <= 0) { refusal = CombatRefusalCode.NoAmmo; return false; }
             if (_drawing) { refusal = CombatRefusalCode.AlreadyDrawing; return false; }
             if (Time.time < _drawReadyAt) { refusal = CombatRefusalCode.TooEarly; return false; }
 
             float authored = _weapon.drawTime;
-            float duration = ActionSpeedRules.DrawDuration(authored, rig.ActionSpeedFactor);
+            float duration = ActionSpeedRules.DrawDuration(authored, Fighter.ActionSpeedFactor);
             if (!_serverDraw.Begin(Time.time, duration, _weapon.minChargeToFire)) { refusal = CombatRefusalCode.Unsupported; return false; }
 
             _drawWeapon = _weapon;
@@ -320,7 +320,7 @@ namespace Emberdelve.Combat
             charge = result.Charge;
             CancelDraw();
 
-            if (rig == null || rig.IsDead) { refusal = CombatRefusalCode.Dead; return false; }
+            if (rig == null || Fighter.IsDead) { refusal = CombatRefusalCode.Dead; return false; }
             if (result.Outcome == DrawReleaseOutcome.NotDrawing) { refusal = CombatRefusalCode.NotDrawing; return false; }
             if (result.Outcome == DrawReleaseOutcome.TooEarly) { refusal = CombatRefusalCode.TooEarly; return false; }
             if (drawn == null || drawn != _weapon) { refusal = CombatRefusalCode.WrongWeapon; return false; }
@@ -333,23 +333,23 @@ namespace Emberdelve.Combat
         {
             if (!RemoteDriven) return CombatRefusalCode.Unsupported;
             if (rig == null || _weapon == null || !_weapon.IsRanged) return CombatRefusalCode.WrongWeapon;
-            if (rig.IsDead) return CombatRefusalCode.Dead;
-            if (rig.IsGuarding || _remoteGuard) return CombatRefusalCode.Guarding;
+            if (Fighter.IsDead) return CombatRefusalCode.Dead;
+            if (Fighter.IsGuarding || _remoteGuard) return CombatRefusalCode.Guarding;
             if (_reloading) return CombatRefusalCode.TooEarly;
             if (!CombatRegistry.TryScene(out ICombatAuthority authority)
-                || !authority.TryStartReload(rig.CombatSender, rig.CombatId, out _)) return CombatRefusalCode.NoAmmo;
+                || !authority.TryStartReload(Fighter.CombatSender, Fighter.CombatId, out _)) return CombatRefusalCode.NoAmmo;
             CancelDraw();
             return CombatRefusalCode.None;
         }
 
         public CombatRefusalCode SetRemoteGuard(bool held)
         {
-            if (!held) { _remoteGuard = false; if (rig != null) rig.SetGuardHeld(false); return CombatRefusalCode.None; }
-            if (rig == null || _weapon == null || !_weapon.CanRangedGuard || !rig.CanGuard) return CombatRefusalCode.CannotGuard;
+            if (!held) { _remoteGuard = false; if (rig != null) Fighter.SetGuardHeld(false); return CombatRefusalCode.None; }
+            if (rig == null || _weapon == null || !_weapon.CanRangedGuard || !Fighter.CanGuard) return CombatRefusalCode.CannotGuard;
             if (_reloading) return CombatRefusalCode.TooEarly;
             CancelDraw();
             _remoteGuard = true;
-            rig.SetGuardHeld(true);
+            Fighter.SetGuardHeld(true);
             return CombatRefusalCode.None;
         }
 
@@ -358,7 +358,7 @@ namespace Emberdelve.Combat
         private void StartReload()
         {
             _reloading = true;
-            _reloadDuration = ActionSpeedRules.ReloadDuration(_weapon.reloadTime, rig != null ? rig.ActionSpeedFactor : 1f);
+            _reloadDuration = ActionSpeedRules.ReloadDuration(_weapon.reloadTime, rig != null ? Fighter.ActionSpeedFactor : 1f);
             _reloadTimer = _reloadDuration;
             CancelDraw();
             GameEvents.RaiseToast(OwnerId, "Reloading...");
@@ -367,7 +367,7 @@ namespace Emberdelve.Combat
         private void RequestReload()
         {
             if (!CombatRegistry.TryScene(out ICombatAuthority authority)) return;
-            if (!authority.TryStartReload(rig.CombatSender, rig.CombatId, out _)) return;
+            if (!authority.TryStartReload(Fighter.CombatSender, Fighter.CombatId, out _)) return;
 
             // The authority has started it (and pushed _reloading/_reloadTimer back into this view).
             CancelDraw();
@@ -379,8 +379,8 @@ namespace Emberdelve.Combat
         {
             _viewBound = true;
             if (_weapon == null || !_weapon.IsRanged || !view.HasActiveAmmo || view.ActiveWeaponId != _weapon.weaponId) return;
-            if (rig != null && rig.Loadout != null && !string.IsNullOrEmpty(view.AmmoPoolId)
-                && view.AmmoPoolId != rig.Loadout.ActiveAmmoPoolId) return;
+            if (rig != null && Fighter.Loadout != null && !string.IsNullOrEmpty(view.AmmoPoolId)
+                && view.AmmoPoolId != Fighter.Loadout.ActiveAmmoPoolId) return;
 
             bool changed = _magazine != view.Magazine || _reserve != view.Reserve;
             _magazine = view.Magazine;
@@ -410,7 +410,7 @@ namespace Emberdelve.Combat
 
             // R1c2: a reserve grant (inventory use, pickup) is an authority operation once a kit record exists.
             if (_viewBound && rig != null && CombatRegistry.TryScene(out ICombatAuthority granting)
-                && granting is IPreviewAmmunition local && local.HostGrantReserve(rig.CombatId, amount))
+                && granting is IPreviewAmmunition local && local.HostGrantReserve(Fighter.CombatId, amount))
             {
                 return;
             }
@@ -462,7 +462,7 @@ namespace Emberdelve.Combat
             if (rig != null)
             {
                 GameEvents.Draw(rig.transform, 0f);
-                rig.SetAimingPenalty(1f);
+                Fighter.SetAimingPenalty(1f);
             }
         }
 
@@ -479,18 +479,18 @@ namespace Emberdelve.Combat
         private bool FireCore(float charge, out string rejectReason)
         {
             rejectReason = string.Empty;
-            if (rig == null || rig.IsGuarding || _remoteGuard) { rejectReason = "guarding"; return false; }
+            if (rig == null || Fighter.IsGuarding || _remoteGuard) { rejectReason = "guarding"; return false; }
             // Sequence is allocated per combat id, not per component: swapping between a bow and a
             // rapier must not make the second weapon's first attack look like a replayed command.
-            int sequence = CombatRegistry.NextSequence(rig.CombatId);
+            int sequence = CombatRegistry.NextSequence(Fighter.CombatId);
 
-            Vector3 muzzle = rig.GetMuzzlePosition();
-            Vector3 direction = rig.AimDirection;
+            Vector3 muzzle = Fighter.GetMuzzlePosition();
+            Vector3 direction = Fighter.AimDirection;
             float range = Mathf.Max(1f, _weapon.rangedRange);
-            AttackIntent intent = new AttackIntent(rig.CombatId, rig.Kind, _weapon, charge, muzzle, direction,
+            AttackIntent intent = new AttackIntent(Fighter.CombatId, Fighter.Kind, _weapon, charge, muzzle, direction,
                 range, sequence, Time.time);
             bool accepted = CombatRegistry.TryScene(out ICombatAuthority authority)
-                            && authority.LaunchProjectile(rig.CombatSender, intent, out rejectReason);
+                            && authority.LaunchProjectile(Fighter.CombatSender, intent, out rejectReason);
             // The weapon recovers from the release before the next draw (the reference bow's follow-through).
             if (accepted) _drawReadyAt = Time.time + Mathf.Max(0f, _weapon.releaseRecoverySeconds);
             _lastDrawShot = accepted;
@@ -514,9 +514,9 @@ namespace Emberdelve.Combat
         {
             _remoteGuard = false;
             _localGuardHeld = false;
-            if (rig != null) rig.SetGuardHeld(false);
+            if (rig != null) Fighter.SetGuardHeld(false);
             CancelDraw();
-            if (rig != null) rig.SetAimingPenalty(1f);
+            if (rig != null) Fighter.SetAimingPenalty(1f);
         }
     }
 }

@@ -201,7 +201,7 @@ namespace Emberdelve.Combat
             reason = string.Empty;
             if (!CombatRegistry.TryGet(intent.InstigatorCombatId, out instigator)) { reason = "unknown instigator id"; return false; }
             if (instigator.IsDead) { reason = "instigator is dead"; return false; }
-            if (instigator is PlayerRig guarding && guarding.IsGuarding) { reason = "instigator is guarding"; return false; }
+            if (instigator is Emberdelve.Player.ITrainingFighter guarding && guarding.IsGuarding) { reason = "instigator is guarding"; return false; }
             if (!(instigator is IActiveWeaponProvider holder) || holder.ActiveWeapon == null || !holder.ActiveWeapon.IsRanged)
             { reason = "instigator has no authoritative ranged weapon"; return false; }
 
@@ -226,7 +226,7 @@ namespace Emberdelve.Combat
             origin = intent.Origin;
             Vector3 aimEye;
             Vector3 authoritativeAim;
-            if (instigator is PlayerRig player)
+            if (instigator is Emberdelve.Player.ITrainingFighter player)
             {
                 Vector3 authoritativeMuzzle = player.GetMuzzlePosition();
                 if (Vector3.Distance(authoritativeMuzzle, intent.Origin) > 0.75f)
@@ -299,7 +299,7 @@ namespace Emberdelve.Combat
             int shotCount = Mathf.Max(1, activation.Skill.ProjectilesPerCast);
             if (projectileIndex < 0 || projectileIndex >= shotCount)
                 return RejectSkillLaunch(intent, "projectile index is outside the activation volley");
-            if (instigator is PlayerRig player)
+            if (instigator is Emberdelve.Player.ITrainingFighter player)
             {
                 Vector3 authoritativeMuzzle = player.GetMuzzlePosition();
                 if (Vector3.Distance(authoritativeMuzzle, intent.Origin) > 0.75f)
@@ -561,7 +561,7 @@ namespace Emberdelve.Combat
                 if (wall || target == null)
                 {
                     flight.ImpactPoint = point;
-                    var barrel = worldCollider != null ? worldCollider.GetComponentInParent<Emberdelve.Interaction.BreakableBarrel>() : null;
+                    var barrel = worldCollider != null ? worldCollider.GetComponentInParent<Emberdelve.Core.IWeaponBreakable>() : null;
                     if (barrel != null) barrel.ApplyWeaponDamage(flight.Weapon.BoostedBaseDamage(flight.FlatDamageBonus) * flight.DamageMultiplier, flight.Direction);
                     EndProjectile(flight, ProjectileEndReason.Wall, -1);
                     return true;
@@ -739,7 +739,7 @@ namespace Emberdelve.Combat
             // Blade contact is evaluated against the current visible guard pose on every flight step.
             for (int i = 0; i < entities.Count; i++)
             {
-                if (!(entities[i] is PlayerRig defender) || IsInactiveCombatEntity(defender) || defender.CombatId == flight.InstigatorId || defender.IsDead) continue;
+                if (!(entities[i] is Emberdelve.Player.ITrainingFighter defender) || IsInactiveCombatEntity(defender) || defender.CombatId == flight.InstigatorId || defender.IsDead) continue;
                 if (OutOfBodyReach(defender, start, end)) continue;
                 if (defender.TrySweepGuard(start, end, flight.Radius, out float bladeDistance, out bool hitShield, out bool hitWeapon, true) && bladeDistance <= distance)
                 {
@@ -761,7 +761,7 @@ namespace Emberdelve.Combat
         private const float BodyReach = 6f;
 
         private static bool OutOfBodyReach(ICombatEntity entity, Vector3 start, Vector3 end) =>
-            (entity is PlayerRig || entity is Emberdelve.AI.EnemyAgent)
+            (entity is Emberdelve.Player.ITrainingFighter || entity is Emberdelve.Player.ITrainingMonster)
             && DistancePointSegmentSquared(entity.CombatCenter, start, end) > BodyReach * BodyReach;
 
         private static readonly IComparer<RaycastHit> NearestHit = Comparer<RaycastHit>.Create((a, b) => a.distance.CompareTo(b.distance));

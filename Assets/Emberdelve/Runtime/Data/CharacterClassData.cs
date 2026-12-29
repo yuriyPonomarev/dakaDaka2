@@ -10,8 +10,10 @@ namespace Emberdelve.Data
     /// asset through ClassLoadout, so new classes only need a new asset plus a weapon asset.
     /// </summary>
     [CreateAssetMenu(menuName = "Emberdelve/02 Character Class", fileName = "CharacterClassData")]
-    public class CharacterClassData : ScriptableObject, IAmmoCarrier, IClassCard
+    public class CharacterClassData : ScriptableObject, IAmmoCarrier, IClassCard, IPassiveSource
     {
+        int IPassiveSource.PassiveCount => passiveSkills?.Length ?? -1;
+        IPassiveSkill IPassiveSource.PassiveAt(int index) => passiveSkills[index] != null ? passiveSkills[index] : null;
         string IClassCard.displayName => displayName;
         string IClassCard.classId => classId;
         string IClassCard.description => description;

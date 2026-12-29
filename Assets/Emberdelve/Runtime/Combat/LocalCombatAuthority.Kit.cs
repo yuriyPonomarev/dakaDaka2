@@ -117,7 +117,7 @@ namespace Emberdelve.Combat
         {
             if (!AuthorizeSender(sender, combatId, "reload", false, out reason)) return false;
             if (!CombatRegistry.TryGet(combatId, out ICombatEntity entity) || entity.IsDead) { reason = "instigator is dead or unknown"; return false; }
-            if (entity is Emberdelve.Player.PlayerRig guarding && guarding.IsGuarding) { reason = "guarding"; return false; }
+            if (entity is Emberdelve.Player.ITrainingFighter guarding && guarding.IsGuarding) { reason = "guarding"; return false; }
             if (!_kits.TryGetValue(combatId, out CombatKitState kit)) { reason = "no kit record"; return false; }
             float rate = entity is IActionSpeedSource source ? source.ActionSpeedFactor : 1f;
             float duration = ActionSpeedRules.ReloadDuration(kit.Active != null ? kit.Active.ReloadTime : 0f, rate);
@@ -178,7 +178,7 @@ namespace Emberdelve.Combat
                     continue;
                 }
 
-                if (entity is Emberdelve.Player.PlayerRig rig && rig.IsInFloorTransit) continue;
+                if (entity is Emberdelve.Player.ITrainingFighter rig && rig.IsInFloorTransit) continue;
                 kit.Tick(dt);
                 // Pushed every tick, changed or not: a rig whose displayed numbers were edited is put back.
                 PushKit(kit, entity);

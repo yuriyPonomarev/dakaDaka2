@@ -51,18 +51,18 @@ namespace Emberdelve.Combat
             bool kitCan = target is IRiposteKit kit && RiposteKitOf(target, kit, out _);
             // Player guards have authoritative geometry. Abstract rule-only combat entities
             // retain their own guard contract; they do not expose a physical player blade.
-            bool physicalPlayerBlock = !(target is Emberdelve.Player.PlayerRig)
+            bool physicalPlayerBlock = !(target is Emberdelve.Player.ITrainingFighter)
                 || (damage.MeleeGuardChecked && damage.GuardBladeContact);
             if (!damage.GuardShieldContact && physicalPlayerBlock
                 && RiposteRules.IsRiposteBlock(damage.Blocked, damage.GuardBroken, damage.RangedProjectile, kitCan))
             {
                 bool parryBonus = damage.MeleeGuardChecked && damage.GuardBladeContact
-                    && target is Emberdelve.Player.PlayerRig rig && !rig.Defense.HasShield
+                    && target is Emberdelve.Player.ITrainingFighter rig && !rig.Defense.HasShield
                     && rig.TryGetGuardBlade(out Emberdelve.Player.GuardBladeBox blade)
                     && blade.IsInParryRegion(damage.Point, rig.ActiveWeapon.parryBladeRegion);
                 // Sword/dagger response requires the confirmed sweet spot. A metal block
                 // elsewhere still stops damage, but must not open or retain a parry grant.
-                if (target is Emberdelve.Player.PlayerRig && !parryBonus)
+                if (target is Emberdelve.Player.ITrainingFighter && !parryBonus)
                 {
                     _riposte.Forget(target.CombatId);
                     return false;

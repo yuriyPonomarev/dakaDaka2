@@ -152,6 +152,8 @@ namespace Emberdelve.Player
         internal static Func<bool> InventoryFocused;
         internal static Action<object, bool> SetFocus;
         internal static Func<GameObject, MonoBehaviour> ControlsFor;
+        internal static Func<GameObject, MonoBehaviour> FighterFor;
+        internal static Func<GameObject, IPreviewMana> EnsureMana;
     }
 }
 #endif
