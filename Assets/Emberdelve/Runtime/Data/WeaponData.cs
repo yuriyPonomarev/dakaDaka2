@@ -6,45 +6,6 @@ using Emberdelve.Stats;
 
 namespace Emberdelve.Data
 {
-    public enum WeaponKind { Melee, Ranged }
-    public enum RangedGuardShape { None, Crossbow, Bow }
-
-    /// <summary>U5A: which hands a held item needs. Derived from the weapon data (never a per-instance claim): a shield is off-hand only, a two-handed weapon takes the main hand and blocks the off hand, everything else is one main-hand weapon.</summary>
-    public enum HandUse { OneHanded, TwoHanded, OffHandOnly }
-
-    /// <summary>
-    /// One step of a weapon's combo chain (D1b). The chain is DATA on the weapon: step k swings
-    /// <see cref="WeaponData.swingPatterns"/>[patternIndex] with this step's damage multiplier and optional timing
-    /// tweaks. The authority, not the client, decides which step comes next.
-    /// </summary>
-    [Serializable]
-    public struct ComboStep
-    {
-        [Tooltip("Index into WeaponData.swingPatterns that this step swings.")]
-        public int patternIndex;
-        [Tooltip("Damage multiplier of this step (reference shape: 1.00 / 1.05 / 1.10).")]
-        [Range(0.1f, 3f)] public float damageMultiplier;
-        [Tooltip("Scales the pattern's windup for this step (1 = as authored, below 1 = a quicker follow-up).")]
-        [Range(0.2f, 2f)] public float windupScale;
-        [Tooltip("Scales the pattern's recovery for this step.")]
-        [Range(0.2f, 2f)] public float recoveryScale;
-        [Tooltip("Scales the pattern's active (hit) window for this step. 0 = as authored (assets saved before this field existed).")]
-        [Range(0f, 2f)] public float activeScale;
-        [Tooltip("Seconds after THIS step's recovery begins within which the next press continues the chain. 0 = the weapon's Combo Window.")]
-        [Range(0f, 3f)] public float comboWindow;
-
-        public ComboStep(int patternIndex, float damageMultiplier, float windupScale = 1f, float recoveryScale = 1f, float activeScale = 1f,
-            float comboWindow = 0f)
-        {
-            this.patternIndex = patternIndex;
-            this.damageMultiplier = damageMultiplier;
-            this.windupScale = windupScale;
-            this.recoveryScale = recoveryScale;
-            this.activeScale = activeScale;
-            this.comboWindow = comboWindow;
-        }
-    }
-
     /// <summary>
     /// Impact-zone band (D1b): from <see cref="from"/> (0 = the hilt end of the damage segment, 1 = the tip) up to the
     /// next band, a hit does <see cref="multiplier"/> of its damage.
@@ -67,8 +28,27 @@ namespace Emberdelve.Data
     /// hard-code damage, ranges or timings.
     /// </summary>
     [CreateAssetMenu(menuName = "Emberdelve/03 Weapon", fileName = "WeaponData")]
-    public class WeaponData : ScriptableObject, IWeaponCard
+    public class WeaponData : ScriptableObject, IWeaponPose
     {
+        bool IWeaponPose.isUnarmed => isUnarmed;
+        bool IWeaponPose.twoHanded => twoHanded;
+        float IWeaponPose.drawTime => drawTime;
+        float IWeaponPose.guardMoveMultiplier => guardMoveMultiplier;
+        float IWeaponPose.heldMoveSpeedPenalty => heldMoveSpeedPenalty;
+        float IWeaponPose.minChargeToFire => minChargeToFire;
+        float IWeaponPose.projectileLength => projectileLength;
+        float IWeaponPose.projectileSpeed => projectileSpeed;
+        float IWeaponPose.reloadTime => reloadTime;
+        float IWeaponPose.hitSphereRadius => hitSphereRadius;
+        RangedGuardShape IWeaponPose.rangedGuardShape => rangedGuardShape;
+        Material IWeaponPose.gripMaterial => gripMaterial;
+        Material IWeaponPose.edgeMaterial => edgeMaterial;
+        Material IWeaponPose.shaftMaterial => shaftMaterial;
+        Material IWeaponPose.projectileTrailMaterial => projectileTrailMaterial;
+        UnityEngine.Object IWeaponPose.projectilePrefab => projectilePrefab;
+        ISwingPose[] IWeaponPose.swingPatterns => swingPatterns;
+        ComboStep[] IWeaponPose.comboSteps => comboSteps;
+
         string IWeaponCard.displayName => displayName;
         string IWeaponCard.weaponId => weaponId;
         string IWeaponCard.ammoDisplayName => ammoDisplayName;

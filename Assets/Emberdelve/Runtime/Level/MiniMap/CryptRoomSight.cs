@@ -121,7 +121,7 @@ namespace DakaDaka.CryptDemo
             var lamps = new List<Light>();
             // Scope the budget to the floor, excluding carried lights and interactive ECS props.
             lamps.AddRange(root.GetComponentsInChildren<Light>(true));
-            sight._levelMask = LayerMask.GetMask(GameConfig.LevelLayerName);
+            sight._levelMask = LayerMask.GetMask(Emberdelve.Components.LegacyLayers.Level);
             sight._roots = new Transform[cells.Length + 1];
             sight._roots[cells.Length] = fixtures;
             sight._centres = new Vector3[cells.Length];
@@ -197,7 +197,7 @@ namespace DakaDaka.CryptDemo
 
         private void Bind(MiniMapPlan plan, MiniMapModuleData[] rooms, Transform doorways)
         {
-            _levelMask = LayerMask.GetMask(GameConfig.LevelLayerName);
+            _levelMask = LayerMask.GetMask(Emberdelve.Components.LegacyLayers.Level);
             _roots = new Transform[rooms.Length + 1];
             _centres = new Vector3[rooms.Length];
             _ceilings = new float[rooms.Length];
@@ -715,7 +715,7 @@ namespace DakaDaka.CryptDemo
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void FindBodies()
         {
-            foreach (ICombatEntity entity in PreviewScene.Bodies())
+            foreach (var entity in PreviewScene.Bodies())
             {
                 if (!(entity is Component owner) || owner == null || !(owner is IPreviewEnemy || owner is IPreviewBody) || _bodied.ContainsKey(owner)) continue;
                 var body = new Body { Owner = owner, Rig = owner as IPreviewBody };

@@ -30,12 +30,8 @@ namespace Emberdelve.Player
         [SerializeField] private RangedCombat rangedCombat;
         [SerializeField] private Camera targetCamera;
 
-        private WeaponVisualRig _visual;
-        private FirstPersonArmsDriver _arms;
-        private string _armsClassId;
-        private WeaponViewModelSet _viewModels;
-        private bool _armsPending;
-        private ItemData _shownUtility;
+        private IPreviewGear _display;
+        private IPreviewGear Display => _display ??= PreviewScene.CreateGear();
         private ulong _combatHeldStackId;
         private CharacterClassData _appliedClass;
         private PlayerRig _rig;
@@ -46,8 +42,8 @@ namespace Emberdelve.Player
         private string _liveAmmoId = "";
         private int _activeSlot;
 
-        public bool HasMuzzle => _visual != null && _visual.Muzzle != null;
-        public Vector3 MuzzlePosition => _visual != null && _visual.Muzzle != null ? _visual.Muzzle.position : Vector3.zero;
+        public bool HasMuzzle => _display?.Muzzle != null;
+        public Vector3 MuzzlePosition => HasMuzzle ? _display.Muzzle.position : Vector3.zero;
         public CharacterClassData AppliedClass => _appliedClass;
 
         private WeaponData _unarmed;
@@ -95,11 +91,7 @@ namespace Emberdelve.Player
             _appliedClass = data;
             _rig = rig;
             // The first-person arms wear the class's gloves: a new class rebuilds them on the next weapon sync.
-            if (_arms != null && _armsClassId != data.classId && _viewModels != null && _viewModels.ArmsFor(_armsClassId) != _viewModels.ArmsFor(data.classId))
-            {
-                Destroy(_arms.gameObject);
-                _arms = null;
-            }
+            _display?.ResetClass(data.classId);
             _unarmed = config.unarmedWeapon;
             _slots[0] = _unarmed;
             _slots[1] = null;
@@ -115,11 +107,7 @@ namespace Emberdelve.Player
             _appliedClass = data;
             _rig = rig;
             // The first-person arms wear the class's gloves: a new class rebuilds them on the next weapon sync.
-            if (_arms != null && _armsClassId != data.classId && _viewModels != null && _viewModels.ArmsFor(_armsClassId) != _viewModels.ArmsFor(data.classId))
-            {
-                Destroy(_arms.gameObject);
-                _arms = null;
-            }
+            _display?.ResetClass(data.classId);
 
             // The skill kit goes first: its passives decide the numbers everything below configures, so a
             // passive that raises health, mana or movement is already counted when those pools are built.
@@ -230,8 +218,8 @@ namespace Emberdelve.Player
         {
             RefreshHeldCombat();
             var held = _rig != null && _rig.Inventory != null ? _rig.Inventory.HeldItem : null;
-            if (held != _shownUtility) SyncArms(ActiveWeapon);
-            if (_armsPending && Application.isPlaying) SyncArms(ActiveWeapon);
+            if (held != (_display?.ShownUtility as ItemData)) SyncArms(ActiveWeapon);
+            if (_display != null && _display.ArmsPending && Application.isPlaying) SyncArms(ActiveWeapon);
             if (_rig == null || _rig.IsDead) return;
             if (PlayerView.SceneMode == LaunchMode.Client) return; // U3B3: a network client asks the server to swap (NetCombatSender); it never swaps locally
 
@@ -479,7 +467,7 @@ namespace Emberdelve.Player
             RebuildWeaponVisual(weapon);
             if (_rig != null && _rig.Equipment != null) _rig.Equipment.BeginWeaponSet(_activeSlot, false);
             if (_rig != null) _rig.ApplyMainHandWeapon(weapon);
-            if (_arms != null) SyncArms(weapon);
+            if (Arms != null) SyncArms(weapon);
             WeaponChangeCount = snapshot.ChangeCount;
         }
 
@@ -558,7 +546,7 @@ namespace Emberdelve.Player
             if (setOwner != null) setOwner.CompleteWeaponSet(setChanged, isSwap);
 
             // V3d: the off hand is final only now, so dress the arms from the settled state.
-            if (_arms != null) SyncArms(weapon);
+            if (Arms != null) SyncArms(weapon);
 
             if (publishEvents)
             {
@@ -803,117 +791,33 @@ namespace Emberdelve.Player
         }
 
         public void PlaySwingVisual(WeaponData weapon, SwingPatternData pattern)
-        {
-            if (_visual != null) _visual.PlaySwing(weapon, pattern);
-            if (_arms != null && pattern != null) _arms.PlaySwing(pattern.kind, pattern.Timing.Total);
-        }
+            => _display?.PlaySwingVisual(weapon, pattern);
 
         public void PlaySwingVisual(WeaponData weapon, SwingPatternData pattern, in SwingTiming timing)
-        {
-            if (_visual != null) _visual.PlaySwing(weapon, pattern, timing);
-            if (_arms != null && pattern != null) _arms.PlaySwing(pattern.kind, timing.Total);
-        }
+            => _display?.PlaySwingVisual(weapon, pattern, timing);
 
-        public void PlaySwingRecoil()
-        {
-            if (_visual != null) _visual.PlayRecoil();
-            if (_arms != null) _arms.PlayRecoil();
-        }
+        public void PlaySwingRecoil() => _display?.PlaySwingRecoil();
+        internal void NoteHitStop() => _display?.NoteHitStop();
+        public Component Visual => _display?.Visual;
+        public Component Arms => _display?.Arms;
+        internal Transform CameraWeapon => Visual != null ? Visual.transform : null;
+        internal Transform CameraArms => Arms != null ? Arms.transform : null;
 
-        /// <summary>The first-person weapon visual (null when nothing is held). Exposed for tools and gates.</summary>
-        public WeaponVisualRig Visual => _visual;
-        internal Transform CameraWeapon => _visual != null ? _visual.transform : null;
-        internal Transform CameraArms => _arms != null ? _arms.transform : null;
-        internal void NoteHitStop()
-        {
-            if (_visual != null) _visual.NoteHitStop();
-        }
-
-        /// <summary>R7: a rig cloned from a live one inherits a copy of the template's weapon model under the anchor; the clone builds its own, so the copy goes first.</summary>
-        public void DiscardInheritedVisuals()
-        {
-            _visual = null;
-            _arms = null;
-            _armsPending = false;
-            if (weaponAnchor == null) return;
-            for (int i = weaponAnchor.childCount - 1; i >= 0; i--) Destroy(weaponAnchor.GetChild(i).gameObject);
-        }
-
-        public void SetDrawVisual(float progress)
-        {
-            if (_visual != null) _visual.SetDrawProgress(progress);
-        }
-
-        public void SetGuardHeldVisual(bool held)
-        {
-            if (_visual != null) _visual.SetGuardHeld(held && !(_rig != null && _rig.Defense.HasShield));
-            if (_arms != null) _arms.SetBlock(held);
-        }
+        public void DiscardInheritedVisuals() => Display.DiscardInheritedVisuals(weaponAnchor);
+        public void SetDrawVisual(float progress) => _display?.SetDrawVisual(progress);
+        public void SetGuardHeldVisual(bool held) => _display?.SetGuardHeldVisual(held, _rig != null && _rig.Defense.HasShield);
 
         public void RebuildWeaponVisual(WeaponData weapon)
         {
-            if (_visual != null)
-            {
-                if (Application.isPlaying) Destroy(_visual.gameObject); else DestroyImmediate(_visual.gameObject); // edit-mode rigs (fixtures)
-                _visual = null;
-            }
-
-            if (weaponAnchor == null) return;
-            if (weapon == null) { SyncArms(null); return; }
             Transform aimFrame = _rig != null && _rig.Look != null ? _rig.Look.AimFrame : weaponAnchor;
-            _visual = WeaponVisualBuilder.Build(weapon, weaponAnchor, aimFrame);
-            // Server/observer rigs still need the swing transform, but their camera weapon is
-            // not a world model. PlayerAvatar owns the visible remote hands and equipment.
-            if (_visual != null && _rig != null && !_rig.IsLocallyControlled) _visual.HideBlockoutRenderers();
-            if (_visual != null && weapon.isUnarmed) _visual.HideBlockoutRenderers(); // U5A: the bare fists have no blockout model, only the swing
-            SyncArms(weapon);
+            Display.RebuildWeaponVisual(weapon, weaponAnchor, aimFrame, _rig != null && !_rig.IsLocallyControlled);
+            if (weaponAnchor != null) SyncArms(weapon);
         }
 
-        /// <summary>The first-person arms of the local player (null for other players, servers, tools and weapons without a model).</summary>
-        public FirstPersonArmsDriver Arms => _arms;
-
-        /// <summary>
-        /// V3c: dresses the local player's hands with the weapon model (presentation only). The arms exist only for the local,
-        /// camera-carrying player in play mode; a weapon without a model (bows, the claw) keeps its blockout visual and shows no arms.
-        /// When the rig is not yet known to be local (class applied before the run director assigns control) the attempt is retried.
-        /// </summary>
         private void SyncArms(WeaponData weapon)
         {
-            bool combatUtility = _rig != null && _rig.HeldMeleeWeapon != null;
-            if (combatUtility) weapon = _rig.HeldMeleeWeapon;
-            if (_viewModels == null) _viewModels = WeaponViewModelSet.Load();
-            if (_arms == null && Application.isPlaying)
-            {
-                _armsClassId = _appliedClass != null ? _appliedClass.classId : null;
-                _arms = FirstPersonArmsDriver.Create(weaponAnchor, _rig, targetCamera, _viewModels, _armsClassId);
-                _armsPending = _arms == null && _viewModels != null && _viewModels.ArmsFor(_armsClassId) != null && weapon != null;
-            }
-
-            if (_arms == null)
-            {
-                _shownUtility = _rig != null && _rig.Inventory != null ? _rig.Inventory.HeldItem : null;
-                if (_visual != null) _visual.gameObject.SetActive(_shownUtility == null || combatUtility);
-                return;
-            }
-            _armsPending = false;
-            _shownUtility = _rig != null && _rig.Inventory != null ? _rig.Inventory.HeldItem : null;
-            if (_visual != null) _visual.gameObject.SetActive(_shownUtility == null || combatUtility);
-            if (_shownUtility != null && !combatUtility)
-            {
-                _arms.SetVisual(null);
-                _arms.SetUtility(_shownUtility);
-                _arms.SetBlock(false);
-                _arms.gameObject.SetActive(true);
-                return;
-            }
-            bool dressed = weapon != null && (_arms.SetWeapons(weapon, _rig != null && !_rig.IsHoldingUtility ? _rig.OffhandWeapon : null) || weapon.isUnarmed);
-            _arms.SetVisual(_visual);
-            _arms.gameObject.SetActive(dressed);
-            if (dressed)
-            {
-                if (_visual != null && weapon.weaponId != "hollow_bow" && !weapon.CanCrossbowGuard) _visual.HideBlockoutRenderers();
-                _arms.SetBlock(_rig != null && _rig.IsGuarding);
-            }
+            Display.SyncArms(weapon, _rig != null ? _rig : null, weaponAnchor, targetCamera,
+                _appliedClass != null ? _appliedClass.classId : null);
         }
 
         /// <summary>Per-weapon ammunition, so a swap cannot quietly refill a half-empty magazine.</summary>

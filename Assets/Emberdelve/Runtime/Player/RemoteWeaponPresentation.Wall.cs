@@ -47,7 +47,7 @@ namespace Emberdelve.Player
                     _braced = true;
                     Vector3 point = swing.WallPoint;
                     if (Physics.Raycast(point + normal * .05f, -normal, out var hit, .10f,
-                        LayerMask.GetMask(GameConfig.LevelLayerName), QueryTriggerInteraction.Ignore))
+                        LayerMask.GetMask(Emberdelve.Components.LegacyLayers.Level), QueryTriggerInteraction.Ignore))
                         point = FacingSurface(hit);
                     _wallImpulse = point + normal * .0005f - tip;
                 }
@@ -64,7 +64,7 @@ namespace Emberdelve.Player
             // Test the whole thrust, including its non-linear extension and withdrawal.
             SwingFrame frame = swing.PresentationFrame;
             var warning = PreviewScene.BladeSamples(_pattern, _main, 0f, 32);
-            int level = LayerMask.GetMask(GameConfig.LevelLayerName);
+            int level = LayerMask.GetMask(Emberdelve.Components.LegacyLayers.Level);
             RaycastHit wall = default;
             int sample = 0;
             for (; sample <= warning.SampleCount; sample++)

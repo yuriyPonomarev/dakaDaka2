@@ -262,7 +262,7 @@ namespace Emberdelve.EditorTools
                                 Debug.LogError($"{Tag} live arrow did not remain in flight at the 0.35-0.60 m blade approach window; lastGap={bladeGap:F3}");
                             }
                             else if (_defender.Loadout.Visual == null
-                                     || !_defender.Loadout.Visual.TryGetGuardBladeBox(out GuardBladeBox visibleBlade)
+                                     || !((WeaponVisualRig)_defender.Loadout.Visual).TryGetGuardBladeBox(out GuardBladeBox visibleBlade)
                                      || (visibleBlade.Center - currentBlade.Center).sqrMagnitude >= 0.0004f
                                      || Quaternion.Angle(visibleBlade.Rotation, currentBlade.Rotation) >= 0.2f)
                             {
@@ -565,7 +565,7 @@ namespace Emberdelve.EditorTools
             _defender.Loadout.RebuildWeaponVisual(_sword);
             _defender.SetGuardHeld(true);
             if (_defender.Loadout.Visual != null
-                && _defender.Loadout.Visual.TryGetGuardBladeBox(out GuardBladeBox visualBlade)
+                && ((WeaponVisualRig)_defender.Loadout.Visual).TryGetGuardBladeBox(out GuardBladeBox visualBlade)
                 && _defender.TryGetProjectileGuardBlade(out GuardBladeBox authorityBlade))
             {
                 Check((visualBlade.Center - authorityBlade.Center).sqrMagnitude < 0.0004f
@@ -1053,7 +1053,7 @@ namespace Emberdelve.EditorTools
         {
             _defender.SetGuardHeld(false);
             var weapon = _defender.ActiveWeapon;
-            var visual = _defender.Loadout.Visual;
+            var visual = (WeaponVisualRig)_defender.Loadout.Visual;
             var ranged = _defender.GetComponent<RangedCombat>();
             bool ready = weapon == _crossbow && visual != null && visual.Muzzle != null && ranged != null;
             Check(ready, "real crossbow ready rig exposes its physical muzzle");

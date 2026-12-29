@@ -37,7 +37,7 @@ namespace Emberdelve.Player
         public const float RiseRate = 12f, FallRate = 2.5f;
 
         /// <summary>The eye's lean <paramref name="time"/> seconds into a swing.</summary>
-        public static Vector3 Swing(SwingPatternData pattern, in SwingTiming timing, float time, bool twoHanded)
+        public static Vector3 Swing(ISwingPose pattern, in SwingTiming timing, float time, bool twoHanded)
         {
             if (pattern == null || float.IsNaN(time)) return Vector3.zero;
             bool thrust = IsThrust(pattern, timing);
@@ -72,7 +72,7 @@ namespace Emberdelve.Player
         }
 
         /// <summary>A swing whose blade does not sweep across the view (<see cref="SwingMotion.MinSweep"/>).</summary>
-        public static bool IsThrust(SwingPatternData pattern, in SwingTiming timing)
+        public static bool IsThrust(ISwingPose pattern, in SwingTiming timing)
         {
             Vector3 from = pattern.Evaluate(timing.Windup, timing).LocalRotation * Vector3.forward;
             Vector3 to = pattern.Evaluate(timing.ActiveEnd, timing).LocalRotation * Vector3.forward;

@@ -40,7 +40,7 @@ namespace Emberdelve.AI
             animator.SetBool("Dead", false);
             animator.SetFloat("Speed", 0f);
             animator.speed = 0f;
-            float progress = dormant ? 0f : Mathf.Clamp01(elapsed / Emberdelve.Data.EnemyData.DefaultWakeSeconds);
+            float progress = dormant ? 0f : Mathf.Clamp01(elapsed / Emberdelve.Data.EnemyPoseDefaults.DefaultWakeSeconds);
             animator.Play("Death", 0, .99f * (1f - Mathf.SmoothStep(0f, 1f, progress)));
             animator.Update(0f);
             return true;

@@ -116,9 +116,9 @@ namespace Emberdelve.Feedback
 
         public bool? IsBandage(string utilityId)
         {
-            ItemData item = Client ? HandheldUtilityVisual.Find(utilityId) :
+            IHeldItem item = Client ? HandheldUtilityVisual.Find(utilityId) :
                 _channel && _channel.IsChanneling ? _channel.ChannelItem : _rig.Inventory?.HeldItem;
-            return item && item.useChannelSeconds > 0f ? item.IsBandage : (bool?)null;
+            return item != null && item.useChannelSeconds > 0f ? item.IsBandage : (bool?)null;
         }
 
         public void ResetZone() => _zoneBoundary = null;

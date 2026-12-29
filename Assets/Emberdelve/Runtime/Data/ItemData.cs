@@ -52,8 +52,10 @@ namespace Emberdelve.Data
 
     /// <summary>Loot and consumable definition. Value feeds the extraction score.</summary>
     [CreateAssetMenu(menuName = "Emberdelve/04 Item", fileName = "ItemData")]
-    public class ItemData : ScriptableObject, Emberdelve.Items.IBeltItem, IItemCard
+    public class ItemData : ScriptableObject, Emberdelve.Items.IBeltItem, IHeldItem
     {
+        Material IHeldItem.worldMaterial => worldMaterial;
+
         string IItemCard.displayName => displayName;
         string IItemCard.itemId => itemId;
         string IItemCard.description => description;

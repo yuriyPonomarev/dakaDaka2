@@ -1208,10 +1208,10 @@ namespace Emberdelve.EditorTools
 
             // the first-person visual of the real rig uses the same function in the same frame
             PlayerRig rig = FindFirstObjectByType<PlayerRig>();
-            Check(rig != null && rig.Loadout != null && rig.Loadout.Visual != null && !rig.Loadout.Visual.IsRanged, "the real rig shows a melee weapon visual");
+            Check(rig != null && rig.Loadout != null && rig.Loadout.Visual != null && !((WeaponVisualRig)rig.Loadout.Visual).IsRanged, "the real rig shows a melee weapon visual");
             if (rig == null || rig.Loadout == null || rig.Loadout.Visual == null) return;
 
-            WeaponVisualRig visual = rig.Loadout.Visual;
+            WeaponVisualRig visual = (WeaponVisualRig)rig.Loadout.Visual;
             WeaponData held = rig.ActiveWeapon;
             Check(held == _classSword, $"the warrior rig holds its class's sword ({(held != null ? held.weaponId : "nothing")})");
             for (int pi = 0; pi < held.swingPatterns.Length; pi++)
@@ -1779,7 +1779,7 @@ namespace Emberdelve.EditorTools
             s.Targets.Add(target);
             s.Registered.Add(target);
 
-            WeaponVisualRig visual = rig.Loadout.Visual;
+            WeaponVisualRig visual = (WeaponVisualRig)rig.Loadout.Visual;
             float cooldownReadoutBefore = melee.CooldownRemaining;
 
             int acceptedBefore = _authority.AcceptedCount;
@@ -1835,7 +1835,7 @@ namespace Emberdelve.EditorTools
             // M1: a weapon swap in the middle of a swing ends it everywhere: no hit lands, the visual is rebuilt, the client idles
             {
                 int hitsBeforeSwap = target.Received.Count;
-                WeaponVisualRig oldVisual = rig.Loadout.Visual;
+                WeaponVisualRig oldVisual = (WeaponVisualRig)rig.Loadout.Visual;
                 Check(melee.TryBeginSwing(0), "swap test: a swing begins");
                 int swapSwing = melee.LastSwingId;
                 yield return null;
@@ -1847,9 +1847,9 @@ namespace Emberdelve.EditorTools
                 Check(_authority.TryGetMeleeSwingStatus(swapSwing, out MeleeSwingStatus swapStatus) && swapStatus.Finished && swapStatus.EndReason == SwingEndReason.WeaponChanged,
                     $"the authority ended the swing as WeaponChanged ({swapStatus.EndReason})");
                 Check(!melee.enabled && !melee.IsSwinging, "the melee client is off and not swinging");
-                Check(oldVisual == null && rig.Loadout.Visual != null && !rig.Loadout.Visual.IsSwinging, "the old weapon visual (and its trail) was destroyed with the swap");
-                Check(rig.Loadout.SwitchToSlot(0) && melee.enabled && !melee.IsSwinging && rig.Loadout.Visual != null && !rig.Loadout.Visual.IsSwinging, "swapping back leaves a clean sword visual");
-                visual = rig.Loadout.Visual;      // the old rig was destroyed by the swap
+                Check(oldVisual == null && rig.Loadout.Visual != null && !((WeaponVisualRig)rig.Loadout.Visual).IsSwinging, "the old weapon visual (and its trail) was destroyed with the swap");
+                Check(rig.Loadout.SwitchToSlot(0) && melee.enabled && !melee.IsSwinging && rig.Loadout.Visual != null && !((WeaponVisualRig)rig.Loadout.Visual).IsSwinging, "swapping back leaves a clean sword visual");
+                visual = (WeaponVisualRig)rig.Loadout.Visual;      // the old rig was destroyed by the swap
                 yield return new WaitForSeconds(1.2f);
             }
 

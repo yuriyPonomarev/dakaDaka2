@@ -304,11 +304,11 @@ namespace Emberdelve.Player
         /// The tables that show a weapon's strikes (they then also show its ready stance, guard and reactions): the
         /// set with a strike for the first of its swing patterns that any set has; null for a weapon no set shows.
         /// </summary>
-        public static Set SetFor(WeaponData weapon)
+        public static Set SetFor(IWeaponPose weapon)
         {
             if (weapon != null && weapon.twoHanded && weapon.weaponId == "two_handed_sword") return Sets[2];
             if (weapon == null || weapon.twoHanded || weapon.IsRanged || weapon.isUnarmed || weapon.swingPatterns == null) return null;
-            foreach (SwingPatternData pattern in weapon.swingPatterns)
+            foreach (ISwingPose pattern in weapon.swingPatterns)
             {
                 Set set = pattern != null ? SetOf(pattern.patternId) : null;
                 if (set != null && set != Sets[2]) return set;
@@ -317,7 +317,7 @@ namespace Emberdelve.Player
         }
 
         /// <summary>A weapon whose strikes a table shows (it then also shows its ready stance and guard).</summary>
-        public static bool Covers(WeaponData weapon) => SetFor(weapon) != null;
+        public static bool Covers(IWeaponPose weapon) => SetFor(weapon) != null;
 
         // ---- Sampling -----------------------------------------------------------------------------------------------------
         // The keys are placed in seconds and joined by cubic Hermite curves (tangents from the neighbouring keys), so the motion is
@@ -443,7 +443,7 @@ namespace Emberdelve.Player
         /// held the thrust out, and turned the key's hand onto the path's blade: the hand went 16 cm out and back at 0.73 s and
         /// the forearm turned 95 and -52 degrees a frame (8 Dec 2026).
         /// </summary>
-        public static Pose SampleStrike(Move move, SwingPatternData pattern, in SwingTiming timing, float seconds)
+        public static Pose SampleStrike(Move move, ISwingPose pattern, in SwingTiming timing, float seconds)
         {
             Pose pose = SampleMove(move, timing, seconds);
             if (!move.OwnPath || pattern == null) return pose;
@@ -678,12 +678,12 @@ namespace Emberdelve.Player
             internal readonly float[] Target = new float[PoseNumbers], Result = new float[PoseNumbers];
             internal bool HasShown, WasSwinging, GuardHeld;
             internal Move TailMove;
-            internal SwingPatternData TailPattern;
+            internal ISwingPose TailPattern;
             internal SwingTiming TailTiming;
             internal float TailAt, LastElapsed;
             internal float HitStopAt;
             internal Move GuardCut;
-            internal SwingPatternData GuardCutPattern;
+            internal ISwingPose GuardCutPattern;
             internal float GuardCutAt, GuardCutWeight;
             internal Quaternion GuardHandArc;
             // The clocks of a strike shown from its beginning and of the guard's raise, picking up their pace from a standstill.
@@ -793,7 +793,7 @@ namespace Emberdelve.Player
             return seconds + timing.Active * (.04f * 16f * edge * edge * (.58f - u));
         }
 
-        private static Pose SampleShownStrike(Move move, in SwingTiming timing, float seconds, SwingPatternData pattern = null)
+        private static Pose SampleShownStrike(Move move, in SwingTiming timing, float seconds, ISwingPose pattern = null)
         {
             Pose pose = SampleStrike(move, pattern, timing, seconds);
             FitArmingFollowThrough(ref pose, move, timing, seconds);
@@ -803,7 +803,7 @@ namespace Emberdelve.Player
         // With only 0.10 s to finish the first arming cut, sampling its recovery at triple speed
         // folds the hand across the chest in two frames. Spread that arc between the same two poses.
         // Keep the original keys for a normal recovery, and the original clock for contact and combos.
-        private static Pose EaseHitRecovery(in Pose original, Move move, SwingPatternData pattern,
+        private static Pose EaseHitRecovery(in Pose original, Move move, ISwingPose pattern,
             in SwingTiming timing, float shown, float hitAt)
         {
             float held = hitAt + WeaponVisualRig.HitStopSeconds * WeaponVisualRig.HitStopRate;
@@ -877,11 +877,11 @@ namespace Emberdelve.Player
         /// As above for a weapon's tables (<see cref="SetFor"/>) and the swing pattern itself, which a strike on our own path
         /// (<see cref="Move.OwnPath"/>) needs.
         /// </summary>
-        public static bool Step(Tracker s, Set set, SwingPatternData pattern, bool swing, float elapsed, in SwingTiming timing, bool recoil, float stop,
+        public static bool Step(Tracker s, Set set, ISwingPose pattern, bool swing, float elapsed, in SwingTiming timing, bool recoil, float stop,
             float recoilProgress, bool guard, in CombatReactionState reaction, bool shield, float dt, out Pose pose) =>
             Step(s, set ?? Arming, pattern, pattern != null ? pattern.patternId : null, swing, elapsed, timing, recoil, stop, recoilProgress, guard, reaction, shield, dt, out pose);
 
-        private static bool Step(Tracker s, Set set, SwingPatternData pattern, string patternId, bool swing, float elapsed, in SwingTiming timing, bool recoil,
+        private static bool Step(Tracker s, Set set, ISwingPose pattern, string patternId, bool swing, float elapsed, in SwingTiming timing, bool recoil,
             float stop, float recoilProgress, bool guard, in CombatReactionState reaction, bool shield, float dt, out Pose pose)
         {
             pose = set.Ready;
@@ -930,7 +930,7 @@ namespace Emberdelve.Player
                     // Only a strike shown from its beginning eases its clock in; one taken up part-way is handed over as it is.
                     if (!great && elapsed <= 0.05f)
                     {
-                        Move shown = move; SwingTiming clock = timing; SwingPatternData path = pattern;
+                        Move shown = move; SwingTiming clock = timing; ISwingPose path = pattern;
                         s.StrikeClock.Start(elapsed, timing.Windup, (seconds, points) => MotionPoints(SampleStrike(shown, path, clock, seconds), points));
                     }
                     else s.StrikeClock.Stop();

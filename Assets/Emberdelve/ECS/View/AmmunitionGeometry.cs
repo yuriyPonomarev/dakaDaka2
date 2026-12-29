@@ -37,7 +37,7 @@ namespace Emberdelve.Combat
         static bool _materialLooked;
 
         /// <summary>A crossbow shoots bolts, anything else arrows.</summary>
-        public static AmmunitionKind KindOf(WeaponData weapon) =>
+        public static AmmunitionKind KindOf(IWeaponPose weapon) =>
             weapon != null && (weapon.rangedGuardShape == RangedGuardShape.Crossbow || (weapon.weaponId != null && weapon.weaponId.Contains("crossbow")))
                 ? AmmunitionKind.Bolt : AmmunitionKind.Arrow;
 

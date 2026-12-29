@@ -12,7 +12,7 @@ namespace Emberdelve.Player
         private Transform _stopper, _contents;
         private const float LiquidBottom = .013f;
 
-        public static GameObject Create(ItemData item, Transform parent)
+        public static GameObject Create(IHeldItem item, Transform parent)
         {
             EnsureResources();
             var root = new GameObject("Held potion " + item.itemId);

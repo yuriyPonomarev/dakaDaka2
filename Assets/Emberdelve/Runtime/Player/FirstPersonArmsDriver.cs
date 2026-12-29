@@ -13,7 +13,7 @@ namespace Emberdelve.Player
     /// and never changes damage, hit volumes, swing trajectories, timings or messages.
     ///
     /// V3d: the arms no longer play third-person clips for a swing. The Animator only supplies a calm idle base pose; every frame (after
-    /// the <see cref="WeaponVisualRig"/> has placed the weapon from the SwingPatternData clock - windup, active, recovery, riposte strikes
+    /// the <see cref="WeaponVisualRig"/> has placed the weapon from the ISwingPose clock - windup, active, recovery, riposte strikes
     /// and the guard pose alike) a two-bone solver (<see cref="SolveArm"/>) puts the right hand on that pose and the left hand on the shield
     /// (rest / raised) or on the second grip of a two-handed weapon. The blade orientation is the rig's own (the yaw, pitch and roll of the
     /// pattern), the hand position is the rig's base position brought to arm's reach (<see cref="ViewHand"/>) and kept inside the camera
@@ -194,7 +194,7 @@ namespace Emberdelve.Player
         private GameObject _mainHand;
         private GameObject _offHand;
         private GameObject _guardDirectionMarker;
-        private WeaponData _mainData;
+        private IWeaponPose _mainData;
         private WeaponViewModelSet.Entry _mainEntry;
         private float _bladeLength;
         private Vector3 _lastRigPosition;
@@ -264,7 +264,7 @@ namespace Emberdelve.Player
             _drink = PotionDrinkPresentation.Ensure(rig);
             _camera = camera;
             _set = set;
-            _levelMask = LayerMask.GetMask(GameConfig.LevelLayerName);
+            _levelMask = LayerMask.GetMask(Emberdelve.Components.LegacyLayers.Level);
             if (animator == null) animator = GetComponentInChildren<Animator>(true);
             if (drawWornGloves)
             {
@@ -324,12 +324,12 @@ namespace Emberdelve.Player
         }
 
         /// <summary>Puts the models of the held weapons into the hands. Returns true when the main hand weapon has a model.</summary>
-        private ItemData _utilityItem;
+        private IHeldItem _utilityItem;
         private PotionDrinkPresentation _drink;
         private float _drinkRaise;
         private PotionBottleVisual _bottle;
         private BandageVisual _bandage;
-        public bool SetUtility(ItemData item)
+        public bool SetUtility(IHeldItem item)
         {
             SetWeapons(null, null);
             _utilityItem=item;
@@ -344,7 +344,7 @@ namespace Emberdelve.Player
             return _hasWeaponModel;
         }
 
-        public bool SetWeapons(WeaponData main, WeaponData off)
+        public bool SetWeapons(IWeaponPose main, IWeaponPose off)
         {
             _utilityItem=null;
             _bottle = null;
@@ -389,10 +389,10 @@ namespace Emberdelve.Player
         }
 
         /// <summary>The length of the damage segment of the weapon's first melee pattern (what the Sweep_Edge bar used to show).</summary>
-        public static float DamageBladeLength(WeaponData weapon)
+        public static float DamageBladeLength(IWeaponPose weapon)
         {
             if (weapon == null) return 0f;
-            SwingPatternData[] patterns = weapon.swingPatterns;
+            ISwingPose[] patterns = weapon.swingPatterns;
             if (patterns != null)
             {
                 for (int i = 0; i < patterns.Length; i++) if (patterns[i] != null) return patterns[i].BladeLength(weapon);
@@ -667,7 +667,7 @@ namespace Emberdelve.Player
             _presentedBase = localBase;
             _presentedRotation = localRotation;
             _hasPresentedPose = true;
-            SwingPatternData shownPattern = null; SwingTiming shownTiming = default; float shownTime = 0f;
+            ISwingPose shownPattern = null; SwingTiming shownTiming = default; float shownTime = 0f;
             bool shown = _visual != null && _mainData != null && !_mainData.IsRanged && _visual.TryGetSwing(out shownPattern, out shownTiming, out shownTime);
             ReadyPoseFor(_mainData, _camera, out Vector3 readyHandNow, out Quaternion readyRotationNow);
             _cut.SetReady(readyHandNow, readyRotationNow);
@@ -710,7 +710,7 @@ namespace Emberdelve.Player
         public struct SwingView
         {
             public bool Valid; public Vector3 Hand; public Quaternion Rotation; public float Weight;
-            public static SwingView Sample(SwingPatternData pattern, in SwingTiming timing, float time, bool twoHanded = false)
+            public static SwingView Sample(ISwingPose pattern, in SwingTiming timing, float time, bool twoHanded = false)
             {
                 if (!SwingMotion.TrySample(pattern, timing, time, SwingMotion.For(false, twoHanded), out Vector3 hand, out Vector3 blade, out Vector3 travel, out float weight))
                     return default;
@@ -731,7 +731,7 @@ namespace Emberdelve.Player
         /// <summary>The eye offset this frame (aim frame; observability for the review tools).</summary>
         public Vector3 CombatEye => _eye.Value;
 
-        private Vector3 StepCombatEye(bool shown, SwingPatternData pattern, in SwingTiming timing, float time, in CombatReactionState reaction, bool shield, float dt)
+        private Vector3 StepCombatEye(bool shown, ISwingPose pattern, in SwingTiming timing, float time, in CombatReactionState reaction, bool shield, float dt)
         {
             bool twoHanded = _mainData != null && _mainData.twoHanded;
             bool melee = _mainData != null && !_mainData.IsRanged && _utilityItem == null;
@@ -756,10 +756,10 @@ namespace Emberdelve.Player
         /// <summary>The torch's own ready framing (aim frame): its long burning head needs it lower and further out than a sword.</summary>
         public static readonly Vector3 TorchReadyHand = new Vector3(.30f, -.40f, .60f);
         public static readonly Quaternion TorchReadyRotation = Quaternion.Euler(-56f, 20f, 0f);
-        public static bool IsTorch(WeaponData weapon) => weapon != null && weapon.weaponId == HandheldTorchVisual.WeaponId;
+        public static bool IsTorch(IWeaponPose weapon) => weapon != null && weapon.weaponId == HandheldTorchVisual.WeaponId;
 
         /// <summary>Where the weapon hand waits between swings for this weapon (aim frame).</summary>
-        public static void ReadyPoseFor(WeaponData weapon, Camera camera, out Vector3 hand, out Quaternion rotation)
+        public static void ReadyPoseFor(IWeaponPose weapon, Camera camera, out Vector3 hand, out Quaternion rotation)
         {
             if (IsTorch(weapon)) { hand = ClampToView(camera, TorchReadyHand); rotation = TorchReadyRotation; }
             else { hand = SwordReadyHand; rotation = SwordReadyRotation; }
@@ -788,12 +788,12 @@ namespace Emberdelve.Player
             private Quaternion ReadyRotation => _ownReady ? _readyRotation : SwordReadyRotation;
             /// <summary>The ready pose swings start from and return to (the sword's unless a weapon has its own, like the torch).</summary>
             public void SetReady(Vector3 hand, Quaternion rotation) { _ownReady = true; _readyHand = hand; _readyRotation = rotation; }
-            private SwingPatternData _pattern;
+            private ISwingPose _pattern;
             private float _lastTime, _in, _out;
             private Vector3 _fromHand, _hand, _lastHand;
             private Quaternion _fromRotation, _rotation, _lastRotation;
 
-            public SwingView Step(bool swinging, SwingPatternData pattern, in SwingTiming timing, float time, bool twoHanded, float dt)
+            public SwingView Step(bool swinging, ISwingPose pattern, in SwingTiming timing, float time, bool twoHanded, float dt)
             {
                 bool begins = swinging && (!_swinging || pattern != _pattern || time < _lastTime - 0.02f);
                 if (begins) _chained = _has;

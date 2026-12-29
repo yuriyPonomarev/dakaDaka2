@@ -5170,7 +5170,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 261233fa2d0c1114bb9bb8bec6e421b4, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.AI.EnemyBowRig
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.AI.EnemyBowRig
   animator: {fileID: 7340860214880107498}
   bow: {fileID: 11400000, guid: 943a88c0d41cd87409889a283d599e30, type: 2}
   gripLocalPosition: {x: 0.00000012130621, y: -0.00000014196296, z: 0.00000009832754}

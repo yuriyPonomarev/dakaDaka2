@@ -27,7 +27,7 @@ namespace Emberdelve.Feedback
         public float hitFlashSize = 0.16f;
         public float blockFlashSize = 0.22f;
 
-        private WeaponData _lastWeapon;
+        private IWeaponPose _lastWeapon;
         private bool _weaponSeeded;
         private bool _weaponDirty;
 
@@ -211,7 +211,7 @@ namespace Emberdelve.Feedback
             else ImpactFlash.Spawn(point, BlockFlashColor, size, source: source);
         }
 
-        private void OnItemCollected(int playerId, ItemData item, int totalCollected)
+        private void OnItemCollected(int playerId, IHeldItem item, int totalCollected)
         {
             IPreviewBody actor = ResolveActor(playerId);
             if (actor == null) return;
@@ -225,7 +225,7 @@ namespace Emberdelve.Feedback
             return PreviewScene.FindBody?.Invoke(playerId);
         }
 
-        private void OnActiveWeaponChanged(int playerId, WeaponData weapon)
+        private void OnActiveWeaponChanged(int playerId, IWeaponPose weapon)
         {
             if (PlayerView.Shows(playerId)) _weaponDirty = true;
         }
@@ -235,7 +235,7 @@ namespace Emberdelve.Feedback
             if (!_weaponDirty || _player?.Actor == null) return;
             _weaponDirty = false;
             // Snapshot restores briefly remove/reapply hands. Compare their final state, not those transient callbacks.
-            WeaponData weapon = _player.ActiveWeapon;
+            IWeaponPose weapon = _player.ActiveWeapon;
             bool changed = _weaponSeeded && _lastWeapon != weapon;
             _weaponSeeded = true; _lastWeapon = weapon;
             if (changed) Emberdelve.Feedback.SceneAudio.PlayAttached(WorldSound.Equip, _player.Actor.transform, Vector3.up * 1.2f, .5f);

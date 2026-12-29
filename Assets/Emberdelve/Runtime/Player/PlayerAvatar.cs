@@ -16,7 +16,7 @@ namespace Emberdelve.Player
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         private IPreviewBody _preview;
         private IPreviewBody _rig => _preview?.Actor != null ? _preview : null;
-        private CharacterClassData _class;
+        private ICharacterPose _class;
         private Renderer[] _renderers;
         private float _classMovementFactor;
         private bool Archer => _class != null ? _class.classId == "archer" : _sliceMotion.Archer;
@@ -74,9 +74,9 @@ namespace Emberdelve.Player
         /// <summary>The combat reaction to show on this body (block reaction, parried, guard broken); presentation only.</summary>
         public void PresentReaction(in CombatReactionState state) { if(_weapons!=null) _weapons.PresentReaction(state); }
         // Standalone ECS scene. The object has no IPreviewBody and never reads legacy game state.
-        [System.Serializable] public struct SliceGear { public WeaponData Melee, Ranged; }
+        [System.Serializable] public struct SliceGear { public ScriptableObject Melee, Ranged; }
         [HideInInspector] public SliceGear[] Kits;
-        [HideInInspector] public WeaponData SliceShield;
+        [HideInInspector] public ScriptableObject SliceShield;
         private Emberdelve.View.SlicePoseFrame _sliceMotion;
         private bool _onFloor;
         Vector3 PlayerView.IBody.Feet => transform.position;
@@ -109,7 +109,7 @@ namespace Emberdelve.Player
 
         GameObject Emberdelve.View.ISlicePose.CreateArrow(int preset)
         {
-            var bow = Kits != null && (uint)preset < (uint)Kits.Length ? Kits[preset].Ranged : null;
+            var bow = Kits != null && (uint)preset < (uint)Kits.Length ? Kits[preset].Ranged as IWeaponPose : null;
             return ProjectileVisual.CreateFlightModel(bow);
         }
         bool Emberdelve.View.ISlicePose.Blade(out Vector3 grip, out Vector3 tip)
@@ -122,14 +122,14 @@ namespace Emberdelve.Player
         // inside the first attack. Exercise the pure solver once at local bind.
         // Never feed this sample to an avatar, combat, or a live pose tracker.
         private static bool sampledStrike;
-        private static void WarmStrike(WeaponData weapon)
+        private static void WarmStrike(IWeaponPose weapon)
         {
-            if (sampledStrike || !weapon || weapon.swingPatterns == null) return;
+            if (sampledStrike || weapon == null || weapon.swingPatterns == null) return;
             var tables = BodySwordMotion.SetFor(weapon);
             if (tables == null) return;
             int first = weapon.comboSteps != null && weapon.comboSteps.Length > 0
                 ? weapon.comboSteps[0].patternIndex : 0;
-            if ((uint)first >= (uint)weapon.swingPatterns.Length || !weapon.swingPatterns[first]) return;
+            if ((uint)first >= (uint)weapon.swingPatterns.Length || weapon.swingPatterns[first] == null) return;
             var pattern = weapon.swingPatterns[first];
             var tracker = new BodySwordMotion.Tracker();
             sampledStrike = BodySwordMotion.Step(tracker, tables, pattern, true, 0f, pattern.Timing,
@@ -145,7 +145,7 @@ namespace Emberdelve.Player
             if (input.StandEye <= 0f) return;
             bool dead = input.Dead;
             if (Kits == null || (uint)input.Preset >= (uint)Kits.Length) return;
-            var melee = Kits[input.Preset].Melee;
+            var melee = Kits[input.Preset].Melee as IWeaponPose;
             if (_sliceMotion.Dead && _model) _model.transform.localPosition = Vector3.zero;
             _sliceMotion = input;
             // Pooled bodies re-enter on their first valid frame. A portrait never receives one.
@@ -198,8 +198,8 @@ namespace Emberdelve.Player
             bool striking = !input.Bow && (input.Swing || input.Recoiling);
             var pattern = striking ? melee.swingPatterns[input.Pattern].patternId : string.Empty;
             var timing = new SwingTiming(input.Windup, input.Active, input.Recovery, input.WallRecoil);
-            var held = input.Bow ? Kits[input.Preset].Ranged : melee;
-            var off = input.Shield && SliceShield ? SliceShield.weaponId : "";
+            var held = input.Bow ? Kits[input.Preset].Ranged as IWeaponPose : melee;
+            var off = input.Shield && SliceShield && SliceShield is IWeaponPose shield ? shield.weaponId : "";
             var frame = new SwingFrame(transform.position + Vector3.up * input.StandEye,
                 transform.rotation * Quaternion.Euler(input.Pitch, 0, 0));
             _weapons.PresentReaction(input.ReactionTime > 0 ? new CombatReactionState(
@@ -229,9 +229,9 @@ namespace Emberdelve.Player
             _gaitLimits = Vector2.zero;
             _velocity = Vector3.zero;
             _bodyTurn = 0f;
-            if(_class==null || _class.characterVisual==null) return;
-            _classMovementFactor = AttributeCurveProfile.CaptureMovement(_class.attributeCurveProfile).Evaluate(_class.dexterity);
-            _model=Instantiate(_class.characterVisual,transform); _model.name="ClassAvatar";
+            if(_class==null || !(_class.characterVisual is GameObject prefab) || prefab == null) return;
+            _classMovementFactor = _class.MovementFactor;
+            _model=Instantiate(prefab,transform); _model.name="ClassAvatar";
             _model.transform.localPosition=Vector3.zero; _model.transform.localRotation=Quaternion.identity;
             BindModel();
         }

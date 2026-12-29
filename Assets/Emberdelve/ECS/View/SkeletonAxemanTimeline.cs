@@ -30,24 +30,32 @@ namespace Emberdelve.AI
             return new Vector4((s.x - LeadSeconds) / l, s.x / l, s.y / l, s.z / l);
         }
 
-        private static SwingPatternData[] _patterns;
+        private static readonly IEnemyClipTiming[] Patterns = new IEnemyClipTiming[Count];
 
         /// <summary>A timeline-only pattern of attack <paramref name="i"/> (windows, state, clip length) for a client that has no pattern assets.</summary>
-        public static SwingPatternData Pattern(int i)
+        public static IEnemyClipTiming Pattern(int i)
         {
             if (i < 0 || i >= Count) return null;
-            _patterns ??= new SwingPatternData[Count];
-            if (_patterns[i] == null)
-            {
-                var p = ScriptableObject.CreateInstance<SwingPatternData>();
-                p.hideFlags = HideFlags.HideAndDontSave;
-                p.enemyClipWindows = Windows(i);
-                p.enemyChopLeadSeconds = LeadSeconds;
-                p.enemyStateName = States[i];
-                p.enemyClipSeconds = ClipSeconds[i];
-                _patterns[i] = p;
-            }
-            return _patterns[i];
+            return Patterns[i] ??= new EnemyClipTiming(Windows(i), LeadSeconds, States[i], ClipSeconds[i]);
+        }
+    }
+
+    // Some replicated attacks only need clip timing. No transient pattern assets are allocated.
+    internal sealed class EnemyClipTiming : IEnemyClipTiming
+    {
+        public Vector4 enemyClipWindows { get; }
+        public float enemyChopLeadSeconds { get; }
+        public string enemyStateName { get; }
+        public float enemyClipSeconds { get; }
+        public bool HasEnemyClipWindows => enemyClipWindows.x > 0f && enemyClipWindows.y >= enemyClipWindows.x
+            && enemyClipWindows.z > enemyClipWindows.y && enemyClipWindows.w >= enemyClipWindows.z;
+
+        public EnemyClipTiming(Vector4 windows, float lead, string state, float seconds)
+        {
+            enemyClipWindows = windows;
+            enemyChopLeadSeconds = lead;
+            enemyStateName = state;
+            enemyClipSeconds = seconds;
         }
     }
 }

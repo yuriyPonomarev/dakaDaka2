@@ -57,7 +57,7 @@ namespace Emberdelve.Player
         // Seconds since the previous pose: the frame's time in play, a review tool's step, or infinity (snap) for a still.
         private float _poseDt=float.PositiveInfinity;
         private AttackTelegraphVisual _attackTell;
-        private SwingPatternData _tellPattern;
+        private ISwingPose _tellPattern;
         private float _tellPitch;
         private readonly List<BonePose> _modified = new List<BonePose>(7);
         private struct BonePose { public Transform Bone; public Vector3 Position; public Quaternion Rotation; }
@@ -80,8 +80,8 @@ namespace Emberdelve.Player
         private Vector3 UtilityEye => _frame.Eye;
 #endif
         public void PresentUtility(string itemId) => SetUtility(itemId, null);
-        internal void PresentHeldUtility(ItemData item) => SetUtility(item != null ? item.itemId : "", item);
-        private void SetUtility(string itemId, ItemData item)
+        internal void PresentHeldUtility(IHeldItem item) => SetUtility(item != null ? item.itemId : "", item);
+        private void SetUtility(string itemId, IHeldItem item)
         {
             if (_utilityId == itemId && (string.IsNullOrEmpty(itemId) || _utilityObject != null)) return;
             _returnTime = _hasUtilityPose && string.IsNullOrEmpty(itemId) ? .18f : 0f;
@@ -95,9 +95,9 @@ namespace Emberdelve.Player
         }
         private Renderer[] _mainRenderers,_offRenderers;
         private BowPresentation _guardBow;
-        private WeaponData _main,_off;
+        private IWeaponPose _main,_off;
         private string _mainId,_offId,_patternId;
-        private SwingPatternData _pattern;
+        private ISwingPose _pattern;
         private bool _guard,_swing;
         private bool _drawing;
         private float _drawProgress;
@@ -118,7 +118,7 @@ namespace Emberdelve.Player
         internal bool TryReleaseTip(out Vector3 tip, out Vector3 wing)
         {
             tip = wing = default;
-            if (!_mainObject || !_mainObject.activeInHierarchy || !_main || !_main.IsRanged) return false;
+            if (!_mainObject || !_mainObject.activeInHierarchy || _main == null || !_main.IsRanged) return false;
             if (BodyRangedMotion.IsCrossbow(_main))
             {
                 Transform bolt = _mainObject.transform.Find("Crossbow_Bolt");
@@ -146,7 +146,7 @@ namespace Emberdelve.Player
         private SwingTiming _timing;
         private SwingFrame _frame;
         private WeaponViewModelSet _models;
-        private static readonly Dictionary<string,WeaponData> Weapons=new Dictionary<string,WeaponData>();
+        private static readonly Dictionary<string,IWeaponPose> Weapons=new Dictionary<string,IWeaponPose>();
         private Transform _body;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         public void Bind(IPreviewBody rig,GameObject model)
@@ -432,11 +432,12 @@ namespace Emberdelve.Player
             return pelvisTurn;
         }
 
-        private static WeaponData Resolve(string id)
+        private static IWeaponPose Resolve(string id)
         {
             if(string.IsNullOrEmpty(id)) return null;
-            if(Weapons.TryGetValue(id,out var found) && found!=null) return found;
-            foreach(var weapon in Resources.FindObjectsOfTypeAll<WeaponData>()) Weapons[weapon.weaponId]=weapon;
+            if (Weapons.TryGetValue(id, out var found) && (found as UnityEngine.Object) != null) return found;
+            Weapons.Clear();
+            foreach(var weapon in View.PoseAssets.LoadedWeapons()) Weapons[weapon.weaponId]=weapon;
             Weapons.TryGetValue(id,out found); return found;
         }
         private bool _recoil, _bot;
@@ -448,7 +449,7 @@ namespace Emberdelve.Player
             HoldsShield && (_main == null || !_main.twoHanded) ? _off.heldMoveSpeedPenalty : 0f, 0f);
         internal float ShownGuardMoveMultiplier(float classDefault)
         {
-            WeaponData item = HoldsShield && (_main == null || !_main.twoHanded) ? _off : _main;
+            IWeaponPose item = HoldsShield && (_main == null || !_main.twoHanded) ? _off : _main;
             return Mathf.Clamp(item != null ? item.guardMoveMultiplier : classDefault, .1f, 1f);
         }
         private float _stopFraction, _recoilProgress;
@@ -500,7 +501,7 @@ namespace Emberdelve.Player
         }
         // Read the body's final pose, including its lean, squat and impact reaction. Only the
         // locally simulated rig supplies contacts to the authority. No client transform is sent.
-        public bool TryGuardModel(WeaponData weapon, bool shield, out Transform model, out float length)
+        public bool TryGuardModel(IWeaponPose weapon, bool shield, out Transform model, out float length)
         {
             model = null;
             length = _modelLength;
@@ -520,7 +521,7 @@ namespace Emberdelve.Player
             return model.gameObject.activeInHierarchy;
         }
 
-        private void Replace(ref GameObject target,ref Renderer[] renderers,WeaponData weapon,bool main)
+        private void Replace(ref GameObject target,ref Renderer[] renderers,IWeaponPose weapon,bool main)
         {
             if(target!=null) { target.SetActive(false); Discard(target); } target=null; renderers=null;
             if(main) _outline=null;
@@ -1053,7 +1054,7 @@ namespace Emberdelve.Player
         public const float HoldBlendIn=14f, HoldBlendOut=7f;
         /// <summary>Seconds over which the held arm goes from one source of its pose to the next (guard, strike, recoil, reaction).</summary>
         public const float SwitchSeconds=.09f;
-        private int _poseSource; private SwingPatternData _posePattern; private float _switch=1f, _switchReach, _switchScale;
+        private int _poseSource; private ISwingPose _posePattern; private float _switch=1f, _switchReach, _switchScale;
         private Vector3 _switchGrip, _switchBlade;
 
         private readonly Transform[] _fingers=new Transform[12];   // right index, middle, ring, little: proximal, intermediate, distal

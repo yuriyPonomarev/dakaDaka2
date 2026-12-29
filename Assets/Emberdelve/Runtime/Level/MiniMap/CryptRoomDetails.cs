@@ -168,7 +168,7 @@ namespace DakaDaka.CryptDemo
             step.localPosition = new Vector3(-7.93f,4.982f,-1.8f);
             step.localRotation = Quaternion.Euler(0,90,0);
             step.localScale = new Vector3(1f,1f,2.1f);
-            step.gameObject.layer = LayerMask.NameToLayer(Emberdelve.Core.GameConfig.LevelLayerName);
+            step.gameObject.layer = LayerMask.NameToLayer(Emberdelve.Components.LegacyLayers.Level);
             if (collision)
             {
                 var seat = step.gameObject.AddComponent<BoxCollider>();

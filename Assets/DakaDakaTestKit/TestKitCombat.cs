@@ -313,7 +313,7 @@ namespace DakaDaka.TestKit
             else foreach (PlayerRig r in players)
             {
                 if (r == null || r.Loadout == null) continue;
-                WeaponVisualRig rigVisual = r.Loadout.Visual;
+                WeaponVisualRig rigVisual = (WeaponVisualRig)r.Loadout.Visual;
                 if (rigVisual == null || !rigVisual.IsSwinging) continue;
                 if (!trails.TryGetValue(r.CombatId, out Trail trail)) { trail = new Trail(); trails[r.CombatId] = trail; }
                 if (now - trail.last > 0.25f) { trail.bases.Clear(); trail.tips.Clear(); trail.active.Clear(); }

@@ -13,7 +13,7 @@ namespace Emberdelve.AI
     public sealed class EnemyBowRig : MonoBehaviour
     {
         [SerializeField] private Animator animator;
-        [SerializeField] private WeaponData bow;
+        [SerializeField] private ScriptableObject bow;
         [SerializeField] private Vector3 gripLocalPosition;
         [SerializeField] private Quaternion gripLocalRotation = Quaternion.identity;
         [SerializeField] private float bowScale = BowScale;
@@ -26,10 +26,10 @@ namespace Emberdelve.AI
         private BowPresentation _bow;
         public BowPresentation Bow => _bow;
 
-        public void Configure(Animator target, WeaponData weapon, Vector3 localPosition, Quaternion localRotation, Quaternion carryRotation)
+        public void Configure(Animator target, IWeaponPose weapon, Vector3 localPosition, Quaternion localRotation, Quaternion carryRotation)
         {
             animator = target;
-            bow = weapon;
+            bow = weapon as ScriptableObject;
             gripLocalPosition = localPosition;
             gripLocalRotation = localRotation;
             carryLocalRotation = carryRotation;
@@ -57,8 +57,8 @@ namespace Emberdelve.AI
             if (_bow != null) return _bow;
             if (animator == null) animator = GetComponentInChildren<Animator>();
             Transform hand = animator != null && animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.LeftHand) : null;
-            if (hand == null || bow == null) return null;
-            _bow = BowPresentation.Build(hand, bow);
+            if (hand == null || bow == null || !(bow is IWeaponPose asset)) return null;
+            _bow = BowPresentation.Build(hand, asset);
             Transform t = _bow.transform;
             t.localPosition = gripLocalPosition;
             t.localRotation = carryLocalRotation;

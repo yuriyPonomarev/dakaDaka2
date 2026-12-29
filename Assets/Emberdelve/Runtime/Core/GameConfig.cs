@@ -89,7 +89,7 @@ namespace Emberdelve.Core
         public LayerMask projectileMask;
 
         public const string LevelLayerName = Emberdelve.Components.LegacyLayers.Level;
-        public const string PlayerLayerName = "Emv_Player";
+        public const string PlayerLayerName = Emberdelve.Components.LegacyLayers.Player;
         public const string EnemyLayerName = "Emv_Enemy";
         public const string LootLayerName = "Emv_Loot";
         public const string InteractLayerName = "Emv_Interact";

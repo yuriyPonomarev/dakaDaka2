@@ -11,7 +11,7 @@ namespace Emberdelve.Player
         private static Mesh _rings;
         private Transform _roll, _tail;
 
-        public static GameObject Create(ItemData item, Transform parent)
+        public static GameObject Create(IHeldItem item, Transform parent)
         {
             EnsureResources();
             var root = new GameObject("Held bandage " + item.itemId);

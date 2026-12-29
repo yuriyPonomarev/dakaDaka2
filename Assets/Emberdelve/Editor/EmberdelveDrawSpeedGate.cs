@@ -194,7 +194,7 @@ namespace Emberdelve.EditorTools
         }
         private void Visual(PlayerRig rig, bool crossbow)
         {
-            WeaponVisualRig visual = rig.Loadout.Visual; Check(visual != null, "actual ranged visual exists"); if (visual == null) return;
+            WeaponVisualRig visual = (WeaponVisualRig)rig.Loadout.Visual; Check(visual != null, "actual ranged visual exists"); if (visual == null) return;
             if (!crossbow)
             {
                 var bow = visual.GetComponentInChildren<BowPresentation>();

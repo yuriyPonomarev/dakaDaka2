@@ -14,24 +14,6 @@ namespace Emberdelve.Combat
     /// </summary>
     public sealed class ProjectileVisual : MonoBehaviour
     {
-#if UNITY_EDITOR
-        [UnityEditor.InitializeOnLoadMethod]
-#endif
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        private static void Listen()
-        {
-            GameEvents.FlightStarted -= OnFlight;
-            GameEvents.FlightStarted += OnFlight;
-        }
-
-        private static void OnFlight(GameEvents.FlightTrack track, Vector3 start, Vector3 end, WeaponData weapon)
-        {
-            var arrow = SpawnArrow(start, end, weapon, true);
-            if (!arrow) return;
-            track.Moved += (point, direction) => { if (arrow) arrow.MoveAuthoritative(point, direction); };
-            track.Ended += (point, body, burst) => { if (arrow) arrow.FinishAuthoritative(point, body, burst); };
-        }
-
         private Vector3 _target;
         private float _speed;
         private float _visualLength;
@@ -42,18 +24,18 @@ namespace Emberdelve.Combat
 
         public Vector3 TipPosition => transform.position + transform.forward * (_visualLength * 0.5f);
 
-        public static ProjectileVisual SpawnArrow(Vector3 start, Vector3 end, WeaponData weapon, bool authorityDriven = false)
+        public static ProjectileVisual SpawnArrow(Vector3 start, Vector3 end, IWeaponPose weapon, bool authorityDriven = false)
         {
             if (weapon == null) return null;
 
             Vector3 delta = end - start;
             if (delta.sqrMagnitude < 0.0001f) return null;
 
-            if (weapon.projectilePrefab != null)
+            if (weapon.projectilePrefab is GameObject prefab && prefab != null)
             {
                 // A spell projectile (a monster's fireball): its own model, placed by its centre, bursting where the flight ends.
-                GameObject model = Instantiate(weapon.projectilePrefab);
-                model.name = weapon.projectilePrefab.name + "_Visual";
+                GameObject model = Instantiate(prefab);
+                model.name = prefab.name + "_Visual";
                 ProjectileVisual flying = model.AddComponent<ProjectileVisual>();
                 flying.Configure(start, delta.normalized, end, Mathf.Max(2f, weapon.projectileSpeed), 0f);
                 flying._authorityDriven = authorityDriven;
@@ -78,7 +60,7 @@ namespace Emberdelve.Combat
         private const float StreakSeconds = 0.28f;
         private const float StreakWidth = 0.06f;
 
-        private static void MakeFlightReadable(GameObject arrow, WeaponData weapon, float length)
+        private static void MakeFlightReadable(GameObject arrow, IWeaponPose weapon, float length)
         {
             arrow.transform.localScale = new Vector3(FlightThickness, FlightThickness, 1f);
             if (weapon.projectileTrailMaterial == null) return;
@@ -106,17 +88,17 @@ namespace Emberdelve.Combat
 
         // ECS may roll a shot back or move it to another buffer slot. Its streak is
         // sampled from the current trajectory, never from the previous pool occupant.
-        public static GameObject CreateFlightModel(WeaponData weapon)
+        public static GameObject CreateFlightModel(IWeaponPose weapon)
         {
-            float length = weapon ? Mathf.Max(.2f, weapon.projectileLength) : .85f;
-            if (weapon && AmmunitionGeometry.KindOf(weapon) == AmmunitionKind.Arrow)
+            float length = weapon != null ? Mathf.Max(.2f, weapon.projectileLength) : .85f;
+            if (weapon != null && AmmunitionGeometry.KindOf(weapon) == AmmunitionKind.Arrow)
                 length = AmmunitionGeometry.NockedArrowLength;
             var model = CreateModel(weapon, length);
             // Flight points denote the tip, not the midpoint of the shaft.
             foreach (Transform child in model.transform)
                 child.localPosition -= Vector3.forward * (length * .5f);
             model.transform.localScale = new Vector3(FlightThickness, FlightThickness, 1f);
-            if (!weapon || !weapon.projectileTrailMaterial) return model;
+            if (weapon == null || !weapon.projectileTrailMaterial) return model;
             var line = model.AddComponent<LineRenderer>();
             line.useWorldSpace = true;
             line.sharedMaterial = weapon.projectileTrailMaterial;
@@ -134,7 +116,7 @@ namespace Emberdelve.Combat
 
         /// <summary>Shared cosmetic model centered on its length, pointing along local +Z: the weapon's arrow or, for a crossbow, its
         /// bolt (<see cref="AmmunitionGeometry"/>). Visual thickness is independent of the authority's collision radius.</summary>
-        public static GameObject CreateModel(WeaponData weapon, float length)
+        public static GameObject CreateModel(IWeaponPose weapon, float length)
         {
             var root = new GameObject("ProjectileModel");
             Material fallback = weapon != null ? weapon.shaftMaterial : null;

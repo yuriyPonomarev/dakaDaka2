@@ -251,7 +251,7 @@ namespace Emberdelve.AI
                 _bowRig.SetDraw(archer && phase.Phase == 1 ? EnemyAttackPhase.ArcherBowDraw(bowTime) : 0f);
             }
             bool fullTail = !archer && !caster && !_agent.UsesCinderClub
-                && (_axemanBody || _agent.Data != null && _agent.Data.enemyId == Emberdelve.Data.EnemyData.SkeletonAxemanId);
+                && (_axemanBody || _agent.Data != null && _agent.Data.enemyId == Emberdelve.Data.EnemyPoseDefaults.SkeletonAxemanId);
             if (phase.Phase != 0)
             {
                 _tail = false;
@@ -281,14 +281,14 @@ namespace Emberdelve.AI
                 float clipLength = variant == EnemyAttackPhase.OverheadVariant ? _overheadClipLength : _attackClipLength;
                 // An attack with its own clip timeline and state (the Temple Widow's spinning leap), chosen by the brain like any other.
                 int chosen = _phaseDriven ? _phaseChosen : _agent.AttackVariantIndex;
-                Emberdelve.Data.SwingPatternData own = archer || _agent.UsesCinderClub ? null : _agent.AttackPatternAt(chosen);
+                Emberdelve.Data.IEnemyClipTiming own = archer || _agent.UsesCinderClub ? null : _agent.AttackPatternAt(chosen);
                 bool ownTimeline = own != null && own.HasEnemyClipWindows && !string.IsNullOrEmpty(own.enemyStateName)
                     && animator.HasState(0, Animator.StringToHash(own.enemyStateName));
                 // A monster without a model of its own wears the skeleton axeman's body (owner, 8 Dec 2026): its attack i plays the axeman's
                 // attack i on that clip's own windows, as the network client shows it (NetEnemyViews), so the blow lands in the active phase.
                 if (!ownTimeline && _axemanBody && !archer && !caster && !_agent.UsesCinderClub)
                 {
-                    Emberdelve.Data.SwingPatternData axe = SkeletonAxemanTimeline.Pattern(chosen);
+                    Emberdelve.Data.IEnemyClipTiming axe = SkeletonAxemanTimeline.Pattern(chosen);
                     if (axe != null && animator.HasState(0, Animator.StringToHash(axe.enemyStateName))) { own = axe; ownTimeline = true; }
                 }
                 if (ownTimeline) { stateName = own.enemyStateName; clipLength = own.enemyClipSeconds; }
@@ -580,7 +580,7 @@ namespace Emberdelve.AI
             if (!_warning)
             {
                 var tint = profile.Stats.Tint;
-                float half = IsArcherVisual ? EnemyData.ArcherStripHalfAngle : 60;
+                float half = IsArcherVisual ? EnemyPoseDefaults.ArcherStripHalfAngle : 60;
                 _warning = Combat.AttackTelegraphVisual.Create(transform,-half,half,new Color(tint.x,tint.y,tint.z,tint.w));
             }
             Vector3 direction = attack.Direction;
@@ -627,8 +627,8 @@ namespace Emberdelve.AI
         GameObject View.ISliceMonster.CreateProjectile()
         {
             if (!IsKeeperVisual) return Combat.ProjectileVisual.CreateModel(null,.8f);
-            var weapon = Resources.Load<WeaponData>("Emberdelve/NetWeapons/Weapon_EmberKeeperFireball");
-            return Object.Instantiate(weapon.projectilePrefab);
+            var weapon = Resources.Load<ScriptableObject>("Emberdelve/NetWeapons/Weapon_EmberKeeperFireball") as IWeaponPose;
+            return weapon?.projectilePrefab is GameObject prefab && prefab != null ? Object.Instantiate(prefab) : null;
         }
 
         void View.ISliceMonster.EndProjectile(GameObject model, in Components.AttackChoice attack)
@@ -646,25 +646,9 @@ namespace Emberdelve.AI
         private const float KeeperUnderhandRelease = 0.617647f;
         private const string KeeperUnderhandState = "AttackUnderhand";
         private const string WidowSpinState = "Spin";
-        private static SwingPatternData _widowSpin;
-
-        // The widow's spinning leap clip timeline (Pattern_WidowSpin), mirrored: the client has no pattern assets.
-        private static SwingPatternData WidowSpin
-        {
-            get
-            {
-                if (_widowSpin == null)
-                {
-                    _widowSpin = ScriptableObject.CreateInstance<SwingPatternData>();
-                    _widowSpin.hideFlags = HideFlags.HideAndDontSave;
-                    _widowSpin.enemyClipWindows = new Vector4(.26f, .40f, .65f, 1f);
-                    _widowSpin.enemyChopLeadSeconds = .28f;
-                    _widowSpin.enemyStateName = WidowSpinState;
-                    _widowSpin.enemyClipSeconds = 2f;
-                }
-                return _widowSpin;
-            }
-        }
+        // Clip markers from Pattern_WidowSpin. The client does not need the gameplay asset.
+        private static readonly IEnemyClipTiming WidowSpin =
+            new EnemyClipTiming(new Vector4(.26f, .40f, .65f, 1f), .28f, WidowSpinState, 2f);
 
         private void ApplyAttackClock()
         {
@@ -710,7 +694,7 @@ namespace Emberdelve.AI
                 if (IsAxemanVisual)
                 {
                     // Each of the axeman's attacks plays its own clip on its own windows (SkeletonAxemanTimeline, mirrored from its patterns).
-                    SwingPatternData own = SkeletonAxemanTimeline.Pattern(_attackVariant);
+                    IEnemyClipTiming own = SkeletonAxemanTimeline.Pattern(_attackVariant);
                     if (own != null && animator.HasState(0, Animator.StringToHash(own.enemyStateName)))
                     {
                         animator.Play(own.enemyStateName, 0, _attackPhase.NormalizedTime(own, _attackVariant, 0f));

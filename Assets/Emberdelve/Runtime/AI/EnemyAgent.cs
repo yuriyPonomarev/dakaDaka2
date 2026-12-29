@@ -101,6 +101,8 @@ namespace Emberdelve.AI
         public int TeamId => CombatTeams.MonsterTeam;
         // Only actors with these clips substitute the axe for the old claw or maul.
         Component Player.IPreviewEnemy.Actor => this;
+        IEnemyPose Player.IPreviewEnemy.Data => Data;
+        ISwingPose Player.IPreviewEnemy.AttackPatternAt(int index) => AttackPatternAt(index);
         Player.IPreviewHealth Player.IPreviewEnemy.Vitals => _health != null ? _health : GetComponent<Player.IPreviewHealth>();
         bool Player.IPreviewEnemy.HasTimeline => _brain != null;
         float Player.IPreviewEnemy.WakeElapsed => _brain != null ? _brain.WakeElapsed : 0f;

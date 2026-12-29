@@ -31,7 +31,7 @@ namespace Emberdelve.Player
                 FinishGreatChange();
                 _canChangeGreat = false;
                 Visibility(_mainRenderers, !frame.Dead);
-                if (_mainObject && _main && _main.weaponId == HandheldTorchVisual.WeaponId)
+                if (_mainObject && _main != null && _main.weaponId == HandheldTorchVisual.WeaponId)
                     _mainObject.SetActive(!frame.Dead);
                 Visibility(_offRenderers, !frame.Dead);
                 if (frame.Dead && _quiver != null) _quiver.SetActive(false);

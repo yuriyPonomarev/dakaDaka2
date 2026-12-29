@@ -12,7 +12,7 @@ namespace Emberdelve.Player
     public interface IPreviewBody
     {
         Component Actor { get; }
-        CharacterClassData Class { get; }
+        ICharacterPose Class { get; }
         bool IsLocallyControlled { get; }
         bool IsInPlay { get; }
         bool IsInFloorTransit { get; }
@@ -29,11 +29,11 @@ namespace Emberdelve.Player
         bool IsGuarding { get; }
         bool GuardHasShield { get; }
         bool IsHoldingUtility { get; }
-        WeaponData ActiveWeapon { get; }
-        WeaponData HeldMeleeWeapon { get; }
-        WeaponData OffhandWeapon { get; }
+        IWeaponPose ActiveWeapon { get; }
+        IWeaponPose HeldMeleeWeapon { get; }
+        IWeaponPose OffhandWeapon { get; }
         IArmorSource Armor { get; }
-        ItemData HeldItem { get; }
+        IHeldItem HeldItem { get; }
         ulong HeldStackId { get; }
         CombatReactionState CombatReaction { get; }
         Vector3 AimOrigin { get; }
@@ -56,7 +56,7 @@ namespace Emberdelve.Player
 
     public interface IPreviewGuardModel
     {
-        bool TryGuardModel(WeaponData weapon, bool shield, out Transform model, out float length);
+        bool TryGuardModel(IWeaponPose weapon, bool shield, out Transform model, out float length);
     }
 
     public interface IPreviewMotion
@@ -69,19 +69,6 @@ namespace Emberdelve.Player
     public interface IPreviewHealth
     {
         event Action<DamageInfo> Damaged;
-    }
-
-    public interface IPreviewRanged
-    {
-        bool isActiveAndEnabled { get; }
-        WeaponData Weapon { get; }
-        int Magazine { get; }
-        bool HasAuthoritativeAmmo { get; }
-        bool IsDrawing { get; }
-        bool LastDrawShot { get; }
-        bool IsReloading { get; }
-        float Charge { get; }
-        float ReloadProgress { get; }
     }
 
     public interface IPreviewEnemy
@@ -102,10 +89,10 @@ namespace Emberdelve.Player
         float CastReleaseFraction { get; }
         string CastStateName { get; }
         uint DamageSequence { get; }
-        EnemyData Data { get; }
+        IEnemyPose Data { get; }
         AI.EnemyAttackPhase AttackPresentation { get; }
         int AttackVariantIndex { get; }
-        SwingPatternData AttackPatternAt(int index);
+        ISwingPose AttackPatternAt(int index);
         void BindAxeClips(bool present);
         void RefreshDormantHitPose(Animator posedAnimator);
     }
@@ -132,17 +119,37 @@ namespace Emberdelve.Player
 
     public interface IPreviewBot { }
 
+    internal interface IPreviewGear
+    {
+        Transform Muzzle { get; }
+        IHeldItem ShownUtility { get; }
+        bool ArmsPending { get; }
+        Component Visual { get; }
+        Component Arms { get; }
+        void ResetClass(string classId);
+        void PlaySwingVisual(IWeaponPose weapon, ISwingPose pattern);
+        void PlaySwingVisual(IWeaponPose weapon, ISwingPose pattern, in SwingTiming timing);
+        void PlaySwingRecoil();
+        void NoteHitStop();
+        void DiscardInheritedVisuals(Transform weaponAnchor);
+        void SetDrawVisual(float progress);
+        void SetGuardHeldVisual(bool held, bool hasShield);
+        void RebuildWeaponVisual(IWeaponPose weapon, Transform weaponAnchor, Transform aimFrame, bool remote);
+        void SyncArms(IWeaponPose weapon, IPreviewBody owner, Transform weaponAnchor, Camera targetCamera, string classId);
+    }
+
     internal static class PreviewScene
     {
+        internal static Func<IPreviewGear> CreateGear;
         internal static Action<IPreviewBody> RefreshTransit, BindAvatar, AttachGuard;
         internal static Func<GameObject, float, float, IHitShapeProvider> CreateVolumes;
         internal static Func<Transform, float, float, Color, IAttackWarning<Material>> CreateAttackWarning;
         internal static Action<GameObject> BindFootsteps;
         internal static Func<Vector3, bool> OnRetiredFloor;
         internal static Func<IPreviewBody, IPreviewBody, bool> Hostile;
-        internal static Func<SwingPatternData, WeaponData, float, int, IBladeSamples> BladeSamples;
+        internal static Func<ISwingPose, IWeaponPose, float, int, IBladeSamples> BladeSamples;
         internal static Func<bool> DrawAttackLine;
-        internal static Func<System.Collections.Generic.IReadOnlyList<ICombatEntity>> Bodies;
+        internal static Func<System.Collections.Generic.IReadOnlyList<object>> Bodies;
         internal static Func<Component[]> Chests;
         internal static Func<IPreviewBody> Local;
         internal static Func<int, IPreviewBody> FindBody;
@@ -150,7 +157,6 @@ namespace Emberdelve.Player
         internal static Func<Vector3, Component, bool> ContainsPlayer;
         internal static Func<Component[]> Floors;
         internal static Func<bool> CycleTarget;
-        internal static Func<int> BlockerMask;
         internal static Func<bool> InventoryFocused;
         internal static Action<object, bool> SetFocus;
         internal static Func<GameObject, MonoBehaviour> ControlsFor;

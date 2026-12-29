@@ -27,7 +27,7 @@ namespace Emberdelve.Player
 
         private void PoseWallHands()
         {
-            bool empty = !_mainObject && (!_main || _main.isUnarmed) && !_offObject;
+            bool empty = !_mainObject && (_main == null || _main.isUnarmed) && !_offObject;
             float dt = Mathf.Clamp(_poseDt, 0f, .25f);
             // A shield owns its raised pose. The sword arm behind it is still
             // carrying, as it is in the first few frames of a wind-up. Fade the
@@ -64,7 +64,7 @@ namespace Emberdelve.Player
                 _carryBlend = Mathf.MoveTowards(_carryBlend, 1f, dt / .15f);
                 YieldToWall(hilt, forward, mask, dt, resuming);
             }
-            if (_off || _offObject || !string.IsNullOrEmpty(_offId) || !_left || !_leftMiddle || _fingerLimits == null ||
+            if (_off != null || _offObject || !string.IsNullOrEmpty(_offId) || !_left || !_leftMiddle || _fingerLimits == null ||
                 !_leftShoulder || !_leftElbow)
             {
                 _wallPalm = 0f;

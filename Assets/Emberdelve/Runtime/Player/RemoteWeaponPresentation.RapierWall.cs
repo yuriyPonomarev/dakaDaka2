@@ -20,7 +20,7 @@ namespace Emberdelve.Player
         private sealed class RapierGrid
         {
             private const int GroupSize = 8;
-            private readonly int _level = LayerMask.GetMask(GameConfig.LevelLayerName);
+            private readonly int _level = LayerMask.GetMask(Emberdelve.Components.LegacyLayers.Level);
             private readonly Vector3[] _bases, _tips;
             private readonly Bounds[] _groups;
             private readonly Bounds _bounds;
@@ -148,7 +148,7 @@ namespace Emberdelve.Player
         {
             _rapierCheckedGuard = true;
             int count = Physics.OverlapSphereNonAlloc(_rapierPoint, 1.65f, NearbyGuards,
-                1 << LayerMask.NameToLayer(GameConfig.PlayerLayerName), QueryTriggerInteraction.Ignore);
+                1 << LayerMask.NameToLayer(Emberdelve.Components.LegacyLayers.Player), QueryTriggerInteraction.Ignore);
             int end = Mathf.RoundToInt((_rapierTouch - swing.Timing.Windup) * swing.SampleCount / swing.Timing.Active);
             Vector3 point = default;
             RemoteWeaponPresentation defender = null;

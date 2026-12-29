@@ -62,6 +62,7 @@ namespace Emberdelve.Combat
         public ServerDrawTimer ServerDraw => _serverDraw;
 
         public WeaponData Weapon => _weapon;
+        IWeaponPose IPreviewRanged.Weapon => _weapon;
         public int Magazine => PlayerView.SceneMode == LaunchMode.Client ? 0 : _magazine;
         public int Reserve => PlayerView.SceneMode == LaunchMode.Client ? 0 : _reserve;
         public bool HasAuthoritativeAmmo => PlayerView.SceneMode != LaunchMode.Client && _viewBound;

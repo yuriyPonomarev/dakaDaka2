@@ -5,10 +5,13 @@ namespace Emberdelve.Data
 {
     /// <summary>Enemy stats and AI tuning. Consumed by EnemyBrain (pure logic) and EnemyAgent (scene object).</summary>
     [CreateAssetMenu(menuName = "Emberdelve/06 Enemy", fileName = "EnemyData")]
-    public class EnemyData : ScriptableObject
+    public class EnemyData : ScriptableObject, IEnemyPose
     {
-        public const float DefaultWakeSeconds = 1.25f;
-        public const float ArcherStripHalfAngle = 2.5f;
+        string IEnemyPose.enemyId => enemyId;
+        float IEnemyPose.wakeDurationOverride => wakeDurationOverride;
+
+        public const float DefaultWakeSeconds = EnemyPoseDefaults.DefaultWakeSeconds;
+        public const float ArcherStripHalfAngle = EnemyPoseDefaults.ArcherStripHalfAngle;
 
         public const string OathbrokenKnightId = "oathbroken_knight";
         public bool IsOathbrokenKnight => enemyId == OathbrokenKnightId;
@@ -28,7 +31,7 @@ namespace Emberdelve.Data
         public const string EmberKeeperVisual = "EmberKeeper";
         public const string TempleWidowId = "temple_widow";
         public const string TempleWidowVisual = "TempleWidow";
-        public const string SkeletonAxemanId = "skeleton_axeman";
+        public const string SkeletonAxemanId = EnemyPoseDefaults.SkeletonAxemanId;
         public const string SkeletonAxemanVisual = "SkeletonAxeman";
         public const string OathbrokenKnightVisualVariant = "OathbrokenKnight";
         /// <summary>A non-combatant alarm monster (the Bell Keeper): it never attacks, flees from players and rings a bell that rouses every monster in its module.</summary>

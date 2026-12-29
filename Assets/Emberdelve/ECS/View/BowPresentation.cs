@@ -52,7 +52,7 @@ namespace Emberdelve.Player
             if (_bundle.gameObject.activeSelf != visible) _bundle.gameObject.SetActive(visible);
         }
         public void SetDrawShape(float side, float depth) { _drawSide = side; _drawDepth = depth; SetDraw(Draw); }
-        public static BowPresentation Build(Transform parent, WeaponData weapon)
+        public static BowPresentation Build(Transform parent, IWeaponPose weapon)
         {
             var root = new GameObject("CarvedRecurveBow");
             root.transform.SetParent(parent, false);

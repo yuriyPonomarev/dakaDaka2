@@ -3,17 +3,6 @@ using UnityEngine;
 
 namespace Emberdelve.Data
 {
-    public static class EnemyAttackClips
-    {
-        public static float NormalizedTime(this in Emberdelve.AI.EnemyAttackPhase phase,
-            SwingPatternData pattern, int variant, float age = 0f) =>
-            pattern != null && pattern.HasEnemyClipWindows
-                ? phase.NormalizedWindowTime(pattern.enemyClipWindows, pattern.enemyChopLeadSeconds, age)
-                : phase.NormalizedTime(age, false, variant);
-    }
-
-    public enum SwingKind { HorizontalLeftToRight, HorizontalRightToLeft, Overhead, Thrust }
-
     /// <summary>
     /// One key of a swing path. The weapon segment is described in the ATTACKER'S AIM FRAME (origin = the eye,
     /// +Z = where the player looks, +X = right, +Y = up, rotated by the aim yaw/pitch, no roll):
@@ -49,8 +38,18 @@ namespace Emberdelve.Data
     /// Our own authored tunables (Docs/Tasks/D1a.md); a combo chain (D1b) only adds patterns and an ordering.
     /// </summary>
     [CreateAssetMenu(menuName = "Emberdelve/05 Swing Pattern", fileName = "SwingPattern")]
-    public class SwingPatternData : ScriptableObject
+    public class SwingPatternData : ScriptableObject, ISwingPose
     {
+        string ISwingPose.patternId => patternId;
+        string IEnemyClipTiming.enemyStateName => enemyStateName;
+        SwingKind ISwingPose.kind => kind;
+        float IEnemyClipTiming.enemyChopLeadSeconds => enemyChopLeadSeconds;
+        float IEnemyClipTiming.enemyClipSeconds => enemyClipSeconds;
+        Vector4 IEnemyClipTiming.enemyClipWindows => enemyClipWindows;
+        bool ISwingPose.offSideStart => offSideStart;
+        bool ISwingPose.crossBodyCut => crossBodyCut;
+        Material ISwingPose.trailMaterial => trailMaterial;
+
         [Header("Identity")]
         public string patternId = "pattern";
         public SwingKind kind = SwingKind.HorizontalLeftToRight;
@@ -156,11 +155,11 @@ namespace Emberdelve.Data
         public SwingPose RestPose => new SwingPose(restBase, restYaw, restPitch, restRoll);
 
         /// <summary>Eye-to-farthest-touch distance of this pattern with that weapon.</summary>
-        public float EffectiveReach(WeaponData weapon) =>
+        public float EffectiveReach(IWeaponPose weapon) =>
             weapon == null ? 0f : Mathf.Max(0.5f, (weapon.reach + weapon.hitSphereRadius) * reachScale);
 
         /// <summary>Length of the damage segment (never shorter than 0.3 m).</summary>
-        public float BladeLength(WeaponData weapon) =>
+        public float BladeLength(IWeaponPose weapon) =>
             Mathf.Max(0.3f, EffectiveReach(weapon) - sweepRadius - reachInset);
 
         /// <summary>

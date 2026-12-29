@@ -33,7 +33,7 @@ namespace Emberdelve.Player
             public bool CockBesideCamera;
             public Vector3 CockPoint, CockOffSide, CockAbove;
             /// <summary>
-            /// A falling cut marked <see cref="SwingPatternData.offSideStart"/>: where it comes in, high on the off side, from the centre of
+            /// A falling cut marked <see cref="ISwingPose.offSideStart"/>: where it comes in, high on the off side, from the centre of
             /// the path (zero = not supported). It still waits beside the head on the weapon side: waiting above the off side put the
             /// forearm right in front of the camera for the whole wind-up (first render, 26 Nov 2026).
             /// </summary>
@@ -49,7 +49,7 @@ namespace Emberdelve.Player
             /// <summary>How far below the eye line the point of a thrust is aimed (a body thrusts from the chest, not from the eyes).</summary>
             public float ThrustDrop;
             /// <summary>
-            /// A cut marked <see cref="SwingPatternData.crossBodyCut"/> (<see cref="SampleCrossBody"/>; a zero chord = not supported):
+            /// A cut marked <see cref="ISwingPose.crossBodyCut"/> (<see cref="SampleCrossBody"/>; a zero chord = not supported):
             /// where the raised hand waits on the weapon side and on the off side, where the strike starts from each, how long the
             /// strike's chord is and how far forward the hand drives at its middle.
             /// </summary>
@@ -111,7 +111,7 @@ namespace Emberdelve.Player
         /// cut and for a thrust from the sword side. A body whose measured keys thrust from the sword side thrusts from the off side
         /// by adding it (<see cref="BodySwordMotion.SampleStrike"/>).
         /// </summary>
-        public static bool TryOffSideThrust(SwingPatternData pattern, in SwingTiming timing, float time, in Frame frame,
+        public static bool TryOffSideThrust(ISwingPose pattern, in SwingTiming timing, float time, in Frame frame,
             out Vector3 shift, out Quaternion turn, out float weight)
         {
             shift = default; turn = Quaternion.identity;
@@ -134,7 +134,7 @@ namespace Emberdelve.Player
         /// the ready pose at the start and falls back into it at the end. For a thrust <paramref name="travel"/> is zero.
         /// </summary>
         /// With <paramref name="swordSide"/> a thrust from the off side is sampled as the same thrust from the sword side.
-        public static bool TrySample(SwingPatternData pattern, in SwingTiming timing, float time, in Frame frame,
+        public static bool TrySample(ISwingPose pattern, in SwingTiming timing, float time, in Frame frame,
             out Vector3 hand, out Vector3 blade, out Vector3 travel, out float weight, bool chained = false, bool swordSide = false)
         {
             hand = blade = travel = default;
@@ -283,7 +283,7 @@ namespace Emberdelve.Player
             return true;
         }
 
-        // ---- A cut across the whole body, the player's own view (SwingPatternData.crossBodyCut) --------------------------------
+        // ---- A cut across the whole body, the player's own view (ISwingPose.crossBodyCut) --------------------------------
         // Laid out after the reference's first-person arming sword (measured from its montages, Tasks/
         // DARKER_PLAYER_ANIMATION_REFERENCE_20261205.md, sections 3-4); the motion itself is ours:
         //  - wind-up: the hand rises on the side the cut starts from and stays in the picture (the off side waits at its edge), the
@@ -352,7 +352,7 @@ namespace Emberdelve.Player
         /// <summary>The point a thrust aims at lies this far ahead; it is aimed this far below the eye line while drawn back and in the strike.</summary>
         public const float BothHandsAimAt = 2.2f, BothHandsDropDrawn = 0.60f, BothHandsDropStrike = 0.15f;
 
-        private static void SampleBothHands(SwingPatternData pattern, in SwingTiming timing, float time, bool thrust, Vector3 travel,
+        private static void SampleBothHands(ISwingPose pattern, in SwingTiming timing, float time, bool thrust, Vector3 travel,
             float inside, float after, out Vector3 hand, out Vector3 blade)
         {
             bool winding = time < timing.Windup;

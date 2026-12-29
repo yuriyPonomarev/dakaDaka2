@@ -51,7 +51,7 @@ namespace Emberdelve.Player
     /// combat code changes because it only asks for a muzzle position and animation hooks.
     ///
     /// D1a: a melee swing is no longer a hand-tuned lerp. While a swing plays, the rig is posed every frame by
-    /// <see cref="SwingPatternData.Evaluate"/> in the world frame of the player's aim transform - the very pattern
+    /// <see cref="ISwingPose.Evaluate"/> in the world frame of the player's aim transform - the very pattern
     /// and frame the combat authority sweeps its damage segment with. The thin "Sweep_Edge" bar and the
     /// afterimage ribbon (<see cref="SwingTrail"/>) are drawn along that segment, so the visible path is the
     /// real one (the blockout sword model itself is only ~0.8 m long; the bar shows the full reach).
@@ -76,7 +76,7 @@ namespace Emberdelve.Player
         // ---- swept melee presentation (D1a) -------------------------------------------------------------
         private Transform _aimFrame;
         private Transform _edge;
-        private SwingPatternData _pattern;
+        private ISwingPose _pattern;
         private SwingTiming _timing;
         private float _bladeLength;
         private float _visibleLength;
@@ -174,7 +174,7 @@ namespace Emberdelve.Player
 
         /// <summary>B2: the length of the bar / ribbon actually drawn: the blade clipped where it meets level geometry (visual only; the authority clips its own segment).</summary>
         public float VisibleBladeLength => _visibleLength;
-        public SwingPatternData Pattern => _pattern;
+        public ISwingPose Pattern => _pattern;
 
         /// <summary>
         /// B2: the blade length that may be drawn from <paramref name="bladeBase"/> along <paramref name="direction"/>: the
@@ -323,11 +323,11 @@ namespace Emberdelve.Player
         }
 
         /// <summary>Starts presenting a swing: from now the rig is posed by the pattern curve, clock = Time.time.</summary>
-        public void PlaySwing(WeaponData weapon, SwingPatternData pattern) =>
+        public void PlaySwing(IWeaponPose weapon, ISwingPose pattern) =>
             PlaySwing(weapon, pattern, pattern != null ? pattern.Timing : default);
 
         /// <summary>Same, with the resolved timing of this swing (a combo step may stretch its windup or recovery).</summary>
-        public void PlaySwing(WeaponData weapon, SwingPatternData pattern, in SwingTiming timing)
+        public void PlaySwing(IWeaponPose weapon, ISwingPose pattern, in SwingTiming timing)
         {
             _soundWeaponId = weapon != null ? weapon.weaponId : null;
             if (_isRanged || pattern == null || weapon == null) return;
@@ -338,7 +338,7 @@ namespace Emberdelve.Player
             _bladeLength = pattern.BladeLength(weapon);
             _visibleLength = _bladeLength;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            _clipMask = PreviewScene.BlockerMask?.Invoke() ?? 0;
+            _clipMask = View.PoseAssets.BlockerMask?.Invoke() ?? 0;
 #else
             // The raid view uses the contact supplied by the ECS swing.
             _clipMask = 0;
@@ -447,7 +447,7 @@ namespace Emberdelve.Player
         }
 
         /// <summary>The swing being shown and how far into it (a held chain stays at the strike's end). False between swings and in a recoil.</summary>
-        public bool TryGetSwing(out SwingPatternData pattern, out SwingTiming timing, out float time)
+        public bool TryGetSwing(out ISwingPose pattern, out SwingTiming timing, out float time)
         {
             pattern = _pattern; timing = _timing; time = 0f;
             if (_pattern == null) return false;
@@ -456,7 +456,7 @@ namespace Emberdelve.Player
             return false;
         }
 
-        public static void SampleRecoil(SwingPatternData pattern, float stopFraction, float progress,
+        public static void SampleRecoil(ISwingPose pattern, float stopFraction, float progress,
             bool guarding, out Vector3 position, out Quaternion rotation, bool twoHanded = false)
         {
             SwingPose contact = pattern.ActivePose(Mathf.Clamp01(stopFraction));
@@ -474,7 +474,7 @@ namespace Emberdelve.Player
         }
 
         // Only non-damaging phases are eased. Active blade samples stay identical to the authority.
-        public static void SamplePresentation(SwingPatternData pattern, in SwingTiming timing, float time,
+        public static void SamplePresentation(ISwingPose pattern, in SwingTiming timing, float time,
             Vector3 startBase, Quaternion startRotation, bool guarding, out Vector3 position, out Quaternion rotation, bool twoHanded = false)
         {
             SwingPose pose = pattern.Evaluate(time, timing);
@@ -530,8 +530,7 @@ namespace Emberdelve.Player
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
                 if (_crossbow)
                 {
-                    var owner = GetComponentInParent<IPreviewBody>();
-                    var ranged = owner != null ? owner.Actor.GetComponent<IPreviewRanged>() : null;
+                    var ranged = GetComponentInParent<IPreviewRanged>();
                     SetCrossbowState(ranged != null && ranged.HasAuthoritativeAmmo && ranged.Magazine > 0,
                         ranged != null && ranged.IsReloading, ranged != null ? ranged.ReloadProgress : 0f);
                 }
@@ -611,7 +610,7 @@ namespace Emberdelve.Player
         }
 
         /// <summary>True when another step follows this pattern in the weapon's chain (the last step, and any weapon without a chain, returns to rest as before).</summary>
-        private static bool ContinuesChain(WeaponData weapon, SwingPatternData pattern)
+        private static bool ContinuesChain(IWeaponPose weapon, ISwingPose pattern)
         {
             if (weapon == null || !weapon.HasComboChain || weapon.comboSteps.Length < 2 || weapon.swingPatterns == null) return false;
             int lastIndex = weapon.comboSteps[weapon.comboSteps.Length - 1].patternIndex;
@@ -745,7 +744,7 @@ namespace Emberdelve.Player
         public static readonly Vector3 BowRestPosition = new Vector3(.068f, -.076f, .547f);
         public static readonly Quaternion BowRestRotation = Quaternion.Euler(0f, -3f, -17f);
 
-        public static WeaponVisualRig Build(WeaponData weapon, Transform parent, Transform aimFrame = null)
+        public static WeaponVisualRig Build(IWeaponPose weapon, Transform parent, Transform aimFrame = null)
         {
             if (weapon == null || parent == null) return null;
 

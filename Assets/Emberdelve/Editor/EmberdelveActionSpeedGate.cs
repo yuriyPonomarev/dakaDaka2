@@ -193,7 +193,7 @@ namespace Emberdelve.EditorTools
             Timing(first, rate, _sword, "bare derived timing");
             Close(melee.ActiveTiming.Active, bareActive, "client consumes authority timing once");
             Close(melee.CooldownRemaining, bareInterval, "client consumes complete accepted interval");
-            WeaponVisualRig visual = rig.Loadout.Visual;
+            WeaponVisualRig visual = (WeaponVisualRig)rig.Loadout.Visual;
             Check(visual != null && visual.IsSwinging, "actual first-person visual received the accepted swing");
             if (visual != null)
             {

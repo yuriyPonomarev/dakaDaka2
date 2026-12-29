@@ -16,6 +16,7 @@ namespace Emberdelve.Flow
         {
             PreviewScene.RefreshTransit = FloorTransitPresentation.UpdateActor;
             PreviewScene.AttachGuard = GuardZoneVisual.Attach;
+            PreviewScene.CreateGear = () => new PreviewGear();
             PreviewScene.CreateAttackWarning = (root, left, right, color) => new AttackTrace(root, left, right, color);
             PreviewScene.BindAvatar = PlayerAvatar.Bind;
             PreviewScene.CreateVolumes = (root, scale, height) => new HitVolumeLayout.Humanoid(root, scale, height);
@@ -34,7 +35,7 @@ namespace Emberdelve.Flow
             PreviewScene.Hostile = (a, b) => a is Core.ICombatEntity first && b is Core.ICombatEntity second &&
                 CombatTeams.AreHostile(first, second);
             PreviewScene.BladeSamples = (pattern, weapon, pitch, count) =>
-                BladeWarning.Describe(pattern, weapon, Vector3.zero, 0f, pitch, null, count);
+                BladeWarning.Describe((Data.SwingPatternData)pattern, (Data.WeaponData)weapon, Vector3.zero, 0f, pitch, null, count);
             PreviewScene.DrawAttackLine = () => AI.EnemyAgent.DrawAttackLine;
             PreviewScene.Bodies = () => CombatRegistry.All;
             PreviewScene.Chests = () => Object.FindObjectsByType<Interaction.ChestInteractable>(
@@ -45,7 +46,7 @@ namespace Emberdelve.Flow
             PreviewScene.Players = () => Object.FindObjectsByType<PlayerRig>(FindObjectsSortMode.None);
             PreviewScene.Floors = () => Object.FindObjectsByType<DungeonModuleSceneAssembler>(FindObjectsSortMode.None);
             PreviewScene.ContainsPlayer = ContainsPlayer;
-            PreviewScene.BlockerMask = () => CombatRegistry.TryScene(out ICombatAuthority authority)
+            View.PoseAssets.BlockerMask = () => CombatRegistry.TryScene(out ICombatAuthority authority)
                 && authority is IPreviewCombatTiming timing ? timing.SwingBlockerMask.value : 0;
         }
 

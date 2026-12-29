@@ -303,7 +303,7 @@ namespace Emberdelve.EditorTools
             LootPickup ground = GroundOf(shieldInst.Uid);
             Check(ground != null && ground.Instance == shieldInst && Census(shieldInst.Uid) == 1, "the dropped shield is one ground item holding that exact instance (uid in exactly one place)");
             Check(_rig.OffhandWeapon == null && !_rig.Defense.HasShield && !_rig.GuardHasShield && _rig.Defense.CanBlock == sword.CanBlock, "the guard is sword-only again after the drop");
-            Check(_loadout.Arms == null || !_loadout.Arms.ShieldShown, "the first-person arms no longer show a shield");
+            Check(_loadout.Arms == null || !((FirstPersonArmsDriver)_loadout.Arms).ShieldShown, "the first-person arms no longer show a shield");
             Check(Snap() != before, "the drop changed the state");
 
             // ---- F. pickup: out of reach, then in reach into the empty off hand

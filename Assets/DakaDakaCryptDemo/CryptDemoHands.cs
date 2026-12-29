@@ -39,8 +39,8 @@ namespace DakaDaka.CryptDemo
             ClassLoadout loadout = rig != null ? rig.Loadout : null;
             HideRaidViewModel(loadout);
 
-            WeaponVisualRig visual = loadout != null ? loadout.Visual : null;
-            SwingPatternData pattern = null;
+            WeaponVisualRig visual = loadout != null ? (WeaponVisualRig)loadout.Visual : null;
+            ISwingPose pattern = null;
             SwingTiming timing = default;
             float time = 0f;
             WeaponData weapon = loadout != null ? loadout.ActiveWeapon : null;

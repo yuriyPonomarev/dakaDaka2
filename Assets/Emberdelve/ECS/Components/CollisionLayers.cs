@@ -6,6 +6,7 @@ namespace Emberdelve.Components
     public static class LegacyLayers
     {
         public const string Level = "Emv_Level";
+        public const string Player = "Emv_Player";
     }
 
     [Flags]

@@ -10,7 +10,7 @@ namespace Emberdelve.Player
     {
         private readonly List<Mesh> _meshes = new List<Mesh>();
 
-        public static void Dress(Transform model, WeaponData weapon)
+        public static void Dress(Transform model, IWeaponPose weapon)
         {
             var appearance = model.gameObject.AddComponent<CrossbowAppearance>();
             for (int i = 0; i < CrossbowGuardPose.PartCount; i++)

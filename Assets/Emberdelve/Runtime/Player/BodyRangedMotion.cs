@@ -135,12 +135,12 @@ namespace Emberdelve.Player
         /// </summary>
         public const float BlendIn = 0.25f, ReadyBlendIn = 0.4f, SnapBlendIn = 0.1f;
 
-        public static bool IsCrossbow(WeaponData w) => w != null && w.IsRanged &&
+        public static bool IsCrossbow(IWeaponPose w) => w != null && w.IsRanged &&
             (w.rangedGuardShape == RangedGuardShape.Crossbow || (w.weaponId != null && w.weaponId.Contains("crossbow")));
-        public static bool IsBow(WeaponData w) => w != null && w.IsRanged && !IsCrossbow(w) &&
+        public static bool IsBow(IWeaponPose w) => w != null && w.IsRanged && !IsCrossbow(w) &&
             (w.rangedGuardShape == RangedGuardShape.Bow || (w.weaponId != null && w.weaponId.Contains("bow")));
         /// <summary>A weapon whose body motion these tables show.</summary>
-        public static bool Covers(WeaponData w) => IsBow(w) || IsCrossbow(w);
+        public static bool Covers(IWeaponPose w) => IsBow(w) || IsCrossbow(w);
 
         // ---- Sampling: cubic Hermite through the keys for points, a turn between keys for directions (as the generator measured) ----
 
@@ -326,7 +326,7 @@ namespace Emberdelve.Player
         /// a crossbow loaded, the guard and a block reaction. Network poses and staged draws have no bow shot
         /// confirmation, so they infer the release from the last charge.
         /// </summary>
-        public static Pose Step(Tracker s, WeaponData weapon, bool drawing, float charge, bool reloading, float reloadProgress, bool loaded,
+        public static Pose Step(Tracker s, IWeaponPose weapon, bool drawing, float charge, bool reloading, float reloadProgress, bool loaded,
             bool guard, in CombatReactionState reaction, float dt, bool? bowShot = null)
         {
             if (!(dt >= 0f)) dt = 0f;

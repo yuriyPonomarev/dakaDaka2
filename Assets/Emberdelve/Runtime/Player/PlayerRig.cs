@@ -396,7 +396,11 @@ namespace Emberdelve.Player
         IDashMotion ITrainingFighter.Movement => movement != null ? movement : null;
         Component IPreviewBody.Actor => this;
         Components.IArmorSource IPreviewBody.Armor => equipment;
-        ItemData IPreviewBody.HeldItem => inventory != null ? inventory.HeldItem : null;
+        ICharacterPose IPreviewBody.Class => Class;
+        IWeaponPose IPreviewBody.ActiveWeapon => ActiveWeapon;
+        IWeaponPose IPreviewBody.HeldMeleeWeapon => HeldMeleeWeapon;
+        IWeaponPose IPreviewBody.OffhandWeapon => OffhandWeapon;
+        IHeldItem IPreviewBody.HeldItem => inventory != null ? inventory.HeldItem : null;
         ulong IPreviewBody.HeldStackId => inventory != null ? inventory.HeldStackId : 0;
         Transform IPreviewBody.AimTransform => look != null ? look.AimTransform : null;
         Transform IPreviewBody.CameraArms => loadout != null ? loadout.CameraArms : null;
