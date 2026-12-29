@@ -20,8 +20,18 @@ namespace Emberdelve.View
         public static bool HasRoof(Vector3 position, int mask) =>
             Physics.Raycast(position, Vector3.up, 14f, mask, QueryTriggerInteraction.Ignore);
 
-        public static bool FindFooting(Vector3 position, int mask, out RaycastHit ground) =>
-            Physics.Raycast(position + Vector3.up * .25f, Vector3.down, out ground,
-                .55f, mask, QueryTriggerInteraction.Ignore) && ground.normal.y >= .55f;
+        public static bool FindFooting(Vector3 position, int mask, out Vector3 point, out Component support)
+        {
+            if (Physics.Raycast(position + Vector3.up * .25f, Vector3.down, out var hit,
+                    .55f, mask, QueryTriggerInteraction.Ignore) && hit.normal.y >= .55f)
+            {
+                point = hit.point;
+                support = hit.collider;
+                return true;
+            }
+            point = default;
+            support = null;
+            return false;
+        }
     }
 }

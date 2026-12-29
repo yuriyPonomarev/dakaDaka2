@@ -256,15 +256,19 @@ namespace Emberdelve.Feedback
             }
         }
 
-        public delegate bool GroundQuery(Vector3 position, int mask, out RaycastHit hit);
+        // The view resolves material names only when the cadence actually emits a sound.
+        public delegate bool GroundQuery(Vector3 position, int mask, out Vector3 point, out Component support);
         public static GroundQuery Ground { private get; set; }
+        public static System.Func<Component, WorldSound> SurfaceSound { private get; set; }
+        public static WorldSound StepOn(Component support) => SurfaceSound?.Invoke(support) ?? WorldSound.Step;
         public static System.Func<Vector3,int,bool> Roof { private get; set; }
         public static System.Func<Vector3,Vector3,int,bool> BlocksSound { private get; set; }
         public static bool HasRoof(Vector3 position,int mask) => Roof?.Invoke(position,mask) == true;
-        public static bool FindFooting(Vector3 position,int mask,out RaycastHit ground)
+        public static bool FindFooting(Vector3 position, int mask, out Vector3 point, out Component support)
         {
-            ground = default;
-            return Ground != null && Ground(position,mask,out ground);
+            point = default;
+            support = null;
+            return Ground != null && Ground(position, mask, out point, out support);
         }
 
         private bool IsObstructed(Vector3 position) =>

@@ -39,6 +39,7 @@ namespace Emberdelve.App
             Feedback.WorldAudio.BlocksSound = View.SceneSurfaces.BlocksSound;
             Feedback.WorldAudio.Roof = View.SceneSurfaces.HasRoof;
             Feedback.WorldAudio.Ground = View.SceneSurfaces.FindFooting;
+            Feedback.WorldAudio.SurfaceSound = View.FootstepSurface.FromSupport;
         }
 
         public override bool Initialize(string defaultWorldName)

@@ -1,5 +1,4 @@
 using LaunchMode = Emberdelve.Components.LaunchMode;
-using System;
 using UnityEngine;
 using Emberdelve.AI;
 using Emberdelve.Core;
@@ -30,44 +29,6 @@ namespace Emberdelve.Feedback
             _sinceStep = 0f;
             return true;
         }
-    }
-
-    /// <summary>Presentation fallback for existing authored surfaces; no physics material or collider is changed.</summary>
-    public static class FootstepSurface
-    {
-        public static WorldSound Classify(string name) => TryClassify(name, out WorldSound sound) ? sound : WorldSound.Step;
-
-        public static WorldSound FromHit(in RaycastHit hit)
-        {
-            Collider collider = hit.collider;
-            if (collider == null) return WorldSound.Step;
-            if (collider.sharedMaterial != null && TryClassify(collider.sharedMaterial.name, out WorldSound sound)) return sound;
-            var renderer = collider.GetComponent<Renderer>();
-            if (renderer == null) renderer = collider.GetComponentInChildren<Renderer>();
-            if (renderer != null)
-                foreach (Material material in renderer.sharedMaterials)
-                    if (material != null && TryClassify(material.name, out sound)) return sound;
-            Transform surface = collider.transform;
-            for (int depth = 0; surface != null && depth < 3; depth++, surface = surface.parent)
-                if (TryClassify(surface.name, out sound)) return sound;
-            return WorldSound.Step;
-        }
-
-        private static bool TryClassify(string name, out WorldSound sound)
-        {
-            sound = WorldSound.Step;
-            if (string.IsNullOrEmpty(name)) return false;
-            // A mossy stone material remains masonry. Unknown surfaces also fall back to stone.
-            if (Contains(name, "stone") || Contains(name, "brick") || Contains(name, "marble") || Contains(name, "rock")) return true;
-            if (Contains(name, "wood") || Contains(name, "timber") || Contains(name, "plank") || Contains(name, "barrel") || Contains(name, "crate"))
-            { sound = WorldSound.StepWood; return true; }
-            if (Contains(name, "dirt") || Contains(name, "soil") || Contains(name, "earth") || Contains(name, "mud") ||
-                Contains(name, "sand") || Contains(name, "grass") || Contains(name, "gravel"))
-            { sound = WorldSound.StepDirt; return true; }
-            return false;
-        }
-
-        private static bool Contains(string name, string token) => name.IndexOf(token, StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
     [DisallowMultipleComponent]
@@ -127,7 +88,7 @@ namespace Emberdelve.Feedback
             float dt = Time.deltaTime;
             bool alive = Audible && (_player == null || (!_player.IsDead && _player.IsInPlay)) &&
                 (_enemy == null || (!_enemy.IsDead && !_enemy.IsDormant && !_enemy.IsWaking));
-            bool grounded = WorldAudio.FindFooting(position, _mask, out RaycastHit ground);
+            bool grounded = WorldAudio.FindFooting(position, _mask, out Vector3 groundPoint, out Component support);
             uint generation = _player != null ? _player.FloorMovementGeneration : 0;
             Vector3 delta = position - _previousPosition;
             float planarDistance = new Vector2(delta.x, delta.z).magnitude;
@@ -178,9 +139,9 @@ namespace Emberdelve.Feedback
                     LandingRequests++;
                     bool heavy = _peakFallSpeed >= 7.5f;
                     float gain = Mathf.Lerp(.35f, .9f, Mathf.InverseLerp(2.5f, 12f, _peakFallSpeed));
-                    LastRequestedSurface = FootstepSurface.FromHit(in ground);
-                    WorldAudio.Play(heavy ? WorldSound.LandHeavy : WorldSound.Land, ground.point + Vector3.up * .12f, gain, VaryPitch());
-                    WorldAudio.Play(LastRequestedSurface, ground.point + Vector3.up * .12f, gain * .55f, VaryPitch());
+                    LastRequestedSurface = WorldAudio.StepOn(support);
+                    WorldAudio.Play(heavy ? WorldSound.LandHeavy : WorldSound.Land, groundPoint + Vector3.up * .12f, gain, VaryPitch());
+                    WorldAudio.Play(LastRequestedSurface, groundPoint + Vector3.up * .12f, gain * .55f, VaryPitch());
                 }
                 _suppressUntilGrounded = false;
                 _airTime = _peakFallSpeed = 0f;
@@ -192,8 +153,8 @@ namespace Emberdelve.Feedback
             if (!_cadence.Advance(position, dt, grounded && !landing, true, stride)) return;
             _step++;
             LastRequestedGain = StepGain * Mathf.Lerp(.7f, 1.2f, Mathf.InverseLerp(1f, 6f, speed));
-            LastRequestedSurface = FootstepSurface.FromHit(in ground);
-            WorldAudio.Play(LastRequestedSurface, ground.point + Vector3.up * .12f, LastRequestedGain, VaryPitch());
+            LastRequestedSurface = WorldAudio.StepOn(support);
+            WorldAudio.Play(LastRequestedSurface, groundPoint + Vector3.up * .12f, LastRequestedGain, VaryPitch());
         }
 
         private float VaryPitch()

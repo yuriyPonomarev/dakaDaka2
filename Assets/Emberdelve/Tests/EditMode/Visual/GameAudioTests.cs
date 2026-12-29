@@ -1,5 +1,6 @@
 using System;
 using Emberdelve.Feedback;
+using Emberdelve.View;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -64,6 +65,39 @@ namespace Emberdelve.Tests
             for (ulong i = 43; i < 299; i++) Assert.That(window.Accept(i), Is.True);
             Assert.That(window.Accept(42), Is.True);
             window.Clear(); Assert.That(window.Accept(42), Is.True);
+        }
+
+        [Test]
+        public void FootingUsesContactPointIgnoresTriggersAndClassifiesOnlyOnDemand()
+        {
+            const int layer = 30;
+            var floor = new GameObject("Oak_Planks") { layer = layer };
+            var trigger = new GameObject("Stone") { layer = layer };
+            try
+            {
+                var feet = new Vector3(2871, 1500, 331);
+                floor.transform.position = feet - Vector3.up * .5f;
+                floor.AddComponent<BoxCollider>();
+                trigger.transform.position = feet + Vector3.up * .1f;
+                var sensor = trigger.AddComponent<BoxCollider>();
+                sensor.size = new Vector3(1, .05f, 1);
+                sensor.isTrigger = true;
+                Physics.SyncTransforms();
+
+                Assert.True(WorldAudio.FindFooting(feet, 1 << layer, out var point, out var support));
+                Assert.That(Vector3.Distance(point, feet), Is.LessThan(.001f));
+                Assert.AreEqual(WorldSound.StepWood, WorldAudio.StepOn(support));
+                floor.name = "Gravel";
+                Assert.AreEqual(WorldSound.StepDirt, WorldAudio.StepOn(support));
+                Assert.False(WorldAudio.FindFooting(feet + Vector3.up, 1 << layer, out _, out var missing));
+                Assert.IsNull(missing);
+                Assert.AreEqual(WorldSound.Step, WorldAudio.StepOn(missing));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(trigger);
+                UnityEngine.Object.DestroyImmediate(floor);
+            }
         }
 
         [TestCase("Mossy_Stone", WorldSound.Step)]
