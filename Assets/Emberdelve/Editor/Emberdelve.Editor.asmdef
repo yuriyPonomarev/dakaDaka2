@@ -13,7 +13,6 @@
     "Emberdelve.Rules",
     "Emberdelve.Profile",
     "Emberdelve.UI.Legacy",
-    "Emberdelve.Review",
     "Emberdelve.Components",
     "Unity.InputSystem",
     "Unity.RenderPipelines.Core.Runtime",

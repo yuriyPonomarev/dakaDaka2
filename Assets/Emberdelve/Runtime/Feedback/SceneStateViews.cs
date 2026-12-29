@@ -20,6 +20,9 @@ namespace Emberdelve.Interaction
             foreach (var pass in Outlines.Values) pass?.Dispose();
             Outlines.Clear();
             SceneState.Contacts = new SceneContacts();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            SceneState.AttachPreviewZone = target => target.AddComponent<Flow.RoyaleZoneBoundary>().Apply;
+#endif
             ItemPresentation.Portrait = (GameObject prefab, IArmorSource source, out RenderTexture texture) =>
                 new CharacterPortrait(prefab, source, out texture);
             ItemPresentation.Icon = id => FindItem(id)?.icon;

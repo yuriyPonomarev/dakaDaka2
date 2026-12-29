@@ -71,8 +71,13 @@ $exe = [IO.Path]::GetFullPath($run.build)
 if (!$exe.StartsWith([IO.Path]::GetFullPath("$root/Builds/"),[StringComparison]::OrdinalIgnoreCase) -or
     [IO.Path]::GetFileName($exe) -ne 'EmberdelveNet.exe') { throw 'Expected a local playable build' }
 Assert-NoRunnerLink $exe
-if ($run.release -and !(Test-Path -LiteralPath (Join-Path (Split-Path -Parent $exe) 'EmberdelveNet_Data/Managed/Emberdelve.Review.dll'))) {
-    throw 'Missing instrumentation in the release build'
+if ($run.release) {
+    $hooks = Join-Path (Split-Path -Parent $exe) 'EmberdelveNet_Data/RuntimeInitializeOnLoads.json'
+    $entry = (Get-Content -Raw -LiteralPath $hooks | ConvertFrom-Json).root | Where-Object {
+        $_.assemblyName -in @('Emberdelve.App', 'Emberdelve.Review') -and
+        $_.nameSpace -eq 'Emberdelve.Review' -and $_.className -eq 'RaidPlayerSample' -and $_.methodName -eq 'StartReview'
+    }
+    if (!$entry) { throw 'Missing instrumentation in the release build' }
 }
 if ($ReviewMirror) {
     $review = Get-MirrorPool | Where-Object { $_.Ready -and $_.Purpose -eq 'review' } | Select-Object -First 1

@@ -5,6 +5,7 @@
     "UnityEditor.TestRunner",
     "Emberdelve.Rules",
     "Emberdelve.Components",
+    "Emberdelve.App",
     "Emberdelve.Runtime",
     "Emberdelve.View",
     "Emberdelve.Audio",

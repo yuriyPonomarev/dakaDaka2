@@ -89,7 +89,7 @@ namespace Emberdelve.AI
         private float[] _cax, _cay, _caz, _cdx, _cdy, _cdz, _cInverse, _cRadius;
         private Transform _actor;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        private EnemyAgent _agent;
+        private Components.IClothOwner _agent;
 #endif
         private Vector3 _lastAnchor;
         private float _pending, _weight, _deadFor, _owed;
@@ -162,7 +162,7 @@ namespace Emberdelve.AI
         {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (_actor == null) FindActor();
-            if (_agent == null || !_agent.IsDead) { _deadFor = 0f; return false; }
+            if (!(_agent is Component owner) || !owner || !_agent.IsDead) { _deadFor = 0f; return false; }
             _deadFor += deltaTime;
             return _deadFor >= FreezeAfterDeath;
 #else
@@ -173,8 +173,8 @@ namespace Emberdelve.AI
         private void FindActor()
         {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            _agent = GetComponentInParent<EnemyAgent>();
-            _actor = _agent != null ? _agent.transform : transform;
+            _agent = GetComponentInParent<Components.IClothOwner>();
+            _actor = _agent is Component owner && owner ? owner.transform : transform;
 #else
             _actor = transform;
 #endif

@@ -25,6 +25,28 @@ namespace Emberdelve.Core
     }
 #endif
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    /// <summary>The interaction host owns the bag. Interactables inspect totals and the authored catalog only.</summary>
+    public interface ICarriedLoot
+    {
+        int RecoveredValue { get; }
+        int TotalUnits { get; }
+        Emberdelve.Items.ItemCatalog Catalog { get; }
+    }
+
+    /// <summary>Optional control surface for the effects panel in authored preview scenes.</summary>
+    public interface IEffectsMenuHost
+    {
+        Emberdelve.Level.DungeonLayoutData Layout { get; }
+        bool PlayerReady { get; }
+        bool MenuRunning { get; }
+        bool MenuDismissed { get; }
+        bool CanOpenEffects { get; }
+        bool InventoryOpen { get; }
+        void ShowEffects(object owner, bool show);
+    }
+#endif
+
     public interface IDamageable
     {
         bool IsDead { get; }
@@ -239,7 +261,7 @@ namespace Emberdelve.Core
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         /// <summary>The actor's own bag (the item catalog comes from it). A host never trusts it for the carried value: it keeps its own session record.</summary>
-        Emberdelve.Items.Inventory Inventory { get; }
+        ICarriedLoot Inventory { get; }
 #endif
     }
 

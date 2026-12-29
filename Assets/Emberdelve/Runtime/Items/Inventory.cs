@@ -101,7 +101,7 @@ namespace Emberdelve.Items
     /// relics) keep the definition-only behavior in this slice.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class Inventory : MonoBehaviour
+    public sealed class Inventory : MonoBehaviour, ICarriedLoot
     {
         [SerializeField] private int gridWidth = 10;
         [SerializeField] private int gridHeight = 5;

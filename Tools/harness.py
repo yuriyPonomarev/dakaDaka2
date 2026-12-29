@@ -199,7 +199,7 @@ def select(paths, sets):
                    "Assets/Emberdelve/Runtime/Flow/PreviewAudio.cs", "Assets/Emberdelve/ECS/Audio/PreviewAudioInputs.cs"):
             gates, why, file_edit = ["NetEcsSlice", "NetEcsItems", "NetEcsRaid"], "weapon actions, equipment and floor transitions", True
             fixture = "AudioTests"
-        elif p == "Assets/Emberdelve/Runtime/Feedback/SoundEventWindow.cs":
+        elif p in ("Assets/Emberdelve/Runtime/Feedback/SoundEventWindow.cs", "Assets/Emberdelve/ECS/Audio/SoundEventWindow.cs"):
             gates, why, file_edit = ["NetEcsSlice"], "deduplicating replicated hit sounds", True
             fixture = "AudioTests"
         elif p in ("Assets/Emberdelve/ECS/UI/UiSoundFeedback.cs", "Assets/Emberdelve/ECS/Audio/UiSoundFeedback.cs", "Assets/Emberdelve/ECS/Audio/LocalGameAudio.cs",
@@ -255,7 +255,7 @@ def select(paths, sets):
             file_edit = True
         elif p.startswith("Assets/Emberdelve/ECS/Net/"):
             gates, why, file_edit = ["net"], "shared NetCode systems", True
-        elif p.startswith(("Assets/DakaDakaTestKit/", "Assets/Emberdelve/Runtime/Review/")):
+        elif p.startswith(("Assets/DakaDakaTestKit/", "Assets/Emberdelve/ECS/App/Review/")):
             gates, why, file_edit = ["NetEcsSlice", "NetEcsItems", "NetEcsEscape"], "review tools and local owner", True
         elif p.startswith("Assets/Emberdelve/Runtime/AI/"):
             gates, why, file_edit = ["EnemySweep", "NetEcsSlice", "NetEcsFloor", "Visual", "RuntimeSmokeTest.RunCombatFlow"], "AI, telegraphs and doors", True

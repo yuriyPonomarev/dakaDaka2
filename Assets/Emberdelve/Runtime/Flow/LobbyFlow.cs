@@ -34,6 +34,7 @@ namespace Emberdelve.Flow
             remove => NetLobbyBridge.Changed -= value;
         }
 
+        public bool NavigateResult(bool retry) => NetLobbyBridge.NavigateResult(retry);
         public void Cancel() => NetLobbyBridge.Cancel();
         public void StartPendingRetry() => NetLobbyBridge.StartPendingRetry();
 

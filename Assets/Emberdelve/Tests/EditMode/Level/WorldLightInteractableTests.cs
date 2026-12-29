@@ -19,7 +19,7 @@ namespace Emberdelve.Tests.Level
             public int PartyId => 0;
             public bool IsAlive { get; set; } = true;
             public Vector3 InteractionOrigin { get; set; } = Vector3.back;
-            public Emberdelve.Items.Inventory Inventory => null;
+            public Emberdelve.Core.ICarriedLoot Inventory => null;
         }
         [SetUp] public void SetUp()
         {

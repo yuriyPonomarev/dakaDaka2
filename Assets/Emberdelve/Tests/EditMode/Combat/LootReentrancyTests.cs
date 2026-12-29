@@ -37,7 +37,7 @@ namespace Emberdelve.Tests.Combat
             public int PartyId => 0;
             public bool IsAlive => true;
             public Vector3 InteractionOrigin => Vector3.zero;
-            public Inventory Inventory => null;
+            public Emberdelve.Core.ICarriedLoot Inventory => null;
         }
 
         public sealed class Host : MonoBehaviour, ICountedLootHost

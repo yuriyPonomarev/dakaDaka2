@@ -22,7 +22,12 @@
     "Unity.Mathematics",
     "Unity.Scenes",
     "Unity.InputSystem",
-    "Unity.Transforms"
+    "Unity.Transforms",
+    "Unity.CharacterController",
+    "Unity.Physics",
+    "UnityEngine.UI",
+    "Unity.RenderPipelines.Core.Runtime",
+    "Unity.RenderPipelines.Universal.Runtime"
   ],
   "autoReferenced": true
 }

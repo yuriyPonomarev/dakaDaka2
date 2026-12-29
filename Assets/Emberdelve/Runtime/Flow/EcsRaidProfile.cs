@@ -30,11 +30,14 @@ namespace Emberdelve.Flow
         private static void Bind()
         {
             pending = null;
+#if (DEVELOPMENT_BUILD || EMBER_RAID_SAMPLE) && !UNITY_EDITOR
+            Review.RaidInspection.ProfileLeased = () => OfflineProfileSession.HasRaid;
+            Review.RaidInspection.CheckVisibility = DakaDaka.CryptDemo.CryptRoomSight.CheckClientVisibility;
+#endif
             PlayerView.ReadSceneMode = () => SliceLauncher.SceneMode;
             SliceLauncher.TakeLobbyConnection = ConsumeConnection;
             NetLobbyBridge.Register(StartOnline,null);
             View.SlicePresentation.CreateMonster = AI.EnemyVisualDriver.CreateMonster;
-            View.RaidGateViewSystem.AttachBoundary = target => target.AddComponent<RoyaleZoneBoundary>().Apply;
             View.RoomViewSystem.LoadModules = (resource,ready) =>
             {
                 var catalog = ready as Level.DungeonModuleCatalog;

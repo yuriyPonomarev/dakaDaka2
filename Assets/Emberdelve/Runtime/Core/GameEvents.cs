@@ -192,6 +192,9 @@ namespace Emberdelve.Core
         private static void ClearBodies() => _bodies.Clear();
 
         internal static ILocalPlayerSource LocalSource { get; set; }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        public static IEffectsMenuHost EffectsHost => LocalSource as IEffectsMenuHost;
+#endif
         internal static Func<LaunchMode> ReadSceneMode;
 #if UNITY_EDITOR
         public static LaunchMode PreviewMode { get; set; } = LaunchMode.Offline;

@@ -3,10 +3,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Emberdelve.AI;
 using Emberdelve.App;
 using Emberdelve.Components;
-using Emberdelve.Player;
 using Emberdelve.View;
 using Unity.Collections;
 using Unity.Entities;
@@ -239,10 +237,10 @@ namespace Emberdelve.Review
 
         private void ReturnToLobby()
         {
-            if (!game || !game.Running || rendered == 0 || !Emberdelve.Items.OfflineProfileSession.HasRaid)
+            if (!game || !game.Running || rendered == 0 || !RaidInspection.ProfileLeased())
                 throw new InvalidOperationException("No playable offline raid");
             raidBytes = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
-            Debug.Log($"[RaidSample] leaving={visits+1} bowShapes={BowHandFit.Grip.CachedShapeCount}");
+            Debug.Log($"[RaidSample] leaving={visits+1} bowShapes={Player.BowHandFit.Grip.CachedShapeCount}");
             var ui = FindFirstObjectByType<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
             if (!ui || !ui.actionsAsset || ui.leftClick?.action == null || !ui.leftClick.action.enabled)
                 throw new InvalidOperationException("Missing enabled UI input in the active raid");
@@ -252,7 +250,7 @@ namespace Emberdelve.Review
                 new WeakReference(ui.actionsAsset), new WeakReference(ui.leftClick.action) });
             ReleaseCapture();
             game.CloseSession();
-            if (Emberdelve.Items.OfflineProfileSession.HasRaid)
+            if (RaidInspection.ProfileLeased())
                 throw new InvalidOperationException("Abandonment left the profile leased");
             game = null;
             actor = bot = mob = null;
@@ -302,7 +300,7 @@ namespace Emberdelve.Review
             ++visits;
             File.AppendAllText(path,FormattableString.Invariant(
                 $"{visits},{rendered},{raidBytes},{before},{bytes},{reserved},{heap},{worlds},{meshes},{materials},{textures},{targets},{objects},{cameras}\n"));
-            Debug.Log($"[RaidSample] return={visits} worlds={worlds} bytes={bytes} objects={objects} targets={targets} bowShapes={BowHandFit.Grip.CachedShapeCount}");
+            Debug.Log($"[RaidSample] return={visits} worlds={worlds} bytes={bytes} objects={objects} targets={targets} bowShapes={Player.BowHandFit.Grip.CachedShapeCount}");
             // Count wrapper retention independently of World.All and Unity's native object counts.
             // A recently destroyed wrapper can survive one collection. Track older returns too.
             string audit = Path.Combine(folder,"retained.csv");
@@ -1665,7 +1663,7 @@ namespace Emberdelve.Review
             var pool = game.Clients[0].GetExistingSystemManaged<ViewSpawnSystem>().Pool;
             var body = pool.Instances[client.GetComponentData<ViewId>(focus.FocusBody).Value].Monster?.LootBody;
             // LootBody only switches to the independent ragdoll root after Scatter.
-            if (!body || !body.TryGetComponent<SkeletonBreak>(out _)) return;
+            if (!body || !body.TryGetComponent<AI.SkeletonBreak>(out _)) return;
             bool visible = body.GetComponentsInChildren<MeshRenderer>().Any(r => {
                 var p = view.WorldToViewportPoint(r.bounds.center);
                 return r.enabled && !r.forceRenderingOff && p.z > 0 && p.x > 0 && p.x < 1 && p.y > 0 && p.y < 1;
@@ -1802,7 +1800,7 @@ namespace Emberdelve.Review
             bool torch = server.GetComponentData<CombatKitRef>(owner).Value.Value.VisualPreset == SliceLoadout.Torch;
             if (torch)
             {
-                var flame = actor.GetComponentInChildren<HandheldTorchVisual>();
+                var flame = actor.GetComponentInChildren<Player.HandheldTorchVisual>();
                 torchOn |= flame && flame.source && flame.source.isActiveAndEnabled && flame.source.intensity > 0;
                 torchSwing |= frame.Swing;
             }
@@ -2023,7 +2021,7 @@ namespace Emberdelve.Review
                         if (Click("EnterRaid")) stage = 2;
                         break;
                     case 2:
-                        if (!Emberdelve.Items.OfflineProfileSession.HasRaid)
+                        if (!RaidInspection.ProfileLeased())
                             throw new InvalidOperationException("Raid ended before the player was admitted");
                         if (!Bind()) return;
                         start = now;
@@ -2032,7 +2030,7 @@ namespace Emberdelve.Review
                     case 3:
                         if (descent) { Descend(now); return; }
                         if (tracePhases && warmFrames%30 == 0)
-                            visibilityChecks += DakaDaka.CryptDemo.CryptRoomSight.CheckClientVisibility(view);
+                            visibilityChecks += RaidInspection.CheckVisibility(view);
                         Commands(-1);
                         if (lifecycle)
                         {
@@ -2122,7 +2120,7 @@ namespace Emberdelve.Review
                         break;
                     case 6:
                         if (tracePhases && !record)
-                            DakaDaka.CryptDemo.CryptRoomSight.CheckClientVisibility(view);
+                            RaidInspection.CheckVisibility(view);
                         double t = now-start;
                         if (t < 6)
                         {

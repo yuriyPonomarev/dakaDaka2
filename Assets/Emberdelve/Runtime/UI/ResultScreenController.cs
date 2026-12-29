@@ -167,7 +167,7 @@ namespace Emberdelve.UI
         {
             if (PlayerView.SceneMode != LaunchMode.Offline)
             {
-                if (!_navigationRequested) _navigationRequested = NetLobbyBridge.NavigateResult(true);
+                if (!_navigationRequested) _navigationRequested = LobbyAccess.Online.NavigateResult(true);
                 return;
             }
             if (_director == null) Emberdelve.Flow.RunDirector.TryScene(out _director);
@@ -178,7 +178,7 @@ namespace Emberdelve.UI
         {
             if (PlayerView.SceneMode != LaunchMode.Offline)
             {
-                if (!_navigationRequested) _navigationRequested = NetLobbyBridge.NavigateResult(false);
+                if (!_navigationRequested) _navigationRequested = LobbyAccess.Online.NavigateResult(false);
                 return;
             }
             if (_director == null) Emberdelve.Flow.RunDirector.TryScene(out _director);

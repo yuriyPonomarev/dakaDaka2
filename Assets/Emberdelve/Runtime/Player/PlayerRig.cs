@@ -23,7 +23,7 @@ namespace Emberdelve.Player
     [RequireComponent(typeof(PlayerMovement))]
     [RequireComponent(typeof(PlayerLook))]
     [RequireComponent(typeof(HealthComponent))]
-    public sealed class PlayerRig : MonoBehaviour, PlayerView.IBody, ICombatEntity, IDefenseProvider, IStatusTarget, IDamageOutgoingProvider, IDamageFlatWeaponBonusProvider, IArmorRatingProvider, IActiveWeaponProvider, IWeaponChangeSource, ISkillCasterState, IAmmoSource, IAimPoseProvider, IHitShapeProvider, IGuardBreakDefender, IGuardStateSource, IMoveFlowSource, IPlayerOwned, IInteractionActor, IRunParticipant, IPlayerCombatFeedback, IKitSeedSource, IKitView, IMovementRollback, IActionSpeedSource, IInteractionSpeedSource, ISkillCooldownSource, IRiposteKit, ICharacterSheetSource
+    public sealed class PlayerRig : MonoBehaviour, PlayerView.IBody, Components.ITorchBearer, ICombatEntity, IDefenseProvider, IStatusTarget, IDamageOutgoingProvider, IDamageFlatWeaponBonusProvider, IArmorRatingProvider, IActiveWeaponProvider, IWeaponChangeSource, ISkillCasterState, IAmmoSource, IAimPoseProvider, IHitShapeProvider, IGuardBreakDefender, IGuardStateSource, IMoveFlowSource, IPlayerOwned, IInteractionActor, IRunParticipant, IPlayerCombatFeedback, IKitSeedSource, IKitView, IMovementRollback, IActionSpeedSource, IInteractionSpeedSource, ISkillCooldownSource, IRiposteKit, ICharacterSheetSource
     {
         /// <summary>Effective capture read by the offline authority; U3B must provide the server-owned equivalent.</summary>
         public float ActionSpeedFactor => EffectiveStats.IsReady ? EffectiveStats.ActionSpeedFactor : 1f;
@@ -254,7 +254,7 @@ namespace Emberdelve.Player
                 ItemData held = inventory != null ? inventory.HeldItem : null;
                 WeaponData weapon = held != null ? held.grantedWeapon : null;
                 return held != null && held.itemId == "pitch_torch" && weapon != null &&
-                    weapon.weaponId == HandheldTorchVisual.WeaponId && !weapon.IsRanged ? weapon : null;
+                    weapon.weaponId == WeaponData.TorchId && !weapon.IsRanged ? weapon : null;
             }
         }
         public bool WeaponInputSuppressed => IsInFloorTransit || (IsHoldingUtility && HeldMeleeWeapon == null) || _utilityInputFrame == Time.frameCount;
@@ -405,6 +405,7 @@ namespace Emberdelve.Player
         public StatusComponent Status => status;
         public SkillCaster Skills => skills;
         public Inventory Inventory => inventory;
+        ICarriedLoot IInteractionActor.Inventory => inventory ? inventory : null;
         public Equipment Equipment => equipment;
         public ClassLoadout Loadout => loadout;
         public CharacterClassData Class => _class;

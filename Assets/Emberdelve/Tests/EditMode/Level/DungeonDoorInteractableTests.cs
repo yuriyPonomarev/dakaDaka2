@@ -19,7 +19,7 @@ namespace Emberdelve.Level.Tests
             public int PartyId => 0;
             public bool IsAlive { get; set; } = true;
             public Vector3 InteractionOrigin { get; set; }
-            public Emberdelve.Items.Inventory Inventory => null;
+            public Emberdelve.Core.ICarriedLoot Inventory => null;
         }
 
         private sealed class StubPlayerTarget : ICombatEntity

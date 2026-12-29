@@ -31,7 +31,7 @@ VERBS = {
 AREAS = {
     'Editor':'tools', 'Tests':'proof', 'ECS/Net':'network','ECS/App':'raid','ECS/Tests':'proof','ECS/View':'view','ECS/UI':'view',
     'ECS/Audio':'view','ECS/Simulation':'game','ECS/Components':'game','ECS/Authoring':'assets',
-    'Runtime/Net':'network', 'Runtime/Review':'proof', 'Runtime/Flow':'raid',
+    'ECS/App/NetLobbyBridge':'network', 'ECS/App/Review':'proof', 'Runtime/Flow':'raid',
     'Runtime/Level':'world','Runtime/AI':'world','Runtime/UI':'view','Runtime/Feedback':'view',
     'Runtime/Core':'events','Runtime/Data':'assets','Runtime/Player':'view','Art':'assets'
 }

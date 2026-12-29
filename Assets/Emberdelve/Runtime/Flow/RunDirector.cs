@@ -58,7 +58,7 @@ namespace Emberdelve.Flow
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class RunDirector : MonoBehaviour, IExtractionSink, ILootHost, ICountedLootHost, IInstanceLootHost,
-        IEnemyDropHost, IRaidSessionHost, ILocalPlayerSource, IExtractionFloorSource, IInteractionRulesSource, IInteractionAdmissionSource, IGroundItemSink, IGroundStackSink
+        IEnemyDropHost, IRaidSessionHost, ILocalPlayerSource, IEffectsMenuHost, IExtractionFloorSource, IInteractionRulesSource, IInteractionAdmissionSource, IGroundItemSink, IGroundStackSink
     {
         // A pre-authored training scene has one director. ECS raid worlds
         // carry their own player, clock and settlement data and never use this.
@@ -436,6 +436,18 @@ namespace Emberdelve.Flow
 
         /// <summary>True while the satchel screen has the pointer.</summary>
         public bool InventoryOpen { get; private set; }
+        bool IEffectsMenuHost.PlayerReady => Player;
+        bool IEffectsMenuHost.MenuRunning => Player && Player.Input && State == RunState.Running && LocalPlayerState == RunState.Running;
+        bool IEffectsMenuHost.MenuDismissed => !Player || !Player.Input || Player.Input.PausePressed || Player.Input.InventoryPressed;
+        bool IEffectsMenuHost.CanOpenEffects => !InventoryOpen && !InventoryInputFocus.OwnsEscape
+            && Player && Player.Input && Player.Input.GameplayInputEnabled;
+
+        void IEffectsMenuHost.ShowEffects(object owner, bool show)
+        {
+            if (show) InventoryInputFocus.Open(owner);
+            else InventoryInputFocus.Close(owner);
+            if (InventoryOpen != show) SetInventoryOpen(show);
+        }
 
         private void Awake()
         {

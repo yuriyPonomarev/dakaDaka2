@@ -138,7 +138,8 @@ namespace Emberdelve.Flow
             reason = null; return true;
         }
 
-        private RoyaleZoneBoundary _localBoundary;
+        private GameObject _localBoundary;
+        private System.Func<Vector2, float, float, bool> _showZone;
         private void Update() { Tick(); UpdateLocalBoundary(); }
         private void UpdateLocalBoundary()
         {
@@ -147,12 +148,18 @@ namespace Emberdelve.Flow
             var session = _director.SessionOf(actor);
             if (actor == null || session == null || session.Floor != _floor || !actor.IsInPlay || actor.IsDead
                 || !_director.IsRoyaleFloorOpen(_floor) || !TrySample(out var sample))
-            { if (_localBoundary != null) _localBoundary.Hide(); return; }
-            if (_localBoundary == null) _localBoundary = new GameObject("Local_ZoneBoundary").AddComponent<RoyaleZoneBoundary>();
-            _localBoundary.Apply(new Vector2((float)sample.X, (float)sample.Z), (float)sample.Radius, actor.transform.position.y);
+            { if (_localBoundary != null) _localBoundary.SetActive(false); return; }
+            if (!_localBoundary)
+            {
+                if (SceneState.AttachPreviewZone == null) return;
+                _localBoundary = new GameObject("Local_ZoneBoundary");
+                _showZone = SceneState.AttachPreviewZone(_localBoundary);
+            }
+            if (!_localBoundary.activeSelf) _localBoundary.SetActive(true);
+            _showZone(new Vector2((float)sample.X, (float)sample.Z), (float)sample.Radius, actor.transform.position.y);
         }
-        private void OnDisable() { if (_localBoundary != null) _localBoundary.Hide(); }
-        private void OnDestroy() { if (_localBoundary != null) Destroy(_localBoundary.gameObject); }
+        private void OnDisable() { if (_localBoundary) _localBoundary.SetActive(false); }
+        private void OnDestroy() { if (_localBoundary) Destroy(_localBoundary); }
         public void Tick()
         {
             if (PlayerView.SceneMode == LaunchMode.Client || _director == null) return;

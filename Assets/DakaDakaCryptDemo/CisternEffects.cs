@@ -1,5 +1,4 @@
 using Emberdelve.Core;
-using Emberdelve.Flow;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
@@ -24,7 +23,8 @@ namespace DakaDaka.CryptDemo
 
         MaterialPropertyBlock block;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        internal RunDirector director;
+        internal IEffectsMenuHost menuHost;
+        private bool HasHost => menuHost is Component owner && owner;
 #endif
         internal (Renderer mesh, Vector4 room, Material floor)[] rooms;
         internal Material classicFloor;
@@ -83,7 +83,7 @@ namespace DakaDaka.CryptDemo
         {
             block = new MaterialPropertyBlock();
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            if (!clientCamera && !director) director = GetComponent<RunDirector>();
+            if (!clientCamera && !HasHost) menuHost = GetComponent<IEffectsMenuHost>();
 #endif
             grading.profile.TryGet(out bloom);
             grading.profile.TryGet(out tonemap);
@@ -133,23 +133,19 @@ namespace DakaDaka.CryptDemo
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         void Update()
         {
-            if (panel == null || !director) return;
+            if (panel == null || !HasHost) return;
             var keys = Keyboard.current;
             bool toggle = keys != null && keys.jKey.wasPressedThisFrame;
-            bool running = director.Player && director.Player.Input && director.State == RunState.Running && director.LocalPlayerState == RunState.Running;
             if (open)
             {
-                if (!running || !director.InventoryOpen || toggle || director.Player.Input.PausePressed || director.Player.Input.InventoryPressed)
-                    Close();
+                if (!menuHost.MenuRunning || !menuHost.InventoryOpen || toggle || menuHost.MenuDismissed) Close();
                 return;
             }
-            bool available = running && !director.InventoryOpen && !InventoryInputFocus.OwnsEscape
-                && director.Player != null && director.Player.Input.GameplayInputEnabled;
+            bool available = menuHost.MenuRunning && menuHost.CanOpenEffects;
             panel.SetAvailable(available);
             if (!available || !toggle) return;
             open = true;
-            InventoryInputFocus.Open(this);
-            director.SetInventoryOpen(true);
+            menuHost.ShowEffects(this, true);
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
             panel.Show(true);
@@ -161,11 +157,7 @@ namespace DakaDaka.CryptDemo
             if (!open) return;
             open = false;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            if (director)
-            {
-                InventoryInputFocus.Close(this);
-                if (director.InventoryOpen) director.SetInventoryOpen(false);
-            }
+            if (HasHost) menuHost.ShowEffects(this, false);
             else
 #endif
             {

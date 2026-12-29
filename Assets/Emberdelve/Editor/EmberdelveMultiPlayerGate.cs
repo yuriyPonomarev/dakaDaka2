@@ -521,7 +521,7 @@ namespace Emberdelve.EditorTools
             public int PartyId => 0;
             public bool IsAlive => Alive;
             public Vector3 InteractionOrigin => Origin;
-            public Inventory Inventory => Bag;
+            public Emberdelve.Core.ICarriedLoot Inventory => Bag;
         }
 
         private sealed class FakeReachSource : IInteractionRulesSource

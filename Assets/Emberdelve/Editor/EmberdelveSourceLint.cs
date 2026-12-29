@@ -282,8 +282,8 @@ namespace Emberdelve.EditorTools
                 (@"Unity\s*\.\s*Mathematics\s*\.\s*Random|(?<!" + Id + @")new\s+Unity\s*\.\s*Mathematics", new string[0]),
                 (@"(?<!" + Id + @")RandomNumberGenerator(?!" + Id + ")", new string[0]),
                 (@"Environment\s*\.\s*TickCount|Stopwatch\s*\.\s*GetTimestamp", new string[0]),
-                (@"(?<!" + Id + @")Guid\s*\.\s*NewGuid\s*\(", new[] { "Core/RunContext.cs", "Items/ItemInstance.cs", "Rules/ItemIdentityRules.cs", "Net/NetLobbyBridge.cs" }),
-                (@"(?<!" + Id + @")DateTime\s*\.\s*(Now|UtcNow)(?!" + Id + ")", new[] { "Core/RunContext.cs", "Review/EmberdelveReviewBridge.cs" }),
+                (@"(?<!" + Id + @")Guid\s*\.\s*NewGuid\s*\(", new[] { "Core/RunContext.cs", "Items/ItemInstance.cs", "Rules/ItemIdentityRules.cs" }),
+                (@"(?<!" + Id + @")DateTime\s*\.\s*(Now|UtcNow)(?!" + Id + ")", new[] { "Core/RunContext.cs" }),
                 (@"(?<!" + Id + @")TryCreateNew\s*\(", new[] { "Items/ItemInstance.cs" }),
                 (@"(?<!" + Id + @")ItemIdentityRules\s*\.\s*TryMintUid\s*\(", new[] { "Items/ItemInstance.cs" }),
             };

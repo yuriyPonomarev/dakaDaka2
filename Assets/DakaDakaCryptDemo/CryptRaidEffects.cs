@@ -1,6 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
-using Emberdelve.Flow;
+using Emberdelve.Core;
 using Emberdelve.View;
 using Emberdelve.Level;
 using UnityEngine;
@@ -116,17 +116,16 @@ namespace DakaDaka.CryptDemo
         IEnumerator Start()
         {
             if (clientCamera) yield break;
-            var director = FindFirstObjectByType<RunDirector>();
-            if (!director) yield break;
-            // A client can receive the plan before its local player object has spawned.
-            while (director && (!director.Player || !Camera.main)) yield return null;
-            if (!director) yield break;
+            var host = PlayerView.EffectsHost;
+            if (!(host is Component owner) || !owner) yield break;
+            while (owner && (!host.PlayerReady || !Camera.main)) yield return null;
+            if (!owner) yield break;
             foreach (var room in transform.parent.GetComponentsInChildren<MiniMapModuleData>())
-                Dress(room,room.transform,director.Layout,null);
+                Dress(room,room.transform,host.Layout,null);
             if (rooms.Count == 0) yield break;
             TextureProps(transform.parent);
             Configure(Camera.main);
-            controls.director = director;
+            controls.menuHost = host;
         }
 #endif
 

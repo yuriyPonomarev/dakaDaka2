@@ -8,13 +8,13 @@ namespace Emberdelve.Player
     [DefaultExecutionOrder(200)]
     public sealed class HandheldTorchVisual : MonoBehaviour
     {
-        public const string WeaponId = Emberdelve.Data.WeaponData.TorchId;
+        public const string WeaponId = Components.TorchState.WeaponId;
         public const float LightIntensity = 4.5f;
         public const float LightRange = 12f;
         public Light source;
         public Transform flame;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        private PlayerRig _rig;
+        private Components.ITorchBearer _bearer;
 #endif
         private Vector3 _flameScale;
         private Vector3 _flameLocal;
@@ -23,7 +23,7 @@ namespace Emberdelve.Player
         private void Awake()
         {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            _rig = GetComponentInParent<PlayerRig>();
+            _bearer = GetComponentInParent<Components.ITorchBearer>();
 #endif
             if (flame != null) CacheAnchor();
             if (source == null) return;
@@ -54,7 +54,7 @@ namespace Emberdelve.Player
         private void LateUpdate()
         {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            bool lit = _rig == null || (!_rig.IsDead && !_rig.IsExtracted);
+            bool lit = !(_bearer is Component owner) || !owner || (!_bearer.IsDead && !_bearer.IsExtracted);
 #else
             bool lit = true;
 #endif

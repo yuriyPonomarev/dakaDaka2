@@ -80,6 +80,9 @@ namespace Emberdelve.Interaction
     public static class SceneState
     {
         internal static ISceneContacts Contacts { get; set; }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal static Func<GameObject, Func<Vector2, float, float, bool>> AttachPreviewZone;
+#endif
         public static event Action<ILootFocus, bool> FocusChanged;
         public static event Action<Transform, bool> LidOpened;
         public static event Action<Light, bool> LightBound;

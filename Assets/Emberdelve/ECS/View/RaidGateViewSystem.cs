@@ -13,12 +13,10 @@ namespace Emberdelve.View
     [UpdateInGroup(typeof(PresentationSystemGroup))]
     public partial class RaidGateViewSystem : SystemBase
     {
-        public delegate bool ApplyBoundary(Vector2 center, float radius, float viewerHeight);
-        public static System.Func<GameObject, ApplyBoundary> AttachBoundary;
 
         private GameObject root;
         private Material surface;
-        private ApplyBoundary applyBoundary;
+        private Flow.RoyaleZoneBoundary zone;
         private readonly GameObject[] gates = new GameObject[3];
         private int floor;
 
@@ -72,12 +70,12 @@ namespace Emberdelve.View
                 surface = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
                 var boundary = new GameObject("Owner_ZoneBoundary");
                 boundary.transform.SetParent(root.transform, false);
-                applyBoundary = AttachBoundary?.Invoke(boundary);
+                zone = boundary.AddComponent<Flow.RoyaleZoneBoundary>();
             }
             root.SetActive(true);
             // Match ZoneSystem's XZ center. The curtain follows the owner on stairs even at a constant radius.
             float center = grid.Origin+grid.Width*grid.Pitch*.5f;
-            applyBoundary?.Invoke(new Vector2(center, center), alive ? data.Radius : 0f, viewerHeight);
+            if (zone) zone.Apply(new Vector2(center, center), alive ? data.Radius : 0f, viewerHeight);
             bool exit = data.Floor == RaidProgressRules.FinalFloor;
             bool approach = data.Held > 0;
             for (int i = 0; i < gates.Length; ++i)

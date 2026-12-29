@@ -124,7 +124,7 @@ namespace Emberdelve.Items
             if (host is ICountedLootHost counted)
                 return Mathf.Clamp(counted.CollectLootCounted(actor, item, requested), 0, requested);
 
-            Inventory bag = actor != null ? actor.Inventory : null;
+            ICarriedLoot bag = actor?.Inventory;
             if (bag == null) return host.CollectLoot(actor, item, requested) ? requested : 0;
 
             int before = bag.TotalUnits;

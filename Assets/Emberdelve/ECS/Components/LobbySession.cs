@@ -15,7 +15,7 @@ namespace Emberdelve.Core
         Failed = 5
     }
 
-    /// <summary>Read-only connection status and the three actions exposed by the online panel.</summary>
+    /// <summary>Read-only connection status and commands for the lobby and result panels.</summary>
     public interface ILobbySession
     {
         bool IsAvailable { get; }
@@ -25,6 +25,7 @@ namespace Emberdelve.Core
         string Status { get; }
         event Action Changed;
         void StartSession(bool host, string endpoint, string classId);
+        bool NavigateResult(bool retry);
         void Cancel();
         void StartPendingRetry();
     }
