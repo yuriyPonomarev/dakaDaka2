@@ -24,6 +24,7 @@ param(
     [switch]$GraphicsJobs,
     [switch]$PerformanceCores,
     [switch]$GamePriority,
+    [switch]$DefaultScheduling,
     [switch]$NoCounters,
     [switch]$Soak,
     [switch]$Lifecycle,
@@ -251,6 +252,7 @@ try {
             if ($TracePhases) { $options += '-ember-sample-phases' }
             if ($RoomCost) { $options += '-ember-sample-room-cost' }
             if ($ProfileSystems) { $options += '-ember-sample-systems' }
+            if ($DefaultScheduling) { $options += '-ember-default-scheduling' }
             if ($WorkerCount) { $options += @('-job-worker-count',"$WorkerCount") }
             if ($Look) { $options += '-ember-sample-look' }
             if ($ArcherInput) { $options += '-ember-sample-archer-input' }
