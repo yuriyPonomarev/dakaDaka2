@@ -158,7 +158,20 @@ namespace Emberdelve.Review
         private void Update() => updateAt = Time.realtimeSinceStartupAsDouble;
         private long[] managed, total;
         private int snapshots, remoteFlightFrames;
-        private bool manual, timingValid;
+        private bool manual, timingValid, windowAudio, measureServer;
+        private RaidServerTicks tickSample;
+        private RaidMixProbe mix;
+        private int blocksAtStart, signalAtStart;
+
+        private static bool WindowReview(string[] args) =>
+            !Application.isBatchMode && args.Contains(Flag) && args.Contains("-ember-window-audio") &&
+            Environment.GetEnvironmentVariable("DAKADAKA_REVIEW_DESKTOP") == "isolated";
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void MuteReviewLobby()
+        {
+            if (WindowReview(Environment.GetCommandLineArgs())) AudioListener.volume = 0f;
+        }
         private SliceLauncher game;
         private Entity owner;
         private RenderTexture target;
@@ -174,11 +187,15 @@ namespace Emberdelve.Review
         private static void StartReview()
         {
             var args = Environment.GetCommandLineArgs();
-            if (!Application.isBatchMode || !args.Contains(Flag)) return;
+            bool desktop = WindowReview(args);
+            if ((!Application.isBatchMode && !desktop) || !args.Contains(Flag)) return;
             int at = Array.IndexOf(args,"--ember-profile-dir");
             if (at < 0 || at + 1 >= args.Length || args.Count(a => a == "--ember-profile-dir") != 1 ||
                 !Path.IsPathRooted(args[at+1]) || !Directory.Exists(args[at+1]) ||
-                Directory.EnumerateFileSystemEntries(args[at+1]).Any() || !args.Contains("-disableaudio") ||
+                Directory.EnumerateFileSystemEntries(args[at+1]).Any() ||
+                (desktop ? (args.Contains("-disableaudio") || !args.Contains("-ember-proof-enable-audio") ||
+                    args.Any(a => a.StartsWith("-ember-sample-") && a != Flag && a != "-ember-sample-phases" &&
+                        a != "-ember-sample-soak" && a != "-ember-sample-server" && a != "-ember-sample-no-counters")) : !args.Contains("-disableaudio")) ||
                 args.Any(a => a == "-ember-ecs-client" || a == "-ember-ecs-host" || a == "-ember-ecs-server") ||
                 SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
             {
@@ -189,6 +206,8 @@ namespace Emberdelve.Review
             var owner = new GameObject("Local raid sample");
             DontDestroyOnLoad(owner);
             var review = owner.AddComponent<RaidPlayerSample>();
+            review.windowAudio = desktop;
+            review.measureServer = args.Contains("-ember-sample-server");
             review.tracePhases = args.Contains("-ember-sample-phases");
             if (args.Contains("-ember-sample-room-cost"))
                 review.roomSample = new RaidRoomSample();
@@ -381,8 +400,20 @@ namespace Emberdelve.Review
                 controls.SetSingleton(input);
             }
             if (!view || !view.isActiveAndEnabled) return false;
-            target = new RenderTexture(1920,1080,24,RenderTextureFormat.ARGB32);
-            view.targetTexture = target;
+            if (measureServer) tickSample = new RaidServerTicks(game.Server, folder);
+            if (windowAudio)
+            {
+                if (view.targetTexture || Screen.fullScreen) throw new InvalidOperationException("Windowed backbuffer required");
+                var listener = FindObjectsByType<AudioListener>(FindObjectsSortMode.None).Single(l => l.isActiveAndEnabled);
+                mix = listener.gameObject.AddComponent<RaidMixProbe>();
+                AudioListener.volume = 1f;
+                Debug.Log($"[RaidSample] window={Screen.width}x{Screen.height} audioHz={AudioSettings.outputSampleRate}");
+            }
+            else
+            {
+                target = new RenderTexture(1920,1080,24,RenderTextureFormat.ARGB32);
+                view.targetTexture = target;
+            }
             RenderPipelineManager.endCameraRendering += Count;
             if (visits == 0) InputSystem.RegisterLayout("{\"name\":\"SampleKeys\",\"extend\":\"Keyboard\",\"runInBackground\":\"enabled\"}");
             keyboard = (Keyboard)InputSystem.AddDevice("SampleKeys");
@@ -396,7 +427,7 @@ namespace Emberdelve.Review
                 tris = ProfilerRecorder.StartNew(ProfilerCategory.Render,"Triangles Count");
                 alloc = ProfilerRecorder.StartNew(ProfilerCategory.Memory,"GC Allocated In Frame");
             }
-            Debug.Log($"[RaidSample] ecs=True screen={Screen.width}x{Screen.height} target={target.width}x{target.height} quality={QualitySettings.names[QualitySettings.GetQualityLevel()]} vsync={QualitySettings.vSyncCount} cap={Application.targetFrameRate} gpu={SystemInfo.graphicsDeviceName} api={SystemInfo.graphicsDeviceVersion} camera={view.name} fov={view.fieldOfView} actor={actor.name} time={Time.realtimeSinceStartupAsDouble}");
+            Debug.Log($"[RaidSample] ecs=True screen={Screen.width}x{Screen.height} target={view.pixelWidth}x{view.pixelHeight} quality={QualitySettings.names[QualitySettings.GetQualityLevel()]} vsync={QualitySettings.vSyncCount} cap={Application.targetFrameRate} gpu={SystemInfo.graphicsDeviceName} api={SystemInfo.graphicsDeviceVersion} camera={view.name} fov={view.fieldOfView} actor={actor.name} time={Time.realtimeSinceStartupAsDouble}");
             return true;
         }
 
@@ -573,8 +604,15 @@ namespace Emberdelve.Review
                 movement.WriteLine(FormattableString.Invariant($"{time:F6},{s.x:F5},{s.y:F5},{s.z:F5},{s.intended:F4},{s.actual:F4}"));
             }
             Debug.Log($"[RaidSample] samples={series.Count} renders={rendered-firstRender} duration={last-start} displacement={Vector3.Distance(origin,actor.position)}");
-            timingValid = rendered-firstRender == series.Count && target.IsCreated() &&
-                series.TrueForAll(s => s.rendered == 1 && s.width == target.width && s.height == target.height);
+            timingValid = rendered-firstRender == series.Count &&
+                (windowAudio ? !manual && !view.targetTexture && !Screen.fullScreen : target.IsCreated()) &&
+                series.TrueForAll(s => s.rendered == 1 && s.width == 1920 && s.height == 1080);
+            if (windowAudio)
+            {
+                int blocks = mix.Blocks - blocksAtStart, signals = mix.Signal - signalAtStart;
+                Debug.Log($"[RaidSample] audioBlocks={blocks} signalBlocks={signals} backbuffer={!view.targetTexture} automatic={!manual}");
+                timingValid &= blocks > 0 && signals > 0;
+            }
             if (!timingValid)
                 Debug.LogError("[RaidSample] invalid render count, reject timing data");
         }
@@ -1714,7 +1752,7 @@ namespace Emberdelve.Review
         private int braceCount;
         private bool clearLane;
         private readonly List<string> weaponFrames = new() {
-            "time,weapon,load,draw,shot,torch,swing,stop,eyeY,focus,container,bolts,brace,braceEye,hurtAge" };
+            "time,weapon,load,draw,shot,torch,swing,stop,eyeY,focus,container,bolts,brace,braceEye,hurtAge,elapsed,stopFraction,blade,gripY,tipY" };
 
         private void WeaponInput(double t)
         {
@@ -1826,7 +1864,12 @@ namespace Emberdelve.Review
             previousStrikeEye = view.transform.position;
             var focus = client.GetComponentData<HoldProgress>(clientPlayer).FocusNumber;
             var container = client.GetComponentData<ContainerAccess>(clientPlayer).Number;
-            weaponFrames.Add(FormattableString.Invariant($"{t:F5},{frame.Preset},{ammo},{frame.Charge:F3},{frame.BowShot},{torch},{frame.Swing},{frame.Recoiling},{view.transform.position.y:F4},{focus},{container},{bolts},{playerView.Braced},{playerView.BraceEyeStep:F6},{frame.HurtAge:F3}"));
+            Vector3 grip = default, tip = default;
+            bool blade = t >= 53 && t < 55 && playerView.Pose != null && playerView.Pose.Blade(out grip,out tip);
+            weaponFrames.Add(FormattableString.Invariant($"{t:F5},{frame.Preset},{ammo},{frame.Charge:F3},{frame.BowShot},{torch},{frame.Swing},{frame.Recoiling},{view.transform.position.y:F4},{focus},{container},{bolts},{playerView.Braced},{playerView.BraceEyeStep:F6},{frame.HurtAge:F3},{frame.Elapsed:F4},{frame.Stop:F4},{blade},{grip.y:F4},{tip.y:F4}"));
+            // Avoid synchronous readback of two 1080p JPEGs during the contact probe.
+            // Keep the paired contact itself and allow continuous footage via -Video.
+            if (!record && t >= 53.55 && t < 54.85 && !(playerView.Braced && braceCount == 1)) return;
             Capture(t, t < 49 ? "rapid" : t < 53 ? "torch" : t < 55 ? "floor" : "recover");
         }
 
@@ -2005,6 +2048,7 @@ namespace Emberdelve.Review
                     }
                     if (++warmFrames == 5 && rendered == 0)
                     {
+                        if (windowAudio) throw new InvalidOperationException("Automatic camera did not present");
                         manual = true;
                         SetCapturePhase(true);
                         Debug.Log("[RaidSample] submitting the game camera after ECS presentation");
@@ -2063,7 +2107,7 @@ namespace Emberdelve.Review
                         }
                         Census("warm");
                         origin = actor.position;
-                        if (!monsters) PrepareHud();
+                        if (!monsters && !windowAudio) PrepareHud();
                         if (look)
                         {
                             firstRender = rendered;
@@ -2132,6 +2176,11 @@ namespace Emberdelve.Review
                         if (tracePhases) TraceLoop();
                         start = last = now;
                         firstRender = previous = rendered;
+                        if (windowAudio)
+                        {
+                            blocksAtStart = mix.Blocks;
+                            signalAtStart = mix.Signal;
+                        }
                         previousProbe = 0;
                         stage = 5;
                         break;
@@ -2145,6 +2194,12 @@ namespace Emberdelve.Review
                         if (now-start < duration) return;
                         Commands(-1);
                         Save();
+                        if (windowAudio)
+                        {
+                            Census("end");
+                            Stop(timingValid ? 0 : 4);
+                            return;
+                        }
                         roomSample?.Finish(series.Count);
                         EndTrace();
                         Census("end");
@@ -2186,6 +2241,9 @@ namespace Emberdelve.Review
             systemCosts = null;
 #endif
             SetCapturePhase(false);
+            tickSample?.Dispose();
+            tickSample = null;
+            if (windowAudio) AudioListener.volume = 0f;
             RenderPipelineManager.endCameraRendering -= Count;
             if (view) view.targetTexture = null;
             if (overlay)

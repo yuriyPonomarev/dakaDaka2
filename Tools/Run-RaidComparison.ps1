@@ -17,6 +17,8 @@ param(
     [switch]$ReviewMirror,
     [ValidateRange(0,86400)][int]$MirrorWaitSeconds = 1800,
     [switch]$TraceProcess,
+    [switch]$MeasureServer,
+    [switch]$WindowAudio,
     [switch]$TracePhases,
     [switch]$RoomCost,
     [switch]$ProfileSystems,
@@ -46,6 +48,7 @@ $profileFile = if ($ArcherInput) { 'archer.json' } else { 'warrior.json' }
 if ($Soak -and ($Video -or $Look -or $Effects -or $Monsters -or $MonsterRole)) { throw 'Soak requires timed play' }
 if ($ExtendedLifecycle) { $Lifecycle = $true }
 if ($TraceHeap -and !$Lifecycle) { throw 'Heap snapshots require -Lifecycle' }
+if ($MeasureServer -and ($Lifecycle -or $Descent -or $Look -or $Video)) { throw 'Server timings require the normal raid route' }
 if ($Descent -and ($Lifecycle -or $Soak -or $Look -or $Effects -or $Monsters -or $MonsterRole -or $TracePhases)) {
     throw 'Descent requires a separate run'
 }
@@ -157,6 +160,12 @@ function Publish-RaidPlayer([string]$Source) {
 $run = Get-Content -Raw -LiteralPath "$root/Logs/runs/$BuildRun/run.json" | ConvertFrom-Json
 $mirror = Resolve-TestMirror (Join-Path $root '../DakaDaka_ci')
 if (!$run.passed -or $run.stamp -ne $BuildRun -or $run.mirror -ine $mirror -or ($run.release -and !$run.raidSample) -or !$run.build) { throw 'Expected a successful Development or instrumented Release build on the CI mirror' }
+if ($WindowAudio) {
+    if (!$run.release -or !$run.raidSample -or $Look -or $Descent -or $Lifecycle -or $Video -or $RoomCost -or $ProfileSystems -or $Effects -or $Monsters -or $MonsterRole) {
+        throw 'Isolated window requires a timed instrumented Release'
+    }
+    . "$PSScriptRoot/ReviewWindow.ps1"
+}
 if ($ProfileSystems) {
     if ($run.release -or $Look -or $Descent -or $Lifecycle -or $Soak -or $Video -or $RoomCost) {
         throw 'System markers require a timed Development sample'
@@ -174,11 +183,16 @@ Assert-NoRunnerLink $boot
 $needsStablePlayer = !$run.release -or (Select-String -LiteralPath $boot -Pattern '^\s*player-connection-mode\s*=' -Quiet)
 if ($run.release) {
     $hooks = Join-Path (Split-Path -Parent $exe) 'EmberdelveNet_Data/RuntimeInitializeOnLoads.json'
-    $entry = (Get-Content -Raw -LiteralPath $hooks | ConvertFrom-Json).root | Where-Object {
+    $entries = (Get-Content -Raw -LiteralPath $hooks | ConvertFrom-Json).root
+    $entry = $entries | Where-Object {
         $_.assemblyName -in @('Emberdelve.App', 'Emberdelve.Review') -and
         $_.nameSpace -eq 'Emberdelve.Review' -and $_.className -eq 'RaidPlayerSample' -and $_.methodName -eq 'StartReview'
     }
     if (!$entry) { throw 'Missing instrumentation in the release build' }
+    if ($WindowAudio -and !($entries | Where-Object {
+        $_.assemblyName -eq $entry.assemblyName -and $_.nameSpace -eq $entry.nameSpace -and
+        $_.className -eq $entry.className -and $_.methodName -eq 'MuteReviewLobby'
+    })) { throw 'This Player lacks the isolated audio monitor' }
 }
 if ($ReviewMirror) {
     $review = Get-MirrorPool | Where-Object { $_.Ready -and $_.Purpose -eq 'review' } | Select-Object -First 1
@@ -238,10 +252,14 @@ try {
             New-Item -ItemType Directory -Path $profile -ErrorAction Stop | Out-Null
             $options = @('-batchmode','-force-d3d11','-screen-fullscreen','0','-screen-width','1920','-screen-height','1080',
                 '-ember-sample-raid','--ember-profile-dir',('"'+$profile+'"'),'-emberdelveRaidSeed',([string]([int64]$Seed -band 4294967295L)),'-logFile',('"'+$log+'"'))
-            $options += @(Get-VerificationAudioArguments)
+            if ($WindowAudio) {
+                $options = @($options | Where-Object { $_ -ne '-batchmode' })
+                $options += @('-ember-window-audio', (Get-VerificationAudioArguments -EnableAudio))
+            } else { $options += @(Get-VerificationAudioArguments) }
             if (!$DefaultEcs) { $options += '-ember-ecs-raid' }
             if ($ThreadedGraphics) { $options += '-force-gfx-mt' }
             if ($GraphicsJobs) { $options += @('-force-gfx-jobs','legacy') }
+            if ($MeasureServer) { $options += '-ember-sample-server' }
             if ($Soak) { $options += '-ember-sample-soak' }
             if ($Descent) { $options += '-ember-sample-descent' }
             if ($Lifecycle) { $options += '-ember-sample-lifecycle' }
@@ -263,7 +281,11 @@ try {
             if ($Monsters) { $options += '-ember-sample-monsters' }
             if ($MonsterRole) { $options += @('-ember-sample-role',$MonsterRole) }
             if ($Video -and $i -eq 1) { $options += '-ember-sample-video' }
-            $player = Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -ArgumentList $options -WindowStyle Hidden -PassThru
+            $player = if ($WindowAudio) {
+                Start-RaidWindow -Path $exe -Options $options
+            } else {
+                Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -ArgumentList $options -WindowStyle Hidden -PassThru
+            }
             try {
                 # Match the optional interactive launcher on this child only.
                 if ($GamePriority) {
@@ -315,7 +337,7 @@ try {
                 $evidence = if ($Descent) { "floors.csv" } elseif ($Lifecycle) { "lifecycle.csv" } elseif ($Look) { "shots.csv" } else { "frames.csv" }
                 if ($player.ExitCode -ne 0 -or !(Test-Path -LiteralPath "$profile/$evidence") -or
                     !(Test-Path -LiteralPath "$profile/$profileFile") -or
-                    !(Select-String -Quiet -LiteralPath $log -SimpleMatch '[RaidSample] done=0')) { throw "$name failed, see $log" }
+                    !(Select-String -Quiet -LiteralPath $log -SimpleMatch '[RaidSample] done=0')) { throw "$name failed (exit $($player.ExitCode)), see $log" }
                 $visits = if ($ExtendedLifecycle) { 30 } else { 10 }
                 if ($Lifecycle -and @(Import-Csv -LiteralPath "$profile/$evidence").Count -ne $visits) { throw 'Incomplete lifecycle series' }
                 if ($Descent) {
@@ -328,6 +350,10 @@ try {
                             $times[0].clientMap -eq $times[-1].clientMap) { throw "Incomplete descent from $from" }
                     }
                 }
+                if ($WindowAudio -and !(Select-String -Quiet -LiteralPath $log -Pattern 'audioBlocks=[1-9]\d* signalBlocks=[1-9]\d* backbuffer=True automatic=True')) {
+                    throw 'Missing frame or mixer evidence for the isolated window'
+                }
+                if ($MeasureServer -and !(Test-Path -LiteralPath "$profile/server.csv")) { throw 'Missing server tick data' }
                 if ($RoomCost -and !(Test-Path -LiteralPath "$profile/room-cost.csv")) {
                     throw 'Room-cost diagnostic missing from this Player'
                 }
