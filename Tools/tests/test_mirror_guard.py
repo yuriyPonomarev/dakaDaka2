@@ -58,7 +58,7 @@ catch { if ($_.Exception.Message -notlike 'REFUSED: verification evidence*') { t
         for script in ("VerificationAudio.ps1", *scripts):
             shutil.copy2(ROOT / "Tools" / script, runner)
         # Replace only the host boundary in this standalone fixture. All paths are temporary.
-        (runner / "MirrorGuard.ps1").write_text("""
+        (runner / "MirrorGuard.ps1").write_text((ROOT / "Tools/MirrorGuard.ps1").read_text(encoding="utf-8") + """
 function Resolve-TestMirror { return (Resolve-Path ../DakaDaka_ci).Path }
 function Assert-NoRunnerLink { }
 function Assert-MirrorIdle($target) {
@@ -78,7 +78,7 @@ function Enter-FreeMirrorRun($purpose) {
 function Write-MirrorOwner { }
 function Remove-MirrorOwner { }
 function Resolve-VerificationOutput($target) { return $target }
-""")
+""", encoding="utf-8")
         (source / "fixture.exe").touch()
         return source
 
@@ -158,6 +158,68 @@ catch { if ($_.Exception.Message -ne '-Release requires -Build') { throw } }
 foreach ($flags in @(@{Release=$true}, @{NoBuildCache=$true})) {
     try { & ./Tools/Run-All.ps1 -Build -MeasureReleaseBuild @flags; throw 'Unexpected acceptance' }
     catch { if ($_.Exception.Message -ne '-MeasureReleaseBuild requires -Build -Release -NoBuildCache') { throw } }
+}
+""")
+
+    def test_running_compiler_shares_and_releases_mirror_cpu_limit(self):
+        # A tiny hidden parent and child stand in for the editor and an already running Burst process.
+        self.shell(r"""
+. ./Tools/Play-Performance.ps1
+$fast = Get-DakaPerformanceMask
+if (!$fast) { return }
+Add-Type -Path ./Tools/MirrorCpuBudget.cs
+$script = @'
+Start-Sleep -Milliseconds 400
+$p = Start-Process powershell.exe -ArgumentList '-NoProfile -NonInteractive -Command "Start-Sleep -Seconds 4"' -WindowStyle Hidden -PassThru
+Write-Output $p.Id
+$p.WaitForExit()
+'@
+$arg = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))
+$path = [IO.Path]::GetTempFileName()
+$editor = Start-Process powershell.exe -ArgumentList "-NoProfile -NonInteractive -EncodedCommand $arg" -RedirectStandardOutput $path -WindowStyle Hidden -PassThru
+try {
+    $full = $editor.ProcessorAffinity.ToInt64()
+    $slow = $full -band (-bnot $fast)
+    if (($fast -band $full) -ne $fast -or ([Convert]::ToString($slow,2) -replace '0','').Length -lt 4 -or
+        ([Convert]::ToString($fast,2) -replace '0','').Length -lt 6) { return }
+    $job = [Daka.MirrorCpuBudget]::new($editor,$fast)
+    do {
+        Start-Sleep -Milliseconds 50
+        $id = Get-Content -LiteralPath $path -First 1
+        if ($editor.HasExited) { throw 'Child process did not start' }
+    } while (!$id)
+    $child = Get-Process -Id $id
+    foreach ($playing in $true, $true, $false) {
+        $job.Update($playing)
+        $want = if ($playing) { $slow } else { $full }
+        foreach ($p in $editor, $child) {
+            $p.Refresh()
+            if ($p.ProcessorAffinity.ToInt64() -ne $want) { throw 'Wrong mirror affinity' }
+        }
+    }
+} finally {
+    if ($job) { $job.Dispose() }
+    $editor.WaitForExit()
+    $editor.Dispose()
+    if ($child) { $child.Dispose() }
+    Remove-Item -LiteralPath $path
+}
+""")
+
+    def test_only_normal_priority_mirror_editors_yield(self):
+        self.shell(r"""
+function Start-Process($FilePath, $ArgumentList, [switch]$PassThru, $WindowStyle) {
+    if ($WindowStyle -ne 'Hidden' -or !$PassThru -or $FilePath -ne 'fixture.exe' -or $ArgumentList -notcontains '-batchmode') {
+        throw 'Unexpected editor launch'
+    }
+    return $owned
+}
+foreach ($priority in 'Normal', 'Idle', 'BelowNormal') {
+    $owned = [pscustomobject]@{PriorityClass = [Diagnostics.ProcessPriorityClass]$priority}
+    $editor = Start-MirrorEditor -UnityExe 'fixture.exe' -UnityArgs @('-batchmode', '-nographics')
+    if (![object]::ReferenceEquals($editor, $owned)) { throw 'Lost ownership of process' }
+    $expected = if ($priority -eq 'Normal') { 'BelowNormal' } else { $priority }
+    if ($editor.PriorityClass.ToString() -ne $expected) { throw 'Unexpected mirror priority' }
 }
 """)
 

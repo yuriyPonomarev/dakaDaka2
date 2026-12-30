@@ -48,18 +48,9 @@ foreach($path in @($xmlPath,$logPath,$summaryPath)){if(Test-Path -LiteralPath $p
 $arguments=@('-batchmode','-nographics','-projectPath',('"'+$project+'"'),'-runTests','-testPlatform','EditMode','-testFilter',$TestFilter,'-testResults',('"'+$xmlPath+'"'),'-logFile',('"'+$logPath+'"'))
 $arguments += @(Get-VerificationAudioArguments -EnableAudio:$EnableAudio)
 $started=[DateTime]::UtcNow
-$ownedProcess=Start-Process -FilePath $UnityExe -ArgumentList $arguments -PassThru -WindowStyle Hidden
+$ownedProcess=Start-MirrorEditor -UnityExe $UnityExe -UnityArgs $arguments
 Write-Output ('START EditMode '+$TestFilter+' pid='+$ownedProcess.Id)
-$timedOut=$false
-while(!$ownedProcess.WaitForExit(1000)){
-    if(([DateTime]::UtcNow-$started).TotalSeconds -gt $TimeoutSeconds){
-        $timedOut=$true
-        Stop-Process -Id $ownedProcess.Id -Force -ErrorAction SilentlyContinue
-        $ownedProcess.WaitForExit()
-        break
-    }
-}
-$ownedProcess.Refresh()
+$timedOut=Wait-MirrorEditor -Editor $ownedProcess -Started $started -Limit $TimeoutSeconds
 $exitCode=$ownedProcess.ExitCode
 $problems=[Collections.Generic.List[string]]::new()
 $nunitSeconds=$null

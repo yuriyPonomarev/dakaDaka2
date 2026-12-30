@@ -139,19 +139,10 @@ $allPassed=$true
 
 function Invoke-Unity([string[]]$UnityArgs,[int]$Limit){
     Assert-MirrorIdle $ci
-    $p=Start-Process -FilePath $UnityExe -ArgumentList $UnityArgs -PassThru -WindowStyle Hidden
+    $p=Start-MirrorEditor -UnityExe $UnityExe -UnityArgs $UnityArgs
     $null=$p.Handle
     $t0=[DateTime]::UtcNow
-    $timedOut=$false
-    while(!$p.WaitForExit(2000)){
-        if(([DateTime]::UtcNow-$t0).TotalSeconds -gt $Limit){
-            $timedOut=$true
-            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
-            $p.WaitForExit()
-            break
-        }
-    }
-    $p.Refresh()
+    $timedOut=Wait-MirrorEditor -Editor $p -Started $t0 -Limit $Limit
     return [pscustomobject]@{ExitCode=$p.ExitCode;TimedOut=$timedOut}
 }
 

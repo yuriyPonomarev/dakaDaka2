@@ -291,3 +291,51 @@ function Test-PoolableGateSet([string]$Set) {
     }
     return $true
 }
+
+# Only the editor just started on a disposable mirror may yield to a game.
+# Keep the process handle and timeout checks even if priority cannot be set.
+function Start-MirrorEditor([string]$UnityExe, [string[]]$UnityArgs) {
+    $editor = Start-Process -FilePath $UnityExe -ArgumentList $UnityArgs -PassThru -WindowStyle Hidden
+    try {
+        if ($editor.PriorityClass -eq [Diagnostics.ProcessPriorityClass]::Normal) {
+            $editor.PriorityClass = [Diagnostics.ProcessPriorityClass]::BelowNormal
+        }
+    } catch {
+        Write-Warning ("Mirror editor priority unchanged: " + $_.Exception.Message)
+    }
+    return $editor
+}
+
+# Use the existing wait loop. No watcher or system-wide scheduling changes.
+function Wait-MirrorEditor($Editor, [datetime]$Started, [int]$Limit) {
+    $job = $null
+    if ($Editor -is [Diagnostics.Process] -and !$Editor.HasExited) {
+        try {
+            . (Join-Path $PSScriptRoot 'Play-Performance.ps1')
+            $fast = Get-DakaPerformanceMask
+            if ($fast -and !$Editor.HasExited) {
+                if (!('Daka.MirrorCpuBudget' -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot 'MirrorCpuBudget.cs') }
+                $job = [Daka.MirrorCpuBudget]::new($Editor, $fast)
+            }
+        } catch { Write-Warning ("Mirror CPU isolation unavailable: " + $_.Exception.Message) }
+    }
+    try {
+        do {
+            if ($job) {
+                try { $job.CheckForPlayer() }
+                catch {
+                    Write-Warning ("Mirror CPU isolation unavailable: " + $_.Exception.Message)
+                    $job.Dispose()
+                    $job = $null
+                }
+            }
+            if ($Editor.WaitForExit(1000)) { return $false }
+        } while (([DateTime]::UtcNow - $Started).TotalSeconds -le $Limit)
+        Stop-Process -Id $Editor.Id -Force -ErrorAction SilentlyContinue
+        $Editor.WaitForExit()
+        return $true
+    } finally {
+        if ($job) { $job.Dispose() }
+        $Editor.Refresh()
+    }
+}

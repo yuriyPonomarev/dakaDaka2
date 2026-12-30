@@ -30,18 +30,9 @@ foreach($method in $Methods){
     $arguments=@('-batchmode','-nographics','-projectPath',('"'+$resolvedProject+'"'),'-executeMethod',$method,'-logFile',('"'+$logPath+'"'))
     $arguments += @(Get-VerificationAudioArguments -EnableAudio:$EnableAudio)
     $started=[DateTime]::UtcNow
-    $ownedProcess=Start-Process -FilePath $UnityExe -ArgumentList $arguments -PassThru -WindowStyle Hidden
+    $ownedProcess=Start-MirrorEditor -UnityExe $UnityExe -UnityArgs $arguments
     Write-Output ('START '+$method+' pid='+$ownedProcess.Id)
-    $timedOut=$false
-    while(!$ownedProcess.WaitForExit(1000)){
-        if(([DateTime]::UtcNow-$started).TotalSeconds -gt $TimeoutSeconds){
-            $timedOut=$true
-            Stop-Process -Id $ownedProcess.Id -Force -ErrorAction SilentlyContinue
-            $ownedProcess.WaitForExit()
-            break
-        }
-    }
-    $ownedProcess.Refresh()
+    $timedOut=Wait-MirrorEditor -Editor $ownedProcess -Started $started -Limit $TimeoutSeconds
     $exitCode=$ownedProcess.ExitCode
     $logText=if(Test-Path -LiteralPath $logPath){[IO.File]::ReadAllText($logPath)}else{''}
     $positive=@([regex]::Matches($logText,'(?m)^.*\]\s+PASS\b[^\r\n]*\bchecks=\d+[^\r\n]*\bfailures=0\b[^\r\n]*') | ForEach-Object {$_.Value.Trim()})
