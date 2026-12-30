@@ -15,6 +15,7 @@ param(
     [ValidateSet('Archer','Mage','Widow','Axeman','Knight')][string]$MonsterRole,
     [switch]$DefaultEcs,
     [switch]$ReviewMirror,
+    [ValidateRange(0,86400)][int]$MirrorWaitSeconds = 1800,
     [switch]$TraceProcess,
     [switch]$TracePhases,
     [switch]$RoomCost,
@@ -68,6 +69,90 @@ if ($PerformanceCores) {
     $performanceMask = Get-DakaPerformanceMask
     if (!$performanceMask) { throw 'No separate performance cores available for this comparison' }
 }
+# Development Players listen for a Unity profiler even in an offline -batchmode raid.
+# Only launch them from the existing primary net-final path, under its mirror lease.
+function Assert-RaidPlayerRules([string]$Path) {
+    $policy = New-Object -ComObject HNetCfg.FwPolicy2
+    foreach ($protocol in @('TCP','UDP')) {
+        $rule = $policy.Rules.Item("DakaDaka-Harness-net-final-$protocol")
+        $number = if ($protocol -eq 'TCP') { 6 } else { 17 }
+        if (!$rule.Enabled -or $rule.ApplicationName -ine $Path -or $rule.Direction -ne 1 -or
+            $rule.Action -ne 1 -or $rule.Protocol -ne $number -or $rule.Profiles -ne [int]::MaxValue -or
+            $rule.RemoteAddresses -notin @('127.0.0.1','127.0.0.1/32','127.0.0.1/255.255.255.255')) {
+            throw "Expected an enabled localhost-only $protocol rule for net-final"
+        }
+    }
+}
+
+function Assert-RaidPlayerIdle([string]$Path) {
+    foreach ($p in (Get-Process -Name EmberdelveNet -ErrorAction SilentlyContinue)) {
+        if (!$p.Path -or $p.Path -ieq $Path) { throw 'Refusing to replace an active test Player' }
+    }
+}
+
+function Get-RaidPlayerFiles([string]$Source, [switch]$PackagedOnly) {
+    $files = @{}
+    foreach ($item in (Get-ChildItem -LiteralPath $Source -Force -Recurse)) {
+        if ($item.LinkType -in 'Junction','SymbolicLink') { throw 'Linked player content refused' }
+        if ($item.PSIsContainer) { continue }
+        $relative = $item.FullName.Substring($Source.Length + 1)
+        if ($PackagedOnly -and $relative -notmatch '^(EmberdelveNet\.exe|UnityCrashHandler64\.exe|UnityPlayer\.dll|DirectML(\.Debug)?\.dll|WinPixEventRuntime\.dll|(?:D3D12|MonoBleedingEdge|EmberdelveNet_Data)\\.+)$') { continue }
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try {
+            $inputFile = [IO.File]::OpenRead($item.FullName)
+            try { $files[$relative] = [Convert]::ToBase64String($sha.ComputeHash($inputFile)) }
+            finally { $inputFile.Dispose() }
+        } finally { $sha.Dispose() }
+    }
+    return $files
+}
+
+function Test-RaidPlayerCopy([string]$Path, $Expected) {
+    if (!(Test-Path -LiteralPath $Path -PathType Container)) { return $false }
+    $actual = Get-RaidPlayerFiles $Path
+    if ($actual.Count -ne $Expected.Count) { return $false }
+    foreach ($file in $Expected.Keys) {
+        if ($actual[$file] -cne $Expected[$file]) { return $false }
+    }
+    return $true
+}
+
+function Publish-RaidPlayer([string]$Source) {
+    $players = Join-Path (Get-PrimaryMirror) 'Builds\HarnessPlayers'
+    $stable = Join-Path $players 'net-final'
+    $path = Join-Path $stable 'EmberdelveNet.exe'
+    Assert-NoRunnerLink $path
+    try { Assert-RaidPlayerRules $path }
+    catch { throw "Player not started. Cannot verify local net-final rules. $($_.Exception.Message)" }
+    Assert-RaidPlayerIdle $path
+    $files = Get-RaidPlayerFiles $Source -PackagedOnly
+    foreach ($required in 'EmberdelveNet.exe','UnityPlayer.dll','EmberdelveNet_Data\boot.config') {
+        if (!$files.ContainsKey($required)) { throw "Missing $required in recorded build" }
+    }
+    if (Test-RaidPlayerCopy $stable $files) { return $path }
+
+    # Never overlay a different build or remove an old payload. The harness rotates .old-*.
+    $id = [Guid]::NewGuid().ToString('N')
+    $next = Join-Path $players "net-final.next-$id"
+    $old = Join-Path $players "net-final.old-$id"
+    New-Item -ItemType Directory -Path $next -ErrorAction Stop | Out-Null
+    foreach ($file in $files.Keys) {
+        $to = Join-Path $next $file
+        [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($to)) | Out-Null
+        [IO.File]::Copy((Join-Path $Source $file), $to)
+    }
+    if (!(Test-RaidPlayerCopy $next $files)) { throw 'Test Player copy differs from recorded build' }
+    Assert-RaidPlayerIdle $path
+    $existing = Test-Path -LiteralPath $stable
+    if ($existing) { [IO.Directory]::Move($stable, $old) }
+    try { [IO.Directory]::Move($next, $stable) }
+    catch {
+        if ($existing) { [IO.Directory]::Move($old, $stable) }
+        throw
+    }
+    return $path
+}
+
 $run = Get-Content -Raw -LiteralPath "$root/Logs/runs/$BuildRun/run.json" | ConvertFrom-Json
 $mirror = Resolve-TestMirror (Join-Path $root '../DakaDaka_ci')
 if (!$run.passed -or $run.stamp -ne $BuildRun -or $run.mirror -ine $mirror -or ($run.release -and !$run.raidSample) -or !$run.build) { throw 'Expected a successful Development or instrumented Release build on the CI mirror' }
@@ -82,6 +167,10 @@ $exe = [IO.Path]::GetFullPath($run.build)
 if (!$exe.StartsWith([IO.Path]::GetFullPath("$root/Builds/"),[StringComparison]::OrdinalIgnoreCase) -or
     [IO.Path]::GetFileName($exe) -ne 'EmberdelveNet.exe') { throw 'Expected a local playable build' }
 Assert-NoRunnerLink $exe
+$source = Split-Path -Parent $exe
+$boot = Join-Path $source 'EmberdelveNet_Data/boot.config'
+Assert-NoRunnerLink $boot
+$needsStablePlayer = !$run.release -or (Select-String -LiteralPath $boot -Pattern '^\s*player-connection-mode\s*=' -Quiet)
 if ($run.release) {
     $hooks = Join-Path (Split-Path -Parent $exe) 'EmberdelveNet_Data/RuntimeInitializeOnLoads.json'
     $entry = (Get-Content -Raw -LiteralPath $hooks | ConvertFrom-Json).root | Where-Object {
@@ -95,18 +184,33 @@ if ($ReviewMirror) {
     if (!$review) { throw 'No registered review mirror available' }
     $mirror = Resolve-TestMirror $review.Path
 }
+$playerLease = $null
 $mutex = Get-MirrorMutexName $mirror
-$lease = Enter-MirrorRun $mutex
+$lease = $null
 try {
+    if ($needsStablePlayer -and $ReviewMirror) {
+        # Queue on primary before taking the review lease. Do not monopolize both
+        # while waiting or fall back to a timestamped listener if a mirror is busy.
+        $primary = Get-PrimaryMirror
+        $playerMutex = Get-MirrorMutexName $primary
+        $playerLease = Enter-MirrorRun $playerMutex $MirrorWaitSeconds
+        Write-MirrorOwner $playerMutex 'Standalone Development Player'
+        Assert-MirrorIdle $primary
+        $lease = Enter-MirrorRun $mutex
+    } else {
+        $lease = Enter-MirrorRun $mutex $MirrorWaitSeconds
+    }
     Write-MirrorOwner $mutex 'Standalone graphics comparison'
     Assert-MirrorIdle $mirror
     $dir = Resolve-VerificationOutput (Join-Path $mirror ('Logs/acceptance/comparison-'+(Get-Date -Format 'yyyyMMdd-HHmmss-fff'))) $mirror
     New-Item -ItemType Directory -Path $dir -ErrorAction Stop | Out-Null
     Write-Output $dir
-    if ($ReviewMirror) {
+    if ($needsStablePlayer) {
+        $exe = Publish-RaidPlayer $source
+        [IO.File]::WriteAllLines((Join-Path $dir 'player.txt'), @($BuildRun, $source, $exe))
+    } elseif ($ReviewMirror) {
         # Execute the identical packaged payload outside the development sync folder.
         # Only the CI mirror builds players. Copy no user saves, launchers or debug reports.
-        $source = Split-Path -Parent $exe
         $target = Join-Path $mirror ('Builds/Playable/'+(Split-Path -Leaf $dir))
         Assert-NoRunnerLink $target
         New-Item -ItemType Directory -Path $target -ErrorAction Stop | Out-Null
@@ -235,4 +339,7 @@ try {
             }
         }
     }
-} finally { Remove-MirrorOwner $mutex; Exit-MirrorRun $lease }
+} finally {
+    if ($lease) { Remove-MirrorOwner $mutex; Exit-MirrorRun $lease }
+    if ($playerLease) { Remove-MirrorOwner $playerMutex; Exit-MirrorRun $playerLease }
+}

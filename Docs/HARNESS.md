@@ -87,6 +87,12 @@ Mirror pool (1 Dec 2026): `../DakaDaka_ci` is the primary mirror; extra disposab
 
 Only one runner owns a mirror at a time. Do not launch overlapping runs on the same mirror; let Run-All pick or queue. No package upgrades, changes to game assertions, or main-Editor Play mode are required for this harness.
 
+### Parallel checks
+
+Use `python -B Tools/harness.py plan --parallel --since <checkpoint> --json` to see the jobs. Run the same selection with `python -B Tools/harness.py run --parallel --since <checkpoint>`. An explicit `--files` slice works too. Without `--parallel` the default stays a single runner.
+
+The planner keeps Net* gates, named sets and builds on the primary. It assigns EditMode and ordinary gates to up to two ready test mirrors, excluding the review mirror. Large local gate lists can use both when EditMode is absent. Without extra mirrors the planner combines the selection on the primary. Each job keeps the usual mirror lock and gets a separate log and selection file. The parent records `summary.json` beside the job logs in `Logs/harness/<stamp>-plan/`. Check the child results before reporting success. Time the Player separately to avoid contention with imports, tests or a build.
+
 ## Tools / skills
 
 For interactive Editor work, use the [Unity MCP routing rule](../AGENTS.md#unity-pipeline). Prefer `unity` for development and `unity_ci` for interactive mirror verification. For visual review follow the [shared capture procedure](../Tools/LocalTesting/unity-tester/references/graphical-review.md). The runner owns batch and real-process checks. Use the existing computer-use tooling for actual visual/input acceptance and installed Unity UI/animation-specific skills when their tasks arise. The installed Memory Profiler and Recorder packages are useful during measured performance/visual passes, not every edit. Git + this document + AGENTS are sufficient for task handoff; no new MCP server or external service is needed for this optimization.
@@ -94,6 +100,10 @@ For interactive Editor work, use the [Unity MCP routing rule](../AGENTS.md#unity
 A separate project skill would duplicate these instructions today. Consider one only when a reusable workflow spans multiple projects. Do not install plugins or add background services merely because they exist.
 
 ## Windows Firewall (one-time local setup)
+
+The Development Player starts Unity PlayerConnection even in offline mode. For raid comparisons use `Tools/Run-RaidComparison.ps1 -BuildRun <stamp>`. It checks the existing TCP and UDP localhost rules for the exact primary `Builds/HarnessPlayers/net-final/EmberdelveNet.exe` path before starting any Development Player or a Player with connection settings in boot.config. Missing or unreadable rules stop the launch. The runner never changes Windows settings.
+
+The script checks the packaged file inventory and SHA-256 digests, reuses identical files and swaps the full directory only with the Player stopped. It keeps the previous generated directory for normal retention. With `-ReviewMirror` evidence remains on the review mirror and the Development executable still uses the primary lease. A Release without PlayerConnection settings can run independently on the review mirror. The recorded build stays intact.
 
 The old timestamped executable paths created repeated program identities (538 matching application filter entries observed). Tests now keep two fixed executable paths across builds. Existing old firewall entries are left untouched.
 
