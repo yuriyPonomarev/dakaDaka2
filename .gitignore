@@ -36,9 +36,15 @@ Thumbs.db
 
 # Local harness Python cache
 /Tools/**/__pycache__/
+/.agents/skills/**/__pycache__/
 
 # Machine-local third-party DCC tools and isolated Python environments
 /Tools/External/
+
+# Machine-local working sources and retired review scripts. Never publish vendor inputs or sync them to Unity mirrors.
+/SourceArt/LocalOnly/
+/Archive/LocalOnly/
+/Tools/LocalOnly/
 
 # Blender backup copies
 *.blend1
