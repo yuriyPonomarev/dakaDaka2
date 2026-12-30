@@ -17,6 +17,37 @@ namespace Emberdelve.Tests.Visual
     public sealed class BowHandHoldTests
     {
         [Test]
+        public void BowsShareOnlyTheRigidRiserAndReleaseItAfterTheLastOwner()
+        {
+            WeaponData data = EmberdelveViewmodelPreview.FindWeapon("hollow_bow");
+            var parent = new GameObject("Concurrent bows");
+            try
+            {
+                var a = BowPresentation.Build(parent.transform, data);
+                var b = BowPresentation.Build(parent.transform, data);
+                Mesh Riser(BowPresentation bow) => bow.transform.Find("Riser").GetComponent<MeshFilter>().sharedMesh;
+                var shared = Riser(a);
+                Assert.IsTrue(shared);
+                Assert.AreSame(shared, Riser(b));
+                var limbs = b.GetComponent<MeshFilter>().sharedMesh;
+                Assert.AreNotSame(a.GetComponent<MeshFilter>().sharedMesh, limbs);
+                var relaxed = limbs.vertices;
+                var nock = b.Nock;
+                a.SetDraw(1f);
+                CollectionAssert.AreEqual(relaxed, limbs.vertices);
+                Assert.AreEqual(nock, b.Nock);
+                Object.DestroyImmediate(a.gameObject);
+                Assert.IsTrue(shared);
+                b.SetDraw(1f);
+                Assert.AreNotEqual(nock, b.Nock);
+                Assert.AreSame(shared, Riser(b));
+                Object.DestroyImmediate(b.gameObject);
+                Assert.IsTrue(shared == null);
+            }
+            finally { Object.DestroyImmediate(parent); }
+        }
+
+        [Test]
         public void RepeatedDrawRestoresTheArrowAndUsesTheCurrentStringShape()
         {
             WeaponData data = EmberdelveViewmodelPreview.FindWeapon("hollow_bow");

@@ -3,10 +3,19 @@ using Emberdelve.Data;
 namespace Emberdelve.Player
 {
     // Presentation only: the authority still owns launch origin, charge and collisions.
+#if UNITY_EDITOR
+    // Edit-mode previews also own procedural meshes. Run their teardown when
+    // the preview object is destroyed without entering Play Mode.
+    [ExecuteAlways]
+#endif
     public sealed class BowPresentation : MonoBehaviour
     {
         const int Rings = BowSolidGeometry.Rings, Sides = BowSolidGeometry.Sides;
         Mesh _mesh, _riserMesh;
+        // The procedural handle is identical for every bow. The deforming
+        // limbs, all materials and the string still belong to each instance.
+        static Mesh sharedRiser;
+        static int riserUsers;
         bool _limbsReady;
         readonly Vector3[] _ring = new Vector3[Rings * Sides * 2];
         // Every triangle of the limbs has its own three corners, so each facet keeps its own shade (BowRiserGeometry.WoodFacet):
@@ -95,10 +104,16 @@ namespace Emberdelve.Player
             Material wood = Emberdelve.Combat.AmmunitionGeometry.Material != null ? Emberdelve.Combat.AmmunitionGeometry.Material : weapon.shaftMaterial;
             root.AddComponent<MeshFilter>().sharedMesh = bow._mesh;
             root.AddComponent<MeshRenderer>().sharedMaterial = wood;
-            // The handle: carved riser, wrapped grip, shelf and window (BowRiserGeometry). Static, so it is built once per bow.
+            // Geometry only. Each renderer still applies its own cord colour and materials.
             var riser = new GameObject("Riser");
             riser.transform.SetParent(root.transform, false);
-            bow._riserMesh = BowRiserGeometry.Build();
+            if (!sharedRiser)
+            {
+                sharedRiser = BowRiserGeometry.Build();
+                riserUsers = 0;
+            }
+            bow._riserMesh = sharedRiser;
+            ++riserUsers;
             riser.AddComponent<MeshFilter>().sharedMesh = bow._riserMesh;
             var riserRenderer = riser.AddComponent<MeshRenderer>();
             riserRenderer.sharedMaterials = new[] { wood, weapon.gripMaterial, weapon.edgeMaterial, weapon.gripMaterial };
@@ -175,7 +190,15 @@ namespace Emberdelve.Player
             part.localRotation = Quaternion.FromToRotation(Vector3.up, b - a);
             part.localScale = new Vector3(.003f, Vector3.Distance(a, b), .003f);
         }
-        void OnDestroy() { Release(_mesh); Release(_riserMesh); }
+        void OnDestroy()
+        {
+            Release(_mesh);
+            if (!_riserMesh || _riserMesh != sharedRiser || --riserUsers != 0) return;
+            // Destroy is deferred during play. A replacement created in the
+            // same frame must never acquire a mesh scheduled for destruction.
+            sharedRiser = null;
+            Release(_riserMesh);
+        }
         static void Release(Mesh mesh) { if (mesh != null) { if (Application.isPlaying) Destroy(mesh); else DestroyImmediate(mesh); } }
     }
 }

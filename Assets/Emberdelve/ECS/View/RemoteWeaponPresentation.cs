@@ -556,7 +556,10 @@ namespace Emberdelve.Player
             renderers=target.GetComponentsInChildren<Renderer>(true);
             if(main)
             {
-                _outline=OutlineOf(target,out _outlineReach);
+                // Only melee carries use the blade outline for head and wall
+                // clearance. A drawn bow uses its own moving limbs and nock.
+                if (!weapon.IsRanged) _outline=OutlineOf(target,out _outlineReach);
+                else _outlineReach=0f;
                 _guardBow = weapon.CanBowGuard ? target.GetComponentInChildren<BowPresentation>(true) : null;
             }
         }
