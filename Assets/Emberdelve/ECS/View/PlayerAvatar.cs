@@ -136,6 +136,16 @@ namespace Emberdelve.Player
                 false, 0f, 0f, false, default, false, 1f / 90f, out _);
         }
 
+        bool Emberdelve.View.ISlicePose.ModelReady => _model != null;
+        void Emberdelve.View.ISlicePose.PrepareModel() => PrepareModel();
+
+        private void PrepareModel()
+        {
+            if (_model != null || transform.childCount == 0) return;
+            _model = transform.GetChild(0).gameObject;
+            BindModel();
+        }
+
         void Emberdelve.View.ISlicePose.Present(in Emberdelve.View.SlicePoseFrame input)
         {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -154,11 +164,7 @@ namespace Emberdelve.Player
                 View.PoseAssets.EnterFloor(this);
                 _onFloor = true;
             }
-            if (_model == null)
-            {
-                _model = transform.GetChild(0).gameObject;
-                BindModel();
-            }
+            PrepareModel();
             if (input.Local && _sliceView == null)
             {
                 _sliceView = gameObject.AddComponent<BodyFirstPersonView>();

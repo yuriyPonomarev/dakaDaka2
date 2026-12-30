@@ -39,6 +39,8 @@ namespace Emberdelve.View
 
     public interface ISlicePose
     {
+        bool ModelReady { get; }
+        void PrepareModel();
         void Present(in SlicePoseFrame frame);
         void PresentArmor(string head, string chest, string legs, string hands, string feet, string back);
         bool TryEye(out Vector3 eye);
@@ -222,6 +224,16 @@ namespace Emberdelve.View
                 bool hidden = cell >= 0 && root != pool.ObserverTarget && ((visible & (1 << grid.Room(cell))) == 0 || outside);
                 if (hidden != item.Hidden)
                 {
+                    // Bind a newly spawned remote rig while it is still active. Mesh
+                    // measurements need the actual armour and active child renderers.
+                    // Do not advance animation, solve a pose or register a hidden body.
+                    if (hidden && item.Pose != null && !item.Pose.ModelReady &&
+                        SystemAPI.HasComponent<ActiveWeapon>(actor) &&
+                        SystemAPI.TryGetSingleton<ItemRecipes>(out var recipes) && recipes.Book.IsCreated)
+                    {
+                        PoseInputSystem.ApplyArmor(item, SystemAPI.GetComponent<ActiveWeapon>(actor), ref recipes.Book.Value);
+                        item.Pose.PrepareModel();
+                    }
                     item.Hidden = hidden;
                     item.Fresh = true;
                     item.Object.SetActive(!hidden);
@@ -242,7 +254,7 @@ namespace Emberdelve.View
     {
         private static string Key(ref ItemBook book, uint id) => id == 0 ? string.Empty : book.Lookup(id).Key.ToString();
 
-        private static void ApplyArmor(SlicePresentation.Instance item, in ActiveWeapon gear, ref ItemBook book)
+        internal static void ApplyArmor(SlicePresentation.Instance item, in ActiveWeapon gear, ref ItemBook book)
         {
             ref var last = ref item.Gear;
             if (!item.Fresh && gear.Head == last.Head && gear.Chest == last.Chest && gear.Legs == last.Legs &&
@@ -593,8 +605,8 @@ namespace Emberdelve.View
                 }
 #if EMBER_RAID_SAMPLE
                 double end = traceCosts ? UnityEngine.Time.realtimeSinceStartupAsDouble : 0;
-                if (end-poseStart > .006 && item.Frame.Swing)
-                    Debug.Log($"[RaidPhase] swing={UnityEngine.Time.frameCount} local={item.Frame.Local} pose={(wallStart-poseStart)*1000:F2} wall={(end-wallStart)*1000:F2}");
+                if (end-poseStart > .004)
+                    Debug.Log($"[RaidPhase] {(item.Frame.Swing ? "swing" : "body")}={UnityEngine.Time.frameCount} local={item.Frame.Local} pose={(wallStart-poseStart)*1000:F2} wall={(end-wallStart)*1000:F2} fresh={item.Frame.Fresh} preset={item.Frame.Preset} bow={item.Frame.Bow} dead={item.Frame.Dead}");
 #endif
                 if (!SystemAPI.HasBuffer<ProjectileState>(actor) || (item.Pose == null && item.Monster == null)) continue;
                 var flight = SystemAPI.GetBuffer<ProjectileState>(actor);
