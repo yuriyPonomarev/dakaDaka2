@@ -31,6 +31,7 @@ param(
     [switch]$Soak,
     [switch]$Lifecycle,
     [switch]$ExtendedLifecycle,
+    [ValidateRange(1,120)][int]$LifecycleVisits,
     [switch]$TraceHeap,
     [switch]$TraceJobAlloc,
     [switch]$Descent,
@@ -46,7 +47,9 @@ if ($ArcherInput -or $InventoryInput -or $CryptStairs -or $ImpactInput) {
 }
 $profileFile = if ($ArcherInput) { 'archer.json' } else { 'warrior.json' }
 if ($Soak -and ($Video -or $Look -or $Effects -or $Monsters -or $MonsterRole)) { throw 'Soak requires timed play' }
-if ($ExtendedLifecycle) { $Lifecycle = $true }
+if ($LifecycleVisits -and $ExtendedLifecycle) { throw 'Choose one lifecycle length' }
+if ($ExtendedLifecycle -or $LifecycleVisits) { $Lifecycle = $true }
+$visits = if ($LifecycleVisits) { $LifecycleVisits } elseif ($ExtendedLifecycle) { 30 } else { 10 }
 if ($TraceHeap -and !$Lifecycle) { throw 'Heap snapshots require -Lifecycle' }
 if ($MeasureServer -and ($Lifecycle -or $Descent -or $Look -or $Video)) { throw 'Server timings require the normal raid route' }
 if ($Descent -and ($Lifecycle -or $Soak -or $Look -or $Effects -or $Monsters -or $MonsterRole -or $TracePhases)) {
@@ -256,6 +259,7 @@ try {
             if ($Descent) { $options += '-ember-sample-descent' }
             if ($Lifecycle) { $options += '-ember-sample-lifecycle' }
             if ($ExtendedLifecycle) { $options += '-ember-sample-extended' }
+            if ($LifecycleVisits) { $options += @('-ember-sample-visits',"$visits") }
             if ($TraceHeap) { $options += '-ember-sample-heap' }
             if ($TraceJobAlloc) { $options += '-diag-job-temp-memory-leak-validation' }
             if ($NoCounters) { $options += '-ember-sample-no-counters' }
@@ -314,7 +318,7 @@ try {
                     $main = $mainThread.Id
                     [IO.File]::WriteAllText("$dir/$name.pid","$($player.Id) $main")
                 }
-                $timeout = if ($ExtendedLifecycle) { 1390000 } elseif ($Lifecycle) { 490000 } elseif ($Soak) { 285000 } else { 185000 }
+                $timeout = if ($Lifecycle) { 40000 + 45000 * $visits } elseif ($Soak) { 285000 } else { 185000 }
                 if ($TraceProcess) {
                     # Sample only this child. A committed page and a live Unity object
                     # are different things, especially across a scene transition.
@@ -351,7 +355,6 @@ try {
                     $leak = Select-String -LiteralPath $log -Pattern 'Internal: .*JobTempAlloc|Internal: deleting an allocation that is older than its permitted lifetime' | Select-Object -First 1
                     if ($leak) { throw "$name temporary allocation at $log line $($leak.LineNumber): $($leak.Line)" }
                 }
-                $visits = if ($ExtendedLifecycle) { 30 } else { 10 }
                 if ($Lifecycle -and @(Import-Csv -LiteralPath "$profile/$evidence").Count -ne $visits) { throw 'Incomplete lifecycle series' }
                 if ($Descent) {
                     if ($Video -and !(Test-Path -LiteralPath "$profile/shots.csv")) { throw 'Missing floor capture' }

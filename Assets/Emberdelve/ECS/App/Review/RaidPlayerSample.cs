@@ -214,6 +214,14 @@ namespace Emberdelve.Review
             review.lifecycle = args.Contains("-ember-sample-lifecycle");
             review.traceHeap = Debug.isDebugBuild && review.lifecycle && args.Contains("-ember-sample-heap");
             if (args.Contains("-ember-sample-extended")) review.visitLimit = 30;
+            int visitsAt = Array.IndexOf(args,"-ember-sample-visits");
+            if (visitsAt >= 0 && (!review.lifecycle || visitsAt + 1 >= args.Length ||
+                !int.TryParse(args[visitsAt+1], out review.visitLimit) || review.visitLimit < 1 || review.visitLimit > 120))
+            {
+                Debug.LogError("[RaidSample] Invalid lifecycle length");
+                Application.Quit(2);
+                return;
+            }
             review.descent = args.Contains("-ember-sample-descent");
             if (review.descent) review.crossings = new List<Crossing>(4096);
             review.noCounters = review.lifecycle || args.Contains("-ember-sample-no-counters");
@@ -323,16 +331,18 @@ namespace Emberdelve.Review
             var bytes = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
             var reserved = UnityEngine.Profiling.Profiler.GetTotalReservedMemoryLong();
             long heap = GC.GetTotalMemory(false);
+            long monoHeap = UnityEngine.Profiling.Profiler.GetMonoHeapSizeLong();
+            long monoUsed = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong();
             int CountAssets<T>() where T : UnityEngine.Object => Resources.FindObjectsOfTypeAll<T>().Length;
             int meshes = InventoryMeshes(), materials = CountAssets<Material>();
             int textures = CountAssets<Texture2D>(), targets = CountAssets<RenderTexture>();
             int objects = CountAssets<GameObject>(), cameras = CountAssets<Camera>();
             string path = Path.Combine(folder,"lifecycle.csv");
             if (visits == 0) File.WriteAllText(path,
-                "visit,rendered,raidBytes,lobbyBeforeGC,lobbyBytes,reserved,managed,worlds,meshes,materials,textures,targets,objects,cameras\n");
+                "visit,rendered,raidBytes,lobbyBeforeGC,lobbyBytes,reserved,managed,worlds,meshes,materials,textures,targets,objects,cameras,monoHeap,monoUsed\n");
             ++visits;
             File.AppendAllText(path,FormattableString.Invariant(
-                $"{visits},{rendered},{raidBytes},{before},{bytes},{reserved},{heap},{worlds},{meshes},{materials},{textures},{targets},{objects},{cameras}\n"));
+                $"{visits},{rendered},{raidBytes},{before},{bytes},{reserved},{heap},{worlds},{meshes},{materials},{textures},{targets},{objects},{cameras},{monoHeap},{monoUsed}\n"));
             Debug.Log($"[RaidSample] return={visits} worlds={worlds} bytes={bytes} objects={objects} targets={targets} bowShapes={Player.BowHandFit.Grip.CachedShapeCount}");
             // Count wrapper retention independently of World.All and Unity's native object counts.
             // A recently destroyed wrapper can survive one collection. Track older returns too.
@@ -391,7 +401,7 @@ namespace Emberdelve.Review
                     owner.GetSingleton<Health>().Value <= 0) return false;
                 var pool = w.GetExistingSystemManaged<ViewSpawnSystem>().Pool;
                 actor = pool.Instances[owner.GetSingleton<ViewId>().Value].Object.transform;
-                if (archerInput || inventoryInput || impactInput) clientPlayer = owner.GetSingletonEntity();
+                if (archerInput || inventoryInput || impactInput || descent) clientPlayer = owner.GetSingletonEntity();
                 if (!look && !record) watched = pool;
                 view = game.Camera;
                 using var controls = w.EntityManager.CreateEntityQuery(typeof(SliceControl));
@@ -730,6 +740,8 @@ namespace Emberdelve.Review
         // onward only the game drives transit, assembly and admission.
         private bool descent;
         private int sourceFloor = 1, descentStep;
+        private int curtainFrames;
+        private double firstHold;
         private double placedAt, arrivedAt;
         private int arrivalRender;
         private struct Crossing
@@ -796,6 +808,8 @@ namespace Emberdelve.Review
                 if (now-placedAt < 1) return;
                 previous = rendered;
                 start = last = now;
+                if (sourceFloor == 1) firstHold = now;
+                curtainFrames = 0;
                 descentStep = 3;
             }
             else
@@ -820,7 +834,15 @@ namespace Emberdelve.Review
                 });
                 previous = rendered;
                 last = now;
-                if (descentStep == 3 && !transit.Active && live && number == sourceFloor+1 &&
+                bool blocked = client.IsComponentEnabled<InputLocked>(clientPlayer);
+                if (game.ChangingFloor)
+                {
+                    if (!blocked) throw new InvalidOperationException("Input active during descent");
+                    ++curtainFrames;
+                }
+                if (record && descentStep == 3)
+                    Capture(now-firstHold,game.ChangingFloor ? "loading"+(sourceFloor+1) : "approach"+sourceFloor);
+                if (descentStep == 3 && !transit.Active && !game.ChangingFloor && !blocked && live && number == sourceFloor+1 &&
                     raid.Floor == number && visible == built)
                 {
                     arrivedAt = now;
@@ -828,12 +850,12 @@ namespace Emberdelve.Review
                     descentStep = 4;
                 }
                 if (descentStep == 4 && record)
-                    Capture((sourceFloor-1)*2.1 + now-arrivedAt, "floor"+number);
+                    Capture(now-firstHold, "floor"+number);
                 if (descentStep == 4 && now-arrivedAt >= 2 && rendered-arrivalRender >= 10)
                 {
-                    if (!live || raid.Floor != number || visible != built || !actor)
+                    if (!live || raid.Floor != number || visible != built || !actor || curtainFrames == 0 || game.ChangingFloor || blocked)
                         throw new InvalidOperationException("Arrival did not persist");
-                    Debug.Log($"[RaidSample] floor={number} holdToReady={arrivedAt-start:F3} renderedAfter={rendered-arrivalRender}");
+                    Debug.Log($"[RaidSample] floor={number} holdToReady={arrivedAt-start:F3} loadingFrames={curtainFrames} renderedAfter={rendered-arrivalRender}");
                     if (++sourceFloor == 3)
                     {
                         using var file = new StreamWriter(Path.Combine(folder,"floors.csv"));
