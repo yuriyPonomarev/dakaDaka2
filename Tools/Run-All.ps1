@@ -93,9 +93,18 @@ if(Test-Path -LiteralPath $statusPath){
     if($st -and ([string]$st.state) -eq 'running'){Write-Output ('REFUSED: ' + $statusPath + ' says state=running (another tester owns the mirror)'); exit 1}
 }
 
-$stamp=Get-Date -Format 'yyyyMMdd-HHmmss-fff'
-$outDir = Resolve-VerificationOutput (Join-Path $main ('Logs\runs\' + $stamp)) $ci
-New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+# Mirror leases are independent. Two runners can choose the same millisecond.
+for ($attempt = 0; ; $attempt++) {
+    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
+    $outDir = Resolve-VerificationOutput (Join-Path $main ('Logs\runs\' + $stamp)) $ci
+    try {
+        New-Item -ItemType Directory -Path $outDir -ErrorAction Stop | Out-Null
+        break
+    } catch {
+        if ($attempt -ge 5 -or !(Test-Path -LiteralPath $outDir -PathType Container)) { throw }
+        Start-Sleep -Milliseconds 16
+    }
+}
 $gatesOut=Join-Path $outDir 'gates'
 if($SelectionPlan){Copy-Item -LiteralPath $SelectionPlan -Destination (Join-Path $outDir 'selection-plan.json')}
 Write-Output ('BUILD CACHE '+$env:EMBER_BUILD_CACHE)

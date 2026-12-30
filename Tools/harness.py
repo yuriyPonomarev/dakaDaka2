@@ -79,7 +79,7 @@ def select(paths, sets):
             why = "documentation only"
         elif p in ("Tools/Run-EcsBaseline.ps1", "Tools/Measure-EcsStartup.ps1", "Tools/Architecture/measure_legacy.py"):
             harness_tests, why = True, "test the offline measurement harness; archived Release replay is explicit"
-        elif p.startswith(("Tools/tests/", "Tools/Architecture/Ecs/")) or p in ("Tools/Architecture/check_layers.py", "Tools/Architecture/layers.json", "Tools/harness.py", "Tools/Get-WorkStatus.ps1", "Tools/Configure-TestFirewall.ps1",
+        elif p.startswith(("Tools/tests/", "Tools/Architecture/Ecs/")) or p in ("Tools/Architecture/check_layers.py", "Tools/Architecture/layers.json", "Tools/harness.py", "Tools/parallel_checks.py", "Tools/Get-WorkStatus.ps1", "Tools/Configure-TestFirewall.ps1",
                                                                     "Tools/Clean-Artifacts.ps1", "Tools/ArtifactRetention.ps1"):
             harness_tests, why = True, "harness tooling tests"
         elif p.startswith("Assets/Emberdelve/ECS/Tests/") and p.endswith(".cs"):
@@ -292,6 +292,16 @@ def select(paths, sets):
             "reasons": reasons, "note": "Heuristic routing, not a coverage proof. No passing test result is reused."}
 
 
+def runner_command(plan, evidence, no_build_cache):
+    command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "Tools/Run-All.ps1"]
+    command += ["-Set", ",".join(plan["gates"])] if plan["gates"] else ["-SkipGates"]
+    if plan["editMode"]:
+        command += ["-EditMode", "-EditModeFilter", plan["editModeFilter"]]
+    if no_build_cache:
+        command.append("-NoBuildCache")
+    return command + ["-SelectionPlan", str(evidence)]
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -304,6 +314,7 @@ def main(argv=None):
         p.add_argument("--json", action="store_true")
         p.add_argument("--allow-full", action="store_true", help="Explicitly permit conservative all-suite selection")
         p.add_argument("--no-build-cache", action="store_true")
+        p.add_argument("--parallel", action="store_true", help="Separate network, EditMode and local gates on registered test mirrors")
     args = parser.parse_args(argv)
     if args.command == "checkpoint":
         if args.output.exists():
@@ -316,6 +327,17 @@ def main(argv=None):
     sets = json.loads((ROOT / "Tools/gate-sets.json").read_text(encoding="utf-8-sig"))["sets"]
     plan = select(args.files if args.files is not None else changed(ROOT, args.since), sets)
     plan["scope"] = "explicit-files" if args.files is not None else args.since
+    if args.parallel:
+        if __name__ == "__main__":
+            import parallel_checks
+        else:
+            from Tools import parallel_checks
+        plan["parallelJobs"] = parallel_checks.partition(
+            plan, ROOT.parent / "DakaDaka_ci", parallel_checks.ready_tests(ROOT), sets)
+        if not args.json:
+            for job in plan["parallelJobs"]:
+                print(job["mirror"], "EditMode" if job["editMode"] else "", ",".join(job["gates"]),
+                      "Build" if job["playerBuild"] else "", flush=True)
     print(json.dumps(plan, indent=2) if args.json else
           f"Files={len(plan['files'])}; EditMode={plan['editMode']}; gates={len(plan['gates'])}; harnessTests={plan['harnessTests']}\n" +
           ", ".join(plan["gates"][:12]) + (" ... (use --json for all)" if len(plan["gates"]) > 12 else "") + ("\nFull selection: run requires --allow-full." if plan["requiresFullApproval"] else ""), flush=True)
@@ -334,14 +356,10 @@ def main(argv=None):
             subprocess.run([sys.executable, "-B", "Tools/Architecture/check_layers.py"], cwd=ROOT, check=True)
         print("No Unity run required. Plan:", evidence)
         return 0
-    command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "Tools/Run-All.ps1"]
-    command += ["-Set", ",".join(plan["gates"])] if plan["gates"] else ["-SkipGates"]
-    if plan["editMode"]:
-        command += ["-EditMode", "-EditModeFilter", plan["editModeFilter"]]
-    if args.no_build_cache:
-        command.append("-NoBuildCache")
-    command += ["-SelectionPlan", str(evidence)]
-    return subprocess.run(command, cwd=ROOT).returncode
+    if args.parallel:
+        return parallel_checks.execute(ROOT, plan, evidence, args.no_build_cache, runner_command)
+    result = subprocess.run(runner_command(plan, evidence, args.no_build_cache), cwd=ROOT)
+    return result.returncode
 
 
 if __name__ == "__main__":
