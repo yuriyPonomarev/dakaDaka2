@@ -99,6 +99,7 @@ namespace Emberdelve.App
             if (!Running || !HasDungeon) return;
             ending = false;
             TickSession();
+            PresentArrival();
             if (ending) EndSession();
         }
 

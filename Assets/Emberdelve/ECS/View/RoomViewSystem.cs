@@ -103,6 +103,9 @@ namespace Emberdelve.View
         private bool passageOpen;
         private uint layout;
         private int loaded;
+        // The server can start before the client has drawn the new room.
+        public int PresentedFloor { get; private set; }
+        public int ReadyFloor { get; private set; }
         public IRaidEffectsView Effects { get; private set; }
 
         protected override void OnCreate() => RequireForUpdate<NavGrid>();
@@ -275,6 +278,8 @@ namespace Emberdelve.View
 #if EMBER_RAID_SAMPLE
             double started = traceDescent ? UnityEngine.Time.realtimeSinceStartupAsDouble : 0;
 #endif
+            PresentedFloor = SystemAPI.GetSingleton<FloorMap>().Plan.Value.Message.Floor;
+            ReadyFloor = 0;
             if (root && layout != fingerprint)
             {
                 root.SetActive(false);
@@ -494,6 +499,8 @@ namespace Emberdelve.View
                     if (go.activeSelf != show) go.SetActive(show);
                 }
             }
+            // No pending visible cells. Background rooms can keep streaming.
+            if (visible != 0 && !priority) ReadyFloor = PresentedFloor;
 #if EMBER_RAID_SAMPLE
             if (traceDescent)
             {

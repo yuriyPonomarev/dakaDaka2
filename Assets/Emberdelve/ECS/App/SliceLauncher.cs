@@ -149,6 +149,8 @@ namespace Emberdelve.App
                             var views = world.GetExistingSystemManaged<RoomViewSystem>();
                             views.ModuleCatalogs = ModuleCatalogs;
                             hud.ModuleName = views.GetModuleName;
+                            if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
+                                floorView = views;
                             views.Door = DoorView;
                             views.Wall = WallView;
                             views.Lamp = LampView;
@@ -226,6 +228,7 @@ namespace Emberdelve.App
         public void CloseSession()
         {
             if (sceneOwner == this) sceneOwner = null;
+            ReleaseArrival();
             if (!Running) return;
             if (Profile != null && !settled && Result.Number == 0) Profile.Abort(admitted);
             // Unity can tear down the NetCode worlds before scene OnDestroy on Play mode exit.

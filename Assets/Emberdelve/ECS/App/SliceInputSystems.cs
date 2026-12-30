@@ -16,7 +16,9 @@ namespace Emberdelve.App
         public void OnUpdate(ref SystemState state)
         {
             ref var controls = ref SystemAPI.GetSingletonRW<SliceControl>().ValueRW;
-            var keys = controls.Automated ? null : Keyboard.current;
+            var game = SliceLauncher.Presented;
+            bool presenting = game != null && game.PresentedClient == state.World;
+            var keys = controls.Automated || (presenting && game.ChangingFloor) ? null : Keyboard.current;
             bool bag = keys != null && (keys.tabKey.wasPressedThisFrame || keys.iKey.wasPressedThisFrame);
             bool escape = keys != null && keys.escapeKey.wasPressedThisFrame;
             bool toggle = keys != null && keys.jKey.wasPressedThisFrame;
@@ -54,7 +56,14 @@ namespace Emberdelve.App
                 }
                 local = actor;
                 var raid = SystemAPI.GetComponent<RaidSnapshot>(actor);
-                alive = hp.ValueRO.Value > 0 && !raid.Finished && raid.Phase != RaidPhase.Transit;
+                bool loading = presenting && game.ObserveFloor(raid,
+                    SystemAPI.TryGetSingleton<FloorMap>(out var map) ? map.Plan.Value.Message.Floor : 0);
+                if (loading)
+                {
+                    controls.LootOpen = false;
+                    controls.Wheel = 0;
+                }
+                alive = hp.ValueRO.Value > 0 && !raid.Finished && raid.Phase != RaidPhase.Transit && !loading;
                 if (!alive) controls.BagOpen = false;
             }
             var effects = state.World.GetExistingSystemManaged<RoomViewSystem>()?.Effects;
