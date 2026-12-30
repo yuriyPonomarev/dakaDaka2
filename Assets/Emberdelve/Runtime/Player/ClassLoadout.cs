@@ -26,8 +26,10 @@ namespace Emberdelve.Player
 
         [Header("Wiring")]
         [SerializeField] private Transform weaponAnchor;
-        [SerializeField] private MeleeCombat meleeCombat;
-        [SerializeField] private RangedCombat rangedCombat;
+        [SerializeField] private MonoBehaviour meleeCombat;
+        private Level.ITrainingMelee MeleeDriver => meleeCombat ? meleeCombat as Level.ITrainingMelee : null;
+        [SerializeField] private MonoBehaviour rangedCombat;
+        private Level.ITrainingRanged RangedDriver => rangedCombat ? rangedCombat as Level.ITrainingRanged : null;
         [SerializeField] private Camera targetCamera;
 
         private IPreviewGear _display;
@@ -81,8 +83,8 @@ namespace Emberdelve.Player
 
         private void Awake()
         {
-            if (meleeCombat == null) meleeCombat = GetComponent<MeleeCombat>();
-            if (rangedCombat == null) rangedCombat = GetComponent<RangedCombat>();
+            if (meleeCombat == null) meleeCombat = GetComponent<Level.ITrainingMelee>() as MonoBehaviour;
+            if (rangedCombat == null) rangedCombat = GetComponent<Level.ITrainingRanged>() as MonoBehaviour;
             if (targetCamera == null && GetComponentInParent<Camera>() != null) targetCamera = GetComponentInParent<Camera>();
         }
 
@@ -140,7 +142,7 @@ namespace Emberdelve.Player
             _slots[0] = data.primaryWeapon;
             _slots[1] = data.secondaryWeapon;
             _unarmed = config != null ? config.unarmedWeapon : null;
-            SeedKitItems(data, config, rig);
+            SeedKitItems(data, rig);
             if (rig.Equipment != null && rig.Equipment.KitIsItems && _slots[0] == null) _slots[0] = _unarmed;
 
             _ammo.Clear();
@@ -161,23 +163,9 @@ namespace Emberdelve.Player
         /// has a uid like any other gear. Done only when every piece can be minted (a catalog entry exists for it) and the config names the bare
         /// fists; otherwise the rig keeps the old class-fallback hands and says why.
         /// </summary>
-        private void SeedKitItems(CharacterClassData data, GameConfig config, PlayerRig rig)
+        private void SeedKitItems(CharacterClassData data, PlayerRig rig)
         {
-            Equipment gear = rig.Equipment;
-            Inventory bag = rig.Inventory;
-            if (gear == null || bag == null || bag.Catalog == null || _unarmed == null) return;
-
-            bool offAllowed = data.primaryWeapon == null || data.primaryWeapon.Hands != HandUse.TwoHanded;
-            ItemInstance main = null, off = null, alt = null;
-            if (!MintKit(bag, data.primaryWeapon, out main)) return;
-            if (offAllowed && !MintKit(bag, data.offhandShield, out off)) return;
-            if (!MintKit(bag, data.secondaryWeapon, out alt)) return;
-
-            gear.BeginKit();
-            gear.SeedKitHand(EquipmentSlot.Weapon, main);
-            gear.SeedKitHand(EquipmentSlot.OffHand, off);
-            gear.SeedKitHand(EquipmentSlot.AltWeapon, alt);
-            gear.EndKit();
+            if (_unarmed != null) rig.Equipment?.SeedKit(data, rig.Inventory);
         }
 
         /// <summary>
@@ -189,29 +177,10 @@ namespace Emberdelve.Player
             if (_rig == null || _appliedClass == null || _rig.Equipment == null || !_rig.Equipment.KitIsItems) return;
             _slots[0] = _appliedClass.primaryWeapon;
             _slots[1] = _appliedClass.secondaryWeapon;
-            SeedKitItems(_appliedClass, null, _rig);
+            SeedKitItems(_appliedClass, _rig);
             if (_slots[0] == null) _slots[0] = _unarmed;
             int active = _activeSlot >= 0 && _slots[_activeSlot] != null ? _activeSlot : 0;
             Equip(active);
-        }
-
-        private static bool MintKit(Inventory bag, WeaponData weapon, out ItemInstance instance)
-        {
-            instance = null;
-            if (weapon == null) return true;
-
-            IReadOnlyList<ItemData> items = bag.Catalog.Items;
-            for (int i = 0; i < items.Count; i++)
-            {
-                ItemData candidate = items[i];
-                if (candidate == null || candidate.grantedWeapon != weapon || !candidate.IsEquippable) continue;
-                if (bag.TryMintKitInstance(candidate, out instance, out string reason)) return true;
-                Debug.LogWarning($"[Emberdelve][ClassLoadout] kit item for {weapon.weaponId} could not be minted: {reason}");
-                return false;
-            }
-
-            Debug.LogWarning($"[Emberdelve][ClassLoadout] no catalog item grants {weapon.weaponId}: the kit stays on the class fallback hands.");
-            return false;
         }
 
         private void Update()
@@ -237,8 +206,8 @@ namespace Emberdelve.Player
         /// </summary>
         public bool RequestWeaponSetSwap()
         {
-            Equipment gear = _rig != null ? _rig.Equipment : null;
-            Inventory bag = _rig != null ? _rig.Inventory : null;
+            ITrainingEquipment gear = _rig != null ? _rig.Equipment : null;
+            ITrainingBag bag = _rig != null ? _rig.Inventory : null;
             IInventoryAuthority authority = bag != null ? bag.CommandAuthority : null;
             if (authority == null) return SwitchWeapon();
             if (gear == null) return false;
@@ -247,8 +216,8 @@ namespace Emberdelve.Player
             int target = active == 0 ? 1 : 0;
             if (_slots[target] == null) return false;
 
-            ItemInstance current = gear.MainHandInstance(active);
-            ItemInstance next = gear.MainHandInstance(target);
+            IBagItem current = gear.MainHand(active);
+            IBagItem next = gear.MainHand(target);
             if (!authority.TryCreateLocalCommand(InventoryCommandKind.SwapWeaponSet, 0, 0, Vector2Int.zero, EquipmentSlot.None,
                     current != null ? current.Uid : System.Guid.Empty, next != null ? next.Uid : System.Guid.Empty,
                     out InventoryCommand command, out _)) return false;
@@ -300,12 +269,12 @@ namespace Emberdelve.Player
         /// A player swap is refused during it.
         /// </summary>
         public bool IsActionLocked =>
-            (_rig != null && CombatRegistry.TryScene(out ICombatAuthority authority)
+            (_rig != null && TrainingScene.Roster.TryScene(out ICombatAuthority authority)
                 && authority is ICombatFlowState flow && flow.IsSwingInProgress(_rig.CombatId))
-            || (rangedCombat != null && rangedCombat.enabled && (rangedCombat.IsDrawing || rangedCombat.IsReloading));
+            || (rangedCombat != null && RangedDriver.enabled && (RangedDriver.IsDrawing || RangedDriver.IsReloading));
 
         /// <summary>B1: true while the ranged weapon in hand is reloading (the part of <see cref="IsActionLocked"/> that is not a swing or a draw).</summary>
-        public bool IsReloadLocked => rangedCombat != null && rangedCombat.enabled && rangedCombat.IsReloading;
+        public bool IsReloadLocked => rangedCombat != null && RangedDriver.enabled && RangedDriver.IsReloading;
 
         public string ActionLockMessage => IsReloadLocked ? "Cannot swap weapons while reloading" : "Cannot swap weapons during an attack";
 
@@ -377,8 +346,8 @@ namespace Emberdelve.Player
             }
 
             if (previous != null && previous.IsRanged
-                && rangedCombat != null && rangedCombat.enabled
-                && rangedCombat.Weapon == previous)
+                && rangedCombat != null && RangedDriver.enabled
+                && RangedDriver.Weapon == previous)
             {
                 StoreAmmo(previous);
             }
@@ -404,7 +373,7 @@ namespace Emberdelve.Player
 
         private bool CanMutateHands()
         {
-            Inventory inventory = _rig != null ? _rig.Inventory : null;
+            ITrainingBag inventory = _rig != null ? _rig.Inventory : null;
             return inventory == null || inventory.CanCommitRevision(out _);
         }
 
@@ -460,18 +429,18 @@ namespace Emberdelve.Player
             bool ranged = weapon != null && weapon.IsRanged;
             if (meleeCombat != null)
             {
-                meleeCombat.enabled = melee && PlayerView.SceneMode != LaunchMode.Client;
-                meleeCombat.Initialize(weapon);
+                MeleeDriver.enabled = melee && PlayerView.SceneMode != LaunchMode.Client;
+                MeleeDriver.Initialize(weapon);
             }
             if (rangedCombat != null)
             {
-                rangedCombat.enabled = ranged && PlayerView.SceneMode != LaunchMode.Client;
+                RangedDriver.enabled = ranged && PlayerView.SceneMode != LaunchMode.Client;
                 if (ranged)
                 {
                     RangedAmmoState state = FindAmmo(weapon) ?? CreateAmmo(weapon, 0, 0);
-                    rangedCombat.Initialize(weapon, state.reserve, state.maxReserve, state.magazine);
+                    RangedDriver.Initialize(weapon, state.reserve, state.maxReserve, state.magazine);
                 }
-                else rangedCombat.Initialize(weapon);
+                else RangedDriver.Initialize(weapon);
             }
 
             RebuildWeaponVisual(weapon);
@@ -531,8 +500,8 @@ namespace Emberdelve.Player
             WeaponData previous = _activeSlot >= 0 && _activeSlot < SlotCapacity ? _slots[_activeSlot] : null;
 
             if (previous != null && previous.IsRanged
-                && rangedCombat != null && rangedCombat.enabled
-                && rangedCombat.Weapon == previous)
+                && rangedCombat != null && RangedDriver.enabled
+                && RangedDriver.Weapon == previous)
             {
                 StoreAmmo(previous);
             }
@@ -540,7 +509,7 @@ namespace Emberdelve.Player
             // D3c: the weapon set follows the hand. A change of set is a swap (not the very first Equip of a class apply); the
             // set's off hand is put in place before the rig resolves its defense for the new main hand.
             bool isSwap = _activeSlot >= 0 && _activeSlot != slot;
-            Equipment setOwner = _rig != null ? _rig.Equipment : null;
+            ITrainingEquipment setOwner = _rig != null ? _rig.Equipment : null;
             bool setChanged = setOwner != null && setOwner.BeginWeaponSet(slot, isSwap);
 
             _activeSlot = slot;
@@ -572,8 +541,8 @@ namespace Emberdelve.Player
             if (_rig == null || _activeSlot < 0) return;
             ulong held = _rig.Inventory != null ? _rig.Inventory.HeldStackId : 0;
             if (held == _combatHeldStackId) return;
-            if (rangedCombat != null && rangedCombat.enabled && rangedCombat.Weapon != null && rangedCombat.Weapon.IsRanged)
-                StoreAmmo(rangedCombat.Weapon);
+            if (rangedCombat != null && RangedDriver.enabled && RangedDriver.Weapon != null && RangedDriver.Weapon.IsRanged)
+                StoreAmmo(RangedDriver.Weapon);
             _combatHeldStackId = held;
             WeaponChangeCount++;
             // Noncombat utilities still need selected ranged metadata for ammunition supply.
@@ -589,23 +558,23 @@ namespace Emberdelve.Player
             // Exactly one combat component is live at a time, and it is the weapon that decides which one.
             if (meleeCombat != null)
             {
-                meleeCombat.enabled = weaponIsMelee && PlayerView.SceneMode != LaunchMode.Client;
-                meleeCombat.Initialize(weapon);
+                MeleeDriver.enabled = weaponIsMelee && PlayerView.SceneMode != LaunchMode.Client;
+                MeleeDriver.Initialize(weapon);
             }
 
             if (rangedCombat != null)
             {
-                rangedCombat.enabled = weaponIsRanged && PlayerView.SceneMode != LaunchMode.Client;
+                RangedDriver.enabled = weaponIsRanged && PlayerView.SceneMode != LaunchMode.Client;
 
                 if (weaponIsRanged)
                 {
                     RangedAmmoState state = FindAmmo(weapon);
                     if (state == null) state = CreateAmmo(weapon, 0, 0);
-                    rangedCombat.Initialize(weapon, state.reserve, state.maxReserve, state.magazine);
+                    RangedDriver.Initialize(weapon, state.reserve, state.maxReserve, state.magazine);
                 }
                 else
                 {
-                    rangedCombat.Initialize(weapon);
+                    RangedDriver.Initialize(weapon);
                 }
             }
 
@@ -631,16 +600,16 @@ namespace Emberdelve.Player
             RangedAmmoState state = FindAmmoById(_liveAmmoId);
             if (state == null || rangedCombat == null) return;
 
-            state.magazine = rangedCombat.Magazine;
+            state.magazine = RangedDriver.Magazine;
             foreach (var pool in _ammo)
-                if (pool.weaponId == weapon.weaponId) pool.reserve = rangedCombat.Reserve;
+                if (pool.weaponId == weapon.weaponId) pool.reserve = RangedDriver.Reserve;
         }
 
         /// <summary>
         /// R1c2: every ranged weapon's ammunition as a kit seed. The pool of the weapon in hand comes from the live component, the
         /// others from the stored per-weapon state (the same numbers a swap would restore).
         /// </summary>
-        internal KitAmmoSeed[] CaptureAmmoSeeds(RangedCombat live)
+        internal KitAmmoSeed[] CaptureAmmoSeeds(Level.ITrainingRanged live)
         {
             List<KitAmmoSeed> seeds = new List<KitAmmoSeed>();
             for (int i = 0; i < _ammo.Count; i++)
@@ -732,7 +701,7 @@ namespace Emberdelve.Player
             _liveAmmoId = _activeSlot >= 0 && _activeSlot < SlotCapacity ? _slotAmmoIds[_activeSlot] : "";
             var active = FindAmmoById(_liveAmmoId);
             if (active != null && rangedCombat != null)
-                rangedCombat.Initialize(ActiveWeapon, active.reserve, active.maxReserve, active.magazine);
+                RangedDriver.Initialize(ActiveWeapon, active.reserve, active.maxReserve, active.magazine);
             reason = null; return true;
         }
 
@@ -745,7 +714,7 @@ namespace Emberdelve.Player
                 var pool = FindAmmoById(item.uid);
                 if (_rig.Inventory.Catalog.TryResolveItem(item.itemId, out var definition, out _)
                     && definition.grantedWeapon != null && definition.grantedWeapon.IsRanged
-                    && CombatRegistry.TryScene(out var authority) && authority is IPreviewAmmunition local
+                    && TrainingScene.Roster.TryScene(out var authority) && authority is IPreviewAmmunition local
                     && local.TryGetLoadedRounds(item.uid, definition.grantedWeapon.weaponId, out var loaded))
                     result.SetLoaded(item.uid, definition.grantedWeapon.weaponId, loaded);
                 else if (pool != null) result.SetLoaded(item.uid, pool.weaponId, pool.magazine);
@@ -775,8 +744,8 @@ namespace Emberdelve.Player
         private string AmmoKey(int slot, WeaponData weapon)
         {
             if (weapon == null || !weapon.IsRanged) return "";
-            ItemInstance item = _rig != null && _rig.Equipment != null ? _rig.Equipment.MainHandInstance(slot) : null;
-            return item != null && item.Definition.grantedWeapon == weapon ? item.Uid.ToString("N") : weapon.weaponId;
+            IBagItem item = _rig != null && _rig.Equipment != null ? _rig.Equipment.MainHand(slot) : null;
+            return item != null && item.Definition is ItemData definition && definition.grantedWeapon == weapon ? item.Uid.ToString("N") : weapon.weaponId;
         }
 
         private RangedAmmoState CreateAmmo(WeaponData weapon, int startingReserve, int maxReserve, int slot = -1, string poolId = null)

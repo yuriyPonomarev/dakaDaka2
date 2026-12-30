@@ -229,7 +229,7 @@ namespace Emberdelve.EditorTools
             private static PlayerRig FindLocalSmokeRig()
             {
                 var director = FindFirstObjectByType<RunDirector>();
-                if (director != null && director.Player != null && director.Player.IsLocallyControlled) return director.Player;
+                if (director != null && director.Player is PlayerRig player && player.IsLocallyControlled) return player;
                 foreach (var candidate in FindObjectsByType<PlayerRig>(FindObjectsSortMode.None))
                     if (candidate.IsLocallyControlled) return candidate;
                 return null;
@@ -945,7 +945,7 @@ namespace Emberdelve.EditorTools
                 int enemyMaxOriginal = Mathf.RoundToInt(enemy.MaxHealth);
                 float originalYaw = _rig.transform.eulerAngles.y;
                 float originalPitch = look != null ? look.Pitch : 0f;
-                ItemInstance shield = _rig.Equipment.EquippedInstance(EquipmentSlot.OffHand);
+                ItemInstance shield = _rig.FixtureEquipment().EquippedInstance(EquipmentSlot.OffHand);
                 EnemyAgent[] agents = FindObjectsByType<EnemyAgent>(FindObjectsSortMode.None);
                 bool[] enabledStates = new bool[agents.Length];
                 for (int i = 0; i < agents.Length; i++) { enabledStates[i] = agents[i].enabled; agents[i].enabled = false; }
@@ -963,7 +963,7 @@ namespace Emberdelve.EditorTools
                     Check(!enemy.IsSwinging && !melee.IsSwinging, "riposte fixture starts after prior swings finish");
                     if (enemy.IsSwinging || melee.IsSwinging) yield break;
                     if (shield != null)
-                        Check(_rig.Equipment.TryUnequip(EquipmentSlot.OffHand, out string unequip),
+                        Check(_rig.FixtureEquipment().TryUnequip(EquipmentSlot.OffHand, out string unequip),
                             $"riposte fixture unequips the shield through equipment ({unequip})");
                     Check(!_rig.Defense.HasShield, "riposte fixture has no shield contribution");
                     if (_rig.Defense.HasShield) yield break;
@@ -1051,7 +1051,7 @@ namespace Emberdelve.EditorTools
                     if (enemy.Health != null && !enemy.IsDead) { enemy.Health.SetMax(enemyMaxOriginal); enemy.Health.SetHealth(enemyHealth); }
                     if (!_rig.IsDead) _rig.Health.SetHealth(playerHealth);
                     if (shield != null && _rig.Equipment.EquippedInstance(EquipmentSlot.OffHand)?.Uid != shield.Uid)
-                        Check(_rig.Equipment.TryEquipFromInventory(_rig.Inventory.IndexOfInstance(shield.Uid), EquipmentSlot.OffHand, out string restoreShield),
+                        Check(_rig.FixtureEquipment().TryEquipFromInventory(_rig.FixtureBag().IndexOfInstance(shield.Uid), EquipmentSlot.OffHand, out string restoreShield),
                             $"riposte fixture restores the same shield identity ({restoreShield})");
                     for (int i = 0; i < agents.Length; i++) if (agents[i] != null) agents[i].enabled = enabledStates[i];
                     Physics.SyncTransforms();
@@ -1649,15 +1649,15 @@ namespace Emberdelve.EditorTools
                     "interactor targets the loot pickup in front of the player");
 
                 int collectedBefore = _director.ItemsCollected;
-                int unitsBefore = _director.Inventory != null ? _director.Inventory.TotalUnits : 0;
+                int unitsBefore = _director.Inventory != null ? _director.FixtureBag().TotalUnits : 0;
 
                 loot.OnInteractInstant(_rig);
 
                 Check(_director.ItemsCollected > collectedBefore, $"loot collected ({collectedBefore} -> {_director.ItemsCollected})");
-                Check(_director.Inventory != null && _director.Inventory.TotalUnits > unitsBefore,
-                    $"inventory units increased ({unitsBefore} -> {(_director.Inventory != null ? _director.Inventory.TotalUnits : 0)})");
+                Check(_director.Inventory != null && _director.FixtureBag().TotalUnits > unitsBefore,
+                    $"inventory units increased ({unitsBefore} -> {(_director.Inventory != null ? _director.FixtureBag().TotalUnits : 0)})");
                 Check(_director.LootValue > 0, $"carried loot value tracked ({_director.LootValue})");
-                Check(_director.Inventory != null && _director.Inventory.Slots.Count > 0 && _director.Inventory.Slots[0].Item != null,
+                Check(_director.Inventory != null && _director.FixtureBag().Slots.Count > 0 && _director.FixtureBag().Slots[0].Item != null,
                     "inventory exposes item entries for the HUD");
             }
 
@@ -2028,7 +2028,7 @@ namespace Emberdelve.EditorTools
 
                 // ---- Milestone 4: death has to shut the kit down, not leave it running
                 ManaComponent mana = _rig.Mana;
-                SkillCaster caster = _rig.Skills;
+                SkillCaster caster = _rig.FixtureSkills();
                 Check(mana != null && caster != null, "dead rig still exposes its mana pool and skill caster");
                 if (mana != null && caster != null)
                 {
@@ -2168,7 +2168,7 @@ namespace Emberdelve.EditorTools
                 if (rig == null || director == null) yield break;
 
                 Check(rig.Class == chosen, "dungeon run uses the class chosen in the lobby");
-                Check(LoadoutTransfer.Capture(rig.Inventory, rig.Equipment).equipment.ToJson() == departingKit.equipment.ToJson(),
+                Check(LoadoutTransfer.Capture(rig.FixtureBag(), rig.FixtureEquipment()).equipment.ToJson() == departingKit.equipment.ToJson(),
                     "dungeon restores the authoritative departing equipment with the same item identities");
                 Check(director.State == RunState.Running, $"run started (state {director.State})");
                 // U2A8 fixture migration. Old assumption: the live ceiling equals the class asset's
@@ -3125,9 +3125,9 @@ namespace Emberdelve.EditorTools
                     Check(_rig.Mana.MaxMana == 70,
                         $"fresh run reconfigured the mana pool to the derived 75 + 5*-1 (got {_rig.Mana.MaxMana}, current {_rig.Mana.CurrentMana:F0})");
                     Check(_rig.Mana.CurrentMana >= _rig.Mana.MaxMana - 0.5f, "fresh run starts with full mana");
-                    Check(_rig.Skills.KitValid && _rig.Skills.KitProblems.Count == 0, "fresh run resolved a valid skill kit");
-                    Check(_rig.Skills.IsReady(0) && _rig.Skills.IsReady(1),
-                        $"fresh run starts with both skills off cooldown ({_rig.Skills.CooldownRemaining(0):F1}/{_rig.Skills.CooldownRemaining(1):F1})");
+                    Check(_rig.FixtureSkills().KitValid && _rig.FixtureSkills().KitProblems.Count == 0, "fresh run resolved a valid skill kit");
+                    Check(_rig.FixtureSkills().IsReady(0) && _rig.FixtureSkills().IsReady(1),
+                        $"fresh run starts with both skills off cooldown ({_rig.FixtureSkills().CooldownRemaining(0):F1}/{_rig.FixtureSkills().CooldownRemaining(1):F1})");
                     Check(_rig.Status == null || _rig.Status.ActiveCount == 0, "fresh run starts with no statuses");
                 }
 
@@ -3201,8 +3201,8 @@ namespace Emberdelve.EditorTools
                 _localAuthority = resolved as LocalCombatAuthority;
                 Check(_authority != null, "combat authority resolved for the armor measurement");
 
-                Inventory inventory = _rig.Inventory;
-                Equipment equipment = _rig.Equipment;
+                Inventory inventory = _rig.FixtureBag();
+                Equipment equipment = _rig.FixtureEquipment();
                 Check(inventory != null, "player rig carries an inventory");
                 Check(equipment != null, "player rig carries equipment slots");
                 if (inventory == null || equipment == null) yield break;
@@ -4886,7 +4886,7 @@ namespace Emberdelve.EditorTools
             private IEnumerator ChestFlow(Inventory inventory, Equipment equipment, ItemData coin,
                 ItemData cuirass, ItemData draught, ItemData relic)
             {
-                ChestSpawner spawner = _director.Chests;
+                ChestSpawner spawner = _director.FixtureChests();
                 Check(spawner != null, "run director built a chest spawner from the layout");
                 if (spawner == null) yield break;
 
@@ -5151,7 +5151,7 @@ namespace Emberdelve.EditorTools
             /// </summary>
             private IEnumerator WarriorSkillFlow()
             {
-                SkillCaster caster = _rig.Skills;
+                SkillCaster caster = _rig.FixtureSkills();
                 ManaComponent mana = _rig.Mana;
                 CharacterClassData classData = _rig.Class;
                 MeleeCombat melee = _rig.GetComponent<MeleeCombat>();
@@ -5623,7 +5623,7 @@ namespace Emberdelve.EditorTools
                 Check(mana.enabled && mana.gameObject.activeInHierarchy,
                     "the mana pool component is enabled and active in the hierarchy");
                 Check(ReferenceEquals(_rig.Mana, mana) &&
-                      _rig.Skills != null && ReferenceEquals(_rig.Skills.GetComponent<ManaComponent>(), mana) &&
+                      _rig.FixtureSkills() != null && ReferenceEquals(_rig.FixtureSkills().GetComponent<ManaComponent>(), mana) &&
                       _rig.GetComponents<ManaComponent>().Length == 1,
                       $"rig, caster and harness read one single mana pool (instance {mana.GetInstanceID()})");
                 Check(Time.timeScale > 0.9f, $"the scaled clock is running for the regen tick ({Time.timeScale:F2})");
@@ -5678,7 +5678,7 @@ namespace Emberdelve.EditorTools
             /// </summary>
             private IEnumerator ArcherSkillFlow()
             {
-                SkillCaster caster = _rig.Skills;
+                SkillCaster caster = _rig.FixtureSkills();
                 ManaComponent mana = _rig.Mana;
                 RangedCombat ranged = _rig.GetComponent<RangedCombat>();
                 ClassLoadout loadout = _rig.Loadout;
@@ -6873,7 +6873,7 @@ namespace Emberdelve.EditorTools
                     if (nearestLive < 0f || distance < nearestLive) nearestLive = distance;
                 }
 
-                SkillCaster caster = _rig.Skills;
+                SkillCaster caster = _rig.FixtureSkills();
                 ManaComponent casterPool = caster != null ? caster.GetComponent<ManaComponent>() : null;
 
                 Debug.Log($"[Emberdelve][Smoke:{Mode}] mana regen diag {stage}: mana={mana.CurrentMana:F2}/{mana.MaxMana} spentForMeasurement={afterSpend:F0} poolInstance={mana.GetInstanceID()} rigPool={(_rig.Mana != null ? _rig.Mana.GetInstanceID() : -1)} casterPool={(casterPool != null ? casterPool.GetInstanceID() : -1)} poolsOnRig={_rig.GetComponents<ManaComponent>().Length} componentEnabled={mana.enabled} gameObjectActive={mana.gameObject.activeInHierarchy} regenAllowed={mana.RegenerationAllowed} regenRate={mana.RegenPerSecond:F1} regenDelayRemaining={mana.RegenDelayRemaining:F2} isFull={mana.IsFull} hp={_rig.CurrentHealth:F0}/{_rig.MaxHealth} dead={_rig.IsDead} runState={(_director != null ? _director.State.ToString() : "none")} timeScale={Time.timeScale:F2} scaledElapsed={scaledElapsed:F2} unscaledElapsed={unscaledElapsed:F2} liveEnabledEnemies={liveEnemies} nearestLiveEnemy={nearestLive:F1}m");

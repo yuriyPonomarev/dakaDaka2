@@ -264,7 +264,7 @@ namespace Emberdelve.Flow
             if (PlayerView.SceneMode == LaunchMode.Client)
                 return DungeonModulePlanSession.Current?.RoyaleMode is RoyalePartyMode.Duo or RoyalePartyMode.Trio
                     ? owner.GetComponent<IPreviewBody>() : null;
-            return RunDirector.TryScene(out var director) && director.HasTeamDescent ? director.Player : null;
+            return RunDirector.TryScene(out var director) && director.HasTeamDescent ? director.Player as IPreviewBody : null;
         }
 
         public bool HasLivingAlly(IPreviewBody actor) => PortalSpectatorCamera.HasLivingAlly(actor);

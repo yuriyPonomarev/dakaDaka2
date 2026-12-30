@@ -21,7 +21,7 @@ T Make<T>() where T:ScriptableObject {var x=ScriptableObject.CreateInstance<T>()
 IEnumerator Start(){yield return null;yield return null;try{Execute();}catch(Exception e){fail++;Debug.LogException(e);}finally{foreach(var x in cleanup)if(x!=null)Destroy(x);}
 Debug.Log("[Emberdelve][NumericAffix] "+(fail==0?"PASS":"FAIL")+" checks="+n+" failures="+fail);EmberdelveGateExit.Exit(fail==0?0:1);}
 void Execute(){
-var rig=FindFirstObjectByType<PlayerRig>();Check(rig!=null&&!rig.IsDead,"living scene rig");if(rig==null)return;var bag=rig.Inventory;var gear=rig.Equipment;gear.Clear();bag.Clear();bag.ConfigureGrid(10,4);
+var rig=FindFirstObjectByType<PlayerRig>();Check(rig!=null&&!rig.IsDead,"living scene rig");if(rig==null)return;var bag=rig.FixtureBag();var gear=rig.FixtureEquipment();gear.Clear();bag.Clear();bag.ConfigureGrid(10,4);
 var boots=AssetDatabase.LoadAssetAtPath<ItemData>("Assets/Emberdelve/Data/Item_FootpadBoots.asset");
 var keys=new[]{AffixStatKey.MaxHealth,AffixStatKey.MaxMana,AffixStatKey.MoveSpeed,AffixStatKey.ManaRegen,AffixStatKey.Constitution};
 var defs=new AffixDefinition[5];float[] lows={5,5,.03f,.1f,1},highs={15,15,.12f,.4f,3},steps={1,1,.01f,.1f,1};

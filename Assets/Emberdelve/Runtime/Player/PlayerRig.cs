@@ -22,7 +22,7 @@ namespace Emberdelve.Player
     [RequireComponent(typeof(PlayerMovement))]
     [RequireComponent(typeof(PlayerLook))]
     [RequireComponent(typeof(HealthComponent))]
-    public sealed class PlayerRig : MonoBehaviour, Level.ITrainingBotBody, ITrainingInventoryOwner, ITrainingFighter, IPreviewBody, IFloorBody, Components.ITorchBearer, ICombatEntity, IDefenseProvider, IStatusTarget, IDamageOutgoingProvider, IDamageFlatWeaponBonusProvider, IArmorRatingProvider, IActiveWeaponProvider, IWeaponChangeSource, ISkillCasterState, IAmmoSource, IAimPoseProvider, IHitShapeProvider, IGuardBreakDefender, IGuardStateSource, IMoveFlowSource, IPlayerOwned, IInteractionActor, IRunParticipant, IPlayerCombatFeedback, IKitSeedSource, IKitView, IMovementRollback, IActionSpeedSource, IInteractionSpeedSource, ISkillCooldownSource, IRiposteKit, IHudActor
+    public sealed class PlayerRig : MonoBehaviour, Level.ITrainingMember, ITrainingFighter, IPreviewBody, IFloorBody, Components.ITorchBearer, ICombatEntity, IDefenseProvider, IStatusTarget, IDamageOutgoingProvider, IDamageFlatWeaponBonusProvider, IArmorRatingProvider, IActiveWeaponProvider, IWeaponChangeSource, ISkillCasterState, IAmmoSource, IAimPoseProvider, IHitShapeProvider, IGuardBreakDefender, IGuardStateSource, IMoveFlowSource, IPlayerOwned, IInteractionActor, IRunParticipant, IPlayerCombatFeedback, IKitSeedSource, IKitView, IMovementRollback, IActionSpeedSource, IInteractionSpeedSource, ISkillCooldownSource, IRiposteKit, IHudActor
     {
         /// <summary>Effective capture read by the offline authority; U3B must provide the server-owned equivalent.</summary>
         public float ActionSpeedFactor => EffectiveStats.IsReady ? EffectiveStats.ActionSpeedFactor : 1f;
@@ -38,10 +38,10 @@ namespace Emberdelve.Player
         [SerializeField] private PlayerLook look;
         [SerializeField] private HealthComponent health;
         [SerializeField] private ManaComponent mana;
-        [SerializeField] private StatusComponent status;
-        [SerializeField] private SkillCaster skills;
-        [SerializeField] private Inventory inventory;
-        [SerializeField] private Equipment equipment;
+        [SerializeField] private MonoBehaviour status;
+        [SerializeField] private MonoBehaviour skills;
+        [SerializeField] private MonoBehaviour inventory;
+        [SerializeField] private MonoBehaviour equipment;
         [SerializeField] private ClassLoadout loadout;
 
         private int _combatId;
@@ -61,8 +61,8 @@ namespace Emberdelve.Player
         private int _effectiveStatsSnapshotModifiersVersion;
         private int _effectiveStatsSnapshotStatusVersion;
         private CharacterClassData _effectiveStatsSnapshotClass;
-        private Equipment _effectiveStatsSnapshotEquipment;
-        private StatusComponent _effectiveStatsSnapshotStatus;
+        private MonoBehaviour _effectiveStatsSnapshotEquipment;
+        private ITrainingStatus _effectiveStatsSnapshotStatus;
         private CharacterStatStack _effectiveStatsSnapshotModifiers;
 
         [Header("Identity (R7)")]
@@ -104,6 +104,9 @@ namespace Emberdelve.Player
         public bool IsInPlay => !_extracted && !IsInFloorTransit;
 
         /// <summary>Freezes the existing authority-owned actor without changing its carried state.</summary>
+        void Level.ITrainingMember.SetRoyaleFloor(int floor) => SetRoyaleFloor(floor);
+        ITrainingHealth Level.ITrainingMember.Health => health ? health : null;
+        OfflineAmmunition Level.ITrainingMember.CapturePreparedAmmo(LoadoutSnapshot kit) => Loadout.CapturePreparedAmmo(kit);
         internal void SetRoyaleFloor(int floor) => RoyaleFloor = floor;
 
         public bool TryBeginFloorTransit(out string reason, bool spectateParty = false)
@@ -114,7 +117,7 @@ namespace Emberdelve.Player
             IsInFloorTransit = true;
             IsPortalSpectating = spectateParty;
             FloorMovementGeneration++;
-            GetComponent<MeleeCombat>()?.SetRemoteAttack(false);
+            GetComponent<Level.ITrainingMelee>()?.SetRemoteAttack(false);
             SetGuardHeld(false);
             _impactGuard.Reset();
             if (movement != null) movement.CancelDash();
@@ -173,8 +176,8 @@ namespace Emberdelve.Player
         /// director bound at admission; a rig that no run admitted (fixtures, tools) is an unowned entity and acts as the trusted
         /// host. Local process only: a server takes the sender from the connection and never from the rig.
         /// </summary>
-        public CombatSenderId CombatSender => CombatSenders.TryGetOwner(_combatId, out CombatSenderId owner) ? owner : CombatSenderId.TrustedHost;
-        public int TeamId => CombatTeams.TeamForParty(_partyId);
+        public CombatSenderId CombatSender => TrainingScene.Roster.SenderOf(_combatId);
+        public int TeamId => Rules.TrainingTeams.Party(_partyId);
 
         // ---- IInteractionActor (R2) ----
         public Vector3 InteractionOrigin => transform.position + Vector3.up * 1.0f;
@@ -235,17 +238,17 @@ namespace Emberdelve.Player
         public bool TryGetAimPose(out Vector3 eye, out float yawDegrees, out float pitchDegrees)
         {
             eye = AimOrigin;
-            return SwingGeometry.TryAimAngles(AimDirection, out yawDegrees, out pitchDegrees);
+            return TrainingScene.TryAimAngles(AimDirection, out yawDegrees, out pitchDegrees);
         }
 
         /// <summary>The weapon the loadout actually has in hand; the combat authority resolves attacks against this.</summary>
-        public bool IsHoldingUtility => inventory != null && inventory.HeldItem != null;
+        public bool IsHoldingUtility => inventory != null && Inventory.HeldItem != null;
         private int _utilityInputFrame = -1;
         public WeaponData HeldMeleeWeapon
         {
             get
             {
-                ItemData held = inventory != null ? inventory.HeldItem : null;
+                ItemData held = inventory != null ? Inventory.HeldItem : null;
                 WeaponData weapon = held != null ? held.grantedWeapon : null;
                 return held != null && held.itemId == "pitch_torch" && weapon != null &&
                     weapon.weaponId == WeaponData.TorchId && !weapon.IsRanged ? weapon : null;
@@ -258,9 +261,9 @@ namespace Emberdelve.Player
 
         // ---- what the combat authority reads about this caster (ISkillCasterState / IAmmoSource) ----
 
-        IReadOnlyList<SkillData> ISkillCasterState.ActiveSkills => skills != null ? skills.ActiveSkills : null;
+        IReadOnlyList<SkillData> ISkillCasterState.ActiveSkills => skills != null ? Skills.ActiveSkills : null;
         IPreviewMana ISkillCasterState.Mana => mana != null ? mana : null;
-        int ISkillCasterState.KitEpoch => skills != null ? skills.KitEpoch : 0;
+        int ISkillCasterState.KitEpoch => skills != null ? Skills.KitEpoch : 0;
         float ISkillCasterState.AbilityEffectScale => AbilityEffectScale;
 
         /// <summary>
@@ -298,7 +301,7 @@ namespace Emberdelve.Player
         public void SeedKit(KitSeedReason reason)
         {
             if (_kitSeedSuppress > 0) return;
-            if (!CombatRegistry.TryScene(out ICombatAuthority authority)) return;
+            if (!TrainingScene.Roster.TryScene(out ICombatAuthority authority)) return;
             WireRig();
 
             KitSeed seed = CaptureKitSeed(reason);
@@ -322,7 +325,7 @@ namespace Emberdelve.Player
             seed.ActiveAmmoPoolId = loadout != null ? loadout.ActiveAmmoPoolId : string.Empty;
             seed.Pools = loadout != null ? loadout.CaptureAmmoSeeds(Ranged) : new KitAmmoSeed[0];
 
-            IReadOnlyList<SkillData> active = skills != null ? skills.ActiveSkills : null;
+            IReadOnlyList<SkillData> active = skills != null ? Skills.ActiveSkills : null;
             if (active == null) seed.ActiveSkills = new SkillData[0];
             else
             {
@@ -339,12 +342,12 @@ namespace Emberdelve.Player
             _hasAuthorityKit = true;
             if (mana != null) mana.ApplyView(view.Mana, view.MaxMana, view.ManaRegen, view.ManaRegenDelay, view.ManaSinceSpend, view.ManaRegenAllowed);
             if (loadout != null) loadout.ApplyAmmoView(in view);
-            RangedCombat ranged = Ranged;
+            Level.ITrainingRanged ranged = Ranged;
             if (ranged != null) ranged.ApplyKitView(in view);
         }
 
-        private RangedCombat _ranged;
-        private RangedCombat Ranged => _ranged != null ? _ranged : (_ranged = GetComponent<RangedCombat>());
+        private Level.ITrainingRanged _ranged;
+        private Level.ITrainingRanged Ranged => (_ranged as Component) != null ? _ranged : (_ranged = GetComponent<Level.ITrainingRanged>());
 
         bool IAmmoSource.HasAmmo(int count) => !IsInFloorTransit && Ranged != null && Ranged.HasAmmo(count);
         bool IAmmoSource.TryConsumeAmmo(int count) => !IsInFloorTransit && Ranged != null && Ranged.TryConsumeAmmo(count);
@@ -359,7 +362,7 @@ namespace Emberdelve.Player
         /// authority's state (its clock), so a client cannot shorten it by holding the button.
         /// </summary>
         public bool IsGuardStaggered =>
-            CombatRegistry.TryScene(out ICombatAuthority authority) && authority is ICombatFlowState flow && flow.IsGuardStaggered(_combatId);
+            TrainingScene.Roster.TryScene(out ICombatAuthority authority) && authority is ICombatFlowState flow && flow.IsGuardStaggered(_combatId);
         public bool CanGuard => !IsHoldingUtility && Defense.CanBlock;
 
         /// <summary>
@@ -392,7 +395,7 @@ namespace Emberdelve.Player
         public bool IsAlive => !IsDead;
 
         ITrainingHands ITrainingInventoryOwner.Hands => loadout != null ? loadout : null;
-        internal IConsumableBag ConsumableBag => inventory != null ? inventory : null;
+        internal IConsumableBag ConsumableBag => inventory ? inventory as IConsumableBag : null;
         bool Level.IPreviewArrival.HasMovement => Movement != null;
         IPreviewHealth Level.ITrainingBotBody.Vitals => health != null ? health : null;
         Level.ITrainingMotion Level.ITrainingBotBody.Motion => movement != null ? movement : null;
@@ -400,32 +403,36 @@ namespace Emberdelve.Player
         bool Level.ITrainingBotBody.SwitchToBackup()
         {
             if (equipment == null || inventory == null) return false;
-            int alternative = 1 - equipment.ActiveWeaponSet;
-            var backup = equipment.WeaponOfSet(alternative);
-            return backup != null && !backup.IsRanged && inventory.RequestWeaponSet(alternative, out _);
+            int alternative = 1 - Equipment.ActiveWeaponSet;
+            var backup = Equipment.WeaponOfSet(alternative);
+            return backup != null && !backup.IsRanged && Inventory.RequestWeaponSet(alternative, out _);
         }
 
         bool Level.ITrainingBotBody.HasSpaceFor(ItemData item, bool unique)
         {
             if (inventory == null) return false;
-            if (inventory.FindFreeOrigin(item.EffectiveFootprint).x >= 0) return true;
+            if (Inventory.FindFreeOrigin(item.EffectiveFootprint).x >= 0) return true;
             if (unique || item.IsEquippable) return false;
-            foreach (var slot in inventory.Slots)
-                if (slot.Instance == null && slot.Item == item && slot.Count < item.StackLimitForFootprint)
+            var bag = Inventory;
+            for (int i = 0; i < bag.StackCount; i++)
+            {
+                var slot = bag.EntryAt(i);
+                if (slot.Instance == null && ReferenceEquals(slot.Item, item) && slot.Count < item.StackLimitForFootprint)
                     return true;
+            }
             return false;
         }
 
         Component ITrainingFighter.Actor => this;
         ITrainingLoadout ITrainingFighter.Loadout => loadout != null ? loadout : null;
         IDashMotion ITrainingFighter.Movement => movement != null ? movement : null;
-        Components.IArmorSource IPreviewBody.Armor => equipment;
+        Components.IArmorSource IPreviewBody.Armor => Equipment;
         ICharacterPose IPreviewBody.Class => Class;
         IWeaponPose IPreviewBody.ActiveWeapon => ActiveWeapon;
         IWeaponPose IPreviewBody.HeldMeleeWeapon => HeldMeleeWeapon;
         IWeaponPose IPreviewBody.OffhandWeapon => OffhandWeapon;
-        IHeldItem IPreviewBody.HeldItem => inventory != null ? inventory.HeldItem : null;
-        ulong IPreviewBody.HeldStackId => inventory != null ? inventory.HeldStackId : 0;
+        IHeldItem IPreviewBody.HeldItem => inventory != null ? Inventory.HeldItem : null;
+        ulong IPreviewBody.HeldStackId => inventory != null ? Inventory.HeldStackId : 0;
         internal Transform PreviewAimTransform => look != null ? look.AimTransform : null;
         internal Transform PreviewCameraArms => loadout != null ? loadout.CameraArms : null;
         internal Transform PreviewCameraWeapon => loadout != null ? loadout.CameraWeapon : null;
@@ -435,8 +442,8 @@ namespace Emberdelve.Player
         bool IPreviewBody.PrimaryHeld => Input != null && Input.PrimaryHeld;
         bool IPreviewBody.PrimaryPressed => Input != null && Input.PrimaryPressed;
         bool IPreviewBody.GameplayInputEnabled => Input != null && Input.GameplayInputEnabled;
-        bool IPreviewBody.ShotPrepared => skills != null && skills.PreparedSlot >= 0;
-        bool IPreviewBody.SuppressPrimary => skills != null && skills.SuppressPrimary;
+        bool IPreviewBody.ShotPrepared => skills != null && Skills.PreparedSlot >= 0;
+        bool IPreviewBody.SuppressPrimary => skills != null && Skills.SuppressPrimary;
         IPreviewHealth IPreviewBody.Vitals => health != null ? health : null;
         void IPreviewBody.BindGuard(IPreviewGuardModel model) => _guardModel = model;
 
@@ -445,19 +452,19 @@ namespace Emberdelve.Player
         public PlayerLook Look => look;
         public HealthComponent Health => health;
         public ManaComponent Mana => mana;
-        public StatusComponent Status => status;
-        public SkillCaster Skills => skills;
-        public Inventory Inventory => inventory;
-        ICarriedLoot IInteractionActor.Inventory => inventory ? inventory : null;
-        public Equipment Equipment => equipment;
+        public ITrainingStatus Status => status ? status as ITrainingStatus : null;
+        public ITrainingSkills Skills => skills ? skills as ITrainingSkills : null;
+        public ITrainingBag Inventory => inventory ? inventory as ITrainingBag : null;
+        ICarriedLoot IInteractionActor.Inventory => Inventory;
+        public ITrainingEquipment Equipment => equipment ? equipment as ITrainingEquipment : null;
         public ClassLoadout Loadout => loadout;
         public CharacterClassData Class => _class;
         float IHudActor.CurrentMana => mana != null ? mana.CurrentMana : 0f;
         float IHudActor.MaxMana => mana != null ? mana.MaxMana : 0f;
         IPreviewSpectator IHudActor.Spectator => GetComponent<IPreviewSpectator>();
         IWeaponCard IHudActor.Weapon => loadout != null ? loadout.ActiveWeapon : null;
-        IWeaponCard IHudActor.Ranged => TryGetComponent<RangedCombat>(out var ranged) ? ranged.Weapon : null;
-        bool IHudActor.RangedEnabled => TryGetComponent<RangedCombat>(out var ranged) && ranged.enabled;
+        IWeaponCard IHudActor.Ranged => TryGetComponent<Level.ITrainingRanged>(out var ranged) ? ranged.Weapon : null;
+        bool IHudActor.RangedEnabled => TryGetComponent<Level.ITrainingRanged>(out var ranged) && ranged.enabled;
         IItemCard IHudActor.Held => Inventory != null ? Inventory.HeldItem : null;
         int IHudActor.WeaponSet => Equipment != null ? Equipment.ActiveWeaponSet : 0;
         bool IHudActor.HasSkills => Skills != null;
@@ -528,10 +535,10 @@ namespace Emberdelve.Player
         public WeaponData OffhandWeapon => _offhand != null ? _offhand : (_class != null && !KitIsItems ? _class.offhandShield : null);
 
         /// <summary>U5A: the class kit lives in the hand slots as items, so an empty hand stays empty (no class shield or weapon comes back).</summary>
-        private bool KitIsItems => equipment != null && equipment.KitIsItems;
+        private bool KitIsItems => equipment != null && Equipment.KitIsItems;
 
         /// <summary>Passive modifiers resolved from the class kit. Null until the class has been applied.</summary>
-        public CharacterStatStack Stats => skills != null ? skills.Stats : null;
+        public CharacterStatStack Stats => skills != null ? Skills.Stats : null;
 
         /// <summary>
         /// The live six-attribute / derived-vital owner (Docs/Design/ATTRIBUTES.md). Distinct from
@@ -551,24 +558,24 @@ namespace Emberdelve.Player
                 CharacterStatStack modifiers = Stats;
                 int attributesVersion = _attributeStats != null ? _attributeStats.Version : 0;
                 int modifiersVersion = modifiers != null ? modifiers.Version : 0;
-                int statusVersion = status != null ? status.Version : 0;
+                int statusVersion = status != null ? Status.Version : 0;
                 if (!_effectiveStatsSnapshotCached
                     || _effectiveStatsSnapshotRevision != _effectiveStatsRevision
                     || _effectiveStatsSnapshotClass != _class
                     || _effectiveStatsSnapshotEquipment != equipment
-                    || _effectiveStatsSnapshotStatus != status
+                    || _effectiveStatsSnapshotStatus != Status
                     || _effectiveStatsSnapshotModifiers != modifiers
                     || _effectiveStatsSnapshotAttributesVersion != attributesVersion
                     || _effectiveStatsSnapshotModifiersVersion != modifiersVersion
                     || _effectiveStatsSnapshotStatusVersion != statusVersion)
                 {
                     _effectiveStatsSnapshot = EffectiveStatsResolver.Capture(_class, _attributeStats,
-                        modifiers, equipment != null ? equipment.WornInstances : null, status, _defense);
+                        modifiers, equipment != null ? Equipment.WornInstances : null, Status, _defense);
                     _effectiveStatsSnapshotCached = true;
                     _effectiveStatsSnapshotRevision = _effectiveStatsRevision;
                     _effectiveStatsSnapshotClass = _class;
                     _effectiveStatsSnapshotEquipment = equipment;
-                    _effectiveStatsSnapshotStatus = status;
+                    _effectiveStatsSnapshotStatus = Status;
                     _effectiveStatsSnapshotModifiers = modifiers;
                     _effectiveStatsSnapshotAttributesVersion = attributesVersion;
                     _effectiveStatsSnapshotModifiersVersion = modifiersVersion;
@@ -632,7 +639,7 @@ namespace Emberdelve.Player
             // never while editor tooling wires the user's open scene.
             if (Application.isPlaying) DisableLegacyCameraFill(look != null ? look.AimTransform : null);
             if (health == null) health = GetComponent<HealthComponent>();
-            if (inventory == null) inventory = GetComponent<Inventory>();
+            if (inventory == null) inventory = GetComponent<ITrainingBag>() as MonoBehaviour;
             if (loadout == null) loadout = GetComponent<ClassLoadout>();
             if (movement != null) movement.SetFlowSource(this);
 
@@ -640,13 +647,9 @@ namespace Emberdelve.Player
             // scene, so a rig built before this milestone still gets them, and a rebuilt scene simply has
             // them already.
             if (mana == null) mana = ManaComponent.Ensure(gameObject);
-            if (status == null) status = StatusComponent.Ensure(gameObject);
-            if (equipment == null) equipment = Equipment.Ensure(gameObject);
-            if (skills == null)
-            {
-                skills = GetComponent<SkillCaster>();
-                if (skills == null) skills = gameObject.AddComponent<SkillCaster>();
-            }
+            if (status == null) status = (MonoBehaviour)TrainingScene.EnsureStatus(gameObject);
+            if (equipment == null) equipment = (MonoBehaviour)TrainingScene.EnsureEquipment(gameObject);
+            if (skills == null) skills = (MonoBehaviour)TrainingScene.EnsureSkills(gameObject);
 
             if (_attributeStats == null) _attributeStats = new StatsComponent();
 
@@ -659,9 +662,9 @@ namespace Emberdelve.Player
                 return;
             }
 
-            _combatId = CombatRegistry.AllocateId();
+            _combatId = TrainingScene.Roster.AllocateId();
             _playerId = _combatId;
-            CombatRegistry.Register(_combatId, this);
+            TrainingScene.Roster.Register(_combatId, this);
             _registered = true;
 
             _hitVolumes = TrainingScene.CreateVolumes(gameObject, 0.92f, 1.68f);
@@ -754,7 +757,7 @@ namespace Emberdelve.Player
         {
             if (_attributeStats == null) return;
 
-            _attributeStats.RebuildFromInstances(equipment != null ? equipment.WornInstances : null);
+            _attributeStats.RebuildFromInstances(equipment != null ? Equipment.WornInstances : null);
         }
 
         /// <summary>
@@ -835,12 +838,12 @@ namespace Emberdelve.Player
         private void OnPlayerDied()
         {
             _impactGuard.Reset();
-            GetComponent<RangedCombat>()?.CancelDraw();
-            if (skills != null) skills.HandleDeath();
+            GetComponent<Level.ITrainingRanged>()?.CancelDraw();
+            if (skills != null) Skills.HandleDeath();
             if (movement != null) movement.CancelDash();
             // On a client the bodies of others have no live capsule and the own body cannot block its owner.
             if (movement != null && PlayerView.SceneMode != LaunchMode.Client) movement.BeginCorpse();
-            if (status != null) status.ClearStatuses();
+            if (status != null) Status.ClearStatuses();
             SetGuardHeld(false);
         }
 
@@ -857,14 +860,14 @@ namespace Emberdelve.Player
             if (mana != null) mana.Changed -= OnManaChanged;
             if (movement != null) movement.DashEnded -= OnDashEnded;
 
-            CombatRegistry.Unregister(_combatId, this);
+            TrainingScene.Roster.Unregister(_combatId, this);
         }
 
         // ---- R1c3: dash result reporting / rollback ----
 
         private void OnDashEnded(int activationId, Vector3 endPosition)
         {
-            if (CombatRegistry.TryScene(out ICombatAuthority authority))
+            if (TrainingScene.Roster.TryScene(out ICombatAuthority authority))
             {
                 authority.ReportDashResult(CombatSender, _combatId, activationId, endPosition, out _);
             }
@@ -892,7 +895,7 @@ namespace Emberdelve.Player
             _class = data;
             _mainHand = null;
             _offhand = null;
-            equipment.Initialize(this);
+            Equipment.Initialize(this);
             if (loadout != null) loadout.InitializeReplicatedClass(data, config, this);
             TrainingScene.BindAvatar(this);
         }
@@ -1012,7 +1015,7 @@ namespace Emberdelve.Player
                     : stats.Multiplier(SkillStat.MeleeDamage);
             }
 
-            if (status != null) multiplier *= status.OutgoingDamageMultiplier;
+            if (status != null) multiplier *= Status.OutgoingDamageMultiplier;
 
             return Mathf.Max(0f, multiplier);
         }
@@ -1043,7 +1046,7 @@ namespace Emberdelve.Player
             EffectiveStatsSnapshot snapshot = EffectiveStats;
             if (snapshot.IsReady) return snapshot.GetFlatWeaponDamageBonus(weapon);
 
-            IReadOnlyList<ItemInstance> worn = equipment != null ? equipment.WornInstances : null;
+            IReadOnlyList<IItemDescription> worn = equipment != null ? Equipment.WornInstances : null;
             if (worn == null || worn.Count == 0) return 0f;
 
             WeaponBaseDamageChannel channel = weapon.IsRanged
@@ -1052,7 +1055,7 @@ namespace Emberdelve.Player
             float total = 0f;
             for (int i = 0; i < worn.Count; i++)
             {
-                ItemInstance item = worn[i];
+                IItemDescription item = worn[i];
                 if (item == null) continue;
                 IReadOnlyList<AffixRecord> affixes = item.Affixes;
                 if (affixes == null) continue;
@@ -1100,16 +1103,16 @@ namespace Emberdelve.Player
         public void ApplyStatus(StatusSpec spec, int sourceCombatId)
         {
             if (status == null || IsDead) return;
-            status.ApplyStatus(spec, sourceCombatId);
+            Status.ApplyStatus(spec, sourceCombatId);
         }
 
         public void ClearStatuses()
         {
             if (status == null) return;
-            status.ClearStatuses();
+            Status.ClearStatuses();
         }
 
-        public bool HasStatus(StatusKind kind) => status != null && status.HasStatus(kind);
+        public bool HasStatus(StatusKind kind) => status != null && Status.HasStatus(kind);
 
         /// <summary>
         /// Only the combat authority calls this. A player object never applies damage to itself,
@@ -1138,7 +1141,7 @@ namespace Emberdelve.Player
             {
                 if (IsDead || IsExtracted) return CombatReactionState.None;
                 if (PlayerView.SceneMode == LaunchMode.Client) return CombatReactionState.None;
-                return CombatRegistry.TryScene(out ICombatAuthority authority) && authority is ICombatReactionSource source
+                return TrainingScene.Roster.TryScene(out ICombatAuthority authority) && authority is ICombatReactionSource source
                     && source.TryGetCombatReaction(_combatId, out CombatReactionState state) ? state : CombatReactionState.None;
             }
         }
@@ -1159,7 +1162,7 @@ namespace Emberdelve.Player
             if (PlayerView.SceneMode == LaunchMode.Client) return;
             WeaponData weapon = ActiveWeapon;
             int epoch = weapon != null ? weapon.GetInstanceID() : 0;
-            if (CombatRegistry.TryScene(out ICombatAuthority authority)
+            if (TrainingScene.Roster.TryScene(out ICombatAuthority authority)
                 && authority.TryGetKit(_combatId, out KitView kit)) epoch = kit.Epoch;
             _impactGuard.Update(weapon != null && weapon.CanImpactGuard && IsGuardingWithDefense(Defense),
                 _guardHeld, epoch, AuthorityClock(), weapon != null ? weapon.impactGuardDuration : 0f,
@@ -1218,7 +1221,7 @@ namespace Emberdelve.Player
             Vector3 along = end - start;
             Vector3 ahead = start + along.normalized * Mathf.Max(along.magnitude, 1.5f);
             return !(TryGetGuardGripHitShape(out HitShape grip)
-                && SwingGeometry.SegmentDistance(start, ahead, grip.A, grip.B, out _) <= grip.Radius + Mathf.Max(0f, radius));
+                && TrainingScene.GripDistance(start, ahead, grip.A, grip.B) <= grip.Radius + Mathf.Max(0f, radius));
         }
 
         public bool TryGetBowGuard(out BowGuardShape shape)
@@ -1266,7 +1269,7 @@ namespace Emberdelve.Player
             DefenseProfile defense = Defense;
             WeaponData weapon = ActiveWeapon;
             if (!IsGuardingWithDefense(defense) || weapon == null || weapon.IsRanged || !weapon.CanBlock || defense.HasShield) return false;
-            if (CombatRegistry.TryScene(out ICombatAuthority authority)
+            if (TrainingScene.Roster.TryScene(out ICombatAuthority authority)
                 && authority is ICombatFlowState flow && flow.IsSwingInProgress(_combatId)) return false;
             Vector3 aim = AimDirection;
             if (aim.sqrMagnitude < 0.0001f) return false;
@@ -1278,7 +1281,7 @@ namespace Emberdelve.Player
 
         public bool TryGetGuardReduction(in DamageInfo incoming, out float reduction)
         {
-            CombatFlowTuning tuning = CombatRegistry.TryScene(out ICombatAuthority authority) && authority is IPreviewCombatTiming local
+            CombatFlowTuning tuning = TrainingScene.Roster.TryScene(out ICombatAuthority authority) && authority is IPreviewCombatTiming local
                 ? local.Flow : CombatFlowTuning.Default;
             if (TryResolveGuard(incoming, tuning, out GuardResult result))
             {
@@ -1378,7 +1381,7 @@ namespace Emberdelve.Player
 
         private static float AuthorityClock()
         {
-            if (CombatRegistry.TryScene(out ICombatAuthority authority) && authority is IPreviewCombatTiming local) return local.Now;
+            if (TrainingScene.Roster.TryScene(out ICombatAuthority authority) && authority is IPreviewCombatTiming local) return local.Now;
             return Time.time;
         }
 
@@ -1407,14 +1410,14 @@ namespace Emberdelve.Player
             get
             {
                 if (!_guardHeld) return false;
-                float ready = CombatRegistry.TryScene(out ICombatAuthority authority) && authority is IPreviewCombatTiming local
+                float ready = TrainingScene.Roster.TryScene(out ICombatAuthority authority) && authority is IPreviewCombatTiming local
                     ? local.GuardReadySeconds : CombatFlowTuning.DefaultGuardReadySeconds;
                 return Rules.CombatMath.GuardReadySeconds(_guardHeldSince, AuthorityClock(), ready);
             }
         }
 
         private bool OwnSwingRunning =>
-            CombatRegistry.TryScene(out ICombatAuthority authority)
+            TrainingScene.Roster.TryScene(out ICombatAuthority authority)
             && authority is ICombatFlowState flow && flow.IsSwingInProgress(_combatId);
 
         public void PlaySwingVisual(WeaponData weapon, SwingPatternData pattern)
@@ -1440,9 +1443,9 @@ namespace Emberdelve.Player
             // D3c: worn gear's authored penalty joins the held weapons' in the same factor (counted here and nowhere else).
             float factor = Rules.CombatMath.HeldFactor(main != null ? main.heldMoveSpeedPenalty : 0f,
                 off != null && offContributes ? off.heldMoveSpeedPenalty : 0f,
-                equipment != null ? equipment.MoveSpeedPenaltyPoints : 0f);
+                equipment != null ? Equipment.MoveSpeedPenaltyPoints : 0f);
 
-            if (CombatRegistry.TryScene(out ICombatAuthority authority) && authority is ICombatFlowState flow)
+            if (TrainingScene.Roster.TryScene(out ICombatAuthority authority) && authority is ICombatFlowState flow)
             {
                 factor *= flow.GetMoveFactor(_combatId);
             }
@@ -1475,7 +1478,7 @@ namespace Emberdelve.Player
         public void SetInputEnabled(bool enabled)
         {
             enabled = enabled && !IsInFloorTransit;
-            if (!enabled) GetComponent<RangedCombat>()?.CancelDraw();
+            if (!enabled) GetComponent<Level.ITrainingRanged>()?.CancelDraw();
             Input?.SetGameplayInputEnabled(enabled);
         }
     }

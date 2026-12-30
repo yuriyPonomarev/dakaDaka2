@@ -26,11 +26,16 @@ namespace Emberdelve.Flow
     {
         public int PlayerId;
         public int PartyId;
-        public PlayerRig Rig;
+        private MonoBehaviour _participant;
+        public ITrainingMember Rig
+        {
+            get => _participant ? _participant as ITrainingMember : null;
+            internal set => _participant = (MonoBehaviour)value;
+        }
         public IPreviewArrival Traveler => Rig != null ? Rig : null;
         ITrainingBotBody ITrainingSeat.Body => Rig != null ? Rig : null;
         public CharacterClassData Class;
-        public Inventory Inventory;
+        public ITrainingBag Inventory;
         public bool IsLocal;
         public bool IsBot { get; internal set; }
         internal bool AwaitingInitialFloor;
@@ -60,7 +65,7 @@ namespace Emberdelve.Flow
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class RunDirector : MonoBehaviour, ITrainingMatch, IPreviewLayout, IHudSession, IPreviewSealHost, IExtractionSink, ILootHost, ICountedLootHost, IInstanceLootHost,
-        IEnemyDropHost, IRaidSessionHost, ILocalPlayerSource, IEffectsMenuHost, IExtractionFloorSource, IInteractionRulesSource, IInteractionAdmissionSource, IGroundItemSink, IGroundStackSink
+        IEnemyDropHost, IRaidSessionHost, ILocalPlayerSource, IEffectsMenuHost, IExtractionFloorSource, IInteractionRulesSource, IInteractionAdmissionSource
     {
         // A training scene can have several independent thresholds. Give each its own cooldown.
         Action<Transform> IPreviewSealHost.CreateSeal()
@@ -121,10 +126,11 @@ namespace Emberdelve.Flow
 
         [Header("Scene wiring")]
         [Tooltip("The locally controlled player's rig (party 0). More players join through TryJoin / SpawnPlayer.")]
-        [SerializeField] private PlayerRig playerRig;
+        [SerializeField] private MonoBehaviour playerRig;
+        private ITrainingMember ScenePlayer => playerRig ? playerRig as ITrainingMember : null;
 
         [Header("Network (U3A2)")]
-        [Tooltip("The run is hosted for networked players: Start does not join the scene rig (players come from TrySpawnNetworkPlayer) and nothing here touches the pointer. Off for the offline game.")]
+        [Tooltip("The run is hosted for networked players: Start does not join the scene rig and nothing here touches the pointer. Off for the offline game.")]
         [SerializeField] private bool serverMode;
         [Tooltip("Classes a network client may ask for by id (the server's approved catalog). The fallback class is always approved.")]
         [SerializeField] private CharacterClassData[] approvedClasses;
@@ -149,7 +155,6 @@ namespace Emberdelve.Flow
         private readonly Dictionary<int, PlayerSession> _byPlayerId = new Dictionary<int, PlayerSession>();
         private PlayerSession _local;
         private int _spawnedCount;
-        private int _networkSpawnCount;
         private string _runtimeDungeonSceneName;
         private PlayerSession _pendingExtraction;
         private float _nextExtractionSettlementAttemptAt;
@@ -283,14 +288,14 @@ namespace Emberdelve.Flow
         /// gameplay rule: interactions, loot, extraction and combat all name their actor.
         /// </summary>
         public PlayerSession LocalSession => _local;
-        public int LocalPlayerId => _local != null ? _local.PlayerId : (!IsServerMode && playerRig != null ? playerRig.PlayerId : GameEvents.NoPlayer);
+        public int LocalPlayerId => _local != null ? _local.PlayerId : (!IsServerMode && ScenePlayer != null ? ScenePlayer.PlayerId : GameEvents.NoPlayer);
 
         /// <summary>The locally controlled rig (presentation only). Null on a server with no local player.</summary>
-        public PlayerRig Player => _local != null ? _local.Rig : (IsServerMode ? null : playerRig);
+        public ITrainingMember Player => _local != null ? _local.Rig : (IsServerMode ? null : ScenePlayer);
 
         /// <summary>
         /// U3A2: this process hosts the run for networked players (dedicated server or host): the scene rig is not
-        /// joined, players enter through <see cref="TrySpawnNetworkPlayer(GameObject, string, out PlayerRig, out string)"/>, and
+        /// joined, players enter through the fixture admission methods, and
         /// <see cref="Player"/> is whatever local player (host) was admitted, else null. False for the offline game.
         /// </summary>
         public bool IsServerMode =>
@@ -400,7 +405,7 @@ namespace Emberdelve.Flow
         public RunState LocalPlayerState => _local != null ? _local.State : _state;
 
         /// <summary>The local player's bag (presentation only).</summary>
-        public Inventory Inventory => _local != null ? _local.Inventory : null;
+        public ITrainingBag Inventory => _local != null ? _local.Inventory : null;
         public int Kills => _local != null ? _local.Kills : 0;
         public int ItemsCollected => _local != null && _local.Inventory != null ? _local.Inventory.LifetimeCollected : 0;
         public int LootValue => _local != null && _local.Inventory != null ? _local.Inventory.RecoveredValue : 0;
@@ -494,20 +499,20 @@ namespace Emberdelve.Flow
         /// R4/R5: this raid's seed and its one item-identity issuer. Created in Awake, once per run (a retry loads
         /// the scene again and gets a new session), and shared by chests, enemy drops, the starting kit and pickups.
         /// </summary>
-        public RaidSession Session { get; private set; }
+        public ITrainingLoot Session { get; private set; }
         internal ulong? EncounterSeed => Session?.RaidSeed;
 
         /// <summary>Containers built from the layout asset, created once per run scene.</summary>
-        public ChestSpawner Chests { get; private set; }
-        internal IPreviewChests FloorChests => Chests != null ? Chests : null;
+        public IPreviewChests Chests { get; private set; }
+        internal IPreviewChests FloorChests => (Chests as Component) != null ? Chests : null;
 
         /// <summary>True while the satchel screen has the pointer.</summary>
         public bool InventoryOpen { get; private set; }
-        bool IEffectsMenuHost.PlayerReady => Player;
-        bool IEffectsMenuHost.MenuRunning => Player && Player.Input != null && State == RunState.Running && LocalPlayerState == RunState.Running;
-        bool IEffectsMenuHost.MenuDismissed => !Player || Player.Input == null || Player.Input.PausePressed || Player.Input.InventoryPressed;
+        bool IEffectsMenuHost.PlayerReady => Player != null;
+        bool IEffectsMenuHost.MenuRunning => Player != null && Player.Input != null && State == RunState.Running && LocalPlayerState == RunState.Running;
+        bool IEffectsMenuHost.MenuDismissed => Player == null || Player.Input == null || Player.Input.PausePressed || Player.Input.InventoryPressed;
         bool IEffectsMenuHost.CanOpenEffects => !InventoryOpen && !TrainingScene.InventoryFocused()
-            && Player && Player.Input != null && Player.Input.GameplayInputEnabled;
+            && Player != null && Player.Input != null && Player.Input.GameplayInputEnabled;
 
         void IEffectsMenuHost.ShowEffects(object owner, bool show)
         {
@@ -518,19 +523,20 @@ namespace Emberdelve.Flow
         private void Awake()
         {
             ulong raidSeed = RunContext.ResolveRaidSeed(out string seedSource);
-            Session = RaidSession.Begin(raidSeed, seedSource);
+            Session = TrainingScene.CreateLoot(raidSeed, seedSource);
+            Session.Bind(this);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             // The raid seed derives every loot outcome of the raid: it is never written to a release log.
             Debug.Log($"[Emberdelve][Raid] {Session}");
 #endif
-            EnemyAgent.ResetDropKeys();
+            TrainingScene.ResetDropKeys();
 
             if (config != null)
             {
                 config.EnsureValid();
 
                 // R7: the hostility switch is per-run state, set from data when the run starts and cleared with the registry.
-                CombatTeams.FriendlyFire = config.friendlyFire;
+                TrainingScene.Roster.SetFriendlyFire(config.friendlyFire);
 
                 // R3: the run's one item catalog is validated once, up front. An invalid catalog is a data error
                 // that makes every gear mint refuse, so it is reported here rather than item by item.
@@ -653,8 +659,8 @@ namespace Emberdelve.Flow
             if (_started) return;
             if (RoyaleMode.HasValue)
             {
-                Chests = ChestSpawner.Ensure(layout, config, this);
-                var initialMap = FindFirstObjectByType<DungeonModuleSceneAssembler>(FindObjectsInactive.Include);
+                Chests = TrainingScene.CreateChests(layout, config, this);
+                var initialMap = TrainingScene.InitialMap();
                 if (!FloorCoordinator.TryAdoptInitialMap(initialMap, out string preparationReason))
                 { Debug.LogError("[RunDirector] Initial Royale map is not ready: " + preparationReason, this); return; }
             }
@@ -664,20 +670,20 @@ namespace Emberdelve.Flow
                 return;
             }
 
-            if (playerRig == null)
+            if (ScenePlayer == null)
             {
-                Debug.LogError("[RunDirector] No PlayerRig assigned; the run cannot start.", this);
+                Debug.LogError("[RunDirector] No ITrainingMember assigned; the run cannot start.", this);
                 return;
             }
 
             // The scene's own rig is the locally controlled player of party 0. Further players join through TryJoin.
-            if (!TryJoin(playerRig, 0, true, out string joinReason))
+            if (!TryJoin(ScenePlayer, 0, true, out string joinReason))
             {
                 Debug.LogError("[RunDirector] The scene player could not join the run: " + joinReason, this);
                 return;
             }
 
-            CharacterClassData classData = _local != null ? _local.Class : ClassFor(playerRig);
+            CharacterClassData classData = _local != null ? _local.Class : ClassFor(ScenePlayer);
 
             _startedAt = Time.unscaledTime;
             _started = true;
@@ -686,10 +692,10 @@ namespace Emberdelve.Flow
 
             // Containers come from the layout asset through the run layer, because a chest hands its loot to the
             // run host and the run host is what decides whether the player can actually carry it.
-            Chests = ChestSpawner.Ensure(layout, config, this);
+            Chests = TrainingScene.CreateChests(layout, config, this);
 
             GameEvents.RaiseObjective(config != null ? config.objectiveText : "Survive and extract");
-            GameEvents.RaiseStatusLine(playerRig.PlayerId, classData != null ? classData.displayName : "Class");
+            GameEvents.RaiseStatusLine(ScenePlayer.PlayerId, classData != null ? classData.displayName : "Class");
 
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
@@ -707,12 +713,12 @@ namespace Emberdelve.Flow
             GameEvents.DamageDealt += HandleDamageDealt;
             SetState(RunState.Running);
 
-            Chests = ChestSpawner.Ensure(layout, config, this);
+            Chests = TrainingScene.CreateChests(layout, config, this);
             GameEvents.RaiseObjective(config != null ? config.objectiveText : "Survive and extract");
             Debug.Log("[Emberdelve][RunDirector] server mode: running with 0 players (role " + PlayerView.SceneMode + ")");
         }
 
-        private CharacterClassData ClassFor(PlayerRig rig) => RunContext.GetSelectedClassOrDefault(fallbackClass);
+        private CharacterClassData ClassFor(ITrainingMember rig) => RunContext.GetSelectedClassOrDefault(fallbackClass);
 
         /// <summary>
         /// Resolves a class id string a network client asked for against the server's approved classes (case-insensitive).
@@ -750,19 +756,19 @@ namespace Emberdelve.Flow
         /// <paramref name="requestedParty"/> is negative), applies the class with the raid's issuer, hooks its death, and records its
         /// session. Refuses a duplicate rig, a full party (<c>GameConfig.maxPartySize</c>, at most 3) and a run that already ended.
         /// </summary>
-        public bool TryJoin(PlayerRig rig, int requestedParty, bool locallyControlled, out string reason)
+        public bool TryJoin(ITrainingMember rig, int requestedParty, bool locallyControlled, out string reason)
         {
             return TryJoin(rig, requestedParty, locallyControlled, ClassFor(rig), out reason);
         }
 
         /// <summary>Admits a rig with the trusted host-selected class for that player.</summary>
-        public bool TryJoin(PlayerRig rig, int requestedParty, bool locallyControlled,
+        public bool TryJoin(ITrainingMember rig, int requestedParty, bool locallyControlled,
             CharacterClassData selectedClass, out string reason)
         {
             return TryJoinCore(rig, requestedParty, locallyControlled, selectedClass, 1, false, out reason);
         }
 
-        private bool TryJoinCore(PlayerRig rig, int requestedParty, bool locallyControlled,
+        private bool TryJoinCore(ITrainingMember rig, int requestedParty, bool locallyControlled,
             CharacterClassData selectedClass, int floor, bool bot, out string reason)
         {
             reason = null;
@@ -783,13 +789,13 @@ namespace Emberdelve.Flow
 
             // R1c1: the admitted player owns its rig's combat id as a command sender (sender id = the player id this
             // session is keyed by). Bound before anything else about the rig changes; a refusal leaves it untouched.
-            if (!CombatSenders.Bind(CombatSenderId.ForPlayer(rig.PlayerId), rig.CombatId, out reason)) return false;
+            if (!TrainingScene.Roster.Bind(rig.PlayerId, rig.CombatId, out reason)) return false;
 
             rig.AssignParty(party, locallyControlled);
             if (RoyaleMode.HasValue) rig.SetRoyaleFloor(floor);
 
             // R4: the bag mints its starting kit from the raid's one issuer, not from a private one.
-            if (rig.Inventory != null) rig.Inventory.SetIssuer(Session.Issuer);
+            if (rig.Inventory != null) Session.Attach(rig.Inventory);
 
             rig.ApplyClass(selectedClass, config);
 
@@ -825,7 +831,7 @@ namespace Emberdelve.Flow
             if (locallyControlled && _local == null)
             {
                 _local = session;
-                playerRig = rig;
+                playerRig = (MonoBehaviour)rig;
                 // A host joins after the server run has started. Its class/kit events fired
                 // before LocalPlayerId was bound, so presentation must now seed from the live rig.
                 if (_started) GameEvents.RaisePlayerRunState(session.PlayerId, session.State);
@@ -840,7 +846,7 @@ namespace Emberdelve.Flow
         {
             reason = null;
             int cap = RoyaleMode.HasValue ? (int)RoyaleMode.Value
-                : config != null ? Mathf.Clamp(config.maxPartySize, 1, 3) : CombatTeams.DefaultMaxPartySize;
+                : config != null ? Mathf.Clamp(config.maxPartySize, 1, 3) : Rules.TrainingTeams.PartyLimit;
             if (_partySizeOverride > 0) cap = Mathf.Min(cap, _partySizeOverride); // U3B3 proof switch (-ember-net-party-size)
             party = requestedParty;
             if (party < 0)
@@ -884,18 +890,18 @@ namespace Emberdelve.Flow
         /// off because only a locally controlled rig presents), placed at <paramref name="position"/>, and admitted with
         /// <see cref="TryJoin"/> as a remote-controlled player: its gameplay input is off and nothing reads this process's keyboard for it.
         /// </summary>
-        public PlayerRig SpawnPlayer(Vector3 position, Quaternion rotation, int requestedParty, out string reason)
+        public ITrainingMember SpawnPlayer(Vector3 position, Quaternion rotation, int requestedParty, out string reason)
         {
-            return SpawnPlayer(position, rotation, requestedParty, ClassFor(_local != null ? _local.Rig : playerRig), out reason);
+            return SpawnPlayer(position, rotation, requestedParty, ClassFor(_local != null ? _local.Rig : ScenePlayer), out reason);
         }
 
         /// <summary>Spawns one remote rig with an explicit class selected by the trusted run host.</summary>
-        public PlayerRig SpawnPlayer(Vector3 position, Quaternion rotation, int requestedParty,
+        public ITrainingMember SpawnPlayer(Vector3 position, Quaternion rotation, int requestedParty,
             CharacterClassData selectedClass, out string reason)
         {
             reason = null;
             if (selectedClass == null) { reason = "no class selected"; return null; }
-            PlayerRig template = _local != null ? _local.Rig : playerRig;
+            ITrainingMember template = _local != null ? _local.Rig : ScenePlayer;
             if (template == null) { reason = "no template rig"; return null; }
 
             // Refuse before cloning anything: a full party must not leave a half-joined rig in the scene.
@@ -905,23 +911,9 @@ namespace Emberdelve.Flow
             _spawnedCount++;
             clone.name = $"{template.gameObject.name}_P{_spawnedCount + 1}";
 
-            Camera[] cameras = clone.GetComponentsInChildren<Camera>(true);
-            for (int i = 0; i < cameras.Length; i++)
-            {
-                cameras[i].enabled = false;
-                cameras[i].gameObject.tag = "Untagged";
-                AudioListener listener = cameras[i].GetComponent<AudioListener>();
-                if (listener != null) listener.enabled = false;
-            }
-
-            ClassLoadout inheritedLoadout = clone.GetComponent<ClassLoadout>();
-            if (inheritedLoadout != null) inheritedLoadout.DiscardInheritedVisuals();
-
-            Light[] lights = clone.GetComponentsInChildren<Light>(true);
-            for (int i = 0; i < lights.Length; i++) lights[i].enabled = false;
-
-            PlayerRig rig = clone.GetComponent<PlayerRig>();
-            if (rig == null) { Destroy(clone); reason = "template has no PlayerRig"; return null; }
+            StripPresentation(clone);
+            ITrainingMember rig = clone.GetComponent<ITrainingMember>();
+            if (rig == null) { Destroy(clone); reason = "template has no ITrainingMember"; return null; }
 
             // Whatever the template carried is not this player's: start from empty hands and an empty bag.
             if (rig.Equipment != null) rig.Equipment.Clear();
@@ -939,86 +931,6 @@ namespace Emberdelve.Flow
 
         // ---- U3A2: network seams. No networking types here: the Net assembly calls these and then spawns its NetworkObject. ----
 
-        /// <summary>Spawns and admits a remote-controlled player from <paramref name="prefab"/> with the approved class named by <paramref name="classId"/>.</summary>
-        public bool TrySpawnNetworkPlayer(GameObject prefab, string classId, out PlayerRig rig, out string reason)
-        {
-            return TrySpawnNetworkPlayer(prefab, classId, false, out rig, out reason);
-        }
-
-        /// <summary>As above; <paramref name="locallyControlled"/> admits the host's own presenting player (camera and input stay as authored).</summary>
-        public bool TrySpawnNetworkPlayer(GameObject prefab, string classId, bool locallyControlled, out PlayerRig rig, out string reason)
-        {
-            rig = null;
-            if (!TryResolveClass(classId, out CharacterClassData selected))
-            {
-                reason = "class '" + (classId ?? "") + "' is not approved";
-                return false;
-            }
-
-            return TrySpawnNetworkPlayer(prefab, selected, locallyControlled, out rig, out reason);
-        }
-
-        /// <summary>
-        /// Instantiates <paramref name="prefab"/> at the first free layout spawn and admits it with <see cref="TryJoin"/>
-        /// (auto-filled party, trusted class, sender bound) BEFORE the caller spawns the network object, so nothing is ever
-        /// half admitted: on any refusal the instance is gone again and the combat registry is untouched. A remote rig has
-        /// no camera, listener or lights, no gameplay input, and is driven externally (PlayerMovement.Step).
-        /// </summary>
-        public bool TrySpawnNetworkPlayer(GameObject prefab, CharacterClassData selectedClass, bool locallyControlled,
-            out PlayerRig rig, out string reason)
-        {
-            rig = null;
-            reason = null;
-            if (_raidExpired || (_started && RaidDeadlineReached))
-            {
-                reason = "the raid timer has expired";
-                return false;
-            }
-            if (prefab == null) { reason = "no player prefab"; return false; }
-            if (selectedClass == null) { reason = "no class selected"; return false; }
-            if (_state == RunState.Dead || _state == RunState.Extracted) { reason = "the run already ended"; return false; }
-            if (locallyControlled && _local != null) { reason = "a local player is already in the run"; return false; }
-            if (!TryResolveParty(-1, out _, out reason)) return false;
-
-            PickSpawnPose(out Vector3 position, out Quaternion rotation);
-
-            GameObject instance = Instantiate(prefab, position, rotation);
-            _networkSpawnCount++;
-            instance.name = prefab.name + "_N" + _networkSpawnCount;
-
-            PlayerRig spawned = instance.GetComponent<PlayerRig>();
-            if (spawned == null)
-            {
-                Destroy(instance);
-                reason = "prefab has no PlayerRig";
-                return false;
-            }
-
-            if (!locallyControlled) StripPresentation(instance);
-
-            // Whatever the template carried is not this player's: start from empty hands and an empty bag.
-            if (spawned.Equipment != null) spawned.Equipment.Clear();
-            if (spawned.Inventory != null) spawned.Inventory.Clear();
-
-            if (!TryJoin(spawned, -1, locallyControlled, selectedClass, out reason))
-            {
-                // The rig registered itself in its Awake; take it out now instead of at the end of the frame.
-                CombatRegistry.Unregister(spawned.CombatId, spawned);
-                Destroy(instance);
-                return false;
-            }
-
-            if (!locallyControlled)
-            {
-                spawned.SetInputEnabled(false);
-                if (spawned.Movement != null) spawned.Movement.ExternalDriven = true;
-            }
-
-            rig = spawned;
-            Debug.Log($"[Emberdelve][RunDirector] network player joined id={spawned.PlayerId} party={spawned.PartyId} class={selectedClass.classId} local={locallyControlled} players={_sessions.Count}");
-            return true;
-        }
-
         internal bool TryCreateRoyaleBot(GameObject prefab, CharacterClassData selectedClass, int party,
             int floor, Vector3 position, out IPreviewArrival rig, out string reason, bool fillStartedTeamFloor = false)
         {
@@ -1030,10 +942,10 @@ namespace Emberdelve.Flow
                 || (PlayerView.SceneMode == LaunchMode.Offline && LocalSession == null)) return false;
             var instance = Instantiate(prefab, position, Quaternion.identity);
             bool committed = false;
-            var spawned = instance.GetComponent<PlayerRig>();
+            var spawned = instance.GetComponent<ITrainingMember>();
             try
             {
-                if (spawned == null) { reason = "Bot prefab has no PlayerRig"; return false; }
+                if (spawned == null) { reason = "Bot prefab has no ITrainingMember"; return false; }
                 StripPresentation(instance);
                 spawned.WireRig();
                 spawned.Equipment?.Clear(); spawned.Inventory?.Clear();
@@ -1041,9 +953,9 @@ namespace Emberdelve.Flow
                 Debug.Log($"[Emberdelve][Bots] outfit id={spawned.PlayerId} class={selectedClass.classId}: "
                     + TrainingScene.OutfitBot(spawned, Session != null ? Session.RaidSeed : 0UL));
                 spawned.SetInputEnabled(false);
-                if (spawned.Movement != null) spawned.Movement.ExternalDriven = true;
-                var melee = spawned.GetComponent<MeleeCombat>(); if (melee != null) melee.RemoteDriven = true;
-                var ranged = spawned.GetComponent<RangedCombat>(); if (ranged != null) ranged.RemoteDriven = true;
+                if (spawned.Motion != null) spawned.Motion.ExternalDriven = true;
+                var melee = instance.GetComponent<Level.ITrainingMelee>(); if (melee != null) melee.RemoteDriven = true;
+                var ranged = instance.GetComponent<Level.ITrainingRanged>(); if (ranged != null) ranged.RemoteDriven = true;
                 if (!spawned.TryBeginFloorTransit(out reason)) return false;
                 rig = spawned; committed = true; return true;
             }
@@ -1054,7 +966,7 @@ namespace Emberdelve.Flow
                     if (spawned != null)
                     {
                         RemovePlayer(spawned.PlayerId, "Bot creation failed");
-                        CombatRegistry.Unregister(spawned.CombatId, spawned);
+                        TrainingScene.Roster.Unregister(spawned.CombatId, spawned);
                     }
                     if (Application.isPlaying) Destroy(instance); else DestroyImmediate(instance);
                 }
@@ -1072,56 +984,11 @@ namespace Emberdelve.Flow
                 if (listener != null) listener.enabled = false;
             }
 
-            ClassLoadout inheritedLoadout = instance.GetComponent<ClassLoadout>();
+            ITrainingLoadout inheritedLoadout = instance.GetComponent<ITrainingLoadout>();
             if (inheritedLoadout != null) inheritedLoadout.DiscardInheritedVisuals();
 
             Light[] lights = instance.GetComponentsInChildren<Light>(true);
             for (int i = 0; i < lights.Length; i++) lights[i].enabled = false;
-        }
-
-        /// <summary>The first layout spawn no current player stands on (join order = slot order); when all are taken the slots are reused in turn.</summary>
-        private void PickSpawnPose(out Vector3 position, out Quaternion rotation)
-        {
-            Vector3 ground = layout != null ? layout.CellCenterWorld(layout.playerStartCell) : Vector3.zero;
-            int slots = layout != null && layout.playerSpawns != null ? layout.playerSpawns.Count : 0;
-
-            if (slots > 0)
-            {
-                ground = layout.PlayerSpawnWorld(_networkSpawnCount);
-                for (int i = 0; i < slots; i++)
-                {
-                    Vector3 candidate = layout.PlayerSpawnWorld(i);
-                    if (!SpawnOccupied(candidate))
-                    {
-                        ground = candidate;
-                        break;
-                    }
-                }
-            }
-
-            position = ground + Vector3.up * 0.15f;
-
-            // Face the middle of the map so a fresh player is not staring at a wall.
-            Vector3 toCentre = layout != null
-                ? layout.CellCenterWorld(new Vector2Int(layout.gridWidth / 2, layout.gridHeight / 2)) - ground
-                : Vector3.forward;
-            toCentre.y = 0f;
-            float yaw = toCentre.sqrMagnitude > 0.01f ? Mathf.Atan2(toCentre.x, toCentre.z) * Mathf.Rad2Deg : 0f;
-            rotation = Quaternion.Euler(0f, yaw, 0f);
-        }
-
-        private bool SpawnOccupied(Vector3 ground)
-        {
-            for (int i = 0; i < _sessions.Count; i++)
-            {
-                PlayerRig other = _sessions[i].Rig;
-                if (other == null) continue;
-                Vector3 delta = other.transform.position - ground;
-                delta.y = 0f;
-                if (delta.sqrMagnitude < 1.2f * 1.2f) return true;
-            }
-
-            return false;
         }
 
         /// <summary>
@@ -1137,7 +1004,7 @@ namespace Emberdelve.Flow
         {
             if (!_byPlayerId.TryGetValue(playerId, out PlayerSession session)) return false;
 
-            PlayerRig rig = session.Rig;
+            ITrainingMember rig = session.Rig;
             if (rig != null && rig.Health != null && session.DiedHandler != null) rig.Health.Died -= session.DiedHandler;
             session.DiedHandler = null;
 
@@ -1148,12 +1015,12 @@ namespace Emberdelve.Flow
 
             if (rig != null)
             {
-                CombatRegistry.Unregister(rig.CombatId, rig);
+                TrainingScene.Roster.Unregister(rig.CombatId, rig);
                 rig.SetInputEnabled(false);
-                if (rig.Movement != null) rig.Movement.CancelDash();
+                if (rig.Motion != null) rig.Motion.CancelDash();
             }
 
-            Debug.Log($"[Emberdelve][RunDirector] player removed id={playerId} reason='{reason}' players={_sessions.Count} senders={CombatSenders.BoundCount} registry={CombatRegistry.All.Count}");
+            Debug.Log($"[Emberdelve][RunDirector] player removed id={playerId} reason='{reason}' players={_sessions.Count} senders={TrainingScene.Roster.SenderCount} registry={TrainingScene.Roster.All.Count}");
 
             if (destroyRig && rig != null) Destroy(rig.gameObject);
             return true;
@@ -1178,7 +1045,7 @@ namespace Emberdelve.Flow
             }
 
             // R7: the process-wide combat table and its per-run switches are cleared with the run that filled them.
-            CombatRegistry.ResetForRun();
+            TrainingScene.Roster.Reset();
 
             ResetTimeScale();
         }
@@ -1199,7 +1066,7 @@ namespace Emberdelve.Flow
             if (_started) TickRoyaleFloors();
 
 
-            PlayerRig rig = Player;
+            ITrainingMember rig = Player;
             if (rig == null) return;
 
             IPreviewControls input = rig.Input;
@@ -1220,7 +1087,7 @@ namespace Emberdelve.Flow
         /// </summary>
         public void SetInventoryOpen(bool open)
         {
-            PlayerRig rig = Player;
+            ITrainingMember rig = Player;
             if (rig == null) return;
 
             InventoryOpen = open && _state == RunState.Running && LocalPlayerState == RunState.Running;
@@ -1318,7 +1185,7 @@ namespace Emberdelve.Flow
                 if (session == null || !session.IsRunning || session.Rig == null || session.Rig.Health == null) continue;
                 if (floor != 0 && session.Floor != floor) continue;
 
-                PlayerRig rig = session.Rig;
+                ITrainingMember rig = session.Rig;
                 DamageInfo timeoutDamage = new DamageInfo(
                     rig.Health.CurrentHealth + 1f,
                     rig.transform.position,
@@ -1455,7 +1322,7 @@ namespace Emberdelve.Flow
             session.State = outcome;
             session.EndedAt = Elapsed;
 
-            PlayerRig rig = session.Rig;
+            ITrainingMember rig = session.Rig;
             if (rig != null)
             {
                 if (outcome == RunState.Extracted) rig.MarkExtracted();
@@ -1471,7 +1338,7 @@ namespace Emberdelve.Flow
                 session.Kills,
                 session.EndedAt,
                 session.PlayerId,
-                rig != null ? Emberdelve.Items.GearScore.ForEquipment(rig.Equipment) : 0);
+                rig != null && rig.Equipment != null ? rig.Equipment.Score : 0);
             session.HasResult = true;
 
             bool anyoneLeft = false;
@@ -1556,7 +1423,7 @@ namespace Emberdelve.Flow
         /// at all all leave the item where it was. A refusal changes nothing on either side, which is what lets the chest keep the
         /// identical item for the next open.
         /// </summary>
-        public bool TryCollectLootInstance(IInteractionActor actor, ItemInstance instance, out string reason)
+        public bool TryCollectLootInstance(IInteractionActor actor, IBagItem instance, out string reason)
         {
             reason = null;
 
@@ -1595,205 +1462,30 @@ namespace Emberdelve.Flow
 
             // The bag's own rule, read unchanged: one identity is one item, so a UID this player already
             // carries or already wears is refused rather than granted a second time.
-            if (!session.Inventory.TryAddInstance(instance, out reason)) return false;
-
-            // U5A: a weapon or shield picked up goes into the empty matching hand of the live set (the bag keeps it when the hand is taken).
-            Equipment gear = session.Rig != null ? session.Rig.Equipment : null;
-            if (gear != null) gear.TryAutoSeatHand(instance);
-            return true;
+            return session.Inventory.TryCollect(instance, out reason);
         }
 
-        /// <summary>U5A: the ground half of a drop. The server lays the dropped instance in the world as a pickup holding that very instance.</summary>
-        public bool TryPrepareDropped(ItemInstance instance, Vector3 position, out IPreparedGroundDrop prepared, out string reason)
-        {
-            prepared = null;
-            if (instance == null || instance.Definition == null)
-            {
-                reason = "no item to lay on the ground";
-                return false;
-            }
-
-            if (_state != RunState.Running)
-            {
-                reason = "the run is not running: nothing can be dropped";
-                return false;
-            }
-
-            PreparedGroundDrop staged = null;
-            try
-            {
-                LootPickup pickup = BuildPickupBody(instance.Definition, position, false);
-                if (pickup == null)
-                {
-                    reason = "the ground refused the item";
-                    return false;
-                }
-
-                staged = new PreparedGroundDrop(pickup, this);
-                pickup.Configure(instance, this);
-                prepared = staged;
-                reason = null;
-                return true;
-            }
-            catch
-            {
-                staged?.Cancel();
-                throw;
-            }
-        }
-
-        public bool TryPrepareDroppedStack(ItemData item, int amount, Vector3 position, out IPreparedGroundDrop prepared, out string reason)
-        {
-            prepared = null;
-            if (_state != RunState.Running || item == null || item.IsEquippable || amount <= 0 ||
-                amount > item.EffectiveMaxStack || Config == null || Config.itemCatalog == null || !Config.itemCatalog.Contains(item))
-            { reason = "the run cannot stage this item stack"; return false; }
-            PreparedGroundDrop staged = null;
-            try
-            {
-                LootPickup pickup = BuildPickupBody(item, position, false);
-                if (pickup == null) { reason = "the ground refused the stack"; return false; }
-                staged = new PreparedGroundDrop(pickup, this);
-                pickup.Configure(item, amount, this);
-                prepared = staged;
-                reason = null;
-                return true;
-            }
-            catch { staged?.Cancel(); throw; }
-        }
-
-        /// <summary>A staged pickup remains inactive until ownership is removed from its source.</summary>
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
         public bool FailNextGroundDropPublicationForProof { get; set; }
-#endif
-        private sealed class PreparedGroundDrop : IPreparedGroundDrop
-        {
-            private LootPickup _pickup;
-            private bool _published;
-
-            private readonly RunDirector _owner;
-            internal PreparedGroundDrop(LootPickup pickup, RunDirector owner) { _pickup = pickup; _owner = owner; }
-
-            public void Publish()
-            {
-                if (_pickup == null || _published) throw new InvalidOperationException("prepared ground drop is no longer publishable");
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-                if (_owner.FailNextGroundDropPublicationForProof)
-                {
-                    _owner.FailNextGroundDropPublicationForProof = false;
-                    throw new InvalidOperationException("injected ground publication failure");
-                }
-#endif
-                _published = true;
-                _pickup.gameObject.SetActive(true);
-            }
-
-            public void Cancel()
-            {
-                LootPickup pickup = _pickup;
-                _pickup = null;
-                if (pickup == null) return;
-                GameObject root = pickup.gameObject;
-                pickup.ClearPreparedInstance();
-                try { root.SetActive(false); }
-                finally { UnityEngine.Object.Destroy(root); }
-            }
-
-            public void Dispose()
-            {
-                if (!_published) Cancel();
-                _pickup = null;
-            }
-        }
+        void IRaidSessionHost.ParentDrop(GameObject pickup, Vector3 position) =>
+            _floorCoordinator?.ParentRuntimeDrop(pickup, position);
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         /// <summary>Test seam: swap the raid session (fixed seed) and re-point the bag at its issuer.</summary>
-        internal void UseSessionForTest(RaidSession session)
+        internal void UseSessionForTest(ITrainingLoot session)
         {
             if (session == null) return;
             Session = session;
+            Session.Bind(this);
             for (int i = 0; i < _sessions.Count; i++)
-                if (_sessions[i].Inventory != null) _sessions[i].Inventory.SetIssuer(session.Issuer);
+                if (_sessions[i].Inventory != null) session.Attach(_sessions[i].Inventory);
         }
 #endif
 
-        /// <summary>
-        /// R4: rolls the dying enemy's drop table with (raid seed, drop key) and the raid's issuer, then lays the result
-        /// on the ground. Carried goods become definition pickups; gear becomes pickups that hold the concrete instance
-        /// (UID, rarity, rolled affixes), so taking one gives the bag exactly that item. A table that cannot be produced
-        /// drops nothing and logs why.
-        /// </summary>
-        public void DropEnemyLoot(EnemyData enemy, string dropKey, Vector3 position, Transform body = null)
-        {
-            if (enemy == null || enemy.dropTable == null || Session == null) return;
+        public void DropEnemyLoot(EnemyData enemy, string dropKey, Vector3 position, Transform body = null) =>
+            Session?.DropEnemyLoot(enemy, dropKey, position);
 
-            ItemCatalog catalog = config != null ? config.itemCatalog : null;
-            System.Collections.Generic.List<LootDrop> drops = new System.Collections.Generic.List<LootDrop>();
-
-            if (!Session.TryRollEnemyDrops(enemy, dropKey, catalog, drops, out string reason))
-            {
-                Debug.LogError($"[Emberdelve][EnemyDrop] {enemy.name} '{dropKey}': drop table refused, nothing dropped - {reason}", this);
-                return;
-            }
-
-            DeterministicRng scatter = Session.ScatterRng(dropKey);
-            for (int i = 0; i < drops.Count; i++)
-            {
-                // Position only: a deterministic point in a 0.7 m disc, drawn from the drop's own stream.
-                double angle = scatter.NextDouble() * 6.283185307179586;
-                double radius = 0.7 * System.Math.Sqrt(scatter.NextDouble());
-                Vector3 at = position + new Vector3((float)(System.Math.Cos(angle) * radius), 0.35f, (float)(System.Math.Sin(angle) * radius));
-
-                LootDrop drop = drops[i];
-                if (drop.IsRolled) SpawnLootInstance(drop.Instance, at);
-                else SpawnLoot(drop.Item, Mathf.Max(1, drop.Amount), at);
-            }
-        }
-
-        /// <summary>Lays one concrete item on the ground. The pickup holds this very instance until it is taken.</summary>
-        public LootPickup SpawnLootInstance(ItemInstance instance, Vector3 worldPosition)
-        {
-            if (instance == null) return null;
-
-            LootPickup pickup = BuildPickupBody(instance.Definition, worldPosition);
-            if (pickup != null) pickup.Configure(instance, this);
-            return pickup;
-        }
-
-        public void SpawnLoot(ItemData item, int amount, Vector3 worldPosition)
-        {
-            if (item == null) return;
-
-            LootPickup pickup = BuildPickupBody(item, worldPosition);
-            if (pickup != null) pickup.Configure(item, Mathf.Max(1, amount), this);
-        }
-
-        private LootPickup BuildPickupBody(ItemData item, Vector3 worldPosition, bool activate = true)
-        {
-            GameObject root = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            // Primitive creation itself has no gameplay scripts. Deactivate before adding LootPickup so its Awake
-            // runs only after the source has committed and the prepared item becomes visible.
-            if (!activate) root.SetActive(false);
-            root.name = $"Loot_{item.displayName}";
-            root.transform.position = worldPosition;
-            _floorCoordinator?.ParentRuntimeDrop(root, worldPosition);
-            root.transform.localScale = new Vector3(
-                Mathf.Max(0.12f, item.worldSize.x),
-                Mathf.Max(0.12f, item.worldSize.y),
-                Mathf.Max(0.12f, item.worldSize.z));
-
-            int lootLayer = LayerMask.NameToLayer(GameConfig.LootLayerName);
-            if (lootLayer >= 0) root.layer = lootLayer;
-
-            BoxCollider box = root.GetComponent<BoxCollider>();
-            if (box != null) box.size = new Vector3(1.9f, 1.9f, 1.9f);
-
-            Renderer renderer = root.GetComponent<Renderer>();
-            if (renderer != null && item.worldMaterial != null) renderer.material = item.worldMaterial;
-
-            LootPickup pickup = root.AddComponent<LootPickup>();
-            return pickup;
-        }
+        public void SpawnLoot(ItemData item, int amount, Vector3 worldPosition) =>
+            Session?.SpawnLoot(item, amount, worldPosition);
 
         public void RestartRun()
         {
@@ -1833,9 +1525,9 @@ namespace Emberdelve.Flow
 
         private void OnDrawGizmosSelected()
         {
-            if (playerRig == null) return;
+            if (ScenePlayer == null) return;
             Gizmos.color = Color.cyan;
-            Gizmos.DrawWireSphere(playerRig.transform.position, 0.6f);
+            Gizmos.DrawWireSphere(ScenePlayer.transform.position, 0.6f);
         }
     }
 }

@@ -129,7 +129,7 @@ namespace Emberdelve.EditorTools
             Check(archerClass != null && _cry != null, "class and skill assets available");
             if (archerClass == null || _cry == null) yield break;
 
-            _p2 = _director.SpawnPlayer(Spot + new Vector3(0f, 0f, 30f), Quaternion.identity, 1, archerClass, out string spawnReason);
+            _p2 = (PlayerRig)_director.SpawnPlayer(Spot + new Vector3(0f, 0f, 30f), Quaternion.identity, 1, archerClass, out string spawnReason);
             Check(_p2 != null, "a rival archer joins the run (" + spawnReason + ")");
             if (_p2 == null) yield break;
             _p2.Movement.enabled = false;
@@ -313,8 +313,8 @@ namespace Emberdelve.EditorTools
                 "the authority reports the cooldown it stamped (" + cooldown + ")");
             yield return null;
             int slot = -1;
-            for (int i = 0; i < 2; i++) if (_p1.Skills.ActiveSkill(i) == _cry) slot = i;
-            Check(slot >= 0 && Near(_p1.Skills.CooldownRemaining(slot), cooldown, 0.05f), "the HUD-facing cooldown equals the authority's (" + (slot >= 0 ? _p1.Skills.CooldownRemaining(slot) : -1f) + ")");
+            for (int i = 0; i < 2; i++) if (_p1.FixtureSkills().ActiveSkill(i) == _cry) slot = i;
+            Check(slot >= 0 && Near(_p1.FixtureSkills().CooldownRemaining(slot), cooldown, 0.05f), "the HUD-facing cooldown equals the authority's (" + (slot >= 0 ? _p1.FixtureSkills().CooldownRemaining(slot) : -1f) + ")");
             ok = _authority.TryBeginSkillCast(_s1, _p1.CombatId, _cry.skillId, out act, out reason);
             Check(!ok && Has(reason, "cooldown"), "an immediate second cast is on cooldown (" + reason + ")");
 
@@ -328,7 +328,7 @@ namespace Emberdelve.EditorTools
             Check(Near(dead.Mana, manaBefore), "death does not change the pool");
             Check(_authority.TryGetSkillCooldown(_p1.CombatId, _cry.skillId, out cooldown) && cooldown == 0f, "death cleared the cooldown (epoch)");
 
-            _p1.Skills.HandleKitRestored();
+            _p1.FixtureSkills().HandleKitRestored();
             KitView back = View(_p1);
             Check(back.Epoch == epoch0 + 2 && !back.Frozen && back.ManaRegenAllowed && _p1.Mana.RegenerationAllowed, "respawn: another epoch, regen resumes");
             Check(Near(back.Mana, manaBefore) && back.Mana < back.MaxMana, "respawn is not a refill (" + back.Mana + "/" + back.MaxMana + ")");

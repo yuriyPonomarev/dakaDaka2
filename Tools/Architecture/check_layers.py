@@ -97,13 +97,12 @@ def metrics(layers, edges):
 def check(data, baseline, assemblies):
     layers, edges = runtime_graph(data, baseline["legacy"])
     bad = violations(layers, edges)
-    accepted = {(a, b) for a, row in baseline["existing"].items() for b in row}
     cycle, radius = metrics(layers, edges)
     print(f"ECS layers: files={len(layers)} largest-cycle={cycle} median-dependents={radius:g} "
-          f"violations={len(bad)} existing={len(accepted)} new={len(bad.keys() - accepted)}")
+          f"violations={len(bad)}")
     errors = list(assembly_errors(assemblies))
     errors.extend(data.get("layoutErrors", ()))
-    for a, b in sorted(bad.keys() - accepted):
+    for a, b in sorted(bad):
         errors.append(f"{a}:{bad[a, b]} -> {b} ({layers[a]} -> {layers[b]})")
     return errors
 

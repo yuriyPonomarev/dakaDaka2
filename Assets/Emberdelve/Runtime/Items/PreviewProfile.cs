@@ -25,7 +25,7 @@ namespace Emberdelve.Items
             if (DepartingAmmo == null || rig.Loadout == null || DepartingAmmo.stored == null || DepartingAmmo.stored.Length != 0
                 || !DepartingAmmo.TryValidate(Departing.bag.entries.Concat(Departing.equipment.entries).Select(e => e.item),
                     rig.Inventory.Catalog, rig.Class, out reason)
-                || !LoadoutTransfer.TryRestore(Departing, rig.Inventory, rig.Equipment, null, out reason)
+                || !LoadoutTransfer.TryRestore(Departing, (Inventory)rig.Inventory, (Equipment)rig.Equipment, null, out reason)
                 || !rig.Loadout.RestorePreparedAmmo(DepartingAmmo, Departing, out reason))
             {
                 ReportPreviewFailure("Could not restore prepared kit: " + reason);
@@ -36,14 +36,14 @@ namespace Emberdelve.Items
             rig.InitializeVitals();
             Debug.Log("[Emberdelve][Profile] prepared kit restored class=" + Current.ClassId);
         }
-        public static bool Complete(bool extracted, PlayerRig rig, out string reason)
+        public static bool Complete(bool extracted, Level.ITrainingMember rig, out string reason)
         {
             if (!extracted || rig == null) return Abandon(out reason);
             reason = null;
             if (PlayerView.SceneMode != LaunchMode.Offline || !HasRaid) return true;
             if (PendingSettlement) return RetrySettlement(out reason);
-            var kit = LoadoutTransfer.Capture(rig.Inventory, rig.Equipment);
-            return Settle(Current.ActiveRaid, kit, rig.Loadout.CapturePreparedAmmo(kit), out reason);
+            var kit = LoadoutTransfer.Capture((Inventory)rig.Inventory, (Equipment)rig.Equipment);
+            return Settle(Current.ActiveRaid, kit, rig.CapturePreparedAmmo(kit), out reason);
         }
     }
 }

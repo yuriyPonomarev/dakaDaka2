@@ -14,7 +14,7 @@ namespace Emberdelve.Combat
     /// (it only counts the attempt in <see cref="ClientBlockedDamage"/>), the local regeneration is off, and the only writer is
     /// <see cref="ApplyReplicatedState"/>, which is itself refused in every other process role. Offline, host and server behaviour is unchanged.
     /// </summary>
-    public sealed class HealthComponent : MonoBehaviour, Emberdelve.Player.IPreviewHealth, IDamageable
+    public sealed class HealthComponent : MonoBehaviour, Emberdelve.Player.ITrainingHealth
     {
         [SerializeField] private int maxHealth = 100;
         [SerializeField] private float regenPerSecond = 0f;

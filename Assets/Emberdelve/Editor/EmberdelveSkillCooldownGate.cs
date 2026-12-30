@@ -218,8 +218,8 @@ namespace Emberdelve.EditorTools
                 new[] { new AffixRecord("affix_charisma", AffixStatKey.Charisma, 2) }, rig.Inventory.Catalog.Authority,
                 out ItemInstance item, out string reason), "create accepted actual charisma+2 ring: " + reason);
             if (item == null) throw new InvalidOperationException("Ring fixture could not be created.");
-            Check(rig.Inventory.TryAddInstance(item, out reason), "carry accepted ring UID: " + reason);
-            Check(rig.Equipment.TryEquipFromInventory(rig.Inventory.IndexOfInstance(item.Uid), out reason), "equip exact ring UID: " + reason);
+            Check(rig.FixtureBag().TryAddInstance(item, out reason), "carry accepted ring UID: " + reason);
+            Check(rig.FixtureEquipment().TryEquipFromInventory(rig.FixtureBag().IndexOfInstance(item.Uid), out reason), "equip exact ring UID: " + reason);
             return item;
         }
         private IEnumerator FrozenClass(CharacterClassData source, float bareRate, float bareDuration,
@@ -227,7 +227,7 @@ namespace Emberdelve.EditorTools
         {
             At(_clock + 100f); PlayerRig rig = Rig(source); yield return null;
             int slot = ranged ? 0 : 1; // Saved Warrior G is BattleCry; Archer F is MultiShot.
-            SkillData skill = rig.Skills.ActiveSkill(slot); Check(skill != null, "selected saved active skill exists");
+            SkillData skill = rig.FixtureSkills().ActiveSkill(slot); Check(skill != null, "selected saved active skill exists");
             if (skill == null) yield break;
             Close(rig.SkillCooldownFactor, bareRate, "independent original class cooldown factor");
             Check(rig.MaxHealth > 40f, "fixture permits a real nonlethal wound");
@@ -237,7 +237,7 @@ namespace Emberdelve.EditorTools
             Check(!rig.Health.IsRegenerating, "actual damage suspends passive health regeneration");
             EffectiveStatsSnapshot old = rig.EffectiveStats;
             float start = _clock, beforeMana = rig.Mana.CurrentMana;
-            Check(rig.Skills.TryCastSlot(slot), "ordinary SkillCaster accepts actual first skill");
+            Check(rig.FixtureSkills().TryCastSlot(slot), "ordinary SkillCaster accepts actual first skill");
             Close(Remaining(rig, skill.skillId), bareDuration, "first accepted cooldown literal");
             Close(rig.Skills.Snapshot(slot).CooldownSeconds, bareDuration, "HUD total is accepted duration");
             Close(rig.Mana.CurrentMana, beforeMana - skill.EffectiveManaCost, "cast spends authored mana once");
@@ -265,11 +265,11 @@ namespace Emberdelve.EditorTools
             Check(!_authority.TryBeginSkillCast(rig.CombatSender, rig.CombatId, skill.skillId, out _, out _), "prior frozen interval refuses early repeat");
             Close(rig.Mana.CurrentMana, mana, "early repeat spends nothing");
             At(start + bareDuration); yield return null;
-            Check(rig.Skills.TryCastSlot(slot), "exact accepted boundary permits next real cast");
+            Check(rig.FixtureSkills().TryCastSlot(slot), "exact accepted boundary permits next real cast");
             Close(Remaining(rig, skill.skillId), gearDuration, "new cast captures latest ring factor");
             Close(rig.Skills.Snapshot(slot).CooldownSeconds, gearDuration, "new HUD total matches new accepted capture");
             float secondStart = _clock;
-            Check(rig.Equipment.TryUnequip(EquipmentSlot.RingLeft, out string why), "unequip same ring: " + why);
+            Check(rig.FixtureEquipment().TryUnequip(EquipmentSlot.RingLeft, out string why), "unequip same ring: " + why);
             Check(rig.Inventory.HoldsInstanceUid(ring.Uid) && identity == ring.ToSnapshot().ToJson(), "same ring UID and rolls return intact");
             Close(rig.SkillCooldownFactor, bareRate, "unequip restores original factor");
             Close(Remaining(rig, skill.skillId), gearDuration, "unequip cannot stretch accepted faster cooldown");
@@ -290,23 +290,23 @@ namespace Emberdelve.EditorTools
         }
         private void CheckRunningEpochReset(CharacterClassData source)
         {
-            At(_clock + 100f); PlayerRig rig = Rig(source); SkillData cry = rig.Skills.ActiveSkill(1);
+            At(_clock + 100f); PlayerRig rig = Rig(source); SkillData cry = rig.FixtureSkills().ActiveSkill(1);
             Check(cry != null && cry.skillId == "warrior_battle_cry", "saved Warrior second active is Battle Cry");
             if (cry == null) return;
-            Check(rig.Skills.TryCastSlot(1), "epoch fixture starts an actual Battle Cry");
+            Check(rig.FixtureSkills().TryCastSlot(1), "epoch fixture starts an actual Battle Cry");
             Close(Remaining(rig, cry.skillId), 14f, "epoch fixture has a live14s stamp before reset");
             int epoch = View(rig).Epoch;
             rig.ApplyClass(rig.Class, _config); rig.Movement.ExternalDriven = true;
             Check(View(rig).Epoch != epoch, "explicit new class application advances authority epoch");
             Close(Remaining(rig, cry.skillId), 0f, "new epoch retires a still-running old cooldown");
-            Close(rig.Skills.CooldownRemaining(1), 0f, "new epoch clears local prediction too");
-            Check(rig.Skills.TryCastSlot(1), "same-clock cast is legal only after explicit new epoch");
+            Close(rig.FixtureSkills().CooldownRemaining(1), 0f, "new epoch clears local prediction too");
+            Check(rig.FixtureSkills().TryCastSlot(1), "same-clock cast is legal only after explicit new epoch");
             Close(Remaining(rig, cry.skillId), 14f, "new epoch cast gets a fresh independent duration");
         }
         private IEnumerator KeyCase(CharacterClassData source, int slot, bool withRing, float duration, int manaCost, int ammoCost)
         {
             At(_clock + 100f); PlayerRig rig = Rig(source); if (withRing) EquipRing(rig);
-            SkillData skill = rig.Skills.ActiveSkill(slot);
+            SkillData skill = rig.FixtureSkills().ActiveSkill(slot);
             Check(skill != null && skill.EffectiveManaCost == manaCost && skill.AmmoPerCast == ammoCost, "saved skill cost literals");
             if (skill == null) yield break;
             InputSystem.QueueStateEvent(_keyboard, new KeyboardState()); rig.SetInputEnabled(true);
@@ -327,7 +327,7 @@ namespace Emberdelve.EditorTools
             }
             Check(_skillEffectErrors == effectErrorsBefore, "actual Q/E (and projectile LMB) effect runs without SkillCaster effect-failure diagnostics");
             Close(Remaining(rig, skill.skillId), duration, "actual Q/E (and projectile LMB) input reaches accepted cooldown");
-            Close(rig.Skills.CooldownRemaining(slot), duration, "actual input client remaining equals frozen authority duration");
+            Close(rig.FixtureSkills().CooldownRemaining(slot), duration, "actual input client remaining equals frozen authority duration");
             Close(rig.Skills.Snapshot(slot).CooldownSeconds, duration, "actual input HUD total uses literal capture");
             Close(rig.Mana.CurrentMana, mana - manaCost, "Q/E (and projectile LMB) spends exact authored mana once");
             KitView after = View(rig);

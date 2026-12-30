@@ -89,8 +89,8 @@ namespace Emberdelve.EditorTools
             check(ReferenceEquals(director.Player, rig) && rig.IsLocallyControlled,
                 "the pointer fixture targets the same local player as the HUD, never a Royale bot");
             if (!ReferenceEquals(director.Player, rig) || !rig.IsLocallyControlled) yield break;
-            Inventory inventory = rig.Inventory;
-            Equipment equipment = rig.Equipment;
+            Inventory inventory = rig.FixtureBag();
+            Equipment equipment = rig.FixtureEquipment();
             check(inventory != null && equipment != null, "the rig carries an inventory and equipment slots");
             if (inventory == null || equipment == null) yield break;
 

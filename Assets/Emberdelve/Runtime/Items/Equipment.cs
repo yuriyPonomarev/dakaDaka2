@@ -55,7 +55,7 @@ namespace Emberdelve.Items
     /// reports it through <see cref="BeginWeaponSet"/> / <see cref="CompleteWeaponSet"/>.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class Equipment : MonoBehaviour, Emberdelve.Components.IArmorSource, IWornView, ITrainingOutfit
+    public sealed class Equipment : MonoBehaviour, ITrainingEquipment, ITrainingOutfit
     {
         IItemCard IWornView.Equipped(EquipmentSlot slot) => Equipped(slot);
         IBagItem IWornView.EquippedInstance(EquipmentSlot slot) => EquippedInstance(slot);
@@ -94,6 +94,48 @@ namespace Emberdelve.Items
 
         /// <summary>D3c: while a restore (or another caller that commits its own revision) switches sets, the switch must not commit a second one.</summary>
         private int _quietSetChange;
+
+        IReadOnlyList<IItemDescription> ITrainingEquipment.WornInstances => WornInstances;
+        IBagItem ITrainingEquipment.MainHand(int set) => MainHandInstance(set);
+        int ITrainingEquipment.Score => GearScore.ForEquipment(this);
+        void ITrainingEquipment.BeginKit() => BeginKit();
+        bool ITrainingEquipment.BeginWeaponSet(int set, bool swap) => BeginWeaponSet(set, swap);
+        void ITrainingEquipment.CompleteWeaponSet(bool changed, bool swap) => CompleteWeaponSet(changed, swap);
+
+        void ITrainingEquipment.SeedKit(CharacterClassData data, ITrainingBag source)
+        {
+            if (!(source is Inventory bag) || bag.Catalog == null) return;
+            bool offAllowed = data.primaryWeapon == null || data.primaryWeapon.Hands != HandUse.TwoHanded;
+            ItemInstance main = null, off = null, alt = null;
+            if (!MintKit(bag, data.primaryWeapon, out main)) return;
+            if (offAllowed && !MintKit(bag, data.offhandShield, out off)) return;
+            if (!MintKit(bag, data.secondaryWeapon, out alt)) return;
+
+            BeginKit();
+            SeedKitHand(EquipmentSlot.Weapon, main);
+            SeedKitHand(EquipmentSlot.OffHand, off);
+            SeedKitHand(EquipmentSlot.AltWeapon, alt);
+            EndKit();
+        }
+
+        private static bool MintKit(Inventory bag, WeaponData weapon, out ItemInstance instance)
+        {
+            instance = null;
+            if (weapon == null) return true;
+
+            IReadOnlyList<ItemData> items = bag.Catalog.Items;
+            for (int i = 0; i < items.Count; i++)
+            {
+                ItemData candidate = items[i];
+                if (candidate == null || candidate.grantedWeapon != weapon || !candidate.IsEquippable) continue;
+                if (bag.TryMintKitInstance(candidate, out instance, out string reason)) return true;
+                Debug.LogWarning($"[Emberdelve][Equipment] kit item for {weapon.weaponId} could not be minted: {reason}");
+                return false;
+            }
+
+            Debug.LogWarning($"[Emberdelve][Equipment] no catalog item grants {weapon.weaponId}: the kit stays on the class fallback hands.");
+            return false;
+        }
 
         /// <summary>D3c: the live weapon set, 0 (Weapon + OffHand) or 1 (AltWeapon + AltOffHand).</summary>
         public int ActiveWeaponSet => _activeSet;

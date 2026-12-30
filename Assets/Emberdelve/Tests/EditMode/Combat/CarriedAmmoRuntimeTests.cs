@@ -186,7 +186,7 @@ namespace Emberdelve.Combat.Tests
             Assert.That(_authority.TryGetKit(_rig.CombatId, out var view), Is.True);
             return view;
         }
-        private OfflineAmmunition Capture() => _rig.Loadout.CapturePreparedAmmo(LoadoutTransfer.Capture(_rig.Inventory, _rig.Equipment));
+        private OfflineAmmunition Capture() => _rig.Loadout.CapturePreparedAmmo(LoadoutTransfer.Capture(_rig.FixtureBag(), _rig.FixtureEquipment()));
         private void Advance(float duration)
         {
             while (duration > 0f)
@@ -200,7 +200,7 @@ namespace Emberdelve.Combat.Tests
             PrepareLoaded(); string uid = PreparedUid;
             int stored = _profile.Snapshot.Ammunition.StoredCount(WeaponId);
             DepartAndCreateRig();
-            Assert.That(_rig.Equipment.MainHandInstance(1).UidText, Is.EqualTo(uid));
+            Assert.That(_rig.FixtureEquipment().MainHandInstance(1).UidText, Is.EqualTo(uid));
             Assert.That(View().AmmoPoolId, Is.EqualTo(uid));
             Assert.That(View().Magazine, Is.EqualTo(1));
             Assert.That(View().Reserve, Is.EqualTo(2), "class starting reserve must not override preparation");
@@ -269,13 +269,13 @@ namespace Emberdelve.Combat.Tests
             Assert.That(_profile.Move(PreparationArea.Stash, index, PreparationArea.Bag, EquipmentSlot.None, null, _profile.Revision, out why), Is.True, why);
             DepartAndCreateRig();
             Assert.That(View().Reserve, Is.EqualTo(capacity - 1));
-            var before = LoadoutTransfer.Capture(_rig.Inventory, _rig.Equipment).ToJson();
+            var before = LoadoutTransfer.Capture(_rig.FixtureBag(), _rig.FixtureEquipment()).ToJson();
             var ammunition = Capture().ToJson();
             ulong revision = _rig.Inventory.Revision;
-            var slot = _rig.Inventory.Slots.First(s => s.Item == pack);
+            var slot = _rig.FixtureBag().Slots.First(s => s.Item == pack);
             Assert.That(slot.Count, Is.EqualTo(OfflineProfile.BuyLot(pack)));
             // Room for one: exactly one round leaves the stack and reaches the authority's reserve.
-            Assert.That(_rig.Inventory.TryUseStack(slot.StackId), Is.True);
+            Assert.That(_rig.FixtureBag().TryUseStack(slot.StackId), Is.True);
             Assert.That(_rig.Inventory.Revision, Is.GreaterThan(revision));
             Assert.That(View().Reserve, Is.EqualTo(capacity));
             Assert.That(Capture().CarriedCount(WeaponId), Is.EqualTo(capacity));
@@ -283,12 +283,12 @@ namespace Emberdelve.Combat.Tests
             Assert.That(retained.Count, Is.EqualTo(slot.Count - 1), "the rounds that did not fit stay in the stack");
             Assert.That(retained.Item, Is.SameAs(pack));
             // Full: the next use refuses without consuming anything or committing a revision.
-            before = LoadoutTransfer.Capture(_rig.Inventory, _rig.Equipment).ToJson();
+            before = LoadoutTransfer.Capture(_rig.FixtureBag(), _rig.FixtureEquipment()).ToJson();
             ammunition = Capture().ToJson();
             revision = _rig.Inventory.Revision;
-            Assert.That(_rig.Inventory.TryUseStack(slot.StackId), Is.False);
+            Assert.That(_rig.FixtureBag().TryUseStack(slot.StackId), Is.False);
             Assert.That(_rig.Inventory.Revision, Is.EqualTo(revision));
-            Assert.That(LoadoutTransfer.Capture(_rig.Inventory, _rig.Equipment).ToJson(), Is.EqualTo(before));
+            Assert.That(LoadoutTransfer.Capture(_rig.FixtureBag(), _rig.FixtureEquipment()).ToJson(), Is.EqualTo(before));
             Assert.That(Capture().ToJson(), Is.EqualTo(ammunition));
             Assert.That(_rig.Inventory.TryGetStack(slot.StackId, out retained), Is.True);
             Assert.That(retained.Count, Is.EqualTo(slot.Count - 1));
@@ -302,18 +302,18 @@ namespace Emberdelve.Combat.Tests
             string emptyUid = _profile.Snapshot.Stash.entries[index].item.uid;
             Assert.That(_profile.Move(PreparationArea.Stash, index, PreparationArea.Bag, EquipmentSlot.None, null, _profile.Revision, out why), Is.True, why);
             DepartAndCreateRig();
-            Assert.That(_rig.Equipment.TryUnequip(EquipmentSlot.AltWeapon, out why), Is.True, why);
+            Assert.That(_rig.FixtureEquipment().TryUnequip(EquipmentSlot.AltWeapon, out why), Is.True, why);
             Assert.That(Capture().LoadedCount(loadedUid), Is.EqualTo(1), "putting a loaded weapon in the bag preserves its magazine");
-            index = _rig.Inventory.Slots.First(s => s.UidText == emptyUid).Index;
-            Assert.That(_rig.Equipment.TryEquipFromInventory(index, EquipmentSlot.AltWeapon, out why), Is.True, why);
+            index = _rig.FixtureBag().Slots.First(s => s.UidText == emptyUid).Index;
+            Assert.That(_rig.FixtureEquipment().TryEquipFromInventory(index, EquipmentSlot.AltWeapon, out why), Is.True, why);
             if (_rig.Loadout.ActiveSlot != 1) Assert.That(_rig.Loadout.SwitchToSlot(1), Is.True);
             Assert.That(View().AmmoPoolId, Is.EqualTo(emptyUid));
             Assert.That(View().Magazine, Is.Zero, "an identical definition with another UID is not the loaded item");
             Assert.That(View().Reserve, Is.EqualTo(2));
             Assert.That(Capture().LoadedCount(loadedUid), Is.EqualTo(1));
-            Assert.That(_rig.Equipment.TryUnequip(EquipmentSlot.AltWeapon, out why), Is.True, why);
-            index = _rig.Inventory.Slots.First(s => s.UidText == loadedUid).Index;
-            Assert.That(_rig.Equipment.TryEquipFromInventory(index, EquipmentSlot.AltWeapon, out why), Is.True, why);
+            Assert.That(_rig.FixtureEquipment().TryUnequip(EquipmentSlot.AltWeapon, out why), Is.True, why);
+            index = _rig.FixtureBag().Slots.First(s => s.UidText == loadedUid).Index;
+            Assert.That(_rig.FixtureEquipment().TryEquipFromInventory(index, EquipmentSlot.AltWeapon, out why), Is.True, why);
             if (_rig.Loadout.ActiveSlot != 1) Assert.That(_rig.Loadout.SwitchToSlot(1), Is.True);
             Assert.That(View().AmmoPoolId, Is.EqualTo(loadedUid));
             Assert.That(View().Magazine, Is.EqualTo(1));

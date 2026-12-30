@@ -122,8 +122,8 @@ namespace Emberdelve.EditorTools
                     wisdom ? AffixStatKey.Wisdom : AffixStatKey.Charisma, wisdom ? 3 : 2) },
                 rig.Inventory.Catalog.Authority, out ItemInstance item, out string reason), "mint actual permitted ring: " + reason);
             if (item == null) throw new InvalidOperationException("Ring fixture missing.");
-            Check(rig.Inventory.TryAddInstance(item, out reason), "carry ring UID: " + reason);
-            Check(rig.Equipment.TryEquipFromInventory(rig.Inventory.IndexOfInstance(item.Uid), out reason), "equip ring UID: " + reason);
+            Check(rig.FixtureBag().TryAddInstance(item, out reason), "carry ring UID: " + reason);
+            Check(rig.FixtureEquipment().TryEquipFromInventory(rig.FixtureBag().IndexOfInstance(item.Uid), out reason), "equip ring UID: " + reason);
             return item;
         }
         private void CheckClass(CharacterClassData source, int baseWisdom, float baseline, int wornWisdom, float wornPower)
@@ -143,7 +143,7 @@ namespace Emberdelve.EditorTools
             Close(rig.SkillCooldownFactor, cooldown, "WIS does not alter CHA cooldown");
             Close(rig.InteractionSpeedFactor, opening, "WIS does not alter CHA chest opening");
             rig.RefreshEquipmentStats(); rig.RefreshEquipmentStats(); Close(rig.AbilityEffectScale, wornPower, "refresh does not accumulate power");
-            Check(rig.Equipment.TryUnequip(EquipmentSlot.RingLeft, out string reason), "unequip WIS ring: " + reason);
+            Check(rig.FixtureEquipment().TryUnequip(EquipmentSlot.RingLeft, out string reason), "unequip WIS ring: " + reason);
             Check(rig.Inventory.HoldsInstanceUid(ring.Uid) && ring.ToSnapshot().ToJson() == identity, "exact WIS UID/rolls restored");
             Close(rig.AbilityEffectScale, baseline, "unequip restores baseline");
             Equip(rig, false); Close(rig.AbilityEffectScale, baseline, "CHA-only negative control leaves power unchanged");
@@ -155,7 +155,7 @@ namespace Emberdelve.EditorTools
         }
         private void FrozenCry(CharacterClassData source)
         {
-            PlayerRig rig = Rig(source); SkillData cry = rig.Skills.ActiveSkill(1);
+            PlayerRig rig = Rig(source); SkillData cry = rig.FixtureSkills().ActiveSkill(1);
             Check(cry != null && cry.skillId == "warrior_battle_cry" && cry.selfStatus == StatusKind.Empowered,
                 "saved Warrior G is actual empowering Battle Cry");
             if (cry == null) return;
@@ -168,10 +168,10 @@ namespace Emberdelve.EditorTools
             Close(rig.Status.RemainingOf(StatusKind.Empowered), 6f, "original accepted duration kept across regear");
             Check(!_authority.CompleteSkillCast(rig.CombatSender, rig.CombatId, activation), "same activation cannot apply status twice");
             rig.ClearStatuses(); _clock += 14f; _authority.AdvanceKitsTo(_clock);
-            Check(rig.Skills.TryCastSlot(1), "next actual SkillCaster cast uses new WIS power");
+            Check(rig.FixtureSkills().TryCastSlot(1), "next actual SkillCaster cast uses new WIS power");
             Close(rig.Status.OutgoingDamageMultiplier, 1.265f, "delta magnitude scaled exactly once:1+.25*1.06");
             Close(rig.Status.RemainingOf(StatusKind.Empowered), 6.36f, "new duration scaled exactly once:6*1.06");
-            Check(rig.Equipment.TryUnequip(EquipmentSlot.RingLeft, out reason), "remove WIS ring during active buff: " + reason);
+            Check(rig.FixtureEquipment().TryUnequip(EquipmentSlot.RingLeft, out reason), "remove WIS ring during active buff: " + reason);
             Close(rig.AbilityEffectScale, 1f, "next cast returns to base power");
             Close(rig.Status.OutgoingDamageMultiplier, 1.265f, "running buff magnitude stays frozen");
             Close(rig.Status.RemainingOf(StatusKind.Empowered), 6.36f, "running buff duration stays frozen");

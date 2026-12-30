@@ -375,8 +375,8 @@ namespace Emberdelve.EditorTools
                 "live level rig has a bag, equipment, loadout, movement and health");
             if (_rig == null || _rig.IsDead || _rig.Inventory == null || _rig.Equipment == null || _rig.Loadout == null || _rig.Movement == null || _rig.Health == null) return;
 
-            _bag = _rig.Inventory;
-            _gear = _rig.Equipment;
+            _bag = _rig.FixtureBag();
+            _gear = _rig.FixtureEquipment();
             _loadout = _rig.Loadout;
             _catalog = _bag.Catalog;
             string reason = "no catalog";

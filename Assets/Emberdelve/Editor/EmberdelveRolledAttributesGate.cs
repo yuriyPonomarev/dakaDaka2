@@ -22,7 +22,7 @@ IEnumerator Start(){yield return null;yield return null;try{Execute();}catch(Exc
 Debug.Log("[Emberdelve][RolledAttributes] "+(fail==0?"PASS":"FAIL")+" checks="+n+" failures="+fail);EmberdelveGateExit.Exit(fail==0?0:1);}
 void Execute(){
 var rig=FindFirstObjectByType<PlayerRig>();Check(rig!=null&&!rig.IsDead,"live scene rig");if(rig==null)return;
-var bag=rig.Inventory;var gear=rig.Equipment;gear.Clear();bag.Clear();bag.ConfigureGrid(10,4);
+var bag=rig.FixtureBag();var gear=rig.FixtureEquipment();gear.Clear();bag.Clear();bag.ConfigureGrid(10,4);
 var boots=AssetDatabase.LoadAssetAtPath<ItemData>("Assets/Emberdelve/Data/Item_FootpadBoots.asset");
 var defs=new AffixDefinition[6];for(int i=0;i<6;i++){defs[i]=Make<AffixDefinition>();defs[i].id="stat_"+i;defs[i].statKey=(AffixStatKey)i;defs[i].allowedCategories=AffixCategory.Boots;}
 ItemInstanceAuthority auth;string reason;Check(ItemInstanceAuthority.TryCreate(new[]{boots},defs,out auth,out reason),"attribute affix catalog");

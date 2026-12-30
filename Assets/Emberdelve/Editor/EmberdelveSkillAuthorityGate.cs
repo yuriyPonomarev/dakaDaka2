@@ -736,7 +736,7 @@ namespace Emberdelve.EditorTools
 
         private void RealRigChecks(PlayerRig rig, GameConfig cfg, CharacterClassData archerClass)
         {
-            SkillCaster caster = rig.Skills;
+            SkillCaster caster = rig.FixtureSkills();
             Check(caster != null && caster.KitValid, "the real rig has a valid warrior kit");
             if (caster == null) return;
 

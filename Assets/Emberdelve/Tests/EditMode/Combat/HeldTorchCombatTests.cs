@@ -123,22 +123,22 @@ namespace Emberdelve.Combat.Tests
 
         private ulong AddStack(ItemData item)
         {
-            var before = _rig.Inventory.Slots.Select(s => s.StackId).ToArray();
-            Assert.That(_rig.Inventory.TryAdd(item, 1, out var why), Is.True, why);
-            return _rig.Inventory.Slots.First(s => s.Item == item && !before.Contains(s.StackId)).StackId;
+            var before = _rig.FixtureBag().Slots.Select(s => s.StackId).ToArray();
+            Assert.That(_rig.FixtureBag().TryAdd(item, 1, out var why), Is.True, why);
+            return _rig.FixtureBag().Slots.First(s => s.Item == item && !before.Contains(s.StackId)).StackId;
         }
 
-        private ulong TorchStack() => _rig.Inventory.Slots.Any(s => s.Item == _torch)
-            ? _rig.Inventory.Slots.First(s => s.Item == _torch).StackId : AddStack(_torch);
+        private ulong TorchStack() => _rig.FixtureBag().Slots.Any(s => s.Item == _torch)
+            ? _rig.FixtureBag().Slots.First(s => s.Item == _torch).StackId : AddStack(_torch);
 
         private void Hold(ulong stack)
         {
-            if (_rig.Inventory.Hotbar.SlotOf(stack) < 0)
+            if (_rig.FixtureBag().Hotbar.SlotOf(stack) < 0)
             {
-                int free = Enumerable.Range(0, QuickBeltRules.SlotCount).First(i => _rig.Inventory.Hotbar.StackIdAt(i) == 0);
-                Assert.That(_rig.Inventory.Hotbar.TryAssign(free, stack, out var placement), Is.True, placement);
+                int free = Enumerable.Range(0, QuickBeltRules.SlotCount).First(i => _rig.FixtureBag().Hotbar.StackIdAt(i) == 0);
+                Assert.That(_rig.FixtureBag().Hotbar.TryAssign(free, stack, out var placement), Is.True, placement);
             }
-            Assert.That(_rig.Inventory.RequestHoldStack(stack, out var why), Is.True, why);
+            Assert.That(_rig.FixtureBag().RequestHoldStack(stack, out var why), Is.True, why);
             Assert.That(_rig.Inventory.HeldStackId, Is.EqualTo(stack));
         }
 
@@ -157,8 +157,8 @@ namespace Emberdelve.Combat.Tests
         [Test] public void HeldTorchUsesItsOwnMeleeWithoutMovingBagOrEquipment()
         {
             ulong stack = TorchStack();
-            string before = LoadoutTransfer.Capture(_rig.Inventory, _rig.Equipment).ToJson();
-            var main = _rig.Equipment.MainHandInstance(0);
+            string before = LoadoutTransfer.Capture(_rig.FixtureBag(), _rig.FixtureEquipment()).ToJson();
+            var main = _rig.FixtureEquipment().MainHandInstance(0);
             int epoch = _rig.WeaponChangeCount;
             Hold(stack);
             Assert.That(_rig.ActiveWeapon, Is.SameAs(_torch.grantedWeapon));
@@ -171,20 +171,20 @@ namespace Emberdelve.Combat.Tests
             _rig.SetGuardHeld(true);
             Assert.That(_rig.IsGuarding, Is.False);
             Assert.That(_rig.WeaponChangeCount, Is.GreaterThan(epoch));
-            Assert.That(_rig.Equipment.MainHandInstance(0), Is.SameAs(main));
-            Assert.That(LoadoutTransfer.Capture(_rig.Inventory, _rig.Equipment).ToJson(), Is.EqualTo(before));
+            Assert.That(_rig.FixtureEquipment().MainHandInstance(0), Is.SameAs(main));
+            Assert.That(LoadoutTransfer.Capture(_rig.FixtureBag(), _rig.FixtureEquipment()).ToJson(), Is.EqualTo(before));
             Stow(0);
             Assert.That(_rig.ActiveWeapon, Is.SameAs(_character.primaryWeapon));
             Assert.That(_rig.HeldMeleeWeapon, Is.Null);
-            Assert.That(LoadoutTransfer.Capture(_rig.Inventory, _rig.Equipment).ToJson(), Is.EqualTo(before));
+            Assert.That(LoadoutTransfer.Capture(_rig.FixtureBag(), _rig.FixtureEquipment()).ToJson(), Is.EqualTo(before));
         }
 
         [Test] public void DifferentTorchIdentityChangesEpochButRepeatedSelectionDoesNot()
         {
             ulong first = TorchStack(), second = AddStack(_torch);
             Assert.That(second, Is.Not.EqualTo(first));
-            var firstUid = _rig.Inventory.Slots.Single(s => s.StackId == first).UidText;
-            var secondUid = _rig.Inventory.Slots.Single(s => s.StackId == second).UidText;
+            var firstUid = _rig.FixtureBag().Slots.Single(s => s.StackId == first).UidText;
+            var secondUid = _rig.FixtureBag().Slots.Single(s => s.StackId == second).UidText;
             Assert.That(secondUid, Is.Not.EqualTo(firstUid));
             Hold(first);
             int epoch = _rig.WeaponChangeCount;
@@ -193,26 +193,26 @@ namespace Emberdelve.Combat.Tests
             Hold(second);
             Assert.That(_rig.WeaponChangeCount, Is.GreaterThan(epoch));
             Assert.That(_rig.ActiveWeapon, Is.SameAs(_torch.grantedWeapon));
-            Assert.That(_rig.Inventory.Slots.Single(s => s.StackId == first).UidText, Is.EqualTo(firstUid));
-            Assert.That(_rig.Inventory.Slots.Single(s => s.StackId == second).UidText, Is.EqualTo(secondUid));
+            Assert.That(_rig.FixtureBag().Slots.Single(s => s.StackId == first).UidText, Is.EqualTo(firstUid));
+            Assert.That(_rig.FixtureBag().Slots.Single(s => s.StackId == second).UidText, Is.EqualTo(secondUid));
         }
 
         [TestCase(false)] [TestCase(true)]
         public void ConsumablesNeverAcquireTorchMelee(bool ammunition)
         {
-            var item = _rig.Inventory.Catalog.Items.First(i => i != null &&
+            var item = _rig.FixtureBag().Catalog.Items.First(i => i != null &&
                 (ammunition ? i.ammoGrant > 0 : i.healAmount > 0));
-            ulong stack = _rig.Inventory.Slots.Any(s => s.Item == item)
-                ? _rig.Inventory.Slots.First(s => s.Item == item).StackId : AddStack(item);
+            ulong stack = _rig.FixtureBag().Slots.Any(s => s.Item == item)
+                ? _rig.FixtureBag().Slots.First(s => s.Item == item).StackId : AddStack(item);
             ulong torch = TorchStack();
             Hold(torch);
             if (ammunition)
             {
-                string before = _rig.Inventory.ToContainerSnapshot().ToJson();
-                Assert.That(_rig.Inventory.RequestHoldStack(stack, out _), Is.False, "ammunition is bag supply, not a held utility");
-                Assert.That(_rig.Inventory.Hotbar.TryAssign(5, stack, out _), Is.False);
+                string before = _rig.FixtureBag().ToContainerSnapshot().ToJson();
+                Assert.That(_rig.FixtureBag().RequestHoldStack(stack, out _), Is.False, "ammunition is bag supply, not a held utility");
+                Assert.That(_rig.FixtureBag().Hotbar.TryAssign(5, stack, out _), Is.False);
                 Assert.That(_rig.Inventory.HeldStackId, Is.EqualTo(torch), "refused supply selection does not change the held torch");
-                Assert.That(_rig.Inventory.ToContainerSnapshot().ToJson(), Is.EqualTo(before));
+                Assert.That(_rig.FixtureBag().ToContainerSnapshot().ToJson(), Is.EqualTo(before));
                 Stow(1);
                 Assert.That(_rig.HeldMeleeWeapon, Is.Null);
                 Assert.That(_rig.ActiveWeapon, Is.SameAs(_character.secondaryWeapon));
@@ -232,7 +232,7 @@ namespace Emberdelve.Combat.Tests
         {
             var item = AssetDatabase.LoadAssetAtPath<ItemData>("Assets/Emberdelve/Data/Item_" + asset + ".asset");
             Assert.That(item, Is.Not.Null);
-            var held = _rig.Inventory.Slots.FirstOrDefault(slot => slot.Item == item);
+            var held = _rig.FixtureBag().Slots.FirstOrDefault(slot => slot.Item == item);
             ulong stack = held.StackId != 0 ? held.StackId : AddStack(item);
             Hold(stack);
             PlayerAvatar.Bind(_rig);
@@ -246,7 +246,7 @@ namespace Emberdelve.Combat.Tests
             Assert.That(_rig.transform.Find("RemoteMainHand"), Is.Null);
 
             _rig.Health.SetHealth(_rig.MaxHealth * .4f);
-            Assert.That(_rig.Inventory.TryUseStack(stack), Is.True);
+            Assert.That(_rig.FixtureBag().TryUseStack(stack), Is.True);
             var channel = _rig.GetComponent<ConsumableChannel>();
             Assert.That(channel.ChannelStackId, Is.EqualTo(stack));
             // EditMode has no movement ticks. The actor is standing for the entire use.
@@ -334,11 +334,11 @@ namespace Emberdelve.Combat.Tests
         [Test] public void InterruptedBandageReleasesContactBeforeBothHandsReturnToCarry()
         {
             var item = AssetDatabase.LoadAssetAtPath<ItemData>("Assets/Emberdelve/Data/Item_LinenBandage.asset");
-            var existing = _rig.Inventory.Slots.FirstOrDefault(slot => slot.Item == item);
+            var existing = _rig.FixtureBag().Slots.FirstOrDefault(slot => slot.Item == item);
             ulong stack = existing.StackId != 0 ? existing.StackId : AddStack(item);
             Hold(stack);
             _rig.Health.SetHealth(_rig.MaxHealth * .4f);
-            Assert.That(_rig.Inventory.TryUseStack(stack), Is.True);
+            Assert.That(_rig.FixtureBag().TryUseStack(stack), Is.True);
             var channel = _rig.GetComponent<ConsumableChannel>();
             channel.SpeedRatioOverride = () => 0f;
             var view = _rig.GetComponent<RemoteWeaponPresentation>();
@@ -393,7 +393,7 @@ namespace Emberdelve.Combat.Tests
         [Test] public void TorchRoundTripPreservesSpentMagazineAndLooseReserve()
         {
             Stow(1);
-            var weapon = _rig.Equipment.MainHandInstance(1);
+            var weapon = _rig.FixtureEquipment().MainHandInstance(1);
             int reserve = Kit().Reserve;
             Assert.That(Kit().Magazine, Is.GreaterThan(0));
             Assert.That(_authority.TryForfeitRound(_rig.CombatSender, _rig.CombatId), Is.True);
@@ -403,7 +403,7 @@ namespace Emberdelve.Combat.Tests
             {
                 Hold(torch);
                 Assert.That(_rig.ActiveWeapon, Is.SameAs(_torch.grantedWeapon));
-                Assert.That(_rig.Equipment.MainHandInstance(1), Is.SameAs(weapon));
+                Assert.That(_rig.FixtureEquipment().MainHandInstance(1), Is.SameAs(weapon));
                 Stow(1);
                 Assert.That(_rig.ActiveWeapon, Is.SameAs(_character.secondaryWeapon));
                 Assert.That(Kit().Magazine, Is.EqualTo(magazine));
@@ -417,27 +417,27 @@ namespace Emberdelve.Combat.Tests
         {
             Stow(1);
             var selected = _rig.ActiveWeapon;
-            var pack = _rig.Inventory.Catalog.Items.First(i => i != null && i.ammoGrant > 0 && i.MatchesAmmo(selected));
-            ulong stack = _rig.Inventory.Slots.Any(s => s.Item == pack)
-                ? _rig.Inventory.Slots.First(s => s.Item == pack).StackId : AddStack(pack);
+            var pack = _rig.FixtureBag().Catalog.Items.First(i => i != null && i.ammoGrant > 0 && i.MatchesAmmo(selected));
+            ulong stack = _rig.FixtureBag().Slots.Any(s => s.Item == pack)
+                ? _rig.FixtureBag().Slots.First(s => s.Item == pack).StackId : AddStack(pack);
             var ranged = _rig.GetComponent<RangedCombat>();
             int reserve = Kit().Reserve, magazine = Kit().Magazine;
             Assert.That((long)reserve + pack.ammoGrant, Is.LessThanOrEqualTo((long)ranged.MaxReserve),
                 "authored starter reserve leaves room for one whole compatible pack");
-            int packs = _rig.Inventory.Slots.Where(s => s.Item == pack).Sum(s => s.Count);
+            int packs = _rig.FixtureBag().Slots.Where(s => s.Item == pack).Sum(s => s.Count);
             ulong torch = TorchStack(); Hold(torch);
             ulong revision = _rig.Inventory.Revision;
-            Assert.That(_rig.Inventory.RequestHoldStack(stack, out _), Is.False);
-            Assert.That(_rig.Inventory.TryUseStack(stack), Is.False, "a torch is not the matching drawn ranged weapon");
+            Assert.That(_rig.FixtureBag().RequestHoldStack(stack, out _), Is.False);
+            Assert.That(_rig.FixtureBag().TryUseStack(stack), Is.False, "a torch is not the matching drawn ranged weapon");
             Assert.That(_rig.Inventory.Revision, Is.EqualTo(revision));
             Assert.That(_rig.Inventory.HeldStackId, Is.EqualTo(torch));
-            Assert.That(_rig.Inventory.Slots.Where(s => s.Item == pack).Sum(s => s.Count), Is.EqualTo(packs));
+            Assert.That(_rig.FixtureBag().Slots.Where(s => s.Item == pack).Sum(s => s.Count), Is.EqualTo(packs));
             Assert.That(Kit().Reserve, Is.EqualTo(reserve));
             Stow(1);
             Assert.That(_rig.ActiveWeapon, Is.SameAs(selected));
             Assert.That(ranged.Weapon, Is.SameAs(selected));
-            Assert.That(_rig.Inventory.TryUseStack(stack), Is.True);
-            Assert.That(_rig.Inventory.Slots.Where(s => s.Item == pack).Sum(s => s.Count), Is.EqualTo(packs - 1));
+            Assert.That(_rig.FixtureBag().TryUseStack(stack), Is.True);
+            Assert.That(_rig.FixtureBag().Slots.Where(s => s.Item == pack).Sum(s => s.Count), Is.EqualTo(packs - 1));
             Assert.That(Kit().Reserve, Is.EqualTo(reserve + pack.ammoGrant));
             Assert.That(Kit().Magazine, Is.EqualTo(magazine));
             Stow(1);
@@ -450,29 +450,29 @@ namespace Emberdelve.Combat.Tests
         {
             ulong stack = TorchStack();
             Hold(stack);
-            var item = _rig.Inventory.Slots.Single(s => s.StackId == stack).Instance;
+            var item = _rig.FixtureBag().Slots.Single(s => s.StackId == stack).Instance;
             var melee = _rig.GetComponent<MeleeCombat>();
             Assert.That(melee.TryBeginSwing(), Is.True);
             int swing = melee.LastSwingId, epoch = _rig.WeaponChangeCount;
             ulong revision = _rig.Inventory.Revision;
-            string before = LoadoutTransfer.Capture(_rig.Inventory, _rig.Equipment).ToJson();
-            var underlying = _rig.Equipment.MainHandInstance(0);
+            string before = LoadoutTransfer.Capture(_rig.FixtureBag(), _rig.FixtureEquipment()).ToJson();
+            var underlying = _rig.FixtureEquipment().MainHandInstance(0);
             _ground.FailPublication = failPublication;
-            var authority = _rig.Inventory.CommandAuthority;
+            var authority = _rig.FixtureBag().CommandAuthority;
             Assert.That(authority.TryCreateLocalCommand(InventoryCommandKind.Drop, stack, 0, Vector2Int.zero,
                 EquipmentSlot.None, item.Uid, System.Guid.Empty, out var command, out var why), Is.True, why);
             var result = authority.Submit(_rig, command);
             Assert.That(result.Accepted, Is.EqualTo(!failPublication), result.Reason);
-            Assert.That(_rig.Equipment.MainHandInstance(0), Is.SameAs(underlying));
+            Assert.That(_rig.FixtureEquipment().MainHandInstance(0), Is.SameAs(underlying));
             if (failPublication)
             {
                 Assert.That(result.Changed, Is.False);
                 Assert.That(_ground.Cancelled, Is.True);
                 Assert.That(_ground.Item, Is.Null);
                 Assert.That(_rig.Inventory.HeldStackId, Is.EqualTo(stack));
-                Assert.That(_rig.Inventory.Slots.Single(s => s.StackId == stack).Instance, Is.SameAs(item));
+                Assert.That(_rig.FixtureBag().Slots.Single(s => s.StackId == stack).Instance, Is.SameAs(item));
                 Assert.That(_rig.Inventory.Revision, Is.EqualTo(revision));
-                Assert.That(LoadoutTransfer.Capture(_rig.Inventory, _rig.Equipment).ToJson(), Is.EqualTo(before));
+                Assert.That(LoadoutTransfer.Capture(_rig.FixtureBag(), _rig.FixtureEquipment()).ToJson(), Is.EqualTo(before));
                 Assert.That(_rig.WeaponChangeCount, Is.EqualTo(epoch));
                 Assert.That(_rig.ActiveWeapon, Is.SameAs(_torch.grantedWeapon));
                 Assert.That(melee.Weapon, Is.SameAs(_torch.grantedWeapon));
@@ -483,7 +483,7 @@ namespace Emberdelve.Combat.Tests
                 Assert.That(result.Changed, Is.True);
                 Assert.That(_ground.Item, Is.SameAs(item));
                 Assert.That(_rig.Inventory.HeldStackId, Is.Zero);
-                Assert.That(_rig.Inventory.Slots.Any(s => s.UidText == item.UidText), Is.False);
+                Assert.That(_rig.FixtureBag().Slots.Any(s => s.UidText == item.UidText), Is.False);
                 Assert.That(_rig.WeaponChangeCount, Is.GreaterThan(epoch), "drop commits the epoch before returning");
                 Assert.That(_rig.ActiveWeapon, Is.SameAs(_character.primaryWeapon));
                 Assert.That(melee.Weapon, Is.SameAs(_character.primaryWeapon), "no Update or extra combat intent is needed to restore the hand");
@@ -498,12 +498,12 @@ namespace Emberdelve.Combat.Tests
         [Test] public void ReturningHeldTorchToBagStowsItUntilExplicitlyDrawnAgain()
         {
             ulong torch = TorchStack(); Hold(torch);
-            int pocket = _rig.Inventory.Hotbar.SlotOf(torch);
-            Assert.That(_rig.Inventory.TryGetStack(torch, out var utility), Is.True);
-            var free = _rig.Inventory.FindFreeOrigin(utility.Item.EffectiveFootprint);
-            Assert.That(_rig.Inventory.TryMove(utility.Index, free, out var reason), Is.True, reason);
+            int pocket = _rig.FixtureBag().Hotbar.SlotOf(torch);
+            Assert.That(_rig.FixtureBag().TryGetStack(torch, out var utility), Is.True);
+            var free = _rig.FixtureBag().FindFreeOrigin(utility.Item.EffectiveFootprint);
+            Assert.That(_rig.FixtureBag().TryMove(utility.Index, free, out var reason), Is.True, reason);
             Assert.That(_rig.Inventory.HeldStackId, Is.Zero);
-            Assert.That(_rig.Inventory.Hotbar.TryAssign(pocket, torch, out reason), Is.True, reason);
+            Assert.That(_rig.FixtureBag().Hotbar.TryAssign(pocket, torch, out reason), Is.True, reason);
             Assert.That(_rig.Inventory.HeldStackId, Is.Zero, "returning to belt must not silently draw it again");
         }
         private sealed class TorchTarget : ICombatEntity, IHitShapeProvider
@@ -565,7 +565,7 @@ namespace Emberdelve.Combat.Tests
             Assert.That(_authority.TryGetMeleeSwingStatus(melee.LastSwingId, out var status), Is.True);
             Assert.That(status.Finished, Is.False);
             int epoch = _rig.WeaponChangeCount;
-            Assert.That(_rig.Inventory.RequestHoldStack(second, out _), Is.False, "public identity changes remain attack-locked");
+            Assert.That(_rig.FixtureBag().RequestHoldStack(second, out _), Is.False, "public identity changes remain attack-locked");
             Assert.That(_rig.Inventory.RequestWeaponSet(0, out _), Is.False, "stowing must not bypass an accepted swing lock");
             Assert.That(_rig.Inventory.HeldStackId, Is.EqualTo(first));
             Assert.That(_rig.WeaponChangeCount, Is.EqualTo(epoch));

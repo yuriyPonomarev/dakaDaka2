@@ -21,7 +21,6 @@ namespace Emberdelve.AI
     /// and head hit colliders can stay plain colliders on child objects.
     /// </summary>
     [DisallowMultipleComponent]
-    [RequireComponent(typeof(HealthComponent))]
     public sealed class EnemyAgent : MonoBehaviour, Player.ITrainingMonster, Player.IPreviewEnemy, Components.IClothOwner, ICombatEntity, IStatusTarget, IDamageOutgoingProvider, IActiveWeaponProvider, IHitShapeProvider, IAimPoseProvider,
         IGuardBreakDefender, IStaggerable
     {
@@ -41,7 +40,7 @@ namespace Emberdelve.AI
         [SerializeField] private float repathInterval = 0.55f;
         [SerializeField] private float waypointTolerance = 0.85f;
 
-        private HealthComponent _health;
+        private Player.ITrainingHealth _health;
         private NavGridPathfinder _nav;
         private EnemyBrain _brain;
         private Animator _restAnimator;
@@ -66,7 +65,7 @@ namespace Emberdelve.AI
         private Vector3 _lineEye;
         private float _lineTravel, _lineRoom, _lineYaw;
         private SwingPatternData _linePattern;
-        private StatusComponent _status;
+        private ITrainingStatus _status;
         private float _whiffTimer;
         private float _enemyDoorCooldown;
         private string _dropKey;
@@ -98,7 +97,7 @@ namespace Emberdelve.AI
 
         public EntityKind Kind => EntityKind.Enemy;
         public int CombatId => _combatId;
-        public int TeamId => CombatTeams.MonsterTeam;
+        public int TeamId => Rules.TrainingTeams.Monsters;
         // Only actors with these clips substitute the axe for the old claw or maul.
         IEnemyPose Player.IPreviewEnemy.Data => Data;
         ISwingPose Player.IPreviewEnemy.AttackPatternAt(int index) => AttackPatternAt(index);
@@ -211,7 +210,7 @@ namespace Emberdelve.AI
         /// <summary>R7: combat id of the player this monster is currently targeting (0 = none). Read-only, for tools and tests.</summary>
         public int CurrentTargetCombatId => _currentTargetId;
         public EnemyBrain Brain => _brain;
-        public HealthComponent Health => _health;
+        public Player.ITrainingHealth Health => _health;
 
         /// <summary>True when the last committed swing warned a wedge the player was not inside, so nothing was submitted.</summary>
         public bool LastAttackWhiffed { get; private set; }
@@ -255,7 +254,7 @@ namespace Emberdelve.AI
         public int RaiseAlarm(Vector3 threat)
         {
             int roused = 0;
-            var all = CombatRegistry.All;
+            var all = Player.TrainingScene.Roster.All;
             for (int i = 0; i < all.Count; i++)
             {
                 if (!(all[i] is EnemyAgent other) || other == this || other.IsDead || other._brain == null) continue;
@@ -292,7 +291,7 @@ namespace Emberdelve.AI
             get
             {
                 if (IsArcher) return EnemyAttackPhase.ArcherReleaseSeconds + RangedRecoverySeconds;
-                if (_swingId != 0 && CombatRegistry.TryScene(out ICombatAuthority authority) &&
+                if (_swingId != 0 && Player.TrainingScene.Roster.TryScene(out ICombatAuthority authority) &&
                     authority.TryGetMeleeSwingStatus(_swingId, out MeleeSwingStatus status))
                     return status.Timing.Total;
                 SwingPatternData pattern = AttackPattern;
@@ -301,7 +300,7 @@ namespace Emberdelve.AI
             }
         }
 
-        public StatusComponent Status => _status;
+        public ITrainingStatus Status => _status;
 
         public EnemyAttackPhase AttackPresentation
         {
@@ -310,7 +309,7 @@ namespace Emberdelve.AI
                 if (IsDead) return default;
                 if (IsArcher) return ArcherPresentation();
                 float telegraph = Mathf.Max(0.05f, WindupSeconds);
-                if (_swingId != 0 && CombatRegistry.TryScene(out ICombatAuthority authority) &&
+                if (_swingId != 0 && Player.TrainingScene.Roster.TryScene(out ICombatAuthority authority) &&
                     authority.TryGetMeleeSwingStatus(_swingId, out MeleeSwingStatus status) && !status.Finished)
                 {
                     SwingTiming timing = status.Timing;
@@ -514,10 +513,10 @@ namespace Emberdelve.AI
         private void Awake()
         {
             if (_health != null) return;
-            _health = GetComponent<HealthComponent>();
-            _status = StatusComponent.Ensure(gameObject);
-            _combatId = CombatRegistry.AllocateId();
-            CombatRegistry.Register(_combatId, this);
+            _health = Player.TrainingScene.EnsureHealth(gameObject);
+            _status = Player.TrainingScene.EnsureStatus(gameObject);
+            _combatId = Player.TrainingScene.Roster.AllocateId();
+            Player.TrainingScene.Roster.Register(_combatId, this);
             _lookRotation = transform.rotation;
             _bodyHomePosition = bodyTransform != null ? bodyTransform.localPosition : Vector3.zero;
             if (data != null) _hitVolumes = Player.TrainingScene.CreateVolumes(gameObject, data.BodyScale, 0f);
@@ -639,7 +638,7 @@ namespace Emberdelve.AI
 
         private void OnDestroy()
         {
-            CombatRegistry.Unregister(_combatId, this);
+            Player.TrainingScene.Roster.Unregister(_combatId, this);
             if (_health != null)
             {
                 _health.Died -= HandleDeath;
@@ -677,7 +676,7 @@ namespace Emberdelve.AI
             _timeSinceDamage = 0f;
 
             // R7: remember who hurt us last (a player), so aggro can switch to the attacker.
-            if (CombatRegistry.TryGet(damage.SourceCombatId, out ICombatEntity source) && EntityKinds.IsPlayer(source.Kind))
+            if (Player.TrainingScene.Roster.TryGet(damage.SourceCombatId, out ICombatEntity source) && EntityKinds.IsPlayer(source.Kind))
             {
                 _lastAggressorId = damage.SourceCombatId;
                 _aggressorUntil = Time.time + AggressorMemorySeconds;
@@ -705,7 +704,7 @@ namespace Emberdelve.AI
 
             // The kill is announced to the player who landed the last hit; with no known killer it is for everybody.
             int killer = GameEvents.NoPlayer;
-            if (_lastAggressorId != 0 && CombatRegistry.TryGet(_lastAggressorId, out ICombatEntity last) && last is IPlayerOwned owner) killer = owner.PlayerId;
+            if (_lastAggressorId != 0 && Player.TrainingScene.Roster.TryGet(_lastAggressorId, out ICombatEntity last) && last is IPlayerOwned owner) killer = owner.PlayerId;
             GameEvents.RaiseToast(killer, $"{(data != null ? data.displayName : "Enemy")} slain");
 
             // The body stays on the floor for the rest of the raid; it is searchable when it dropped loot.
@@ -779,7 +778,7 @@ namespace Emberdelve.AI
             {
                 if (data == null || data.blockReduction <= 0f || IsDead || IsDormant || IsWaking || IsStunned) return false;
                 if (IsWindingUp || IsSwinging) return false;
-                return CombatRegistry.TryGet(_currentTargetId, out ICombatEntity target) && !target.IsDead
+                return Player.TrainingScene.Roster.TryGet(_currentTargetId, out ICombatEntity target) && !target.IsDead
                     && (target.CombatCenter - CombatCenter).sqrMagnitude <= data.blockRange * data.blockRange;
             }
         }
@@ -845,7 +844,7 @@ namespace Emberdelve.AI
             // target keeps the choice unless a rival is clearly closer, and whoever hurt us last within the memory window
             // is preferred, so aggro switches sensibly instead of flickering between equidistant players.
             int preferred = Time.time < _aggressorUntil ? _lastAggressorId : _currentTargetId;
-            CombatRegistry.TryGetNearestHostilePlayer(this, transform.position, perceptionRadius, preferred, TargetSwitchFactor, out ICombatEntity target);
+            Player.TrainingScene.Roster.TryGetNearestHostilePlayer(this, transform.position, perceptionRadius, preferred, TargetSwitchFactor, out ICombatEntity target);
             _currentTargetId = target != null ? target.CombatId : 0;
 
             PollSwing();
@@ -1180,7 +1179,7 @@ namespace Emberdelve.AI
 
         private void TryOpenDoorForCurrentTarget(DungeonDoorInteractable door)
         {
-            if (door == null || !door.AllowsEnemyOpening || PlayerView.SceneMode == LaunchMode.Client || !CombatRegistry.TryGet(_currentTargetId, out ICombatEntity target) ||
+            if (door == null || !door.AllowsEnemyOpening || PlayerView.SceneMode == LaunchMode.Client || !Player.TrainingScene.Roster.TryGet(_currentTargetId, out ICombatEntity target) ||
                 target == null || target.IsDead || !EntityKinds.IsPlayer(target.Kind)) return;
 
             Vector3 delta = door.transform.position - transform.position;
@@ -1203,7 +1202,7 @@ namespace Emberdelve.AI
         /// </summary>
         public float AttackLockRemaining()
         {
-            if (!CombatRegistry.TryScene(out ICombatAuthority authority) || !(authority is IPreviewAttackState local)) return 0f;
+            if (!Player.TrainingScene.Roster.TryScene(out ICombatAuthority authority) || !(authority is IPreviewAttackState local)) return 0f;
             return local.AttackLockRemaining(_combatId, ActiveWeapon);
         }
 
@@ -1347,21 +1346,20 @@ namespace Emberdelve.AI
                 _telegraph?.Shift(eye - _lineEye);
                 return;
             }
-            BladeWarning warning = BladeWarning.Describe(pattern, weapon, eye, yaw, pitch, null, 64, HasAxeClips);
-            if (!warning.IsValid) return;
+            var frame = new AttackWarningFrame
+            {
+                Eye = eye, Yaw = yaw, Pitch = pitch, Done = done, Room = room,
+                TravelDirection = _travelDirection, Variant = AttackVariantIndex, Ribbon = DrawAttackLine,
+                Continue = same
+            };
+            if (!Player.TrainingScene.Warn(_telegraph, pattern, weapon, HasAxeClips, frame)) return;
             _linePattern = pattern;
             _lineEye = eye;
             _lineYaw = yaw;
             _lineTravel = done;
             _lineRoom = room;
             _attackLineShown = true;
-            _ribbonEnabled = DrawAttackLine;
-            _telegraph?.Commit(warning, new AttackWarningFrame
-            {
-                Eye = eye, Yaw = yaw, Pitch = pitch, Done = done, Room = room,
-                TravelDirection = _travelDirection, Variant = AttackVariantIndex, Ribbon = _ribbonEnabled,
-                Continue = same
-            }, pattern.trailMaterial);
+            _ribbonEnabled = frame.Ribbon;
         }
 
         private void OnDisable()
@@ -1478,7 +1476,7 @@ namespace Emberdelve.AI
         private static float ArrowGravity(WeaponData bow)
         {
             if (bow == null) return 0f;
-            if (CombatRegistry.TryScene(out ICombatAuthority authority) && authority is IPreviewAttackState local && !local.SimulateBallistics)
+            if (Player.TrainingScene.Roster.TryScene(out ICombatAuthority authority) && authority is IPreviewAttackState local && !local.SimulateBallistics)
                 return 0f;
             return Mathf.Clamp(bow.projectileGravity, 0f, 100f);
         }
@@ -1515,7 +1513,7 @@ namespace Emberdelve.AI
             WeaponData bow = ActiveWeapon;
             if (bow == null || !bow.IsRanged) { reason = "no ranged weapon in hand"; return false; }
             if (!_hasAimPoint) { reason = "no aim point"; return false; }
-            if (!CombatRegistry.TryScene(out ICombatAuthority authority)) { reason = "no combat authority"; return false; }
+            if (!Player.TrainingScene.Roster.TryScene(out ICombatAuthority authority)) { reason = "no combat authority"; return false; }
             if (!TryGetAimPose(out Vector3 eye, out float yaw, out float pitch)) { reason = "no aim pose"; return false; }
 
             Vector3 facing = transform.forward;
@@ -1523,7 +1521,7 @@ namespace Emberdelve.AI
             { reason = "the aim is not in front of the archer"; LastShotRejectReason = reason; return false; }
 
             Vector3 direction = Quaternion.Euler(pitch, yaw, 0f) * Vector3.forward;
-            int sequence = CombatRegistry.NextSequence(_combatId);
+            int sequence = Player.TrainingScene.Roster.NextSequence(_combatId);
             AttackIntent intent = new AttackIntent(_combatId, Kind, bow, CastCharge(eye, bow), eye, direction, Mathf.Max(1f, bow.rangedRange), sequence, Time.time);
             if (!authority.LaunchProjectile(intent))
             {
@@ -1548,7 +1546,7 @@ namespace Emberdelve.AI
             WeaponData weapon = ActiveWeapon;
             if (weapon == null) { reason = "no attack weapon in hand"; return false; }
             if (!weapon.UsesSweptMelee) { reason = "the attack weapon has no swing pattern"; return false; }
-            if (!CombatRegistry.TryScene(out ICombatAuthority authority)) { reason = "no combat authority"; return false; }
+            if (!Player.TrainingScene.Roster.TryScene(out ICombatAuthority authority)) { reason = "no combat authority"; return false; }
             if (IsSwinging) { reason = "a swing is already running"; return false; }
 
             flatDirection.y = 0f;
@@ -1559,7 +1557,7 @@ namespace Emberdelve.AI
 
             // Same per-combat-id allocator the player's components use, so an enemy that ever carries two attack sources
             // cannot collide with itself.
-            int sequence = CombatRegistry.NextSequence(_combatId);
+            int sequence = Player.TrainingScene.Roster.NextSequence(_combatId);
             // The pattern index is the server brain's choice; the authority validates it against the weapon's patterns.
             int variant = _pendingVariant;
             MeleeSwingIntent intent = new MeleeSwingIntent(_combatId, weapon.weaponId, variant, 0, yaw, pitch, sequence);
@@ -1591,7 +1589,7 @@ namespace Emberdelve.AI
         {
             if (_swingId == 0) return;
 
-            if (!CombatRegistry.TryScene(out ICombatAuthority authority)
+            if (!Player.TrainingScene.Roster.TryScene(out ICombatAuthority authority)
                 || !authority.TryGetMeleeSwingStatus(_swingId, out MeleeSwingStatus status))
             {
                 _swingId = 0;

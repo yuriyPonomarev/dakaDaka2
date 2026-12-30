@@ -10,6 +10,15 @@ namespace Emberdelve.Flow
 {
     internal static class PreviewSceneBindings
     {
+        private static bool TraceAttack(IAttackWarning<Material> target, Data.SwingPatternData pattern, Data.WeaponData weapon,
+            bool axe, in AttackWarningFrame frame)
+        {
+            var samples = BladeWarning.Describe(pattern, weapon, frame.Eye, frame.Yaw, frame.Pitch, null, 64, axe);
+            if (!samples.IsValid) return false;
+            target?.Commit(samples, frame, pattern.trailMaterial);
+            return true;
+        }
+
         private static bool StageFloor(int floor, DungeonLayoutData source, DungeonModuleCatalog catalog,
             DungeonModulePlan plan, Vector3 origin, MonoBehaviour host, out IPreviewMap map,
             out IPreviewChests chests, out IPreviewPopulation population, out string reason)
@@ -123,7 +132,21 @@ namespace Emberdelve.Flow
             PreviewScene.OnRetiredFloor = DungeonModuleSceneAssembler.IsPositionOnRetiredFloor;
             TrainingScene.FighterFor = root => root.GetComponent<ITrainingFighter>() is MonoBehaviour fighter
                 ? fighter : root.AddComponent<PlayerRig>();
+            TrainingScene.Roster = new TrainingRoster();
+            TrainingScene.CreateLoot = (seed, source) => Items.RaidSession.Begin(seed, source);
+            TrainingScene.CreateChests = ChestSpawner.Ensure;
+            TrainingScene.InitialMap = () => Object.FindFirstObjectByType<DungeonModuleSceneAssembler>(FindObjectsInactive.Include);
+            TrainingScene.TryAimAngles = SwingGeometry.TryAimAngles;
+            TrainingScene.GripDistance = (a, b, c, d) => SwingGeometry.SegmentDistance(a, b, c, d, out _);
+            TrainingScene.Warn = TraceAttack;
+            TrainingScene.ResetDropKeys = AI.EnemyAgent.ResetDropKeys;
             TrainingScene.EnsureMana = ManaComponent.Ensure;
+            TrainingScene.EnsureEquipment = Items.Equipment.Ensure;
+            TrainingScene.EnsureStatus = StatusComponent.Ensure;
+            TrainingScene.EnsureSkills = root => root.TryGetComponent<Skills.SkillCaster>(out var skills)
+                ? skills : root.AddComponent<Skills.SkillCaster>();
+            TrainingScene.EnsureHealth = root => root.TryGetComponent<HealthComponent>(out var health)
+                ? health : root.AddComponent<HealthComponent>();
             TrainingScene.ControlsFor = root => root.TryGetComponent<InputLayer.EmberdelveInput>(out var input)
                 ? input : root.AddComponent<InputLayer.EmberdelveInput>();
             TrainingScene.SetFocus = (owner, open) =>
@@ -150,7 +173,7 @@ namespace Emberdelve.Flow
             PreviewScene.Shows = Core.PlayerView.Shows;
             PreviewScene.SubscribeFeedback = SubscribeFeedback;
             PreviewScene.UnsubscribeFeedback = UnsubscribeFeedback;
-            PreviewScene.Local = () => RunDirector.TryScene(out var director) ? director.Player : null;
+            PreviewScene.Local = () => RunDirector.TryScene(out var director) ? director.Player as IPreviewBody : null;
             PreviewScene.FindBody = FindBody;
             PreviewScene.CycleTarget = () => UnityEngine.InputSystem.Keyboard.current?.tabKey.wasPressedThisFrame == true;
             PreviewScene.Players = () => Object.FindObjectsByType<PlayerRig>(FindObjectsSortMode.None);
@@ -186,7 +209,7 @@ namespace Emberdelve.Flow
         {
             if (CombatRegistry.TryGet(id, out Core.ICombatEntity entity) && entity is IPreviewBody actor && actor.PlayerId == id)
                 return actor;
-            return RunDirector.TryScene(out var director) && director.TryGetSession(id, out var session) ? session.Rig : null;
+            return RunDirector.TryScene(out var director) && director.TryGetSession(id, out var session) ? session.Rig as IPreviewBody : null;
         }
 
         private static bool ContainsPlayer(Vector3 position, Component floor)

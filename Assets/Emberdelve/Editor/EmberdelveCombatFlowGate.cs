@@ -2400,8 +2400,8 @@ namespace Emberdelve.EditorTools
             ItemData blade = AssetDatabase.LoadAssetAtPath<ItemData>(EmberdelvePaths.Data + "/Item_EmberFangBlade.asset");
             Check(blade != null && blade.GrantsWeapon && blade.equipSlot != EquipmentSlot.OffHand, "follow-ups: a main-hand weapon item exists");
             if (blade == null) yield break;
-            Check(EmberdelveTestCatalog.Adopt(ref _testCatalog, _rig.Inventory, blade, out string adoptReason), "follow-ups: the blade is registered (" + adoptReason + ")");
-            Check(_rig.Inventory.TryAdd(blade, 1), "follow-ups: the blade is in the bag");
+            Check(EmberdelveTestCatalog.Adopt(ref _testCatalog, _rig.FixtureBag(), blade, out string adoptReason), "follow-ups: the blade is registered (" + adoptReason + ")");
+            Check(_rig.FixtureBag().TryAdd(blade, 1), "follow-ups: the blade is in the bag");
             WeaponData other = UnityEngine.Object.Instantiate(_arcSword);
             _cleanup.Add(other);
             int filledBefore = _rig.Equipment.FilledCount; // U5A: the kit items are worn already
@@ -2416,7 +2416,7 @@ namespace Emberdelve.EditorTools
             {
                 _clock = t0 + at;
                 Check(loadout.TryReplaceWeaponSlot(0, other) == null && _rig.ActiveWeapon == _sword, $"follow-ups ({at:F1} s into the swing): replacing the weapon in hand is refused, the sword stays");
-                bool equipped = _rig.Equipment.TryEquipItem(blade, out string equipWhy);
+                bool equipped = _rig.FixtureEquipment().TryEquipItem(blade, out string equipWhy);
                 Check(!equipped && equipWhy.Contains("during an attack") && _rig.Equipment.FilledCount == filledBefore && _rig.ActiveWeapon == _sword,
                     $"follow-ups ({at:F1} s): equipping a weapon item is refused with nothing changed ({equipWhy})");
             }
@@ -2424,9 +2424,9 @@ namespace Emberdelve.EditorTools
 
             _clock = t0 + swingTotal + 0.05f;
             _authority.StepSwings();
-            bool equippedAfter = _rig.Equipment.TryEquipItem(blade, out string afterWhy);
+            bool equippedAfter = _rig.FixtureEquipment().TryEquipItem(blade, out string afterWhy);
             Check(equippedAfter && _rig.ActiveWeapon == blade.grantedWeapon, $"follow-ups: after the swing the weapon item equips ({afterWhy})");
-            Check(_rig.Equipment.TryUnequip(blade.equipSlot, out string unWhy) && _rig.ActiveWeapon == _rig.Loadout.Unarmed, $"follow-ups: and comes off again, the hand is empty: the bare fists (U5A) ({unWhy})");
+            Check(_rig.FixtureEquipment().TryUnequip(blade.equipSlot, out string unWhy) && _rig.ActiveWeapon == _rig.Loadout.Unarmed, $"follow-ups: and comes off again, the hand is empty: the bare fists (U5A) ({unWhy})");
             _rig.Equipment.Clear(); // a clear puts the starting kit back
             Check(_rig.ActiveWeapon == _sword, "follow-ups: a clear puts the starting kit back, the class sword in hand");
             _rig.Inventory.Clear();

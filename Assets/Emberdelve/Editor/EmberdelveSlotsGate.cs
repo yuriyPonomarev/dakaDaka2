@@ -372,8 +372,8 @@ namespace Emberdelve.EditorTools
             Check(_rig != null && !_rig.IsDead && _rig.Inventory != null && _rig.Equipment != null, "live level rig has a bag/equipment pair");
             if (_rig == null || _rig.IsDead || _rig.Inventory == null || _rig.Equipment == null) return;
 
-            _bag = _rig.Inventory;
-            _gear = _rig.Equipment;
+            _bag = _rig.FixtureBag();
+            _gear = _rig.FixtureEquipment();
             _catalog = _bag.Catalog;
             string reason = "no catalog";
             Check(_catalog != null && !_catalog.IsTestCatalog && _catalog.IsValid(out reason), "the live bag uses the valid production catalog: " + reason);

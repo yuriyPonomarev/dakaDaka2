@@ -108,7 +108,7 @@ namespace Emberdelve.Stats
     public static class EffectiveStatsResolver
     {
         public static EffectiveStatsSnapshot Capture(CharacterClassData classData, StatsComponent attributes,
-            CharacterStatStack modifiers, IReadOnlyList<ItemInstance> worn, StatusComponent status,
+            CharacterStatStack modifiers, IReadOnlyList<IItemDescription> worn, IStatusModifiers status,
             DefenseProfile defense)
         {
             if (classData == null)
@@ -172,7 +172,7 @@ namespace Emberdelve.Stats
                 attributesReady ? attributes.SkillCooldownFactor : 1f);
         }
 
-        private static void SumFlatDamage(IReadOnlyList<ItemInstance> worn, out float melee, out float projectile)
+        private static void SumFlatDamage(IReadOnlyList<IItemDescription> worn, out float melee, out float projectile)
         {
             melee = 0f;
             projectile = 0f;
@@ -180,7 +180,7 @@ namespace Emberdelve.Stats
 
             for (int i = 0; i < worn.Count; i++)
             {
-                ItemInstance item = worn[i];
+                IItemDescription item = worn[i];
                 if (item == null) continue;
                 IReadOnlyList<AffixRecord> affixes = item.Affixes;
                 if (affixes == null) continue;

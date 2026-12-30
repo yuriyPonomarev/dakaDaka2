@@ -202,7 +202,7 @@ namespace Emberdelve.EditorTools
                 Check(Vector3.Distance(visual.BladeBase, expected) < .0001f,
                     "visual reaches authored midpoint at the accepted windup + half the accepted active time");
             }
-            Check(rig.Inventory.TryAdd(_boots, 1) && rig.Equipment.TryEquipItem(_boots, out string equipReason), "actual boots equipped during swing");
+            Check(rig.FixtureBag().TryAdd(_boots, 1) && rig.FixtureEquipment().TryEquipItem(_boots, out string equipReason), "actual boots equipped during swing");
             EffectiveStatsSnapshot worn = rig.EffectiveStats;
             Close(worn.ActionSpeedFactor, archer ? 1.1333333333f : 1.02f, "DEX17/11 interpolates live action factor");
             Close(bare.ActionSpeedFactor, archer ? 1.12f : 1f, "old capture immutable after gear");
@@ -219,7 +219,7 @@ namespace Emberdelve.EditorTools
             _clock = first.RepeatInterval;
             MeleeSwingStatus next = Begin(rig, "next swing accepted at exact prior interval");
             Timing(next, archer ? 1.1333333333f : 1.02f, _sword, "boots derived timing");
-            Check(rig.Equipment.TryUnequip(EquipmentSlot.Feet, out _), "boots unequipped during second swing");
+            Check(rig.FixtureEquipment().TryUnequip(EquipmentSlot.Feet, out _), "boots unequipped during second swing");
             Close(worn.ActionSpeedFactor, archer ? 1.1333333333f : 1.02f, "old worn capture immutable after removal");
             Close(rig.EffectiveStats.ActionSpeedFactor, archer ? 1.12f : 1f, "remove boots restores action baseline");
             Check(rig.CurrentHealth == hp && rig.Mana.CurrentMana == mp && ranged.Magazine == magazine && ranged.Reserve == reserve,

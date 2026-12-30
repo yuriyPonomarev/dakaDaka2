@@ -924,20 +924,20 @@ namespace Emberdelve.EditorTools
             {
                 // R3 fixture: the charms/gems this gate builds are ad-hoc definitions, not production catalog
                 // entries, so the bag mints against an explicit TEST catalog (production items + these fixtures).
-                bool adopted = EmberdelveTestCatalog.Adopt(ref _testCatalog, rig.Inventory, item, out string adoptReason);
+                bool adopted = EmberdelveTestCatalog.Adopt(ref _testCatalog, rig.FixtureBag(), item, out string adoptReason);
                 Check(adopted, $"{item.itemId} registered in the test catalog{(adopted ? string.Empty : ": " + adoptReason)}");
-                Check(rig.Inventory.TryAdd(item, 1), $"{item.itemId} placed in the bag");
+                Check(rig.FixtureBag().TryAdd(item, 1), $"{item.itemId} placed in the bag");
             }
 
             private void Equip(PlayerRig rig, ItemData item)
             {
-                bool ok = rig.Equipment.TryEquipItem(item, out string reason);
+                bool ok = rig.FixtureEquipment().TryEquipItem(item, out string reason);
                 Check(ok, $"equip {item.itemId}{(ok ? string.Empty : " refused: " + reason)}");
             }
 
             private void Unequip(PlayerRig rig, EquipmentSlot slot)
             {
-                bool ok = rig.Equipment.TryUnequip(slot, out string reason);
+                bool ok = rig.FixtureEquipment().TryUnequip(slot, out string reason);
                 Check(ok, $"unequip {slot}{(ok ? string.Empty : " refused: " + reason)}");
             }
 

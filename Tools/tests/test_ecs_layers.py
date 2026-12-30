@@ -17,7 +17,10 @@ class LayerTests(unittest.TestCase):
         self.baseline = {"legacy": {"player.cs": "Simulation.Player", "combat.cs": "Simulation.Combat",
                                     "ui.cs": "UI"}, "existing": {"player.cs": ["combat.cs"]}}
 
-    def test_forbidden_edge_fails_even_when_a_different_one_disappears(self):
+    def test_old_exception_list_cannot_allow_a_cross_layer_edge(self):
+        self.assertEqual(["player.cs:8 -> combat.cs (Simulation.Player -> Simulation.Combat)"],
+                         layers.check(self.data, self.baseline, {}))
+        self.data["links"][0] = {}
         self.assertEqual([], layers.check(self.data, self.baseline, {}))
         self.data["links"][0] = {"2": 14}
         self.assertEqual(["player.cs:14 -> ui.cs (Simulation.Player -> UI)"],
@@ -25,6 +28,7 @@ class LayerTests(unittest.TestCase):
 
     def test_baked_layout_mismatch_is_fatal_even_with_an_accepted_graph(self):
         message = "SliceComponents.cs: ECS field layout differs between baking Editor and Release: FootstepPhase.Requests"
+        self.data["links"][0] = {}
         self.data["layoutErrors"] = [message]
         self.assertEqual([message], layers.check(self.data, self.baseline, {}))
 

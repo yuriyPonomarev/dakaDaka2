@@ -287,8 +287,8 @@ namespace Emberdelve.EditorTools
             Check(rig != null && !rig.IsDead && rig.AttributeStats != null && rig.AttributeStats.IsReady, "real living rig with ready attributes");
             if (rig == null) return;
 
-            bag = rig.Inventory;
-            gear = rig.Equipment;
+            bag = rig.FixtureBag();
+            gear = rig.FixtureEquipment();
             cat = bag.Catalog;
             Check(cat != null && !cat.IsTestCatalog && cat.IsValid(out string catReason), "the rig's bag holds the REAL item catalog asset (" + (cat != null ? "valid" : "missing") + ")");
             if (cat == null) return;

@@ -22,7 +22,7 @@ IEnumerator Start(){yield return null;yield return null;try{Execute();}catch(Exc
 Debug.Log("[Emberdelve][GearInstance] "+(fail==0?"PASS":"FAIL")+" checks="+n+" failures="+fail);EmberdelveGateExit.Exit(fail==0?0:1);}
 void Execute(){
 var rig=FindFirstObjectByType<PlayerRig>();Check(rig!=null&&!rig.IsDead,"actual living scene rig");if(rig==null)return;
-var bag=rig.Inventory;var gear=rig.Equipment;gear.Clear();bag.Clear();bag.ConfigureGrid(10,4);
+var bag=rig.FixtureBag();var gear=rig.FixtureEquipment();gear.Clear();bag.Clear();bag.ConfigureGrid(10,4);
 var boots=Make<ItemData>();boots.itemId="gate_boots";boots.kind=ItemKind.Armor;boots.equipSlot=EquipmentSlot.Legs;boots.gridFootprint=new Vector2Int(2,2);boots.value=23;
 var big=Make<ItemData>();big.itemId="gate_big_boots";big.kind=ItemKind.Armor;big.equipSlot=EquipmentSlot.Legs;big.gridFootprint=new Vector2Int(4,3);big.value=41;
 var filler=Make<ItemData>();filler.itemId="gate_filler";filler.kind=ItemKind.Relic;filler.gridFootprint=Vector2Int.one;filler.maxStack=1;

@@ -207,8 +207,8 @@ namespace Emberdelve.EditorTools
             Check(_rig != null && !_rig.IsDead && _rig.Inventory != null && _rig.Equipment != null && _rig.Loadout != null, "live level rig has a bag, equipment and loadout");
             if (_rig == null || _rig.IsDead || _rig.Inventory == null || _rig.Equipment == null || _rig.Loadout == null) yield break;
 
-            _bag = _rig.Inventory;
-            _gear = _rig.Equipment;
+            _bag = _rig.FixtureBag();
+            _gear = _rig.FixtureEquipment();
             _loadout = _rig.Loadout;
             _catalog = _bag.Catalog;
             string reason = "no catalog";
@@ -381,7 +381,7 @@ namespace Emberdelve.EditorTools
             ItemInstance wornSword = _gear.EquippedInstance(EquipmentSlot.Weapon);
             if (wornSword != null)
             {
-                LootPickup clone = director.SpawnLootInstance(wornSword, _rig.transform.position + _rig.transform.forward * 1.1f + Vector3.up * 0.5f);
+                LootPickup clone = director.FixtureLoot().SpawnLootInstance(wornSword, _rig.transform.position + _rig.transform.forward * 1.1f + Vector3.up * 0.5f);
                 yield return null;
                 string dupState = Snap();
                 if (clone != null) clone.OnInteractInstant(_rig);

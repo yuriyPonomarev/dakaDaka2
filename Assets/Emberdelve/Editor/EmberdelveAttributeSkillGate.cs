@@ -655,7 +655,7 @@ namespace Emberdelve.EditorTools
             }
             private void CheckWarriorKit()
             {
-                SkillCaster caster = _warrior.Skills;
+                SkillCaster caster = _warrior.FixtureSkills();
                 SkillData dash = caster.ActiveSkill(0);
                 SkillData cry = caster.ActiveSkill(1);
 
@@ -686,7 +686,7 @@ namespace Emberdelve.EditorTools
 
             private IEnumerator RunDashFlow()
             {
-                SkillData dash = _warrior.Skills.ActiveSkill(0);
+                SkillData dash = _warrior.FixtureSkills().ActiveSkill(0);
                 float authoredSpeed = dash.dashDistance / dash.dashDuration;
 
                 yield return MeasureDash("warrior WIS 10 (scale 1.00)", 1f, authoredSpeed);
@@ -729,7 +729,7 @@ namespace Emberdelve.EditorTools
             private IEnumerator MeasureDash(string label, float scale, float authoredSpeed)
             {
                 PlayerRig rig = _warrior;
-                SkillCaster caster = rig.Skills;
+                SkillCaster caster = rig.FixtureSkills();
                 SkillData dash = caster.ActiveSkill(0);
 
                 DeactivateTargets();
@@ -841,7 +841,7 @@ namespace Emberdelve.EditorTools
             private IEnumerator RunDashBlocked()
             {
                 PlayerRig rig = _warrior;
-                SkillCaster caster = rig.Skills;
+                SkillCaster caster = rig.FixtureSkills();
                 SkillData dash = caster.ActiveSkill(0);
 
                 UnequipAll(rig);
@@ -923,7 +923,7 @@ namespace Emberdelve.EditorTools
             private IEnumerator CastBattleCry(string label, float scale, int hostsInside)
             {
                 PlayerRig rig = _warrior;
-                SkillCaster caster = rig.Skills;
+                SkillCaster caster = rig.FixtureSkills();
                 SkillData cry = caster.ActiveSkill(1);
 
                 // The authority stamps its own per-entity, per-skill cooldown clock the moment a hit of an
@@ -1086,7 +1086,7 @@ namespace Emberdelve.EditorTools
             private IEnumerator RunBattleCrySnapshotFlow()
             {
                 PlayerRig rig = _warrior;
-                SkillCaster caster = rig.Skills;
+                SkillCaster caster = rig.FixtureSkills();
 
                 UnequipAll(rig);
                 DeactivateTargets();
@@ -1287,16 +1287,16 @@ namespace Emberdelve.EditorTools
 
                 // R3 fixture: the charm is an ad-hoc definition, not a production catalog entry, so the bag mints
                 // against an explicit TEST catalog (production items + this charm).
-                bool adopted = EmberdelveTestCatalog.Adopt(ref _testCatalog, rig.Inventory, charm, out string adoptReason);
+                bool adopted = EmberdelveTestCatalog.Adopt(ref _testCatalog, rig.FixtureBag(), charm, out string adoptReason);
                 Check(adopted, $"{id} registered in the test catalog{(adopted ? string.Empty : ": " + adoptReason)}");
 
                 // Surface the bag's own refusal reason (for example an unstable item id) in the log, so a
                 // fixture that can never be worn explains itself instead of failing only downstream.
-                bool placed = rig.Inventory.TryAdd(charm, 1, out string addReason);
+                bool placed = rig.FixtureBag().TryAdd(charm, 1, out string addReason);
                 Check(placed, $"{id} placed in the bag{(placed ? string.Empty : " refused: " + addReason)}");
                 if (!placed) Debug.LogError($"[AttributeSkill] charm '{id}' was refused by Inventory.TryAdd: {addReason}");
 
-                bool ok = rig.Equipment.TryEquipItem(charm, out string reason);
+                bool ok = rig.FixtureEquipment().TryEquipItem(charm, out string reason);
                 Check(ok, $"equip {id} in {slot}{(ok ? string.Empty : " refused: " + reason)}");
             }
 
@@ -1312,14 +1312,14 @@ namespace Emberdelve.EditorTools
                 for (int i = (int)EquipmentSlot.Weapon; i <= (int)EquipmentSlot.Back; i++)
                 {
                     EquipmentSlot slot = (EquipmentSlot)i;
-                    ItemData worn = rig.Equipment.Equipped(slot);
+                    ItemData worn = rig.FixtureEquipment().Equipped(slot);
                     if (worn == null) continue;
 
                     // U5A: the class kit (sword, shield, secondary) is worn as items and stays; anything else leaves the hands
                     if (EquipmentSlots.SetOf(slot) >= 0 && rig.Class != null && worn.grantedWeapon != null &&
                         (worn.grantedWeapon == rig.Class.primaryWeapon || worn.grantedWeapon == rig.Class.offhandShield || worn.grantedWeapon == rig.Class.secondaryWeapon)) continue;
 
-                    bool ok = rig.Equipment.TryUnequip(slot, out string reason);
+                    bool ok = rig.FixtureEquipment().TryUnequip(slot, out string reason);
                     Check(ok, $"unequip {worn.itemId} from {slot}{(ok ? string.Empty : " refused: " + reason)}");
                 }
 
@@ -1494,13 +1494,13 @@ namespace Emberdelve.EditorTools
                 CheckExactlyOne<Equipment>(body, $"{label} Equipment");
 
                 CheckSame($"{label} rig mana", rig.Mana, body.GetComponent<ManaComponent>(), "the rig reports the body's only pool");
-                CheckSame($"{label} rig status", rig.Status, body.GetComponent<StatusComponent>(), "the rig reports the body's only status set");
-                CheckSame($"{label} rig skills", rig.Skills, body.GetComponent<SkillCaster>(), "the rig reports the body's only caster");
-                CheckSame($"{label} rig equipment", rig.Equipment, body.GetComponent<Equipment>(), "the rig reports the body's only equipment");
+                CheckSame($"{label} rig status", rig.Status as StatusComponent, body.GetComponent<StatusComponent>(), "the rig reports the body's only status set");
+                CheckSame($"{label} rig skills", rig.FixtureSkills(), body.GetComponent<SkillCaster>(), "the rig reports the body's only caster");
+                CheckSame($"{label} rig equipment", rig.FixtureEquipment(), body.GetComponent<Equipment>(), "the rig reports the body's only equipment");
                 CheckSame($"{label} rig loadout", rig.Loadout, body.GetComponent<ClassLoadout>(), "the rig reports the body's only loadout");
-                CheckSame($"{label} rig inventory", rig.Inventory, body.GetComponent<Inventory>(), "the rig reports the body's only inventory");
+                CheckSame($"{label} rig inventory", rig.FixtureBag(), body.GetComponent<Inventory>(), "the rig reports the body's only inventory");
 
-                SkillCaster caster = rig.Skills;
+                SkillCaster caster = rig.FixtureSkills();
                 CheckSame($"{label} caster pool", rig.Mana, ObserveReference(caster, "mana"),
                     "SkillCaster spends from the same ManaComponent the rig reports");
                 CheckSame($"{label} caster rig", rig, ObserveReference(caster, "rig"), "SkillCaster's rig is this rig");
@@ -1703,7 +1703,7 @@ namespace Emberdelve.EditorTools
                 rig.SetGuardHeld(false);
                 rig.transform.position = _warriorSpawn;
                 rig.transform.rotation = Quaternion.LookRotation(Vector3.forward);
-                rig.Skills.HandleKitRestored();
+                rig.FixtureSkills().HandleKitRestored();
                 EmberdelveKitFixtures.RefillMana(rig);
 
                 TestTarget distant = BuildTarget("Far_Sword_" + _checks, _warriorSpawn + new Vector3(0f, .9f, 2.2f));
@@ -1920,7 +1920,7 @@ namespace Emberdelve.EditorTools
             /// </summary>
             private IEnumerator RunMultiShotFlow()
             {
-                SkillData multi = _archer.Skills.ActiveSkill(0);
+                SkillData multi = _archer.FixtureSkills().ActiveSkill(0);
 
                 Check(multi != null && multi.skillId == "archer_multi_shot", $"archer active 1 is Multi-shot ({SkillName(multi)})");
                 CheckInt("Multi-shot authored projectile count", 3, multi.projectileCount, "three arrows, and WIS never changes it");
@@ -1951,7 +1951,7 @@ namespace Emberdelve.EditorTools
             private IEnumerator CastMultiShot(string label, int charmBonus, int expectedWis, float expectedScale, float expectedArrow)
             {
                 PlayerRig rig = _archer;
-                SkillCaster caster = rig.Skills;
+                SkillCaster caster = rig.FixtureSkills();
                 SkillData multi = caster.ActiveSkill(0);
                 RangedCombat ranged = _archerRanged;
                 float unscaled = _bow.baseDamage * multi.damageMultiplier * 1.3216f;
@@ -2066,7 +2066,7 @@ namespace Emberdelve.EditorTools
             /// </summary>
             private IEnumerator RunPiercingFlow()
             {
-                SkillData pierce = _archer.Skills.ActiveSkill(1);
+                SkillData pierce = _archer.FixtureSkills().ActiveSkill(1);
 
                 Check(pierce != null && pierce.skillId == "archer_piercing_shot", $"archer active 2 is Piercing Shot ({SkillName(pierce)})");
                 CheckInt("Piercing Shot authored targets per projectile", 2, pierce.projectileMaxTargets, "one arrow through two bodies, and WIS never changes it");
@@ -2090,7 +2090,7 @@ namespace Emberdelve.EditorTools
             private IEnumerator CastPiercing(string label, int charmBonus, int expectedWis, float expectedScale, float expectedHit)
             {
                 PlayerRig rig = _archer;
-                SkillCaster caster = rig.Skills;
+                SkillCaster caster = rig.FixtureSkills();
                 SkillData pierce = caster.ActiveSkill(1);
                 RangedCombat ranged = _archerRanged;
                 float unscaled = _bow.baseDamage * pierce.damageMultiplier * 1.3216f;
@@ -2227,7 +2227,7 @@ namespace Emberdelve.EditorTools
                 rig.ClearStatuses();
                 rig.transform.position = _archerSpawn;
                 rig.transform.rotation = Quaternion.LookRotation(Vector3.forward);
-                rig.Skills.HandleKitRestored();
+                rig.FixtureSkills().HandleKitRestored();
                 EmberdelveKitFixtures.RefillMana(rig);
                 EmberdelveKitFixtures.ResetAmmo(ranged, _bow, _archerClass.startingReserveAmmo, _archerClass.maxReserveAmmo, -1);
 
@@ -2357,7 +2357,7 @@ namespace Emberdelve.EditorTools
                 rig.SetGuardHeld(false);
                 rig.transform.position = _archerSpawn;
                 rig.transform.rotation = Quaternion.LookRotation(Vector3.forward);
-                rig.Skills.HandleKitRestored();
+                rig.FixtureSkills().HandleKitRestored();
                 EmberdelveKitFixtures.RefillMana(rig);
 
                 TestTarget distant = BuildTarget("Far_Rapier_" + _checks, _archerSpawn + new Vector3(0f, .9f, 2.2f));

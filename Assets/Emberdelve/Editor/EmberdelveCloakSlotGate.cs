@@ -283,8 +283,8 @@ namespace Emberdelve.EditorTools
             Check(rig != null && !rig.IsDead && rig.AttributeStats != null && rig.AttributeStats.IsReady, "real living rig with ready attributes");
             if (rig == null) return;
 
-            Inventory bag = rig.Inventory;
-            Equipment gear = rig.Equipment;
+            Inventory bag = rig.FixtureBag();
+            Equipment gear = rig.FixtureEquipment();
             gear.ClearToBare();
             bag.Clear();
             bag.ConfigureGrid(10, 4);

@@ -197,7 +197,7 @@ namespace Emberdelve.EditorTools
             _pierce = Load<SkillData>("Skill_ArcherPiercingShot.asset");
             if (archerClass == null || _cry == null || _multi == null || _pierce == null) yield break;
 
-            _p2 = _director.SpawnPlayer(Spot + new Vector3(0f, 0f, 30f), Quaternion.identity, 1, archerClass, out string spawnReason);
+            _p2 = (PlayerRig)_director.SpawnPlayer(Spot + new Vector3(0f, 0f, 30f), Quaternion.identity, 1, archerClass, out string spawnReason);
             Check(_p2 != null, "a rival archer joins the run (" + spawnReason + ")");
             if (_p2 == null) yield break;
             _p2.Movement.enabled = false;
@@ -540,7 +540,7 @@ namespace Emberdelve.EditorTools
             Refresh();
             _authority.ClearLastCommandSender();
             int accepted = _authority.AcceptedCount;
-            Check(_p2.Skills.TryCast(_multi.skillId), "the real SkillCaster casts Multi-shot for P2");
+            Check(_p2.FixtureSkills().TryCast(_multi.skillId), "the real SkillCaster casts Multi-shot for P2");
             Check(_authority.LastCommandSender == _s2 && _authority.AcceptedCount > accepted, "and every command of that cast was sent as P2 (" + _authority.LastCommandSender + ")");
             yield return new WaitForSeconds(1.5f);
         }

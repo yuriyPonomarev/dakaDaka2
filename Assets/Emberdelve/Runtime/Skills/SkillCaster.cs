@@ -31,7 +31,7 @@ namespace Emberdelve.Skills
     ///   and counts the attempt in <see cref="ClientRoleBlocks"/>. The host and offline paths are unchanged.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class SkillCaster : MonoBehaviour
+    public sealed class SkillCaster : MonoBehaviour, ITrainingSkills
     {
         /// <summary>
         /// Declared from the one shared constant (U3B2): the wire gate, the replicated state and this kit must agree on the slot count,

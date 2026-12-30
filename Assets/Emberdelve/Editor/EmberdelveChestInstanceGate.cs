@@ -21,7 +21,7 @@ T Make<T>() where T:ScriptableObject {var x=ScriptableObject.CreateInstance<T>()
 IEnumerator Start(){yield return null;yield return null;try{Execute();}catch(Exception e){fail++;Debug.LogException(e);}finally{foreach(var x in cleanup)if(x!=null)Destroy(x);}
 Debug.Log("[Emberdelve][ChestInstance] "+(fail==0?"PASS":"FAIL")+" checks="+n+" failures="+fail);EmberdelveGateExit.Exit(fail==0?0:1);}
 void Execute(){
-var rig=FindFirstObjectByType<PlayerRig>();var director=FindFirstObjectByType<Emberdelve.Flow.RunDirector>();Check(rig!=null&&director!=null&&!rig.IsDead,"actual living run host");if(rig==null||director==null)return;var bag=rig.Inventory;rig.Equipment.Clear();bag.Clear();bag.ConfigureGrid(1,1);
+var rig=FindFirstObjectByType<PlayerRig>();var director=FindFirstObjectByType<Emberdelve.Flow.RunDirector>();Check(rig!=null&&director!=null&&!rig.IsDead,"actual living run host");if(rig==null||director==null)return;var bag=rig.FixtureBag();rig.Equipment.Clear();bag.Clear();bag.ConfigureGrid(1,1);
 var boots=AssetDatabase.LoadAssetAtPath<ItemData>("Assets/Emberdelve/Data/Item_FootpadBoots.asset");var filler=Make<ItemData>();filler.itemId="chest_gate_filler";filler.maxStack=1;
 string reason;Check(bag.TryAdd(filler,1,out reason),"full bag fixture");
 var dex=Make<AffixDefinition>();dex.id="chest_dex";dex.statKey=AffixStatKey.Dexterity;dex.allowedCategories=AffixCategory.Boots;
@@ -39,7 +39,7 @@ Check(chest.Open(rig)&&ReferenceEquals(chest.Remaining[0].Instance,instance)&&ch
 bag.ConfigureGrid(10,4);Check(chest.Open(rig)&&chest.Remaining.Count==0&&bag.HoldsInstanceUid(instance.Uid),"freed space transfers owned instance");
 Check(ReferenceEquals(bag.InstanceAt(bag.IndexOfInstance(instance.Uid)),instance)&&bag.MintedInstanceCount==minted,"transfer no copy or remint");
 int recovered=bag.RecoveredValue;chest.Open(rig);Check(bag.RecoveredValue==recovered,"empty reopen no credit");
-Check(rig.Equipment.TryEquipFromInventory(bag.IndexOfInstance(instance.Uid),out reason)&&ReferenceEquals(rig.Equipment.EquippedInstance(EquipmentSlot.Feet),instance),"actual chest gear equipped");
+Check(rig.FixtureEquipment().TryEquipFromInventory(bag.IndexOfInstance(instance.Uid),out reason)&&ReferenceEquals(rig.FixtureEquipment().EquippedInstance(EquipmentSlot.Feet),instance),"actual chest gear equipped");
 Check(rig.AttributeStats.GetAttribute(Emberdelve.Stats.SixAttribute.Dexterity)>11,"actual random DEX bonus applied");
 Check(!director.TryCollectLootInstance(rig,instance,out reason),"duplicate worn UID refused");
 Check(before==EditorJsonUtility.ToJson(boots)+EditorJsonUtility.ToJson(dex)+EditorJsonUtility.ToJson(con),"definitions unchanged");

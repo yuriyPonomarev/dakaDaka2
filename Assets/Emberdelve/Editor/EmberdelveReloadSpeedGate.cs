@@ -173,7 +173,7 @@ namespace Emberdelve.EditorTools
             KitView accepted = StartReload(rig, archer ? _bow.reloadTime / 1.12f : _crossbow.reloadTime, "bare class reload");
             Check(!_authority.TryStartReload(rig.CombatSender, rig.CombatId, out _), "repeat start rejected");
             Close(View(rig).ReloadDuration, accepted.ReloadDuration, "repeat start cannot restart or retime");
-            Check(rig.Inventory.TryAdd(_boots, 1) && rig.Equipment.TryEquipItem(_boots, out _), "actual boots equipped during reload");
+            Check(rig.FixtureBag().TryAdd(_boots, 1) && rig.FixtureEquipment().TryEquipItem(_boots, out _), "actual boots equipped during reload");
             Close(rig.ActionSpeedFactor, archer ? 1.1333333333f : 1.02f, "actual DEX17/11 action rate");
             Close(View(rig).ReloadDuration, accepted.ReloadDuration, "gear revision preserves old accepted duration");
             At(accepted.ReloadDuration * .5f); Close(ranged.ReloadProgress, .5f, "half accepted duration is half progress after regear");
@@ -186,7 +186,7 @@ namespace Emberdelve.EditorTools
             Close(ranged.ReloadProgress, 0, "idle progress reset");
             Check(EmberdelveKitFixtures.ConsumeAmmo(ranged, 1), "spend one round for boots reload"); ResetClock();
             KitView bootsReload = StartReload(rig, archer ? _bow.reloadTime * 15f / 17f : _crossbow.reloadTime / 1.02f, "next reload uses latest boots rate");
-            Check(rig.Equipment.TryUnequip(EquipmentSlot.Feet, out _), "remove boots while reload runs");
+            Check(rig.FixtureEquipment().TryUnequip(EquipmentSlot.Feet, out _), "remove boots while reload runs");
             Close(View(rig).ReloadDuration, bootsReload.ReloadDuration, "removal cannot slow an accepted reload");
             At(bootsReload.ReloadDuration - .001f);
             Check(View(rig).Reloading && View(rig).Magazine == done.Magazine - 1 && View(rig).Reserve == done.Reserve,
@@ -239,7 +239,7 @@ namespace Emberdelve.EditorTools
             PlayerRig rig = Rig(_archer, _bow, 80);
             foreach (PlayerRig other in _rigs) if (other != rig) other.GetComponent<RangedCombat>().enabled = false;
             RangedCombat ranged = rig.GetComponent<RangedCombat>();
-            Check(rig.Inventory.TryAdd(_boots, 1) && rig.Equipment.TryEquipItem(_boots, out _), "R-key fixture wears actual boots");
+            Check(rig.FixtureBag().TryAdd(_boots, 1) && rig.FixtureEquipment().TryEquipItem(_boots, out _), "R-key fixture wears actual boots");
             Check(EmberdelveKitFixtures.ConsumeAmmo(ranged, 1), "R-key fixture spends one round"); ResetClock(); KitView before = View(rig);
             _originalSettings = InputSystem.settings; _temporarySettings = Instantiate(_originalSettings);
             _temporarySettings.hideFlags = HideFlags.HideAndDontSave;

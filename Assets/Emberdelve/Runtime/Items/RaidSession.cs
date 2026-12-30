@@ -1,17 +1,12 @@
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
+using UnityEngine;
 using System.Collections.Generic;
 using Emberdelve.Core;
 using Emberdelve.Data;
 
 namespace Emberdelve.Items
 {
-    /// <summary>The run host exposes its raid session so containers can roll through it (chests, later a server).</summary>
-    public interface IRaidSessionHost
-    {
-        RaidSession Session { get; }
-    }
-
     /// <summary>
     /// R4/R5: everything one raid owns for loot and item identity, in one object.
     ///
@@ -42,8 +37,13 @@ namespace Emberdelve.Items
     /// A new session is created for every run (the run director builds one in Awake), so a retry after a result
     /// screen gets a fresh issuer and, by default, a fresh seed.
     /// </summary>
-    public sealed class RaidSession
+    public sealed class RaidSession : ITrainingLoot, IGroundItemSink, IGroundStackSink
     {
+        private IRaidSessionHost _host;
+        private MonoBehaviour Host => (MonoBehaviour)_host;
+
+        void ITrainingLoot.Bind(IRaidSessionHost host) => _host = host;
+
         public const string ChestDomain = "chest";
         public const string EnemyDropDomain = "enemy-drop";
         public const string UidDomain = "uid";
@@ -72,6 +72,11 @@ namespace Emberdelve.Items
 
         /// <summary>The raid's one UID source. Never create another issuer for loot of this raid.</summary>
         public ItemIdentityIssuer Issuer { get; }
+
+        void ITrainingLoot.Attach(Player.ITrainingBag bag)
+        {
+            if (bag is Inventory inventory) inventory.SetIssuer(Issuer);
+        }
 
         public static ulong UidStreamSeed(ulong raidSeed) =>
             RngMix.Combine(raidSeed, RngMix.HashString(UidDomain));
@@ -136,6 +141,183 @@ namespace Emberdelve.Items
 
         public override string ToString() =>
             $"raid seed 0x{RaidSeed:X16} ({SeedSource}), uids {(Issuer.IsSeeded ? "seeded" : "random")}, issued {Issuer.MintedCount}";
+
+        /// <summary>U5A: the ground half of a drop. The server lays the dropped instance in the world as a pickup holding that very instance.</summary>
+        public bool TryPrepareDropped(ItemInstance instance, Vector3 position, out IPreparedGroundDrop prepared, out string reason)
+        {
+            prepared = null;
+            if (instance == null || instance.Definition == null)
+            {
+                reason = "no item to lay on the ground";
+                return false;
+            }
+
+            if (_host.State != RunState.Running)
+            {
+                reason = "the run is not running: nothing can be dropped";
+                return false;
+            }
+
+            PreparedGroundDrop staged = null;
+            try
+            {
+                LootPickup pickup = BuildPickupBody(instance.Definition, position, false);
+                if (pickup == null)
+                {
+                    reason = "the ground refused the item";
+                    return false;
+                }
+
+                staged = new PreparedGroundDrop(pickup, _host);
+                pickup.Configure(instance, Host);
+                prepared = staged;
+                reason = null;
+                return true;
+            }
+            catch
+            {
+                staged?.Cancel();
+                throw;
+            }
+        }
+
+        public bool TryPrepareDroppedStack(ItemData item, int amount, Vector3 position, out IPreparedGroundDrop prepared, out string reason)
+        {
+            prepared = null;
+            if (_host.State != RunState.Running || item == null || item.IsEquippable || amount <= 0 ||
+                amount > item.EffectiveMaxStack || _host.Config == null || _host.Config.itemCatalog == null || !_host.Config.itemCatalog.Contains(item))
+            { reason = "the run cannot stage this item stack"; return false; }
+            PreparedGroundDrop staged = null;
+            try
+            {
+                LootPickup pickup = BuildPickupBody(item, position, false);
+                if (pickup == null) { reason = "the ground refused the stack"; return false; }
+                staged = new PreparedGroundDrop(pickup, _host);
+                pickup.Configure(item, amount, Host);
+                prepared = staged;
+                reason = null;
+                return true;
+            }
+            catch { staged?.Cancel(); throw; }
+        }
+
+        private sealed class PreparedGroundDrop : IPreparedGroundDrop
+        {
+            private LootPickup _pickup;
+            private bool _published;
+
+            private readonly IRaidSessionHost _owner;
+            internal PreparedGroundDrop(LootPickup pickup, IRaidSessionHost owner) { _pickup = pickup; _owner = owner; }
+
+            public void Publish()
+            {
+                if (_pickup == null || _published) throw new InvalidOperationException("prepared ground drop is no longer publishable");
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                if (_owner.FailNextGroundDropPublicationForProof)
+                {
+                    _owner.FailNextGroundDropPublicationForProof = false;
+                    throw new InvalidOperationException("injected ground publication failure");
+                }
+#endif
+                _published = true;
+                _pickup.gameObject.SetActive(true);
+            }
+
+            public void Cancel()
+            {
+                LootPickup pickup = _pickup;
+                _pickup = null;
+                if (pickup == null) return;
+                GameObject root = pickup.gameObject;
+                pickup.ClearPreparedInstance();
+                try { root.SetActive(false); }
+                finally { UnityEngine.Object.Destroy(root); }
+            }
+
+            public void Dispose()
+            {
+                if (!_published) Cancel();
+                _pickup = null;
+            }
+        }
+
+        /// <summary>
+        /// R4: rolls the dying enemy's drop table with (raid seed, drop key) and the raid's issuer, then lays the result
+        /// on the ground. Carried goods become definition pickups; gear becomes pickups that hold the concrete instance
+        /// (UID, rarity, rolled affixes), so taking one gives the bag exactly that item. A table that cannot be produced
+        /// drops nothing and logs why.
+        /// </summary>
+        public void DropEnemyLoot(EnemyData enemy, string dropKey, Vector3 position)
+        {
+            if (enemy == null || enemy.dropTable == null) return;
+
+            ItemCatalog catalog = _host.Config != null ? _host.Config.itemCatalog : null;
+            System.Collections.Generic.List<LootDrop> drops = new System.Collections.Generic.List<LootDrop>();
+
+            if (!TryRollEnemyDrops(enemy, dropKey, catalog, drops, out string reason))
+            {
+                Debug.LogError($"[Emberdelve][EnemyDrop] {enemy.name} '{dropKey}': drop table refused, nothing dropped - {reason}", Host);
+                return;
+            }
+
+            DeterministicRng scatter = ScatterRng(dropKey);
+            for (int i = 0; i < drops.Count; i++)
+            {
+                // Position only: a deterministic point in a 0.7 m disc, drawn from the drop's own stream.
+                double angle = scatter.NextDouble() * 6.283185307179586;
+                double radius = 0.7 * System.Math.Sqrt(scatter.NextDouble());
+                Vector3 at = position + new Vector3((float)(System.Math.Cos(angle) * radius), 0.35f, (float)(System.Math.Sin(angle) * radius));
+
+                LootDrop drop = drops[i];
+                if (drop.IsRolled) SpawnLootInstance(drop.Instance, at);
+                else SpawnLoot(drop.Item, Mathf.Max(1, drop.Amount), at);
+            }
+        }
+
+        /// <summary>Lays one concrete item on the ground. The pickup holds this very instance until it is taken.</summary>
+        public LootPickup SpawnLootInstance(ItemInstance instance, Vector3 worldPosition)
+        {
+            if (instance == null) return null;
+
+            LootPickup pickup = BuildPickupBody(instance.Definition, worldPosition);
+            if (pickup != null) pickup.Configure(instance, Host);
+            return pickup;
+        }
+
+        public void SpawnLoot(ItemData item, int amount, Vector3 worldPosition)
+        {
+            if (item == null) return;
+
+            LootPickup pickup = BuildPickupBody(item, worldPosition);
+            if (pickup != null) pickup.Configure(item, Mathf.Max(1, amount), Host);
+        }
+
+        private LootPickup BuildPickupBody(ItemData item, Vector3 worldPosition, bool activate = true)
+        {
+            GameObject root = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            // Primitive creation itself has no gameplay scripts. Deactivate before adding LootPickup so its Awake
+            // runs only after the source has committed and the prepared item becomes visible.
+            if (!activate) root.SetActive(false);
+            root.name = $"Loot_{item.displayName}";
+            root.transform.position = worldPosition;
+            _host.ParentDrop(root, worldPosition);
+            root.transform.localScale = new Vector3(
+                Mathf.Max(0.12f, item.worldSize.x),
+                Mathf.Max(0.12f, item.worldSize.y),
+                Mathf.Max(0.12f, item.worldSize.z));
+
+            int lootLayer = LayerMask.NameToLayer(GameConfig.LootLayerName);
+            if (lootLayer >= 0) root.layer = lootLayer;
+
+            BoxCollider box = root.GetComponent<BoxCollider>();
+            if (box != null) box.size = new Vector3(1.9f, 1.9f, 1.9f);
+
+            Renderer renderer = root.GetComponent<Renderer>();
+            if (renderer != null && item.worldMaterial != null) renderer.material = item.worldMaterial;
+
+            LootPickup pickup = root.AddComponent<LootPickup>();
+            return pickup;
+        }
     }
 }
 #endif

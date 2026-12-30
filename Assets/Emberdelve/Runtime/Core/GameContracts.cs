@@ -328,6 +328,67 @@ namespace Emberdelve.Items
         void DropEnemyLoot(EnemyData enemy, string dropKey, Vector3 position, Transform body = null);
     }
 
+    /// <summary>
+    /// The counted half of the loot contract, for a host that can say how much of an offer it actually
+    /// committed. A source container (a chest, a pickup on the ground) has to decrement what it holds by the
+    /// units that really landed, and <see cref="ILootHost.CollectLoot"/> cannot express a partial result:
+    /// its bool is true only when everything landed, so a false leaves the container guessing.
+    ///
+    /// A host that only implements <see cref="ILootHost"/> keeps working unchanged; the containers fall back
+    /// to measuring the bag that host reports, which is what <see cref="LootCollection"/> does explicitly
+    /// rather than reading a false as zero.
+    /// </summary>
+    public interface ICountedLootHost : ILootHost
+    {
+        /// <summary>
+        /// Commits as much of <paramref name="amount"/> as the host can carry and returns the exact number of
+        /// units it took: 0 when it took none, <paramref name="amount"/> when it took all of them, and
+        /// something in between when it took part. It never returns a negative number or more than was asked.
+        /// </summary>
+        int CollectLootCounted(IInteractionActor actor, ItemData item, int amount);
+    }
+
+    /// <summary>
+    /// The optional instance half of the loot contract (U2B9): a host that can take an item that already
+    /// exists - one concrete rolled gear item with its UID, its rarity and its accepted affix records - and
+    /// take it as <em>that</em> item.
+    ///
+    /// It is deliberately separate from <see cref="ILootHost"/> and <see cref="ICountedLootHost"/> rather than
+    /// an extra method on them: a host written before instances existed keeps compiling and keeps behaving
+    /// exactly as it did, and a container can tell the two apart instead of guessing. A host that does not
+    /// implement this interface is a refusal for a rolled drop, never a fallback - handing an already-rolled
+    /// item to <see cref="ILootHost.CollectLoot"/> would take only its definition, mint a fresh Common
+    /// identity and throw the rolled rarity and affixes away.
+    /// </summary>
+    public interface IInstanceLootHost : ILootHost
+    {
+        /// <summary>
+        /// Takes this exact instance, or refuses and changes nothing. The instance the host accepts is the same
+        /// object it was handed: no mint, no copy, no reroll, no quantity change. The reason says why a refusal
+        /// happened (no room, a duplicate identity, a run state that may not receive loot, a host that does not
+        /// carry instances at all).
+        /// </summary>
+        bool TryCollectLootInstance(IInteractionActor actor, IBagItem instance, out string reason);
+    }
+
+    public interface IRaidSessionHost
+    {
+        ITrainingLoot Session { get; }
+        GameConfig Config { get; }
+        RunState State { get; }
+        bool FailNextGroundDropPublicationForProof { get; set; }
+        void ParentDrop(GameObject pickup, Vector3 position);
+    }
+
+    public interface ITrainingLoot
+    {
+        ulong RaidSeed { get; }
+        void Bind(IRaidSessionHost host);
+        void Attach(Player.ITrainingBag bag);
+        void DropEnemyLoot(EnemyData enemy, string dropKey, Vector3 position);
+        void SpawnLoot(ItemData item, int amount, Vector3 position);
+    }
+
     public interface IPreviewPickup : IInteractable
     {
         Transform transform { get; }
@@ -365,8 +426,9 @@ namespace Emberdelve.Level
         void DiscardStagedFloor();
     }
 
-    internal interface IPreviewChests
+    public interface IPreviewChests
     {
+        int Count { get; }
         DungeonLayoutData BuiltLayout { get; }
         void Retire();
     }
@@ -431,6 +493,28 @@ namespace Emberdelve.Level
         bool BeginExtraction(IInteractionActor actor, out string reason);
     }
 
+    public interface ITrainingMember : ITrainingBotBody, Player.ITrainingInventoryOwner, Player.IHudActor, ICombatEntity
+    {
+        new int PlayerId { get; }
+        new int CombatId { get; }
+        new bool IsDead { get; }
+        new bool IsInPlay { get; }
+        new bool IsExtracted { get; }
+        new void ApplyDamage(DamageInfo damage);
+        Items.OfflineAmmunition CapturePreparedAmmo(Items.LoadoutSnapshot kit);
+        new Player.ITrainingBag Inventory { get; }
+        new Player.ITrainingEquipment Equipment { get; }
+        new CharacterClassData Class { get; }
+        Player.ITrainingHealth Health { get; }
+        uint FloorMovementGeneration { get; }
+        void AssignParty(int party, bool local);
+        void ApplyClass(CharacterClassData data, GameConfig config);
+        void SetRoyaleFloor(int floor);
+        bool TryEndFloorTransit(Vector3 position, Quaternion rotation, out string reason, int destinationFloor = 0);
+        void WireRig();
+        void MarkExtracted();
+    }
+
     public interface ITrainingBotBody : IPreviewArrival
     {
         int PartyId { get; }
@@ -449,12 +533,14 @@ namespace Emberdelve.Level
 
     public interface ITrainingLook
     {
+        Transform AimTransform { get; }
         float Pitch { get; }
         void ApplyAimPose(float yaw, float pitch);
     }
 
     public interface ITrainingMotion
     {
+        void CancelDash();
         Vector3 DesiredMoveIntent { get; }
         bool ExternalDriven { get; set; }
         void Step(in Net.Rules.MoveInputFrame frame, float dt);
@@ -462,6 +548,8 @@ namespace Emberdelve.Level
 
     public interface ITrainingMelee
     {
+        bool enabled { get; set; }
+        void Initialize(WeaponData weapon);
         bool RemoteDriven { get; set; }
         bool IsSwinging { get; }
         int ComboStep { get; }
@@ -471,6 +559,14 @@ namespace Emberdelve.Level
 
     public interface ITrainingRanged
     {
+        bool enabled { get; set; }
+        WeaponData Weapon { get; }
+        bool IsReloading { get; }
+        int MaxReserve { get; }
+        void Initialize(WeaponData weapon, int startingReserve = 0, int maxReserve = 0, int startingMagazine = -1);
+        bool HasAmmo(int count);
+        bool TryConsumeAmmo(int count);
+        void ApplyKitView(in Combat.KitView view);
         bool RemoteDriven { get; set; }
         bool IsDrawing { get; }
         int Magazine { get; }

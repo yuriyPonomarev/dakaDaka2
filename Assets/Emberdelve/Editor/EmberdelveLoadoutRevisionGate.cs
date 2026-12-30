@@ -85,8 +85,8 @@ namespace Emberdelve.EditorTools
                 "real living level rig has inventory and equipment");
             if (rig == null || rig.Inventory == null || rig.Equipment == null) return;
 
-            bag = rig.Inventory;
-            equipment = rig.Equipment;
+            bag = rig.FixtureBag();
+            equipment = rig.FixtureEquipment();
             catalog = bag.Catalog;
             string catalogReason = "missing catalog";
             Check(catalog != null && !catalog.IsTestCatalog && catalog.IsValid(out catalogReason),

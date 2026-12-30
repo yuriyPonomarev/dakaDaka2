@@ -48,6 +48,17 @@ namespace Emberdelve.Player
 
     internal static class TrainingScene
     {
+        internal static ITrainingRoster Roster;
+        internal static Func<ulong, string, Items.ITrainingLoot> CreateLoot;
+        internal static Func<Level.DungeonLayoutData, GameConfig, MonoBehaviour, Level.IPreviewChests> CreateChests;
+        internal static Func<Level.IPreviewMap> InitialMap;
+        internal delegate bool AimAngles(Vector3 direction, out float yaw, out float pitch);
+        internal static AimAngles TryAimAngles;
+        internal static Func<Vector3, Vector3, Vector3, Vector3, float> GripDistance;
+        internal static Action ResetDropKeys;
+        internal delegate bool TraceAttack(IAttackWarning<Material> target, SwingPatternData pattern, WeaponData weapon,
+            bool axe, in AttackWarningFrame frame);
+        internal static TraceAttack Warn;
         internal delegate bool FindGround(Vector3 terminal, int levelMask, out Vector3 position);
         internal static FindGround GroundAmmo;
         internal static Func<ItemData, Vector3, int, bool> TryRecoverAmmo;
@@ -64,6 +75,10 @@ namespace Emberdelve.Player
         internal static Func<GameObject, MonoBehaviour> ControlsFor;
         internal static Func<GameObject, MonoBehaviour> FighterFor;
         internal static Func<GameObject, IPreviewMana> EnsureMana;
+        internal static Func<GameObject, ITrainingEquipment> EnsureEquipment;
+        internal static Func<GameObject, ITrainingSkills> EnsureSkills;
+        internal static Func<GameObject, ITrainingStatus> EnsureStatus;
+        internal static Func<GameObject, ITrainingHealth> EnsureHealth;
     }
 }
 #endif

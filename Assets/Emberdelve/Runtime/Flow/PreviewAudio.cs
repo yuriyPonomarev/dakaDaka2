@@ -166,7 +166,7 @@ namespace Emberdelve.Feedback
         public bool Running(Component bound)
         {
             if (!_director) RunDirector.TryScene(out _director);
-            _player = bound ? bound as PlayerRig : _director ? _director.Player : null;
+            _player = bound ? bound as PlayerRig : _director ? _director.Player as PlayerRig : null;
             return _player && !_player.IsDead && !_player.IsExtracted && (bound ||
                 (_director.State == RunState.Running && _director.LocalPlayerState == RunState.Running));
         }

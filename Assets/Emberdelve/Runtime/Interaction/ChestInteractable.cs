@@ -397,7 +397,7 @@ namespace Emberdelve.Interaction
 
                 // R4/R5: the roll belongs to the raid. Its seed is derived from the raid seed, and every UID comes from
                 // the raid's one issuer; a host with no raid session cannot roll a chest at all (no local fallback).
-                RaidSession session = (_host as IRaidSessionHost)?.Session;
+                RaidSession session = (_host as IRaidSessionHost)?.Session as RaidSession;
                 if (session == null)
                 {
                     Debug.LogError($"[Emberdelve][Chest] {name}: the loot host has no raid session, so the chest " +

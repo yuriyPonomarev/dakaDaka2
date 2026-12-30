@@ -426,8 +426,8 @@ namespace Emberdelve.EditorTools
 
         private void RunStartWiring()
         {
-            Inventory bag = _rig.Inventory;
-            RaidSession session = _director.Session;
+            Inventory bag = _rig.FixtureBag();
+            RaidSession session = _director.FixtureLoot();
             Check(session != null, "the run director owns a raid session");
             if (session == null) return;
 
@@ -450,7 +450,7 @@ namespace Emberdelve.EditorTools
             }
             foreach (EquipmentSlot slot in Enum.GetValues(typeof(EquipmentSlot)))
             {
-                ItemInstance worn = _rig.Equipment.EquippedInstance(slot);
+                ItemInstance worn = _rig.FixtureEquipment().EquippedInstance(slot);
                 if (worn == null) continue;
                 kit++;
                 kitIssued &= session.Issuer.HasIssued(worn.Uid);
@@ -517,9 +517,9 @@ namespace Emberdelve.EditorTools
         private void SessionDeterminism()
         {
             LootTable ember = null, sealedTable = null;
-            for (int i = 0; i < _director.Chests.Chests.Count; i++)
+            for (int i = 0; i < _director.FixtureChests().Chests.Count; i++)
             {
-                ChestInteractable c = _director.Chests.Chests[i];
+                ChestInteractable c = _director.FixtureChests().Chests[i];
                 if (c.Variant == ChestVariant.Ember && ember == null) ember = c.LootTable;
                 if (c.Variant == ChestVariant.Sealed && sealedTable == null) sealedTable = c.LootTable;
             }
@@ -576,12 +576,12 @@ namespace Emberdelve.EditorTools
 
             // The authored layout seeds are salts: five real chests of one raid roll five different seeds.
             HashSet<ulong> effective = new HashSet<ulong>();
-            for (int i = 0; i < _director.Chests.Chests.Count; i++)
+            for (int i = 0; i < _director.FixtureChests().Chests.Count; i++)
             {
-                ChestInteractable c = _director.Chests.Chests[i];
+                ChestInteractable c = _director.FixtureChests().Chests[i];
                 effective.Add(RaidSession.ChestSeed(raid, c.ChestId, c.Seed));
             }
-            Check(effective.Count == _director.Chests.Chests.Count && effective.Count >= 5, "every real chest derives its own seed from the raid (" + effective.Count + ")");
+            Check(effective.Count == _director.FixtureChests().Chests.Count && effective.Count >= 5, "every real chest derives its own seed from the raid (" + effective.Count + ")");
         }
 
         private string Sig(RaidSession session, LootTable table, string chestId, int salt)
@@ -754,7 +754,7 @@ namespace Emberdelve.EditorTools
 
         private IEnumerator LiveEnemyDropPickupAndEquip()
         {
-            Inventory bag = _rig.Inventory;
+            Inventory bag = _rig.FixtureBag();
             ResetPlayer(10, 4);
 
             // Fixed raid seed for this section (test seam), so the expectations below are stable.
@@ -816,9 +816,9 @@ namespace Emberdelve.EditorTools
             Check(bag.InstanceAt(slot).ToSnapshot().ToJson() == snapshot, "UID, rarity and rolled values survive pickup exactly");
             Check(session.Issuer.MintedCount == uidsBefore && pickup == null, "pickup mints nothing and removes the ground pickup");
 
-            Check(_rig.Equipment.TryEquipFromInventory(slot, out reason) && ReferenceEquals(_rig.Equipment.EquippedInstance(EquipmentSlot.Feet), dropped), "the picked-up instance equips as itself: " + reason);
-            Check(_rig.Equipment.EquippedInstance(EquipmentSlot.Feet).ToSnapshot().ToJson() == snapshot, "equipment holds the exact UID and rolls");
-            Check(_director.Session.Issuer.MintedCount == uidsBefore, "equipping mints nothing");
+            Check(_rig.FixtureEquipment().TryEquipFromInventory(slot, out reason) && ReferenceEquals(_rig.FixtureEquipment().EquippedInstance(EquipmentSlot.Feet), dropped), "the picked-up instance equips as itself: " + reason);
+            Check(_rig.FixtureEquipment().EquippedInstance(EquipmentSlot.Feet).ToSnapshot().ToJson() == snapshot, "equipment holds the exact UID and rolls");
+            Check(_director.FixtureLoot().Issuer.MintedCount == uidsBefore, "equipping mints nothing");
 
             // Uncommon and Common gear from a drop table keep identity through the ground too.
             ResetPlayer(10, 4);
@@ -834,7 +834,7 @@ namespace Emberdelve.EditorTools
                 allInstances &= d.Instance != null;
                 if (d.Instance == null) continue;
                 affixCountsRight &= d.Instance.AffixCount == (int)d.Instance.Rarity;
-                ground.Add(_director.SpawnLootInstance(d.Instance, _rig.transform.position + Vector3.forward * 2f));
+                ground.Add(_director.FixtureLoot().SpawnLootInstance(d.Instance, _rig.transform.position + Vector3.forward * 2f));
             }
             Check(allInstances && affixCountsRight, "every gear drop is a concrete instance with affix count equal to its rarity (Common 0, Uncommon 1, Rare 2)");
             yield return null;
@@ -870,8 +870,8 @@ namespace Emberdelve.EditorTools
 
         private IEnumerator RejectedAndDuplicatePickup()
         {
-            Inventory bag = _rig.Inventory;
-            RaidSession session = _director.Session;
+            Inventory bag = _rig.FixtureBag();
+            RaidSession session = _director.FixtureLoot();
             ResetPlayer(1, 1);
 
             ItemData filler = Make<ItemData>();
@@ -888,7 +888,7 @@ namespace Emberdelve.EditorTools
             ItemInstance instance = drops[0].Instance;
             string snapshot = instance.ToSnapshot().ToJson();
 
-            LootPickup pickup = _director.SpawnLootInstance(instance, _rig.transform.position + Vector3.forward * 2f);
+            LootPickup pickup = _director.FixtureLoot().SpawnLootInstance(instance, _rig.transform.position + Vector3.forward * 2f);
             yield return null;
             int units = bag.TotalUnits;
             int issued = session.Issuer.MintedCount;
@@ -909,7 +909,7 @@ namespace Emberdelve.EditorTools
                 "after the bag has room, the retried pickup delivers the exact instance and disappears");
 
             // The same identity on the ground twice is refused the second time (one uid is one item).
-            LootPickup twin = _director.SpawnLootInstance(instance, _rig.transform.position + Vector3.forward * 2f);
+            LootPickup twin = _director.FixtureLoot().SpawnLootInstance(instance, _rig.transform.position + Vector3.forward * 2f);
             yield return null;
             int count = bag.UsedSlots;
             twin.OnInteractInstant(_rig);
@@ -924,15 +924,15 @@ namespace Emberdelve.EditorTools
 
         private IEnumerator RealChestUsesRaidIssuer()
         {
-            Inventory bag = _rig.Inventory;
+            Inventory bag = _rig.FixtureBag();
             ResetPlayer(10, 4);
             RaidSession session = RaidSession.Begin(0xFEED0001UL, "gate");
             _director.UseSessionForTest(session);
 
             ChestInteractable ember = null;
-            for (int i = 0; i < _director.Chests.Chests.Count; i++)
+            for (int i = 0; i < _director.FixtureChests().Chests.Count; i++)
             {
-                ChestInteractable c = _director.Chests.Chests[i];
+                ChestInteractable c = _director.FixtureChests().Chests[i];
                 if (c.Variant == ChestVariant.Ember && !c.Opened && c.Remaining.Count == 0) { ember = c; break; }
             }
 

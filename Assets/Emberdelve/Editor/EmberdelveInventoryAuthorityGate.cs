@@ -95,8 +95,8 @@ namespace Emberdelve.EditorTools
                     "Archer test rig class and loadout are coherently applied through PlayerRig");
             }
 
-            _bag = _rig.Inventory;
-            _equipment = _rig.Equipment;
+            _bag = _rig.FixtureBag();
+            _equipment = _rig.FixtureEquipment();
             _catalog = _bag.Catalog;
             string catalogReason = "missing catalog";
             Check(_catalog != null && !_catalog.IsTestCatalog && _catalog.IsValid(out catalogReason),
@@ -613,7 +613,7 @@ namespace Emberdelve.EditorTools
 
         private void CheckUnavailableOwner(PlayerRig owner, string expectedReason, string label)
         {
-            Inventory inventory = owner.Inventory;
+            Inventory inventory = owner.FixtureBag();
             IInventoryAuthority authority = inventory.CommandAuthority;
             InventoryCommand command = new InventoryCommand(InventoryCommandKind.Move, owner.PlayerId, 1,
                 inventory.Revision, 1, 0, Vector2Int.zero, EquipmentSlot.None, Guid.Empty, Guid.Empty);

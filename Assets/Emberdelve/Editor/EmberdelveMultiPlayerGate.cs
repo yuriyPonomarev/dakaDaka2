@@ -254,15 +254,15 @@ namespace Emberdelve.EditorTools
 
             Vector3 here = _p1.transform.position;
             int beforeNullClass = _director.Players.Count;
-            PlayerRig rejectedClass = _director.SpawnPlayer(here + new Vector3(1f, 0f, 0f), Quaternion.identity, 0, null, out string nullClassReason);
+            PlayerRig rejectedClass = (PlayerRig)_director.SpawnPlayer(here + new Vector3(1f, 0f, 0f), Quaternion.identity, 0, null, out string nullClassReason);
             Check(rejectedClass == null && nullClassReason == "no class selected" && _director.Players.Count == beforeNullClass,
                 "the trusted explicit-class spawn rejects a missing class before adding a session");
 
             CharacterClassData archerClass = UnityEditor.AssetDatabase.LoadAssetAtPath<CharacterClassData>("Assets/Emberdelve/Data/Class_Archer.asset");
             CharacterClassData warriorClass = UnityEditor.AssetDatabase.LoadAssetAtPath<CharacterClassData>("Assets/Emberdelve/Data/Class_Warrior.asset");
-            _p2 = _director.SpawnPlayer(here + new Vector3(2f, 0f, 0f), Quaternion.identity, 0, archerClass, out string r2);
-            _p3 = _director.SpawnPlayer(here + new Vector3(4f, 0f, 0f), Quaternion.identity, 1, out string r3);
-            _p4 = _director.SpawnPlayer(here + new Vector3(6f, 0f, 0f), Quaternion.identity, 0, out string r4);
+            _p2 = (PlayerRig)_director.SpawnPlayer(here + new Vector3(2f, 0f, 0f), Quaternion.identity, 0, archerClass, out string r2);
+            _p3 = (PlayerRig)_director.SpawnPlayer(here + new Vector3(4f, 0f, 0f), Quaternion.identity, 1, out string r3);
+            _p4 = (PlayerRig)_director.SpawnPlayer(here + new Vector3(6f, 0f, 0f), Quaternion.identity, 0, out string r4);
             Check(_p2 != null && _p3 != null && _p4 != null, $"three more rigs spawn and join ({r2}/{r3}/{r4})");
             if (_p2 == null || _p3 == null || _p4 == null) yield break;
             Check(archerClass != null && warriorClass != null && _director.Players[1].Class == archerClass
@@ -296,7 +296,7 @@ namespace Emberdelve.EditorTools
             Check(_director.Config != null && _director.Config.friendlyFire && _director.Config.maxPartySize == 3, "data defaults: friendly fire on, party cap 3");
 
             // party cap: party 0 holds P1, P2, P4 already
-            PlayerRig fifth = _director.SpawnPlayer(here + new Vector3(8f, 0f, 0f), Quaternion.identity, 0, out string capReason);
+            PlayerRig fifth = (PlayerRig)_director.SpawnPlayer(here + new Vector3(8f, 0f, 0f), Quaternion.identity, 0, out string capReason);
             Check(fifth == null && !string.IsNullOrEmpty(capReason) && capReason.Contains("full"), $"a fourth member of a party is refused ({capReason})");
             Check(_director.Players.Count == 4 && FindObjectsByType<PlayerRig>(FindObjectsSortMode.None).Length == 4, "the refused rig left nothing behind");
 
@@ -374,7 +374,7 @@ namespace Emberdelve.EditorTools
             Check(EventsFor("inventory", _p1.PlayerId) == 0 && EventsFor("inventory", _p3.PlayerId) == 0, "no inventory event for the other players");
 
             // a bystander that is not a player of this run cannot take loot, and there is no fallback to the local rig
-            FakeActor fake = new FakeActor { Id = 987654, Alive = true, Bag = _p1.Inventory, Origin = _p2.InteractionOrigin };
+            FakeActor fake = new FakeActor { Id = 987654, Alive = true, Bag = _p1.FixtureBag(), Origin = _p2.InteractionOrigin };
             ChestInteractable second = MakeCoinChest("MP_Chest2", spot + new Vector3(-1.2f, 0f, 0f), 14);
             Physics.SyncTransforms();
             int secondRemainingBefore = second.Remaining.Count;
@@ -391,7 +391,7 @@ namespace Emberdelve.EditorTools
             {
                 Id = _p2.PlayerId,
                 Alive = true,
-                Bag = _p1.Inventory,
+                Bag = _p1.FixtureBag(),
                 Origin = _p2.InteractionOrigin,
             };
             PlayerSession forgedSession = _director.SessionOf(forgedP2);
@@ -446,7 +446,7 @@ namespace Emberdelve.EditorTools
                 for (int k = 0; k < 300 && gear == null; k++)
                 {
                     List<LootDrop> drops = new List<LootDrop>();
-                    if (!_director.Session.TryRollEnemyDrops(source.Data, "mp_gate_" + k, catalog, drops, out string rollReason)) { rollNote = rollReason; break; }
+                    if (!_director.FixtureLoot().TryRollEnemyDrops(source.Data, "mp_gate_" + k, catalog, drops, out string rollReason)) { rollNote = rollReason; break; }
                     for (int d = 0; d < drops.Count; d++) if (drops[d].IsRolled) { gear = drops[d].Instance; break; }
                 }
             }
@@ -454,22 +454,22 @@ namespace Emberdelve.EditorTools
             if (gear != null)
             {
                 string snapshot = gear.ToSnapshot().ToJson();
-                LootPickup gearPickup = _director.SpawnLootInstance(gear, _p3.transform.position + Vector3.forward * 1.2f);
+                LootPickup gearPickup = _director.FixtureLoot().SpawnLootInstance(gear, _p3.transform.position + Vector3.forward * 1.2f);
                 Physics.SyncTransforms();
                 gearPickup.OnInteractInstant(_p2);
                 Check(gearPickup != null && !_p2.Inventory.HoldsInstanceUid(gear.Uid), "P2, far from it, cannot take P3's gear pickup");
                 gearPickup.OnInteractInstant(_p3);
-                int slot = _p3.Inventory.IndexOfInstance(gear.Uid);
-                Check(slot >= 0 && ReferenceEquals(_p3.Inventory.InstanceAt(slot), gear) && gear.ToSnapshot().ToJson() == snapshot,
+                int slot = _p3.FixtureBag().IndexOfInstance(gear.Uid);
+                Check(slot >= 0 && ReferenceEquals(_p3.FixtureBag().InstanceAt(slot), gear) && gear.ToSnapshot().ToJson() == snapshot,
                     "P3 received that very instance (same UID and rolls)");
                 Check(!_p1.Inventory.HoldsInstanceUid(gear.Uid) && !_p2.Inventory.HoldsInstanceUid(gear.Uid), "no other bag holds it");
             }
 
             // a REAL chest of the level (raid issuer, real tables) opened by P3 pays P3
             ChestInteractable real = null;
-            for (int i = 0; i < _director.Chests.Chests.Count && real == null; i++)
+            for (int i = 0; i < _director.FixtureChests().Chests.Count && real == null; i++)
             {
-                ChestInteractable c = _director.Chests.Chests[i];
+                ChestInteractable c = _director.FixtureChests().Chests[i];
                 if (c.Variant == ChestVariant.Supply && !c.Opened && c.Remaining.Count == 0) real = c;
             }
             Check(real != null, "an unopened real supply chest exists");
@@ -840,7 +840,7 @@ namespace Emberdelve.EditorTools
             Check(gate.CanInteract(_p2, out string r2), $"P2 (carrying value) is allowed ({r2})");
             Check(!_director.BeginExtraction(_p1, out string direct1) && direct1.Contains("relic"), "the director refuses P1 directly too");
             Check(_director.State == RunState.Running && _director.TryGetSession(_p1.PlayerId, out PlayerSession s1) && s1.IsRunning, "P1's refused attempt left everyone Running");
-            FakeActor stranger = new FakeActor { Id = 4242, Alive = true, Bag = _p2.Inventory, Origin = _p2.InteractionOrigin };
+            FakeActor stranger = new FakeActor { Id = 4242, Alive = true, Bag = _p2.FixtureBag(), Origin = _p2.InteractionOrigin };
             Check(!gate.CanInteract(stranger, out string rs) && rs.Contains("another floor"), $"a stranger has no admitted extraction floor ({rs})");
             Check(!_director.BeginExtraction(stranger, out string strangerReason) && strangerReason.Contains("Not a player"),
                 $"a stranger cannot extract through the director ({strangerReason})");

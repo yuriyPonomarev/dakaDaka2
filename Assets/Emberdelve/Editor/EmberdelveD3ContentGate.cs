@@ -149,7 +149,7 @@ namespace Emberdelve.EditorTools
             Check(rig != null && rig.Inventory != null && rig.Equipment != null && rig.Look != null, "normal level creates its live player and inventory");
             if (rig == null) yield break;
             foreach (EnemyAgent enemy in FindObjectsByType<EnemyAgent>(FindObjectsSortMode.None)) enemy.enabled = false;
-            Inventory bag = rig.Inventory;
+            Inventory bag = rig.FixtureBag();
             rig.Equipment.Clear();
             bag.Clear();
             bag.ConfigureGrid(10, 6);
@@ -222,7 +222,7 @@ namespace Emberdelve.EditorTools
             IInventoryAuthority authority = bag.CommandAuthority;
             bool created = authority.TryCreateLocalCommand(InventoryCommandKind.Equip, gloveStack.StackId, 0, Vector2Int.zero, EquipmentSlot.Hands, gloveInstance.Uid, Guid.Empty, out InventoryCommand equip, out string reason);
             Check(created && authority.Submit(rig, equip).Accepted, "the normal inventory command wears the looted gloves: " + reason);
-            Check(rig.Equipment.EquippedInstance(EquipmentSlot.Hands).ToSnapshot().ToJson() == exactGlove && !bag.HoldsInstanceUid(gloveInstance.Uid), "equipping preserves the exact looted UID/rolls and removes the bag copy");
+            Check(rig.FixtureEquipment().EquippedInstance(EquipmentSlot.Hands).ToSnapshot().ToJson() == exactGlove && !bag.HoldsInstanceUid(gloveInstance.Uid), "equipping preserves the exact looted UID/rolls and removes the bag copy");
             // The jeweler rolls rare through legendary gear. A rolled movement
             // or DEX bonus changes walking speed before the worn penalty applies.
             float wornWalk = rig.Movement.ResolveWalkSpeed();

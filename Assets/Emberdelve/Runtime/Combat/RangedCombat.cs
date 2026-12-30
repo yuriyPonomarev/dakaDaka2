@@ -66,6 +66,7 @@ namespace Emberdelve.Combat
         public int Magazine => PlayerView.SceneMode == LaunchMode.Client ? 0 : _magazine;
         public int Reserve => PlayerView.SceneMode == LaunchMode.Client ? 0 : _reserve;
         public bool HasAuthoritativeAmmo => PlayerView.SceneMode != LaunchMode.Client && _viewBound;
+        int Level.ITrainingRanged.MaxReserve => MaxReserve;
         internal int MaxReserve => _maxReserve;
         /// <summary>R1c2: true once the combat authority pushes its ammunition record here; the numbers are then a display.</summary>
         public bool IsAuthorityView => _viewBound;
@@ -376,6 +377,8 @@ namespace Emberdelve.Combat
         }
 
         /// <summary>R1c2: the authority's ammunition record for the weapon in hand. This component only displays it.</summary>
+        void Level.ITrainingRanged.ApplyKitView(in KitView view) => ApplyKitView(view);
+
         internal void ApplyKitView(in KitView view)
         {
             _viewBound = true;

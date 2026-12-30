@@ -269,7 +269,7 @@ namespace Emberdelve.Items
             using (GameEventTransaction.Defer())
             {
                 IGroundItemSink sink = GroundSinkOverride;
-                if (sink == null && Emberdelve.Flow.RunDirector.TryScene(out var director)) sink = director;
+                if (sink == null && Emberdelve.Flow.RunDirector.TryScene(out var director)) sink = director.Session as IGroundItemSink;
                 if (!(sink is IGroundStackSink stackSink))
                 { reason = "there is no ground for this stack"; return false; }
                 if (!_inventory.TryBeginDropMutation(out var lease, out reason)) return false;
@@ -320,7 +320,7 @@ namespace Emberdelve.Items
         private bool ExecuteDropTransaction(InventoryCommand command, out string reason)
         {
             IGroundItemSink sink = GroundSinkOverride;
-            if (sink == null && Emberdelve.Flow.RunDirector.TryScene(out RunDirector director)) sink = director;
+            if (sink == null && Emberdelve.Flow.RunDirector.TryScene(out RunDirector director)) sink = director.Session as IGroundItemSink;
             if (sink == null)
             {
                 reason = "there is no ground to drop onto";

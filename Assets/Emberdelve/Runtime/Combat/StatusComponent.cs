@@ -7,22 +7,10 @@ using Emberdelve.Data;
 namespace Emberdelve.Combat
 {
     /// <summary>
-    /// Anything that can carry a temporary status. The combat authority is the only thing that calls
-    /// <see cref="ApplyStatus"/>, so a skill never writes state onto its own target the way a hack
-    /// would: it asks the authority, and the authority decides whether that target may have it.
-    /// </summary>
-    public interface IStatusTarget
-    {
-        void ApplyStatus(StatusSpec spec, int sourceCombatId);
-        void ClearStatuses();
-        bool HasStatus(StatusKind kind);
-    }
-
-    /// <summary>
     /// Temporary multipliers for one entity. Permanent passive modifiers live in CharacterStatStack;
     /// this is only for state that expires.
     /// </summary>
-    public sealed class StatusComponent : MonoBehaviour, IStatusTarget, IMovementStatus
+    public sealed class StatusComponent : MonoBehaviour, ITrainingStatus
     {
         private struct Entry
         {
@@ -216,6 +204,8 @@ namespace Emberdelve.Combat
         }
 
         /// <summary>Advances every entry by <paramref name="deltaTime"/> and expires the finished ones individually (internal so a gate can step time exactly).</summary>
+        void ITrainingStatus.Tick(float deltaTime) => Tick(deltaTime);
+
         internal void Tick(float deltaTime)
         {
             if (_ticking) return;

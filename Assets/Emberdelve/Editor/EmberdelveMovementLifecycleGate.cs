@@ -175,7 +175,7 @@ namespace Emberdelve.EditorTools
             Check(archerClass != null && _dash != null && _cry != null, "class and skill assets available");
             if (archerClass == null || _dash == null || _cry == null) yield break;
 
-            _p2 = _director.SpawnPlayer(Spot + new Vector3(0f, 0f, 30f), Quaternion.identity, 1, archerClass, out string spawnReason);
+            _p2 = (PlayerRig)_director.SpawnPlayer(Spot + new Vector3(0f, 0f, 30f), Quaternion.identity, 1, archerClass, out string spawnReason);
             Check(_p2 != null, "a rival archer joins the run (" + spawnReason + ")");
             if (_p2 == null) yield break;
             _p2.Movement.enabled = false;
@@ -212,7 +212,7 @@ namespace Emberdelve.EditorTools
             int accepted = _authority.DashAcceptedCount;
             int rollbacks = _authority.DashRollbackCount;
             Vector3 start = _p1.transform.position;
-            bool cast = _p1.Skills.TryCast(_dash.skillId);
+            bool cast = _p1.FixtureSkills().TryCast(_dash.skillId);
             Check(cast, "the real SkillCaster casts Dash");
             if (cast)
             {

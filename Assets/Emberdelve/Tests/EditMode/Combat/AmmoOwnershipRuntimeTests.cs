@@ -77,7 +77,7 @@ namespace Emberdelve.Combat.Tests
             Emberdelve.Combat.CombatRegistry.SetPreview(_authority);
             _now = 10f; _authority.SetClock(() => _now);
             _a = Actor("AmmoOwnerA"); _b = Actor("AmmoOwnerB");
-            Assert.That(_a.Equipment.MainHandInstance(1).Uid, Is.Not.EqualTo(_b.Equipment.MainHandInstance(1).Uid));
+            Assert.That(_a.FixtureEquipment().MainHandInstance(1).Uid, Is.Not.EqualTo(_b.FixtureEquipment().MainHandInstance(1).Uid));
             Assert.That(_authority.KitCount, Is.EqualTo(2));
             Lifecycle(_authority, "TickKits");
         }
@@ -115,11 +115,11 @@ namespace Emberdelve.Combat.Tests
             Assert.That(_authority.TryGetKit(rig.CombatId, out var view), Is.True);
             return view;
         }
-        private static OfflineAmmunition Capture(PlayerRig rig) => rig.Loadout.CapturePreparedAmmo(LoadoutTransfer.Capture(rig.Inventory, rig.Equipment));
+        private static OfflineAmmunition Capture(PlayerRig rig) => rig.Loadout.CapturePreparedAmmo(LoadoutTransfer.Capture(rig.FixtureBag(), rig.FixtureEquipment()));
         private InventoryCommandResult Drop(PlayerRig rig, ItemInstance item, bool fromBag)
         {
-            ulong stackId = fromBag ? rig.Inventory.Slots.Single(s => s.UidText == item.UidText).StackId : 0;
-            var authority = rig.Inventory.CommandAuthority;
+            ulong stackId = fromBag ? rig.FixtureBag().Slots.Single(s => s.UidText == item.UidText).StackId : 0;
+            var authority = rig.FixtureBag().CommandAuthority;
             Assert.That(authority.TryCreateLocalCommand(InventoryCommandKind.Drop, stackId, 0, Vector2Int.zero,
                 fromBag ? EquipmentSlot.None : EquipmentSlot.AltWeapon, item.Uid, Guid.Empty,
                 out var command, out var why), Is.True, why);
@@ -127,8 +127,8 @@ namespace Emberdelve.Combat.Tests
         }
         private void Equip(PlayerRig rig, ItemInstance item)
         {
-            int index = rig.Inventory.Slots.Single(s => s.UidText == item.UidText).Index;
-            Assert.That(rig.Equipment.TryEquipFromInventory(index, EquipmentSlot.AltWeapon, out var why), Is.True, why);
+            int index = rig.FixtureBag().Slots.Single(s => s.UidText == item.UidText).Index;
+            Assert.That(rig.FixtureEquipment().TryEquipFromInventory(index, EquipmentSlot.AltWeapon, out var why), Is.True, why);
             if (rig.Loadout.ActiveSlot != 1) Assert.That(rig.Loadout.SwitchToSlot(1), Is.True);
             Assert.That(View(rig).AmmoPoolId, Is.EqualTo(item.UidText));
             Assert.That(rig.GetComponent<RangedCombat>().Magazine, Is.EqualTo(View(rig).Magazine),
@@ -153,24 +153,24 @@ namespace Emberdelve.Combat.Tests
         [TestCase(false)] [TestCase(true)]
         public void SameActorRepickKeepsExactLoadedUidWithoutMovingLooseReserve(bool fromBag)
         {
-            var item = _a.Equipment.MainHandInstance(1);
+            var item = _a.FixtureEquipment().MainHandInstance(1);
             int reserve = View(_a).Reserve;
-            if (fromBag) Assert.That(_a.Equipment.TryUnequip(EquipmentSlot.AltWeapon, out var why), Is.True, why);
+            if (fromBag) Assert.That(_a.FixtureEquipment().TryUnequip(EquipmentSlot.AltWeapon, out var why), Is.True, why);
             Assert.That(Drop(_a, item, fromBag).Accepted, Is.True);
             Assert.That(_ground.Item, Is.SameAs(item));
             Assert.That(Capture(_a).LoadedCount(item.UidText), Is.Zero, "an unowned dropped UID must not be exported");
-            Assert.That(_ground.TakeInto(_a.Inventory), Is.SameAs(item));
+            Assert.That(_ground.TakeInto(_a.FixtureBag()), Is.SameAs(item));
             Equip(_a, item);
             Assert.That(View(_a).Magazine, Is.EqualTo(1));
             Assert.That(View(_a).Reserve, Is.EqualTo(reserve));
         }
         [Test] public void DifferentActorSpendReloadAndReturnCannotRevivePreviousHolderMagazine()
         {
-            var item = _a.Equipment.MainHandInstance(1);
-            var other = _b.Equipment.MainHandInstance(1);
+            var item = _a.FixtureEquipment().MainHandInstance(1);
+            var other = _b.FixtureEquipment().MainHandInstance(1);
             int aReserve = View(_a).Reserve, bReserve = View(_b).Reserve;
             Assert.That(Drop(_a, item, false).Accepted, Is.True);
-            _ground.TakeInto(_b.Inventory); Equip(_b, item);
+            _ground.TakeInto(_b.FixtureBag()); Equip(_b, item);
             Assert.That(View(_b).Magazine, Is.EqualTo(1));
             Assert.That(View(_b).Reserve, Is.EqualTo(bReserve), "loose reserve belongs to the receiving actor");
             LoseRound(_b);
@@ -183,7 +183,7 @@ namespace Emberdelve.Combat.Tests
             Assert.That(View(_b).Reserve, Is.EqualTo(bReserve - 1));
             LoseRound(_b);
             Assert.That(Drop(_b, item, false).Accepted, Is.True);
-            _ground.TakeInto(_a.Inventory); Equip(_a, item);
+            _ground.TakeInto(_a.FixtureBag()); Equip(_a, item);
             Assert.That(View(_a).Magazine, Is.Zero, "A's pre-drop cached one round must not override B's latest zero");
             Assert.That(View(_a).Reserve, Is.EqualTo(aReserve));
             Assert.That(Capture(_b).LoadedCount(item.UidText), Is.Zero);
@@ -191,10 +191,10 @@ namespace Emberdelve.Combat.Tests
         }
         [Test] public void RecipientCanCaptureLoadedBagOnlyPickupWithoutEverEquippingIt()
         {
-            var item = _a.Equipment.MainHandInstance(1);
+            var item = _a.FixtureEquipment().MainHandInstance(1);
             string bActive = View(_b).AmmoPoolId;
             Assert.That(Drop(_a, item, false).Accepted, Is.True);
-            _ground.TakeInto(_b.Inventory);
+            _ground.TakeInto(_b.FixtureBag());
             Assert.That(View(_b).AmmoPoolId, Is.EqualTo(bActive));
             Assert.That(_b.CaptureKitSeed(KitSeedReason.Weapon).Pools.Any(p => p.PoolId == item.UidText), Is.False,
                 "the receiver has never seeded a local cache for this bag-only UID");
@@ -203,13 +203,13 @@ namespace Emberdelve.Combat.Tests
             // Bag drop uses the same ownership transaction and retains the same global magazine.
             Assert.That(Drop(_b, item, true).Accepted, Is.True);
             Assert.That(Capture(_b).LoadedCount(item.UidText), Is.Zero);
-            _ground.TakeInto(_a.Inventory); Equip(_a, item);
+            _ground.TakeInto(_a.FixtureBag()); Equip(_a, item);
             Assert.That(View(_a).Magazine, Is.EqualTo(1));
         }
         [Test] public void CorpseSnapshotTransferKeepsLoadedUidAfterSourceRigIsGone()
         {
-            var item = _a.Equipment.MainHandInstance(1);
-            Assert.That(CorpseLootManifest.TryCapture(_a.PlayerId, Vector3.zero, _a.Inventory, _a.Equipment,
+            var item = _a.FixtureEquipment().MainHandInstance(1);
+            Assert.That(CorpseLootManifest.TryCapture(_a.PlayerId, Vector3.zero, _a.FixtureBag(), _a.FixtureEquipment(),
                 out var manifest, out var why), Is.True, why);
             Assert.That(CorpseContainerModel.TryCreate(manifest, out var corpse, out why), Is.True, why);
             var entry = corpse.CopyEntries().Single(e => e.Uid == item.UidText);
@@ -218,22 +218,22 @@ namespace Emberdelve.Combat.Tests
             DestroyActor(_a); _a = null;
             Advance(0.125f);
             var registry = new ItemUidRegistry();
-            var recipient = LoadoutTransfer.Capture(_b.Inventory, _b.Equipment);
+            var recipient = LoadoutTransfer.Capture(_b.FixtureBag(), _b.FixtureEquipment());
             Assert.That(registry.TryReplaceOwner(Inventory.SnapshotContainerId,
                 recipient.bag.entries.Where(e => !string.IsNullOrEmpty(e.item.uid)).Select(e => Guid.Parse(e.item.uid)).ToArray(), out why), Is.True, why);
             Assert.That(registry.TryReplaceOwner(Equipment.SnapshotContainerId,
                 recipient.equipment.entries.Where(e => !string.IsNullOrEmpty(e.item.uid)).Select(e => Guid.Parse(e.item.uid)).ToArray(), out why), Is.True, why);
-            Assert.That(corpse.TryTransferToBag(entry.EntryId, 1, corpse.Revision, _b.Inventory, _b.Inventory.Revision,
+            Assert.That(corpse.TryTransferToBag(entry.EntryId, 1, corpse.Revision, _b.FixtureBag(), _b.FixtureBag().Revision,
                 registry, out why), Is.True, why);
             Assert.That(Capture(_b).LoadedCount(item.UidText), Is.EqualTo(1));
-            Assert.That(corpse.TryTransferToBag(entry.EntryId, 1, corpse.Revision, _b.Inventory, _b.Inventory.Revision,
+            Assert.That(corpse.TryTransferToBag(entry.EntryId, 1, corpse.Revision, _b.FixtureBag(), _b.FixtureBag().Revision,
                 registry, out _), Is.False, "the corpse can deliver its UID only once");
             Equip(_b, item);
             Assert.That(View(_b).Magazine, Is.EqualTo(1));
         }
         [Test] public void NewAuthorityAndActorsDoNotInheritThePreviousRunUidRegistry()
         {
-            string oldUid = _a.Equipment.MainHandInstance(1).UidText;
+            string oldUid = _a.FixtureEquipment().MainHandInstance(1).UidText;
             Assert.That(_authority.TryGetLoadedRounds(oldUid, _character.secondaryWeapon.weaponId, out var oldLoaded), Is.True);
             Assert.That(oldLoaded, Is.EqualTo(1));
             DestroyActor(_a); _a = null;
@@ -244,16 +244,16 @@ namespace Emberdelve.Combat.Tests
             Emberdelve.Combat.CombatRegistry.SetPreview(_authority); _authority.SetClock(() => _now);
             Assert.That(_authority.TryGetLoadedRounds(oldUid, _character.secondaryWeapon.weaponId, out _), Is.False);
             _a = Actor("NextRunAmmoOwner");
-            Assert.That(_a.Equipment.MainHandInstance(1).UidText, Is.Not.EqualTo(oldUid));
+            Assert.That(_a.FixtureEquipment().MainHandInstance(1).UidText, Is.Not.EqualTo(oldUid));
             Assert.That(_authority.TryGetLoadedRounds(oldUid, _character.secondaryWeapon.weaponId, out _), Is.False);
             Assert.That(Capture(_a).LoadedCount(oldUid), Is.Zero);
         }
         [TestCase(false)] [TestCase(true)]
         public void FailedPublicationRollsBackExactItemAndLoadedMagazine(bool fromBag)
         {
-            var item = _a.Equipment.MainHandInstance(1);
-            if (fromBag) Assert.That(_a.Equipment.TryUnequip(EquipmentSlot.AltWeapon, out var why), Is.True, why);
-            string before = LoadoutTransfer.Capture(_a.Inventory, _a.Equipment).ToJson();
+            var item = _a.FixtureEquipment().MainHandInstance(1);
+            if (fromBag) Assert.That(_a.FixtureEquipment().TryUnequip(EquipmentSlot.AltWeapon, out var why), Is.True, why);
+            string before = LoadoutTransfer.Capture(_a.FixtureBag(), _a.FixtureEquipment()).ToJson();
             string ammo = Capture(_a).ToJson();
             ulong revision = _a.Inventory.Revision;
             _ground.FailPublication = true;
@@ -261,7 +261,7 @@ namespace Emberdelve.Combat.Tests
             Assert.That(result.Accepted, Is.False); Assert.That(result.Changed, Is.False);
             Assert.That(_ground.Cancelled, Is.True); Assert.That(_ground.Item, Is.Null);
             Assert.That(_a.Inventory.Revision, Is.EqualTo(revision));
-            Assert.That(LoadoutTransfer.Capture(_a.Inventory, _a.Equipment).ToJson(), Is.EqualTo(before));
+            Assert.That(LoadoutTransfer.Capture(_a.FixtureBag(), _a.FixtureEquipment()).ToJson(), Is.EqualTo(before));
             Assert.That(Capture(_a).ToJson(), Is.EqualTo(ammo));
             Assert.That(Capture(_a).LoadedCount(item.UidText), Is.EqualTo(1));
             if (fromBag) Equip(_a, item);

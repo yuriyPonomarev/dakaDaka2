@@ -259,18 +259,18 @@ namespace Emberdelve.EditorTools
                 out ItemInstance ring, out reason), "actual accepted charisma+2 ring: " + reason);
             if (ring == null) yield break;
             string identity = ring.ToSnapshot().ToJson();
-            Check(_rig.Inventory.TryAddInstance(ring, out reason), "carry exact ring UID: " + reason);
-            int minted = _rig.Inventory.MintedInstanceCount;
+            Check(_rig.FixtureBag().TryAddInstance(ring, out reason), "carry exact ring UID: " + reason);
+            int minted = _rig.FixtureBag().MintedInstanceCount;
             _rig.Health.SetHealth(_rig.MaxHealth - 10); EmberdelveKitFixtures.SpendMana(_rig.Mana, 10);
             float hp = _rig.CurrentHealth, mp = _rig.Mana.CurrentMana;
-            Check(_rig.Equipment.TryEquipFromInventory(_rig.Inventory.IndexOfInstance(ring.Uid), out reason), "equip actual ring during partial hold: " + reason);
+            Check(_rig.FixtureEquipment().TryEquipFromInventory(_rig.FixtureBag().IndexOfInstance(ring.Uid), out reason), "equip actual ring during partial hold: " + reason);
             Close(_rig.InteractionSpeedFactor, gearRate, "gear rebuild uses independently calculated CHA rate");
             Close(old.InteractionSpeedFactor, bareRate, "old effective capture remains immutable");
             CheckPane(gearText);
             Close(_interactor.CapturedHoldDuration, bareDuration, "partial release/regear keeps old duration");
             Close(_rig.CurrentHealth, hp, "regear does not heal"); Close(_rig.Mana.CurrentMana, mp, "regear does not refill mana");
             InteractKey(true); yield return Finish(chest);
-            Check(_rig.Inventory.MintedInstanceCount == minted && identity == ring.ToSnapshot().ToJson(), "hold/transfer preserves ring UID/rolls without minting");
+            Check(_rig.FixtureBag().MintedInstanceCount == minted && identity == ring.ToSnapshot().ToJson(), "hold/transfer preserves ring UID/rolls without minting");
             ChestInteractable second = Chest(ChestVariant.Ember); yield return Target(second);
             InteractKey(true); yield return Progress(.2f);
             Close(_interactor.CapturedHoldDuration, gearDuration, "next reset attempt captures new rate");
@@ -303,8 +303,8 @@ namespace Emberdelve.EditorTools
             Close(_interactor.HoldProgress, 0f, "target loss clears progress while key stays held");
             Close(_interactor.CapturedHoldDuration, 0f, "target loss clears capture without release decay");
             InteractKey(false); yield return null;
-            _rig.Equipment.TryUnequip(EquipmentSlot.RingLeft, out _);
-            _rig.Equipment.TryUnequip(EquipmentSlot.RingRight, out _);
+            _rig.FixtureEquipment().TryUnequip(EquipmentSlot.RingLeft, out _);
+            _rig.FixtureEquipment().TryUnequip(EquipmentSlot.RingRight, out _);
         }
         private void CheckPane(string literalText)
         {
@@ -351,7 +351,7 @@ namespace Emberdelve.EditorTools
                 "actual sealed value rule refuses the fresh actor below60");
             Check(!sealedChest.Open(_rig) && !sealedChest.Opened && sealedChest.TakenCount == 0,
                 "below-threshold direct open has no payout");
-            Check(_rig.Inventory.TryAdd(_coin, 5) && _rig.Inventory.RecoveredValue == 60,
+            Check(_rig.FixtureBag().TryAdd(_coin, 5) && _rig.FixtureBag().RecoveredValue == 60,
                 "five actual12-value coins establish recovered60 exactly");
             Check(sealedChest.CanInteract(_rig, out _), "sealed initially admits recovered60 value");
             InteractKey(true); yield return Progress(.25f);

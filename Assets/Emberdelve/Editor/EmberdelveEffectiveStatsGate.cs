@@ -311,7 +311,7 @@ namespace Emberdelve.EditorTools
             awake.Invoke(component, null);
         }
 
-        private static void ExpireStatuses(StatusComponent status)
+        private static void ExpireStatuses(ITrainingStatus status)
         {
             FieldInfo entriesField = typeof(StatusComponent).GetField("_entries", BindingFlags.Instance | BindingFlags.NonPublic);
             IList entries = entriesField != null ? entriesField.GetValue(status) as IList : null;

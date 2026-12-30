@@ -101,7 +101,7 @@ namespace Emberdelve.Items
     /// relics) keep the definition-only behavior in this slice.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class Inventory : MonoBehaviour, ICarriedLoot, IBagView, IConsumableBag
+    public sealed class Inventory : MonoBehaviour, ITrainingBag, IConsumableBag
     {
         private static BagEntry Entry(in InventorySlot slot) =>
             new BagEntry(slot.Item, slot.Instance, slot.Count, slot.Origin, slot.Size, slot.StackId);
@@ -183,6 +183,21 @@ namespace Emberdelve.Items
         /// at an issuer (a fixture) lazily makes a private local one on first mint.
         /// </summary>
         public ItemIdentityIssuer Issuer => _issuer;
+
+        bool ITrainingBag.CanCommitRevision(out string reason) => CanCommitRevision(out reason);
+
+        bool ITrainingBag.TryCollect(IBagItem item, out string reason)
+        {
+            if (!(item is ItemInstance instance))
+            {
+                reason = "The pickup has no gear identity";
+                return false;
+            }
+            if (!TryAddInstance(instance, out reason)) return false;
+            // Keep the pickup in the bag if the matching hand is occupied.
+            if (_rig?.Equipment is Equipment gear) gear.TryAutoSeatHand(instance);
+            return true;
+        }
 
         /// <summary>Points the bag at the raid's issuer. Null is ignored (a bag never loses its issuer).</summary>
         public void SetIssuer(ItemIdentityIssuer issuer)

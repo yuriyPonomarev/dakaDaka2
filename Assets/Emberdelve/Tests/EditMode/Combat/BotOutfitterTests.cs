@@ -73,14 +73,14 @@ namespace Emberdelve.Combat.Tests
                     var uids = new HashSet<Guid>();
                     foreach (var slot in Armor)
                     {
-                        var piece = bot.Equipment.EquippedInstance(slot);
+                        var piece = bot.FixtureEquipment().EquippedInstance(slot);
                         if (piece == null) continue;
                         Assert.That(piece.Definition.equipSlot, Is.EqualTo(slot));
                         Assert.That(piece.Definition.kind, Is.EqualTo(ItemKind.Armor));
                         Assert.True(uids.Add(piece.Uid), "Each worn piece has its own uid");
                         seen[slot].Add(piece.Definition.itemId); worn++;
                     }
-                    var first = bot.Equipment.MainHandInstance(0); var second = bot.Equipment.MainHandInstance(1);
+                    var first = bot.FixtureEquipment().MainHandInstance(0); var second = bot.FixtureEquipment().MainHandInstance(1);
                     Assert.NotNull(first); Assert.NotNull(second);
                     if (character == archer)
                     {
@@ -99,7 +99,7 @@ namespace Emberdelve.Combat.Tests
                         mains.Add("main:" + first.Definition.itemId);
                     }
                     Assert.True(uids.Add(first.Uid) && uids.Add(second.Uid));
-                    foreach (var stack in bot.Inventory.Slots)
+                    foreach (var stack in bot.FixtureBag().Slots)
                     {
                         Assert.That(stack.Item.equipSlot == EquipmentSlot.Weapon && stack.Item.grantedWeapon != null
                             && !FirstPersonArmsDriver.IsTorch(stack.Item.grantedWeapon), Is.False,

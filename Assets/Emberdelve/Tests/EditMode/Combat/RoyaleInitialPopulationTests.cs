@@ -152,7 +152,7 @@ namespace Emberdelve.Combat.Tests
                 var kits = new Dictionary<int, string>();
                 var ammunition = new Dictionary<int, string>();
                 ammunition.Add(player.PlayerId, CaptureAmmo(player));
-                kits.Add(player.PlayerId, LoadoutTransfer.Capture(player.Inventory, player.Equipment).ToJson());
+                kits.Add(player.PlayerId, LoadoutTransfer.Capture(player.FixtureBag(), player.FixtureEquipment()).ToJson());
                 Assert.True(coordinator.TryHoldInitialPlayer(player, out reason), reason);
                 Assert.True(coordinator.TryHoldInitialPlayer(player, out reason), "Initial hold is idempotent");
                 Assert.True(player.IsInFloorTransit);
@@ -183,7 +183,7 @@ namespace Emberdelve.Combat.Tests
                     Assert.True(identities.Add(bot.CombatId));
                     Assert.True(CombatSenders.Authorize(bot.CombatSender, bot.CombatId, out _));
                     Assert.True(bot.IsInFloorTransit);
-                    kits.Add(bot.PlayerId, LoadoutTransfer.Capture(bot.Inventory, bot.Equipment).ToJson());
+                    kits.Add(bot.PlayerId, LoadoutTransfer.Capture(bot.FixtureBag(), bot.FixtureEquipment()).ToJson());
                     ammunition.Add(bot.PlayerId, CaptureAmmo(bot));
                 }
                 if (blockedSeatUnderMap.HasValue)
@@ -333,7 +333,7 @@ namespace Emberdelve.Combat.Tests
                     if (!automatic) Assert.True(coordinator.TryArrive(actor, 1, out reason), reason);
                     Assert.That(actor.PartyId, Is.EqualTo(i / (int)mode));
                     Assert.That(actor.transform.position, Is.EqualTo(map.RuntimeLayout.PlayerSpawnWorld(i) + Vector3.up * .15f));
-                    Assert.That(LoadoutTransfer.Capture(actor.Inventory, actor.Equipment).ToJson(), Is.EqualTo(kits[actor.PlayerId]));
+                    Assert.That(LoadoutTransfer.Capture(actor.FixtureBag(), actor.FixtureEquipment()).ToJson(), Is.EqualTo(kits[actor.PlayerId]));
                     Assert.That(CaptureAmmo(actor), Is.EqualTo(ammunition[actor.PlayerId]));
                     Assert.False(actor.IsInFloorTransit);
                     Assert.False(coordinator.TryArrive(actor, 1, out _));
@@ -347,10 +347,10 @@ namespace Emberdelve.Combat.Tests
                     if (botLoot)
                     {
                         var bot = actors[1];
-                        var definition = bot.Equipment.MainHandInstance(0).Definition;
+                        var definition = bot.FixtureEquipment().MainHandInstance(0).Definition;
                         Assert.True(bot.Inventory.Catalog.TryMintCommon(ItemIdentityIssuer.CreateLocalTrusted(), definition,
                             out var instance, out reason), reason);
-                        var pickup = director.SpawnLootInstance(instance, bot.transform.position + Vector3.up * .45f);
+                        var pickup = director.FixtureLoot().SpawnLootInstance(instance, bot.transform.position + Vector3.up * .45f);
                         Assert.NotNull(pickup);
                         // Awake is not invoked for a runtime-created component by EditMode.
                         pickup.PlaceAt(pickup.transform.position); Physics.SyncTransforms();
@@ -367,7 +367,7 @@ namespace Emberdelve.Combat.Tests
                             Assert.True(pickup.IsSpent);
                             Assert.That(bot.Inventory.TotalUnits, Is.EqualTo(bagUnitsBefore + 1));
                             int matching = 0;
-                            foreach (var slot in bot.Inventory.Slots)
+                            foreach (var slot in bot.FixtureBag().Slots)
                                 if (slot.UidText == instance.UidText) { matching++; Assert.That(slot.Instance, Is.SameAs(instance)); }
                             Assert.That(matching, Is.EqualTo(1));
                             for (int tick = 0; tick < 10; tick++) bot.GetComponent<RoyaleBotController>().Step(.02f);
@@ -419,7 +419,7 @@ namespace Emberdelve.Combat.Tests
                         { brain.Step(.02f); Physics.SyncTransforms(); }
                         Assert.False(brain.SeekingSafeZone, "Bot must reach safety without teleporting");
                         Assert.True(zone.Contains(escaping.transform.position.x, escaping.transform.position.z));
-                        Assert.That(LoadoutTransfer.Capture(escaping.Inventory, escaping.Equipment).ToJson(), Is.EqualTo(kits[escaping.PlayerId]));
+                        Assert.That(LoadoutTransfer.Capture(escaping.FixtureBag(), escaping.FixtureEquipment()).ToJson(), Is.EqualTo(kits[escaping.PlayerId]));
                         return;
                     }
                     if (botDescent)
@@ -431,7 +431,7 @@ namespace Emberdelve.Combat.Tests
                         At(29); brain.Step(.02f);
                         Assert.False(bot.IsInFloorTransit, "Unopened portal must not be discovered/consumed");
                         Assert.That(slot.Group.RemainingSlots, Is.EqualTo((int)mode));
-                        string carriedKit = LoadoutTransfer.Capture(bot.Inventory, bot.Equipment).ToJson();
+                        string carriedKit = LoadoutTransfer.Capture(bot.FixtureBag(), bot.FixtureEquipment()).ToJson();
                         string carriedAmmo = CaptureAmmo(bot);
                         At(60.1f);
                         for (int step = 0; step < 160 && !bot.IsInFloorTransit; step++)
@@ -448,7 +448,7 @@ namespace Emberdelve.Combat.Tests
                         brain.Step(.02f);
                         Assert.That(slot.Group.RemainingSlots, Is.EqualTo((int)mode - 1), "Held actor cannot consume again");
                         foreach (var other in slots) Assert.False(slot.Group.TryEnter(bot, other.Slot, out _), "No second slot for the held bot");
-                        Assert.That(LoadoutTransfer.Capture(bot.Inventory, bot.Equipment).ToJson(), Is.EqualTo(carriedKit));
+                        Assert.That(LoadoutTransfer.Capture(bot.FixtureBag(), bot.FixtureEquipment()).ToJson(), Is.EqualTo(carriedKit));
                         bool Prepare(int floor, out string why)
                         {
                             // as the game: the destination's own catalog, staged from the raid's source layout under floor 1
@@ -489,7 +489,7 @@ namespace Emberdelve.Combat.Tests
                             Assert.That(director.SessionOf(bot).Floor, Is.EqualTo(2));
                             Assert.False(bot.IsInFloorTransit);
                             Assert.That(coordinator.ReservedCount(2), Is.EqualTo(team ? capacity - (int)mode + 1 : capacity));
-                            Assert.That(LoadoutTransfer.Capture(bot.Inventory, bot.Equipment).ToJson(), Is.EqualTo(carriedKit));
+                            Assert.That(LoadoutTransfer.Capture(bot.FixtureBag(), bot.FixtureEquipment()).ToJson(), Is.EqualTo(carriedKit));
                             Assert.That(CaptureAmmo(bot), Is.EqualTo(carriedAmmo));
                             Assert.That(brain.Floor, Is.EqualTo(2));
                         }
@@ -507,7 +507,7 @@ namespace Emberdelve.Combat.Tests
                     Assert.False(chosen.gameObject.activeSelf); Assert.True(player.IsInFloorTransit);
                     Assert.That(chosen.Group.RemainingSlots, Is.EqualTo((int)mode - 1));
                     Assert.False(chosen.Group.TryEnter(actors[1], chosen.Slot, out _));
-                    Assert.That(LoadoutTransfer.Capture(player.Inventory, player.Equipment).ToJson(), Is.EqualTo(kits[player.PlayerId]));
+                    Assert.That(LoadoutTransfer.Capture(player.FixtureBag(), player.FixtureEquipment()).ToJson(), Is.EqualTo(kits[player.PlayerId]));
                     Assert.That(CaptureAmmo(player), Is.EqualTo(ammunition[player.PlayerId]));
                     actors[1].Movement.TeleportTo(map.RuntimeLayout.origin - Vector3.one * 20);
                     float before = actors[1].CurrentHealth, heldHealth = player.CurrentHealth;
@@ -571,7 +571,7 @@ namespace Emberdelve.Combat.Tests
                 Assert.That(survivors.Count, Is.EqualTo((int)director.RoyaleMode.Value + 1));
                 var items = new Dictionary<int, string>(); var ammo = new Dictionary<int, string>();
                 foreach (var actor in survivors)
-                { items[actor.PlayerId] = LoadoutTransfer.Capture(actor.Inventory, actor.Equipment).ToJson(); ammo[actor.PlayerId] = CaptureAmmo(actor); }
+                { items[actor.PlayerId] = LoadoutTransfer.Capture(actor.FixtureBag(), actor.FixtureEquipment()).ToJson(); ammo[actor.PlayerId] = CaptureAmmo(actor); }
                 ((float[])typeof(RunDirector).GetField("_floorStartedAt", Private).GetValue(director))[source] = director.Elapsed - 119;
                 if (!survivors[0].IsInFloorTransit) Assert.True(director.TryQueueDescent(survivors[0], source, out _));
                 int callsBefore = spawnCalls;
@@ -622,7 +622,7 @@ namespace Emberdelve.Combat.Tests
                 foreach (var survivor in survivors)
                 {
                     Assert.That(director.SessionOf(survivor).Floor, Is.EqualTo(destination));
-                    Assert.That(LoadoutTransfer.Capture(survivor.Inventory, survivor.Equipment).ToJson(), Is.EqualTo(items[survivor.PlayerId]));
+                    Assert.That(LoadoutTransfer.Capture(survivor.FixtureBag(), survivor.FixtureEquipment()).ToJson(), Is.EqualTo(items[survivor.PlayerId]));
                     Assert.That(CaptureAmmo(survivor), Is.EqualTo(ammo[survivor.PlayerId]));
                 }
                 int stableCount = director.Players.Count;
@@ -672,7 +672,7 @@ namespace Emberdelve.Combat.Tests
                 Assert.NotNull(lateSlot);
                 var rival = actors.Find(actor => actor.PartyId != lead.PartyId && director.SessionOf(actor)?.Floor == source);
                 Assert.NotNull(rival);
-                string kit = LoadoutTransfer.Capture(teammate.Inventory, teammate.Equipment).ToJson();
+                string kit = LoadoutTransfer.Capture(teammate.FixtureBag(), teammate.FixtureEquipment()).ToJson();
                 string ammo = CaptureAmmo(teammate);
                 if (source == 1) Assert.False(driver.Tick(0, out _), "Retry a transient planning failure");
                 blocked = teammate;
@@ -711,7 +711,7 @@ namespace Emberdelve.Combat.Tests
                 Assert.True(director.IsRoyaleFloorOpen(destination));
                 Assert.That(coordinator.ReservedCount(destination), Is.EqualTo(capacity));
                 Assert.True(director.IsRoyaleFloorOpen(source));
-                Assert.That(LoadoutTransfer.Capture(teammate.Inventory, teammate.Equipment).ToJson(), Is.EqualTo(kit));
+                Assert.That(LoadoutTransfer.Capture(teammate.FixtureBag(), teammate.FixtureEquipment()).ToJson(), Is.EqualTo(kit));
                 Assert.That(CaptureAmmo(teammate), Is.EqualTo(ammo));
                 clockStarts[source] = director.Elapsed - 120;
                 driver.Tick(4, out _); // The first fill retries after the simulated third bot failure.
@@ -746,11 +746,11 @@ namespace Emberdelve.Combat.Tests
             var exit = director.FloorCoordinator.EncounterFor(3).FinalExit;
             foreach (var actor in actors)
                 if (actor != bot) actor.Movement.TeleportTo(exit.transform.position + Vector3.right * 100);
-            var definition = bot.Equipment.MainHandInstance(0).Definition;
+            var definition = bot.FixtureEquipment().MainHandInstance(0).Definition;
             Assert.True(bot.Inventory.Catalog.TryMintCommon(ItemIdentityIssuer.CreateLocalTrusted(), definition,
                 out var instance, out var reason), reason);
-            Assert.True(bot.Inventory.TryAddInstance(instance, out reason), reason);
-            string kit = LoadoutTransfer.Capture(bot.Inventory, bot.Equipment).ToJson(), ammo = CaptureAmmo(bot);
+            Assert.True(bot.FixtureBag().TryAddInstance(instance, out reason), reason);
+            string kit = LoadoutTransfer.Capture(bot.FixtureBag(), bot.FixtureEquipment()).ToJson(), ammo = CaptureAmmo(bot);
             bot.Movement.TeleportTo(exit.transform.position - Vector3.up * 1.1f); Physics.SyncTransforms();
             Assert.True(exit.CanInteract(bot, out reason), reason);
             var brain = bot.GetComponent<RoyaleBotController>();
@@ -773,7 +773,7 @@ namespace Emberdelve.Combat.Tests
             Assert.True(bot.IsExtracted);
             Assert.That(director.SessionOf(bot).State, Is.EqualTo(RunState.Extracted));
             Assert.True(director.SessionOf(bot).HasResult);
-            Assert.That(LoadoutTransfer.Capture(bot.Inventory, bot.Equipment).ToJson(), Is.EqualTo(kit));
+            Assert.That(LoadoutTransfer.Capture(bot.FixtureBag(), bot.FixtureEquipment()).ToJson(), Is.EqualTo(kit));
             Assert.That(CaptureAmmo(bot), Is.EqualTo(ammo));
             Assert.True(bot.Inventory.HoldsInstanceUid(instance.Uid));
             var result = director.SessionOf(bot).Result;
@@ -785,6 +785,6 @@ namespace Emberdelve.Combat.Tests
 
         private static string CaptureAmmo(PlayerRig rig) => JsonUtility.ToJson(typeof(ClassLoadout)
             .GetMethod("CapturePreparedAmmo", Private).Invoke(rig.Loadout,
-                new object[] { LoadoutTransfer.Capture(rig.Inventory, rig.Equipment) }));
+                new object[] { LoadoutTransfer.Capture(rig.FixtureBag(), rig.FixtureEquipment()) }));
     }
 }

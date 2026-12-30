@@ -303,11 +303,11 @@ namespace Emberdelve.Combat.Tests
                 rig.AssignParty(1,false);
                 rig.ApplyClass(_character,config);
                 Assert.That(PreviewProfile.Applied,Is.False,"a bot must not consume the pending player kit");
-                Assert.That(LoadoutTransfer.Capture(rig.Inventory,rig.Equipment).equipment.ToJson(),Is.Not.EqualTo(expected.equipment.ToJson()));
+                Assert.That(LoadoutTransfer.Capture(rig.FixtureBag(),rig.FixtureEquipment()).equipment.ToJson(),Is.Not.EqualTo(expected.equipment.ToJson()));
                 rig.AssignParty(0,true);
                 rig.ApplyClass(_character,config);
                 Assert.That(rig.Inventory.TotalUnits,Is.Zero,"class defaults must not replace the prepared empty bag");
-                var actual=LoadoutTransfer.Capture(rig.Inventory,rig.Equipment);
+                var actual=LoadoutTransfer.Capture(rig.FixtureBag(),rig.FixtureEquipment());
                 Assert.That(actual.equipment.ToJson(),Is.EqualTo(expected.equipment.ToJson()),"prepared identities must reach the real offline rig");
                 Assert.That(PreviewProfile.Complete(true,rig,out why),Is.True,why);
                 Assert.That(_profile.Snapshot.Ready.equipment.ToJson(),Is.EqualTo(expected.equipment.ToJson()));
@@ -362,8 +362,8 @@ namespace Emberdelve.Combat.Tests
                         ((float[])type.GetField("_floorStartedAt", fields).GetValue(director))[floor] = director.Elapsed - 90f;
                         Assert.False(director.BeginExtraction(rig, out _), "Intermediate floors cannot bank loot");
                         var loot = _catalog.Items.First(i => i != null && i.IsEquippable && i.equipSlot == EquipmentSlot.Necklace);
-                        Assert.True(rig.Inventory.TryAdd(loot, 1, out why), why);
-                        var carried = LoadoutTransfer.Capture(rig.Inventory, rig.Equipment);
+                        Assert.True(rig.FixtureBag().TryAdd(loot, 1, out why), why);
+                        var carried = LoadoutTransfer.Capture(rig.FixtureBag(), rig.FixtureEquipment());
                         string ammunition = JsonUtility.ToJson(rig.Loadout.CapturePreparedAmmo(carried));
                         var portalObject = new GameObject("ProfileDescent_" + floor);
                         portalObject.transform.SetParent(host.transform, false);
@@ -375,7 +375,7 @@ namespace Emberdelve.Combat.Tests
                         Assert.False(portal.TryEnter(rig, out _), "A used portal cannot duplicate a traveller");
                         Assert.True(director.TryStartRoyaleFloor(floor + 1, 120, out why), why);
                         Assert.True(director.TryArriveAtNextFloor(rig, floor + 1, new Vector3(floor * 100, 0, 0), Quaternion.identity, out why), why);
-                        var arrived = LoadoutTransfer.Capture(rig.Inventory, rig.Equipment);
+                        var arrived = LoadoutTransfer.Capture(rig.FixtureBag(), rig.FixtureEquipment());
                         Assert.That(arrived.ToJson(), Is.EqualTo(carried.ToJson()));
                         Assert.That(JsonUtility.ToJson(rig.Loadout.CapturePreparedAmmo(arrived)), Is.EqualTo(ammunition));
                         Assert.That(_profile.Snapshot.Stash.ToJson(), Is.EqualTo(parked));
@@ -383,8 +383,8 @@ namespace Emberdelve.Combat.Tests
                         Assert.True(OfflineProfileSession.HasRaid); Assert.False(player.HasResult);
                     }
                 }
-                var expected = LoadoutTransfer.Capture(rig.Inventory, rig.Equipment).ToJson();
-                var expectedAmmo = JsonUtility.ToJson(rig.Loadout.CapturePreparedAmmo(LoadoutTransfer.Capture(rig.Inventory, rig.Equipment)));
+                var expected = LoadoutTransfer.Capture(rig.FixtureBag(), rig.FixtureEquipment()).ToJson();
+                var expectedAmmo = JsonUtility.ToJson(rig.Loadout.CapturePreparedAmmo(LoadoutTransfer.Capture(rig.FixtureBag(), rig.FixtureEquipment())));
                 using (var lease = new FileStream(_path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
                 {
                     UnityEngine.TestTools.LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("\\[Emberdelve\\]\\[Profile\\]"));

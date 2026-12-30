@@ -247,8 +247,8 @@ namespace Emberdelve.EditorTools
             rig.Health.SetHealth(archer ? 60f : 80f);
             Check(EmberdelveKitFixtures.SpendMana(rig.Mana, 30), "spend mana through real pool");
             float hp = rig.CurrentHealth, mp = rig.Mana.CurrentMana;
-            Check(rig.Inventory.TryAdd(boots, 1), "carry actual authored boots in live inventory");
-            Check(rig.Equipment.TryEquipItem(boots, out string reason), "wear actual boots: " + reason);
+            Check(rig.FixtureBag().TryAdd(boots, 1), "carry actual authored boots in live inventory");
+            Check(rig.FixtureEquipment().TryEquipItem(boots, out string reason), "wear actual boots: " + reason);
             EffectiveStatsSnapshot worn = rig.EffectiveStats;
             Check(worn.Attributes.Effective.Dexterity == (archer ? 17 : 11), "actual worn DEX score");
             Check(rig.AttributeStats.GetModifier(SixAttribute.Dexterity) == (archer ? 3 : 0),
@@ -261,7 +261,7 @@ namespace Emberdelve.EditorTools
             Check(rig.CurrentHealth == hp && rig.Mana.CurrentMana == mp, "equip does not refill either pool");
             Close(bare.WalkSpeed, archer ? 5.315875f : 4.3f, "old effective capture remains immutable after equip");
             RealWalking(rig, (archer ? 6.3310835f : 5.137425f) * held);
-            Check(rig.Equipment.TryUnequip(EquipmentSlot.Feet, out reason), "unequip actual boots: " + reason);
+            Check(rig.FixtureEquipment().TryUnequip(EquipmentSlot.Feet, out reason), "unequip actual boots: " + reason);
             Close(rig.EffectiveStats.WalkSpeed, archer ? 5.315875f : 4.3f, "unequip exact baseline restoration");
             Close(worn.WalkSpeed, archer ? 6.3310835f : 5.137425f, "old worn capture remains immutable after unequip");
             Check(rig.CurrentHealth == hp && rig.Mana.CurrentMana == mp, "unequip and walking do not refill either pool");

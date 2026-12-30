@@ -6,49 +6,6 @@ using Emberdelve.Data;
 
 namespace Emberdelve.Items
 {
-    /// <summary>
-    /// The counted half of the loot contract, for a host that can say how much of an offer it actually
-    /// committed. A source container (a chest, a pickup on the ground) has to decrement what it holds by the
-    /// units that really landed, and <see cref="ILootHost.CollectLoot"/> cannot express a partial result:
-    /// its bool is true only when everything landed, so a false leaves the container guessing.
-    ///
-    /// A host that only implements <see cref="ILootHost"/> keeps working unchanged; the containers fall back
-    /// to measuring the bag that host reports, which is what <see cref="LootCollection"/> does explicitly
-    /// rather than reading a false as zero.
-    /// </summary>
-    public interface ICountedLootHost : ILootHost
-    {
-        /// <summary>
-        /// Commits as much of <paramref name="amount"/> as the host can carry and returns the exact number of
-        /// units it took: 0 when it took none, <paramref name="amount"/> when it took all of them, and
-        /// something in between when it took part. It never returns a negative number or more than was asked.
-        /// </summary>
-        int CollectLootCounted(IInteractionActor actor, ItemData item, int amount);
-    }
-
-    /// <summary>
-    /// The optional instance half of the loot contract (U2B9): a host that can take an item that already
-    /// exists - one concrete rolled gear item with its UID, its rarity and its accepted affix records - and
-    /// take it as <em>that</em> item.
-    ///
-    /// It is deliberately separate from <see cref="ILootHost"/> and <see cref="ICountedLootHost"/> rather than
-    /// an extra method on them: a host written before instances existed keeps compiling and keeps behaving
-    /// exactly as it did, and a container can tell the two apart instead of guessing. A host that does not
-    /// implement this interface is a refusal for a rolled drop, never a fallback - handing an already-rolled
-    /// item to <see cref="ILootHost.CollectLoot"/> would take only its definition, mint a fresh Common
-    /// identity and throw the rolled rarity and affixes away.
-    /// </summary>
-    public interface IInstanceLootHost : ILootHost
-    {
-        /// <summary>
-        /// Takes this exact instance, or refuses and changes nothing. The instance the host accepts is the same
-        /// object it was handed: no mint, no copy, no reroll, no quantity change. The reason says why a refusal
-        /// happened (no room, a duplicate identity, a run state that may not receive loot, a host that does not
-        /// carry instances at all).
-        /// </summary>
-        bool TryCollectLootInstance(IInteractionActor actor, ItemInstance instance, out string reason);
-    }
-
     /// <summary>A prepared, inactive representation of an exact dropped instance.</summary>
     public interface IPreparedGroundDrop : IDisposable
     {

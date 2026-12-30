@@ -24,7 +24,7 @@ Debug.Log("[Emberdelve][ChestPartial] "+(fail==0?"PASS":"FAIL")+" checks="+n+" f
 LootPickup pendingPickup;
 void Execute(){
 var rig=FindFirstObjectByType<PlayerRig>();var director=FindFirstObjectByType<Emberdelve.Flow.RunDirector>();Check(rig!=null&&director!=null,"real scene host");if(rig==null||director==null)return;
-rig.Equipment.Clear();var bag=rig.Inventory;bag.Clear();bag.ConfigureGrid(1,1);
+rig.Equipment.Clear();var bag=rig.FixtureBag();bag.Clear();bag.ConfigureGrid(1,1);
 var coin=Make<ItemData>();coin.itemId="partial_gate_coin";coin.kind=ItemKind.Currency;coin.maxStack=80;coin.value=1;
 string reason;Check(bag.TryAdd(coin,79,out reason),"initial79coins in1cell");
 var table=Make<LootTable>();table.guaranteeFirstEntry=true;table.maxRolls=1;table.entries=new[]{new LootEntry{item=coin,minAmount=5,maxAmount=5,weight=1,maxCopies=1}};

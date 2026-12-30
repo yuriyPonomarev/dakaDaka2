@@ -287,7 +287,7 @@ namespace Emberdelve.EditorTools
                     && _authority.AcceptedCount == acceptedBefore + 1,
                     "completed reload neither repeats its transfer nor fires another bolt");
             }
-            Check(rig.Inventory.TryAdd(_boots, 1) && rig.Equipment.TryEquipItem(_boots, out _), "actual boots equipped");
+            Check(rig.FixtureBag().TryAdd(_boots, 1) && rig.FixtureEquipment().TryEquipItem(_boots, out _), "actual boots equipped");
             press = Press(rig); while (press.MoveNext()) yield return press.Current;
             Close(ranged.ActiveDrawDuration, archer ? weapon.drawTime * 15f / 17f : .2941176471f, "next press uses actual DEX17/11 rate");
             ranged.CancelDraw(); Cleared(rig, "explicit cancel");
@@ -492,7 +492,7 @@ namespace Emberdelve.EditorTools
             Check(_shots == shots, "cancelled paths never emit ordinary launch");
             Check(rig.Loadout.ForceSwitchToSlot(1) && rig.Loadout.ForceSwitchToSlot(0), "cancel fixture reload through existing hand-change path");
             press = Press(rig); while (press.MoveNext()) yield return press.Current;
-            Check(rig.Skills.TryCastSlot(0), "existing MultiShot skill accepts and cancels ordinary draw");
+            Check(rig.FixtureSkills().TryCastSlot(0), "existing MultiShot skill accepts and cancels ordinary draw");
             Cleared(rig, "skill cancellation"); int afterSkill = ranged.Magazine;
             release = Release(); while (release.MoveNext()) yield return release.Current;
             Check(_shots == shots && ranged.Magazine == afterSkill, "skill cancellation leaves no residual ordinary shot or ammo spend");

@@ -41,7 +41,7 @@ namespace Emberdelve.Tests.Visual
                 bag.ConfigureGrid(10, 4);
                 var rig = actor.AddComponent<PlayerRig>();
                 rig.ApplyClass(data, config);
-                var gear = rig.Equipment;
+                var gear = rig.FixtureEquipment();
                 gear.Initialize(rig);
                 var model = actor.transform.Find("ClassAvatar");
                 Assert.That(model, Is.Not.Null);
