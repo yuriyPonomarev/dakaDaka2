@@ -25,15 +25,18 @@ namespace Emberdelve.EditorTools
             public Entry[] files;
         }
 
+        static string Digest(Stream stream)
+        {
+            byte[] digest;
+            if (Application.platform == RuntimePlatform.WindowsEditor) digest = WindowsSha256(stream);
+            else using (var hash = SHA256.Create()) digest = hash.ComputeHash(stream);
+            return BitConverter.ToString(digest).Replace("-", "").ToLowerInvariant();
+        }
+
         public static string HashFile(string path)
         {
-            using (var stream = File.OpenRead(path))
-            {
-                byte[] digest;
-                if (Application.platform == RuntimePlatform.WindowsEditor) digest = WindowsSha256(stream);
-                else using (var hash = SHA256.Create()) digest = hash.ComputeHash(stream);
-                return BitConverter.ToString(digest).Replace("-", "").ToLowerInvariant();
-            }
+            using var stream = File.OpenRead(path);
+            return Digest(stream);
         }
 
         static readonly HashSet<string> TextInputs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -52,11 +55,12 @@ namespace Emberdelve.EditorTools
         {
             if (!TextInputs.Contains(Path.GetExtension(path)) || new FileInfo(path).Length > 16 * 1024 * 1024) return HashFile(path);
             byte[] bytes = File.ReadAllBytes(path);
-            int n = 0;
-            for (int i = 0; i < bytes.Length; i++)
+            int n = Array.IndexOf(bytes, (byte)'\r');
+            if (n < 0) n = bytes.Length;
+            else for (int i = n; i < bytes.Length; i++)
                 if (bytes[i] != (byte)'\r' || i + 1 >= bytes.Length || bytes[i + 1] != (byte)'\n') bytes[n++] = bytes[i];
-            using (var hash = SHA256.Create())
-                return BitConverter.ToString(hash.ComputeHash(bytes, 0, n)).Replace("-", "").ToLowerInvariant();
+            using var stream = new MemoryStream(bytes, 0, n, false);
+            return Digest(stream);
         }
 
         // Unity's Mono maps even SHA256Cng to managed SHA-256. Use Windows CNG directly
@@ -79,6 +83,8 @@ namespace Emberdelve.EditorTools
             if (status < 0) throw new CryptographicException("Windows SHA-256 failed: 0x" + status.ToString("X8"));
         }
 
+        [ThreadStatic] static byte[] hashBuffer;
+
         static byte[] WindowsSha256(Stream stream)
         {
             IntPtr provider = IntPtr.Zero, hash = IntPtr.Zero;
@@ -86,7 +92,7 @@ namespace Emberdelve.EditorTools
             {
                 CheckCrypto(BCryptOpenAlgorithmProvider(out provider, "SHA256", null, 0));
                 CheckCrypto(BCryptCreateHash(provider, out hash, IntPtr.Zero, 0, IntPtr.Zero, 0, 0));
-                byte[] buffer = new byte[128 * 1024];
+                byte[] buffer = hashBuffer ??= new byte[128 * 1024];
                 int count;
                 while ((count = stream.Read(buffer, 0, buffer.Length)) > 0)
                     CheckCrypto(BCryptHashData(hash, buffer, (uint)count, 0));
@@ -157,6 +163,75 @@ namespace Emberdelve.EditorTools
             return " changed=" + changed.Count + (changed.Count > 0 ? " " + string.Join(" | ", changed.Take(8)) : "");
         }
 
+        // Keep all input hashes in the lookup key. Only the comparison after a
+        // successful build may accept these predictable writes on the disposable mirror.
+        public sealed class BuildWrites
+        {
+            readonly string project;
+            readonly Dictionary<string, string> originalHashes;
+            readonly Dictionary<string, string> predicted = new Dictionary<string, string>(StringComparer.Ordinal);
+
+            public BuildWrites(string project, List<KeyValuePair<string, string>> before)
+            {
+                this.project = project;
+                originalHashes = before.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+                // URP ShaderBuildPreprocessor.UpdateShaderKeywordPrefiltering.
+                Predict("Assets/Settings/PC/PC_High.asset", s => s
+                    .Replace("\n  m_PrefilteringModeAdditionalLight: 4\n", "\n  m_PrefilteringModeAdditionalLight: 0\n")
+                    .Replace("\n  m_PrefilteringModeForwardPlus: 1\n", "\n  m_PrefilteringModeForwardPlus: 2\n")
+                    .Replace("\n  m_PrefilteringModeScreenSpaceOcclusion: 1\n", "\n  m_PrefilteringModeScreenSpaceOcclusion: 2\n"));
+                Predict("Assets/Settings/PC/PC_Low.asset", s => s
+                    .Replace("\n  m_PrefilteringModeDeferredRendering: 1\n", "\n  m_PrefilteringModeDeferredRendering: 2\n"));
+                // Only the two input settings references at the end of preloadedAssets.
+                Predict("ProjectSettings/ProjectSettings.asset", s => s.Replace(
+                    "\n  - {fileID: 11400000, guid: 9e7be553448fa2546aea5752021cbcf7, type: 2}" +
+                    "\n  - {fileID: -944628639613478452, guid: 60576623fb27a497f94096ae6ee59ff5, type: 3}\n  metroInputSource:",
+                    "\n  - {fileID: 0}\n  - {fileID: 0}\n  metroInputSource:"));
+            }
+
+            static string TextDigest(string text)
+            {
+                using var stream = new MemoryStream(Encoding.UTF8.GetBytes(text));
+                return Digest(stream);
+            }
+
+            void Predict(string path, Func<string, string> rewrite)
+            {
+                if (!originalHashes.TryGetValue(path, out string hash)) return;
+                string original = Encoding.UTF8.GetString(File.ReadAllBytes(Path.Combine(project, path))).Replace("\r\n", "\n");
+                if (TextDigest(original) == hash) predicted[path] = TextDigest(rewrite(original));
+            }
+
+            public bool Matches(List<KeyValuePair<string, string>> after)
+            {
+                var files = after.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+                foreach (var entry in originalHashes)
+                {
+                    if (!files.Remove(entry.Key, out string actual)) return false;
+                    if (actual != entry.Value && (!predicted.TryGetValue(entry.Key, out string derived) || actual != derived))
+                        return false;
+                }
+
+                // Entities SceneWithBuildConfigurationGUIDs creates a 48-byte descriptor
+                // and matching DefaultImporter metadata. Existing descriptors stay pinned.
+                const string folder = "Assets/SceneDependencyCache/";
+                const string suffix = ".sceneWithBuildSettings";
+                foreach (var path in files.Keys.Where(p => p.EndsWith(suffix, StringComparison.Ordinal)).ToArray())
+                {
+                    if (!path.StartsWith(folder, StringComparison.Ordinal) || path.Length != folder.Length + 32 + suffix.Length)
+                        return false;
+                    string guid = path.Substring(folder.Length, 32);
+                    if (!Guid.TryParseExact(guid, "N", out _) || new FileInfo(Path.Combine(project, path)).Length != 48)
+                        return false;
+                    string meta = $"fileFormatVersion: 2\nguid: {guid}\nDefaultImporter:\n  externalObjects: {{}}\n" +
+                        "  userData:\n  assetBundleName:\n  assetBundleVariant:\n";
+                    if (!files.Remove(path + ".meta", out string digest) || digest != TextDigest(meta)) return false;
+                    files.Remove(path);
+                }
+                return files.Count == 0;
+            }
+        }
+
         public static Manifest Describe(string key, string payload)
         {
             string root = Path.GetFullPath(payload).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
@@ -206,7 +281,7 @@ namespace Emberdelve.EditorTools
             }
         }
 
-        static void CopyPayload(string source, string destination)
+        static void CopyPayload(string source, string destination, Manifest verified = null)
         {
             Directory.CreateDirectory(destination);
             // Stable paths prevent a new Windows Firewall application identity on every test run.
@@ -214,8 +289,8 @@ namespace Emberdelve.EditorTools
             if (Directory.EnumerateFileSystemEntries(destination).Any())
             {
                 if (!StableDestination(destination)) throw new IOException("Player output directory must be empty: " + destination);
-                var contents = Describe("copy", source);
-                if (Valid("copy", destination, contents)) return;
+                var contents = verified ?? Describe("copy", source);
+                if (Valid(contents.key, destination, contents)) return;
                 if ((File.GetAttributes(destination) & FileAttributes.ReparsePoint) != 0) throw new IOException("Linked player output refused");
                 foreach (string exe in Directory.GetFiles(destination, "*.exe")) RequirePlayerStopped(exe);
                 string prepared = destination + ".next-" + Guid.NewGuid().ToString("N");
@@ -258,8 +333,10 @@ namespace Emberdelve.EditorTools
 
         static string Identity(BuildPlayerOptions options, string profile)
         {
-            return "player-cache-v1\n" + Application.unityVersion + "\n" + profile + "\n" + options.target + "\n" +
-                options.options + "\n" + Path.GetFileName(options.locationPathName) + "\n" + string.Join("\n", options.scenes);
+            return "player-cache-v2\n" + Application.unityVersion + "\n" + profile + "\n" + options.target + "\n" +
+                options.options + "\n" + Path.GetFileName(options.locationPathName) + "\n" +
+                string.Join("\n", options.extraScriptingDefines ?? Array.Empty<string>()) + "\n--scenes--\n" +
+                string.Join("\n", options.scenes);
         }
 
         static Dictionary<string, string> Inputs(string project)
@@ -327,7 +404,7 @@ namespace Emberdelve.EditorTools
                 string destination = Path.GetDirectoryName(Path.GetFullPath(options.locationPathName));
                 if (payload != null && Valid(key, payload, manifest) && File.Exists(Path.Combine(payload, Path.GetFileName(options.locationPathName))))
                 {
-                    CopyPayload(payload, destination);
+                    CopyPayload(payload, destination, manifest);
                     if (key != Fingerprint(identity, inputs) || !Valid(key, destination, manifest))
                     { error = "Inputs or cached payload changed while copying"; return false; }
                     // The manifest's time is the entry's last use: Tools/Clean-Artifacts.ps1 keeps the most recently used.
@@ -340,10 +417,12 @@ namespace Emberdelve.EditorTools
                 Directory.CreateDirectory(fresh);
                 var build = options;
                 build.locationPathName = Path.Combine(fresh, Path.GetFileName(options.locationPathName));
+                var writes = new BuildWrites(project, inventory);
                 if (!BuildFresh(build, out error)) return false; // no manifest published on failure
                 AssetDatabase.SaveAssets();
                 var built = Inventory(inputs);
-                if (key != Fingerprint(identity, built) || PersistentAssetsDirty())
+                bool changed = key != Fingerprint(identity, built);
+                if ((changed && !writes.Matches(built)) || PersistentAssetsDirty())
                 {
                     // A build hook can change source/settings. Deliver this successful fresh build,
                     // but never label it a reusable snapshot of the previous inputs.
@@ -351,11 +430,12 @@ namespace Emberdelve.EditorTools
                     Debug.Log(Tag + "NOT_STORED profile=" + profile + " reason=inputs-changed-during-build" + Changes(inventory, built));
                     return true;
                 }
+                if (changed) Debug.Log(Tag + "DERIVED profile=" + profile + Changes(inventory, built));
                 manifest = Describe(key, fresh);
                 string temp = record + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 File.WriteAllText(temp, JsonUtility.ToJson(manifest, true));
                 if (File.Exists(record)) File.Replace(temp, record, null); else File.Move(temp, record);
-                CopyPayload(fresh, destination);
+                CopyPayload(fresh, destination, manifest);
                 Debug.Log(Tag + "STORED profile=" + profile + " key=" + key + " seconds=" + watch.Elapsed.TotalSeconds.ToString("F2", System.Globalization.CultureInfo.InvariantCulture));
                 return true;
             }

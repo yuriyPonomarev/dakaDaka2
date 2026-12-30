@@ -58,6 +58,56 @@ namespace Emberdelve.Tests.Harness
             Assert.That(EmberdelvePlayerBuildCache.Fingerprint("net-proof", inputs), Is.Not.EqualTo(exact));
         }
 
+        [Test] public void AcceptOnlyPredictedBuildWritesAndKeepOriginalLookupKeysDistinct()
+        {
+            var assets = Directory.CreateDirectory(Path.Combine(root, "Assets")).FullName;
+            var settings = Directory.CreateDirectory(Path.Combine(root, "ProjectSettings")).FullName;
+            var pc = Directory.CreateDirectory(Path.Combine(assets, "Settings", "PC")).FullName;
+            string high = Path.Combine(pc, "PC_High.asset");
+            string low = Path.Combine(pc, "PC_Low.asset");
+            string player = Path.Combine(settings, "ProjectSettings.asset");
+            var inputs = new Dictionary<string, string> { { "Assets", assets }, { "ProjectSettings", settings } };
+            File.WriteAllText(high, "URP:\r\n  m_PrefilteringModeForwardPlus: 1\r\n  m_RenderScale: 1\r\n");
+            File.WriteAllText(low, "URP:\n  m_PrefilteringModeDeferredRendering: 1\n");
+            File.WriteAllText(player, "  preloadedAssets:\n" +
+                "  - {fileID: 11400000, guid: 9e7be553448fa2546aea5752021cbcf7, type: 2}\n" +
+                "  - {fileID: -944628639613478452, guid: 60576623fb27a497f94096ae6ee59ff5, type: 3}\n  metroInputSource: 0\n");
+            var writes = new EmberdelvePlayerBuildCache.BuildWrites(root, EmberdelvePlayerBuildCache.Inventory(inputs));
+            string key = EmberdelvePlayerBuildCache.Fingerprint("net-proof", inputs);
+            File.WriteAllText(high, "URP:\n  m_PrefilteringModeForwardPlus: 2\n  m_RenderScale: 1\n");
+            Assert.That(writes.Matches(EmberdelvePlayerBuildCache.Inventory(inputs)), Is.True);
+            Assert.That(EmberdelvePlayerBuildCache.Fingerprint("net-proof", inputs), Is.Not.EqualTo(key));
+            File.WriteAllText(low, "URP:\n  m_PrefilteringModeDeferredRendering: 2\n");
+            File.WriteAllText(player, "  preloadedAssets:\n  - {fileID: 0}\n  - {fileID: 0}\n  metroInputSource: 0\n");
+            Assert.That(writes.Matches(EmberdelvePlayerBuildCache.Inventory(inputs)), Is.True);
+            File.WriteAllText(high, "URP:\n  m_PrefilteringModeForwardPlus: 2\n  m_RenderScale: 0.75\n");
+            Assert.That(writes.Matches(EmberdelvePlayerBuildCache.Inventory(inputs)), Is.False);
+            File.WriteAllText(high, "URP:\n  m_PrefilteringModeForwardPlus: 2\n  m_RenderScale: 1\n");
+            File.AppendAllText(player, "  companyName: Changed\n");
+            Assert.That(writes.Matches(EmberdelvePlayerBuildCache.Inventory(inputs)), Is.False);
+        }
+
+        [Test] public void OnlyNewPairedEntitySceneDescriptorsAreBuildOutputs()
+        {
+            string dir = Directory.CreateDirectory(Path.Combine(root, "Assets", "SceneDependencyCache")).FullName;
+            var inputs = new Dictionary<string, string> { { "Assets", Path.Combine(root, "Assets") } };
+            var empty = new EmberdelvePlayerBuildCache.BuildWrites(root, EmberdelvePlayerBuildCache.Inventory(inputs));
+            string guid = Guid.NewGuid().ToString("N");
+            string scene = Path.Combine(dir, guid + ".sceneWithBuildSettings");
+            File.WriteAllBytes(scene, new byte[48]);
+            Assert.That(empty.Matches(EmberdelvePlayerBuildCache.Inventory(inputs)), Is.False);
+            File.WriteAllText(scene + ".meta", "fileFormatVersion: 2\nguid: " + guid +
+                "\nDefaultImporter:\n  externalObjects: {}\n  userData:\n  assetBundleName:\n  assetBundleVariant:\n");
+            Assert.That(empty.Matches(EmberdelvePlayerBuildCache.Inventory(inputs)), Is.True);
+            var prior = new EmberdelvePlayerBuildCache.BuildWrites(root, EmberdelvePlayerBuildCache.Inventory(inputs));
+            File.WriteAllBytes(scene, new byte[47]);
+            Assert.That(prior.Matches(EmberdelvePlayerBuildCache.Inventory(inputs)), Is.False);
+            Assert.That(empty.Matches(EmberdelvePlayerBuildCache.Inventory(inputs)), Is.False);
+            File.WriteAllBytes(scene, new byte[48]);
+            File.WriteAllText(Path.Combine(dir, "unrelated.asset"), "changed");
+            Assert.That(empty.Matches(EmberdelvePlayerBuildCache.Inventory(inputs)), Is.False);
+        }
+
         [TestCase(0)][TestCase(3)][TestCase(400001)]
         public void FileHashMatchesStandardSha256AcrossStreamingChunks(int length)
         {
