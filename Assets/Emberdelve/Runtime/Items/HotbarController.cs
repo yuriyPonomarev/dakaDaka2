@@ -41,7 +41,7 @@ namespace Emberdelve.Items
         internal HotbarBindings(Inventory inventory) { _inventory = inventory; }
         public bool HasSeeded => _seeded;
         public static bool IsAmmoSupply(ItemData item) => item != null && item.ammoGrant > 0 && item.healAmount <= 0;
-        public static bool IsUsableDefinition(ItemData item) => item != null && (item.healAmount > 0 || item.ammoGrant > 0 || QuickBeltRules.CanStore(item));
+        public static bool IsUsableDefinition(ItemData item) => item != null && QuickBeltRules.IsUsable(item);
         public ulong StackIdAt(int slot) => TryGetStack(slot, out InventorySlot stack) ? stack.StackId : 0;
         public bool TryGetStack(int slot, out InventorySlot stack)
         {
@@ -97,9 +97,10 @@ namespace Emberdelve.Items
     /// </summary>
     [DefaultExecutionOrder(-90)]
     [DisallowMultipleComponent]
-    public sealed class HotbarController : MonoBehaviour
+    public sealed class HotbarController : MonoBehaviour, IAssignmentWheel
     {
-        [SerializeField] private PlayerRig rig;
+        [SerializeField] private MonoBehaviour rig;
+        private ITrainingInventoryOwner Owner => rig != null ? rig as ITrainingInventoryOwner : null;
         [SerializeField] private Inventory inventory;
         public static HotbarController Local { get; private set; }
         public bool WheelOpen { get; private set; }
@@ -114,7 +115,7 @@ namespace Emberdelve.Items
         private int _closedFrame = -1;
         private void Awake()
         {
-            if (rig == null) rig = GetComponent<PlayerRig>();
+            if (Owner == null) rig = GetComponent<ITrainingInventoryOwner>() as MonoBehaviour;
             if (inventory == null) inventory = GetComponent<Inventory>();
         }
         private void OnDisable() { CloseWheel(false); if (Local == this) Local = null; }
@@ -122,7 +123,7 @@ namespace Emberdelve.Items
         private static void ResetLocal() { Local = null; }
         public bool OpenAssignmentWheel(int group, ulong stack)
         {
-            if (rig == null || !rig.IsLocallyControlled || inventory == null || group < 0 || group > 1 ||
+            if (Owner == null || !Owner.IsLocallyControlled || inventory == null || group < 0 || group > 1 ||
                 !inventory.TryGetStack(stack, out var item) || !HotbarBindings.IsUsableDefinition(item.Item)) return false;
             OpenWheel(group, stack); return true;
         }
@@ -132,7 +133,7 @@ namespace Emberdelve.Items
             WheelGroup = group; _assignmentTarget = assignment;
             WheelSelection = _lastSelection[group];
             _oldLock = Cursor.lockState; _oldVisible = Cursor.visible;
-            WheelOpen = true; rig.Input.QuickWheelCaptured = true;
+            WheelOpen = true; Owner.Input.QuickWheelCaptured = true;
             TrainingScene.SetFocus(this, true);
             Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
             UnityEngine.InputSystem.Mouse.current?.WarpCursorPosition(new Vector2(Screen.width * .5f, Screen.height * .5f));
@@ -143,17 +144,17 @@ namespace Emberdelve.Items
             int slot = WheelGroup * 3 + WheelSelection;
             _lastSelection[WheelGroup] = WheelSelection;
             WheelOpen = false; _closedFrame = Time.frameCount;
-            if (rig != null && rig.Input != null) rig.Input.QuickWheelCaptured = false;
+            if (Owner != null && Owner.Input != null) Owner.Input.QuickWheelCaptured = false;
             TrainingScene.SetFocus(this, false);
             Cursor.lockState = _oldLock; Cursor.visible = _oldVisible;
             if (select && inventory != null)
             {
-                rig?.SuppressWeaponInputForFrame();
+                Owner?.SuppressWeaponInputForFrame();
                 string reason;
                 bool accepted = _assignmentTarget != 0
                     ? inventory.Hotbar.TryAssign(slot, _assignmentTarget, out reason)
                     : inventory.RequestQuickStack(inventory.Hotbar.StackIdAt(slot), out reason);
-                if (!accepted && rig != null) GameEvents.RaiseToast(rig.PlayerId, reason);
+                if (!accepted && Owner != null) GameEvents.RaiseToast(Owner.PlayerId, reason);
             }
             _assignmentTarget = 0;
         }
@@ -165,12 +166,12 @@ namespace Emberdelve.Items
         }
         private void Update()
         {
-            if (rig == null || inventory == null || !rig.IsLocallyControlled) return;
+            if (Owner == null || inventory == null || !Owner.IsLocallyControlled) return;
             Local = this;
-            var input = rig.Input;
+            var input = Owner.Input;
             if (input == null) return;
             if (!inventory.Hotbar.HasSeeded) inventory.Hotbar.SeedDefaults();
-            if (rig.IsDead || rig.IsExtracted) { CloseWheel(false); return; }
+            if (Owner.IsDead || Owner.IsExtracted) { CloseWheel(false); return; }
             if (WheelOpen)
             {
                 if (input.PausePressed || input.InventoryPressed) { CloseWheel(false); return; }
@@ -183,11 +184,11 @@ namespace Emberdelve.Items
             for (int group = 0; group < 2; group++)
                 if (input.QuickWheelPressed(group)) { OpenWheel(group, 0); return; }
             for (int set = 0; set < 2; set++)
-                if (input.SlotPressed(set)) { if (!inventory.RequestWeaponSet(set, out string reason)) GameEvents.RaiseToast(rig.PlayerId, reason); return; }
+                if (input.SlotPressed(set)) { if (!inventory.RequestWeaponSet(set, out string reason)) GameEvents.RaiseToast(Owner.PlayerId, reason); return; }
             if (input.PrimaryPressed && inventory.HeldItem != null &&
                 (inventory.HeldItem.healAmount > 0 || inventory.HeldItem.ammoGrant > 0))
             {
-                rig.SuppressWeaponInputForFrame();
+                Owner.SuppressWeaponInputForFrame();
                 inventory.TryUseStack(inventory.HeldStackId);
             }
         }

@@ -1,12 +1,9 @@
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using UnityEngine;
 using Emberdelve.Core;
 using Emberdelve.Data;
-using Emberdelve.Flow;
 using Emberdelve.Items;
-using Emberdelve.Player;
 using Emberdelve.Stats;
 
 namespace Emberdelve.UI
@@ -22,40 +19,40 @@ namespace Emberdelve.UI
     /// </summary>
     internal sealed class InventoryScreenModel
     {
-        private RunDirector _director;
-        private PlayerRig _rig;
-        private Inventory _inventory;
-        private Equipment _equipment;
+        private IBagSession _director;
+        private IBagOwner _rig;
+        private IBagView _inventory;
+        private IWornView _equipment;
 
         // Identity is the live stack, not its definition, current list index, or current grid position.
         // The remaining fields are display values refreshed whenever this ID resolves.
         private ulong _selectedStackId;
-        private ItemData _selectedItem;
+        private IItemCard _selectedItem;
         private Vector2Int _selectedOrigin = new Vector2Int(-1, -1);
         private int _selectedAmount;
-        private Inventory _selectionBag;
+        private IBagView _selectionBag;
 
-        public RunDirector Director => _director;
-        public PlayerRig Rig => _rig;
-        public Inventory Inventory => _inventory;
-        public Equipment Equipment => _equipment;
+        public IBagSession Director => (_director as Component) != null ? _director : null;
+        public IBagOwner Rig => (_rig as Component) != null ? _rig : null;
+        public IBagView Inventory => (_inventory as Component) != null ? _inventory : null;
+        public IWornView Equipment => (_equipment as Component) != null ? _equipment : null;
 
         /// <summary>The raw selected id, not re-validated against the bag. Zero means none.</summary>
         public ulong SelectedStackId => _selectedStackId;
-        public ItemData SelectedItem => _selectedItem;
+        public IItemCard SelectedItem => _selectedItem;
         public int SelectedAmount => _selectedAmount;
         public Vector2Int SelectedOrigin => _selectedOrigin;
 
-        public int ToastOwner => _rig != null ? _rig.PlayerId : GameEvents.NoPlayer;
+        public int ToastOwner => _rig != null ? _rig.PlayerId : BagPresenter.Source.NoPlayer;
 
         /// <summary>True while the director (when there is one) says this player is still running the raid.</summary>
         public bool CommandsAllowed =>
-            _director == null || (_director.State == RunState.Running && _director.LocalPlayerState == RunState.Running);
+            Director == null || (_director.State == RunState.Running && _director.LocalPlayerState == RunState.Running);
 
         // ------------------------------------------------------------ binding
 
         /// <summary>Binds to a director and rig, and drops any selection: re-pointing is not a moment at which items may move.</summary>
-        public void Bind(RunDirector director, PlayerRig rig)
+        public void Bind(IBagSession director, IBagOwner rig)
         {
             _director = director;
             _rig = rig;
@@ -76,14 +73,14 @@ namespace Emberdelve.UI
         {
             bagChanged = false;
             // A client screen belongs to its replicated owner, never the disabled scene rig.
-            if (PlayerView.SceneMode == LaunchMode.Client && _rig != null) return false;
-            if (_director == null) Emberdelve.Flow.RunDirector.TryScene(out _director);
+            if (BagPresenter.Source.Client && Rig != null) return false;
+            if ((_director as Component) == null) _director = BagPresenter.Source.Current;
 
-            PlayerRig live = _director != null ? _director.Player : null;
+            IBagOwner live = _director != null ? _director.Player : null;
             if (live == null) return false;
 
-            Inventory bag = live.Inventory;
-            Equipment worn = live.Equipment;
+            IBagView bag = live.Inventory;
+            IWornView worn = live.Equipment;
 
             if (ReferenceEquals(_rig, live) && _inventory == bag && _equipment == worn) return false;
 
@@ -98,7 +95,7 @@ namespace Emberdelve.UI
         }
 
         /// <summary>Points the screen at another bag. Returns true (and drops the selection) when the bag actually changed.</summary>
-        public bool RebindInventory(Inventory bag)
+        public bool RebindInventory(IBagView bag)
         {
             if (ReferenceEquals(_inventory, bag)) return false;
             _inventory = bag;
@@ -108,7 +105,7 @@ namespace Emberdelve.UI
 
         // ------------------------------------------------------------ selection
 
-        public void SetSelection(InventorySlot slot)
+        public void SetSelection(BagEntry slot)
         {
             _selectedStackId = slot.StackId;
             _selectedItem = slot.Item;
@@ -120,9 +117,9 @@ namespace Emberdelve.UI
         /// <summary>Selects an in-bag stack by index when it is a real, countable, identified stack.</summary>
         public bool TrySelectIndex(int index)
         {
-            if (_inventory == null || index < 0 || index >= _inventory.Slots.Count) return false;
+            if (_inventory == null || index < 0 || index >= _inventory.StackCount) return false;
 
-            InventorySlot slot = _inventory.Slots[index];
+            BagEntry slot = _inventory.EntryAt(index);
             if (slot.Item == null || slot.Count <= 0 || slot.StackId == 0) return false;
 
             SetSelection(slot);
@@ -134,9 +131,9 @@ namespace Emberdelve.UI
         {
             if (_inventory == null || uid == Guid.Empty) return;
 
-            for (int i = 0; i < _inventory.Slots.Count; i++)
+            for (int i = 0; i < _inventory.StackCount; i++)
             {
-                InventorySlot slot = _inventory.Slots[i];
+                BagEntry slot = _inventory.EntryAt(i);
                 if (slot.Instance == null || slot.Instance.Uid != uid) continue;
                 SetSelection(slot);
                 return;
@@ -150,7 +147,7 @@ namespace Emberdelve.UI
             if (!ReferenceEquals(_selectionBag, _inventory)) return false;
 
             int resolved = _inventory.IndexOfStack(_selectedStackId);
-            if (resolved < 0 || !_inventory.TryGetStack(_selectedStackId, out InventorySlot slot)
+            if (resolved < 0 || !_inventory.TryGetStack(_selectedStackId, out BagEntry slot)
                 || slot.StackId != _selectedStackId || slot.Item == null || slot.Count <= 0)
                 return false;
 
@@ -182,7 +179,7 @@ namespace Emberdelve.UI
 
         // ------------------------------------------------------------ commands
 
-        public bool Submit(InventoryCommandKind kind, InventorySlot source, InventorySlot target,
+        public bool Submit(InventoryCommandKind kind, BagEntry source, BagEntry target,
             Vector2Int destinationCell, EquipmentSlot destinationSlot, Guid expectedSourceGearUid,
             Guid expectedTargetGearUid, out string reason, int amount = 0)
         {
@@ -218,7 +215,7 @@ namespace Emberdelve.UI
         {
             if (_inventory == null) return 0;
             int index = _inventory.IndexAtCell(cell);
-            return index >= 0 && index < _inventory.Slots.Count ? _inventory.Slots[index].StackId : 0;
+            return index >= 0 && index < _inventory.StackCount ? _inventory.EntryAt(index).StackId : 0;
         }
 
         /// <summary>
@@ -230,19 +227,19 @@ namespace Emberdelve.UI
             ulong target = hoveredStackId;
             if (target == 0 && TryResolve(out _)) target = _selectedStackId;
 
-            if (target == 0 || !_inventory.TryGetStack(target, out InventorySlot stack))
+            if (target == 0 || !_inventory.TryGetStack(target, out BagEntry stack))
             {
-                GameEvents.RaiseToast(ToastOwner, "Point at or select a potion, bandage or torch to move it to the belt");
+                BagPresenter.Source.Toast(ToastOwner, "Point at or select a potion, bandage or torch to move it to the belt");
                 return false;
             }
 
-            if (!_inventory.Hotbar.TryAssign(hotbarSlot, target, out string reason))
+            if (!_inventory.TryAssign(hotbarSlot, target, out string reason))
             {
-                GameEvents.RaiseToast(ToastOwner, reason);
+                BagPresenter.Source.Toast(ToastOwner, reason);
                 return false;
             }
 
-            GameEvents.RaiseToast(ToastOwner, $"{stack.Item.displayName} moved to belt {hotbarSlot / 3 + 3}, slot {hotbarSlot % 3 + 1}");
+            BagPresenter.Source.Toast(ToastOwner, $"{stack.Item.displayName} moved to belt {hotbarSlot / 3 + 3}, slot {hotbarSlot % 3 + 1}");
             return true;
         }
     }

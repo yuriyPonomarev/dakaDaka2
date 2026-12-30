@@ -1,5 +1,6 @@
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
 using Emberdelve.Combat;
+using Emberdelve.Core;
 using DakaDaka.CryptDemo;
 using Emberdelve.Level;
 using Emberdelve.Player;
@@ -9,21 +10,113 @@ namespace Emberdelve.Flow
 {
     internal static class PreviewSceneBindings
     {
+        private static bool StageFloor(int floor, DungeonLayoutData source, DungeonModuleCatalog catalog,
+            DungeonModulePlan plan, Vector3 origin, MonoBehaviour host, out IPreviewMap map,
+            out IPreviewChests chests, out IPreviewPopulation population, out string reason)
+        {
+            var director = (RunDirector)host;
+            map = null;
+            chests = null;
+            population = null;
+            if (!DungeonModuleSceneAssembler.TryStageFloor(source, catalog, plan, origin,
+                    out var stage, out reason, director.RoyaleMode.Value)) return false;
+            try
+            {
+                if (!stage.BindStagedFloorIdentity(floor, out reason)) return false;
+                var containers = ChestSpawner.CreateForFloor(stage.RuntimeLayout, director.Config, director, stage.transform, floor);
+                if (!containers) { reason = "Destination chests could not be prepared"; return false; }
+                var actors = FloorContentSpawner.CreateForFloor(stage.RuntimeLayout, stage.RuntimeNavGrid,
+                    director.Config, director, stage.transform, floor, out reason);
+                if (!actors) return false;
+                chests = containers;
+                population = actors;
+                map = stage;
+                return true;
+            }
+            finally { if (map == null) stage.DiscardStagedFloor(); }
+        }
+
 #if UNITY_EDITOR
         [UnityEditor.InitializeOnLoadMethod]
 #endif
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Install()
         {
+            Interaction.SceneState.RoomArt = CryptRoomDetails.For;
+            Interaction.SceneState.MarkOpening = CryptRaidLighting.MarkOpening;
+            Interaction.SceneState.InstallSeal = (trap, door, host) =>
+                trap.gameObject.AddComponent<CryptEmberSeal>().Configure(door, host);
+            Interaction.SceneState.UseChestModels = (source, enable) =>
+            {
+                var models = (ChestVisualSet)source;
+                if (enable) ChestVisualSet.Override = models;
+                else if (ChestVisualSet.Override == models) ChestVisualSet.Override = null;
+            };
+            Interaction.SceneState.ChestSizeScale = (source, kind) => ChestVisualSet.SizeScaleFor((ChestVisualSet)source, kind);
+            Interaction.SceneState.PlanFloor = DungeonModulePlanner.TryCreate;
+            Interaction.SceneState.StageFloor = StageFloor;
+            Interaction.SceneState.SyncScene = Physics.SyncTransforms;
+            Interaction.SceneState.LandingClear = PreviewQueries.LandingClear;
+            Interaction.SceneState.BindPatrol = (host, traveler, floor, grid, patrol) =>
+            {
+                var rig = (PlayerRig)traveler;
+                if (!rig.TryGetComponent<AI.RoyaleBotController>(out var controller))
+                    controller = rig.gameObject.AddComponent<AI.RoyaleBotController>();
+                return controller.Configure((RunDirector)host, rig, floor, (Core.NavGridData)grid, patrol);
+            };
+            Interaction.SceneState.Hostile = (a, b) => CombatTeams.AreHostile((ICombatEntity)a, (ICombatEntity)b);
+            Interaction.SceneState.ComboStep = id =>
+            {
+                int step = 0;
+                if (CombatRegistry.TryScene(out var authority)) authority.TryGetExpectedComboStep(id, out step);
+                return step;
+            };
+            Interaction.SceneState.FindLayout = () => Object.FindFirstObjectByType<RunDirector>(FindObjectsInactive.Include);
+            Interaction.SceneState.ReservePlan = () =>
+            {
+                var mode = Core.RunContext.SelectedRoyaleMode ?? Rules.RoyalePartyMode.Solo;
+                Core.RunContext.SelectRoyaleMode(mode);
+                DungeonModulePlanSession.ClearCurrent();
+                ulong seed = Core.RunContext.ResolveRaidSeed(out _);
+                Core.RunContext.SetNextRaidSeed(seed);
+                return (mode, seed);
+            };
+            Interaction.SceneState.FindPlayer = () => Object.FindFirstObjectByType<PlayerRig>(FindObjectsInactive.Include)?.transform;
+            Interaction.SceneState.FindExit = () => Object.FindFirstObjectByType<Interaction.ExtractionPoint>(FindObjectsInactive.Include);
+            Interaction.SceneState.FindPickups = () =>
+                Object.FindObjectsByType<Items.LootPickup>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            Interaction.SceneState.CreatePickup = root => root.AddComponent<Items.LootPickup>();
+            Interaction.SceneState.EnsureVitals = root =>
+            {
+                if (!root.TryGetComponent<HealthComponent>(out _)) root.AddComponent<HealthComponent>();
+            };
             Interaction.SceneState.ShowRooms = PreviewRooms.Show;
             Interaction.SceneState.LightRooms = (root, lamps, stream, sources, pools, shafts) =>
                 PreviewRooms.Light(root, (CryptDemoLamps)lamps, (CryptMiniMapLamps)stream, sources, pools, shafts);
+            TrainingScene.OutfitBot = (owner, seed) =>
+            {
+                if (owner?.Equipment is not Items.Equipment gear) return "no bag, gear or catalog";
+                gear.Initialize(owner);
+                return AI.BotOutfitter.Apply(gear, owner.PlayerId, seed);
+            };
+            TrainingScene.Visible = PreviewQueries.Visible;
+            TrainingScene.GroundAmmo = PreviewQueries.GroundAmmo;
+            TrainingScene.TryRecoverAmmo = (item, position, limit) =>
+            {
+                var director = Object.FindFirstObjectByType<RunDirector>();
+                if (!director || director.State != Core.RunState.Running) return false;
+                if (Object.FindObjectsByType<Items.LootPickup>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Length >= limit)
+                    return false;
+                director.SpawnLoot(item, 1, position);
+                return true;
+            };
             TrainingScene.RefreshTransit = FloorTransitPresentation.UpdateActor;
             TrainingScene.AttachGuard = GuardZoneVisual.Attach;
             TrainingScene.CreateGear = () => new PreviewGear();
-            TrainingScene.HasLivingAlly = PortalSpectatorCamera.HasLivingAlly;
-            TrainingScene.SpectatorFor = owner => owner.TryGetComponent<PortalSpectatorCamera>(out var camera)
-                ? camera : owner.AddComponent<PortalSpectatorCamera>();
+            var screens = new PreviewResults();
+            UI.ResultScreenController.Session = screens;
+            UI.BagPresenter.Source = screens;
+            UI.HudController.Events = screens;
             TrainingScene.CreateAttackWarning = (root, left, right, color) => new AttackTrace(root, left, right, color);
             TrainingScene.BindAvatar = PlayerAvatar.Bind;
             TrainingScene.CreateVolumes = (root, scale, height) => new HitVolumeLayout.Humanoid(root, scale, height);

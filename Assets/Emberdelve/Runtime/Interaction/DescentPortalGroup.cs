@@ -28,7 +28,9 @@ namespace Emberdelve.Interaction
 
         private sealed class PortalHold
         {
-            public PlayerRig Rig;
+            public IInteractionActor Actor;
+            public Transform Body;
+            public IPreviewHealth Vitals;
             public int Slot;
             public ExtractionHoldWindow Window;
             public System.Action<DamageInfo> OnDamage;
@@ -94,15 +96,16 @@ namespace Emberdelve.Interaction
         public bool BeginHold(IInteractionActor actor, int slot, out string reason)
         {
             reason = "Portal cannot be activated";
-            if (!RequiresHold || actor is not PlayerRig rig || _holds.ContainsKey(rig.PlayerId)
-                || !_slots.TryGetValue(slot, out var view) || !view.CanInteract(rig, out reason)) return false;
-            var pose = rig.transform.position;
+            if (!RequiresHold || actor is not IPreviewBody rig || actor is not Component body || _holds.ContainsKey(actor.PlayerId)
+                || !_slots.TryGetValue(slot, out var view) || !view.CanInteract(actor, out reason)) return false;
+            var pose = body.transform.position;
             // The interaction bar includes a frame of input before the start request is processed.
             if (!ExtractionHoldWindow.TryStart(1, Time.timeAsDouble, TeamHoldSeconds - .08f,
                 pose.x, pose.y, pose.z, out var window)) return false;
-            var hold = new PortalHold { Rig = rig, Slot = slot, Window = window, OnDamage = _ => CancelHold(rig.PlayerId) };
-            _holds.Add(rig.PlayerId, hold);
-            if (rig.Health != null) rig.Health.Damaged += hold.OnDamage;
+            var hold = new PortalHold { Actor = actor, Body = body.transform, Vitals = rig.Vitals,
+                Slot = slot, Window = window, OnDamage = _ => CancelHold(actor.PlayerId) };
+            _holds.Add(actor.PlayerId, hold);
+            if (hold.Vitals != null) hold.Vitals.Damaged += hold.OnDamage;
             return true;
         }
 
@@ -110,7 +113,7 @@ namespace Emberdelve.Interaction
         {
             if (!RequiresHold) return TryEnter(actor, slot, out reason);
             reason = "Hold to activate the portal";
-            if (actor == null || !_holds.TryGetValue(actor.PlayerId, out var hold) || hold.Rig != (actor as PlayerRig)
+            if (actor == null || !_holds.TryGetValue(actor.PlayerId, out var hold) || !ReferenceEquals(hold.Actor, actor)
                 || slot != hold.Slot) return false;
             CancelHold(actor.PlayerId);
             return Evaluate(hold) == ExtractionHoldVerdict.Valid && TryEnter(actor, slot, out reason);
@@ -118,19 +121,19 @@ namespace Emberdelve.Interaction
 
         public void CancelHold(IInteractionActor actor, int slot)
         {
-            if (actor != null && _holds.TryGetValue(actor.PlayerId, out var hold) && hold.Rig == (actor as PlayerRig)
+            if (actor != null && _holds.TryGetValue(actor.PlayerId, out var hold) && ReferenceEquals(hold.Actor, actor)
                 && slot == hold.Slot) CancelHold(actor.PlayerId);
         }
 
         private void CancelHold(int playerId)
         {
-            if (_holds.Remove(playerId, out var hold) && hold.Rig != null && hold.Rig.Health != null)
-                hold.Rig.Health.Damaged -= hold.OnDamage;
+            if (_holds.Remove(playerId, out var hold) && hold.Vitals != null)
+                hold.Vitals.Damaged -= hold.OnDamage;
         }
 
         private static ExtractionHoldVerdict Evaluate(PortalHold hold)
         {
-            var pose = hold.Rig.transform.position;
+            var pose = hold.Body.position;
             return hold.Window.Evaluate(1, Time.timeAsDouble, pose.x, pose.y, pose.z);
         }
 
@@ -140,7 +143,7 @@ namespace Emberdelve.Interaction
             foreach (var entry in _holds)
             {
                 var hold = entry.Value;
-                if (hold.Rig == null || !_slots.TryGetValue(hold.Slot, out var slot) || !slot.CanInteract(hold.Rig, out _)
+                if (hold.Body == null || !_slots.TryGetValue(hold.Slot, out var slot) || !slot.CanInteract(hold.Actor, out _)
                     || Evaluate(hold) is ExtractionHoldVerdict.Expired or ExtractionHoldVerdict.Moved)
                     _expiredHolds.Add(entry.Key);
             }

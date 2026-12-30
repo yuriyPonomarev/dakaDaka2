@@ -30,10 +30,10 @@ namespace DakaDaka.CryptDemo
         public MiniMapRules rules = new MiniMapRules();
         public MiniMapModuleData[] modules = new MiniMapModuleData[0];
         public GameObject plugWall, plugRubble, plugDoor;
-        public CryptRoomDetails details = new CryptRoomDetails();
+        public CryptRoomKit details = new CryptRoomKit();
 
         [Header("Run")]
-        public RunDirector director;
+        public MonoBehaviour director;
         public GameConfig config;
         public DungeonLayoutData layoutTemplate;
         public ChestSpawnSpec chestTemplate;
@@ -53,7 +53,7 @@ namespace DakaDaka.CryptDemo
 
         [Header("Chests")]
         [Tooltip("Low-poly chest models of this map, handed to the chest spawner while the map lives (ChestVisualSet.Override).")]
-        public ChestVisualSet chestVisuals;
+        public ScriptableObject chestVisuals;
         [Tooltip("Loot table of each chest kind. A kind without a table is not placed (Supply falls back to the chest template's).")]
         public LootTable supplyTable, emberTable, sealedTable, jewelerTable;
         [Tooltip("Chests stood against north or south walls in addition to every module's authored chest spot.")]
@@ -79,14 +79,14 @@ namespace DakaDaka.CryptDemo
         void Awake()
         {
             if (!Application.isPlaying || raidHosted) return;
-            if (chestVisuals != null) ChestVisualSet.Override = chestVisuals;
+            if (chestVisuals != null) SceneState.UseChestModels(chestVisuals, true);
             int s = seed != 0 ? seed : (int)(System.DateTime.UtcNow.Ticks & 0x7FFFFFFF) | 1;
             Debug.Log("[MiniMap] " + Assemble(s, true), this);
         }
 
         void OnDestroy()
         {
-            if (chestVisuals != null && ChestVisualSet.Override == chestVisuals) ChestVisualSet.Override = null;
+            if (chestVisuals != null) SceneState.UseChestModels(chestVisuals, false);
         }
 
         /// <summary>Removes the last assembled map (edit-mode previews).</summary>
@@ -152,6 +152,7 @@ namespace DakaDaka.CryptDemo
             // modules
             int cells = plan.width * plan.height;
             var placed = new MiniMapModuleData[cells];
+            var art = raid != null ? SceneState.RoomArt(details) : null;
             var rot = new Quaternion[cells];
             for (int c = 0; c < cells; c++)
             {
@@ -160,11 +161,7 @@ namespace DakaDaka.CryptDemo
                 GameObject go = Instantiate(prefab.gameObject, plan.CellCentre(c), rot[c], _root);
                 go.name = prefab.moduleId + " (" + (c % plan.width) + "," + (c / plan.width) + " turn " + plan.cellTurns[c] + ")";
                 placed[c] = go.GetComponent<MiniMapModuleData>();
-                if (raid != null)
-                {
-                    CryptRaidLighting.PrepareRoom(placed[c]);
-                    details.Dress(placed[c]);
-                }
+                art?.Prepare(placed[c]);
                 if (raid != null) raid.moduleRoots.Add(go.transform);
                 report.Append(prefab.moduleId).Append(c % plan.width == plan.width - 1 ? " | " : ", ");
             }
@@ -179,7 +176,7 @@ namespace DakaDaka.CryptDemo
                 PlannedSocket s = plan.sockets[i];
                 if (raid != null && plan.passage == i)
                 {
-                    var secret = CryptPassage.Install(plugs, s, plan, plugWall, details, director, placed[s.cellB].moduleId == "Library");
+                    var secret = CryptPassage.Install(plugs, s, plan, plugWall, art ?? SceneState.RoomArt(details), director as Emberdelve.Player.IPreviewSealHost, placed[s.cellB].moduleId == "Library");
                     raid.doors.Add(secret);
                     report.Append("secret " + i + " at " + s.position + ". ");
                     continue;
@@ -198,12 +195,12 @@ namespace DakaDaka.CryptDemo
                             interact.ForbidEnemyOpening();
                             if (raid != null) raid.doors.Add(interact);
                         }
-                        if (raid != null) CryptRaidLighting.MarkOpening(plugs, s);
+                        if (raid != null) SceneState.MarkOpening(plugs, s);
                         else DoorwayLamps(s, placed, allLamps);
                         break;
                     case SocketFill.Open:
                         open++;
-                        if (raid != null) CryptRaidLighting.MarkOpening(plugs, s);
+                        if (raid != null) SceneState.MarkOpening(plugs, s);
                         else DoorwayLamps(s, placed, allLamps);
                         break;
                     default:
@@ -309,7 +306,7 @@ namespace DakaDaka.CryptDemo
                     playerRig.SetPositionAndRotation(start, Quaternion.Euler(0f, 90f * plan.cellTurns[plan.startCell] + 45f, 0f));
                     if (cc != null) cc.enabled = true;
                 }
-                if (director != null && !director.SetRuntimeLayout(Layout)) report.Append("RunDirector refused the layout. ");
+                if (director != null && (director is not IPreviewLayout host || !host.SetRuntimeLayout(Layout))) report.Append("RunDirector refused the layout. ");
                 report.Append(RaiseMonsters(plan, placed, rot, reach));
             }
             else
@@ -399,7 +396,7 @@ namespace DakaDaka.CryptDemo
                     agent.transform.rotation = Quaternion.Euler(0f, p.yaw + 90f * plan.cellTurns[c], 0f);
                     // the raid turns for the next waypoint 0.85 m early, which cuts corners on this 1 m grid
                     if (tolerance != null) tolerance.SetValue(agent, 0.25f);
-                    if (agent.GetComponent<HealthComponent>() == null) agent.gameObject.AddComponent<HealthComponent>();
+                    SceneState.EnsureVitals(agent.gameObject);
                     if (raid != null)
                     {
                         // the raid's run layout lists every monster it carries (content readiness: records == monsters)
@@ -519,7 +516,7 @@ namespace DakaDaka.CryptDemo
             _chestScale = 1f;
             foreach (ChestVariant kind in System.Enum.GetValues(typeof(ChestVariant)))
             {
-                Vector3 size = ChestSpawner.SizeFor(kind) * ChestVisualSet.SizeScaleFor(chestVisuals, kind);
+                Vector3 size = ChestKinds.SizeFor(kind) * SceneState.ChestSizeScale(chestVisuals, kind);
                 _chestScale = Mathf.Max(_chestScale, Mathf.Max(size.x / 1.35f, Mathf.Max(size.z / 0.95f, size.y / 1.05f)));
             }
             int cells = plan.width * plan.height, lost = 0;

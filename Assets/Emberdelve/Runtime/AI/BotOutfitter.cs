@@ -2,8 +2,8 @@
 using System;
 using System.Collections.Generic;
 using Emberdelve.Data;
-using Emberdelve.Items;
 using Emberdelve.Player;
+using Emberdelve.Items;
 
 namespace Emberdelve.AI
 {
@@ -28,23 +28,20 @@ namespace Emberdelve.AI
             { EquipmentSlot.Head, EquipmentSlot.Chest, EquipmentSlot.Legs, EquipmentSlot.Hands, EquipmentSlot.Feet, EquipmentSlot.Back };
 
         /// <summary>Dresses and arms the bot; returns a one-line summary for the log (what was worn, or why a piece was skipped).</summary>
-        public static string Apply(PlayerRig rig, ulong raidSeed)
+        internal static string Apply(ITrainingOutfit gear, int playerId, ulong raidSeed)
         {
             if (!Enabled) return "disabled";
-            Inventory bag = rig != null ? rig.Inventory : null;
-            Equipment gear = rig != null ? rig.Equipment : null;
-            ItemCatalog catalog = bag != null ? bag.Catalog : null;
-            if (bag == null || gear == null || catalog == null || catalog.Items == null) return "no bag, gear or catalog";
-            gear.Initialize(rig); // bound in Awake for a spawned prefab; explicit for a rig assembled without it (fixtures)
+            ItemCatalog catalog = gear?.Catalog;
+            if (catalog == null || catalog.Items == null) return "no bag, gear or catalog";
 
-            var random = new Random(unchecked((int)(raidSeed ^ (raidSeed >> 32)) * 486187739 + rig.PlayerId * 7919));
+            var random = new Random(unchecked((int)(raidSeed ^ (raidSeed >> 32)) * 486187739 + playerId * 7919));
             var notes = new List<string>();
 
             foreach (EquipmentSlot slot in ArmorSlots)
             {
                 List<ItemData> pieces = Collect(catalog, i => i.kind == ItemKind.Armor && i.equipSlot == slot && i.grantedWeapon == null);
                 if (pieces.Count == 0 || random.NextDouble() < EmptyArmorSlotChance) continue;
-                Note(notes, Wear(rig, pieces[random.Next(pieces.Count)], slot));
+                Note(notes, gear.Wear(pieces[random.Next(pieces.Count)], slot));
             }
 
             List<ItemData> melee = Collect(catalog, i => i.kind == ItemKind.Weapon && i.equipSlot == EquipmentSlot.Weapon
@@ -54,13 +51,13 @@ namespace Emberdelve.AI
                 ItemData pick = melee[random.Next(melee.Count)];
                 WeaponData first = gear.WeaponOfSet(0);
                 bool rangedClass = first != null && first.IsRanged;
-                Note(notes, Wear(rig, pick, rangedClass ? EquipmentSlot.AltWeapon : EquipmentSlot.Weapon));
+                Note(notes, gear.Wear(pick, rangedClass ? EquipmentSlot.AltWeapon : EquipmentSlot.Weapon));
                 bool oneHanded = pick.grantedWeapon.Hands == HandUse.OneHanded;
-                if (!rangedClass && oneHanded && random.NextDouble() >= ShieldChance && gear.EquippedInstance(EquipmentSlot.OffHand) != null)
-                    Note(notes, TakeOff(rig, EquipmentSlot.OffHand));
+                if (!rangedClass && oneHanded && random.NextDouble() >= ShieldChance && gear.HasOffhand)
+                    Note(notes, gear.TakeOff(EquipmentSlot.OffHand));
             }
 
-            rig.InitializeVitals(); // a spawn is a run start: fill the pools the worn gear now sets
+            gear.FillVitals();
             return notes.Count > 0 ? string.Join(" ", notes) : "nothing";
         }
 
@@ -72,49 +69,6 @@ namespace Emberdelve.AI
         }
 
         static void Note(List<string> notes, string note) { if (!string.IsNullOrEmpty(note)) notes.Add(note); }
-
-        /// <summary>Mints the item into the bag, wears it in the slot and discards whatever it displaced (the kit piece, a shield).</summary>
-        static string Wear(PlayerRig rig, ItemData item, EquipmentSlot slot)
-        {
-            Inventory bag = rig.Inventory; Equipment gear = rig.Equipment;
-            ItemInstance current = gear.EquippedInstance(slot);
-            if (current != null && current.Definition == item) return item.itemId;
-
-            var before = new HashSet<Guid>();
-            for (int i = 0; i < bag.Slots.Count; i++) { var instance = bag.InstanceAt(i); if (instance != null) before.Add(instance.Uid); }
-            var displaced = new List<Guid>();
-            foreach (EquipmentSlot s in new[] { slot, EquipmentSlots.OffHandOf(EquipmentSlots.SetOf(slot)) })
-            {
-                var worn = gear.EquippedInstance(s);
-                if (worn != null) displaced.Add(worn.Uid);
-            }
-
-            if (!bag.TryAdd(item, 1, out string reason)) return item.itemId + "(no room: " + reason + ")";
-            int index = -1;
-            for (int i = 0; i < bag.Slots.Count && index < 0; i++) { var instance = bag.InstanceAt(i); if (instance != null && !before.Contains(instance.Uid)) index = i; }
-            if (index < 0) return item.itemId + "(not minted)";
-            if (!gear.TryEquipFromInventory(index, slot, out reason))
-            {
-                bag.TryRemoveAt(index, 1);
-                return item.itemId + "(refused: " + reason + ")";
-            }
-            foreach (Guid uid in displaced)
-            {
-                int left = bag.IndexOfInstance(uid);
-                if (left >= 0) bag.TryRemoveAt(left, 1);
-            }
-            return item.itemId;
-        }
-
-        static string TakeOff(PlayerRig rig, EquipmentSlot slot)
-        {
-            ItemInstance worn = rig.Equipment.EquippedInstance(slot);
-            if (worn == null) return null;
-            if (!rig.Equipment.TryUnequip(slot, out string reason)) return "-" + worn.Definition.itemId + "(kept: " + reason + ")";
-            int left = rig.Inventory.IndexOfInstance(worn.Uid);
-            if (left >= 0) rig.Inventory.TryRemoveAt(left, 1);
-            return "-" + worn.Definition.itemId;
-        }
     }
 }
 #endif

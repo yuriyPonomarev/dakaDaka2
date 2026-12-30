@@ -9,7 +9,7 @@ namespace Emberdelve.Movement
     /// First-person look. Yaw rotates the body transform, pitch rotates the camera pivot only.
     /// Also owns the eye-height transition so crouching moves the camera, not just the collider.
     /// </summary>
-    public sealed class PlayerLook : MonoBehaviour
+    public sealed class PlayerLook : MonoBehaviour, Level.ITrainingLook
     {
         [Header("Wiring")]
         [SerializeField] private MonoBehaviour input;

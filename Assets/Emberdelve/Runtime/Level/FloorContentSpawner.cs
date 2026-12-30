@@ -11,12 +11,18 @@ namespace Emberdelve.Level
 {
     /// <summary>Authority content owned by one prepared floor. Existing authored monster visuals and item
     /// materials are reused; navigation, drops and pickups belong to this floor and the same raid host.</summary>
-    public sealed class FloorContentSpawner : MonoBehaviour
+    public sealed class FloorContentSpawner : MonoBehaviour, IPreviewPopulation
     {
         private readonly List<EnemyAgent> _enemies = new List<EnemyAgent>();
-        private readonly List<LootPickup> _loot = new List<LootPickup>();
+        private readonly List<IPreviewPickup> _loot = new List<IPreviewPickup>();
         public IReadOnlyList<EnemyAgent> Enemies => _enemies;
-        public IReadOnlyList<LootPickup> Loot => _loot;
+        bool IPreviewPopulation.InitializeEnemies()
+        {
+            foreach (var enemy in _enemies)
+                if (enemy == null || !enemy.EnsureRuntimeInitialized()) return false;
+            return true;
+        }
+        public IReadOnlyList<IPreviewPickup> Loot => _loot;
 
         public static FloorContentSpawner CreateForFloor(DungeonLayoutData layout, NavGridData nav,
             GameConfig config, MonoBehaviour host, Transform floorRoot, int floor, out string reason)
@@ -73,7 +79,7 @@ namespace Emberdelve.Level
                     item.transform.localScale = spec.item.worldSize;
                     if (lootLayer >= 0) item.layer = lootLayer;
                     if (spec.item.worldMaterial != null) item.GetComponent<Renderer>().sharedMaterial = spec.item.worldMaterial;
-                    var pickup = item.AddComponent<LootPickup>();
+                    var pickup = Interaction.SceneState.CreatePickup(item);
                     pickup.Configure(spec.item, spec.amount, host);
                     pickup.PlaceAt(item.transform.position);
                     content._loot.Add(pickup);

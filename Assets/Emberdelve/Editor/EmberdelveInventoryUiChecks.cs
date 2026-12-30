@@ -265,7 +265,7 @@ namespace Emberdelve.EditorTools
             f.Check(CountNamed(f.UiRoot, "Item_" + f.Cuirass.displayName) == 1,
                 $"the selected stack is drawn once, not as two normal owned copies ({CountNamed(f.UiRoot, "Item_" + f.Cuirass.displayName)} item block)");
 
-            yield return ClickCell(f, MoveTarget);
+            yield return PlaceAt(f, MoveTarget, f.Cuirass.EffectiveFootprint);
 
             f.Check(f.Inventory.Slots.Count == 1 && f.Inventory.Slots[0].Origin == MoveTarget &&
                     f.Inventory.Slots[0].Count == 1,
@@ -648,7 +648,7 @@ namespace Emberdelve.EditorTools
             f.Check(f.Screen.SelectedItem == f.Blade && f.Screen.SelectedOrigin == bladeOrigin,
                 "the selection survived the removal because it names a cell, not an index");
 
-            yield return ClickCell(f, target);
+            yield return PlaceAt(f, target, f.Blade.EffectiveFootprint);
 
             f.Check(OriginOf(f, f.Blade) == target && CountUnitsOf(f, f.Blade) == 1 &&
                     FootprintOccupied(f, target, f.Blade.EffectiveFootprint),
@@ -773,7 +773,7 @@ namespace Emberdelve.EditorTools
 
             f.InventoryEvents = 0;
             ulong beforeCommandRevision = f.Inventory.Revision;
-            yield return ClickCell(f, finalCell);
+            yield return PlaceAt(f, finalCell, f.Blade.EffectiveFootprint);
             int finalIndex = f.Inventory.IndexOfStack(originalStackId);
             int lookalikeAtOrigin = f.Inventory.IndexAtCell(originalCell);
             f.Check(finalIndex >= 0 && f.Inventory.Slots[finalIndex].Origin == finalCell
@@ -1406,6 +1406,7 @@ namespace Emberdelve.EditorTools
                         f.Inventory.TotalUnits == unitsBeforeUse && f.Inventory.Revision == revisionBeforeUse &&
                         Mathf.Abs(f.Rig.CurrentHealth - healthBeforeUse) < 0.01f,
                     $"a real LMB event begins drinking without early consumption or healing (channel={drink != null && drink.IsChanneling}, held={drink?.ChannelStackId}/{draughtId}, units={f.Inventory.TotalUnits}/{unitsBeforeUse}, revision={f.Inventory.Revision}/{revisionBeforeUse}, health={f.Rig.CurrentHealth:F4}/{healthBeforeUse:F4})");
+                if (drink == null || !drink.IsChanneling) yield break;
                 drink.Tick(drink.ChannelDuration);
                 f.Check(!drink.IsChanneling && drink.ActiveHealCount == 1 && f.Inventory.TotalUnits == unitsBeforeUse - 1 &&
                         Mathf.Abs(f.Rig.CurrentHealth - healthBeforeUse) < .01f,
@@ -1647,7 +1648,7 @@ namespace Emberdelve.EditorTools
                 "clicking the Back slot wore the selected instance, not the first ashen cloak in the bag");
             f.Check(!f.Inventory.HoldsInstanceUid(rare.Uid) && f.Inventory.HoldsInstanceUid(uncommon.Uid) && f.Inventory.TotalUnits == before - 1,
                 "exactly one cloak left the bag");
-            f.Check(f.Rig.GetArmorRating() == 6f, $"the worn cloak's fixed 2 plus rolled 4 armour is the rig's rating ({f.Rig.GetArmorRating()})");
+            f.Check(f.Rig.GetArmorRating() == 14f, $"the worn cloak's fixed 10 plus rolled 4 armour is the rig's rating ({f.Rig.GetArmorRating()})");
 
             RectTransform backRect = FindChildRect(f.UiRoot, "Equip_Back");
             ItemTooltipModel wornTip = backRect != null ? f.Screen.ShowTooltipAt(ScreenPoint(f, backRect)) : null;
@@ -1655,8 +1656,8 @@ namespace Emberdelve.EditorTools
 
             // ---- right click swaps the other drop in, then back; both uids conserved, no stats accumulate
             yield return ClickEquipSlot(f, EquipmentSlot.Back, true);
-            f.Check(f.Screen.SelectedItem == ashen, "the right click on a worn slot took the cloak off and selected the returned stack");
-            if (f.Screen.HasSelection) yield return ClickCell(f, new Vector2Int(9, 3), true);
+            f.Check(!f.Screen.HasSelection && f.Inventory.HoldsInstanceUid(rare.Uid),
+                "right click returns the exact worn cloak straight to the bag with an empty cursor");
             f.Check(f.Equipment.FilledCount == 0 && f.Inventory.HoldsInstanceUid(rare.Uid) && f.Inventory.HoldsInstanceUid(uncommon.Uid) && f.Rig.GetArmorRating() == 0f,
                 "taking the cloak off returned the same instance and the armour to 0");
 
@@ -1664,8 +1665,8 @@ namespace Emberdelve.EditorTools
             f.Check(ReferenceEquals(f.Equipment.EquippedInstance(EquipmentSlot.Back), uncommon) && f.Rig.GetArmorRating() == 10f, "right click wore the uncommon cloak (armour 10)");
             yield return ClickCell(f, OriginOfInstance(f, rare), true);
             f.Check(ReferenceEquals(f.Equipment.EquippedInstance(EquipmentSlot.Back), rare) && f.Inventory.HoldsInstanceUid(uncommon.Uid) &&
-                    f.Inventory.TotalUnits == before - 1 && f.Equipment.FilledCount == 1 && f.Rig.GetArmorRating() == 6f,
-                "the swap put the rare cloak on, the uncommon one back in the bag (bag units + worn = 2), nothing lost and armour 6 (not 8)");
+                    f.Inventory.TotalUnits == before - 1 && f.Equipment.FilledCount == 1 && f.Rig.GetArmorRating() == 14f,
+                "the swap wears the rare cloak, returns the uncommon one and grants only the rare cloak's 14 armour");
 
             ResetBag(f);
             f.Check(f.Rig.GetArmorRating() == 0f, "clearing the kit removes the cloak's armour");
@@ -1938,6 +1939,24 @@ namespace Emberdelve.EditorTools
 
         // ------------------------------------------------------------------ click plumbing
 
+        // The pointer carries the centre of the ghost. Aim just inside the middle cell
+        // for even widths, keeping the pointer out of the gap between cells.
+        private static IEnumerator PlaceAt(Fixture f, Vector2Int origin, Vector2Int size)
+        {
+            Vector2Int end = origin + size - Vector2Int.one;
+            RectTransform first = FindChildRect(f.UiRoot, $"Cell_{origin.x}_{origin.y}");
+            RectTransform last = FindChildRect(f.UiRoot, $"Cell_{end.x}_{end.y}");
+            if (first == null || last == null)
+            {
+                f.Check(false, $"the full {size} target at {origin} exists on screen");
+                yield break;
+            }
+
+            f.Screen.HandleClick(Vector2.Lerp(ScreenPoint(f, first), ScreenPoint(f, last), 0.45f), false);
+            Canvas.ForceUpdateCanvases();
+            yield return WaitFrames(2);
+        }
+
         private static IEnumerator ClickCell(Fixture f, Vector2Int cell, bool rightClick = false)
         {
             RectTransform rect = FindChildRect(f.UiRoot, "Cell_" + cell.x + "_" + cell.y);
@@ -2087,7 +2106,7 @@ namespace Emberdelve.EditorTools
             return UnityEngine.Object.FindObjectsByType<LootPickup>(FindObjectsSortMode.None).Length;
         }
 
-        private static string Name(ItemData item)
+        private static string Name(IItemCard item)
         {
             return item != null ? item.displayName : "none";
         }

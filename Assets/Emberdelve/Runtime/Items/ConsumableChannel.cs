@@ -98,10 +98,9 @@ namespace Emberdelve.Items
         /// Starts the drink for one live stack. The caller (the authority) has already checked that the item heals and that the
         /// player can be healed. Nothing is consumed here. Refused (no state change) when a drink is already running.
         /// </summary>
-        internal bool TryBegin(InventorySlot slot, out string reason)
+        internal bool TryBegin(ItemData item, ulong stackId, out string reason)
         {
-            ItemData item = slot.Item;
-            if (item == null || slot.StackId == 0)
+            if (item == null || stackId == 0)
             {
                 reason = "the requested stack has no item definition";
                 return false;
@@ -119,7 +118,7 @@ namespace Emberdelve.Items
                 return false;
             }
 
-            if (Rig.Inventory == null || Rig.Inventory.HeldStackId != slot.StackId)
+            if (Rig.ConsumableBag == null || Rig.ConsumableBag.HeldStackId != stackId)
             { reason = "take that item in hand before using it"; return false; }
 
             if (IsChanneling)
@@ -128,7 +127,7 @@ namespace Emberdelve.Items
                 return false;
             }
 
-            _stackId = slot.StackId;
+            _stackId = stackId;
             _item = item;
             _duration = item.useChannelSeconds;
             _elapsed = 0f;
@@ -233,7 +232,7 @@ namespace Emberdelve.Items
             {
                 float speed = SpeedRatioOverride != null ? SpeedRatioOverride() : rig.Movement != null ? rig.Movement.SpeedMultiplier : 0f;
                 if (ConsumableRules.IsMovingTooFast(speed)) { Cancel("moving"); return; }
-                if (rig.Inventory == null || rig.Inventory.HeldStackId != _stackId ||
+                if (rig.ConsumableBag == null || rig.ConsumableBag.HeldStackId != _stackId ||
                     (rig.Loadout != null && rig.Loadout.IsActionLocked)) { Cancel("changed action"); return; }
             }
 
@@ -248,12 +247,11 @@ namespace Emberdelve.Items
             EndChannel();
 
             PlayerRig rig = Rig;
-            Inventory inventory = rig != null ? rig.Inventory : null;
+            IConsumableBag inventory = rig != null ? rig.ConsumableBag : null;
             HealthComponent health = rig != null ? rig.Health : null;
             if (inventory == null || health == null || health.IsDead || inventory.HeldStackId != stackId) return;
 
-            if (!inventory.CanCommitRevision(out string reason) ||
-                !inventory.TryConsumeStackSilently(stackId, 1, item, out ItemData consumed, out reason))
+            if (!inventory.TryConsumeHeld(stackId, item, out ItemData consumed, out string reason))
             {
                 GameEvents.RaiseToast(OwnerId, reason ?? (item.displayName + " is gone"));
                 return;
@@ -265,7 +263,7 @@ namespace Emberdelve.Items
 
             Notify(() => GameEvents.RaiseToast(OwnerId, "Used " + consumed.displayName + " (+" + consumed.healAmount + " HP" +
                                            (consumed.healOverTimeSeconds > 0f ? " over " + consumed.healOverTimeSeconds.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " s" : "") + ")"));
-            try { inventory.NotifyAuthorityMutation(); }
+            try { inventory.PublishConsumption(); }
             catch (Exception e) { Debug.LogException(e); }
         }
 

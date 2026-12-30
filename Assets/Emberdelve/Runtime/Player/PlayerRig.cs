@@ -22,7 +22,7 @@ namespace Emberdelve.Player
     [RequireComponent(typeof(PlayerMovement))]
     [RequireComponent(typeof(PlayerLook))]
     [RequireComponent(typeof(HealthComponent))]
-    public sealed class PlayerRig : MonoBehaviour, ITrainingFighter, IPreviewBody, IFloorBody, Components.ITorchBearer, ICombatEntity, IDefenseProvider, IStatusTarget, IDamageOutgoingProvider, IDamageFlatWeaponBonusProvider, IArmorRatingProvider, IActiveWeaponProvider, IWeaponChangeSource, ISkillCasterState, IAmmoSource, IAimPoseProvider, IHitShapeProvider, IGuardBreakDefender, IGuardStateSource, IMoveFlowSource, IPlayerOwned, IInteractionActor, IRunParticipant, IPlayerCombatFeedback, IKitSeedSource, IKitView, IMovementRollback, IActionSpeedSource, IInteractionSpeedSource, ISkillCooldownSource, IRiposteKit, ICharacterSheetSource
+    public sealed class PlayerRig : MonoBehaviour, Level.ITrainingBotBody, ITrainingInventoryOwner, ITrainingFighter, IPreviewBody, IFloorBody, Components.ITorchBearer, ICombatEntity, IDefenseProvider, IStatusTarget, IDamageOutgoingProvider, IDamageFlatWeaponBonusProvider, IArmorRatingProvider, IActiveWeaponProvider, IWeaponChangeSource, ISkillCasterState, IAmmoSource, IAimPoseProvider, IHitShapeProvider, IGuardBreakDefender, IGuardStateSource, IMoveFlowSource, IPlayerOwned, IInteractionActor, IRunParticipant, IPlayerCombatFeedback, IKitSeedSource, IKitView, IMovementRollback, IActionSpeedSource, IInteractionSpeedSource, ISkillCooldownSource, IRiposteKit, IHudActor
     {
         /// <summary>Effective capture read by the offline authority; U3B must provide the server-owned equivalent.</summary>
         public float ActionSpeedFactor => EffectiveStats.IsReady ? EffectiveStats.ActionSpeedFactor : 1f;
@@ -391,6 +391,31 @@ namespace Emberdelve.Player
         }
         public bool IsAlive => !IsDead;
 
+        ITrainingHands ITrainingInventoryOwner.Hands => loadout != null ? loadout : null;
+        internal IConsumableBag ConsumableBag => inventory != null ? inventory : null;
+        bool Level.IPreviewArrival.HasMovement => Movement != null;
+        IPreviewHealth Level.ITrainingBotBody.Vitals => health != null ? health : null;
+        Level.ITrainingMotion Level.ITrainingBotBody.Motion => movement != null ? movement : null;
+        Level.ITrainingLook Level.ITrainingBotBody.Look => look != null ? look : null;
+        bool Level.ITrainingBotBody.SwitchToBackup()
+        {
+            if (equipment == null || inventory == null) return false;
+            int alternative = 1 - equipment.ActiveWeaponSet;
+            var backup = equipment.WeaponOfSet(alternative);
+            return backup != null && !backup.IsRanged && inventory.RequestWeaponSet(alternative, out _);
+        }
+
+        bool Level.ITrainingBotBody.HasSpaceFor(ItemData item, bool unique)
+        {
+            if (inventory == null) return false;
+            if (inventory.FindFreeOrigin(item.EffectiveFootprint).x >= 0) return true;
+            if (unique || item.IsEquippable) return false;
+            foreach (var slot in inventory.Slots)
+                if (slot.Instance == null && slot.Item == item && slot.Count < item.StackLimitForFootprint)
+                    return true;
+            return false;
+        }
+
         Component ITrainingFighter.Actor => this;
         ITrainingLoadout ITrainingFighter.Loadout => loadout != null ? loadout : null;
         IDashMotion ITrainingFighter.Movement => movement != null ? movement : null;
@@ -427,6 +452,21 @@ namespace Emberdelve.Player
         public Equipment Equipment => equipment;
         public ClassLoadout Loadout => loadout;
         public CharacterClassData Class => _class;
+        float IHudActor.CurrentMana => mana != null ? mana.CurrentMana : 0f;
+        float IHudActor.MaxMana => mana != null ? mana.MaxMana : 0f;
+        IPreviewSpectator IHudActor.Spectator => GetComponent<IPreviewSpectator>();
+        IWeaponCard IHudActor.Weapon => loadout != null ? loadout.ActiveWeapon : null;
+        IWeaponCard IHudActor.Ranged => TryGetComponent<RangedCombat>(out var ranged) ? ranged.Weapon : null;
+        bool IHudActor.RangedEnabled => TryGetComponent<RangedCombat>(out var ranged) && ranged.enabled;
+        IItemCard IHudActor.Held => Inventory != null ? Inventory.HeldItem : null;
+        int IHudActor.WeaponSet => Equipment != null ? Equipment.ActiveWeaponSet : 0;
+        bool IHudActor.HasSkills => Skills != null;
+        SkillSnapshot IHudActor.SkillAt(int index) => Skills.Snapshot(index);
+
+        IBagView IBagOwner.Inventory => Inventory != null ? Inventory : null;
+        IWornView IBagOwner.Equipment => Equipment != null ? Equipment : null;
+        IAssignmentWheel IBagOwner.Wheel => GetComponent<IAssignmentWheel>();
+
         IClassCard ICharacterSheetSource.Class => Class;
         Components.IArmorSource ICharacterSheetSource.Worn => Equipment;
 
@@ -439,6 +479,22 @@ namespace Emberdelve.Player
 
         // A preview of replicated gear must not rebuild this actor's authoritative stats.
         private StatsComponent _portraitStats;
+
+        Components.InspectionStats Components.IInspectionStats.ReadStats()
+        {
+            var snapshot = EffectiveStats;
+            if (!snapshot.AttributesReady) return default;
+            var defense = Defense;
+            var weapon = Loadout != null ? Loadout.ActiveWeapon : null;
+            return new Components.InspectionStats(snapshot.Attributes,
+                Health != null ? (Health.CurrentHealth, Health.MaxHealth, Health.RegenPerSecond) : null,
+                Mana != null ? (Mana.CurrentMana, Mana.MaxMana, Mana.RegenPerSecond) : null,
+                GetArmorRating(), Movement != null ? Movement.ResolveWalkSpeed() : null,
+                defense.CanBlock, defense.HasShield, defense.BlockReduction, defense.BlockArcDegrees,
+                snapshot.AbilityEffectScale, snapshot.InteractionSpeedFactor,
+                weapon != null ? weapon.displayName : null, weapon != null ? weapon.baseDamage : 0f,
+                weapon != null ? GetOutgoingDamageMultiplier(weapon) : 0f);
+        }
 
         Components.CharacterDetails ICharacterSheetSource.ReadDetails()
         {

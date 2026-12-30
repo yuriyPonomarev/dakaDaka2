@@ -5,10 +5,25 @@ using Object = UnityEngine.Object;
 namespace DakaDaka.CryptDemo
 {
     [System.Serializable]
-    public sealed class CryptRoomDetails
+    public sealed class CryptRoomDetails : CryptRoomKit
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        , IPreviewRoomArt
+#endif
     {
-        public GameObject books, prisoner, statue, cage, chains, skulls, bench;
-        public Material iron, gold, wood;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal static CryptRoomDetails For(CryptRoomKit kit) => kit as CryptRoomDetails ?? new CryptRoomDetails
+        {
+            books = kit.books, prisoner = kit.prisoner, statue = kit.statue, cage = kit.cage,
+            chains = kit.chains, skulls = kit.skulls, bench = kit.bench,
+            iron = kit.iron, gold = kit.gold, wood = kit.wood
+        };
+
+        void IPreviewRoomArt.Prepare(MiniMapModuleData room)
+        {
+            CryptRaidLighting.PrepareRoom(room);
+            Dress(room);
+        }
+#endif
 
         // Shared art only. The client never installs a second interaction or damage authority.
         public Transform BuildHandle(Transform lever)

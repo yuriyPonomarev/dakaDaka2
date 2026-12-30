@@ -5,6 +5,7 @@ using Emberdelve.Core;
 using Emberdelve.AI;
 using Emberdelve.Data;
 using Emberdelve.Level;
+using Emberdelve.Interaction;
 using Emberdelve.Player;
 using Emberdelve.Rules;
 using UnityEngine;
@@ -17,14 +18,19 @@ namespace Emberdelve.Flow
     {
         private sealed class Floor
         {
-            public DungeonModuleSceneAssembler Map;
+            private IPreviewMap _map;
+            public IPreviewMap Map
+            {
+                get => _map as Component != null ? _map : null;
+                set => _map = value;
+            }
             public bool OwnsMap = true;
             public bool AdmissionClosed;
             public bool IndependentArrivals;
             public bool Retired;
             public RoyaleFloorEncounter Encounter;
-            public ChestSpawner Chests;
-            public FloorContentSpawner Content;
+            public IPreviewChests Chests;
+            public IPreviewPopulation Content;
             public RoyalePartyMode Mode;
             public readonly Dictionary<int, int> PartySlots = new Dictionary<int, int>();
             public readonly HashSet<int> Arrived = new HashSet<int>();
@@ -35,19 +41,19 @@ namespace Emberdelve.Flow
         private readonly Dictionary<int, Floor> _floors = new Dictionary<int, Floor>();
         internal RoyaleFloorCoordinator(RunDirector director) { _director = director; }
 
-        public bool TryAdoptInitialMap(DungeonModuleSceneAssembler map, out string reason)
+        public bool TryAdoptInitialMap(IPreviewMap map, out string reason)
         {
             reason = "Initial map is not ready";
             if (PlayerView.SceneMode == LaunchMode.Client || _director == null || !_director.RoyaleMode.HasValue
-                || map == null || !map.AcceptsSessionPlan || !map.RuntimeMapValidationComplete
+                || map as Component == null || !map.AcceptsSessionPlan || !map.RuntimeMapValidationComplete
                 || map.RuntimeLayout != _director.Layout || map.AppliedRoyaleMode != _director.RoyaleMode
-                || _director.Chests == null || _director.Chests.BuiltLayout != map.RuntimeLayout || !_director.RuntimeLayoutInstallationComplete
+                || _director.FloorChests == null || _director.FloorChests.BuiltLayout != map.RuntimeLayout || !_director.RuntimeLayoutInstallationComplete
                 || map.RuntimeLayout.playerSpawns.Count != new RoyaleRoster(_director.RoyaleMode.Value).Capacity
                 || _director.TryGetRoyaleFloorClock(1, out _, out _)) return false;
             if (_floors.TryGetValue(1, out var existing))
             { reason = existing.Map == map ? null : "Another initial map is registered"; return existing.Map == map; }
             if (!map.EnsureInitialContentReady(out reason)) return false;
-            _floors.Add(1, new Floor { Map = map, OwnsMap = false, Chests = _director.Chests, Mode = _director.RoyaleMode.Value });
+            _floors.Add(1, new Floor { Map = map, OwnsMap = false, Chests = _director.FloorChests, Mode = _director.RoyaleMode.Value });
             reason = null; return true;
         }
 
@@ -87,7 +93,7 @@ namespace Emberdelve.Flow
             if (floor < 2 || floor > 3 || initial == null || source == null) return false;
             if (!RoyaleFloorCatalogs.TryLoad(floor, out var catalog, out reason)) return false;
             int seed = unchecked(initial.Seed + floor * 7919);
-            if (!DungeonModulePlanner.TryCreate(seed, catalog.Modules, out var plan, out reason)) return false;
+            if (!SceneState.PlanFloor(seed, catalog.Modules, out var plan, out reason)) return false;
             float spacing = Mathf.Max(source.gridWidth, source.gridHeight) * source.CellSize + 100f;
             return TryPrepare(floor, source, catalog, plan, source.origin + Vector3.right * (spacing * (floor - 1)), out reason);
         }
@@ -111,16 +117,10 @@ namespace Emberdelve.Flow
             if (plan == null || (plan.RoyaleMode.HasValue && plan.RoyaleMode != _director.RoyaleMode))
             { reason = "Destination mode differs from the run"; return false; }
             plan = plan.WithRoyaleMode(_director.RoyaleMode);
-            if (!DungeonModuleSceneAssembler.TryStageFloor(source, catalog, plan, origin,
-                    out var stage, out reason, _director.RoyaleMode.Value)) return false;
+            if (!SceneState.StageFloor(floor, source, catalog, plan, origin, _director,
+                    out var stage, out var chests, out var content, out reason)) return false;
             try
             {
-                if (!stage.BindStagedFloorIdentity(floor, out reason)) return false;
-                var chests = ChestSpawner.CreateForFloor(stage.RuntimeLayout, _director.Config, _director, stage.transform, floor);
-                if (chests == null) { reason = "Destination chests could not be prepared"; return false; }
-                var content = FloorContentSpawner.CreateForFloor(stage.RuntimeLayout, stage.RuntimeNavGrid,
-                    _director.Config, _director, stage.transform, floor, out reason);
-                if (content == null) return false;
                 _floors.Add(floor, new Floor { Map = stage, Chests = chests, Content = content, Mode = _director.RoyaleMode.Value });
                 return true;
             }
@@ -134,26 +134,25 @@ namespace Emberdelve.Flow
         {
             reason = "Destination map is not prepared";
             if (PlayerView.SceneMode == LaunchMode.Client || !_floors.TryGetValue(floor, out var target)
-                || target.Retired || target.Map == null || !target.Map.RuntimeMapValidationComplete || target.Chests == null || (target.OwnsMap && target.Content == null)) return false;
+                || target.Retired || target.Map == null || !target.Map.RuntimeMapValidationComplete || target.Chests as Component == null || (target.OwnsMap && target.Content as Component == null)) return false;
             target.Map.gameObject.SetActive(true);
-            Physics.SyncTransforms();
+            SceneState.SyncScene();
             if (!target.OwnsMap) return target.Map.EnsureInitialContentReady(out reason);
-            foreach (var enemy in target.Content.Enemies)
-                if (enemy == null || !enemy.EnsureRuntimeInitialized())
-                {
-                    target.Map.gameObject.SetActive(false);
-                    reason = "Destination monster initialization failed";
-                    return false;
-                }
+            if (!target.Content.InitializeEnemies())
+            {
+                target.Map.gameObject.SetActive(false);
+                reason = "Destination monster initialization failed";
+                return false;
+            }
             reason = null;
             return true;
         }
 
         /// <summary>Reserve survivors before filling vacant seats or starting the destination clock.</summary>
-        public bool TryReserveIncoming(PlayerRig rig, int floor, out string reason) => TryReserveActor(rig, floor, false, out reason);
-        public bool TryHoldInitialPlayer(PlayerRig rig, out string reason) => TryReserveActor(rig, 1, true, out reason);
+        public bool TryReserveIncoming(IPreviewArrival rig, int floor, out string reason) => TryReserveActor(rig, floor, false, out reason);
+        public bool TryHoldInitialPlayer(IPreviewArrival rig, out string reason) => TryReserveActor(rig, 1, true, out reason);
 
-        private bool TryReserveActor(PlayerRig rig, int floor, bool initial, out string reason, bool reserveBeforePortal = false)
+        private bool TryReserveActor(IPreviewArrival rig, int floor, bool initial, out string reason, bool reserveBeforePortal = false)
         {
             reason = "Destination reservation is unavailable";
             if (PlayerView.SceneMode == LaunchMode.Client || _director == null || rig == null
@@ -196,8 +195,8 @@ namespace Emberdelve.Flow
             return false;
         }
 
-        public bool TrySpawnBot(int floor, int party, GameObject prefab, CharacterClassData character,
-            out PlayerRig rig, out string reason)
+        internal bool TryAdmitBot(int floor, int party, GameObject prefab, CharacterClassData character,
+            out IPreviewArrival rig, out string reason)
         {
             rig = null; reason = "Destination bot admission is unavailable";
             if (PlayerView.SceneMode == LaunchMode.Client || _director == null || party < 0
@@ -230,15 +229,6 @@ namespace Emberdelve.Flow
             reason = "Destination party is full"; return false;
         }
 
-        public bool TryCopyMapSnapshot(int floor, out RoyaleMapSnapshot snapshot)
-        {
-            snapshot = null;
-            var initial = CopyPreparedPlan(1);
-            return initial != null && _floors.TryGetValue(floor, out var target) && target.Map != null
-                && RoyaleMapSnapshot.TryCreate(floor, initial.LayoutHash, target.Map.RuntimeLayout.origin,
-                    target.Map.CopyAppliedPlan(), out snapshot);
-        }
-
         public RoyaleFloorEncounter EncounterFor(int floor) => _floors.TryGetValue(floor, out var target) ? target.Encounter : null;
 
         public int ReservedCount(int floor) => _floors.TryGetValue(floor, out var target) ? target.ActorSlots.Count : 0;
@@ -260,7 +250,7 @@ namespace Emberdelve.Flow
             foreach (var session in _director.Players)
                 if ((session.Floor == floor && (session.DeathCustodyPending || session.ExtractionSettlementPending
                     || !session.HasResult)) || (target.IndependentArrivals && session.Floor == floor - 1
-                    && !session.HasResult && session.Rig != null && session.Rig.IsInFloorTransit
+                    && !session.HasResult && session.Traveler != null && session.Traveler.IsInFloorTransit
                     && target.ActorSlots.ContainsKey(session.PlayerId)))
                 { reason = "Source actor still awaits arrival or terminal custody"; return false; }
             reason = null; return true;
@@ -277,11 +267,10 @@ namespace Emberdelve.Flow
             target.Retired = true;
             target.Map.RetireRuntimeContent();
             // Initial chests live on the director, not beneath the assembler's geometry root.
-            if (target.Chests != null)
-                foreach (var chest in target.Chests.Chests) if (chest != null) chest.gameObject.SetActive(false);
+            if (target.Chests as Component != null) target.Chests.Retire();
             if (target.Encounter != null) target.Encounter.gameObject.SetActive(false);
-            foreach (var pickup in Object.FindObjectsByType<Emberdelve.Items.LootPickup>(FindObjectsSortMode.None))
-                if (bounds.Contains(new Vector2(pickup.HomePosition.x, pickup.HomePosition.z))) pickup.gameObject.SetActive(false);
+            foreach (var pickup in SceneState.FindPickups())
+                if (pickup.gameObject.activeInHierarchy && bounds.Contains(new Vector2(pickup.HomePosition.x, pickup.HomePosition.z))) pickup.gameObject.SetActive(false);
             return true;
         }
 
@@ -330,14 +319,14 @@ namespace Emberdelve.Flow
             // private copy so a second fallback respects the first without changing the map.
             var layout = target.Map.RuntimeLayout;
             var seats = floor == 1 ? new List<Vector2Int>(layout.playerSpawns) : null;
-            var arrivals = new List<(PlayerRig rig, Vector3 landing)>();
+            var arrivals = new List<(IPreviewArrival rig, Vector3 landing)>();
             foreach (var slot in target.ActorSlots)
             {
                 if (!_director.TryGetSession(slot.Key, out var session)
-                    || !PrepareArrival(session.Rig, floor, target, out var landing, out reason,
+                    || !PrepareArrival(session.Traveler, floor, target, out var landing, out reason,
                         initialBotSeats: session.IsBot ? seats : null)) return false;
                 if (seats != null) seats[slot.Value] = layout.CellFromWorld(landing);
-                arrivals.Add((session.Rig, landing));
+                arrivals.Add((session.Traveler, landing));
             }
             // Commit the validated positions without another search after the clock starts.
             if (!_director.TryStartRoyaleFloor(floor, durationSeconds, out reason)) return false;
@@ -356,8 +345,8 @@ namespace Emberdelve.Flow
             // An empty or stale/bot-only reservation must never start a floor clock.
             foreach (var session in _director.Players)
                 if (target.ActorSlots.ContainsKey(session.PlayerId) && !session.IsBot && !session.HasResult
-                    && session.State == RunState.Running && session.Rig != null
-                    && session.Rig.gameObject.activeInHierarchy && !session.Rig.IsDead) return true;
+                    && session.State == RunState.Running && session.Traveler != null
+                    && session.Traveler.gameObject.activeInHierarchy && !session.Traveler.IsDead) return true;
             return false;
         }
 
@@ -372,8 +361,8 @@ namespace Emberdelve.Flow
             foreach (int id in source.ActorSlots.Keys)
             {
                 if (!_director.TryGetSession(id, out var session) || session.HasResult || session.State != RunState.Running
-                    || session.Rig == null || session.Rig.IsDead || session.Rig.IsExtracted || session.Floor >= floor) continue;
-                if (!TryReserveActor(session.Rig, floor, false, out reason, reserveBeforePortal: true)) return false;
+                    || session.Traveler == null || session.Traveler.IsDead || session.Traveler.IsExtracted || session.Floor >= floor) continue;
+                if (!TryReserveActor(session.Traveler, floor, false, out reason, reserveBeforePortal: true)) return false;
             }
             if (!TryActivate(floor, out reason)) return false;
             if (target.Encounter == null && !RoyaleFloorEncounter.TryCreate(_director, target.Map, floor, durationSeconds,
@@ -392,14 +381,14 @@ namespace Emberdelve.Flow
             foreach (int id in target.ActorSlots.Keys)
             {
                 if (target.Arrived.Contains(id)) continue;
-                if (_director.TryGetSession(id, out var session) && session.Rig != null && session.Rig.IsInFloorTransit
+                if (_director.TryGetSession(id, out var session) && session.Traveler != null && session.Traveler.IsInFloorTransit
                     && (session.Floor == floor - 1 || (session.Floor == floor && session.AwaitingInitialFloor))) continue;
                 unused.Add(id);
             }
             foreach (int id in unused) ReleaseSeat(target, id);
         }
 
-        public bool TryArrive(PlayerRig rig, int floor, out string reason)
+        public bool TryArrive(IPreviewArrival rig, int floor, out string reason)
         {
             reason = "Destination is not ready for arrival";
             if (PlayerView.SceneMode == LaunchMode.Client || _director == null || !_director.RoyaleMode.HasValue
@@ -410,7 +399,7 @@ namespace Emberdelve.Flow
             return CommitArrival(rig, floor, target, landing, out reason);
         }
 
-        private bool CommitArrival(PlayerRig rig, int floor, Floor target, Vector3 landing, out string reason)
+        private bool CommitArrival(IPreviewArrival rig, int floor, Floor target, Vector3 landing, out string reason)
         {
             if (!_director.TryArriveAtNextFloor(rig, floor, landing, Quaternion.identity, out reason)) return false;
             target.Arrived.Add(rig.PlayerId);
@@ -425,20 +414,20 @@ namespace Emberdelve.Flow
             var landings = new List<Vector3>(members.Count);
             foreach (var member in members)
             {
-                if (!PrepareArrival(member.Rig, floor, target, out Vector3 landing, out reason, landings)) return false;
+                if (!PrepareArrival(member.Traveler, floor, target, out Vector3 landing, out reason, landings)) return false;
                 landings.Add(landing);
             }
             // No yield between validating the whole party's landings and committing them.
             for (int i = 0; i < members.Count; i++)
-                if (!CommitArrival(members[i].Rig, floor, target, landings[i], out reason)) return false;
+                if (!CommitArrival(members[i].Traveler, floor, target, landings[i], out reason)) return false;
             return true;
         }
 
-        private bool PrepareArrival(PlayerRig rig, int floor, Floor target, out Vector3 landing, out string reason,
+        private bool PrepareArrival(IPreviewArrival rig, int floor, Floor target, out Vector3 landing, out string reason,
             List<Vector3> reservedLandings = null, IReadOnlyList<Vector2Int> initialBotSeats = null)
         {
             landing = default; reason = "Arrival actor is not ready";
-            if (rig == null || rig.Movement == null || target.Arrived.Contains(rig.PlayerId)) return false;
+            if (rig == null || !rig.HasMovement || target.Arrived.Contains(rig.PlayerId)) return false;
             var session = _director.SessionOf(rig);
             if (session == null || session.HasResult || session.State != RunState.Running || rig.IsDead || rig.IsExtracted || !rig.IsInFloorTransit || (session.Floor + 1 != floor && !(session.AwaitingInitialFloor && session.Floor == floor))) return false;
             if (!target.ActorSlots.TryGetValue(rig.PlayerId, out int index))
@@ -447,11 +436,9 @@ namespace Emberdelve.Flow
             var layout = target.Map.RuntimeLayout;
             if (session.IsBot)
             {
-                var controller = rig.GetComponent<RoyaleBotController>();
-                if (controller == null) controller = rig.gameObject.AddComponent<RoyaleBotController>();
                 var patrol = new List<Vector3>();
                 foreach (var spawn in layout.playerSpawns) patrol.Add(layout.CellCenterWorld(spawn));
-                if (!controller.Configure(_director, rig, floor, target.Map.RuntimeNavGrid, patrol))
+                if (!SceneState.BindPatrol(_director, rig, floor, target.Map.NavigationGrid, patrol))
                 { reason = "Bot controller could not bind destination"; return false; }
             }
             reason = null;
@@ -472,9 +459,7 @@ namespace Emberdelve.Flow
                 if (reservedLandings != null)
                     foreach (var reserved in reservedLandings)
                         if ((point - reserved).sqrMagnitude < .8f * .8f) return false;
-                return DungeonModuleSceneAssembler.TryFindClearSpawnCell(layout, target.Map.transform, cell, cell, cell, out _)
-                    && !Physics.CheckCapsule(point + Vector3.up * .38f, point + Vector3.up * 1.44f,
-                        .36f, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+                return target.Map.ClearCell(cell) && SceneState.LandingClear(point);
             }
             if (TryCell(anchor, out landing)) { reason = null; return true; }
             if (initialBotSeats != null)

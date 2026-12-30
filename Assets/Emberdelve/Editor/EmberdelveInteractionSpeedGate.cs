@@ -311,7 +311,11 @@ namespace Emberdelve.EditorTools
             GameObject host = new GameObject("D4c1_CharacterPane", typeof(RectTransform)); _cleanup.Add(host);
             var pane = new CharacterStatsView(host.transform, 346f); pane.Configure(_rig); pane.Build();
             Check(pane.RowCount == 14 && pane.SectionLineCount == 4, "character pane has exactly fourteen rows and four sections");
-            Close(CharacterStatsView.PreferredHeight, 336f, "new pane height is old318 plus one18px row");
+            // Four section headers, fourteen rows, and a second line for weapon damage.
+            Close(CharacterStatsView.PreferredHeight, 4 * 21f + 15 * 18f, "pane includes both weapon damage lines");
+            var weaponValue = host.transform.Find("CharacterRows/StatValue11") as RectTransform;
+            Check(weaponValue != null && Mathf.Approximately(weaponValue.rect.height, 36f),
+                "weapon damage has space for both hands");
             Transform root = host.transform.Find("CharacterRows");
             Transform labelObject = root != null ? root.Find("StatLabel13") : null;
             Transform valueObject = root != null ? root.Find("StatValue13") : null;
@@ -329,7 +333,7 @@ namespace Emberdelve.EditorTools
             // by AgentScripts/ReviewD4c1, which rejects zero font metrics and a null graphics device.
             Close(label.rectTransform.rect.width, 168f, "new label keeps the existing column width");
             Close(value.rectTransform.rect.width, 178f, "new value keeps the existing346px pane remainder");
-            Close(-value.rectTransform.anchoredPosition.y + value.rectTransform.rect.height, 336f,
+            Close(-value.rectTransform.anchoredPosition.y + value.rectTransform.rect.height, CharacterStatsView.PreferredHeight,
                 "last value ends at the declared pane height");
             host.SetActive(false);
         }

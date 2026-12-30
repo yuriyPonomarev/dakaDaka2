@@ -9,9 +9,7 @@ using Emberdelve.Data;
 using Emberdelve.Flow;
 using Emberdelve.InputLayer;
 using Emberdelve.Items;
-using Emberdelve.Level;
 using Emberdelve.Player;
-using Emberdelve.Skills;
 
 namespace Emberdelve.UI
 {
@@ -23,9 +21,10 @@ namespace Emberdelve.UI
         protected override void CreateBag() => BuildInventoryScreen();
         protected override void PopulateBelt() => RebuildInventory();
 
-        private PlayerRig _impactGuardPlayer;
+        public static IHudEvents Events { internal get; set; }
+        private IHudActor _impactGuardPlayer;
 
-        private RunDirector _director;
+        private IHudSession _director;
         private InventoryScreenController _inventoryScreen;
 
         private DeveloperSpawnPanel _developerSpawn;
@@ -37,60 +36,22 @@ namespace Emberdelve.UI
 
         private void OnEnable()
         {
-            GameEvents.PlayerHealthChanged += OnPlayerHealth;
-            GameEvents.PlayerDamaged += OnPlayerDamaged;
-            GameEvents.GuardContact += OnGuardContact;
-            GameEvents.DamageDealt += OnDamageDealt;
-            GameEvents.ItemCollected += OnItemCollected;
-            GameEvents.InventoryChanged += OnInventoryChanged;
-            GameEvents.HotbarChanged += OnHotbarChanged;
-            GameEvents.AmmoChanged += OnAmmo;
-            GameEvents.PlayerManaChanged += OnPlayerMana;
-            GameEvents.SkillStateChanged += OnSkillState;
-            GameEvents.SkillCastRejected += OnSkillRejected;
-            GameEvents.InteractionPromptChanged += OnPrompt;
-            GameEvents.InteractionHoldChanged += OnHold;
-            GameEvents.ObjectiveChanged += OnObjective;
-            GameEvents.StatusLineChanged += OnStatus;
-            GameEvents.ActiveWeaponChanged += OnActiveWeapon;
-            GameEvents.ToastRaised += OnToast;
-            GameEvents.RunStateChanged += OnRunState;
-            GameEvents.PlayerRunStateChanged += OnPlayerRunState;
-            GameEvents.PauseChanged += OnPause;
+            Events.Subscribe(this);
         }
 
         private void OnDisable()
         {
             _developerSpawn?.Close();
-            GameEvents.PlayerHealthChanged -= OnPlayerHealth;
-            GameEvents.PlayerDamaged -= OnPlayerDamaged;
-            GameEvents.GuardContact -= OnGuardContact;
-            GameEvents.DamageDealt -= OnDamageDealt;
-            GameEvents.ItemCollected -= OnItemCollected;
-            GameEvents.InventoryChanged -= OnInventoryChanged;
-            GameEvents.HotbarChanged -= OnHotbarChanged;
-            GameEvents.AmmoChanged -= OnAmmo;
-            GameEvents.PlayerManaChanged -= OnPlayerMana;
-            GameEvents.SkillStateChanged -= OnSkillState;
-            GameEvents.SkillCastRejected -= OnSkillRejected;
-            GameEvents.InteractionPromptChanged -= OnPrompt;
-            GameEvents.InteractionHoldChanged -= OnHold;
-            GameEvents.ObjectiveChanged -= OnObjective;
-            GameEvents.StatusLineChanged -= OnStatus;
-            GameEvents.ActiveWeaponChanged -= OnActiveWeapon;
-            GameEvents.ToastRaised -= OnToast;
-            GameEvents.RunStateChanged -= OnRunState;
-            GameEvents.PlayerRunStateChanged -= OnPlayerRunState;
-            GameEvents.PauseChanged -= OnPause;
+            Events.Unsubscribe(this);
         }
 
         private void Update()
         {
             TickIndicators();
             // The caster only raises an event when a slot changes state; the cooldown wedge unwinds every frame.
-            SkillCaster liveCaster = _director != null && _director.Player != null ? _director.Player.Skills : null;
-            if (liveCaster != null)
-                for (int i = 0; i < _skillSlots.Length; i++) ApplySkillState(liveCaster.Snapshot(i));
+            var player = (_director as Component) != null ? _director.Player : null;
+            if (player != null && player.HasSkills)
+                for (int i = 0; i < _skillSlots.Length; i++) ApplySkillState(player.SkillAt(i));
 
             for (int i = 0; i < _skillSlots.Length; i++)
             {
@@ -107,7 +68,7 @@ namespace Emberdelve.UI
                 }
             }
 
-            if (_director == null) Emberdelve.Flow.RunDirector.TryScene(out _director);
+            if ((_director as Component) == null) _director = Events.Current;
             _developerSpawn?.Tick(_director);
             if (_developerSpawn == null || !_developerSpawn.IsOpen)
                 UpdateInventoryScreen();
@@ -121,7 +82,7 @@ namespace Emberdelve.UI
 
         private void UpdateCombatReaction()
         {
-            PlayerRig local = _impactGuardPlayer;
+            IHudActor local = (_impactGuardPlayer as Component) != null ? _impactGuardPlayer : null;
             bool live = _root != null && _root.gameObject.activeInHierarchy && local != null && !local.IsPortalSpectating;
             ApplyCombatReaction(live ? local.CombatReaction : CombatReactionState.None);
         }
@@ -131,38 +92,26 @@ namespace Emberdelve.UI
         private void UpdatePortalSpectator()
         {
             if (_spectatorLabel == null) return;
-            var local = _impactGuardPlayer;
+            var local = (_impactGuardPlayer as Component) != null ? _impactGuardPlayer : null;
             bool watching = local != null && local.IsPortalSpectating;
             if (_crosshair != null && _crosshair.gameObject.activeSelf == watching) _crosshair.gameObject.SetActive(!watching);
             if (_spectatorLabel.gameObject.activeSelf != watching) _spectatorLabel.gameObject.SetActive(watching);
             if (!watching) return;
-            _spectatorLabel.text = DescribeSpectator(local.GetComponent<IPreviewSpectator>());
-        }
-
-        internal static string DescribeSpectator(IPreviewSpectator camera)
-        {
-            if ((camera as Component) == null || camera.VisibleTarget == null) return "DESCENDING…";
-            var target = camera.VisibleTarget;
-            string name = target.Class != null ? target.Class.displayName : "Ally";
-            return "SPECTATING  " + name + "  #" + target.PlayerId
-                + (camera.TargetCount > 1 ? "   •   TAB  SWITCH ALLY" : "");
+            _spectatorLabel.text = ResultScreenController.DescribeSpectator(local.Spectator);
         }
 
         private void UpdateImpactGuardBuff()
         {
             if (_impactGuardBuff == null) return;
-            int localId = PlayerView.LocalPlayerId;
-            if (_impactGuardPlayer != null && (_impactGuardPlayer.PlayerId != localId || !_impactGuardPlayer.IsLocallyControlled))
+            int localId = Events.LocalPlayerId;
+            if ((_impactGuardPlayer as Component) != null && (_impactGuardPlayer.PlayerId != localId || !_impactGuardPlayer.IsLocallyControlled))
                 _impactGuardPlayer = null;
-            if (_impactGuardPlayer == null && Time.unscaledTime >= _nextImpactGuardPlayerSearch)
+            if ((_impactGuardPlayer as Component) == null && Time.unscaledTime >= _nextImpactGuardPlayerSearch)
             {
                 _nextImpactGuardPlayerSearch = Time.unscaledTime + .5f;
-                // Network owners are runtime PlayerRig views too; avoid depending on the Net assembly.
-                foreach (PlayerRig candidate in FindObjectsByType<PlayerRig>(FindObjectsSortMode.None))
-                    if (candidate.IsLocallyControlled && candidate.PlayerId == localId)
-                    { _impactGuardPlayer = candidate; break; }
+                _impactGuardPlayer = Events.LocalActor(localId);
             }
-            PlayerRig local = _impactGuardPlayer;
+            IHudActor local = (_impactGuardPlayer as Component) != null ? _impactGuardPlayer : null;
             float remaining = local != null && !local.IsDead && !local.IsExtracted ? local.ImpactGuardRemaining : 0f;
             bool visible = _root != null && _root.gameObject.activeInHierarchy && remaining > 0f && !float.IsInfinity(remaining);
             if (_impactGuardBuff.gameObject.activeSelf != visible) _impactGuardBuff.gameObject.SetActive(visible);
@@ -177,16 +126,9 @@ namespace Emberdelve.UI
         {
             if (_comboPips == null) return;
 
-            if (_director == null) Emberdelve.Flow.RunDirector.TryScene(out _director);
-            PlayerRig rig = _director != null ? _director.Player : null;
-            WeaponData weapon = rig != null ? rig.ActiveWeapon : null;
-
-            if (weapon != null && weapon.HasComboChain
-                && CombatRegistry.TryScene(out ICombatAuthority authority) && authority is IComboStateSource source
-                && source.TryGetComboState(rig.CombatId, out int step, out int total, out float remaining))
+            if ((_director as Component) == null) _director = Events.Current;
+            if (_director != null && Events.TryCombo(_director.Player, out int step, out int total, out float fraction))
             {
-                // "step" is the NEXT step of the chain, so the open window belongs to the step before it
-                float fraction = remaining <= 0f ? 0f : Mathf.Clamp01(remaining / weapon.ComboWindowAfter(step - 1));
                 ApplyComboPips(step, total, fraction);
                 return;
             }
@@ -204,9 +146,9 @@ namespace Emberdelve.UI
         {
             if (_inventoryScreen == null || _inventoryScreen.IsLootCompanion) return;
 
-            if (_director == null) Emberdelve.Flow.RunDirector.TryScene(out _director);
+            if ((_director as Component) == null) _director = Events.Current;
 
-            PlayerRig rig = _director != null ? _director.Player : null;
+            IHudActor rig = _director != null ? _director.Player : null;
             IPreviewControls input = rig != null ? rig.Input : null;
             bool running = _director == null || (_director.State == RunState.Running && _director.LocalPlayerState == RunState.Running);
 
@@ -224,27 +166,24 @@ namespace Emberdelve.UI
         {
             if (_roomLabel == null || Time.unscaledTime < _nextWayfinding) return;
             _nextWayfinding = Time.unscaledTime + .12f;
-            if (_director == null) Emberdelve.Flow.RunDirector.TryScene(out _director);
-            PlayerRig player = _director != null ? _director.Player : null;
-            var layout = _director == null ? null : _director.RoyaleMode.HasValue && _director.LocalSession != null
-                ? _director.FloorCoordinator.ActiveLayoutFor(_director.LocalSession.Floor) : _director.Layout;
-            bool visible = player != null && player.IsInPlay && !player.IsDead && layout != null &&
-                _director.State == RunState.Running && _director.LocalPlayerState == RunState.Running &&
-                !_paused && (_inventoryScreen == null || !_inventoryScreen.IsOpen);
+            if ((_director as Component) == null) _director = Events.Current;
+            float yaw = 0f;
+            string room = null;
+            bool visible = !_paused && (_inventoryScreen == null || !_inventoryScreen.IsOpen) &&
+                Events.TryLocation(_director, out yaw, out room);
             _roomLabel.gameObject.SetActive(visible);
             _roomBack.gameObject.SetActive(visible);
             if (!visible) return;
             Vector2 offset = new Vector2(0f, _root.rect.width >= 1280f ? -28f : -170f);
             _roomLabel.rectTransform.anchoredPosition = offset;
             _roomBack.rectTransform.anchoredPosition = offset;
-            float yaw = player.Look != null ? player.Look.AimTransform.eulerAngles.y : player.transform.eulerAngles.y;
-            string label = Heading(yaw) + "  |  " + DungeonWayfinding.RoomAt(layout, player.transform.position);
+            string label = Heading(yaw) + "  |  " + room;
             if (_roomLabel.text != label) _roomLabel.text = label;
         }
 
         private void UpdateRaidCountdown()
         {
-            if (_director == null) Emberdelve.Flow.RunDirector.TryScene(out _director);
+            if ((_director as Component) == null) _director = Events.Current;
             bool visible = _director != null && _director.RaidCountdownEnabled;
             if (_raidCountdownBack != null && _raidCountdownBack.gameObject.activeSelf != visible)
                 _raidCountdownBack.gameObject.SetActive(visible);
@@ -258,8 +197,8 @@ namespace Emberdelve.UI
 
             float remaining = _director.RaidSecondsRemaining;
             bool expired = _director.RaidExpired;
-            bool royale = _director.RoyaleMode.HasValue;
-            PlayerRaidClock clock = royale ? _director.ClockFor(_director.Player) : default;
+            bool royale = _director.Royale;
+            PlayerRaidClock clock = royale ? _director.Clock : default;
             bool waiting = royale && clock.Waiting;
             bool descend = royale && clock.Floor < 3;
             if (royale && _objectiveLabel != null)
@@ -272,24 +211,20 @@ namespace Emberdelve.UI
 
         private string DescentObjective(int floor)
         {
-            var encounter = _director.FloorCoordinator.EncounterFor(floor);
-            if (encounter == null || !encounter.TryGetPortalStatus(out int open, out double nextWave)) return "";
+            if (!_director.TryPortals(floor, out int open, out double nextWave)) return "";
             return PortalStatus(open,(float)nextWave);
         }
 
         private void UpdateRoyaleZone(int floor)
         {
-            var actor = _director.Player;
-            var encounter = floor > 0 ? _director.FloorCoordinator.EncounterFor(floor) : null;
             if (_royaleZoneBack == null) return;
-            if (encounter == null || actor == null || !actor.IsInPlay || actor.IsDead || !encounter.TrySample(out var sample))
+            if (!_director.TryZone(floor, out var sample, out var position))
             {
                 _royaleZoneBack.gameObject.SetActive(false);
                 return;
             }
             _royaleZoneBack.gameObject.SetActive(true);
 
-            Vector3 position = actor.transform.position;
             float distance = Vector2.Distance(new Vector2(position.x, position.z), new Vector2((float)sample.X, (float)sample.Z));
             float outside = distance - (float)sample.Radius;
             ApplyZone(outside > 0, outside, sample.Completed, sample.Shrinking, (float)sample.SecondsToBoundary);
@@ -300,7 +235,7 @@ namespace Emberdelve.UI
             GameObject screenObject = new GameObject("Emberdelve_InventoryScreen");
             screenObject.transform.SetParent(_canvas.transform, false);
 
-            if (_director == null) Emberdelve.Flow.RunDirector.TryScene(out _director);
+            if ((_director as Component) == null) _director = Events.Current;
 
             _inventoryScreen = screenObject.AddComponent<InventoryScreenController>();
             _inventoryScreen.Configure(_director, _director != null ? _director.Player : null);
@@ -319,13 +254,14 @@ namespace Emberdelve.UI
                 UnityEngine.Object.Destroy(_inventoryRow.GetChild(i).gameObject);
             }
 
-            if (_director == null && !Emberdelve.Flow.RunDirector.TryScene(out _director)) return;
+            if ((_director as Component) == null) _director = Events.Current;
+            if (_director == null) return;
 
-            Inventory inventory = _director != null ? _director.Inventory : null;
+            IBagView inventory = _director != null ? _director.Inventory : null;
             if (inventory == null) return;
             for (int i = 0; i < HotbarCapacity; ++i)
             {
-                bool found = inventory.Hotbar.TryGetStack(i, out var slot);
+                bool found = inventory.TryGetBeltStack(i, out var slot);
                 _beltItems[i] = found ? slot.Item : null;
                 _beltCounts[i] = found ? slot.Count : 0;
             }
@@ -333,71 +269,68 @@ namespace Emberdelve.UI
             UpdateBagSummary(inventory);
         }
 
-        private void UpdateBagSummary(Inventory inventory)
+        private void UpdateBagSummary(IBagView inventory)
         {
             if (_bagSummaryLabel == null || inventory == null) return;
-
-            Equipment equipment = _director != null && _director.Player != null ? _director.Player.Equipment : null;
-            int worn = equipment != null ? equipment.FilledCount : 0;
 
             _bagSummaryLabel.text = $"1/2 weapons   hold 3/4 quick wheels   LMB use held item   [I] bag";
         }
 
-        private void OnPlayerHealth(int playerId, float current, float max)
+        internal void OnPlayerHealth(int playerId, float current, float max)
         {
-            if (!PlayerView.Shows(playerId)) return;
+            if (!Events.Shows(playerId)) return;
             ApplyPlayerHealth(current, max);
         }
 
-        private void OnPlayerDamaged(int playerId, DamageInfo info)
+        internal void OnPlayerDamaged(int playerId, DamageInfo info)
         {
-            if (!PlayerView.Shows(playerId)) return;
+            if (!Events.Shows(playerId)) return;
             bool tookDamage = float.IsFinite(info.Amount) && info.Amount > 0f;
             if (!tookDamage)
             {
-                if (info.Blocked) GameEvents.RaiseToast(playerId, info.GuardBroken ? "GUARD BROKEN" : "Blocked");
+                if (info.Blocked) Events.Toast(playerId, info.GuardBroken ? "GUARD BROKEN" : "Blocked");
                 return;
             }
 
             _vignetteTimer = VignetteDuration;
             // D1b: a broken guard says so (the block was engaged but the hit's impact power reached its resist).
             string label = info.GuardBroken ? "GUARD BROKEN" : info.Blocked ? "Blocked" : "Hit";
-            GameEvents.RaiseToast(playerId, $"{label}  -{Mathf.RoundToInt(info.Amount)} HP");
+            Events.Toast(playerId, $"{label}  -{Mathf.RoundToInt(info.Amount)} HP");
         }
 
-        private void OnDamageDealt(int playerId, HitFeedback feedback)
+        internal void OnDamageDealt(int playerId, HitFeedback feedback)
         {
-            if (!PlayerView.Shows(playerId)) return;
+            if (!Events.Shows(playerId)) return;
             ShowConfirmedHit(feedback.Location, feedback.Headshot);
         }
 
-        private void OnGuardContact(int playerId, Vector3 point, bool parried)
+        internal void OnGuardContact(int playerId, Vector3 point, bool parried)
         {
-            if (parried && playerId != GameEvents.NoPlayer && PlayerView.Shows(playerId)) GameEvents.RaiseToast(playerId, "Parry");
+            if (parried && playerId != Events.NoPlayer && Events.Shows(playerId)) Events.Toast(playerId, "Parry");
         }
 
-        private void OnItemCollected(int playerId, ItemData item, int totalCollected)
+        internal void OnItemCollected(int playerId, IItemCard item, int totalCollected)
         {
-            if (!PlayerView.Shows(playerId)) return;
-            GameEvents.RaiseToast(playerId, $"Took {item.displayName}  (+{item.value} value)");
+            if (!Events.Shows(playerId)) return;
+            Events.Toast(playerId, $"Took {item.displayName}  (+{item.value} value)");
         }
 
-        private void OnInventoryChanged(int playerId)
+        internal void OnInventoryChanged(int playerId)
         {
-            if (!PlayerView.Shows(playerId)) return;
+            if (!Events.Shows(playerId)) return;
             RebuildInventory();
-            ApplyActiveWeapon(_director != null && _director.Player != null && _director.Player.Loadout != null ? _director.Player.Loadout.ActiveWeapon : null);
+            ApplyActiveWeapon(_director?.Player?.Weapon);
         }
 
-        private void OnHotbarChanged(int playerId)
+        internal void OnHotbarChanged(int playerId)
         {
-            if (!PlayerView.Shows(playerId)) return;
+            if (!Events.Shows(playerId)) return;
             RebuildInventory();
         }
 
-        private void OnAmmo(int playerId, int current, int reserve)
+        internal void OnAmmo(int playerId, int current, int reserve)
         {
-            if (!PlayerView.Shows(playerId)) return;
+            if (!Events.Shows(playerId)) return;
             if (_ammoLabel == null) return;
 
             _ammoLabel.gameObject.SetActive(true);
@@ -408,11 +341,11 @@ namespace Emberdelve.UI
 
             if (_director != null && _director.Player != null)
             {
-                RangedCombat ranged = _director.Player.GetComponent<RangedCombat>();
-                if (ranged != null && ranged.Weapon != null)
+                var ranged = _director.Player.Ranged;
+                if (ranged != null)
                 {
-                    magazineCapacity = Mathf.Max(1, ranged.Weapon.magazineSize);
-                    if (!string.IsNullOrEmpty(ranged.Weapon.ammoDisplayName)) ammoName = ranged.Weapon.ammoDisplayName;
+                    magazineCapacity = Mathf.Max(1, ranged.magazineSize);
+                    if (!string.IsNullOrEmpty(ranged.ammoDisplayName)) ammoName = ranged.ammoDisplayName;
                 }
             }
 
@@ -421,21 +354,21 @@ namespace Emberdelve.UI
             _ammoFillRect.sizeDelta = new Vector2(220f * Mathf.Clamp01(current / (float)magazineCapacity), 10f);
         }
 
-        private void OnPlayerMana(int playerId, float current, float max)
+        internal void OnPlayerMana(int playerId, float current, float max)
         {
-            if (!PlayerView.Shows(playerId)) return;
+            if (!Events.Shows(playerId)) return;
             ApplyPlayerMana(current, max);
         }
 
-        private void OnSkillState(int playerId, SkillSnapshot snapshot)
+        internal void OnSkillState(int playerId, SkillSnapshot snapshot)
         {
-            if (!PlayerView.Shows(playerId)) return;
+            if (!Events.Shows(playerId)) return;
             ApplySkillState(snapshot);
         }
 
-        private void OnSkillRejected(int playerId, SkillSnapshot snapshot, string reason)
+        internal void OnSkillRejected(int playerId, SkillSnapshot snapshot, string reason)
         {
-            if (!PlayerView.Shows(playerId)) return;
+            if (!Events.Shows(playerId)) return;
             if (snapshot.Slot < 0 || snapshot.Slot >= _skillSlots.Length) return;
 
             SkillSlotWidget widget = _skillSlots[snapshot.Slot];
@@ -449,33 +382,33 @@ namespace Emberdelve.UI
             widget.RejectTimer = SkillRejectFlash;
         }
 
-        private void OnPrompt(int playerId, string prompt)
+        internal void OnPrompt(int playerId, string prompt)
         {
-            if (!PlayerView.Shows(playerId)) return;
+            if (!Events.Shows(playerId)) return;
             if (_promptLabel == null) return;
             _promptLabel.text = prompt ?? string.Empty;
         }
 
-        private void OnHold(int playerId, float progress)
+        internal void OnHold(int playerId, float progress)
         {
-            if (!PlayerView.Shows(playerId)) return;
+            if (!Events.Shows(playerId)) return;
             ApplyHold(progress);
         }
 
-        private void OnObjective(string objective)
+        internal void OnObjective(string objective)
         {
             if (_objectiveLabel != null) _objectiveLabel.text = objective ?? string.Empty;
         }
 
-        private void OnStatus(int playerId, string status)
+        internal void OnStatus(int playerId, string status)
         {
-            if (!PlayerView.Shows(playerId)) return;
+            if (!Events.Shows(playerId)) return;
             if (_statusLabel != null) _statusLabel.text = status ?? string.Empty;
         }
 
-        private void OnToast(int playerId, string message)
+        internal void OnToast(int playerId, string message)
         {
-            if (!PlayerView.Shows(playerId)) return;
+            if (!Events.Shows(playerId)) return;
             if (_toastLabel == null) return;
             _toastLabel.text = message ?? string.Empty;
 
@@ -486,73 +419,69 @@ namespace Emberdelve.UI
             _toastTimer = ToastDuration;
         }
 
-        private void OnActiveWeapon(int playerId, WeaponData weapon)
+        internal void OnActiveWeapon(int playerId, IWeaponCard weapon)
         {
-            if (!PlayerView.Shows(playerId)) return;
+            if (!Events.Shows(playerId)) return;
             ApplyActiveWeapon(weapon);
         }
 
-        private void ApplyActiveWeapon(WeaponData weapon)
+        private void ApplyActiveWeapon(IWeaponCard weapon)
         {
             if (_weaponLabel == null) return;
-            var held = _director != null && _director.Player != null && _director.Player.Inventory != null ? _director.Player.Inventory.HeldItem : null;
+            var held = _director?.Player?.Held;
             if (held != null) { _weaponLabel.text = held.displayName + (held.healAmount > 0 || held.ammoGrant > 0 ? "  [LMB]" : ""); return; }
             // D3c: weapon set 2 is marked; set 1 reads exactly as before.
-            string setTag = _director != null && _director.Player != null && _director.Player.Equipment != null &&
-                            _director.Player.Equipment.ActiveWeaponSet == 1 ? "  (II)" : string.Empty;
+            string setTag = _director?.Player?.WeaponSet == 1 ? "  (II)" : string.Empty;
             _weaponLabel.text = (weapon != null ? weapon.displayName : "Unarmed") + setTag;
         }
 
         // R7: the HUD follows the run-wide state AND the local player's own run state (the local player dying hides it even
         // while a teammate or another party keeps the run going).
-        private void OnPlayerRunState(int playerId, RunState state)
+        internal void OnPlayerRunState(int playerId, RunState state)
         {
-            if (!PlayerView.Shows(playerId) || playerId == GameEvents.NoPlayer) return;
+            if (!Events.Shows(playerId) || playerId == Events.NoPlayer) return;
             OnRunState(state);
         }
 
-        private void OnRunState(RunState state)
+        internal void OnRunState(RunState state)
         {
             if (_root == null) return;
 
             bool gameplay = state == RunState.Running || state == RunState.Paused || state == RunState.Briefing;
-            if (_director == null) Emberdelve.Flow.RunDirector.TryScene(out _director);
+            if ((_director as Component) == null) _director = Events.Current;
             if (_director != null && (_director.LocalPlayerState == RunState.Dead || _director.LocalPlayerState == RunState.Extracted))
                 gameplay = false;
             _root.gameObject.SetActive(gameplay);
 
             if (gameplay && state == RunState.Running)
             {
-                if (_director == null) Emberdelve.Flow.RunDirector.TryScene(out _director);
+                if ((_director as Component) == null) _director = Events.Current;
                 if (_director != null && _director.Player != null)
                 {
-                    CharacterClassData classData = _director.Player.Class;
+                    IClassCard classData = _director.Player.Class;
                     if (_classLabel != null && classData != null) _classLabel.text = classData.displayName;
 
                     // Seed the bar from live rig state as well as from the event stream: class setup can
                     // raise the very first health change before this HUD is listening.
                     ApplyPlayerHealth(_director.Player.CurrentHealth, _director.Player.MaxHealth);
-                    ApplyActiveWeapon(_director.Player.Loadout != null ? _director.Player.Loadout.ActiveWeapon : null);
+                    ApplyActiveWeapon(_director.Player.Weapon);
 
-                    ApplyPlayerMana(_director.Player.Mana != null ? _director.Player.Mana.CurrentMana : 0f,
-                        _director.Player.Mana != null ? _director.Player.Mana.MaxMana : 0f);
-
-                    SkillCaster caster = _director.Player.Skills;
-                    if (caster != null)
+                    var actor = _director.Player;
+                    ApplyPlayerMana(actor.CurrentMana, actor.MaxMana);
+                    if (actor.HasSkills)
                     {
-                        for (int i = 0; i < _skillSlots.Length; i++) ApplySkillState(caster.Snapshot(i));
-                        OnKitChanged(caster);
+                        for (int i = 0; i < _skillSlots.Length; i++) ApplySkillState(actor.SkillAt(i));
+                        if (_kitLabel != null) _kitLabel.gameObject.SetActive(false);
                     }
 
-                    bool ranged = _director.Player.GetComponent<RangedCombat>() != null
-                                  && _director.Player.GetComponent<RangedCombat>().enabled;
+                    bool ranged = actor.RangedEnabled;
                     if (!ranged && _ammoLabel != null) _ammoLabel.gameObject.SetActive(false);
                     if (!ranged && _ammoFill != null) _ammoFill.gameObject.SetActive(false);
                 }
 
-                // Seed the hotbar from the live bag here too. RunDirector assigns its Inventory only after
+                // Seed the hotbar from the live bag here too. The session assigns its Inventory only after
                 // ApplyClass has already handed out the starting kit, so the InventoryChanged raised by that
-                // kit reaches RebuildInventory while RunDirector.Inventory is still null and is dropped, and a
+                // kit reaches RebuildInventory while The session.Inventory is still null and is dropped, and a
                 // class that starts with an empty bag never raises one at all. Running is the first state in
                 // which the director's bag exists, so this is the point where the strip is built - from the
                 // bag itself, not from an invented event. RebuildInventory keeps its own destroy/rebuild path
@@ -561,42 +490,21 @@ namespace Emberdelve.UI
             }
         }
 
-        /// <summary>Names and short effect lines for the passives, plus the actives, so the kit is readable.</summary>
-        private void OnKitChanged(SkillCaster caster)
-        {
-            if (_kitLabel == null || caster == null) return;
-            _kitLabel.gameObject.SetActive(false); // the passives are shown with their icons in the inventory window, not as a HUD list
-            return;
-
-            System.Text.StringBuilder builder = new System.Text.StringBuilder();
-            builder.Append("PASSIVES\n");
-
-            IReadOnlyList<SkillData> passives = caster.PassiveSkills;
-            for (int i = 0; i < passives.Count; i++)
-            {
-                SkillData passive = passives[i];
-                if (passive == null) continue;
-                builder.Append(passive.displayName).Append(" - ").Append(passive.ShortSummary).Append('\n');
-            }
-
-            _kitLabel.text = builder.ToString().TrimEnd();
-        }
-
         /// <summary>
         /// The pause label, and the one moment the run layer is told again that the satchel still holds the
-        /// pointer. RunDirector.TogglePause re-enables gameplay input before it raises this notification and
+        /// pointer. The session.TogglePause re-enables gameplay input before it raises this notification and
         /// re-locks the cursor after it, so a resume out of pause while the satchel is open would otherwise
         /// leave the player looking at an open screen whose next click is also an attack. Re-running the
         /// run layer's own SetInventoryOpen contract from here puts the input gate back the way Open() set
         /// it; the cursor itself belongs to the screen that is open and is re-asserted there.
         /// </summary>
-        private void OnPause(bool paused)
+        internal void OnPause(bool paused)
         {
             _paused = paused;
             if (_pauseLabel != null) _pauseLabel.gameObject.SetActive(paused);
 
             if (_inventoryScreen == null) return;
-            if (_director == null) Emberdelve.Flow.RunDirector.TryScene(out _director);
+            if ((_director as Component) == null) _director = Events.Current;
 
             // Closed, this is the same call the toggle already made: the run layer keeps control and keeps
             // the cursor locked. Open, it is the difference between a tab that can be clicked and a swing.

@@ -3,10 +3,67 @@ using Emberdelve.Combat;
 using Emberdelve.Core;
 using Emberdelve.Data;
 using Emberdelve.InputLayer;
+using Emberdelve.Items;
+using Emberdelve.Skills;
 using UnityEngine;
 
 namespace Emberdelve.Player
 {
+    // The equipment transaction may restore hands, but never edits the live ammo pools itself.
+    public interface IHandRollback
+    {
+        void Restore();
+        bool Matches(ITrainingHands owner);
+    }
+
+    public interface ITrainingHands
+    {
+        WeaponData Unarmed { get; }
+        int ActiveSlot { get; }
+        bool IsActionLocked { get; }
+        string ActionLockMessage { get; }
+        WeaponData WeaponInSlot(int slot);
+        bool ForceSwitchToSlot(int slot);
+        void Replace(int slot, WeaponData weapon, bool publish);
+        void ClearSecondary(bool publish);
+        void ReseedKit();
+        void RefreshHeldCombat();
+        IHandRollback CaptureHands();
+    }
+
+    public interface ITrainingInventoryOwner : IBagOwner
+    {
+        bool IsInPlay { get; }
+        bool IsDead { get; }
+        bool IsLocallyControlled { get; }
+        new CharacterClassData Class { get; }
+        CharacterStatStack Stats { get; }
+        WeaponData OffhandWeapon { get; }
+        ITrainingHands Hands { get; }
+        void SetOffhandWeapon(WeaponData weapon);
+        void RefreshEquipmentStats();
+        void InitializeVitals();
+        void SetGuardHeld(bool held);
+        void SuppressWeaponInputForFrame();
+    }
+
+    internal interface ITrainingOutfit
+    {
+        ItemCatalog Catalog { get; }
+        WeaponData WeaponOfSet(int set);
+        bool HasOffhand { get; }
+        string Wear(ItemData item, EquipmentSlot slot);
+        string TakeOff(EquipmentSlot slot);
+        void FillVitals();
+    }
+
+    internal interface IConsumableBag
+    {
+        ulong HeldStackId { get; }
+        bool TryConsumeHeld(ulong id, ItemData item, out ItemData consumed, out string reason);
+        void PublishConsumption();
+    }
+
     public interface ITrainingLoadout : IActiveWeaponProvider
     {
         string ActiveAmmoPoolId { get; }

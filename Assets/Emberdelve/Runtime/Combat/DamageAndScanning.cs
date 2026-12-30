@@ -308,17 +308,8 @@ namespace Emberdelve.Combat
     {
         private const int MaxQueryResults = 24;
         private static readonly Collider[] _overlapBuffer = new Collider[MaxQueryResults];
-        private static readonly RaycastHit[] _rayBuffer = new RaycastHit[MaxQueryResults];
-
         public static bool HasLineOfSight(Vector3 from, Vector3 to, LayerMask levelMask, float tolerance = 0.25f)
-        {
-            Vector3 delta = to - from;
-            float distance = delta.magnitude;
-            if (distance <= tolerance) return true;
-
-            int hits = Physics.RaycastNonAlloc(from, delta / distance, _rayBuffer, distance - tolerance, levelMask, QueryTriggerInteraction.Ignore);
-            return hits == 0;
-        }
+            => Player.TrainingScene.Visible(from, to, levelMask, tolerance);
 
         // D1c3: the dead legacy HitScanner.CollectRangedHits (ray scan with the head-collider headshot rule) was removed:
         // nothing called it since R1b/ProjectileBlock; projectile hits and their hit location live in LocalCombatAuthority.Projectiles.

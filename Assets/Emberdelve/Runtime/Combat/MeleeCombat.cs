@@ -31,7 +31,7 @@ namespace Emberdelve.Combat
     // Before PlayerMovement (0): a strike chained on the frame the previous one ends reaches the authority before the
     // walk reads its move factor. Otherwise that frame walked without the attack's penalty (+0.34 m/s, 14 Dec 2026).
     [DefaultExecutionOrder(-10)]
-    public sealed class MeleeCombat : MonoBehaviour, Emberdelve.Combat.IPreviewMelee
+    public sealed class MeleeCombat : MonoBehaviour, Level.ITrainingMelee, Emberdelve.Combat.IPreviewMelee
     {
         private enum Phase { Idle, Windup, Active, Recovery }
 

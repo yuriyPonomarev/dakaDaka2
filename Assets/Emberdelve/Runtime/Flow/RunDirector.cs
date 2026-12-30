@@ -22,11 +22,13 @@ namespace Emberdelve.Flow
     /// (running, dead or extracted), kills, clock and result. The run director keeps one per admitted rig, keyed by player
     /// id; nothing about a run lives in a single "the player" field.
     /// </summary>
-    public sealed class PlayerSession
+    public sealed class PlayerSession : ITrainingSeat
     {
         public int PlayerId;
         public int PartyId;
         public PlayerRig Rig;
+        public IPreviewArrival Traveler => Rig != null ? Rig : null;
+        ITrainingBotBody ITrainingSeat.Body => Rig != null ? Rig : null;
         public CharacterClassData Class;
         public Inventory Inventory;
         public bool IsLocal;
@@ -57,7 +59,7 @@ namespace Emberdelve.Flow
     /// player's bag, and a call from an entity that is not a running player of this run is refused.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class RunDirector : MonoBehaviour, IPreviewSealHost, IExtractionSink, ILootHost, ICountedLootHost, IInstanceLootHost,
+    public sealed class RunDirector : MonoBehaviour, ITrainingMatch, IPreviewLayout, IHudSession, IPreviewSealHost, IExtractionSink, ILootHost, ICountedLootHost, IInstanceLootHost,
         IEnemyDropHost, IRaidSessionHost, ILocalPlayerSource, IEffectsMenuHost, IExtractionFloorSource, IInteractionRulesSource, IInteractionAdmissionSource, IGroundItemSink, IGroundStackSink
     {
         // A training scene can have several independent thresholds. Give each its own cooldown.
@@ -266,6 +268,15 @@ namespace Emberdelve.Flow
 
         /// <summary>Every admitted player, in join order.</summary>
         public IReadOnlyList<PlayerSession> Players => _sessions;
+        IReadOnlyList<ITrainingSeat> ITrainingMatch.Roster => _sessions;
+        ITrainingSeat ITrainingMatch.SeatOf(IInteractionActor actor) => SessionOf(actor);
+        ITrainingEncounter ITrainingMatch.EncounterFor(int floor)
+        {
+            var encounter = FloorCoordinator.EncounterFor(floor);
+            return encounter != null ? encounter : null;
+        }
+        bool ITrainingMatch.CanQueueDescent(IInteractionActor actor, int floor, out string reason)
+            => CanQueueDescent(actor, floor, out reason);
 
         /// <summary>
         /// The locally controlled player's session (presentation binds to it: HUD, bag screen, feedback). It is NOT consulted by any
@@ -360,6 +371,32 @@ namespace Emberdelve.Flow
         public bool SceneFlowAllowed => PlayerView.SceneMode == LaunchMode.Offline && !ExtractionSettlementPending;
 
         /// <summary>The local player's own run state (Running until they die or extract), not the run's.</summary>
+        IHudActor IHudSession.Player => Player != null ? Player : null;
+        bool IHudSession.Royale => RoyaleMode.HasValue;
+        PlayerRaidClock IHudSession.Clock => ClockFor(Player);
+
+        bool IHudSession.TryPortals(int floor, out int open, out double nextWave)
+        {
+            open = 0;
+            nextWave = 0;
+            var encounter = FloorCoordinator.EncounterFor(floor);
+            return encounter != null && encounter.TryGetPortalStatus(out open, out nextWave);
+        }
+
+        bool IHudSession.TryZone(int floor, out SwarmSample sample, out Vector3 feet)
+        {
+            sample = default;
+            feet = default;
+            var actor = Player;
+            if (floor <= 0 || actor == null || !actor.IsInPlay || actor.IsDead) return false;
+            var encounter = FloorCoordinator.EncounterFor(floor);
+            if (encounter == null || !encounter.TrySample(out sample)) return false;
+            feet = actor.transform.position;
+            return true;
+        }
+
+        IBagOwner IBagSession.Player => Player != null ? Player : null;
+        IBagView IBagSession.Inventory => Inventory != null ? Inventory : null;
         public RunState LocalPlayerState => _local != null ? _local.State : _state;
 
         /// <summary>The local player's bag (presentation only).</summary>
@@ -458,9 +495,11 @@ namespace Emberdelve.Flow
         /// the scene again and gets a new session), and shared by chests, enemy drops, the starting kit and pickups.
         /// </summary>
         public RaidSession Session { get; private set; }
+        internal ulong? EncounterSeed => Session?.RaidSeed;
 
         /// <summary>Containers built from the layout asset, created once per run scene.</summary>
         public ChestSpawner Chests { get; private set; }
+        internal IPreviewChests FloorChests => Chests != null ? Chests : null;
 
         /// <summary>True while the satchel screen has the pointer.</summary>
         public bool InventoryOpen { get; private set; }
@@ -981,7 +1020,7 @@ namespace Emberdelve.Flow
         }
 
         internal bool TryCreateRoyaleBot(GameObject prefab, CharacterClassData selectedClass, int party,
-            int floor, Vector3 position, out PlayerRig rig, out string reason, bool fillStartedTeamFloor = false)
+            int floor, Vector3 position, out IPreviewArrival rig, out string reason, bool fillStartedTeamFloor = false)
         {
             rig = null; reason = "Bot creation is unavailable";
             if (PlayerView.SceneMode == LaunchMode.Client || !RoyaleMode.HasValue || party < 0 || floor < 1 || floor > 3
@@ -1000,7 +1039,7 @@ namespace Emberdelve.Flow
                 spawned.Equipment?.Clear(); spawned.Inventory?.Clear();
                 if (!TryJoinCore(spawned, party, false, selectedClass, floor, true, out reason)) return false;
                 Debug.Log($"[Emberdelve][Bots] outfit id={spawned.PlayerId} class={selectedClass.classId}: "
-                    + BotOutfitter.Apply(spawned, Session != null ? Session.RaidSeed : 0UL));
+                    + TrainingScene.OutfitBot(spawned, Session != null ? Session.RaidSeed : 0UL));
                 spawned.SetInputEnabled(false);
                 if (spawned.Movement != null) spawned.Movement.ExternalDriven = true;
                 var melee = spawned.GetComponent<MeleeCombat>(); if (melee != null) melee.RemoteDriven = true;

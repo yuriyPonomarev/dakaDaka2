@@ -1,5 +1,4 @@
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -8,9 +7,7 @@ using UnityEngine.UI;
 using Emberdelve.Core;
 using Emberdelve.Feedback;
 using Emberdelve.Data;
-using Emberdelve.Flow;
 using Emberdelve.Items;
-using Emberdelve.Player;
 using Emberdelve.Stats;
 
 namespace Emberdelve.UI
@@ -36,7 +33,7 @@ namespace Emberdelve.UI
     /// data of its own, so a future server-authoritative inventory renders unchanged.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class InventoryScreenController : MonoBehaviour
+    public sealed class InventoryScreenController : MonoBehaviour, IBagObserver
     {
         private const float CellSize = 46f;
         private const float CellGap = 2f;
@@ -90,10 +87,10 @@ namespace Emberdelve.UI
         // R6d: the non-view half (binding, selection, commands, hotbar assignment) lives in the model; the
         // names below are read-only views of its binding so the drawing code reads as before.
         private readonly InventoryScreenModel _model = new InventoryScreenModel();
-        private RunDirector _director => _model.Director;
-        private PlayerRig _rig => _model.Rig;
-        private Inventory _inventory => _model.Inventory;
-        private Equipment _equipment => _model.Equipment;
+        private IBagSession _director => _model.Director;
+        private IBagOwner _rig => _model.Rig;
+        private IBagView _inventory => _model.Inventory;
+        private IWornView _equipment => _model.Equipment;
 
         private Canvas _canvas;
         private ulong _splitStackId, _splitRevision;
@@ -127,11 +124,11 @@ namespace Emberdelve.UI
         private Image _characterTabGraphic;
         private Text _bagTabLabel;
         private Text _characterTabLabel;
-        // Tooltips are keyed on the ItemInstance under the pointer (uid, rarity, rolls), not on its ItemData, so
+        // Tooltips are keyed on the IBagItem under the pointer (uid, rarity, rolls), not on its IItemCard, so
         // two drops of one base item show their own affixes. A carried stack with no identity falls back to
         // its definition.
-        private ItemInstance _hoverInstance;
-        private ItemData _hoverDefinition;
+        private IBagItem _hoverInstance;
+        private IItemCard _hoverDefinition;
         private ItemTooltipModel _currentTooltip;
         private Image _tipPanel;
         private Text _tipBody;
@@ -154,7 +151,7 @@ namespace Emberdelve.UI
 
         public bool IsOpen { get; private set; }
         public static int LastCloseFrame => InventoryInputFocus.LastCloseFrame;
-        public PlayerRig BoundRig { get { EnsureLiveRig(); return _rig; } }
+        public IBagOwner BoundRig { get { EnsureLiveRig(); return _rig; } }
         public bool IsLootCompanion { get; private set; }
         private void LateUpdate()
         {
@@ -165,8 +162,8 @@ namespace Emberdelve.UI
             || _director.LocalPlayerState == RunState.Dead || _director.LocalPlayerState == RunState.Extracted);
 
         /// <summary>R7: the bag screen shows the bag of the player it is bound to; an event about another player never rebuilds it.</summary>
-        private bool IsMine(int playerId) => PlayerView.SceneMode == LaunchMode.Client && _rig != null
-            ? playerId == _rig.PlayerId : PlayerView.Shows(playerId);
+        private bool IsMine(int playerId) => BagPresenter.Source.Client && _rig != null
+            ? playerId == _rig.PlayerId : BagPresenter.Source.Shows(playerId);
 
         private int ToastOwner => _model.ToastOwner;
 
@@ -174,18 +171,18 @@ namespace Emberdelve.UI
         public ulong SelectedStackId => TryResolveSelection(out _) ? _model.SelectedStackId : 0;
 
         /// <summary>The stack the cursor is pointing at. It is still carried in the bag.</summary>
-        public ItemData SelectedItem => TryResolveSelection(out _) ? _model.SelectedItem : null;
+        public IItemCard SelectedItem => TryResolveSelection(out _) ? _model.SelectedItem : null;
         public Vector2Int SelectedOrigin => TryResolveSelection(out _) ? _model.SelectedOrigin : new Vector2Int(-1, -1);
         public int SelectedAmount => TryResolveSelection(out _) ? _model.SelectedAmount : 0;
         public bool HasSelection => TryResolveSelection(out _);
 
         /// <summary>Old cursor API, kept as a read-only view of the selection: nothing is held outside the bag.</summary>
-        public ItemData CarriedItem => SelectedItem;
+        public IItemCard CarriedItem => SelectedItem;
         public int CarriedAmount => SelectedAmount;
 
         private Vector2 _gridOrigin;
 
-        public void Configure(RunDirector director, PlayerRig rig)
+        public void Configure(IBagSession director, IBagOwner rig)
         {
             // Re-pointing the screen at another rig is not a moment at which items may move anywhere:
             // the model drops the selection as it binds.
@@ -196,19 +193,13 @@ namespace Emberdelve.UI
 
         private void OnEnable()
         {
-            GameEvents.InventoryChanged += OnInventoryChanged;
-            GameEvents.EquipmentChanged += OnEquipmentChanged;
-            GameEvents.RunStateChanged += OnRunState;
-            GameEvents.PlayerRunStateChanged += OnPlayerRunState;
+            BagPresenter.Source.Subscribe(this);
         }
 
         private void OnDisable()
         {
             Close(false);
-            GameEvents.InventoryChanged -= OnInventoryChanged;
-            GameEvents.EquipmentChanged -= OnEquipmentChanged;
-            GameEvents.RunStateChanged -= OnRunState;
-            GameEvents.PlayerRunStateChanged -= OnPlayerRunState;
+            BagPresenter.Source.Unsubscribe(this);
 
             // Dying, pausing out of the run or the HUD being torn down must not leave a selection behind
             // that someone later tries to put somewhere. The stack was never removed, so clearing is free.
@@ -286,13 +277,13 @@ namespace Emberdelve.UI
         /// A finished run (death, extraction) or a return to the lobby shuts the satchel and its tooltip at
         /// once, so nothing under the result screen is left open or clickable. The cursor stays free.
         /// </summary>
-        private void OnPlayerRunState(int playerId, RunState state)
+        void IBagObserver.OnPlayerRunState(int playerId, RunState state)
         {
-            if (playerId == GameEvents.NoPlayer || !IsMine(playerId)) return;
-            OnRunState(state);
+            if (playerId == BagPresenter.Source.NoPlayer || !IsMine(playerId)) return;
+            ((IBagObserver)this).OnRunState(state);
         }
 
-        private void OnRunState(RunState state)
+        void IBagObserver.OnRunState(RunState state)
         {
             if (state == RunState.Dead || state == RunState.Extracted || state == RunState.Lobby)
                 Close(false);
@@ -304,12 +295,12 @@ namespace Emberdelve.UI
             else Open();
         }
 
-        private void OnInventoryChanged(int playerId)
+        void IBagObserver.OnInventoryChanged(int playerId)
         {
             if (IsOpen && IsMine(playerId)) Rebuild();
         }
 
-        private void OnEquipmentChanged(int playerId, ItemData item, bool equipped)
+        void IBagObserver.OnEquipmentChanged(int playerId, IItemCard item, bool equipped)
         {
             if (IsOpen && IsMine(playerId)) Rebuild();
         }
@@ -347,7 +338,7 @@ namespace Emberdelve.UI
 
         /// <summary>Set by the loot window while it is open: its screen rectangle and the handler that puts a carried bag item into it (returns null on success, else the reason).</summary>
         public RectTransform LootPanelRect { get; set; }
-        public Func<InventorySlot, string> LootPutHandler { get; set; }
+        public Func<BagEntry, string> LootPutHandler { get; set; }
 
         // A worn item picked up with the left button: it stays worn until it is dropped somewhere, so this is a pure drag.
         private EquipmentSlot _equipDragSlot = EquipmentSlot.None;
@@ -370,7 +361,7 @@ namespace Emberdelve.UI
 
         private void BeginEquipDrag(EquipmentSlot slot, Vector2 screen)
         {
-            ItemData worn = _equipment != null ? _equipment.Equipped(slot) : null;
+            IItemCard worn = _equipment != null ? _equipment.Equipped(slot) : null;
             if (worn == null || _carryGhost == null) return;
             _equipDragSlot = slot;
             _equipDragSticky = false;
@@ -389,7 +380,7 @@ namespace Emberdelve.UI
         {
             EquipmentSlot slot = _equipDragSlot;
             EndEquipDrag();
-            ItemInstance worn = _equipment != null ? _equipment.EquippedInstance(slot) : null;
+            IBagItem worn = _equipment != null ? _equipment.EquippedInstance(slot) : null;
             if (worn == null) return;
 
             if (TryEquipSlotAt(screen, out _)) return; // dropped back onto a worn slot: nothing moves
@@ -397,7 +388,7 @@ namespace Emberdelve.UI
             if (OutsidePanels(screen))
             {
                 if (!SubmitInventoryCommand(InventoryCommandKind.Drop, default, default, Vector2Int.zero, slot, worn.Uid,
-                        Guid.Empty, out string dropReason)) GameEvents.RaiseToast(ToastOwner, dropReason);
+                        Guid.Empty, out string dropReason)) BagPresenter.Source.Toast(ToastOwner, dropReason);
                 RefreshAfterRefusal();
                 return;
             }
@@ -409,7 +400,7 @@ namespace Emberdelve.UI
             if (!SubmitInventoryCommand(InventoryCommandKind.Unequip, default, default, Vector2Int.zero, slot, worn.Uid,
                     Guid.Empty, out string reason))
             {
-                GameEvents.RaiseToast(ToastOwner, reason);
+                BagPresenter.Source.Toast(ToastOwner, reason);
                 RefreshAfterRefusal();
                 return;
             }
@@ -424,11 +415,11 @@ namespace Emberdelve.UI
         private void DropSelected()
         {
             if (!TryResolveSelection(out int index)) { CancelSelection(); return; }
-            InventorySlot source = _inventory.Slots[index];
+            BagEntry source = _inventory.EntryAt(index);
             InventoryCommandKind kind = source.Instance != null ? InventoryCommandKind.Drop
                 : (Keyboard.current != null && Keyboard.current.ctrlKey.isPressed ? InventoryCommandKind.DropOne : InventoryCommandKind.DropStack);
             if (!SubmitInventoryCommand(kind, source, default, Vector2Int.zero, EquipmentSlot.None, Guid.Empty, Guid.Empty, out string reason))
-                GameEvents.RaiseToast(ToastOwner, reason);
+                BagPresenter.Source.Toast(ToastOwner, reason);
             ClearSelection();
             Rebuild();
         }
@@ -437,8 +428,8 @@ namespace Emberdelve.UI
         {
             if (LootPutHandler == null) return;
             if (!TryResolveSelection(out int index)) { CancelSelection(); return; }
-            string reason = LootPutHandler(_inventory.Slots[index]);
-            if (reason != null) GameEvents.RaiseToast(ToastOwner, reason);
+            string reason = LootPutHandler(_inventory.EntryAt(index));
+            if (reason != null) BagPresenter.Source.Toast(ToastOwner, reason);
             ClearSelection();
             Rebuild();
         }
@@ -482,7 +473,7 @@ namespace Emberdelve.UI
             Mouse mouse = Mouse.current;
             if (mouse == null) return;
 
-            if (_rig != null && _rig.GetComponent<HotbarController>() is HotbarController activeWheel && activeWheel.WheelOpen) return;
+            if (_rig != null && _rig.Wheel is IAssignmentWheel activeWheel && activeWheel.WheelOpen) return;
             Vector2 screen = mouse.position.ReadValue();
             if (IsSplitting)
             {
@@ -493,7 +484,7 @@ namespace Emberdelve.UI
                 Keyboard.current.ctrlKey.isPressed && TryCellAt(screen, out var splitCell))
             {
                 int splitIndex = _inventory.IndexAtCell(splitCell);
-                if (splitIndex >= 0) BeginSplit(_inventory.Slots[splitIndex]);
+                if (splitIndex >= 0) BeginSplit(_inventory.EntryAt(splitIndex));
                 return;
             }
 
@@ -571,7 +562,7 @@ namespace Emberdelve.UI
             bool accepted = false;
             if (TryEquipSlotAt(screenPosition, out EquipmentSlot slot))
             {
-                ItemInstance worn = _equipment != null ? _equipment.EquippedInstance(slot) : null;
+                IBagItem worn = _equipment != null ? _equipment.EquippedInstance(slot) : null;
                 if (worn == null) return false;
                 accepted = SubmitInventoryCommand(InventoryCommandKind.Drop, default, default, Vector2Int.zero, slot, worn.Uid, Guid.Empty, out reason);
             }
@@ -579,7 +570,7 @@ namespace Emberdelve.UI
             {
                 int index = _inventory.IndexAtCell(cell);
                 if (index < 0) return false;
-                InventorySlot source = _inventory.Slots[index];
+                BagEntry source = _inventory.EntryAt(index);
                 InventoryCommandKind dropKind = source.Instance != null ? InventoryCommandKind.Drop
                     : (Keyboard.current != null && Keyboard.current.ctrlKey.isPressed
                         ? InventoryCommandKind.DropOne : InventoryCommandKind.DropStack);
@@ -587,7 +578,7 @@ namespace Emberdelve.UI
             }
             else return false;
 
-            if (!accepted) GameEvents.RaiseToast(ToastOwner, reason);
+            if (!accepted) BagPresenter.Source.Toast(ToastOwner, reason);
             RefreshAfterRefusal();
             return accepted;
         }
@@ -602,13 +593,13 @@ namespace Emberdelve.UI
         {
             if (!IsOpen || _showCharacter || _rig == null || !_model.CommandsAllowed) return;
             var input = _rig.Input;
-            var controller = _rig.GetComponent<HotbarController>();
+            var controller = _rig.Wheel;
             if (input == null || controller == null) return;
             ulong stack = TryCellAt(screen, out Vector2Int cell) ? _model.StackIdAtCell(cell) : 0;
             if (stack == 0) stack = _model.SelectedStackId;
             for (int group = 0; group < 2; group++)
                 if (input.QuickWheelPressed(group) && !controller.OpenAssignmentWheel(group, stack))
-                    GameEvents.RaiseToast(ToastOwner, "Point at a potion, ammo pack or torch, then hold 3 or 4");
+                    BagPresenter.Source.Toast(ToastOwner, "Point at a potion, ammo pack or torch, then hold 3 or 4");
         }
 
         /// <summary>
@@ -702,19 +693,19 @@ namespace Emberdelve.UI
         public bool TryEquipBagInstance(Guid uid, EquipmentSlot slot)
         {
             if (_inventory == null || _equipment == null || uid == Guid.Empty || !_model.CommandsAllowed) return false;
-            for (int i = 0; i < _inventory.Slots.Count; i++)
+            for (int i = 0; i < _inventory.StackCount; i++)
             {
-                InventorySlot source = _inventory.Slots[i];
+                BagEntry source = _inventory.EntryAt(i);
                 if (source.Instance == null || source.Instance.Uid != uid) continue;
                 if (source.Item == null || !EquipmentSlots.Accepts(source.Item.equipSlot, slot))
                 {
-                    GameEvents.RaiseToast(ToastOwner, $"{source.Item?.displayName ?? "Item"} does not fit the {slot} slot; it is in your bag");
+                    BagPresenter.Source.Toast(ToastOwner, $"{source.Item?.displayName ?? "Item"} does not fit the {slot} slot; it is in your bag");
                     return false;
                 }
-                ItemInstance worn = _equipment.EquippedInstance(slot);
+                IBagItem worn = _equipment.EquippedInstance(slot);
                 bool ok = SubmitInventoryCommand(InventoryCommandKind.Equip, source, default, Vector2Int.zero, slot,
                     Guid.Empty, worn != null ? worn.Uid : Guid.Empty, out string reason);
-                if (!ok) GameEvents.RaiseToast(ToastOwner, reason + " (it is in your bag)");
+                if (!ok) BagPresenter.Source.Toast(ToastOwner, reason + " (it is in your bag)");
                 Rebuild();
                 return ok;
             }
@@ -725,7 +716,7 @@ namespace Emberdelve.UI
         {
             if (_equipment == null)
             {
-                GameEvents.RaiseToast(ToastOwner, "Nothing is wearing anything");
+                BagPresenter.Source.Toast(ToastOwner, "Nothing is wearing anything");
                 return;
             }
 
@@ -737,14 +728,14 @@ namespace Emberdelve.UI
                     return;
                 }
 
-                InventorySlot source = _inventory.Slots[sourceIndex];
+                BagEntry source = _inventory.EntryAt(sourceIndex);
                 if (source.Item == null || !EquipmentSlots.Accepts(source.Item.equipSlot, slot))
                 {
-                    GameEvents.RaiseToast(ToastOwner, $"{source.Item?.displayName ?? "Item"} does not fit the {slot} slot");
+                    BagPresenter.Source.Toast(ToastOwner, $"{source.Item?.displayName ?? "Item"} does not fit the {slot} slot");
                     return;
                 }
 
-                ItemInstance worn = _equipment.EquippedInstance(slot);
+                IBagItem worn = _equipment.EquippedInstance(slot);
                 Guid targetUid = worn != null ? worn.Uid : Guid.Empty;
                 if (SubmitInventoryCommand(InventoryCommandKind.Equip, source, default, Vector2Int.zero,
                         slot, Guid.Empty, targetUid, out string reason))
@@ -756,19 +747,19 @@ namespace Emberdelve.UI
                 }
                 else
                 {
-                    GameEvents.RaiseToast(ToastOwner, reason);
+                    BagPresenter.Source.Toast(ToastOwner, reason);
                     RefreshAfterRefusal();
                 }
                 return;
             }
 
-            ItemData wornDefinition = _equipment.Equipped(slot);
+            IItemCard wornDefinition = _equipment.Equipped(slot);
             if (wornDefinition == null) return;
 
-            ItemInstance wornInstance = _equipment.EquippedInstance(slot);
+            IBagItem wornInstance = _equipment.EquippedInstance(slot);
             if (wornInstance == null)
             {
-                GameEvents.RaiseToast(ToastOwner, "The worn item has no stable identity");
+                BagPresenter.Source.Toast(ToastOwner, "The worn item has no stable identity");
                 return;
             }
 
@@ -781,7 +772,7 @@ namespace Emberdelve.UI
             }
             else
             {
-                GameEvents.RaiseToast(ToastOwner, unequipReason);
+                BagPresenter.Source.Toast(ToastOwner, unequipReason);
                 RefreshAfterRefusal();
             }
         }
@@ -792,7 +783,7 @@ namespace Emberdelve.UI
         /// </summary>
         private Vector2Int CarryOrigin(Vector2 screen, Vector2Int pointerCell)
         {
-            ItemData item = HasSelection ? _model.SelectedItem : null;
+            IItemCard item = HasSelection ? _model.SelectedItem : null;
             if (item == null && _equipDragSlot != EquipmentSlot.None && _equipment != null)
             {
                 item = _equipment.Equipped(_equipDragSlot);
@@ -826,10 +817,10 @@ namespace Emberdelve.UI
                 return;
             }
 
-            InventorySlot source = _inventory.Slots[sourceIndex];
+            BagEntry source = _inventory.EntryAt(sourceIndex);
             if (targetIndex >= 0)
             {
-                InventorySlot target = _inventory.Slots[targetIndex];
+                BagEntry target = _inventory.EntryAt(targetIndex);
                 if (target.StackId == _model.SelectedStackId)
                 {
                     // Clicking the selected stack again is the grid's cancel gesture.
@@ -847,7 +838,7 @@ namespace Emberdelve.UI
                 }
                 else
                 {
-                    GameEvents.RaiseToast(ToastOwner, reason);
+                    BagPresenter.Source.Toast(ToastOwner, reason);
                     RefreshAfterRefusal();
                 }
                 return;
@@ -863,12 +854,12 @@ namespace Emberdelve.UI
             }
             else
             {
-                GameEvents.RaiseToast(ToastOwner, moveReason);
+                BagPresenter.Source.Toast(ToastOwner, moveReason);
                 RefreshAfterRefusal();
             }
         }
 
-        private void QuickTransferUtility(InventorySlot source)
+        private void QuickTransferUtility(BagEntry source)
         {
             string reason = null;
             bool accepted = false;
@@ -889,9 +880,9 @@ namespace Emberdelve.UI
                     for (int i = 0; i < QuickBeltRules.SlotCount; i++)
                         if (!_inventory.TryGetBeltStack(i, out _)) { destination = i; break; }
                 if (destination < 0) reason = "The utility belt is full; drag onto a slot to swap";
-                else accepted = _inventory.Hotbar.TryAssign(destination, source.StackId, out reason);
+                else accepted = _inventory.TryAssign(destination, source.StackId, out reason);
             }
-            if (!accepted) GameEvents.RaiseToast(ToastOwner, reason);
+            if (!accepted) BagPresenter.Source.Toast(ToastOwner, reason);
             ClearSelection(); Rebuild();
         }
 
@@ -907,8 +898,8 @@ namespace Emberdelve.UI
                 {
                     int selectedTargetIndex = _inventory.IndexAtCell(selectedTabCell);
                     overEquippable = selectedTargetIndex >= 0
-                        && _inventory.Slots[selectedTargetIndex].Item != null
-                        && _inventory.Slots[selectedTargetIndex].Item.IsEquippable;
+                        && _inventory.EntryAt(selectedTargetIndex).Item != null
+                        && _inventory.EntryAt(selectedTargetIndex).Item.IsEquippable;
                 }
                 if (!overEquippable)
                 {
@@ -919,13 +910,13 @@ namespace Emberdelve.UI
 
             if (TryEquipSlotAt(screen, out EquipmentSlot slot))
             {
-                ItemData wornDefinition = _equipment != null ? _equipment.Equipped(slot) : null;
+                IItemCard wornDefinition = _equipment != null ? _equipment.Equipped(slot) : null;
                 if (wornDefinition == null) return;
 
-                ItemInstance worn = _equipment.EquippedInstance(slot);
+                IBagItem worn = _equipment.EquippedInstance(slot);
                 if (worn == null)
                 {
-                    GameEvents.RaiseToast(ToastOwner, "The worn item has no stable identity");
+                    BagPresenter.Source.Toast(ToastOwner, "The worn item has no stable identity");
                     return;
                 }
 
@@ -938,7 +929,7 @@ namespace Emberdelve.UI
                 }
                 else
                 {
-                    GameEvents.RaiseToast(ToastOwner, reason);
+                    BagPresenter.Source.Toast(ToastOwner, reason);
                     RefreshAfterRefusal();
                 }
                 return;
@@ -949,7 +940,7 @@ namespace Emberdelve.UI
                 int index = _inventory != null ? _inventory.IndexAtCell(cell) : -1;
                 if (index < 0) return;
 
-                InventorySlot source = _inventory.Slots[index];
+                BagEntry source = _inventory.EntryAt(index);
                 if (source.Item == null) return;
 
                 if (QuickBeltRules.CanStore(source.Item))
@@ -958,14 +949,14 @@ namespace Emberdelve.UI
                     return;
                 }
 
-                if (HotbarBindings.IsUsableDefinition(source.Item))
+                if (QuickBeltRules.IsUsable(source.Item))
                 {
                     if (_inventory.RequestQuickStack(source.StackId, out string holdReason))
                     {
                         Close();
                         _director?.SetInventoryOpen(false);
                     }
-                    else GameEvents.RaiseToast(ToastOwner, holdReason);
+                    else BagPresenter.Source.Toast(ToastOwner, holdReason);
                     return;
                 }
 
@@ -973,7 +964,7 @@ namespace Emberdelve.UI
                 {
                     if (_equipment == null)
                     {
-                        GameEvents.RaiseToast(ToastOwner, "nothing to wear the item");
+                        BagPresenter.Source.Toast(ToastOwner, "nothing to wear the item");
                         return;
                     }
 
@@ -981,12 +972,12 @@ namespace Emberdelve.UI
                     // replace (an explicit target), so nothing is replaced by a right click on the bag.
                     if (!_equipment.TryChooseSlot(source.Item, EquipmentSlot.None, out EquipmentSlot equipTarget, out string chooseReason))
                     {
-                        GameEvents.RaiseToast(ToastOwner, chooseReason);
+                        BagPresenter.Source.Toast(ToastOwner, chooseReason);
                         RefreshAfterRefusal();
                         return;
                     }
 
-                    ItemInstance worn = _equipment.EquippedInstance(equipTarget);
+                    IBagItem worn = _equipment.EquippedInstance(equipTarget);
                     Guid targetUid = worn != null ? worn.Uid : Guid.Empty;
                     if (SubmitInventoryCommand(InventoryCommandKind.Equip, source, default, Vector2Int.zero,
                             equipTarget, Guid.Empty, targetUid, out string equipReason))
@@ -996,13 +987,13 @@ namespace Emberdelve.UI
                     }
                     else
                     {
-                        GameEvents.RaiseToast(ToastOwner, equipReason);
+                        BagPresenter.Source.Toast(ToastOwner, equipReason);
                         RefreshAfterRefusal();
                     }
                     return;
                 }
 
-                GameEvents.RaiseToast(ToastOwner, "This item cannot be held or used");
+                BagPresenter.Source.Toast(ToastOwner, "This item cannot be held or used");
             }
         }
 
@@ -1089,8 +1080,8 @@ namespace Emberdelve.UI
         /// </summary>
         public ItemTooltipModel ShowTooltipAt(Vector2 screen)
         {
-            ItemInstance instance = null;
-            ItemData definition = null;
+            IBagItem instance = null;
+            IItemCard definition = null;
             bool overSlot = false;
 
             if (TryEquipSlotAt(screen, out EquipmentSlot slot))
@@ -1105,10 +1096,10 @@ namespace Emberdelve.UI
             else if (TryCellAt(screen, out Vector2Int cell))
             {
                 int index = _inventory != null ? _inventory.IndexAtCell(cell) : -1;
-                if (index >= 0 && index < _inventory.Slots.Count)
+                if (index >= 0 && index < _inventory.StackCount)
                 {
-                    instance = _inventory.Slots[index].Instance;
-                    definition = _inventory.Slots[index].Item;
+                    instance = _inventory.EntryAt(index).Instance;
+                    definition = _inventory.EntryAt(index).Item;
                 }
             }
 
@@ -1133,22 +1124,22 @@ namespace Emberdelve.UI
         }
 
         /// <summary>The instance (or, for a stack with no identity, the definition) the current selection names, if it still resolves.</summary>
-        private void ResolveSelectedItem(out ItemInstance instance, out ItemData definition)
+        private void ResolveSelectedItem(out IBagItem instance, out IItemCard definition)
         {
             instance = null;
             definition = null;
 
             if (_model.SelectedStackId == 0 || !TryResolveSelection(out int index)) return;
 
-            instance = _inventory.Slots[index].Instance;
-            definition = _inventory.Slots[index].Item;
+            instance = _inventory.EntryAt(index).Instance;
+            definition = _inventory.EntryAt(index).Item;
         }
 
         /// <summary>The tooltip on screen right now, for the focused UI checks: null when none is shown.</summary>
         public ItemTooltipModel CurrentTooltip => _currentTooltip;
 
         /// <summary>True when the bag or a worn slot still holds this exact instance (by uid), or, for a stack with no identity, this definition.</summary>
-        private bool IsCarriedOrWorn(ItemInstance instance, ItemData definition)
+        private bool IsCarriedOrWorn(IBagItem instance, IItemCard definition)
         {
             if (instance != null)
             {
@@ -1161,7 +1152,7 @@ namespace Emberdelve.UI
             return _inventory != null && _inventory.IndexOfItem(definition) >= 0;
         }
 
-        private void ApplyTooltip(ItemInstance instance, ItemData definition)
+        private void ApplyTooltip(IBagItem instance, IItemCard definition)
         {
             ItemTooltipModel model = instance != null ? ItemTooltip.ForInstance(instance) : ItemTooltip.ForDefinition(definition);
             _currentTooltip = model;
@@ -1209,7 +1200,7 @@ namespace Emberdelve.UI
 
         // ------------------------------------------------------------ selection
 
-        private void BeginSplit(InventorySlot source)
+        private void BeginSplit(BagEntry source)
         {
             if (!_model.CommandsAllowed || source.Instance != null || source.Item == null || source.Count < 2) return;
             ClearSelection();
@@ -1251,7 +1242,7 @@ namespace Emberdelve.UI
             ((RectTransform)button.transform).anchoredPosition = position;
         }
 
-        private bool ValidateSplitSource(out InventorySlot source)
+        private bool ValidateSplitSource(out BagEntry source)
         {
             source = default;
             return IsOpen && _model.CommandsAllowed && _inventory != null && _inventory.Revision == _splitRevision &&
@@ -1276,7 +1267,7 @@ namespace Emberdelve.UI
         private void HandleSplitPointer(Vector2 screen, Mouse mouse)
         {
             if (!ValidateSplitSource(out var source))
-            { CancelSplit(); Rebuild(); GameEvents.RaiseToast(ToastOwner,"Inventory changed; select the stack again"); return; }
+            { CancelSplit(); Rebuild(); BagPresenter.Source.Toast(ToastOwner,"Inventory changed; select the stack again"); return; }
             if (mouse.rightButton.wasPressedThisFrame) { CancelSplit(); Rebuild(); return; }
             if (!_splitChoosingCell) return;
             if (_splitGhost == null)
@@ -1298,7 +1289,7 @@ namespace Emberdelve.UI
                 Guid.Empty,Guid.Empty,out var reason,_splitAmount);
             if (accepted && _inventory.Revision != previousRevision) Emberdelve.Components.LocalCues.PlayLocal(WorldSound.ItemMove);
             if (accepted) { CancelSplit(); Rebuild(); }
-            else GameEvents.RaiseToast(ToastOwner,reason);
+            else BagPresenter.Source.Toast(ToastOwner,reason);
         }
 
         private void SelectStack(int index)
@@ -1318,7 +1309,7 @@ namespace Emberdelve.UI
             return _model.TryResolve(out index);
         }
 
-        private bool SubmitInventoryCommand(InventoryCommandKind kind, InventorySlot source, InventorySlot target,
+        private bool SubmitInventoryCommand(InventoryCommandKind kind, BagEntry source, BagEntry target,
             Vector2Int destinationCell, EquipmentSlot destinationSlot, Guid expectedSourceGearUid,
             Guid expectedTargetGearUid, out string reason)
         {
@@ -1434,8 +1425,8 @@ namespace Emberdelve.UI
         /// </summary>
         private static EquipmentSlot[] SlotOrder()
         {
-            List<EquipmentSlot> order = new List<EquipmentSlot>(Equipment.SlotCount);
-            for (int i = 1; i < Equipment.SlotCount; i++) order.Add((EquipmentSlot)i);
+            List<EquipmentSlot> order = new List<EquipmentSlot>(EquipmentSlots.Count);
+            for (int i = 1; i < EquipmentSlots.Count; i++) order.Add((EquipmentSlot)i);
             return order.ToArray();
         }
 
@@ -1682,7 +1673,7 @@ namespace Emberdelve.UI
             }
 
             // Six physical utility slots share authority with the bag but occupy no bag cells.
-            for (int belt = 0; belt < HotbarBindings.SlotCount; belt++)
+            for (int belt = 0; belt < QuickBeltRules.SlotCount; belt++)
             {
                 Vector2 center = PanelToRoot(BeltPosition(belt));
                 Vector2Int coordinate = _inventory.BeltCell(belt);
@@ -1713,9 +1704,9 @@ namespace Emberdelve.UI
             Vector2 selectedCenter = Vector2.zero;
             bool hasSelectedCenter = false;
 
-            for (int i = 0; i < _inventory.Slots.Count; i++)
+            for (int i = 0; i < _inventory.StackCount; i++)
             {
-                InventorySlot slot = _inventory.Slots[i];
+                BagEntry slot = _inventory.EntryAt(i);
                 if (slot.Item == null) continue;
 
                 bool inBelt = _inventory.IsBeltCell(slot.Origin);
@@ -1785,7 +1776,7 @@ namespace Emberdelve.UI
                 EquipmentSlot kind = order[i];
                 Vector2 center = equipCenter + LootPanelStyle.SlotPosition(kind);
 
-                ItemData worn = _equipment != null ? _equipment.Equipped(kind) : null;
+                IItemCard worn = _equipment != null ? _equipment.Equipped(kind) : null;
 
                 Color color = worn != null ? worn.iconColor : SlotColor;
                 color.a = worn != null ? 1f : 1f;
@@ -1834,8 +1825,8 @@ namespace Emberdelve.UI
                 // A tooltip may only name something the run still has. A container, a hotkey or an equip can
                 // take the hovered definition out of the bag between two frames, and a stale line about an
                 // item the player no longer holds is a wrong number on screen just as much as a wrong stat.
-                ItemInstance sourceInstance = _hoverInstance;
-                ItemData sourceDefinition = _hoverDefinition;
+                IBagItem sourceInstance = _hoverInstance;
+                IItemCard sourceDefinition = _hoverDefinition;
                 if (!IsCarriedOrWorn(sourceInstance, sourceDefinition)) ResolveSelectedItem(out sourceInstance, out sourceDefinition);
                 if (!IsCarriedOrWorn(sourceInstance, sourceDefinition))
                 {

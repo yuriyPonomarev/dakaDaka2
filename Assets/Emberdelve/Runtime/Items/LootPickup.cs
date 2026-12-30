@@ -6,14 +6,6 @@ using Emberdelve.Data;
 
 namespace Emberdelve.Items
 {
-    /// <summary>What a loot holder must provide so pickups can hand items to the player.</summary>
-    public interface ILootHost
-    {
-        /// <summary>R2: takes the units for THIS actor's bag (the host keeps its own per-player record; it never falls back to a default player).</summary>
-        bool CollectLoot(IInteractionActor actor, ItemData item, int amount);
-        void SpawnLoot(ItemData item, int amount, Vector3 worldPosition);
-    }
-
     /// <summary>
     /// The counted half of the loot contract, for a host that can say how much of an offer it actually
     /// committed. A source container (a chest, a pickup on the ground) has to decrement what it holds by the
@@ -82,16 +74,6 @@ namespace Emberdelve.Items
     public interface IFloorLootInteractionAuthority
     {
         bool RequestFloorLootPickup(ulong pickupId);
-    }
-
-    /// <summary>
-    /// R4: a host that owns enemy drops. The enemy reports where and what died (data + stable key); the host rolls the
-    /// drop table with the raid's seed and issuer and spawns the result, gear as concrete instances. The enemy never
-    /// rolls anything itself.
-    /// </summary>
-    public interface IEnemyDropHost : ILootHost
-    {
-        void DropEnemyLoot(EnemyData enemy, string dropKey, Vector3 position, Transform body = null);
     }
 
     /// <summary>
@@ -194,8 +176,26 @@ namespace Emberdelve.Items
     /// is re-rolled or re-created on the way.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class LootPickup : MonoBehaviour, IInteractable, Interaction.ILootOutlineTarget
+    public sealed class LootPickup : MonoBehaviour, IPreviewPickup, IInteractable, Interaction.ILootOutlineTarget
     {
+        private static void DressPickup(GameObject root,ItemData item)
+        {
+            if(item==null || !item.IsRecoveredAmmo || root.transform.Find("RecoveredShaft")!=null)return;
+            if (Emberdelve.Interaction.ItemPresentation.Pickup(item.itemId) != null) return;
+            var cube=root.GetComponent<Renderer>();if(cube!=null)cube.enabled=false;
+            // Relative to the generic loot proxy dimensions, on server and every client.
+            Part(root,"RecoveredShaft",new Vector3(0,0,0),new Vector3(.12f,.12f,.9f),item.worldMaterial);
+            Part(root,"RecoveredTip",new Vector3(0,0,.46f),new Vector3(.25f,.14f,.08f),item.worldMaterial);
+            Part(root,"RecoveredFletching",new Vector3(0,0,-.32f),new Vector3(.48f,.10f,.16f),item.worldMaterial);
+        }
+        private static void Part(GameObject root,string name,Vector3 position,Vector3 scale,Material material)
+        {
+            var part=GameObject.CreatePrimitive(PrimitiveType.Cube);part.name=name;part.layer=root.layer;
+            part.transform.SetParent(root.transform,false);part.transform.localPosition=position;part.transform.localScale=scale;
+            var collider=part.GetComponent<Collider>();if(collider!=null){collider.enabled=false;UnityEngine.Object.Destroy(collider);}
+            if(material!=null)part.GetComponent<Renderer>().sharedMaterial=material;
+        }
+
         [Header("Content")]
         [SerializeField] private ItemData item;
         [SerializeField] private int amount = 1;
@@ -231,6 +231,7 @@ namespace Emberdelve.Items
 
         /// <summary>The concrete item this pickup holds, or null for a definition+amount pickup.</summary>
         public ItemInstance Instance => _instance;
+        bool IPreviewPickup.HasInstance => _instance != null;
         public ulong NetworkLootId => _networkLootId;
         public bool IsSpent => _taken;
         public Vector3 HomePosition => _home;
@@ -269,7 +270,7 @@ namespace Emberdelve.Items
             lootHost = newHost;
             _host = newHost as ILootHost;
             RefreshAuthoredVisual();
-            ProjectileRecovery.DressPickup(gameObject,Item);
+            DressPickup(gameObject,Item);
         }
 
         // All creation paths keep their existing interaction proxy. Only the visible item model changes.
@@ -364,7 +365,7 @@ namespace Emberdelve.Items
             lootHost = newHost;
             _host = newHost as ILootHost;
             RefreshAuthoredVisual();
-            ProjectileRecovery.DressPickup(gameObject,Item);
+            DressPickup(gameObject,Item);
         }
 
         /// <summary>Clears an unpublished staged UID before its inactive pickup is destroyed.</summary>

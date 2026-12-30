@@ -4,11 +4,15 @@ using UnityEngine;
 
 namespace Emberdelve.Interaction
 {
-    public sealed class DescentPortalSlot : MonoBehaviour, IInteractable, IInteractableHoldLifecycle
+    public sealed class DescentPortalSlot : MonoBehaviour, IInteractable, IInteractableHoldLifecycle, IStationaryHold, Level.ITrainingPortal
     {
         public DescentPortalGroup Group { get; private set; }
         public int Slot { get; private set; }
+        bool Level.ITrainingPortal.Available(int party, int floor) => isActiveAndEnabled && Group &&
+            Group.Floor == floor && !Group.SlotUsed(Slot) && Group.IsAvailableToParty(party);
+        bool Level.ITrainingPortal.Enter(IInteractionActor actor) => Group && Group.TryEnter(actor, Slot, out _);
         public string PromptText => Group != null ? Group.PromptText : "Descending portal";
+        public bool CancelOnMovement => true;
         public bool RequiresHold => Group != null && Group.RequiresHold;
         public float HoldDuration => Group != null ? Group.HoldDuration : 0;
         public void Configure(DescentPortalGroup group, int slot)

@@ -1,4 +1,8 @@
 using UnityEngine;
+using Emberdelve.Core;
+using Emberdelve.Data;
+using Emberdelve.Level;
+using Emberdelve.Rules;
 using Emberdelve.BladeDefense;
 
 namespace Emberdelve.UI
@@ -285,6 +289,12 @@ namespace Emberdelve.Core
         void OnHoldCanceled(IInteractionActor actor);
     }
 
+    /// <summary>Whether this hold must be restarted if the actor moves away.</summary>
+    public interface IStationaryHold
+    {
+        bool CancelOnMovement { get; }
+    }
+
     /// <summary>Anything a player can act on with the interact key. R2: every call carries the acting entity.</summary>
     public interface IInteractable
     {
@@ -296,3 +306,194 @@ namespace Emberdelve.Core
         void OnInteractInstant(IInteractionActor actor);
     }
 }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+namespace Emberdelve.Items
+{
+    /// <summary>What a loot holder must provide so pickups can hand items to the player.</summary>
+    public interface ILootHost
+    {
+        /// <summary>R2: takes the units for THIS actor's bag (the host keeps its own per-player record; it never falls back to a default player).</summary>
+        bool CollectLoot(IInteractionActor actor, ItemData item, int amount);
+        void SpawnLoot(ItemData item, int amount, Vector3 worldPosition);
+    }
+
+    /// <summary>
+    /// R4: a host that owns enemy drops. The enemy reports where and what died (data + stable key); the host rolls the
+    /// drop table with the raid's seed and issuer and spawns the result, gear as concrete instances. The enemy never
+    /// rolls anything itself.
+    /// </summary>
+    public interface IEnemyDropHost : ILootHost
+    {
+        void DropEnemyLoot(EnemyData enemy, string dropKey, Vector3 position, Transform body = null);
+    }
+
+    public interface IPreviewPickup : IInteractable
+    {
+        Transform transform { get; }
+        bool isActiveAndEnabled { get; }
+        bool IsSpent { get; }
+        bool HasInstance { get; }
+        bool TryCollectFromNetwork(IInteractionActor actor);
+        GameObject gameObject { get; }
+        ItemData Item { get; }
+        Vector3 HomePosition { get; }
+        void Configure(ItemData item, int amount, MonoBehaviour host);
+        void PlaceAt(Vector3 position);
+    }
+}
+
+namespace Emberdelve.Level
+{
+    public interface IPreviewMap
+    {
+        Transform transform { get; }
+        GameObject gameObject { get; }
+        DungeonLayoutData RuntimeLayout { get; }
+        DungeonLayoutData StagingTemplate { get; }
+        INavigationGrid NavigationGrid { get; }
+        AI.INavigationProvider Routes { get; }
+        bool AcceptsSessionPlan { get; }
+        bool RuntimeMapValidationComplete { get; }
+        RoyalePartyMode? AppliedRoyaleMode { get; }
+        bool EnsureInitialContentReady(out string reason);
+        bool ClearCell(Vector2Int cell);
+        System.Collections.Generic.IEnumerable<Vector2Int> InitialBotAlternatives(int index,
+            System.Collections.Generic.IReadOnlyList<Vector2Int> seats);
+        DungeonModulePlan CopyAppliedPlan();
+        void RetireRuntimeContent();
+        void DiscardStagedFloor();
+    }
+
+    internal interface IPreviewChests
+    {
+        DungeonLayoutData BuiltLayout { get; }
+        void Retire();
+    }
+
+    internal interface IPreviewPopulation
+    {
+        bool InitializeEnemies();
+    }
+
+    public interface IPreviewArrival : IInteractionActor
+    {
+        GameObject gameObject { get; }
+        Transform transform { get; }
+        bool IsDead { get; }
+        bool IsExtracted { get; }
+        bool IsInPlay { get; }
+        bool IsInFloorTransit { get; }
+        bool HasMovement { get; }
+        bool TryBeginFloorTransit(out string reason, bool spectateParty = false);
+        void ApplyDamage(DamageInfo damage);
+    }
+
+    public interface ITrainingPortal : IInteractable
+    {
+        Transform transform { get; }
+        bool Available(int party, int floor);
+        bool Enter(IInteractionActor actor);
+    }
+
+    public interface ITrainingExit : IInteractable
+    {
+        int Floor { get; }
+        Transform transform { get; }
+        bool isActiveAndEnabled { get; }
+    }
+
+    public interface ITrainingEncounter
+    {
+        SwarmSchedule Swarm { get; }
+        ITrainingExit Exit { get; }
+        System.Collections.Generic.IEnumerable<ITrainingPortal> ActiveSlots();
+    }
+
+    public interface ITrainingSeat
+    {
+        bool IsBot { get; }
+        bool IsRunning { get; }
+        int Floor { get; }
+        ITrainingBotBody Body { get; }
+    }
+
+    public interface ITrainingMatch
+    {
+        RunState State { get; }
+        System.Collections.Generic.IReadOnlyList<ITrainingSeat> Roster { get; }
+        ITrainingSeat SeatOf(IInteractionActor actor);
+        ITrainingEncounter EncounterFor(int floor);
+        bool TryGetRoyaleFloorClock(int floor, out float elapsed, out float remaining);
+        bool IsRoyaleFloorOpen(int floor);
+        bool CanQueueDescent(IInteractionActor actor, int sourceFloor, out string reason);
+        bool ExtractionAllowed(IInteractionActor actor, out string reason);
+        bool BeginExtraction(IInteractionActor actor, out string reason);
+    }
+
+    public interface ITrainingBotBody : IPreviewArrival
+    {
+        int PartyId { get; }
+        int CombatId { get; }
+        Vector3 AimOrigin { get; }
+        float CurrentHealth { get; }
+        float ActionSpeedFactor { get; }
+        WeaponData ActiveWeapon { get; }
+        Player.IPreviewHealth Vitals { get; }
+        ITrainingMotion Motion { get; }
+        ITrainingLook Look { get; }
+        void SetInputEnabled(bool enabled);
+        bool SwitchToBackup();
+        bool HasSpaceFor(ItemData item, bool unique);
+    }
+
+    public interface ITrainingLook
+    {
+        float Pitch { get; }
+        void ApplyAimPose(float yaw, float pitch);
+    }
+
+    public interface ITrainingMotion
+    {
+        Vector3 DesiredMoveIntent { get; }
+        bool ExternalDriven { get; set; }
+        void Step(in Net.Rules.MoveInputFrame frame, float dt);
+    }
+
+    public interface ITrainingMelee
+    {
+        bool RemoteDriven { get; set; }
+        bool IsSwinging { get; }
+        int ComboStep { get; }
+        void SetRemoteGuard(bool held);
+        void SetRemoteAttack(bool held);
+    }
+
+    public interface ITrainingRanged
+    {
+        bool RemoteDriven { get; set; }
+        bool IsDrawing { get; }
+        int Magazine { get; }
+        int Reserve { get; }
+        float Charge { get; }
+        void CancelDraw();
+        Net.Rules.CombatRefusalCode ServerRequestReload();
+        bool ServerBeginDraw(out Net.Rules.CombatRefusalCode refusal);
+        bool ServerReleaseDraw(out Net.Rules.CombatRefusalCode refusal, out float charge, out string reason);
+    }
+
+    internal interface IPreviewLayout
+    {
+        bool enabled { get; set; }
+        GameConfig Config { get; }
+        DungeonLayoutData Layout { get; }
+        bool SetRuntimeLayout(DungeonLayoutData layout);
+        bool RequireRuntimeLayoutBeforeStart();
+        bool CompleteRuntimeLayoutInstallation();
+        bool RuntimeLayoutInstallationComplete { get; }
+        bool SetRuntimeDungeonSceneName(string sceneName);
+        RoyalePartyMode? RoyaleMode { get; }
+        bool ConfigureRoyale(RoyalePartyMode mode);
+    }
+}
+#endif

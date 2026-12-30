@@ -11,7 +11,7 @@ using UnityEngine;
 namespace Emberdelve.Flow
 {
     /// <summary>One authority floor's zone and physical descent waves. Network views use a separate transport adapter.</summary>
-    public sealed class RoyaleFloorEncounter : MonoBehaviour
+    public sealed class RoyaleFloorEncounter : MonoBehaviour, ITrainingEncounter
     {
         private RunDirector _director;
         private int _floor;
@@ -20,6 +20,14 @@ namespace Emberdelve.Flow
         public IReadOnlyList<DescentPortalGroup> Groups => _groups;
         public ExtractionPoint FinalExit { get; private set; }
         public SwarmSchedule Swarm { get; private set; }
+        ITrainingExit ITrainingEncounter.Exit => FinalExit != null ? FinalExit : null;
+        IEnumerable<ITrainingPortal> ITrainingEncounter.ActiveSlots()
+        {
+            foreach (var group in _groups)
+                if (group)
+                    foreach (var portal in group.GetComponentsInChildren<DescentPortalSlot>())
+                        yield return portal;
+        }
         public DescentPortalSchedule Portals { get; private set; }
         public bool TrySample(out SwarmSample sample)
         {
@@ -40,11 +48,11 @@ namespace Emberdelve.Flow
             return true;
         }
 
-        public static bool TryCreate(RunDirector director, DungeonModuleSceneAssembler map, int floor,
+        public static bool TryCreate(RunDirector director, IPreviewMap map, int floor,
             int duration, out RoyaleFloorEncounter encounter, out string reason)
         {
             encounter = null; reason = "Floor encounter is not ready";
-            if (PlayerView.SceneMode == LaunchMode.Client || director == null || !director.RoyaleMode.HasValue || map == null
+            if (PlayerView.SceneMode == LaunchMode.Client || director == null || !director.RoyaleMode.HasValue || map as Component == null
                 || !map.RuntimeMapValidationComplete || floor < 1 || floor > 3 || duration < 90) return false;
             var nav = map.NavigationGrid; var layout = map.RuntimeLayout;
             if (nav == null || layout == null) return false;
@@ -76,7 +84,7 @@ namespace Emberdelve.Flow
                         var cell = nav.CellFromWorld(point + Vector3.right * ((i - (size - 1) * .5f) * 2f));
                         var gridCell = new Vector2Int(cell.x, cell.y);
                         if (!nav.IsWalkable(cell.x, cell.y)
-                            || !DungeonModuleSceneAssembler.TryFindClearSpawnCell(layout, map.transform, gridCell, gridCell, gridCell, out _))
+                            || !map.ClearCell(gridCell))
                         { valid = false; break; }
                         slots[i] = nav.CellCenter(cell.x, cell.y);
                         if (Mathf.Abs(slots[i].y - point.y) > .15f || !swarm.ContainsThroughEnd(slots[i].x, slots[i].z, .75f)
@@ -88,7 +96,7 @@ namespace Emberdelve.Flow
                     candidates.Add(new PortalLocation(point.x, point.z)); footprints[new Vector2Int(x, z)] = slots;
                 }
             }
-            ulong raidSeed = director.Session?.RaidSeed ?? unchecked((uint)map.CopyAppliedPlan().Seed);
+            ulong raidSeed = director.EncounterSeed ?? unchecked((uint)map.CopyAppliedPlan().Seed);
             var portalRng = new DeterministicRng(RngMix.Combine(RngMix.Combine(raidSeed, RngMix.HashString("royale-portals")), (ulong)floor));
             if (!DescentPortalPlacement.TryChoose(swarm, candidates, floor == 3 ? 1 : 3, clearance, clearance * 2 + 2,
                 portalRng.NextUInt32(), out var anchors))
@@ -144,7 +152,7 @@ namespace Emberdelve.Flow
         private void UpdateLocalBoundary()
         {
             if (Application.isBatchMode || PlayerView.SceneMode == LaunchMode.Client || _director == null) return;
-            var actor = _director.Player;
+            var actor = _director.LocalSession?.Traveler;
             var session = _director.SessionOf(actor);
             if (actor == null || session == null || session.Floor != _floor || !actor.IsInPlay || actor.IsDead
                 || !_director.IsRoyaleFloorOpen(_floor) || !TrySample(out var sample))
@@ -172,7 +180,7 @@ namespace Emberdelve.Flow
             float damageSeconds = Mathf.Min(1f, elapsed - _lastDamageAt); _lastDamageAt = elapsed;
             foreach (var session in new List<PlayerSession>(_director.Players))
             {
-                var rig = session.Rig;
+                var rig = session.Traveler;
                 if (session.Floor != _floor || !session.IsRunning || rig == null || rig.IsDead || !rig.IsInPlay
                     || zone.Contains(rig.transform.position.x, rig.transform.position.z)) continue;
                 rig.ApplyDamage(new DamageInfo((float)zone.DamagePerSecond * damageSeconds, rig.transform.position,

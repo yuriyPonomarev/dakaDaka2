@@ -3,18 +3,18 @@ using Emberdelve.Data;
 using System;
 using System.Collections.Generic;
 using Emberdelve.Core;
-using Emberdelve.Flow;
-using Emberdelve.Interaction;
-using Emberdelve.Level;
+using Emberdelve.Player;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace Emberdelve.UI
 {
+    public enum SpawnTab { Enemies, Chests, Loot }
+
     internal sealed class DeveloperSpawnPanel
     {
-        private enum Tab { Enemies, Chests, Loot }
+
 
         private static readonly Color Paper = new Color(.94f, .89f, .8f);
         private static readonly Color ButtonColor = new Color(.22f, .18f, .13f);
@@ -24,30 +24,30 @@ namespace Emberdelve.UI
         private RectTransform _rows;
         private UnityEngine.UI.ScrollRect _scroll;
         private UnityEngine.UI.Text _status;
-        private RunDirector _director;
-        private DeveloperRaidSpawner _spawner;
-        private Tab _tab;
+        private IHudSession _director;
+        private ISpawnEntries _spawner;
+        private SpawnTab _tab;
 
         public DeveloperSpawnPanel(Transform hud) => _hud = hud;
 
         public bool IsOpen { get; private set; }
 
-        public void Tick(RunDirector director)
+        public void Tick(IHudSession director)
         {
             var keyboard = Keyboard.current;
             bool toggle = keyboard != null && keyboard.f8Key.wasPressedThisFrame;
             if (IsOpen)
             {
                 if (toggle || (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
-                    || !DeveloperRaidSpawner.CanSpawn(director)) Close();
+                    || !HudController.Events.CanSpawn(director)) Close();
                 return;
             }
-            if (!toggle || !DeveloperRaidSpawner.CanSpawn(director) || director.InventoryOpen) return;
+            if (!toggle || !HudController.Events.CanSpawn(director) || director.InventoryOpen) return;
 
             if (_director != director)
             {
                 _director = director;
-                _spawner = new DeveloperRaidSpawner(director);
+                _spawner = HudController.Events.Spawner(director);
             }
             if (_window == null) Build();
             _window.SetAsLastSibling();
@@ -81,8 +81,8 @@ namespace Emberdelve.UI
             Rect((RectTransform)close.transform, 74f, 32f, 166f, -28f);
             for (int i = 0; i < _tabs.Length; i++)
             {
-                Tab tab = (Tab)i;
-                var button = UiFactory.CreateButton(_window, tab + "Tab", tab.ToString(), () => Show(tab),
+                SpawnTab tab = (SpawnTab)i;
+                var button = UiFactory.CreateButton(_window, tab + "SpawnTab", tab.ToString(), () => Show(tab),
                     new Vector2(130f, 35f), ButtonColor, Paper, 15);
                 Rect((RectTransform)button.transform, 130f, 35f, (i - 1) * 138f, -75f);
                 _tabs[i] = button;
@@ -115,7 +115,7 @@ namespace Emberdelve.UI
             Rect(_status.rectTransform, 402f, 43f, 0f, -442f);
         }
 
-        private void Show(Tab tab)
+        private void Show(SpawnTab tab)
         {
             _tab = tab;
             for (int i = 0; i < _tabs.Length; i++)
@@ -127,42 +127,7 @@ namespace Emberdelve.UI
                 child.SetParent(null, false);
                 UnityEngine.Object.Destroy(child.gameObject);
             }
-            var layout = _director.Layout;
-            switch (tab)
-            {
-                case Tab.Enemies:
-                    var seen = new HashSet<string>();
-                    foreach (var spec in layout.enemySpawns)
-                    {
-                        var enemy = spec?.enemy;
-                        if (enemy == null || !seen.Add(enemy.enemyId)) continue;
-                        // each monster in its own body (the old mannequin skeletons are out of the game, owner 8 Dec 2026)
-                        AddEntry(enemy.displayName, () => _spawner.SpawnEnemy(enemy, EnemyData.VisualVariantFor(enemy, 0)));
-                    }
-                    const string knightPath = "Emberdelve/Developer/Enemy_OathbrokenKnight";
-                    var knight = Resources.Load<EnemyData>(knightPath);
-                    var knightVisual = Resources.Load<GameObject>(knightPath + "_Visual");
-                    if (knight != null && knightVisual != null)
-                        AddEntry(knight.displayName, () => _spawner.SpawnEnemy(knight, knightVisual));
-                    break;
-                case Tab.Chests:
-                    var variants = new HashSet<ChestVariant>();
-                    var visuals = ChestVisualSet.Load();
-                    foreach (var spec in layout.chestSpawns)
-                    {
-                        if (spec?.lootTable == null || !variants.Add(spec.variant)) continue;
-                        AddEntry(spec.variant + " chest", () => _spawner.SpawnChest(spec, false));
-                        if (visuals != null && visuals.Find(spec.variant)?.alternateModel != null)
-                            AddEntry(spec.variant + " chest (alternate)", () => _spawner.SpawnChest(spec, true));
-                    }
-                    break;
-                case Tab.Loot:
-                    var catalog = _director.Config.itemCatalog;
-                    if (catalog != null)
-                        foreach (var item in catalog.Items)
-                            if (item != null) AddEntry(item.displayName, () => _spawner.SpawnLoot(item));
-                    break;
-            }
+            _spawner.Populate(tab, AddEntry);
             LayoutRebuilder.ForceRebuildLayoutImmediate(_rows);
             _scroll.StopMovement();
             _scroll.verticalNormalizedPosition = 1f;

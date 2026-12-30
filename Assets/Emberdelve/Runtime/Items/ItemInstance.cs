@@ -168,7 +168,7 @@ namespace Emberdelve.Items
     /// These are local trusted building blocks. They validate an item against a catalog this process trusts;
     /// they do not authorize a client to own, create or hand over an item.
     /// </summary>
-    public sealed class ItemInstance : IItemDescription
+    public sealed class ItemInstance : IBagItem
     {
         private static readonly AffixRecord[] NoAffixes = new AffixRecord[0];
 

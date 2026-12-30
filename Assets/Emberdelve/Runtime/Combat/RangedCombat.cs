@@ -23,7 +23,7 @@ namespace Emberdelve.Combat
     /// (and so the same authority validation) the offline game uses. Update never reads the input device of a remote-driven Fighter.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class RangedCombat : MonoBehaviour, Emberdelve.Player.IPreviewRanged
+    public sealed class RangedCombat : MonoBehaviour, Level.ITrainingRanged, Emberdelve.Player.IPreviewRanged
     {
         private const int MaxRayResults = 16;
         private static readonly RaycastHit[] _rayBuffer = new RaycastHit[MaxRayResults];

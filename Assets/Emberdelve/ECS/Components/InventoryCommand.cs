@@ -1,8 +1,6 @@
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
 using Emberdelve.Core;
 using Emberdelve.Data;
-using Emberdelve.Player;
 using UnityEngine;
 
 namespace Emberdelve.Items
@@ -77,7 +75,8 @@ namespace Emberdelve.Items
 
         public bool IsStructurallyValid(out string reason)
         {
-            if (OwnerPlayerId == GameEvents.NoPlayer || Sequence == 0)
+            // Zero addresses a broadcast and cannot own an inventory.
+            if (OwnerPlayerId == 0 || Sequence == 0)
             {
                 reason = "inventory command has no owner or sequence";
                 return false;
@@ -204,7 +203,6 @@ namespace Emberdelve.Items
             Vector2Int destinationCell, EquipmentSlot destinationSlot, Guid expectedSourceGearUid,
             Guid expectedTargetGearUid, out InventoryCommand command, out string reason, int amount = 0);
 
-        InventoryCommandResult Submit(PlayerRig requester, InventoryCommand command);
+        InventoryCommandResult Submit(IBagOwner requester, InventoryCommand command);
     }
 }
-#endif

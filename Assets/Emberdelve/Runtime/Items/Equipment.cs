@@ -55,8 +55,14 @@ namespace Emberdelve.Items
     /// reports it through <see cref="BeginWeaponSet"/> / <see cref="CompleteWeaponSet"/>.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class Equipment : MonoBehaviour, Emberdelve.Components.IArmorSource
+    public sealed class Equipment : MonoBehaviour, Emberdelve.Components.IArmorSource, IWornView, ITrainingOutfit
     {
+        IItemCard IWornView.Equipped(EquipmentSlot slot) => Equipped(slot);
+        IBagItem IWornView.EquippedInstance(EquipmentSlot slot) => EquippedInstance(slot);
+        bool IWornView.IsEquipped(IItemCard item) => IsEquipped(item as ItemData);
+        bool IWornView.TryChooseSlot(IItemCard item, EquipmentSlot requested, out EquipmentSlot slot, out string reason) =>
+            TryChooseSlot(item as ItemData, requested, out slot, out reason);
+
         /// <summary>
         /// Length of the slot arrays: one entry per <see cref="EquipmentSlot"/> numeric value (index 0 is None
         /// and never holds anything), derived from the enum's highest value so appending a slot to the enum
@@ -70,7 +76,12 @@ namespace Emberdelve.Items
         /// <summary>Definition-facing view of the same slots, rebuilt from the instances and never a second store.</summary>
         private readonly ItemData[] _slotViews = new ItemData[SlotCount];
 
-        private PlayerRig _rig;
+        private ITrainingInventoryOwner _owner;
+        private ITrainingInventoryOwner _rig
+        {
+            get => _owner as Component != null ? _owner : null;
+            set => _owner = value;
+        }
         private Inventory _inventory;
 
         private readonly List<StatModifier> _modifierScratch = new List<StatModifier>(8);
@@ -120,22 +131,70 @@ namespace Emberdelve.Items
         {
             get
             {
-                if (_rig == null) _rig = GetComponent<PlayerRig>();
+                if (_rig == null) _rig = GetComponent<ITrainingInventoryOwner>();
                 return _rig != null ? _rig.PlayerId : GameEvents.NoPlayer;
             }
         }
 
         private void Awake()
         {
-            _rig = GetComponent<PlayerRig>();
+            _rig = GetComponent<ITrainingInventoryOwner>();
             _inventory = GetComponent<Inventory>();
         }
 
-        public void Initialize(PlayerRig rig)
+        ItemCatalog ITrainingOutfit.Catalog => BagPartner()?.Catalog;
+        bool ITrainingOutfit.HasOffhand => EquippedInstance(EquipmentSlot.OffHand) != null;
+        void ITrainingOutfit.FillVitals() => _rig.InitializeVitals();
+
+        /// <summary>Mints the item into the bag, wears it in the slot and discards whatever it displaced (the kit piece, a shield).</summary>
+        string ITrainingOutfit.Wear(ItemData item, EquipmentSlot slot)
+        {
+            Inventory bag = BagPartner();
+            ItemInstance current = EquippedInstance(slot);
+            if (current != null && current.Definition == item) return item.itemId;
+
+            var before = new HashSet<Guid>();
+            for (int i = 0; i < bag.Slots.Count; i++) { var instance = bag.InstanceAt(i); if (instance != null) before.Add(instance.Uid); }
+            var displaced = new List<Guid>();
+            foreach (EquipmentSlot s in new[] { slot, EquipmentSlots.OffHandOf(EquipmentSlots.SetOf(slot)) })
+            {
+                var worn = EquippedInstance(s);
+                if (worn != null) displaced.Add(worn.Uid);
+            }
+
+            if (!bag.TryAdd(item, 1, out string reason)) return item.itemId + "(no room: " + reason + ")";
+            int index = -1;
+            for (int i = 0; i < bag.Slots.Count && index < 0; i++) { var instance = bag.InstanceAt(i); if (instance != null && !before.Contains(instance.Uid)) index = i; }
+            if (index < 0) return item.itemId + "(not minted)";
+            if (!TryEquipFromInventory(index, slot, out reason))
+            {
+                bag.TryRemoveAt(index, 1);
+                return item.itemId + "(refused: " + reason + ")";
+            }
+            foreach (Guid uid in displaced)
+            {
+                int left = bag.IndexOfInstance(uid);
+                if (left >= 0) bag.TryRemoveAt(left, 1);
+            }
+            return item.itemId;
+        }
+
+        string ITrainingOutfit.TakeOff(EquipmentSlot slot)
+        {
+            Inventory bag = BagPartner();
+            ItemInstance worn = EquippedInstance(slot);
+            if (worn == null) return null;
+            if (!TryUnequip(slot, out string reason)) return "-" + worn.Definition.itemId + "(kept: " + reason + ")";
+            int left = bag.IndexOfInstance(worn.Uid);
+            if (left >= 0) bag.TryRemoveAt(left, 1);
+            return "-" + worn.Definition.itemId;
+        }
+
+        public void Initialize(ITrainingInventoryOwner rig)
         {
             if (_inventory != null && !_inventory.CanCommitRevision(out _)) return;
-            _rig = rig != null ? rig : GetComponent<PlayerRig>();
-            _inventory = _rig != null && _rig.Inventory != null ? _rig.Inventory : GetComponent<Inventory>();
+            _rig = rig != null ? rig : GetComponent<ITrainingInventoryOwner>();
+            _inventory = _rig != null && _rig.Inventory is Inventory bag ? bag : GetComponent<Inventory>();
         }
 
         /// <summary>Finds or adds the equipment component on a rig, so an older scene still works.</summary>
@@ -346,10 +405,10 @@ namespace Emberdelve.Items
             }
 
             // D1b: the main-hand weapon cannot change while its wielder is mid-attack (same lock as the swap input).
-            if (item.GrantsWeapon && item.equipSlot != EquipmentSlot.OffHand && _rig.Loadout != null && _rig.Loadout.IsActionLocked)
+            if (item.GrantsWeapon && item.equipSlot != EquipmentSlot.OffHand && _rig.Hands != null && _rig.Hands.IsActionLocked)
             {
                 reason = "cannot change weapons during an attack";
-                GameEvents.RaiseToast(OwnerId, _rig.Loadout.ActionLockMessage);
+                GameEvents.RaiseToast(OwnerId, _rig.Hands.ActionLockMessage);
                 return false;
             }
 
@@ -552,7 +611,7 @@ namespace Emberdelve.Items
         {
             internal int ActiveSet;
             internal WeaponData Offhand;
-            internal ClassLoadout.DropHandSnapshot Hands;
+            internal IHandRollback Hands;
         }
 
         /// <summary>
@@ -562,7 +621,7 @@ namespace Emberdelve.Items
         /// </summary>
         public bool KitIsItems => _kitIsItems;
 
-        private WeaponData Fists => _rig != null && _rig.Loadout != null ? _rig.Loadout.Unarmed : null;
+        private WeaponData Fists => _rig != null && _rig.Hands != null ? _rig.Hands.Unarmed : null;
 
         /// <summary>U5A: starts seeding the class kit: clears the four hand slots (no bag, no revision: a class apply is a run start).</summary>
         internal void BeginKit()
@@ -725,7 +784,7 @@ namespace Emberdelve.Items
 
             if (isSwap)
             {
-                ConsumableChannel channel = _rig != null ? _rig.GetComponent<ConsumableChannel>() : null;
+                IPreviewChannel channel = _rig != null ? GetComponent<IPreviewChannel>() : null;
                 if (channel != null) channel.Cancel("swapped weapons");
             }
 
@@ -771,7 +830,7 @@ namespace Emberdelve.Items
                 return false;
             }
 
-            ClassLoadout loadout = _rig.Loadout;
+            ITrainingHands loadout = _rig.Hands;
             if (loadout == null)
             {
                 reason = "no weapon loadout";
@@ -818,7 +877,7 @@ namespace Emberdelve.Items
         {
             // Set 1 (the original hands) is never refused here - an empty hand has always meant "the class weapon" - and a bare
             // bag/equipment pair with no rig to drive has no hand to check.
-            if (set == 0 || _rig == null || _rig.Loadout == null) return true;
+            if (set == 0 || _rig == null || _rig.Hands == null) return true;
 
             EquipmentSlot hand = EquipmentSlots.MainHandOf(set);
             if (validated != null)
@@ -841,7 +900,7 @@ namespace Emberdelve.Items
         {
             if (set < 0 || set >= EquipmentSlots.WeaponSetCount) return;
 
-            ClassLoadout loadout = _rig != null ? _rig.Loadout : null;
+            ITrainingHands loadout = _rig != null ? _rig.Hands : null;
             _quietSetChange++;
             try
             {
@@ -911,7 +970,7 @@ namespace Emberdelve.Items
             RecomputeSlots();
             RefreshStats();
             if (changed) revisionOwner.CommitRevision();
-            if (reseedKit && _kitIsItems && _rig != null && _rig.Loadout != null) _rig.Loadout.ReseedKit(); // U5A: a clear is a reset to the starting kit
+            if (reseedKit && _kitIsItems && _rig != null && _rig.Hands != null) _rig.Hands.ReseedKit(); // U5A: a clear is a reset to the starting kit
         }
 
         /// <summary>
@@ -994,7 +1053,7 @@ namespace Emberdelve.Items
         internal Inventory BagPartner()
         {
             if (_inventory != null) return _inventory;
-            if (_rig != null && _rig.Inventory != null) return _rig.Inventory;
+            if (_rig != null && _rig.Inventory != null) return _rig.Inventory as Inventory;
             return GetComponent<Inventory>();
         }
 
@@ -1219,11 +1278,10 @@ namespace Emberdelve.Items
                 return;
             }
 
-            ClassLoadout loadout = _rig != null ? _rig.Loadout : null;
+            ITrainingHands loadout = _rig != null ? _rig.Hands : null;
             if (loadout != null)
             {
-                if (publishEvents) loadout.TryReplaceWeaponSlot(set, item.grantedWeapon);
-                else loadout.TryReplaceWeaponSlotSilently(set, item.grantedWeapon);
+                loadout.Replace(set, item.grantedWeapon, publishEvents);
             }
         }
 
@@ -1272,10 +1330,10 @@ namespace Emberdelve.Items
             }
 
             // D1b: the main-hand weapon cannot change while its wielder is mid-attack (same lock as the swap input).
-            if (item.GrantsWeapon && item.equipSlot != EquipmentSlot.OffHand && _rig.Loadout != null && _rig.Loadout.IsActionLocked)
+            if (item.GrantsWeapon && item.equipSlot != EquipmentSlot.OffHand && _rig.Hands != null && _rig.Hands.IsActionLocked)
             {
                 reason = "cannot change weapons during an attack";
-                GameEvents.RaiseToast(OwnerId, _rig.Loadout.ActionLockMessage);
+                GameEvents.RaiseToast(OwnerId, _rig.Hands.ActionLockMessage);
                 return false;
             }
 
@@ -1328,14 +1386,13 @@ namespace Emberdelve.Items
                 return;
             }
 
-            ClassLoadout loadout = _rig != null ? _rig.Loadout : null;
+            ITrainingHands loadout = _rig != null ? _rig.Hands : null;
             if (loadout == null) return;
 
             WeaponData classWeapon = set == 0 ? data.primaryWeapon : data.secondaryWeapon;
             if (classWeapon != null)
             {
-                if (publishEvents) loadout.TryReplaceWeaponSlot(set, classWeapon);
-                else loadout.TryReplaceWeaponSlotSilently(set, classWeapon);
+                loadout.Replace(set, classWeapon, publishEvents);
             }
             else if (set == 1)
             {
@@ -1343,8 +1400,7 @@ namespace Emberdelve.Items
                 _quietSetChange++;
                 try
                 {
-                    if (publishEvents) loadout.ClearSecondaryWeapon();
-                    else loadout.ClearSecondaryWeaponSilently();
+                    loadout.ClearSecondary(publishEvents);
                 }
                 finally { _quietSetChange--; }
             }
@@ -1384,7 +1440,7 @@ namespace Emberdelve.Items
                 return;
             }
 
-            ClassLoadout loadout = _rig.Loadout;
+            ITrainingHands loadout = _rig.Hands;
             if (loadout == null) return;
 
             if (set == 0)
@@ -1392,8 +1448,7 @@ namespace Emberdelve.Items
                 WeaponData fists = Fists;
                 if (fists != null)
                 {
-                    if (publishEvents) loadout.TryReplaceWeaponSlot(0, fists);
-                    else loadout.TryReplaceWeaponSlotSilently(0, fists);
+                    loadout.Replace(0, fists, publishEvents);
                 }
             }
             else
@@ -1401,8 +1456,7 @@ namespace Emberdelve.Items
                 _quietSetChange++;
                 try
                 {
-                    if (publishEvents) loadout.ClearSecondaryWeapon();
-                    else loadout.ClearSecondaryWeaponSilently();
+                    loadout.ClearSecondary(publishEvents);
                 }
                 finally { _quietSetChange--; }
             }
@@ -1471,7 +1525,7 @@ namespace Emberdelve.Items
             }
 
             ItemInstance worn = _gear[index];
-            if (worn.Definition.GrantsWeapon && !EquipmentSlots.IsOffHand(slot) && _rig.Loadout != null && _rig.Loadout.IsActionLocked)
+            if (worn.Definition.GrantsWeapon && !EquipmentSlots.IsOffHand(slot) && _rig.Hands != null && _rig.Hands.IsActionLocked)
             {
                 reason = "cannot change weapons during an attack";
                 return false;
@@ -1481,7 +1535,7 @@ namespace Emberdelve.Items
             {
                 ActiveSet = _activeSet,
                 Offhand = _rig.OffhandWeapon,
-                Hands = _rig.Loadout != null ? _rig.Loadout.CaptureDropHandSnapshot() : null
+                Hands = _rig.Hands != null ? _rig.Hands.CaptureHands() : null
             };
 
             _gear[index] = null;
@@ -1533,7 +1587,7 @@ namespace Emberdelve.Items
                     {
                         try { _rig.SetOffhandWeapon(snapshot.Offhand); }
                         catch (Exception exception) { restorationFault = "offhand restore threw: " + exception.Message; }
-                        try { _rig.Loadout?.RestoreDropHandSnapshot(snapshot.Hands); }
+                        try { if (_rig.Hands != null) snapshot.Hands?.Restore(); }
                         catch (Exception exception)
                         {
                             if (restorationFault == null) restorationFault = "hand restore threw: " + exception.Message;
@@ -1562,7 +1616,7 @@ namespace Emberdelve.Items
 
             bool handMatches = snapshot == null || (_activeSet == snapshot.ActiveSet &&
                 (_rig == null || (ReferenceEquals(_rig.OffhandWeapon, snapshot.Offhand) &&
-                                  (_rig.Loadout == null || _rig.Loadout.MatchesDropHandSnapshot(snapshot.Hands)))));
+                                  (_rig.Hands == null || snapshot.Hands != null && snapshot.Hands.Matches(_rig.Hands)))));
             if (!ReferenceEquals(_gear[index], instance) || !handMatches || restorationFault != null)
             {
                 reason = restorationFault ?? "the equipment hand snapshot could not be fully restored";

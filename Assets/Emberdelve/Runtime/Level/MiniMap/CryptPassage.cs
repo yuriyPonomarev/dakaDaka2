@@ -39,16 +39,16 @@ namespace DakaDaka.CryptDemo
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         public static DungeonDoorInteractable Install(Transform parent, PlannedSocket socket, MiniMapPlan plan,
-            GameObject wall, CryptRoomDetails art, RunDirector director, bool libraryOnB)
+            GameObject wall, IPreviewRoomArt art, Emberdelve.Player.IPreviewSealHost director, bool libraryOnB)
         {
             // The handle lives on the reveal facing the library when possible. Positive local
             // Z points through the wall, so the far face cannot reach the handle through stone.
             Vector3 into = libraryOnB ? -socket.intoA : socket.intoA;
             int cell = libraryOnB ? socket.cellB : socket.cellA;
             var rotation = Quaternion.LookRotation(-into);
-            var lever = CryptRoomDetails.PassageChild(parent, "Hidden passage");
+            var lever = PassageChild(parent, "Hidden passage");
             lever.SetPositionAndRotation(socket.position + rotation * new Vector3(1.23f,1.21f,-.64f), rotation);
-            var panel = CryptRoomDetails.PassageChild(lever,"Concealed_Stone_Panel");
+            var panel = PassageChild(lever,"Concealed_Stone_Panel");
             panel.position = socket.position;
             foreach (int side in new[] { -1, 1 })
             {
@@ -59,14 +59,14 @@ namespace DakaDaka.CryptDemo
             var blocker = panel.gameObject.AddComponent<BoxCollider>();
             blocker.center = Vector3.up*1.35f;
             blocker.size = new Vector3(2f,2.7f,.94f);
-            var probe = CryptRoomDetails.PassageChild(lever,"Lever probe");
+            var probe = PassageChild(lever,"Lever probe");
             probe.gameObject.layer = LayerMask.NameToLayer(GameConfig.InteractLayerName);
             var sensor = probe.gameObject.AddComponent<BoxCollider>();
             sensor.isTrigger = true;
             sensor.center = new Vector3(0,0,-.17f);
             sensor.size = new Vector3(.5f,.77f,.47f);
             art.BuildHandle(lever);
-            var volume = CryptRoomDetails.PassageChild(lever,"Passage reserve");
+            var volume = PassageChild(lever,"Passage reserve");
             volume.gameObject.layer = 2;
             volume.position = socket.position;
             var bounds = volume.gameObject.AddComponent<BoxCollider>();
@@ -79,8 +79,15 @@ namespace DakaDaka.CryptDemo
             if (!door.BindModuleCell(cell%plan.width,cell/plan.width))
                 throw new System.InvalidOperationException("Invalid crypt passage");
             var trap = art.BuildSeal(lever,socket.position);
-            trap.gameObject.AddComponent<CryptEmberSeal>().Configure(door,director);
+            SceneState.InstallSeal(trap,door,director);
             return door;
+
+            static Transform PassageChild(Transform parent, string name)
+            {
+                var child = new GameObject(name).transform;
+                child.SetParent(parent, false);
+                return child;
+            }
         }
 #endif
 

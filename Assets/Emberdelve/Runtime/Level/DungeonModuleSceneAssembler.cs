@@ -21,7 +21,7 @@ namespace Emberdelve.Level
     /// </summary>
     [DefaultExecutionOrder(-11000)]
     [DisallowMultipleComponent]
-    public sealed class DungeonModuleSceneAssembler : MonoBehaviour, IDungeonModulePlanConsumer
+    public sealed class DungeonModuleSceneAssembler : MonoBehaviour, IDungeonModulePlanConsumer, IPreviewMap
     {
         private const int ModulesPerAxis = DungeonModulePlan.Width;
         private const string CatalogResource = "Emberdelve/DungeonModuleCatalog";
@@ -78,7 +78,7 @@ namespace Emberdelve.Level
         private DakaDaka.CryptDemo.MiniMapAssembler.RaidFloor _miniFloor;
         private EnemyAgent[] _initialEnemies = Array.Empty<EnemyAgent>();
         private bool _initialAiSuppressed;
-        private LootPickup[] _initialLoot = Array.Empty<LootPickup>();
+        private IPreviewPickup[] _initialLoot = Array.Empty<IPreviewPickup>();
         private DungeonModulePlan _appliedPlan;
         public RoyalePartyMode? AppliedRoyaleMode => _royaleSpawnMode;
         public DungeonModulePlan CopyAppliedPlan() => _appliedPlan?.WithRoyaleMode(_appliedPlan.RoyaleMode);
@@ -95,7 +95,7 @@ namespace Emberdelve.Level
                 // they are never activated/initialized; a disabled actor cannot satisfy normal readiness.
                 if (_initialAiSuppressed ? enemy.gameObject.activeSelf : !enemy.EnsureRuntimeInitialized()) return false;
             }
-            foreach (var loot in _initialLoot) if (loot == null) return false;
+            foreach (var loot in _initialLoot) if ((loot as Component) == null) return false;
             reason = null; return true;
         }
         public bool AcceptsSessionPlan => !_stagedFloor;
@@ -112,7 +112,7 @@ namespace Emberdelve.Level
             {
                 if (generatedRoot != null) generatedRoot.gameObject.SetActive(false);
                 foreach (var enemy in _initialEnemies) if (enemy != null) enemy.gameObject.SetActive(false);
-                foreach (var loot in _initialLoot) if (loot != null) loot.gameObject.SetActive(false);
+                foreach (var loot in _initialLoot) if ((loot as Component) != null) loot.gameObject.SetActive(false);
             }
         }
 
@@ -337,7 +337,7 @@ namespace Emberdelve.Level
             for (int i = 0; i < overlaps.Length; i++)
             {
                 Collider collider = overlaps[i];
-                if (collider == null || collider.GetComponentInParent<PlayerRig>() != null) continue;
+                if (collider == null || collider.GetComponentInParent<IPreviewBody>() != null) continue;
                 return false;
             }
             return true;
@@ -352,7 +352,7 @@ namespace Emberdelve.Level
             for (int i = 0; i < hits.Length; i++)
             {
                 Collider collider = hits[i].collider;
-                if (collider != null && collider.GetComponentInParent<PlayerRig>() == null) return false;
+                if (collider != null && collider.GetComponentInParent<IPreviewBody>() == null) return false;
             }
             return true;
         }
@@ -377,7 +377,7 @@ namespace Emberdelve.Level
             // scene explicitly built as Modular Crypts opts into plan assembly or the RunDirector gate.
             if (!enableOnOffline) return;
 
-            RunDirector director = FindFirstObjectByType<RunDirector>(FindObjectsInactive.Include);
+            var director = SceneState.FindLayout();
             if (director == null)
             {
                 Debug.LogError("[DungeonModuleSceneAssembler] Modular scene has no RunDirector; gameplay remains unavailable", this);
@@ -408,11 +408,7 @@ namespace Emberdelve.Level
             DungeonModulePlanSession.Changed += OnPlanChanged;
             if (PlayerView.SceneMode == LaunchMode.Offline)
             {
-                RoyalePartyMode mode = RunContext.SelectedRoyaleMode ?? RoyalePartyMode.Solo;
-                RunContext.SelectRoyaleMode(mode);
-                DungeonModulePlanSession.ClearCurrent();
-                ulong raidSeed = RunContext.ResolveRaidSeed(out _);
-                RunContext.SetNextRaidSeed(raidSeed);
+                var (mode, raidSeed) = SceneState.ReservePlan();
                 int seed = unchecked((int)(raidSeed ^ (raidSeed >> 32)));
                 if (DungeonModulePlanner.TryCreate(seed, catalog.Modules, out DungeonModulePlan plan, out string reason))
                     DungeonModulePlanSession.Install(plan.WithRoyaleMode(mode));
@@ -513,7 +509,7 @@ namespace Emberdelve.Level
 
             if (!_stagedFloor && PlayerView.SceneMode != LaunchMode.Client)
             {
-                var authority = FindFirstObjectByType<RunDirector>(FindObjectsInactive.Include);
+                var authority = SceneState.FindLayout();
                 if (authority == null) { reason = "RunDirector is missing"; return false; }
                 if (authority.RoyaleMode != plan.RoyaleMode
                     && (!plan.RoyaleMode.HasValue || !authority.ConfigureRoyale(plan.RoyaleMode.Value)))
@@ -562,7 +558,7 @@ namespace Emberdelve.Level
             Emberdelve.Interaction.WorldLightInteractable.Install(generatedRoot);
             if (!PlaceExistingGameplayActors(out reason)) { ClearGeneratedModules(); return false; }
             if (!ValidateExtractionPlacement(out reason)) { ClearGeneratedModules(); return false; }
-            RunDirector director = FindFirstObjectByType<RunDirector>(FindObjectsInactive.Include);
+            var director = SceneState.FindLayout();
             _appliedPlan = plan.WithRoyaleMode(plan.RoyaleMode);
             _appliedHash = plan.LayoutHash;
             if (director == null || director.Layout != _runtimeLayout || !director.CompleteRuntimeLayoutInstallation())
@@ -600,7 +596,7 @@ namespace Emberdelve.Level
             if (!MiniMapRaidPlan.TryReplan(plan, catalog.Modules, out DakaDaka.CryptDemo.MiniMapPlan mini, out reason)) return false;
             if (PlayerView.SceneMode != LaunchMode.Client)
             {
-                var authority = FindFirstObjectByType<RunDirector>(FindObjectsInactive.Include);
+                var authority = SceneState.FindLayout();
                 if (authority == null) { reason = "RunDirector is missing"; return false; }
                 if (authority.RoyaleMode != plan.RoyaleMode
                     && (!plan.RoyaleMode.HasValue || !authority.ConfigureRoyale(plan.RoyaleMode.Value)))
@@ -641,7 +637,7 @@ namespace Emberdelve.Level
             if (!ValidateNavConnectivity(_runtimeLayout, out reason)) { ClearGeneratedModules(); return false; }
 
             // as the raid's own layout preparation: every process hands the director its run layout
-            RunDirector director = FindFirstObjectByType<RunDirector>(FindObjectsInactive.Include);
+            var director = SceneState.FindLayout();
             if (director == null) { reason = "RunDirector is missing"; ClearGeneratedModules(); return false; }
             if (!director.SetRuntimeLayout(_runtimeLayout)) { reason = "RunDirector already started before module layout install"; ClearGeneratedModules(); return false; }
             director.SetRuntimeDungeonSceneName(SceneManager.GetActiveScene().name);
@@ -693,23 +689,23 @@ namespace Emberdelve.Level
                 foreach (EnemyAgent authored in FindObjectsByType<EnemyAgent>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                     if (!raised.Contains(authored)) { authored.gameObject.SetActive(false); DestroyOwnedObject(authored.gameObject); }
             }
-            LootPickup[] loot = FindObjectsByType<LootPickup>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            IPreviewPickup[] loot = SceneState.FindPickups();
             if (loot.Length > 0 && (_runtimeLayout.lootSpawns == null || _runtimeLayout.lootSpawns.Count < loot.Length))
             { reason = "authored loot exceeds its mini-map placement records"; return false; }
             for (int i = 0; i < loot.Length; i++)
                 loot[i].PlaceAt(_runtimeLayout.CellCenterWorld(_runtimeLayout.lootSpawns[i].cell) + Vector3.up * 0.45f);
-            PlayerRig sceneRig = FindFirstObjectByType<PlayerRig>(FindObjectsInactive.Include);
-            if (sceneRig != null) sceneRig.transform.position = _runtimeLayout.PlayerSpawnWorld(0) + Vector3.up * 0.15f;
-            var director = FindFirstObjectByType<RunDirector>(FindObjectsInactive.Include);
+            Transform sceneRig = SceneState.FindPlayer();
+            if (sceneRig != null) sceneRig.position = _runtimeLayout.PlayerSpawnWorld(0) + Vector3.up * 0.15f;
+            var director = SceneState.FindLayout();
             _initialAiSuppressed = PlayerView.SceneMode != LaunchMode.Client && director != null && !GameConfig.ShouldPopulateRaidWithAi(director.Config);
             foreach (EnemyAgent monster in _miniFloor.monsters)
             {
                 monster.ConfigureNavigationGrid(_runtimeNav);
                 if (_initialAiSuppressed) monster.gameObject.SetActive(false);
             }
-            ExtractionPoint exit = FindFirstObjectByType<ExtractionPoint>(FindObjectsInactive.Include);
+            Transform exit = SceneState.FindExit()?.transform;
             GameObject gate = GameObject.Find("Ember_Gate");
-            Transform moved = gate != null ? gate.transform : exit != null ? exit.transform : null;
+            Transform moved = gate != null ? gate.transform : exit;
             if (moved != null) moved.SetPositionAndRotation(_miniExit, Quaternion.Euler(0f, _miniExitYaw, 0f));
             // The scene anchor stays active for the map acknowledgement. Descent and floor 3
             // borrow its material (including inactive children), never its physical trigger.
@@ -727,7 +723,7 @@ namespace Emberdelve.Level
             { reason = "modular runtime layout or navigation grid is missing"; return false; }
             if (_miniMapFloor)
             {
-                RunDirector miniDirector = FindFirstObjectByType<RunDirector>(FindObjectsInactive.Include);
+                var miniDirector = SceneState.FindLayout();
                 if (miniDirector == null || miniDirector.Layout != _runtimeLayout || !miniDirector.RuntimeLayoutInstallationComplete)
                 { reason = "RunDirector has not committed the runtime mini-map layout"; return false; }
                 return ValidateNavConnectivity(_runtimeLayout, out reason) && ValidateExtractionPlacement(out reason);
@@ -735,7 +731,7 @@ namespace Emberdelve.Level
             if (!DungeonDoorwaySpawner.ValidateBuilt(plan, _moduleRoots, out reason)) return false;
             if (_stagedFloor)
                 return ValidateClosureState(plan, out reason) && ValidateNavConnectivity(_runtimeLayout, out reason);
-            RunDirector director = FindFirstObjectByType<RunDirector>(FindObjectsInactive.Include);
+            var director = SceneState.FindLayout();
             if (director == null || director.Layout != _runtimeLayout || !director.RuntimeLayoutInstallationComplete)
             { reason = "RunDirector has not committed the runtime modular layout"; return false; }
             if (PlayerView.SceneMode != LaunchMode.Client && director.RoyaleMode != plan.RoyaleMode)
@@ -806,7 +802,7 @@ namespace Emberdelve.Level
             if (!ValidateNavConnectivity(_runtimeLayout, out reason)) return false;
             if (_stagedFloor) return true;
 
-            RunDirector director = FindFirstObjectByType<RunDirector>(FindObjectsInactive.Include);
+            var director = SceneState.FindLayout();
             if (director == null) { reason = "RunDirector is missing"; return false; }
             if (!director.SetRuntimeLayout(_runtimeLayout)) { reason = "RunDirector already started before module layout install"; return false; }
             director.SetRuntimeDungeonSceneName(SceneManager.GetActiveScene().name);
@@ -945,7 +941,10 @@ namespace Emberdelve.Level
 
         // The normal anchor failed at admission. Search at most three traversable steps
         // inside its room in fixed breadth-first order, keeping the initial party rules.
-        internal IEnumerable<Vector2Int> InitialBotAlternatives(int index, IReadOnlyList<Vector2Int> seats)
+        bool IPreviewMap.ClearCell(Vector2Int cell) =>
+            TryFindClearSpawnCell(RuntimeLayout, transform, cell, cell, cell, out _);
+
+        public IEnumerable<Vector2Int> InitialBotAlternatives(int index, IReadOnlyList<Vector2Int> seats)
         {
             if (!_royaleSpawnMode.HasValue || _runtimeNav == null) yield break;
             var anchor = _runtimeLayout.playerSpawns[index];
@@ -1018,7 +1017,7 @@ namespace Emberdelve.Level
                     if (!hit.transform.IsChildOf(generatedRoot)) continue;
                     if (blockedAnchor != null && (Array.IndexOf(blockedAnchor, hit.collider) >= 0
                         || hit.rigidbody != null || hit.collider.GetComponentInParent<EnemyAgent>() != null
-                        || hit.collider.GetComponentInParent<PlayerRig>() != null)) continue;
+                        || hit.collider.GetComponentInParent<IPreviewBody>() != null)) continue;
                     covered = true;
                     break;
                 }
@@ -1134,7 +1133,7 @@ namespace Emberdelve.Level
             Vector3 point = _runtimeLayout.CellCenterWorld(cell) + Vector3.up * .15f;
             foreach (Collider hit in Physics.OverlapCapsule(point + Vector3.up * .38f, point + Vector3.up * 1.44f, .36f,
                          Physics.AllLayers, QueryTriggerInteraction.Ignore))
-                if (hit != null && hit.GetComponentInParent<PlayerRig>() == null && hit.GetComponentInParent<EnemyAgent>() == null) return true;
+                if (hit != null && hit.GetComponentInParent<IPreviewBody>() == null && hit.GetComponentInParent<EnemyAgent>() == null) return true;
             return false;
         }
 
@@ -1217,7 +1216,7 @@ namespace Emberdelve.Level
         private bool ValidateExtractionPlacement(out string reason)
         {
             reason = string.Empty;
-            ExtractionPoint point = FindFirstObjectByType<ExtractionPoint>(FindObjectsInactive.Include);
+            var point = SceneState.FindExit();
             if (point == null || !point.isActiveAndEnabled)
             { reason = "modular scene has no active extraction interactable"; return false; }
             Vector3 expected = _miniMapFloor ? _miniExit : ModuleCenter(DungeonModulePlan.Width - 1, DungeonModulePlan.Height - 1, _runtimeLayout.CellSize);
@@ -1244,7 +1243,7 @@ namespace Emberdelve.Level
                 {
                     var spec = layout.chestSpawns[i];
                     if (spec == null) continue;
-                    if (!TryContentCell(layout, plan, rooms, i, 0, ChestSpawner.SizeFor(spec.variant), occupied, out spec.cell))
+                    if (!TryContentCell(layout, plan, rooms, i, 0, ChestKinds.SizeFor(spec.variant), occupied, out spec.cell))
                     { reason = ContentLocationFailure("chest", i, plan, rooms); return false; }
                 }
             if (layout.lootSpawns != null)
@@ -1288,7 +1287,7 @@ namespace Emberdelve.Level
                     { reason = "Secret cache requires a chest anchor and an authored loot table: " + secret.DoorId; return false; }
                     Vector2Int cell = layout.CellFromWorld(anchor.position);
                     Vector3 position = layout.CellCenterWorld(cell);
-                    Vector3 size = ChestSpawner.SizeFor(template.variant);
+                    Vector3 size = ChestKinds.SizeFor(template.variant);
                     if (Vector3.Distance(position, anchor.position) > .1f ||
                         !secret.ContainsSecretRoomPoint(position) ||
                         !TryFindContentCell(layout, _moduleRoots[i], cell, cell, cell, size, out _, occupied, IsReachableGroundCell, true))
@@ -1404,7 +1403,7 @@ namespace Emberdelve.Level
         {
             reason = string.Empty;
             EnemyAgent[] enemies = FindObjectsByType<EnemyAgent>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            LootPickup[] loot = FindObjectsByType<LootPickup>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            IPreviewPickup[] loot = SceneState.FindPickups();
             if ((enemies.Length > 0 && (_runtimeLayout.enemySpawns == null || _runtimeLayout.enemySpawns.Count < enemies.Length)) ||
                 (loot.Length > 0 && (_runtimeLayout.lootSpawns == null || _runtimeLayout.lootSpawns.Count < loot.Length)))
             { reason = "authored gameplay actors exceed their remapped placement records"; return false; }
@@ -1418,10 +1417,10 @@ namespace Emberdelve.Level
             int bossSlot = _runtimeLayout.enemySpawns?.FindIndex(spec => spec != null && spec.enemy != null && spec.enemy.IsCinderWarden) ?? -1;
             if (bossActor >= 0 && bossSlot >= 0 && bossSlot < enemies.Length && bossActor != bossSlot)
                 (enemies[bossSlot], enemies[bossActor]) = (enemies[bossActor], enemies[bossSlot]);
-            PlayerRig sceneRig = FindFirstObjectByType<PlayerRig>(FindObjectsInactive.Include);
-            if (sceneRig != null) sceneRig.transform.position = _runtimeLayout.PlayerSpawnWorld(0) + Vector3.up * 0.15f;
+            Transform sceneRig = SceneState.FindPlayer();
+            if (sceneRig != null) sceneRig.position = _runtimeLayout.PlayerSpawnWorld(0) + Vector3.up * 0.15f;
 
-            var director = FindFirstObjectByType<RunDirector>(FindObjectsInactive.Include);
+            var director = SceneState.FindLayout();
             _initialAiSuppressed = PlayerView.SceneMode != LaunchMode.Client && director != null
                 && !GameConfig.ShouldPopulateRaidWithAi(director.Config);
 
@@ -1448,7 +1447,7 @@ namespace Emberdelve.Level
                     EnemySpawnSpec spec = _runtimeLayout.enemySpawns[i];
                     if (spec == null || spec.enemy == null) { reason = "layout monster record " + i + " has no definition"; return false; }
                     GameObject visual = Resources.Load<GameObject>("Emberdelve/NetEnemyVisuals/EnemyVisual_" + Emberdelve.Data.EnemyData.VisualVariantFor(spec.enemy, i));
-                    EnemyAgent agent = EnemyAgent.CreateForFloor(spec.enemy, _runtimeNav, director.Config, director, parent,
+                    EnemyAgent agent = EnemyAgent.CreateForFloor(spec.enemy, _runtimeNav, director.Config, director as MonoBehaviour, parent,
                         _runtimeLayout.CellCenterWorld(spec.cell), visual, "Enemy_" + spec.enemy.displayName + "_" + i);
                     if (agent == null) { reason = "could not create layout monster " + i + " (" + spec.enemy.displayName + ")"; return false; }
                     if (_initialAiSuppressed) agent.gameObject.SetActive(false);
@@ -1460,10 +1459,10 @@ namespace Emberdelve.Level
             for (int i = 0; i < loot.Length; i++)
                 loot[i].PlaceAt(_runtimeLayout.CellCenterWorld(_runtimeLayout.lootSpawns[i].cell) + Vector3.up * 0.45f);
 
-            ExtractionPoint exit = FindFirstObjectByType<ExtractionPoint>(FindObjectsInactive.Include);
+            Transform exit = SceneState.FindExit()?.transform;
             GameObject gate = GameObject.Find("Ember_Gate");
             if (gate != null) gate.transform.position = ModuleCenter(DungeonModulePlan.Width - 1, DungeonModulePlan.Height - 1, _runtimeLayout.CellSize);
-            else if (exit != null) exit.transform.position = ModuleCenter(DungeonModulePlan.Width - 1, DungeonModulePlan.Height - 1, _runtimeLayout.CellSize);
+            else if (exit != null) exit.position = ModuleCenter(DungeonModulePlan.Width - 1, DungeonModulePlan.Height - 1, _runtimeLayout.CellSize);
             _initialEnemies = enemies; _initialLoot = loot;
             return true;
         }

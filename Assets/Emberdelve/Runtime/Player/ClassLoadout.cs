@@ -20,7 +20,7 @@ namespace Emberdelve.Player
     /// Switching only changes which component is live and which weapon the rig reports as its main hand.
     /// Damage still goes exclusively through the combat authority.
     /// </summary>
-    public sealed class ClassLoadout : MonoBehaviour, ITrainingLoadout
+    public sealed class ClassLoadout : MonoBehaviour, ITrainingLoadout, ITrainingHands
     {
         private const int SlotCapacity = 2;
 
@@ -408,8 +408,18 @@ namespace Emberdelve.Player
             return inventory == null || inventory.CanCommitRevision(out _);
         }
 
-        internal sealed class DropHandSnapshot
+        void ITrainingHands.ReseedKit() => ReseedKit();
+        void ITrainingHands.Replace(int slot, WeaponData weapon, bool publish) => TryReplaceWeaponSlotCore(slot, weapon, publish);
+        void ITrainingHands.ClearSecondary(bool publish) => ClearSecondaryWeaponCore(publish);
+        IHandRollback ITrainingHands.CaptureHands() => CaptureDropHandSnapshot();
+
+        internal sealed class DropHandSnapshot : IHandRollback
         {
+            private readonly ClassLoadout _owner;
+            internal DropHandSnapshot(ClassLoadout owner) => _owner = owner;
+            public void Restore() => _owner.RestoreDropHandSnapshot(this);
+            public bool Matches(ITrainingHands owner) => ReferenceEquals(owner, _owner) && _owner.MatchesDropHandSnapshot(this);
+
             internal WeaponData[] Weapons;
             internal int ActiveSlot;
             internal int ChangeCount;
@@ -421,7 +431,7 @@ namespace Emberdelve.Player
 
         internal DropHandSnapshot CaptureDropHandSnapshot()
         {
-            var snapshot = new DropHandSnapshot
+            var snapshot = new DropHandSnapshot(this)
             {
                 Weapons = (WeaponData[])_slots.Clone(),
                 ActiveSlot = _activeSlot,

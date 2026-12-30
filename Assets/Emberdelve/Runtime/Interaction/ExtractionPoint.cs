@@ -40,7 +40,7 @@ namespace Emberdelve.Interaction
     /// duration asks the run layer to finish the run; the run layer decides the outcome.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class ExtractionPoint : MonoBehaviour, IInteractable, IInteractableHoldLifecycle
+    public sealed class ExtractionPoint : MonoBehaviour, IInteractable, IInteractableHoldLifecycle, IStationaryHold, Level.ITrainingExit
     {
         [Header("Wiring")]
         [SerializeField] private GameConfig config;
@@ -93,6 +93,7 @@ namespace Emberdelve.Interaction
         private float _pulse;
 
         public string PromptText => "Escape through the Ember Gate";
+        public bool CancelOnMovement => PlayerView.SceneMode == LaunchMode.Offline;
         public bool RequiresHold => true;
         public float HoldDuration => Floor == 3 ? _finalHoldDuration : config != null ? config.extractionHoldDuration : 3f;
 

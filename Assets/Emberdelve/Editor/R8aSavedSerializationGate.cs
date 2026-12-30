@@ -116,8 +116,8 @@ namespace Emberdelve.EditorTools
                 CheckComponent(loaded, LobbyScene, "Emberdelve.UI.LobbyOnlinePanel", UiAssemblyName);
                 foreach (string path in levels)
                 {
-                    CheckComponent(loaded, path, "Emberdelve.UI.HudController", RuntimeAssemblyName);
-                    CheckComponent(loaded, path, "Emberdelve.UI.ResultScreenController", RuntimeAssemblyName);
+                    CheckComponent(loaded, path, "Emberdelve.UI.HudController", UiAssemblyName);
+                    CheckComponent(loaded, path, "Emberdelve.UI.ResultScreenController", UiAssemblyName);
                 }
 
                 GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(GhostPath);

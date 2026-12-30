@@ -481,7 +481,7 @@ namespace Emberdelve.AI
             // ledge comes and goes as the archer shifts by a few centimetres, and each loss sent it back toward the player.
             float sinceSeen = now - _lastSeenAt;
             bool justBehind = !visible && target != null && (sinceSeen <= ArcherSightGrace || sinceSeen <= ArcherBehindMemory
-                && HitScanner.HasLineOfSight(self + Vector3.up * 1.35f, targetCenter, _levelMask, 0.3f));
+                && Player.TrainingScene.Visible(self + Vector3.up * 1.35f, targetCenter, _levelMask, 0.3f));
             bool seen = visible || justBehind;
             if (seen) _unseenSince = -1f;
             else if (_unseenSince < 0f) _unseenSince = now;
@@ -699,7 +699,7 @@ namespace Emberdelve.AI
                 if (angle > Mathf.Max(20f, _data.sightCone * 0.5f) && distance > 3.5f) return false;
             }
 
-            return HitScanner.HasLineOfSight(eye, targetCenter, _levelMask, 0.3f);
+            return Player.TrainingScene.Visible(eye, targetCenter, _levelMask, 0.3f);
         }
 
         // Compare chest heights, not the target chest against our feet. Normal ground/crouch

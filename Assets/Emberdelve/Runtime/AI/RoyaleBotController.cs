@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using Emberdelve.Combat;
 using Emberdelve.Core;
 using Emberdelve.Data;
-using Emberdelve.Flow;
+using Emberdelve.Level;
 using Emberdelve.Interaction;
 using Emberdelve.Items;
 using Emberdelve.Net.Rules;
@@ -19,26 +19,26 @@ namespace Emberdelve.AI
     [DisallowMultipleComponent]
     public sealed class RoyaleBotController : MonoBehaviour, Emberdelve.Player.IPreviewBot
     {
-        private RunDirector _director;
-        private PlayerRig _rig;
-        private MeleeCombat _melee;
-        private RangedCombat _ranged;
+        private ITrainingMatch _director;
+        private ITrainingBotBody _rig;
+        private ITrainingMelee _melee;
+        private ITrainingRanged _ranged;
         private NavGridPathfinder _navigation;
         private readonly List<Vector3> _route = new List<Vector3>();
         private readonly List<Vector3> _patrol = new List<Vector3>();
         private int _waypoint, _patrolIndex, _pathFailures;
         private float _repath, _doorCooldown, _decision;
-        private PlayerRig _target;
-        private LootPickup _lootTarget;
+        private ITrainingBotBody _target;
+        private IPreviewPickup _lootTarget;
         private float _lootScan;
-        private DescentPortalSlot _descentTarget;
-        private DescentPortalSlot _heldDescent;
+        private ITrainingPortal _descentTarget;
+        private ITrainingPortal _heldDescent;
         private double _descentStartedAt;
         private float _descentStartHealth;
         private float _portalScan, _exitScan;
-        private ExtractionPoint _exitTarget;
+        private ITrainingExit _exitTarget;
         private ExtractionHoldWindow _exitHold;
-        private HealthComponent _holdHealth;
+        private IPreviewHealth _holdHealth;
         private bool _holdingExit;
         private double _intentClock;
         public bool SeekingExtraction { get; private set; }
@@ -46,22 +46,22 @@ namespace Emberdelve.AI
         public bool SeekingDescent { get; private set; }
         public bool SeekingSafeZone { get; private set; }
         public int Floor { get; private set; }
-        public int TargetPlayerId => _target != null ? _target.PlayerId : -1;
+        public int TargetPlayerId => (_target as Component) != null ? _target.PlayerId : -1;
 
-        public bool Configure(RunDirector director, PlayerRig rig, int floor, NavGridData navigation,
+        public bool Configure(ITrainingMatch director, ITrainingBotBody rig, int floor, NavGridData navigation,
             IReadOnlyList<Vector3> patrol)
         {
-            var session = director != null ? director.SessionOf(rig) : null;
+            var session = (director as Component) != null ? director.SeatOf(rig) : null;
             if (PlayerView.SceneMode == LaunchMode.Client || session == null || !session.IsBot || navigation == null
-                || rig == null || rig.Movement == null || rig.Look == null || rig.gameObject != gameObject
+                || (rig as Component) == null || rig.Motion == null || rig.Look == null || rig.gameObject != gameObject
                 || floor < 1 || floor > 3 || (floor != session.Floor && !(rig.IsInFloorTransit && floor == session.Floor + 1))) return false;
             StopIntent();
             _director = director; _rig = rig; Floor = floor;
             _navigation = navigation != null ? navigation.Routes : new NavGridPathfinder(null);
-            _melee = rig.GetComponent<MeleeCombat>(); _ranged = rig.GetComponent<RangedCombat>();
-            rig.SetInputEnabled(false); rig.Movement.ExternalDriven = true;
-            if (_melee != null) _melee.RemoteDriven = true;
-            if (_ranged != null) _ranged.RemoteDriven = true;
+            _melee = rig.gameObject.GetComponent<ITrainingMelee>(); _ranged = rig.gameObject.GetComponent<ITrainingRanged>();
+            rig.SetInputEnabled(false); rig.Motion.ExternalDriven = true;
+            if ((_melee as Component) != null) _melee.RemoteDriven = true;
+            if ((_ranged as Component) != null) _ranged.RemoteDriven = true;
             _patrol.Clear();
             if (patrol != null) foreach (var point in patrol) if (_navigation.IsWalkableWorld(point)) _patrol.Add(point);
             _patrolIndex = _patrol.Count > 0 ? Mathf.Abs(rig.PlayerId % _patrol.Count) : 0;
@@ -95,14 +95,14 @@ namespace Emberdelve.AI
         public void Step(float dt)
         {
             if (float.IsNaN(dt) || float.IsInfinity(dt) || dt <= 0f || dt > .1f) return;
-            var session = _director != null && _rig != null ? _director.SessionOf(_rig) : null;
+            var session = (_director as Component) != null && (_rig as Component) != null ? _director.SeatOf(_rig) : null;
             if (PlayerView.SceneMode == LaunchMode.Client || session == null || !session.IsBot || !session.IsRunning
                 || session.Floor != Floor || _rig.IsDead || !_rig.IsInPlay || _navigation == null
                 || !_director.IsRoyaleFloorOpen(Floor) || _director.State != RunState.Running)
             { StopIntent(); return; }
             _intentClock += dt;
             _decision -= dt; _repath -= dt; _doorCooldown -= dt; _lootScan -= dt; _portalScan -= dt; _exitScan -= dt;
-            var encounter = _director.FloorCoordinator?.EncounterFor(Floor);
+            var encounter = _director.EncounterFor(Floor);
             Vector2 zoneCenter = default;
             float safeRadius = 0f;
             if (encounter != null && _director.TryGetRoyaleFloorClock(Floor, out float clock, out _)
@@ -121,31 +121,30 @@ namespace Emberdelve.AI
             if (!SeekingSafeZone && _decision <= 0f)
             {
                 _decision = .25f;
-                PlayerRig nearest = null; float distance = 24f * 24f;
-                foreach (var other in _director.Players)
+                ITrainingBotBody nearest = null; float distance = 24f * 24f;
+                foreach (var other in _director.Roster)
                 {
-                    if (!CanTarget(other.Rig)) continue;
-                    float candidate = (other.Rig.transform.position - transform.position).sqrMagnitude;
-                    if (candidate < distance && CanSee(other.Rig)) { nearest = other.Rig; distance = candidate; }
+                    if (!CanTarget(other.Body)) continue;
+                    float candidate = (other.Body.transform.position - transform.position).sqrMagnitude;
+                    if (candidate < distance && CanSee(other.Body)) { nearest = other.Body; distance = candidate; }
                 }
                 if (nearest != _target) { _target = nearest; _repath = 0f; }
             }
             if (!IsAvailablePortal(_descentTarget)) _descentTarget = null;
-            if (_descentTarget == null && encounter != null && _portalScan <= 0f)
+            if ((_descentTarget as Component) == null && encounter != null && _portalScan <= 0f)
             {
                 _portalScan = .5f;
                 float nearest = 24f * 24f;
-                foreach (var group in encounter.Groups)
-                    foreach (var slot in group.GetComponentsInChildren<DescentPortalSlot>())
-                    {
-                        if (!IsAvailablePortal(slot)) continue;
-                        float distance = (slot.transform.position - _rig.AimOrigin).sqrMagnitude;
-                        if (distance < nearest && CanSeePoint(slot.transform, slot.transform.position))
-                        { nearest = distance; _descentTarget = slot; }
-                    }
+                foreach (var slot in encounter.ActiveSlots())
+                {
+                    if (!IsAvailablePortal(slot)) continue;
+                    float distance = (slot.transform.position - _rig.AimOrigin).sqrMagnitude;
+                    if (distance < nearest && CanSeePoint(slot.transform, slot.transform.position))
+                    { nearest = distance; _descentTarget = slot; }
+                }
             }
             bool urgent = _director.TryGetRoyaleFloorClock(Floor, out _, out float remaining) && remaining <= 60f;
-            bool descend = _descentTarget != null && (_target == null || SeekingSafeZone || urgent);
+            bool descend = (_descentTarget as Component) != null && ((_target as Component) == null || SeekingSafeZone || urgent);
             if (descend != SeekingDescent) { SeekingDescent = descend; _repath = 0f; }
             if (SeekingDescent)
             {
@@ -155,17 +154,17 @@ namespace Emberdelve.AI
                 if (_descentTarget.CanInteract(_rig, out _))
                 {
                     if (!_descentTarget.RequiresHold || StepDescentHold())
-                        if (_descentTarget.Group.TryEnter(_rig, _descentTarget.Slot, out _)) StopIntent();
+                        if (_descentTarget.Enter(_rig)) StopIntent();
                     return;
                 }
             }
             _heldDescent = null;
-            if (_exitTarget != null && (!_exitTarget.isActiveAndEnabled || _exitTarget.Floor != Floor)) _exitTarget = null;
-            var finalExit = encounter?.FinalExit;
-            if (_exitTarget == null && _exitScan <= 0f && Floor == 3 && finalExit != null && finalExit.isActiveAndEnabled
+            if ((_exitTarget as Component) != null && (!_exitTarget.isActiveAndEnabled || _exitTarget.Floor != Floor)) _exitTarget = null;
+            var finalExit = encounter?.Exit;
+            if ((_exitTarget as Component) == null && _exitScan <= 0f && Floor == 3 && finalExit != null && finalExit.isActiveAndEnabled
                 && (finalExit.transform.position - _rig.AimOrigin).sqrMagnitude < 24f * 24f
                 && CanSeePoint(finalExit.transform, finalExit.transform.position)) _exitTarget = finalExit;
-            bool extract = _exitTarget != null && (_target == null || SeekingSafeZone || urgent)
+            bool extract = (_exitTarget as Component) != null && ((_target as Component) == null || SeekingSafeZone || urgent)
                 && _director.ExtractionAllowed(_rig, out _);
             if (extract != SeekingExtraction) { SeekingExtraction = extract; _repath = 0f; }
             if (SeekingExtraction)
@@ -178,24 +177,24 @@ namespace Emberdelve.AI
                 }
             }
             CancelExtractionHold();
-            if (SeekingSafeZone || SeekingDescent || SeekingExtraction || _target != null) _lootTarget = null;
+            if (SeekingSafeZone || SeekingDescent || SeekingExtraction || (_target as Component) != null) _lootTarget = null;
             else
             {
                 if (!CanSeekLoot(_lootTarget, encounter)) _lootTarget = null;
-                if (_lootTarget == null && _lootScan <= 0f)
+                if ((_lootTarget as Component) == null && _lootScan <= 0f)
                 {
                     _lootScan = 1f;
                     float nearest = 12f * 12f;
-                    foreach (var pickup in FindObjectsByType<LootPickup>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                    foreach (var pickup in SceneState.FindPickups())
                     {
                         if (!CanSeekLoot(pickup, encounter)) continue;
                         float distance = (pickup.HomePosition - transform.position).sqrMagnitude;
                         if (distance < nearest && CanSeePoint(pickup.transform, pickup.HomePosition))
                         { nearest = distance; _lootTarget = pickup; }
                     }
-                    if (_lootTarget != null) _repath = 0f;
+                    if ((_lootTarget as Component) != null) _repath = 0f;
                 }
-                if (_lootTarget != null && _lootTarget.CanInteract(_rig, out _))
+                if ((_lootTarget as Component) != null && _lootTarget.CanInteract(_rig, out _))
                 {
                     // This controller runs only for the authority's admitted bot. The existing
                     // pickup transaction revalidates its exact actor against the loot host and
@@ -205,12 +204,12 @@ namespace Emberdelve.AI
                     _lootTarget = null; _lootScan = 2f; _repath = 0f;
                 }
             }
-            bool visible = _target != null && CanSee(_target);
-            Vector3 destination = _target != null ? _target.transform.position : transform.position;
+            bool visible = (_target as Component) != null && CanSee(_target);
+            Vector3 destination = (_target as Component) != null ? _target.transform.position : transform.position;
             if (SeekingExtraction) destination = _exitTarget.transform.position;
             else if (SeekingDescent) destination = _descentTarget.transform.position;
-            else if (_lootTarget != null) destination = _lootTarget.HomePosition;
-            else if (!SeekingSafeZone && _target == null && _patrol.Count > 0)
+            else if ((_lootTarget as Component) != null) destination = _lootTarget.HomePosition;
+            else if (!SeekingSafeZone && (_target as Component) == null && _patrol.Count > 0)
             {
                 destination = _patrol[_patrolIndex];
                 if (FlatDistance(transform.position, destination) < .8f)
@@ -229,7 +228,7 @@ namespace Emberdelve.AI
                     // Following that point again on every refresh would reverse ongoing movement.
                     if (_route.Count > 1) _waypoint = 1;
                 }
-                else if ((!SeekingSafeZone || SeekingDescent || SeekingExtraction) && ++_pathFailures >= 3 && _target == null)
+                else if ((!SeekingSafeZone || SeekingDescent || SeekingExtraction) && ++_pathFailures >= 3 && (_target as Component) == null)
                 {
                     _exitTarget = null; SeekingExtraction = false; _exitScan = 3f;
                     _lootTarget = null; _lootScan = 3f;
@@ -253,25 +252,19 @@ namespace Emberdelve.AI
             pitch = Mathf.MoveTowards(_rig.Look.Pitch, pitch, PitchRate * dt);
             // The travel direction stays the route's: the frame below is expressed in this (turning) yaw.
             _rig.Look.ApplyAimPose(yaw, pitch);
-            float range = _target != null ? Vector3.Distance(transform.position, _target.transform.position) : float.PositiveInfinity;
+            float range = (_target as Component) != null ? Vector3.Distance(transform.position, _target.transform.position) : float.PositiveInfinity;
             var weapon = _rig.ActiveWeapon;
-            if (weapon != null && weapon.IsRanged && _ranged != null && _ranged.Magazine == 0
-                && _ranged.Reserve == 0 && _rig.Equipment != null)
-            {
-                int alternative = 1 - _rig.Equipment.ActiveWeaponSet;
-                var backup = _rig.Equipment.WeaponOfSet(alternative);
-                if (backup != null && !backup.IsRanged && _rig.Inventory.RequestWeaponSet(alternative, out _))
-                    weapon = _rig.ActiveWeapon;
-            }
+            if (weapon != null && weapon.IsRanged && (_ranged as Component) != null && _ranged.Magazine == 0
+                && _ranged.Reserve == 0 && _rig.SwitchToBackup())
+                weapon = _rig.ActiveWeapon;
             float desiredRange = weapon != null && weapon.IsRanged ? 9f : Mathf.Max(.7f, (weapon != null ? weapon.reach : 1f) * .75f);
             bool attacking = visible && range <= desiredRange
-                && (weapon == null || !weapon.IsRanged || (_ranged != null && (_ranged.Magazine > 0 || _ranged.Reserve > 0)));
+                && (weapon == null || !weapon.IsRanged || ((_ranged as Component) != null && (_ranged.Magazine > 0 || _ranged.Reserve > 0)));
             if (visible && weapon != null && weapon.UsesSweptMelee)
             {
                 int step = 0;
-                if (_melee != null && _melee.IsSwinging) step = _melee.ComboStep;
-                else if (CombatRegistry.TryScene(out var authority))
-                    authority.TryGetExpectedComboStep(_rig.CombatId, out step);
+                if ((_melee as Component) != null && _melee.IsSwinging) step = _melee.ComboStep;
+                else step = SceneState.ComboStep(_rig.CombatId);
                 var pattern = MeleePattern(weapon, step);
                 var path = WeaponContactPath.Find(weapon, pattern);
                 if (path != null) desiredRange = Mathf.Clamp(path.Forward * .8f, .65f, desiredRange);
@@ -290,13 +283,13 @@ namespace Emberdelve.AI
                     direction = toward.normalized;
                     // Press while closing. The normal movement controller applies the swing
                     // penalty and the authority still decides every contact and combo step.
-                    float closing = Vector3.Dot(_rig.Movement.DesiredMoveIntent, direction);
+                    float closing = Vector3.Dot(_rig.Motion.DesiredMoveIntent, direction);
                     attacking = facing && gap <= WindupTravel(weapon, step, pattern, closing, _rig.ActionSpeedFactor);
                 }
             }
             else if (attacking) direction = Vector3.zero;
-            if (_melee != null) { _melee.SetRemoteGuard(false); _melee.SetRemoteAttack(attacking && weapon != null && !weapon.IsRanged); }
-            if (_ranged != null)
+            if ((_melee as Component) != null) { _melee.SetRemoteGuard(false); _melee.SetRemoteAttack(attacking && weapon != null && !weapon.IsRanged); }
+            if ((_ranged as Component) != null)
             {
                 if (!attacking || weapon == null || !weapon.IsRanged) _ranged.CancelDraw();
                 else if (_ranged.Magazine == 0) _ranged.ServerRequestReload();
@@ -307,13 +300,13 @@ namespace Emberdelve.AI
             Vector3 local = Quaternion.Inverse(Quaternion.Euler(0f, yaw, 0f)) * direction;
             var frame = new MoveInputFrame { MoveX = local.x, MoveY = local.z, Yaw = yaw, Pitch = pitch,
                 Flags = MoveInputFrame.MakeFlags(false, false, false) };
-            _rig.Movement.Step(in frame, dt);
+            _rig.Motion.Step(in frame, dt);
         }
 
         private bool StepDescentHold()
         {
-            if (_melee != null) { _melee.SetRemoteAttack(false); _melee.SetRemoteGuard(false); }
-            if (_ranged != null) _ranged.CancelDraw();
+            if ((_melee as Component) != null) { _melee.SetRemoteAttack(false); _melee.SetRemoteGuard(false); }
+            if ((_ranged as Component) != null) _ranged.CancelDraw();
             float health = _rig.CurrentHealth;
             if (_heldDescent != _descentTarget || health < _descentStartHealth)
             {
@@ -327,16 +320,16 @@ namespace Emberdelve.AI
 
         private void StepExtractionHold()
         {
-            if (_melee != null) { _melee.SetRemoteAttack(false); _melee.SetRemoteGuard(false); }
-            if (_ranged != null) _ranged.CancelDraw();
+            if ((_melee as Component) != null) { _melee.SetRemoteAttack(false); _melee.SetRemoteGuard(false); }
+            if ((_ranged as Component) != null) _ranged.CancelDraw();
             var position = transform.position;
             if (!_holdingExit)
             {
                 if (!ExtractionHoldWindow.TryStart(1, _intentClock, _exitTarget.HoldDuration,
                     position.x, position.y, position.z, out _exitHold)) return;
                 _holdingExit = true;
-                _holdHealth = _rig.Health;
-                if (_holdHealth != null) _holdHealth.Damaged += OnExtractionDamage;
+                _holdHealth = _rig.Vitals;
+                if ((_holdHealth as Component) != null) _holdHealth.Damaged += OnExtractionDamage;
             }
             var verdict = _exitHold.Evaluate(1, _intentClock, position.x, position.y, position.z);
             if (verdict == ExtractionHoldVerdict.TooEarly) return;
@@ -350,34 +343,28 @@ namespace Emberdelve.AI
         private void OnExtractionDamage(DamageInfo damage) => CancelExtractionHold();
         private void CancelExtractionHold()
         {
-            if (_holdHealth != null) _holdHealth.Damaged -= OnExtractionDamage;
+            if ((_holdHealth as Component) != null) _holdHealth.Damaged -= OnExtractionDamage;
             _holdHealth = null; _holdingExit = false;
         }
 
-        private bool CanTarget(PlayerRig candidate)
+        private bool CanTarget(ITrainingBotBody candidate)
         {
-            if (candidate == null || candidate == _rig || candidate.PartyId == _rig.PartyId || candidate.IsDead || !candidate.IsInPlay) return false;
-            var session = _director.SessionOf(candidate);
-            return session != null && session.IsRunning && session.Floor == Floor && CombatTeams.AreHostile(_rig, candidate);
+            if ((candidate as Component) == null || candidate == _rig || candidate.PartyId == _rig.PartyId || candidate.IsDead || !candidate.IsInPlay) return false;
+            var session = _director.SeatOf(candidate);
+            return session != null && session.IsRunning && session.Floor == Floor && SceneState.Hostile(_rig, candidate);
         }
 
-        private bool IsAvailablePortal(DescentPortalSlot slot) => slot != null && slot.isActiveAndEnabled
-            && slot.Group != null && slot.Group.Floor == Floor && !slot.Group.SlotUsed(slot.Slot)
-            && slot.Group.IsAvailableToParty(_rig.PartyId) && _director.CanQueueDescent(_rig, Floor, out _);
+        private bool IsAvailablePortal(ITrainingPortal slot) => slot as Component != null
+            && slot.Available(_rig.PartyId, Floor) && _director.CanQueueDescent(_rig, Floor, out _);
 
-        private bool CanSee(PlayerRig target)
+        private bool CanSee(ITrainingBotBody target)
             => CanSeePoint(target.transform, target.AimOrigin);
 
-        private bool CanSeekLoot(LootPickup pickup, RoyaleFloorEncounter encounter)
+        private bool CanSeekLoot(IPreviewPickup pickup, ITrainingEncounter encounter)
         {
-            if (pickup == null || !pickup.isActiveAndEnabled || pickup.IsSpent || pickup.Item == null
+            if ((pickup as Component) == null || !pickup.isActiveAndEnabled || pickup.IsSpent || pickup.Item == null
                 || !_navigation.IsWalkableWorld(pickup.HomePosition)) return false;
-            bool room = _rig.Inventory.FindFreeOrigin(pickup.Item.EffectiveFootprint).x >= 0;
-            if (!room && pickup.Instance == null && !pickup.Item.IsEquippable)
-                foreach (var slot in _rig.Inventory.Slots)
-                    if (slot.Instance == null && slot.Item == pickup.Item && slot.Count < pickup.Item.StackLimitForFootprint)
-                    { room = true; break; }
-            if (!room) return false;
+            if (!_rig.HasSpaceFor(pickup.Item, pickup.HasInstance)) return false;
             // Never follow a visible item into the approaching zone or another floor's grid.
             return encounter == null || !_director.TryGetRoyaleFloorClock(Floor, out float elapsed, out _)
                 || !encounter.Swarm.TrySample(elapsed + 10f, out var zone)
@@ -482,8 +469,8 @@ namespace Emberdelve.AI
             SeekingDescent = false; _descentTarget = null; _portalScan = 0f;
             _lootTarget = null; _lootScan = 0f;
             _target = null; _route.Clear(); _waypoint = 0; _repath = 0f;
-            if (_melee != null) { _melee.SetRemoteAttack(false); _melee.SetRemoteGuard(false); }
-            if (_ranged != null) _ranged.CancelDraw();
+            if ((_melee as Component) != null) { _melee.SetRemoteAttack(false); _melee.SetRemoteGuard(false); }
+            if ((_ranged as Component) != null) _ranged.CancelDraw();
         }
         private static float FlatDistance(Vector3 a, Vector3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;
     }

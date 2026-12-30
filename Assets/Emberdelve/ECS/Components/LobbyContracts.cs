@@ -47,7 +47,6 @@ namespace Emberdelve.Core
         bool TryDepart(IClassCard character, out string reason);
     }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
     /// <summary>Read-only character data for the non-ECS preview fixtures.</summary>
     public interface ICharacterSheetSource
     {
@@ -57,5 +56,4 @@ namespace Emberdelve.Core
         void ReadSkills(out System.Collections.Generic.IReadOnlyList<Emberdelve.Data.ISkillCard> active,
             out System.Collections.Generic.IReadOnlyList<Emberdelve.Data.ISkillCard> passive);
     }
-#endif
 }

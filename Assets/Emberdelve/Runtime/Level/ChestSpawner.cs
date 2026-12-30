@@ -14,7 +14,7 @@ namespace Emberdelve.Level
     /// this milestone still gets its chests, and so a future level streamed from a server can spawn the same
     /// specs without an editor step.
     /// </summary>
-    public sealed class ChestSpawner : MonoBehaviour
+    public sealed class ChestSpawner : MonoBehaviour, IPreviewChests
     {
         private readonly List<ChestInteractable> _chests = new List<ChestInteractable>();
         private bool _presentationOnly;
@@ -27,6 +27,10 @@ namespace Emberdelve.Level
         public IReadOnlyList<ChestInteractable> Chests => _chests;
         public int Count => _chests.Count;
         public DungeonLayoutData BuiltLayout => _builtLayout;
+        void IPreviewChests.Retire()
+        {
+            foreach (var chest in Chests) if (chest != null) chest.gameObject.SetActive(false);
+        }
 
         /// <summary>
         /// Builds only the authored chest views on a network client. These components have no loot host and

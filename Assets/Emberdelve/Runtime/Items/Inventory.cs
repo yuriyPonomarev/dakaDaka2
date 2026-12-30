@@ -101,8 +101,32 @@ namespace Emberdelve.Items
     /// relics) keep the definition-only behavior in this slice.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class Inventory : MonoBehaviour, ICarriedLoot
+    public sealed class Inventory : MonoBehaviour, ICarriedLoot, IBagView, IConsumableBag
     {
+        private static BagEntry Entry(in InventorySlot slot) =>
+            new BagEntry(slot.Item, slot.Instance, slot.Count, slot.Origin, slot.Size, slot.StackId);
+
+        int IBagView.StackCount => Slots.Count;
+        BagEntry IBagView.EntryAt(int index) => Entry(Slots[index]);
+        bool IBagView.TryGetStack(ulong id, out BagEntry entry)
+        {
+            bool found = TryGetStack(id, out var slot);
+            entry = Entry(slot);
+            return found;
+        }
+
+        bool IBagView.TryGetBeltStack(int index, out BagEntry entry)
+        {
+            bool found = TryGetBeltStack(index, out var slot);
+            entry = Entry(slot);
+            return found;
+        }
+
+        bool IBagView.CanPlaceItem(IItemCard item, int count, Vector2Int cell) =>
+            CanPlaceItem(item as ItemData, count, cell);
+        int IBagView.IndexOfItem(IItemCard item) => IndexOfItem(item as ItemData);
+        bool IBagView.TryAssign(int slot, ulong stack, out string reason) => Hotbar.TryAssign(slot, stack, out reason);
+
         [SerializeField] private int gridWidth = 10;
         [SerializeField] private int gridHeight = 5;
 
@@ -130,14 +154,18 @@ namespace Emberdelve.Items
         [NonSerialized] private bool _hasNetworkRevision;
         [NonSerialized] private DropMutationLease _dropMutationLease;
 
-        private PlayerRig _rig;
-        private RangedCombat _rangedCombat;
+        private ITrainingInventoryOwner _owner;
+        private ITrainingInventoryOwner _rig
+        {
+            get => _owner as Component != null ? _owner : null;
+            set => _owner = value;
+        }
 
         // Local identity plumbing (U2B4). A local trusted issuer for one process, not a network authority.
         private ItemIdentityIssuer _issuer;
         private Equipment _equipment;
 #if UNITY_EDITOR
-        internal static Func<PlayerRig, Inventory, Equipment, IInventoryAuthority> CreatePreviewCommands;
+        internal static Func<ITrainingInventoryOwner, Inventory, Equipment, IInventoryAuthority> CreatePreviewCommands;
         [NonSerialized] private IInventoryAuthority preview;
 #endif
         [NonSerialized] private HotbarBindings _hotbar;
@@ -189,10 +217,10 @@ namespace Emberdelve.Items
             get
             {
 #if UNITY_EDITOR
-                if (_rig == null) _rig = GetComponent<PlayerRig>();
-                if (_rig && preview == null && CreatePreviewCommands != null)
+                if (_rig == null) _rig = GetComponent<ITrainingInventoryOwner>();
+                if (_rig != null && preview == null && CreatePreviewCommands != null)
                 {
-                    var gear = _rig.Equipment != null ? _rig.Equipment : EquipmentPartner();
+                    var gear = _rig.Equipment as Equipment ?? EquipmentPartner();
                     if (gear) preview = CreatePreviewCommands(_rig,this,gear);
                 }
                 return preview;
@@ -314,7 +342,7 @@ namespace Emberdelve.Items
         {
             if (_heldStackId == stackId) return;
             if (_rig != null && !_rig.IsDead && _rig.IsInPlay &&
-                _rig.GetComponent<ConsumableChannel>() is ConsumableChannel drink && drink.IsChanneling && !drink.Cancel("changed held item")) return;
+                GetComponent<IPreviewChannel>() is IPreviewChannel drink && drink.IsChanneling && !drink.Cancel("changed held item")) return;
             _heldStackId = stackId;
             if (stackId != 0) _rig?.SetGuardHeld(false);
             if (commit) CommitRevision();
@@ -323,7 +351,7 @@ namespace Emberdelve.Items
         internal void ApplyNetworkHeldStack(ulong stackId)
         {
             _heldStackId = stackId;
-            _rig?.Loadout?.RefreshHeldCombat();
+            _rig?.Hands?.RefreshHeldCombat();
         }
 
         public ulong Revision { get; private set; }
@@ -522,29 +550,27 @@ namespace Emberdelve.Items
         {
             get
             {
-                if (_rig == null) _rig = GetComponent<PlayerRig>();
+                if (_rig == null) _rig = GetComponent<ITrainingInventoryOwner>();
                 return _rig != null ? _rig.PlayerId : GameEvents.NoPlayer;
             }
         }
 
         private void Awake()
         {
-            _rig = GetComponent<PlayerRig>();
-            _rangedCombat = GetComponent<RangedCombat>();
+            _rig = GetComponent<ITrainingInventoryOwner>();
             // The cell array is zero-filled on allocation, where zero means occupied by stack 0.
             // Build the empty occupancy map immediately; ConfigureGrid may legitimately no-op when
             // the loadout requests the serialized defaults (10x4), and item placement must still work.
             Recompute();
         }
 
-        public void Initialize(PlayerRig rig)
+        public void Initialize(ITrainingInventoryOwner rig)
         {
             if (_dropMutationLease != null) return;
 #if UNITY_EDITOR
             if (!ReferenceEquals(_rig, rig)) preview = null;
 #endif
             _rig = rig;
-            _rangedCombat = GetComponent<RangedCombat>();
             EnsureGrid();
         }
 
@@ -1425,7 +1451,7 @@ namespace Emberdelve.Items
         private Equipment EquipmentPartner()
         {
             if (_equipment != null) return _equipment;
-            if (_rig != null) _equipment = _rig.Equipment;
+            if (_rig != null) _equipment = _rig.Equipment as Equipment;
             if (_equipment == null) _equipment = GetComponent<Equipment>();
             return _equipment;
         }
@@ -1556,7 +1582,7 @@ namespace Emberdelve.Items
             if (stowed) _heldStackId = 0;
             Recompute();
             if (changed) CommitRevision();
-            if (stowed) _rig?.Loadout?.RefreshHeldCombat();
+            if (stowed) _rig?.Hands?.RefreshHeldCombat();
             GameEvents.RaiseInventoryChanged(OwnerId);
             return true;
         }
@@ -1637,7 +1663,7 @@ namespace Emberdelve.Items
             if (stowed) _heldStackId = 0;
             Recompute();
             CommitRevision();
-            if (stowed) _rig?.Loadout?.RefreshHeldCombat();
+            if (stowed) _rig?.Hands?.RefreshHeldCombat();
             GameEvents.RaiseInventoryChanged(OwnerId);
             return true;
         }
@@ -2019,9 +2045,18 @@ namespace Emberdelve.Items
         }
 
         /// <summary>Publishes the inventory half after a silent authority-owned consume and its effect commit.</summary>
+        bool IConsumableBag.TryConsumeHeld(ulong id, ItemData item, out ItemData consumed, out string reason)
+        {
+            consumed = null;
+            if (id == 0 || id != HeldStackId) { reason = "changed held item"; return false; }
+            return CanCommitRevision(out reason) && TryConsumeStackSilently(id, 1, item, out consumed, out reason);
+        }
+
+        void IConsumableBag.PublishConsumption() => NotifyAuthorityMutation();
+
         internal void NotifyAuthorityMutation()
         {
-            _rig?.Loadout?.RefreshHeldCombat();
+            _rig?.Hands?.RefreshHeldCombat();
             GameEvents.RaiseInventoryChanged(OwnerId);
         }
 

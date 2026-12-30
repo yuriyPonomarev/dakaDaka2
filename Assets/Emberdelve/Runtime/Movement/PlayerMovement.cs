@@ -17,7 +17,7 @@ namespace Emberdelve.Movement
     /// DesiredMoveIntent is the value a future client would send to the server.
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
-    public sealed class PlayerMovement : MonoBehaviour, Emberdelve.Player.IPreviewMotion, IDashMotion
+    public sealed class PlayerMovement : MonoBehaviour, Level.ITrainingMotion, Emberdelve.Player.IPreviewMotion, IDashMotion
     {
         [Header("Wiring")]
         [SerializeField] private MonoBehaviour input;

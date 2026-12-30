@@ -45,6 +45,7 @@ namespace Emberdelve.Combat
     public interface IPreviewChannel
     {
         bool IsChanneling { get; }
+        bool Cancel(string reason);
         ulong ChannelStackId { get; }
         float ChannelProgress { get; }
     }

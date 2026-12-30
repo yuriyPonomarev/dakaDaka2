@@ -48,9 +48,12 @@ namespace Emberdelve.Player
 
     internal static class TrainingScene
     {
+        internal delegate bool FindGround(Vector3 terminal, int levelMask, out Vector3 position);
+        internal static FindGround GroundAmmo;
+        internal static Func<ItemData, Vector3, int, bool> TryRecoverAmmo;
+        internal static Func<Vector3, Vector3, LayerMask, float, bool> Visible;
+        internal static Func<ITrainingInventoryOwner, ulong, string> OutfitBot;
         internal static IPreviewSettlement Settlement;
-        internal static Func<IPreviewBody, bool> HasLivingAlly;
-        internal static Func<GameObject, IPreviewSpectator> SpectatorFor;
         internal static Func<IPreviewGear> CreateGear;
         internal static Action<IPreviewBody> RefreshTransit, BindAvatar, AttachGuard;
         internal static Func<GameObject, float, float, IHitShapeProvider> CreateVolumes;

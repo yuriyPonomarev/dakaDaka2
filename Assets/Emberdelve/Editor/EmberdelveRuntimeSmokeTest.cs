@@ -88,7 +88,7 @@ namespace Emberdelve.EditorTools
 
             // The item flows need the archer, whose class carries no shield, so they go through the lobby the
             // same way the archer flow does. The satchel pointer flow needs that same class plus the dungeon
-            // HUD that builds the screen it clicks, so it descends through the lobby too.
+            // HUD that builds the screen it clicks, so it opens the preview scene after class selection.
             string scenePath = (mode == "lobby" || mode == "archer" || mode == "items" || mode == "inventoryui" || mode == "quickaccessui" || mode == "realcombatarcher")
                 ? EmberdelvePaths.LobbyScenePath
                 : EmberdelvePaths.ModularDungeonScenePath;
@@ -170,10 +170,14 @@ namespace Emberdelve.EditorTools
             private DungeonLayoutData _layout;
             private NavGridData _grid;
             private OfflineProfile _smokeProfile;
+            private bool _isolatedSatchel;
+            private string _previousRaidAi;
 
             private void OnDestroy()
             {
                 Emberdelve.AI.EnemyAttackChoice.Override = -1;
+                if (_isolatedSatchel)
+                    System.Environment.SetEnvironmentVariable(GameConfig.RaidAiEnvironmentVariable, _previousRaidAi);
                 if (_smokeProfile == null) return;
                 // The same isolated-session seam as OfflineProfileTests; never dispose another session.
                 if (ReferenceEquals(OfflineProfileSession.Current, _smokeProfile))
@@ -299,7 +303,16 @@ namespace Emberdelve.EditorTools
                     yield return LobbyFlow();
                     _rig = FindLocalSmokeRig();
                     _director = FindFirstObjectByType<RunDirector>();
-                    yield return EmberdelveInventoryUiChecks.Run(_rig, _director, Check, Mode == "quickaccessui");
+                    bool admitted = true;
+                    if (_rig != null && _director != null && !_director.IsInteractionActorAdmitted(_rig, out string why))
+                    {
+                        bool opened = _director.RoyaleMode.HasValue && _director.FloorCoordinator.TryCloseAdmission(1)
+                            && _director.FloorCoordinator.TryStartPopulation(1, 600, out why)
+                            && _director.IsInteractionActorAdmitted(_rig, out why);
+                        Check(opened, "single-player satchel fixture has a live floor and can submit commands: " + why);
+                        admitted = opened;
+                    }
+                    if (admitted) yield return EmberdelveInventoryUiChecks.Run(_rig, _director, Check, Mode == "quickaccessui");
                 }
                 else if (_rig == null || _director == null)
                 {
@@ -2071,6 +2084,24 @@ namespace Emberdelve.EditorTools
                     "selection recorded in RunContext");
 
                 CharacterClassData chosen = lobby.Selected;
+                // Pointer tests address the authored satchel and its local inventory directly.
+                // The live departure button goes to NetworkFloor, which has a different HUD.
+                if (Mode == "inventoryui" || Mode == "quickaccessui")
+                {
+                    if (chosen == null) yield break;
+                    // This scene has no network population driver. Admit the single human through
+                    // the normal floor barrier before submitting inventory commands.
+                    _previousRaidAi = System.Environment.GetEnvironmentVariable(GameConfig.RaidAiEnvironmentVariable);
+                    _isolatedSatchel = true;
+                    System.Environment.SetEnvironmentVariable(GameConfig.RaidAiEnvironmentVariable, "off");
+                    RunContext.SelectRoyaleMode(Emberdelve.Rules.RoyalePartyMode.Solo);
+                    yield return EditorSceneManager.LoadSceneAsyncInPlayMode(EmberdelvePaths.ModularDungeonScenePath,
+                        new LoadSceneParameters(LoadSceneMode.Single));
+                    yield return WaitUntil(() => FindLocalSmokeRig() != null, 10f);
+                    var owner = FindLocalSmokeRig();
+                    Check(owner != null && owner.Class == chosen, "satchel preview uses the archer selected in the lobby");
+                    yield break;
+                }
                 Check(OfflineProfileSession.Current == null && !OfflineProfileSession.HasRaid,
                     "lobby fixture starts without an existing profile or raid");
                 if (OfflineProfileSession.Current != null || OfflineProfileSession.HasRaid || chosen == null) yield break;

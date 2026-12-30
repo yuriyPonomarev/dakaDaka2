@@ -6,6 +6,18 @@ using Emberdelve.Player;
 
 namespace Emberdelve.Flow
 {
+    // Existing inspection cases retain the actor to check the spawned model and kit.
+    public static class PreviewBotFactory
+    {
+        public static bool TrySpawnBot(this RoyaleFloorCoordinator floors, int floor, int party,
+            UnityEngine.GameObject prefab, Data.CharacterClassData character, out PlayerRig rig, out string reason)
+        {
+            bool admitted = floors.TryAdmitBot(floor, party, prefab, character, out var actor, out reason);
+            rig = actor as PlayerRig;
+            return admitted;
+        }
+    }
+
     /// <summary>Authority population barrier; transport supplies readiness and its normal bot factory.</summary>
     public sealed class RoyalePopulationDriver
     {

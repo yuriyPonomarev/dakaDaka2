@@ -1,15 +1,22 @@
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-using LaunchMode = Emberdelve.Components.LaunchMode;
 using UnityEngine;
 using UnityEngine.UI;
 using Emberdelve.Core;
-using Emberdelve.Flow;
-using Emberdelve.Level;
 using Emberdelve.Player;
-using Emberdelve.Rules;
 
 namespace Emberdelve.UI
 {
+    public interface IResultSession
+    {
+        event System.Action<int, RunResult> RunEnded;
+        bool Shows(int id);
+        IPreviewBody FallenAlly(GameObject owner);
+        bool HasLivingAlly(IPreviewBody actor);
+        IPreviewSpectator SpectatorFor(IPreviewBody actor);
+        bool Offline { get; }
+        bool Navigate(bool restart);
+    }
+
     /// <summary>
     /// End-of-run overlay. Listens for RunEnded only: it never decides the outcome itself.
     /// </summary>
@@ -20,8 +27,8 @@ namespace Emberdelve.UI
         private RectTransform _root;
         private Text _titleLabel;
         private Text _detailLabel;
-        private RunDirector _director;
-        private PlayerRig _fallenPlayer;
+        public static IResultSession Session { private get; set; }
+        private IPreviewBody _fallenPlayer;
         private IPreviewSpectator _spectator;
         private RectTransform _spectatorRoot;
         private Text _spectatorLabel;
@@ -30,10 +37,10 @@ namespace Emberdelve.UI
         private bool _navigationRequested;
         public bool IsWatchingTeam => _spectatorRoot != null && _spectatorRoot.gameObject.activeSelf;
 
-        private void OnEnable() => GameEvents.RunEnded += OnRunEnded;
+        private void OnEnable() => Session.RunEnded += OnRunEnded;
         private void OnDisable()
         {
-            GameEvents.RunEnded -= OnRunEnded;
+            Session.RunEnded -= OnRunEnded;
             if ((_spectator as Component) != null) _spectator.StopWatchingAfterDeath();
             if (_spectatorRoot != null) _spectatorRoot.gameObject.SetActive(false);
             if (_root != null) _root.gameObject.SetActive(false);
@@ -42,7 +49,7 @@ namespace Emberdelve.UI
         private void OnRunEnded(int playerId, RunResult result)
         {
             // R7: the overlay shows the LOCAL player's own result, when that player's run ends (not when the whole run does).
-            if (!PlayerView.Shows(playerId)) return;
+            if (!Session.Shows(playerId)) return;
             BuildIfNeeded();
             if (_root == null) return;
 
@@ -62,24 +69,28 @@ namespace Emberdelve.UI
                 $"Loot value: {Mathf.RoundToInt(result.LootValue)}   Items: {result.ItemsCollected}\n" +
                 $"Slain: {result.EnemiesSlain}   Time: {FormatTime(result.DurationSeconds)}";
 
-            if (_director == null) Emberdelve.Flow.RunDirector.TryScene(out _director);
-            bool team = PlayerView.SceneMode == LaunchMode.Client
-                ? DungeonModulePlanSession.Current?.RoyaleMode is RoyalePartyMode.Duo or RoyalePartyMode.Trio
-                : _director != null && _director.HasTeamDescent;
-            _fallenPlayer = result.Outcome == RunState.Dead && team
-                ? (PlayerView.SceneMode == LaunchMode.Client ? GetComponent<PlayerRig>() : _director.Player) : null;
+            _fallenPlayer = result.Outcome == RunState.Dead ? Session.FallenAlly(gameObject) : null;
             if (!TryWatchTeam()) ShowResult();
+        }
+
+        public static string DescribeSpectator(IPreviewSpectator camera)
+        {
+            if ((camera as Component) == null || camera.VisibleTarget == null) return "DESCENDING…";
+            var target = camera.VisibleTarget;
+            string name = target.Class != null ? target.Class.displayName : "Ally";
+            return "SPECTATING  " + name + "  #" + target.PlayerId
+                + (camera.TargetCount > 1 ? "   •   TAB  SWITCH ALLY" : "");
         }
 
         private bool TryWatchTeam()
         {
-            if (!TrainingScene.HasLivingAlly(_fallenPlayer)) return false;
-            _spectator = TrainingScene.SpectatorFor(_fallenPlayer.gameObject);
+            if (!Session.HasLivingAlly(_fallenPlayer)) return false;
+            _spectator = Session.SpectatorFor(_fallenPlayer);
             if (!_spectator.WatchAfterDeath(_fallenPlayer)) return false;
             BuildSpectatorIfNeeded();
             _root.gameObject.SetActive(false);
             _spectatorRoot.gameObject.SetActive(true);
-            _spectatorLabel.text = HudController.DescribeSpectator(_spectator);
+            _spectatorLabel.text = DescribeSpectator(_spectator);
             return true;
         }
 
@@ -88,9 +99,9 @@ namespace Emberdelve.UI
             if (IsWatchingTeam)
             {
                 if ((_spectator as Component) == null || !_spectator.HasLivingAllies) ShowResult();
-                else _spectatorLabel.text = HudController.DescribeSpectator(_spectator);
+                else _spectatorLabel.text = DescribeSpectator(_spectator);
             }
-            else if (_root != null && _root.gameObject.activeSelf && _fallenPlayer != null && Time.unscaledTime >= _nextAllyCheck)
+            else if (_root != null && _root.gameObject.activeSelf && (_fallenPlayer as Component) != null && Time.unscaledTime >= _nextAllyCheck)
                 RefreshWatchButton();
         }
 
@@ -105,7 +116,7 @@ namespace Emberdelve.UI
         private void RefreshWatchButton()
         {
             _nextAllyCheck = Time.unscaledTime + .25f;
-            _watchTeamButton.gameObject.SetActive(TrainingScene.HasLivingAlly(_fallenPlayer));
+            _watchTeamButton.gameObject.SetActive(Session.HasLivingAlly(_fallenPlayer));
         }
 
         private void BuildSpectatorIfNeeded()
@@ -162,27 +173,17 @@ namespace Emberdelve.UI
             UiFactory.SetRect((RectTransform)_watchTeamButton.transform, center, center, new Vector2(300f, 48f), new Vector2(0f, -151f));
         }
 
-        private void OnRestart()
-        {
-            if (PlayerView.SceneMode != LaunchMode.Offline)
-            {
-                if (!_navigationRequested) _navigationRequested = LobbyAccess.Online.NavigateResult(true);
-                return;
-            }
-            if (_director == null) Emberdelve.Flow.RunDirector.TryScene(out _director);
-            if (_director != null) _director.RestartRun();
-        }
+        private void OnRestart() => Navigate(true);
+        private void OnLobby() => Navigate(false);
 
-        private void OnLobby()
+        private void Navigate(bool restart)
         {
-            if (PlayerView.SceneMode != LaunchMode.Offline)
+            if (!Session.Offline)
             {
-                if (!_navigationRequested) _navigationRequested = LobbyAccess.Online.NavigateResult(false);
+                if (!_navigationRequested) _navigationRequested = LobbyAccess.Online.NavigateResult(restart);
                 return;
             }
-            if (_director == null) Emberdelve.Flow.RunDirector.TryScene(out _director);
-            if (_director != null) _director.ReturnToLobby();
-            else GetComponent<LobbyReturnTarget>()?.ReturnToLobby();
+            if (!Session.Navigate(restart) && !restart) GetComponent<LobbyReturnTarget>()?.ReturnToLobby();
         }
 
         private static string FormatTime(float seconds)
@@ -192,7 +193,7 @@ namespace Emberdelve.UI
         }
     }
 
-    /// <summary>Fallback so a result screen can always offer a way back, even without a RunDirector.</summary>
+    /// <summary>Fallback so a result screen can always offer a way back, even without an active session.</summary>
     public sealed class LobbyReturnTarget : MonoBehaviour
     {
         [SerializeField] private string lobbySceneName = "Lobby";

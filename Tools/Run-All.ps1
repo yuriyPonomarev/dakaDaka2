@@ -177,6 +177,11 @@ if(!$SkipGates){
     $unityLog=Join-Path $gatesOut 'unity.log'
     Write-Output ('GATES set=' + $Set)
     $gateArgs=@('-batchmode','-nographics','-projectPath',('"' + $ci + '"'),'-executeMethod','Emberdelve.EditorTools.EmberdelveGateSuite.RunFromCommandLine','-emberGates',('"' + $Set + '"'),'-emberOut',('"' + $gatesOut + '"'),'-logFile',('"' + $unityLog + '"'))
+    # The inventory fixture enters Play mode with a URP camera. The null graphics
+    # device cannot allocate the integer attachment used by the render graph.
+    if (($Set -split ',') -contains 'RuntimeSmokeTest.RunInventoryUiFlow') {
+        $gateArgs = @($gateArgs | Where-Object { $_ -ne '-nographics' })
+    }
     $gateArgs += @(Get-VerificationAudioArguments -EnableAudio:$EnableAudio)
     $g=Invoke-Unity $gateArgs $TimeoutSeconds
     $gatesPassed=$false

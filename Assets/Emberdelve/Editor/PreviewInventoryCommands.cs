@@ -17,7 +17,7 @@ namespace Emberdelve.Items
     {
         [UnityEditor.InitializeOnLoadMethod]
         private static void Register() =>
-            Inventory.CreatePreviewCommands = (rig, bag, gear) => new PreviewInventoryCommands(rig,bag,gear);
+            Inventory.CreatePreviewCommands = (rig, bag, gear) => new PreviewInventoryCommands((PlayerRig)rig,bag,gear);
 
         private readonly PlayerRig _rig;
         private readonly Inventory _inventory;
@@ -66,7 +66,7 @@ namespace Emberdelve.Items
             return true;
         }
 
-        public InventoryCommandResult Submit(PlayerRig requester, InventoryCommand command)
+        public InventoryCommandResult Submit(IBagOwner requester, InventoryCommand command)
         {
             if (PlayerView.SceneMode == LaunchMode.Client) return Refused("inventory changes require the server");
             if (_busy) return Refused("inventory authority is already processing a command");
@@ -559,7 +559,7 @@ namespace Emberdelve.Items
                 if (item.useChannelSeconds > 0f)
                 {
                     // The drink: nothing is consumed (and no revision committed) until it completes; an interrupted drink keeps the item.
-                    if (!timed.TryBegin(slot, out reason))
+                    if (!timed.TryBegin(slot.Item, slot.StackId, out reason))
                     {
                         string beginReason = reason;
                         AttemptNotification(() => GameEvents.RaiseToast(_rig.PlayerId, beginReason));
