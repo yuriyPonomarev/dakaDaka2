@@ -30,6 +30,6 @@ git rev-parse --show-toplevel
 & .\Tools\Art\AssetPipeline\Invoke-Smoke.ps1 -Video
 ```
 
-The Blender stage writes `FixtureSword.blend`, FBX, GLB, metrics, PNGs and an MP4 to `Logs/ai-pipeline/smoke`. Use the [Unity workflow](UNITY_IMPORT_WORKFLOW.md) to generate and archive the isolated prefab. Evidence and intermediate files belong outside the production Assets tree. For actual production paths, keep editable sources under `SourceArt` and use the corresponding existing Unity asset family under `Assets/Emberdelve`.
+By default, Blender writes the editable scene and FBX and GLB exports to `Tools/LocalOnly/Fixtures/Smoke`. It writes metrics, PNGs and an MP4 to `Logs/ai-pipeline/smoke`. Use the [Unity workflow](UNITY_IMPORT_WORKFLOW.md) to generate and archive the isolated prefab. Evidence and intermediate files belong outside the production Assets tree. For actual production paths, keep editable sources under `SourceArt` and use the corresponding existing Unity asset family under `Assets/Emberdelve`.
 
 See [current machine setup and live status](TOOL_CONNECTIONS.md) for the 28 November follow-up.

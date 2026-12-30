@@ -18,7 +18,7 @@ ROOT = Path.cwd()
 BASE = ROOT / 'SourceArt/Original/BellKeeper'
 CANONICAL = BASE / 'BellKeeper-anatomy-v4.blend'
 STEM = 'Skeleton-v4-Retargeted-Meshy'
-PROOF = ROOT / 'Logs/acceptance/skeleton-v4-meshy-retarget'
+WORK = ROOT / 'SourceArt/LocalOnly/Models/BellKeeper'
 ARCHIVE = Path(sys.argv[sys.argv.index('--') + 1]).resolve()
 PROBE = '--probe' in sys.argv[sys.argv.index('--') + 2:]
 SIDES = [('L', 'Left'), ('R', 'Right')]
@@ -33,10 +33,10 @@ FRONT = Vector((0, -1, 0))
 UP = Vector((0, 0, 1))
 SHA = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
 
-PROOF.mkdir(parents=True, exist_ok=True)
+WORK.mkdir(parents=True, exist_ok=True)
 with ZipFile(ARCHIVE) as archive:
     take, = [item for item in archive.infolist() if item.filename.endswith('_All_animation.fbx')]
-    fbx = PROOF / Path(take.filename).name
+    fbx = WORK / Path(take.filename).name
     fbx.write_bytes(archive.read(take))
 
 bpy.ops.wm.open_mainfile(filepath=str(CANONICAL), use_scripts=False)
@@ -405,7 +405,7 @@ target.select_set(True)
 bpy.context.view_layer.objects.active = target
 bpy.context.preferences.filepaths.save_version = 0
 
-out = PROOF if PROBE else BASE
+out = WORK if PROBE else BASE
 stem = STEM + '-Probe' if PROBE else STEM
 bpy.ops.wm.save_as_mainfile(filepath=str(out / (stem + '.blend')))
 if not PROBE:

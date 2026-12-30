@@ -6,8 +6,12 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
-if (-not $OutputPath) { $OutputPath = Join-Path $root 'Logs/ai-pipeline/smoke' }
-$output = [IO.Path]::GetFullPath($OutputPath)
+if ($OutputPath) {
+    $output = $models = [IO.Path]::GetFullPath($OutputPath)
+} else {
+    $output = Join-Path $root 'Logs/ai-pipeline/smoke'
+    $models = Join-Path $root 'Tools/LocalOnly/Fixtures/Smoke'
+}
 $blender = & (Join-Path $PSScriptRoot 'Find-Blender.ps1')
 
 function Invoke-PipelineScript([string]$Name, [string[]]$Arguments) {
@@ -15,8 +19,8 @@ function Invoke-PipelineScript([string]$Name, [string[]]$Arguments) {
     if ($LASTEXITCODE -ne 0) { throw "$Name failed. Blender exit code $LASTEXITCODE." }
 }
 
-Invoke-PipelineScript 'create_fixture.py' @($output)
-$model = Join-Path $output 'FixtureSword.blend'
+Invoke-PipelineScript 'create_fixture.py' @($models)
+$model = Join-Path $models 'FixtureSword.blend'
 Invoke-PipelineScript 'validate_asset.py' @($model, (Join-Path $output 'fixture.json'), '--max-triangles','500','--closed','--fixture')
 $renderArgs = @($model, (Join-Path $output 'views'))
 if ($Video) { $renderArgs += '--video' }

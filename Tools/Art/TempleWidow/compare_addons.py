@@ -269,4 +269,6 @@ motionkit.set_action(rig, bpy.data.actions["RunMoveset"])
 scene.frame_start, scene.frame_end = 1, 43
 bpy.ops.file.pack_all()
 bpy.context.preferences.filepaths.save_version = 0
-bpy.ops.wm.save_as_mainfile(filepath=str(PROOF / "TempleWidow-Addons.blend"))
+variants = ROOT / "SourceArt/LocalOnly/Models/TempleWidow"
+variants.mkdir(parents=True, exist_ok=True)
+bpy.ops.wm.save_as_mainfile(filepath=str(variants / "TempleWidow-Addons.blend"))

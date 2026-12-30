@@ -76,7 +76,7 @@ if FIRST.exists():
     sheet('Before-After.png', [FIRST / 'EmberKeeper.png', PROOF / 'EmberKeeper.png',
                                FIRST / 'EmberKeeper-Back.png', PROOF / 'EmberKeeper-Back.png'])
 THIRD = PROOF / 'v3-round-hood'
-SUPPLIED = PROOF / 'hood-reference'
+SUPPLIED = ROOT / 'SourceArt/LocalOnly/References/EmberKeeper/hood-reference'
 if FIRST.exists() and SECOND.exists() and THIRD.exists():
     sheet('Hood-Versions.png', [FIRST / 'Detail-Hood-Brazier.png', SECOND / 'Detail-Hood-Brazier.png',
                                 THIRD / 'Detail-Hood-Brazier.png', PROOF / 'Detail-Hood-Brazier.png'], height=760)
@@ -93,7 +93,7 @@ if FIFTH.exists():
     # Owner review 6: the crown of the hood taken in.
     sheet('Hood-Crown-Before-After.png', [FIFTH / 'Detail-Hood-Brazier.png', PROOF / 'Detail-Hood-Brazier.png',
                                           FIFTH / 'Detail-Hood-Side.png', PROOF / 'Detail-Hood-Side.png'], height=760)
-if SUPPLIED.exists():
+if all((SUPPLIED / name).is_file() for name in ('wire-three-quarter.png', 'wire-side.png')):
     # The owner's supplied hood as it arrived, beside the same hood on the skeleton.
     sheet('Hood-Reference.png', [SUPPLIED / 'wire-three-quarter.png', SUPPLIED / 'wire-side.png',
                                  PROOF / 'Detail-Hood-Brazier.png', PROOF / 'Detail-Hood-Side.png'], height=760)

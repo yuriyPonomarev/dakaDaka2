@@ -5,8 +5,8 @@ blender -b <out>/OathbrokenKnight-GreatSword.blend --python Tools/Art/Oathbroken
         -- <reference-root> <sheet.png> [azimuth-degrees] [close]
 With "close" the camera frames the hands at 1.5 m instead of the whole body.
 <reference-root> holds Attack/, Spin/, Heavy/, Power/ with the catalogue
-preview frames at 10 Hz (NNN.png), as saved in
-Logs/acceptance/oathbroken-mixamo-trace.
+preview frames at 10 Hz (NNN.png), extracted from
+SourceArt/LocalOnly/Models/OathbrokenKnight/mixamo-trace/Mixamo-vs-Oathbroken-84-frames.zip.
 """
 import math
 from pathlib import Path

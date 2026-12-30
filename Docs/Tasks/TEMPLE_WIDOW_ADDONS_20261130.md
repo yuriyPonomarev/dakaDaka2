@@ -2,7 +2,7 @@
 
 30 ноября 2026. Прототип на общем скелете v4. Сравнение проведено в Blender. Приёмка в Unity остаётся открытой.
 
-[Авторский Blender-файл](../../SourceArt/Original/TempleWidow/TempleWidow.blend) · [Вариант с аддонами](../../Logs/acceptance/temple-widow/TempleWidow-Addons.blend) · [Ролик](../../Logs/acceptance/temple-widow/TempleWidow-comparison.mp4) · [Лист поз](../../Logs/acceptance/temple-widow/TempleWidow-poses.png) · [Сравнение тканей в одном свете](../../Logs/acceptance/temple-widow/TempleWidow-materials.png)
+[Авторский Blender-файл](../../SourceArt/Original/TempleWidow/TempleWidow.blend) · [Вариант с аддонами](../../SourceArt/LocalOnly/Models/TempleWidow/TempleWidow-Addons.blend) · [Ролик](../../Logs/acceptance/temple-widow/TempleWidow-comparison.mp4) · [Лист поз](../../Logs/acceptance/temple-widow/TempleWidow-poses.png) · [Сравнение тканей в одном свете](../../Logs/acceptance/temple-widow/TempleWidow-materials.png)
 
 ## Образ и движения
 

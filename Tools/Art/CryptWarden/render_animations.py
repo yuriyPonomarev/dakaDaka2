@@ -29,10 +29,11 @@ scene.view_settings.exposure = -.12
 pilot = '--pilot' in sys.argv
 refresh = '--refresh-shield' in sys.argv
 if refresh:
+    inputs = ASSETS.parents[1] / 'LocalOnly/Models/CryptWarden'
     frame_list = (Path(sys.argv[sys.argv.index('--refresh-frames')+1])
-                  if '--refresh-frames' in sys.argv else PROOF/'corrected-reel-frames.json')
+                  if '--refresh-frames' in sys.argv else inputs/'corrected-reel-frames.json')
     original = (Path(sys.argv[sys.argv.index('--refresh-from')+1]).resolve()
-                if '--refresh-from' in sys.argv else PROOF/'before-shield-clearance.blend')
+                if '--refresh-from' in sys.argv else inputs/'before-shield-clearance.blend')
     corrected = {name:set(frames) for name,frames in json.loads(frame_list.read_text()).items()}
 else:
     corrected = {}

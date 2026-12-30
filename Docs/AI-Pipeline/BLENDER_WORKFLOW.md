@@ -4,7 +4,7 @@ Use the LTS installation selected by `Find-Blender.ps1`. It honors a configured 
 
 ```powershell
 $tool = './Tools/Art/AssetPipeline'
-$asset = 'Logs/ai-pipeline/smoke/FixtureSword.blend'
+$asset = 'Tools/LocalOnly/Fixtures/Smoke/FixtureSword.blend'
 & "$tool/Invoke-Blender.ps1" "$tool/validate_asset.py" $asset Logs/ai-pipeline/smoke/fixture.json --closed --max-triangles 500 --fixture
 & "$tool/Invoke-Blender.ps1" "$tool/render_asset.py" $asset Logs/ai-pipeline/smoke/views --video
 & "$tool/Invoke-Blender.ps1" "$tool/render_asset.py" $asset Logs/ai-pipeline/smoke/wire --mode wireframe --views front three-quarter --gpu OPTIX

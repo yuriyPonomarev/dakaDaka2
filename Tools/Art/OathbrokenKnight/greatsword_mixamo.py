@@ -29,7 +29,7 @@ arguments = [a for a in sys.argv[sys.argv.index('--') + 1:]]
 PROBE = '--probe' in arguments
 arguments = [a for a in arguments if a != '--probe']
 SOURCE = Path(arguments[0]).resolve()
-OUT = Path(arguments[1]).resolve() if len(arguments) > 1 else ROOT / 'Logs/acceptance/oathbroken-greatsword'
+OUT = Path(arguments[1]).resolve() if len(arguments) > 1 else ROOT / 'SourceArt/LocalOnly/Models/OathbrokenKnight/greatsword'
 sys.path.insert(0, str(ROOT / 'Tools/Art/BellKeeper'))
 from motion import Pose
 

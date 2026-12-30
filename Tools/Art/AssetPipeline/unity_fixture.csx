@@ -6,7 +6,8 @@ if (System.IO.Path.GetFileName(root) != "DakaDaka_clean_handoff" ||
     throw new System.InvalidOperationException("Select the DakaDaka development Editor in Edit Mode.");
 
 var output = System.IO.Path.Combine(root, "Logs", "ai-pipeline", "smoke");
-var fbx = System.IO.Path.Combine(output, "FixtureSword.fbx");
+var models = System.IO.Path.Combine(root, "Tools", "LocalOnly", "Fixtures", "Smoke");
+var fbx = System.IO.Path.Combine(models, "FixtureSword.fbx");
 if (!System.IO.File.Exists(fbx))
     throw new System.IO.FileNotFoundException("Generate the fixture in Blender first.", fbx);
 
@@ -132,12 +133,13 @@ try
     UnityEditor.AssetDatabase.SaveAssetIfDirty(controller);
     UnityEditor.AssetDatabase.SaveAssetIfDirty(prefab);
 
+    System.IO.Directory.CreateDirectory(output);
     var unityPreview = System.IO.Path.Combine(output, "unity-preview.png");
     Emberdelve.EditorTools.EmberdelveItemVisualBake.Render(prefab, unityPreview, 500, false);
     if (new System.IO.FileInfo(unityPreview).Length == 0)
         throw new System.InvalidOperationException("The Unity preview is empty.");
 
-    var unityPackage = System.IO.Path.Combine(output, "FixtureSword.unitypackage");
+    var unityPackage = System.IO.Path.Combine(models, "FixtureSword.unitypackage");
     UnityEditor.AssetDatabase.ExportPackage(folder, unityPackage, UnityEditor.ExportPackageOptions.Recurse);
     if (!System.IO.File.Exists(unityPackage) || new System.IO.FileInfo(unityPackage).Length == 0)
         throw new System.InvalidOperationException("Could not export the smoke prefab and its dependencies.");

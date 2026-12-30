@@ -48,7 +48,7 @@ Later on 28 November: see [external installation and connection evidence](TOOL_C
 
 Paths below are relative to the development checkout:
 
-- `Logs/ai-pipeline/smoke/FixtureSword.blend`, `FixtureSword.fbx`, `FixtureSword.glb`, `FixtureSword.unitypackage`.
+- `Tools/LocalOnly/Fixtures/Smoke/FixtureSword.blend`, `FixtureSword.fbx`, `FixtureSword.glb`, `FixtureSword.unitypackage`.
 - `Logs/ai-pipeline/smoke/views/three-quarter.png`, `views/animation-0001-0036.mp4`, `wire/`, `clay/`, `fixture-contact-sheet.png`, `unity-preview.png`.
 - `Logs/ai-pipeline/smoke/fixture.json`, `unity-report.json`, `meshy-sword.json`, `environment.json`.
 - Reusable project code lives in `Tools/Art/AssetPipeline/`. The registry covers project skills created under `.agents/skills`.
