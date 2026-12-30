@@ -1,6 +1,6 @@
 # DakaDaka - development contract
 
-Unity 6000.2.5f1 / URP 17.2 / NGO 2.7 / C# / new Input System.
+Unity 6000.2.5f1 / URP 17.2 / NetCode for Entities / C# / new Input System.
 Root: Assets/Emberdelve. Design: Docs/Design/UNITY_DESIGN.md.
 User-approved process reset: 8 November 2026.
 
@@ -60,14 +60,17 @@ The rule is repeated in [the reference animation rules](Docs/Art/REFERENCE_ANIMA
 
 ## Verification matrix
 
+Use the [scenario list with measured costs](Docs/VERIFICATION_COSTS.md) to review the plan. Batch related changes before opening Unity. Combine selected classes or methods in one quoted `-EditModeFilter 'Namespace.TestA;Namespace.TestB.Method'` and pass affected scenarios together with `-Set GateA,GateB`. Use `-SkipGates` for EditMode alone. One run includes compilation. Avoid a separate compilation run unless diagnosing a compiler failure.
+
 | Change | Required focused proof |
 |---|---|
-| Pure rules | Relevant EditMode fixture; affected fast gate |
-| Movement/spawn/map | MovementProofGeometry tests; NetMovement, NetFinal; NetDoor/NetInventory if placement changed |
-| Inventory/equipment | Inventory/Hands EditMode tests; NetInventory; NetExtraction if corpse ownership changed |
-| Combat/skills | Relevant rules tests; NetCombat/NetSkill and affected combat gates |
-| Arms/animation | Visual EditMode tests; Hands, Visual; NetCombat if network enemy presentation changed; actual motion review |
-| Process/docs only | Review paths/commands for accuracy; no gameplay test rerun solely for prose |
+| Pure rules | Relevant EditMode fixtures and the affected scenarios named in the plan |
+| Movement/spawn/map | Relevant geometry tests and NetEcsSlice for movement, NetEcsFloor for placement and navigation, NetEcsRaid for admission and population, NetEcsEscape for transitions, NetEcsItems for item placement |
+| Inventory/equipment | Relevant inventory and hands tests plus NetEcsItems. Include NetEcsEscape for corpse ownership or persistence, RuntimeSmokeTest.RunInventoryUiFlow for the bag and container UI |
+| Combat/skills | Relevant rules tests, NetEcsSlice and the affected combat scenarios |
+| Arms/animation | Visual EditMode tests, Hands, Visual and actual motion review. Include NetEcsSlice for network enemy presentation |
+| Standalone profiling only | For sample C# behind `!UNITY_EDITOR`, build one compatible player and run the changed measurement modes separately. Reuse that build for driver-only edits. Keep checks for any gameplay changes in the same diff. |
+| Process/docs only | Review paths and commands for accuracy. No gameplay rerun solely for prose. |
 
 Compile + focused proof per slice. One full `Run-All.ps1 -Set all -EditMode` after integration or before accepting a baseline/build. Repeat passing checks only after relevant changes or new evidence. After a full run and a test-fixture-only correction, rerun the affected scenario (and failing seed); do not restart the entire suite solely to obtain one green aggregate. Record combined evidence honestly; reserve the next full run for substantive integration/release. Never reduce expectations to obtain green.
 Readiness is separate: implemented -> automated proof -> visual proof -> accepted. Report seed/version/run path; old passes do not validate later changes. Generated maps need more than one layout for targeted acceptance.
@@ -76,18 +79,14 @@ For every visual check follow [the shared visual verification procedure](Tools/L
 
 Architecture/model changes also require the [depth and joins checks](Tools/LocalTesting/unity-tester/references/graphical-review.md#architecture-depth-and-joins). Do not leave coplanar duplicate opaque surfaces or hide defective joins with render priority. Inspect actual Play camera sweeps at near/far distances, both sides and connector orientations, across affected module types and multiple seeds. A screenshot or recording showing flicker, gaps, floating support or intersecting parts blocks visual acceptance even when automated tests pass; keep the defect open until corrected evidence exists.
 
-## Verification artifacts (owner decision, 15 December 2026)
+## Verification artifacts (owner decision, 28 December 2026)
 
-Builds, recordings and logs had filled the disks: 0.13 GB was left free on C: under about 440 GB of old player builds, frame sequences and logs. Keep what proves a result, not every intermediate.
-
-- Retention is automatic. `Tools/Clean-Artifacts.ps1` runs as a dry run by default; `-Apply` deletes. Run-All runs it once a day per mirror while holding that mirror and writes the list to `<run>\clean.log`; `-NoClean` skips it.
-  - Mirror builds. `Builds/HarnessPlayers` keeps each profile and its newest previous payload. `Builds/HarnessCache` keeps the 10 most recently used entries. `Builds/Playable` keeps the newest 3. Every `Builds/<gate>/<stamp>` proof folder keeps its newest 10.
-  - Mirror logs. Files older than 7 days go: mirrors are scratch. `Logs/local-testing` and `Logs/v2_assets` stay.
-  - This checkout. `Logs/runs` older than 14 days lose their `*.log` files; results and summaries stay. Numbered frame images in `Logs/acceptance` and `Logs/review` go after 7 days; videos, sheets, stills, samples and JSON stay. `Builds/Playable` keeps the newest 3.
-  - Always kept: a folder that holds a `KEEP` file, with everything under it, and any file a document names by its path. On a mirror a document may also name a run folder in `Logs/acceptance` or `Logs/review` by its name alone: its results stay, its numbered frames and project copies go.
-- Evidence that must outlive a week goes to this checkout's `Logs/acceptance/<task>/` as MP4, GIF or contact sheet plus measurements. Do not rely on mirror folders or frame sequences for it.
+- Keep only recent test output. Links in reports do not pin recordings or player builds. Put a file named `KEEP` inside a result folder to retain it and its contents. Keep source material in the project or SourceArt.
+- `Tools/Clean-Artifacts.ps1 -Main -PrimaryIfIdle` previews cleanup. Add `-Apply` to delete. Run-All calls the cleaner once a day per mirror under its lease. `-NoClean` skips that invocation. On the owner's PC the Windows task `DakaDaka - cleanup (clean_handoff)` also runs hourly as the logged-in user, in the primary checkout. It skips a busy mirror and never targets the legacy checkout.
+- For each project, keep the newest three sets of recordings across `Logs/acceptance` and `Logs/review` within 2 GiB and the newest five detailed `Logs/runs` sets within 512 MiB. Keep the latest set even if it exceeds the budget. Allow one hour for fresh output. Preserve summaries, run manifests, source files, art, patches, configuration and the ECS baseline inventory. Keep `Logs/local-testing` and `Logs/v2_assets` intact.
+- Keep the latest numbered Playable and two latest standalone ECS or crypt performance builds, plus marked folders and `Builds/EcsBaseline`. A profile or save protects its player. The mirror keeps three cache entries, the current and previous players per profile, and three recent proofs per network gate. Unreferenced or unfinished cache data expires after one hour.
 - Record only what the change affects (the class, the weapon, the scenario), with one recording per decision, not one per trial value. Compare trial values by numbers first (stick exports, `samples.tsv`, test output).
-- While iterating, run the narrowest fixture (`-EditModeFilter <Namespace.Class.Test>`). Run the full set once at the end of the slice, as the Verification matrix says.
+- While iterating, run the narrowest relevant fixtures together. Finish a slice with the remaining focused checks. Reserve `-Set all -EditMode` for substantial integration or baseline/release acceptance. Request `-Build` only when the task needs the player.
 - Scratch scripts, traces and dumps go to the session scratchpad or the OS temp folder, never to the `Logs/` root or the repository. Remove temporary diagnostics from code before the slice ends.
 - Do not copy assets (`.asset`, `.fbx`, `.prefab`, `.blend`) into `Logs` as backups. Keep them with git: a patch, a stash or a branch.
 
@@ -98,7 +97,7 @@ Builds, recordings and logs had filled the disks: 0.13 GB was left free on C: un
 - Execute: `python Tools/harness.py run --since Logs/harness/before-<slice>.json`. Default base is HEAD and includes staged/unstaged/untracked/deleted/renamed files.
 - `--files <paths>` is allowed for an explicitly reviewed slice in an inherited mixed tree; clearly limit the claim to those files. Do not hide relevant changes by resetting the checkpoint.
 - Unknown/shared inputs conservatively select all; `run` refuses a full selection without `--allow-full`. Never add this flag automatically just to bypass the cost guard. Explain why broad coverage is needed, or select a justified bounded slice.
-- Test-only changes run EditMode without gameplay gates. Docs-only changes launch no Unity. Routing lives in Tools/harness.py and has standard-library tests in Tools/tests.
+- Test-only changes run EditMode without gameplay gates. Check the planned filter. Shared helpers, ambiguous fixtures and deletions can require the full EditMode suite. Docs-only changes launch no Unity. Routing lives in Tools/harness.py and has standard-library tests in Tools/tests.
 - Player build cache is enabled by Run-All; it verifies content hashes, profiles/scenes/settings/dependencies and complete output manifests. PASS results are never cached. `--no-build-cache` / `-NoBuildCache` forces a fresh build.
 - Network gates use stable Builds/HarnessPlayers/net-proof and net-final paths on the mirror, preventing timestamped Windows Firewall identities. Never replace an active player. Logs remain per-run; do not pass an unchecked `-ember-proof-reuse-exe`.
 - Four script-owned firewall rules were installed for IPv4 localhost only. Tools/Configure-TestFirewall.ps1 previews/installs/removes just these rules; administrator consent is needed for changes. Do not disable the firewall/notifications or delete historical rules wholesale.
@@ -117,7 +116,7 @@ Use Unity MCP first for interactive Editor commands. Select the connection by ta
 
 Use the project harness for synchronization, batch tests, network gates and builds so mirror locking and evidence collection stay in effect. If the selected MCP connection or operation is unavailable, use the Unity CLI for the **same project** with an explicit absolute `--project-path`. If the mirror exposes only status, check mirror availability and ownership before starting an interactive review. A busy mirror is never a reason to run that review on the working Editor.
 
-Never close the user's Editor or invoke EditorApplication.Exit in it. Batch/playmode/scene-opening/network gates run only on the test mirrors, using the primary development checkout as the runner source: network gates, named gate sets and playable builds on ../DakaDaka_ci (its firewall rules and HarnessPlayers paths); EditMode runs and plain non-network gate lists on any free tests mirror; long interactive visual reviews (Play recordings) on the review mirror, so they do not block test runs.
+Never close the user's Editor or invoke EditorApplication.Exit in it. Batch/playmode/scene-opening/network gates run only on the test mirrors, using the primary development checkout as the runner source: network gates and named gate sets stay on ../DakaDaka_ci for its firewall rules and HarnessPlayers paths. Ordinary Development and Release builds, including profiling samples, can run on any ready tests mirror (owner decision, 30 December 2026). Reserve the primary for -MeasureReleaseBuild. Run EditMode and plain non-network gate lists on any free tests mirror and long visual reviews on the review mirror.
 CLI fallback examples for the working Editor (verify installed command names):
 - `unity status --format json`
 - `unity command editor set_auto_tick --project-path <absolute-development-root> --enable true`
@@ -128,7 +127,7 @@ If async test state is stuck, diagnose/cancel that test before starting another.
 Direct local file edits are allowed. No shell-within-shell deletion/moving.
 
 Mirror: `powershell -NoProfile -ExecutionPolicy Bypass -File Tools/Run-All.ps1 -Set <gate-or-set> [-EditMode] [-Build] [-NoBuildCache]`.
-Runner takes the first free mirror of the pool (or queues up to `-MirrorWaitSeconds`, 30 min), syncs source, runs batch Unity, writes Logs/runs/<stamp>/summary.txt + run.json with the mirror it used. `-Mirror <path>` pins one mirror; `-Purpose review` takes the review mirror.
+Runner prefers free additional test mirrors for local checks and EditMode, queues up to `-MirrorWaitSeconds` (30 min), syncs source, runs batch Unity and writes Logs/runs/<stamp>/summary.txt + run.json. Use `harness.py run --parallel` for independent builds, local tests and network jobs. For a separate build use `Tools/Run-All.ps1 -SkipGates -Build` without `-Mirror` so it prefers ci3, then ci2. A combined `-Set Net... -Build` call remains sequential on primary. Leave `-Mirror` unset unless the path matters. For a functional standalone raid check, use `Tools/Run-RaidComparison.ps1 -BuildRun <stamp> -ReviewMirror` to leave the primary Editor free. Keep FPS measurements separate. See [parallel checks](Docs/HARNESS.md#parallel-checks).
 Set may be fast, combat, net, visual, all or comma-separated gate names. Keep one run alive and collect completion. Missing summary/timeout is not success.
 Playable builds follow accepted integration, not every edit. Network guide: Docs/NETWORK_PLAY.md.
 

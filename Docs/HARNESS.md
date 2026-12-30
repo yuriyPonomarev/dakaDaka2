@@ -1,6 +1,6 @@
 # DakaDaka harness
 
-The harness selects relevant checks and reuses verified player builds. It never reuses PASS verdicts.
+The harness selects relevant checks and reuses verified player builds. It never reuses PASS verdicts. See [what each of the 70 scenarios checks and how long it took](VERIFICATION_COSTS.md).
 
 ## Everyday loop
 
@@ -21,13 +21,44 @@ Without --since, comparison is against HEAD: committed-base differences, staged/
 For an explicitly reviewed slice in a mixed tree:
 
 ```powershell
-python Tools/harness.py plan --files Assets/Emberdelve/Net/NetEnemyViews.cs
-python Tools/harness.py run --files Assets/Emberdelve/Net/NetEnemyViews.cs
+python Tools/harness.py plan --files Assets/Emberdelve/Runtime/Rules/InteractionSpeedRules.cs
+python Tools/harness.py run --files Assets/Emberdelve/Runtime/Rules/InteractionSpeedRules.cs
 ```
 
 `--files` deliberately limits the claim to those files; it does not certify the whole tree. Unknown/shared dependencies fall back to all + EditMode. A full selection requires `--allow-full` on `run`; planning always remains read-only. Inspect and explain that expensive choice before launching. Empty/docs-only plans do not launch Unity. Test-only changes run EditMode without gameplay gates. An audio-only change to the cue bank, player action cues, event window, UI sounds or audio fixtures uses the `AudioTests` filter. A second change requiring broader EditMode coverage restores the `Emberdelve` filter. Written task reports, project skills and Cursor rules select zero Unity scenarios; an executable beside a document still follows its own routing.
 
 Routing lives in Tools/harness.py, validated by Tools/tests/test_harness.py. It is an explicit conservative map, not a compiler dependency graph. Update routing and its tests whenever a new subsystem/cross-system dependency is introduced. Source/data changes not safely mapped must remain broad. Gate selection is deduplicated and retains suite order.
+
+## Focused runs
+
+For a change to a single rule in `RULE_CHECKS`, the planner selects its fixtures and the scenarios that exercise the rule or its consumers. For example, `InteractionSpeedRules.cs` selects `InteractionSpeedRulesTests`, `InteractionSpeed` and `NetEcsItems`. Changing shared attribute definitions still requires a broad review.
+
+For existing test files with one public fixture named after the file, the planner batches the fully qualified names in stable order. Shared helpers, deleted sources and ambiguous files keep the broad EditMode selection. Review the printed filter before launch. The runner accepts a quoted semicolon-separated list of names. A batch fails if any entry matches no test case in the NUnit XML, even if the remaining cases passed.
+
+```powershell
+# For a reviewed fixture repair, repeat the affected cases together.
+powershell -NoProfile -ExecutionPolicy Bypass -File Tools/Run-All.ps1 -SkipGates -EditMode -EditModeFilter 'Emberdelve.Combat.Tests.RoyaleDescentRuntimeTests.PreparedMapOwnsArrivalPositionAndPreservesCarriedItems;Emberdelve.Combat.Tests.RoyaleSourceRetirementTests'
+
+# One synchronized run for related rule fixtures and their scenarios.
+powershell -NoProfile -ExecutionPolicy Bypass -File Tools/Run-All.ps1 -EditMode -EditModeFilter 'Emberdelve.Rules.Tests.DrawSpeedRulesTests;Emberdelve.Rules.Tests.ReloadSpeedRulesTests' -Set DrawSpeed,ReloadSpeed,NetEcsSlice
+```
+
+Use one invocation per related batch. EditMode, the scenario suite and an explicitly requested player build each have their own Unity process. The layer check already runs before synchronization. Leave synchronization and build caching enabled for normal checks. A compiler error preventing EditMode from running cancels the later Unity launches. The aggregate fails. A failed assertion still allows the remaining scenarios to collect evidence.
+
+Read `summary.txt` or `run.json`. The latter records `phaseSeconds` for preflight (including layers), mirror wait, setup, sync and each executed Unity stage. `editmode.nunitSeconds` comes from the XML and is included in `phaseSeconds.editMode`. The difference includes Editor startup, import, shutdown and report handling. The gate summary measures time inside the suite. Exclude overlapping work on other mirrors when estimating elapsed waiting time.
+
+### Standalone profiling
+
+The raid sample, room render comparison and system timers are excluded from Editor compilation. For `RaidPlayerSample.cs`, `RaidRoomSample.cs` and `RaidSystemCosts.cs`, `run` requests one Development build on a ready tests mirror or the primary. A change to `Tools/Run-RaidComparison.ps1` alone can use an existing compatible player. The plan lists separate `playerChecks`. A successful build alone does not establish a measurement. Other changed game files still contribute their own tests.
+
+Run the affected capture modes separately when the machine is free of other performance work. Use the same build stamp for both modes if they are both affected.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File Tools/Run-RaidComparison.ps1 -BuildRun <stamp> -ProfileSystems
+powershell -NoProfile -ExecutionPolicy Bypass -File Tools/Run-RaidComparison.ps1 -BuildRun <stamp> -RoomCost
+```
+
+Check the system samples in `systems.csv` and the room comparison in `room-cost.csv`. The latter omits geometry on selected frames and cannot establish normal gameplay FPS.
 
 ## ECS baseline
 
@@ -57,24 +88,34 @@ The headless Windows Release processes use loopback only. Each client has its ow
 
 Tools/Run-All.ps1 enables EMBER_BUILD_CACHE=1 for its child Unity processes. Net proof and lobby-first NetFinal builds have separate keys. The key includes:
 
-- Unity version, target/options, executable filename and ordered scene list;
-- SHA-256 of paths and contents under Assets, Packages and ProjectSettings (including editor scripts, tests and metadata, conservatively);
-- mutable resolved local/Git package contents outside Packages; registry/builtin identity comes from package manifest/lock and Unity version.
+- Unity version, build profile, target, options, extra scripting defines, executable filename and ordered scene list
+- SHA-256 of paths and contents under Assets, Packages and ProjectSettings (including editor scripts, tests and metadata)
+- mutable resolved local/Git package contents outside Packages. The package manifest, lock and Unity version identify registry and built-in packages.
 
-Cache location: mirror Builds/HarnessCache. A completed entry has an atomic manifest plus a uniquely named payload. The full output inventory and hashes are validated, including additions/deletions, before reuse; inputs and copied outputs are checked again on a hit. Tests use stable mirror Builds/HarnessPlayers/net-proof and net-final paths; logs remain isolated per run. The canonical cache payload is never launched. An unchanged stable payload stays in place; a changed payload swaps directories only when its executable is not running, retaining the previous generated payload for diagnosis. Profile/inputs changing means a miss. Failed builds publish no manifest. Dirty authored persistent assets bypass caching (internal Library editor-window state is not a build input); builds that change their own inputs are not stored. Cache errors fail explicitly. Linked/junction inputs are unsupported; use a normal mirrored checkout or disable caching. Cache is opt-in through the runner and is off for interactive/direct calls unless explicitly enabled in a batch process.
+Cache location: mirror Builds/HarnessCache. A completed entry has an atomic manifest plus a uniquely named payload. The full output inventory and hashes are validated, including additions/deletions, before reuse; inputs and copied outputs are checked again on a hit. Tests use stable mirror Builds/HarnessPlayers/net-proof and net-final paths; logs remain isolated per run. The canonical cache payload is never launched. An unchanged stable payload stays in place; a changed payload swaps directories only when its executable is not running, retaining the previous generated payload for diagnosis. Profile/inputs changing means a miss. Failed builds publish no manifest. Dirty authored persistent assets bypass caching. Builds with unexpected input changes are never stored. Cache errors fail explicitly. Linked inputs are unsupported. Use a normal mirrored checkout or disable caching. Cache is opt-in through the runner and is off for interactive/direct calls unless explicitly enabled in a batch process.
 
 Before hashing, the batch mirror saves builder-produced resources. Unsaved native serialized assets/importer changes still bypass caching. Imported shader/texture editor dirty flags are not serialized source changes: their source files and importer metadata are hashed. The interactive Editor is never saved through this helper.
 
-Logs distinguish MISS / STORED / HIT / BYPASS / NOT_STORED and include key/profile/time. No source timestamp shortcut. No reuse of an arbitrary old exe with -ember-proof-reuse-exe.
+The v2 lookup key retains the settings and scene descriptors present before the build. After a successful build, `BuildWrites` accepts only unchanged inputs or the following generated changes.
+
+- URP rewrites exactly the predicted shader prefilter fields in PC_High and PC_Low.
+- The two Input System references at the end of the player preload list can become null slots.
+- Entities can add a new 48-byte descriptor in `Assets/SceneDependencyCache` with a matching GUID and default importer metadata. Existing descriptors stay in the comparison.
+
+These rules only affect publication after a build. They do not exclude settings files, metadata or whole directories from lookup. Changing the source settings before the next synchronized run changes the key. A change to Unity or its packages can introduce a new write. Inspect `NOT_STORED` and compare the affected files before updating the predictions.
+
+A first `MISS` may report `DERIVED` before `STORED`. Repeating the same synchronized check should give `HIT` with the same key. Verify both runs completed the scenarios. `BYPASS` requests a fresh player or indicates dirty inputs. The cache never uses timestamps to establish equality and never accepts an arbitrary executable.
 
 Escape hatch:
 
 ```powershell
-python Tools/harness.py run --files Assets/Emberdelve/Net/NetEnemyViews.cs --no-build-cache
-powershell -NoProfile -ExecutionPolicy Bypass -File Tools/Run-All.ps1 -Set NetProof -NoBuildCache
+python Tools/harness.py run --files Assets/Emberdelve/Editor/EmberdelveEcsWorldGates.cs --no-build-cache
+powershell -NoProfile -ExecutionPolicy Bypass -File Tools/Run-All.ps1 -Set NetEcsPlayer -NoBuildCache
 ```
 
-Eviction (15 Dec 2026, AGENTS.md "Verification artifacts"): once a day per mirror, while holding it, Run-All runs `Tools/Clean-Artifacts.ps1`. HarnessCache keeps the 10 most recently used entries (a hit touches the entry's manifest); payloads no manifest names and stale `.tmp` manifests older than a day go. HarnessPlayers keeps each profile and its newest previous payload; `.next-*` older than a day goes. Clean by hand only through that script (dry run by default) and only on a mirror no build or client uses. Reuse avoids compilation/build processing, but still hashes inputs/outputs and materializes a stable player directory when its content differs. Windows uses native CNG streaming SHA-256 (tested against standard SHA-256); other editor platforms use the managed implementation. Final local measurement: fresh/store 36.32s, HIT 8.18s. Warm Unity incremental builds may sometimes be cheaper; these numbers are not whole-suite speedups. Evidence: Tasks/HARNESS_20261108.md.
+Retention (28 Dec 2026). Run `./Tools/Clean-Artifacts.ps1 -Main -PrimaryIfIdle` from the development checkout for a preview. Add `-Apply` to prune. The script uses the runner mutex and skips an occupied mirror. Run-All still requests a daily pass. On the owner's PC the hourly Windows task `DakaDaka - cleanup (clean_handoff)` also runs when logged in, including on days where runs use `-NoClean`. The two paths share the [retention rules](../AGENTS.md#verification-artifacts-owner-decision-28-december-2026). Add a `KEEP` file before relying on an old player or recording. A link in a report may expire. The ECS baseline archive and its SHA-256 inventory remain available.
+
+HarnessCache keeps the three most recently used entries (hits touch the manifests). Unreferenced payloads and stale temporary manifests expire after an hour. HarnessPlayers retains each profile and its newest previous payload. Unfinished `.next-*` directories expire after an hour. Reuse avoids compilation/build processing, but still hashes inputs/outputs and materializes a stable player directory when its content differs. Windows uses native CNG streaming SHA-256 (tested against standard SHA-256); other editor platforms use the managed implementation. For the [30 December comparison](VERIFICATION_COSTS.md#кэш-сборок-после-исправления), NetEcsPlayer and NetEcsRaid together took 58.5 s on a hit and 96.4 s with a forced build on the warm mirror. The actual savings depend on the profile and the cost of the incremental build.
 
 ## Existing direct interface
 
@@ -83,7 +124,7 @@ Eviction (15 Dec 2026, AGENTS.md "Verification artifacts"): once a day per mirro
 
 Start PowerShell in the development Git root and use the scripts from that checkout. All Windows batch entry points validate the source and the mirror. Each mirror has its own process lock across synchronization, tests and builds; a busy Editor or a remaining Unity lock makes a mirror busy.
 
-Mirror pool (1 Dec 2026): `../DakaDaka_ci` is the primary mirror; extra disposable mirrors are listed in `Logs/local-testing/mirror-pool.json` (machine-specific, not in Git) and created with `Tools/New-TestMirror.ps1 -Path D:\DakaDaka_mirrors\<name> [-Purpose tests|review]`, which seeds the Library from the primary, synchronizes, runs a short fixture and only then marks the mirror ready. Without `-Mirror`, Run-All takes the first free mirror: named sets (fast, combat, net, visual, all), Net* gates and playable builds always take the primary (firewall rules, cached HarnessPlayers); `-SkipGates -EditMode` and plain lists of other gates take any ready tests mirror; `-Purpose review` takes the review mirror for long visual reviews. When every candidate is busy it queues for `-MirrorWaitSeconds` (30 min) and prints who holds each mirror once a minute, instead of refusing at once. Keep evidence under the primary or mirror Logs directory. The network build shortcut also uses this runner and keeps its existing default player location. A focused verification can pass `-EditMode -EditModeFilter <fixture>`.
+Mirror pool (1 Dec 2026): `../DakaDaka_ci` is the primary mirror; extra disposable mirrors are listed in `Logs/local-testing/mirror-pool.json` (machine-specific, not in Git) and created with `Tools/New-TestMirror.ps1 -Path D:\DakaDaka_mirrors\<name> [-Purpose tests|review]`, which seeds the Library from the primary, synchronizes, runs a short fixture and only then marks the mirror ready. Named sets (including `ecs`) and Net* gates require the primary for its firewall rules and cached HarnessPlayers. Without `-Mirror`, EditMode and local gates prefer the first ready tests mirror. Ordinary builds prefer the last ready tests mirror to keep its build cache warm. Local checks may fall back to primary. When any extra tests mirror is ready, builds queue for that pool even if all its projects are busy. `-Purpose additional` excludes primary for these jobs. `-Purpose review` selects a review mirror for visual work. When every candidate is busy it queues for `-MirrorWaitSeconds` (30 min) and prints who holds each mirror once a minute, instead of refusing at once. Keep evidence under the primary or mirror Logs directory. The network build shortcut also uses this runner and keeps its existing default player location. A focused verification can pass `-EditMode -EditModeFilter <fixture>`.
 
 Only one runner owns a mirror at a time. Do not launch overlapping runs on the same mirror; let Run-All pick or queue. No package upgrades, changes to game assertions, or main-Editor Play mode are required for this harness.
 
@@ -91,7 +132,19 @@ Only one runner owns a mirror at a time. Do not launch overlapping runs on the s
 
 Use `python -B Tools/harness.py plan --parallel --since <checkpoint> --json` to see the jobs. Run the same selection with `python -B Tools/harness.py run --parallel --since <checkpoint>`. An explicit `--files` slice works too. Without `--parallel` the default stays a single runner.
 
-The planner keeps Net* gates, named sets and builds on the primary. It assigns EditMode and ordinary gates to up to two ready test mirrors, excluding the review mirror. Large local gate lists can use both when EditMode is absent. Without extra mirrors the planner combines the selection on the primary. Each job keeps the usual mirror lock and gets a separate log and selection file. The parent records `summary.json` beside the job logs in `Logs/harness/<stamp>-plan/`. Check the child results before reporting success. Time the Player separately to avoid contention with imports, tests or a build.
+The planner reserves primary for Net* gates and named sets. With extra mirrors it creates up to two other batches for builds, EditMode and local gates. With one extra project those three operations may share a batch. Without extras it combines the selection on primary. For each flexible batch, PowerShell chooses a free project when acquiring the lock. A busy ci2 therefore leaves ci3 available. Only jobs with no primary-only sibling can fall back to primary. Review and unready mirrors stay outside this pool.
+
+Each job has its own log and selection file. The parent checks the run stamp, plan path, actual mirror against the eligible list and success before reporting results in `Logs/harness/<stamp>-plan/summary.json`. Check `phaseSeconds.mirrorWait` in the child's `run.json` to distinguish queue time from import and execution. [Timing comparison](VERIFICATION_COSTS.md#ожидание-зеркала).
+
+### Concurrent builds and network checks
+
+For separate tasks, run `Tools/Run-All.ps1 -SkipGates -Build` and `Tools/Run-All.ps1 -Set NetEcsPlayer,NetEcsRaid` in independent sessions. Start both in the development checkout. With this machine's pool the build tries ci3, then ci2, and waits for one of them. Only a pool without ready tests mirrors falls back automatically to primary. Use `-Mirror ../DakaDaka_ci` for an explicitly pinned control run. The network process always uses primary. A single Run-All with gates and a build intentionally retains one synchronized project and runs those phases in order. Use the planner's `--parallel` flag to separate independent jobs in one plan.
+
+Development, ordinary Release and instrumented raid samples use the same routing. The build editor writes to its own `Builds/Playable/<stamp>`, then copies the result to the usual development output. Publication uses a separate mutex. Use distinct output directories to retain different players. Never target a mirror with `-PlayableOutput`. Review checks validate the recorded producer and still launch Development players from the primary net-final path. Startup comparisons lock the recorded build projects. No extra firewall rules are needed.
+
+`-MeasureReleaseBuild` remains on primary for consistent timing. An unpinned `-NoSync` build stays on primary to avoid reusing an arbitrary stale tree. The first build on another mirror may need to populate its Unity Library and Burst cache. If an existing tests mirror lacks the primary project's compiled shader variants, run `Tools/Seed-BuildShaders.ps1 -Mirror D:\DakaDaka_mirrors\ci3` once during an idle period. The script waits for both leases, checks their Unity versions and copies missing shader cache blobs only. It never replaces existing entries. New mirrors already receive a Library through New-TestMirror.
+
+Compare both jobs' completion times as well as `phaseSeconds.mirrorWait`. See [the build and network measurements](VERIFICATION_COSTS.md#сборка-и-сетевые-проверки).
 
 ## Tools / skills
 
@@ -103,7 +156,9 @@ A separate project skill would duplicate these instructions today. Consider one 
 
 The Development Player starts Unity PlayerConnection even in offline mode. For raid comparisons use `Tools/Run-RaidComparison.ps1 -BuildRun <stamp>`. It checks the existing TCP and UDP localhost rules for the exact primary `Builds/HarnessPlayers/net-final/EmberdelveNet.exe` path before starting any Development Player or a Player with connection settings in boot.config. Missing or unreadable rules stop the launch. The runner never changes Windows settings.
 
-The script checks the packaged file inventory and SHA-256 digests, reuses identical files and swaps the full directory only with the Player stopped. It keeps the previous generated directory for normal retention. With `-ReviewMirror` evidence remains on the review mirror and the Development executable still uses the primary lease. A Release without PlayerConnection settings can run independently on the review mirror. The recorded build stays intact.
+The script checks the packaged file inventory and SHA-256 digests, reuses identical files and swaps the full directory only with the Player stopped. It keeps the previous generated directory for normal retention. For a functional check, add `-ReviewMirror`. The review project holds the logs and profiles. A separate lock protects the primary `Builds/HarnessPlayers/net-final` directory through publication and Player exit. The baseline replay uses the same lock and cleanup skips a busy primary payload. Run-All excludes Builds from sync and can use the primary Editor and `net-proof` concurrently. A Release without PlayerConnection settings needs only the review project. The recorded build stays intact.
+
+For FPS or profiling, omit `-ReviewMirror` to reserve the primary project and keep other heavy work off the machine during measurement. Concurrent functional runs do not establish frame-rate performance.
 
 The old timestamped executable paths created repeated program identities (538 matching application filter entries observed). Tests now keep two fixed executable paths across builds. Existing old firewall entries are left untouched.
 
