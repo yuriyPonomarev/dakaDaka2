@@ -27,6 +27,7 @@ RULE_CHECKS = {
 CHANGED_SAMPLE = "exercise the changed mode"
 PLAYER_SAMPLES = {
     "Assets/Emberdelve/ECS/App/Review/RaidPlayerSample.cs": CHANGED_SAMPLE,
+    "Assets/Emberdelve/ECS/App/Review/RaidProcessSample.cs": "-ProcessPair (verify memory and counter availability)",
     "Assets/Emberdelve/ECS/App/Review/RaidRoomSample.cs": "-RoomCost (check room-cost.csv)",
     "Assets/Emberdelve/ECS/App/Review/RaidSystemCosts.cs": "-ProfileSystems (check systems.csv)",
 }
@@ -119,6 +120,9 @@ def select(paths, sets):
             player_build = True
             player_checks.add(PLAYER_SAMPLES[p])
             why = "standalone sample excluded from the Editor, build Development once and verify in the Player"
+        elif p == "Tools/RaidProcessPair.ps1":
+            player_checks.add(PLAYER_SAMPLES["Assets/Emberdelve/ECS/App/Review/RaidProcessSample.cs"])
+            why = "process sampling driver only, reuse a compatible Player"
         elif p == "Tools/Run-RaidComparison.ps1":
             player_checks.add(CHANGED_SAMPLE)
             why = "capture driver only, no game code to rebuild"
@@ -191,6 +195,7 @@ def select(paths, sets):
         elif p in ("Assets/Emberdelve/Editor/EmberdelveNetEcsSliceGate.cs",
                    "Assets/Emberdelve/Editor/EmberdelveEcsSliceBuilder.cs", "Assets/Emberdelve/Editor/SliceRoute.cs",
                    "Assets/Emberdelve/Editor/EcsCombatReplay.cs", "Assets/Emberdelve/Editor/EcsBattlePlayback.cs",
+                   "Assets/Emberdelve/Editor/EcsRosterReplay.cs",
                    "Assets/Emberdelve/Editor/CombatProfileImporter.cs",
                    "Assets/Emberdelve/Runtime/Rules/CombatMath.cs") or (
                 p.startswith("Assets/Emberdelve/ECS/") and Path(p).name in {

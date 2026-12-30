@@ -18,6 +18,7 @@ param(
     [ValidateRange(0,86400)][int]$MirrorWaitSeconds = 1800,
     [switch]$TraceProcess,
     [switch]$MeasureServer,
+    [switch]$ProcessPair,
     [switch]$WindowAudio,
     [switch]$TracePhases,
     [switch]$RoomCost,
@@ -39,6 +40,9 @@ param(
     [switch]$Single  # Compatibility with archived ECS-only commands.
 )
 $ErrorActionPreference = 'Stop'
+if ($ProcessPair -and ($PSBoundParameters.Keys | Where-Object { $_ -notin 'ProcessPair','BuildRun','ReviewMirror','MirrorWaitSeconds' })) {
+    throw 'ProcessPair is an isolated server/client measurement. Use only BuildRun and optional mirror parameters.'
+}
 if ($ImpactInput -and ($ArcherInput -or $InventoryInput -or $CryptStairs -or $Descent)) { throw "Run impact separately" }
 if ($CryptStairs -and ($ArcherInput -or $InventoryInput)) { throw "Run crypt stairs separately" }
 if ($ArcherInput -or $InventoryInput -or $CryptStairs -or $ImpactInput) {
@@ -185,14 +189,17 @@ Assert-NoRunnerLink $exe
 $source = Split-Path -Parent $exe
 $boot = Join-Path $source 'EmberdelveNet_Data/boot.config'
 Assert-NoRunnerLink $boot
-$needsStablePlayer = !$run.release -or (Select-String -LiteralPath $boot -Pattern '^\s*player-connection-mode\s*=' -Quiet)
-if ($run.release -or $WindowAudio) {
+$needsStablePlayer = $ProcessPair -or !$run.release -or (Select-String -LiteralPath $boot -Pattern '^\s*player-connection-mode\s*=' -Quiet)
+if ($run.release -or $WindowAudio -or $ProcessPair) {
     $hooks = Join-Path (Split-Path -Parent $exe) 'EmberdelveNet_Data/RuntimeInitializeOnLoads.json'
     $entries = (Get-Content -Raw -LiteralPath $hooks | ConvertFrom-Json).root
     $entry = $entries | Where-Object {
         $_.assemblyName -in @('Emberdelve.App', 'Emberdelve.Review') -and
         $_.nameSpace -eq 'Emberdelve.Review' -and $_.className -eq 'RaidPlayerSample' -and $_.methodName -eq 'StartReview'
     }
+    if ($ProcessPair -and !($entries | Where-Object {
+        $_.nameSpace -eq 'Emberdelve.Review' -and $_.className -eq 'RaidProcessSample' -and $_.methodName -eq 'Arm'
+    })) { throw 'Missing paired process measurement in this Player' }
     if (!$entry) { throw 'Missing raid instrumentation in the player build' }
     if ($WindowAudio -and !($entries | Where-Object {
         $_.assemblyName -eq $entry.assemblyName -and $_.nameSpace -eq $entry.nameSpace -and
@@ -209,7 +216,7 @@ if ($ReviewMirror) {
 $mutex = Get-MirrorMutexName $mirror
 $lease = Enter-MirrorRun $mutex $MirrorWaitSeconds -WithFinalPlayer:$needsStablePlayer
 try {
-    if ($needsStablePlayer) { Write-MirrorOwner (Get-FinalPlayerMutexName) 'Standalone Development Player' }
+    if ($needsStablePlayer) { Write-MirrorOwner (Get-FinalPlayerMutexName) 'Standalone test Player' }
     Write-MirrorOwner $mutex 'Standalone graphics comparison'
     Assert-MirrorIdle $mirror
     $dir = Resolve-VerificationOutput (Join-Path $mirror ('Logs/acceptance/comparison-'+(Get-Date -Format 'yyyyMMdd-HHmmss-fff'))) $mirror
@@ -236,6 +243,11 @@ try {
             Copy-Item -LiteralPath $inputPath -Destination $target -Recurse -ErrorAction Stop
         }
         $exe = Join-Path $target 'EmberdelveNet.exe'
+    }
+    if ($ProcessPair) {
+        . "$PSScriptRoot/RaidProcessPair.ps1"
+        Invoke-RaidProcessPair -PlayerPath $exe -OutputPath $dir
+        return
     }
     # One isolated ECS profile per iteration. Earlier A/B captures live with the baseline build.
     $order = @($First)

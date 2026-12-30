@@ -152,6 +152,20 @@ For interactive Editor work, use the [Unity MCP routing rule](../AGENTS.md#unity
 
 A separate project skill would duplicate these instructions today. Consider one only when a reusable workflow spans multiple projects. Do not install plugins or add background services merely because they exist.
 
+## Raid process and rewind samples
+
+For separate memory figures, use `Tools/Run-RaidComparison.ps1 -BuildRun <stamp> -ProcessPair -ReviewMirror` with a successful Development build or an instrumented Release. Use the same build again after driver-only edits. The runner leases the existing primary `net-final` player, checks its localhost rules and creates two empty profiles. The dedicated server has no graphics device. The client renders offscreen. Each role reports readiness with the first-floor start tick. Matching ticks release a common measurement window after warmup. No desktop input, sound or personal saves are required.
+
+The runner prints the result directory. Use `process.csv` for private bytes and working set by PID. Use each role's `memory.csv` for Unity and managed memory, and `frames.csv` for frame measurements. The `-1` sentinel means unavailable. Require valid startup probes before using allocation data. Windows 3D-engine utilization is a percentage over a polling interval. For GPU time use only positive Unity durations at distinct device timestamps. A hidden camera may supply none. See [measured availability](ecs-migration/raid-measures.md#счётчики).
+
+For the longer C1 check set `EMBER_SAMPLE_REWIND=1` only for the test process. It adds 60 paired attacks to the existing two-client gate at 150 ms RTT with 1% packet loss. Keep the environment variable unset for the ordinary gate.
+
+```powershell
+powershell -NoProfile -NonInteractive -Command '$env:EMBER_SAMPLE_REWIND="1"; & ./Tools/Run-All.ps1 -Set NetEcsSlice'
+```
+
+Check `gates/rewind.csv` and the run summary. Each source and round must have one predicted contact and at most one applied hit. The final column repeats the number of historical contacts in the **pair**. Count this field once per round.
+
 ## Windows Firewall (one-time local setup)
 
 The Development Player starts Unity PlayerConnection even in offline mode. For raid comparisons use `Tools/Run-RaidComparison.ps1 -BuildRun <stamp>`. It checks the existing TCP and UDP localhost rules for the exact primary `Builds/HarnessPlayers/net-final/EmberdelveNet.exe` path before starting any Development Player or a Player with connection settings in boot.config. Missing or unreadable rules stop the launch. The runner never changes Windows settings.
