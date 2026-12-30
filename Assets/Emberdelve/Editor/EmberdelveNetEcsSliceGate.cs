@@ -88,6 +88,75 @@ namespace Emberdelve.EditorTools
             return local.Length == 1 ? local[0] : Entity.Null;
         }
 
+        // Reattach the exact body returned by the real client disconnect. A fresh
+        // clone, or a weapon change that rebuilds renderers, would mask a stale rig.
+        private static void CheckPooledEquipment(World client, SlicePresentation.Instance disconnected)
+        {
+            var spawn = client.GetExistingSystemManaged<ViewSpawnSystem>();
+            var release = client.GetExistingSystemManaged<ViewDespawnSystem>();
+            var pool = spawn.Pool;
+            var em = client.EntityManager;
+            foreach (var ranged in new[] { false, true })
+            {
+                int prefab = ranged ? 3 : disconnected.Prefab;
+                var frame = new SlicePoseFrame
+                {
+                    Fresh = true, StandEye = 1.65f, LowEye = 1.1f, Walk = 3, Sprint = 5, Grounded = true,
+                    Archer = ranged, Bow = ranged, Shield = !ranged, Loaded = true,
+                    Preset = (int)(ranged ? SliceLoadout.Archer : SliceLoadout.Warrior)
+                };
+                Entity actor = Entity.Null;
+                SlicePresentation.Instance Rent()
+                {
+                    actor = em.CreateEntity(typeof(ViewPrefabId));
+                    em.SetComponentData(actor, new ViewPrefabId { Value = prefab });
+                    spawn.Update();
+                    var item = pool.Instances[em.GetComponentData<ViewId>(actor).Value];
+                    Check(item.Fresh && !item.Hidden && item.Object.activeSelf, "Returned body must be active and fresh");
+                    item.Pose.PresentArmor("barbute", "", "", "", "", "");
+                    item.Pose.Present(frame);
+                    item.Fresh = false;
+                    return item;
+                }
+                void Release()
+                {
+                    em.DestroyEntity(actor);
+                    release.Update();
+                    Check(!em.Exists(actor), "Retired actor still owns the pooled body");
+                    actor = Entity.Null;
+                }
+                var before = Rent();
+                if (!ranged) Check(ReferenceEquals(before, disconnected), "Failed to reuse disconnected player");
+                var root = before.Object;
+                bool Shown(Renderer r) => r && r.enabled && !r.forceRenderingOff && r.gameObject.activeInHierarchy;
+                Renderer[] Parts(string name) => root.GetComponentsInChildren<Transform>(true)
+                    .Where(t => t.name == name && t.gameObject.activeInHierarchy)
+                    .SelectMany(t => t.GetComponentsInChildren<Renderer>(true)).Where(Shown).ToArray();
+                var main = Parts("RemoteMainHand");
+                var other = Parts(ranged ? "HipQuiver" : "RemoteOffHand");
+                var helmet = root.GetComponentsInChildren<Renderer>(true)
+                    .Where(r => r.name.StartsWith("Worn_barbute_", StringComparison.Ordinal) && Shown(r)).ToArray();
+                string label = ranged ? "bow and quiver" : "sword and shield";
+                Check(main.Length > 0 && other.Length > 0 && helmet.Length > 0,
+                    $"Missing initial {label} or helmet: {main.Length}/{other.Length}/{helmet.Length}");
+                var dead = frame;
+                dead.Fresh = false;
+                dead.Dead = true;
+                dead.CorpseFloor = new UnityEngine.Plane(Vector3.up,root.transform.position);
+                before.Pose.Present(dead);
+                Check(!main.Any(Shown) && !other.Any(Shown) && helmet.All(Shown), "Corpse equipment " + label);
+                Release();
+                Check(!root.activeSelf, "Retired body remained visible");
+                var after = Rent();
+                Check(ReferenceEquals(before, after) && after.Object == root, "Pool replaced the body " + label);
+                Check(main.All(Shown) && other.All(Shown) && helmet.All(Shown), "Cached equipment not restored " + label);
+                after.Pose.PresentArmor("", "", "", "", "", "");
+                Check(!helmet.Any(Shown), "Previous owner's helmet visible on empty loadout");
+                Debug.Log($"[SlicePool] {label} instance={root.GetInstanceID()} main={main.Length} secondary={other.Length} armor={helmet.Length}");
+                Release();
+            }
+        }
+
         private static void Poll()
         {
             if (!EditorApplication.isPlaying || !Application.isPlaying || Time.frameCount == _lastFrame) return;
@@ -107,7 +176,13 @@ namespace Emberdelve.EditorTools
                     var pool = clients[0].GetExistingSystemManaged<ViewSpawnSystem>().Pool;
                     Check(pool.Instances.Count(v => !v.Object.activeSelf) == 1, "Disconnected view not pooled");
                     Debug.Log("[Slice] disconnect: one actor removed, two views remain");
+                    CheckPooledEquipment(clients[0], pool.Instances.Single(v => !v.Object.activeSelf));
                     EcsBattlePlayback.Run(server, Check);
+                    using var room = server.EntityManager.CreateEntityQuery(typeof(SliceRoom));
+                    var presets = server.EntityManager.GetBuffer<RoomLoadout>(room.GetSingletonEntity(), true);
+                    EcsRosterReplay.Run(server.EntityManager.GetComponentData<CombatKitRef>(presets[(int)SliceLoadout.Warrior].Prefab),
+                        server.EntityManager.GetComponentData<CombatKitRef>(presets[(int)SliceLoadout.Archer].Prefab),
+                        server.EntityManager.GetComponentData<CombatKitRef>(room.GetSingleton<SliceRoom>().Enemy));
                     Finish();
                     return;
                 }
