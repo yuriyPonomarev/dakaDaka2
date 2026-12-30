@@ -184,6 +184,72 @@ class SelectionTests(unittest.TestCase):
         self.assertTrue(p["editMode"])
         self.assertEqual(p["gates"], [])
 
+    def test_single_fixture_files_share_one_editmode_filter(self):
+        combat = "Assets/Emberdelve/Tests/EditMode/Combat/"
+        first, second = [combat + name + ".cs" for name in ("RoyaleDescentRuntimeTests", "RoyaleSourceRetirementTests")]
+        plan = self.plan(second, first, second + ".meta", "Docs/notes.md")
+        self.assertEqual(plan["gates"], [])
+        self.assertEqual(plan["editModeFilter"],
+                         "Emberdelve.Combat.Tests.RoyaleDescentRuntimeTests;Emberdelve.Combat.Tests.RoyaleSourceRetirementTests")
+        self.assertEqual(self.plan("Assets/Emberdelve/ECS/Tests/LaunchTests.cs")["editModeFilter"],
+                         "Emberdelve.Tests.LaunchTests")
+        for extra in (combat + "DeletedTests.cs", combat + "NetworkLoadoutState.cs",
+                      combat + "CarriedAmmoRuntimeTests.cs", "Assets/Emberdelve/ECS/Net/NetworkSettings.cs",
+                      "Packages/manifest.json"):
+            self.assertEqual(self.plan(first, extra)["editModeFilter"], "Emberdelve", extra)
+
+    def test_rule_changes_cover_dependent_timings_without_the_full_suite(self):
+        rules = "Assets/Emberdelve/Runtime/Rules/"
+        for name, (gates, fixtures) in h.RULE_CHECKS.items():
+            path = rules + name + ".cs"
+            self.assertTrue((h.ROOT / path).is_file())
+            self.assertTrue(set(gates) <= set(SETS["all"]))
+            plan = self.plan(path)
+            self.assertFalse(plan["requiresFullApproval"])
+            self.assertEqual(set(plan["gates"]), set(gates))
+            for fixture in fixtures:
+                file = h.ROOT / "Assets/Emberdelve/Tests/EditMode" / (fixture + ".cs")
+                self.assertTrue(file.is_file())
+                self.assertIn("Emberdelve.Rules.Tests." + fixture, plan["editModeFilter"].split(";"))
+        speed = rules + "InteractionSpeedRules.cs"
+        self.assertEqual(self.plan(speed)["gates"], ["InteractionSpeed", "NetEcsItems"])
+        combined = self.plan(speed, rules + "ActionSpeedRules.cs")
+        self.assertEqual(len(combined["editModeFilter"].split(";")), 4)
+        self.assertTrue({"NetEcsSlice", "DrawSpeed", "ReloadSpeed"} <= set(combined["gates"]))
+        self.assertIn("AttributeSkill", self.plan(rules + "SkillPowerRules.cs")["gates"])
+        self.assertTrue(self.plan(speed, rules + "AttributeRules.cs")["requiresFullApproval"])
+
+    def test_standalone_probes_share_one_build_and_keep_the_real_measurements(self):
+        driver = "Tools/Run-RaidComparison.ps1"
+        alone = self.plan(driver)
+        self.assertFalse(alone["playerBuild"] or alone["editMode"] or alone["gates"])
+        self.assertTrue(alone["playerChecks"])
+        plan = self.plan(*h.PLAYER_SAMPLES, driver)
+        self.assertTrue(plan["playerBuild"])
+        self.assertFalse(plan["editMode"] or plan["gates"] or plan["requiresFullApproval"])
+        self.assertTrue(any("-RoomCost" in s for s in plan["playerChecks"]))
+        self.assertTrue(any("-ProfileSystems" in s for s in plan["playerChecks"]))
+        args = h.runner_command(plan, "plan.json", False)
+        self.assertEqual(args[args.index("Tools/Run-All.ps1") + 1:],
+                         ["-SkipGates", "-Build", "-SelectionPlan", "plan.json"])
+        mixed = self.plan(*h.PLAYER_SAMPLES, "Assets/Emberdelve/ECS/Simulation/Items/InventorySystems.cs")
+        self.assertEqual(mixed["gates"], ["NetEcsItems"])
+        self.assertTrue(mixed["playerBuild"])
+        self.assertTrue(self.plan(driver, "Packages/manifest.json")["requiresFullApproval"])
+        bridge = self.plan("Assets/Emberdelve/ECS/App/Review/EmberdelveReviewBridge.cs")
+        self.assertIn("NetEcsSlice", bridge["gates"])
+        self.assertFalse(bridge["playerBuild"])
+
+    def test_runner_smoke_does_not_schedule_every_fixture(self):
+        edit = self.plan("Tools/Run-EmberdelveEditModeTests.ps1")
+        self.assertTrue(edit["harnessTests"])
+        self.assertEqual(edit["gates"], [])
+        self.assertEqual(edit["editModeFilter"].split(";"),
+                         ["Emberdelve.Tests.LaunchTests", "Emberdelve.Tests.NetInventory.EcsRequestTests"])
+        runner = self.plan("Tools/Run-All.ps1", "Tools/Run-EmberdelveEditModeTests.ps1")
+        self.assertEqual(runner["editModeFilter"], edit["editModeFilter"])
+        self.assertEqual(runner["gates"], ["NetEcsPlayer", "NetEcsRaid"])
+
     def test_weapon_visual_change_keeps_gameplay_guard_checks(self):
         p = self.plan("Assets/Emberdelve/Runtime/Player/WeaponVisualRig.cs")
         self.assertTrue({"NetEcsSlice", "ProjectileBlock", "SweptMelee", "Visual"}.issubset(p["gates"]))

@@ -1,12 +1,12 @@
 # Windows PowerShell 5.1. All batch scripts are called from the development checkout.
 #
 # Mirror pool (1 Dec 2026). The primary mirror ..\DakaDaka_ci always exists and is the only one for network gates,
-# named gate sets and playable builds: the four firewall rules and the stable Builds/HarnessPlayers paths belong to it.
+# named gate sets and timed Release builds: the four firewall rules and the stable Builds/HarnessPlayers paths belong to it.
 # Extra disposable mirrors are listed in Logs/local-testing/mirror-pool.json (machine-specific, not in Git; create them
 # with Tools/New-TestMirror.ps1), each synchronized only from this checkout:
 #   [ { "path": "D:\\DakaDaka_mirrors\\ci2", "purpose": "tests",  "ready": true },
 #     { "path": "D:\\DakaDaka_mirrors\\review", "purpose": "review", "ready": true } ]
-# "tests" mirrors take EditMode runs and explicit non-network gates; "review" mirrors take long visual reviews (Play
+# "tests" mirrors take builds, EditMode and explicit non-network gates. "review" mirrors take long visual reviews (Play
 # recordings) so they never block test runs. "ready": false lets a mirror be named explicitly (-Mirror) for its first
 # import, while automatic selection skips it.
 function Assert-NoRunnerLink([string]$Path) {
@@ -76,6 +76,16 @@ function Resolve-TestMirror([string]$ProjectPath) {
     Assert-NoRunnerLink $source
     Assert-NoRunnerLink $match.Path
     return $match.Path
+}
+
+# A build may use an extra project only after its initial import has passed.
+# Apply the same rule to a pinned run and to the origin recorded in run.json.
+function Resolve-PlayerBuildMirror([string]$ProjectPath) {
+    $target = Resolve-TestMirror $ProjectPath
+    if ($target -ine (Get-PrimaryMirror) -and !(Get-MirrorPool | Where-Object {
+        $_.Path -ieq $target -and $_.Purpose -eq 'tests' -and $_.Ready
+    })) { throw 'REFUSED: builds require the primary or a ready tests mirror' }
+    return $target
 }
 
 function Get-RunnerUnityProject($Process) {
@@ -170,59 +180,89 @@ function Remove-MirrorOwner([string]$Mutex) {
     } catch { }
 }
 
-# Nested scripts run on the same PowerShell thread and acquire their mirror's mutex recursively. With $WaitSeconds the
-# caller queues for the lock instead of being refused at once, and is told every minute who holds it.
-function Enter-MirrorRun([string]$Name = 'Local\DakaDaka-CI-Runner', [int]$WaitSeconds = 0) {
-    $mutex = [Threading.Mutex]::new($false, $Name)
+# The offline Player lives in Builds (excluded from sync). Only its publishers
+# and retention need this extra lease. Network proofs use a different directory.
+function Get-FinalPlayerMutexName { return 'Local\DakaDaka-CI-Player-net-final' }
+
+# Nested runners acquire the same named mutex recursively on the PowerShell thread.
+function Wait-RunnerMutex([Threading.Mutex]$Mutex, [int]$Milliseconds) {
+    try { return $Mutex.WaitOne($Milliseconds) }
+    catch [Threading.AbandonedMutexException] { return $true } # acquired, still check Unity
+}
+
+function Enter-MirrorRun([string]$Name = 'Local\DakaDaka-CI-Runner', [int]$WaitSeconds = 0, [switch]$WithFinalPlayer) {
+    $names = @($Name)
+    if ($WithFinalPlayer) { $names += Get-FinalPlayerMutexName }
+    $locks = @()
+    $held = 0
     try {
+        foreach ($key in $names) { $locks += [Threading.Mutex]::new($false, $key) }
         $deadline = [DateTime]::UtcNow.AddSeconds($WaitSeconds)
         $told = [DateTime]::MinValue
-        while (!$mutex.WaitOne(0)) {
-            if ([DateTime]::UtcNow -ge $deadline) { throw 'REFUSED: another runner owns the mirror' }
+        while ($true) {
+            while ($held -lt $locks.Count -and (Wait-RunnerMutex $locks[$held] 0)) { $held++ }
+            if ($held -eq $locks.Count) { return $locks }
+
+            # Never keep an idle project reserved while waiting for net-final.
+            $busy = $held
+            while ($held -gt 0) { $held--; $locks[$held].ReleaseMutex() }
+            $left = ($deadline - [DateTime]::UtcNow).TotalMilliseconds
+            if ($left -le 0) { throw 'REFUSED: another runner owns the mirror or Player' }
             if (([DateTime]::UtcNow - $told).TotalSeconds -ge 60) {
-                $owner = Get-MirrorOwnerText $Name
-                Write-Host ('WAIT mirror lock ' + $Name + ' is held' + $(if ($owner) { ' by ' + $owner } else { '' }) + '; queueing up to ' + [int]($WaitSeconds / 60) + ' min')
+                $owner = Get-MirrorOwnerText $names[$busy]
+                Write-Host ('WAIT lock ' + $names[$busy] + ' is held' + $(if ($owner) { ' by ' + $owner } else { '' }))
                 $told = [DateTime]::UtcNow
             }
-            Start-Sleep -Seconds 5
+            if (Wait-RunnerMutex $locks[$busy] ([int][Math]::Min(60000.0, $left))) {
+                if ($busy -eq 0) { $held = 1 } else { $locks[$busy].ReleaseMutex() }
+            }
         }
-    } catch [Threading.AbandonedMutexException] {
-        # WaitOne acquired the abandoned mutex. The caller still checks Unity.
     } catch {
-        $mutex.Dispose()
+        while ($held -gt 0) { $held--; $locks[$held].ReleaseMutex() }
+        foreach ($lock in $locks) { $lock.Dispose() }
         throw
     }
-    return $mutex
 }
 
-function Exit-MirrorRun([Threading.Mutex]$Mutex) {
-    $Mutex.ReleaseMutex()
-    $Mutex.Dispose()
+function Exit-MirrorRun([Threading.Mutex[]]$Mutex) {
+    foreach ($lock in $Mutex) {
+        $lock.ReleaseMutex()
+        $lock.Dispose()
+    }
 }
 
-# Takes the first free mirror for a purpose: 'primary' (network gates, named sets, builds), 'tests' (the primary and
-# every ready tests mirror) or 'review' (ready review mirrors). A mirror is free when its mutex can be taken and no
+# Local runs can fall back to primary unless reserved for a sibling. Builds
+# queue for an extra mirror when at least one is configured and ready.
+# Review and primary-only jobs stay isolated. A mirror is free when its mutex can be taken and no
 # Unity has it open. Waits up to $WaitSeconds, then refuses. Returns { Mirror, Mutex, MutexName }.
-function Enter-FreeMirrorRun([string]$Purpose = 'tests', [int]$WaitSeconds = 1800, $Pool = $null) {
+function Enter-FreeMirrorRun([string]$Purpose = 'tests', [int]$WaitSeconds = 1800, $Pool = $null, [switch]$ForBuild) {
     if ($null -eq $Pool) { $Pool = Get-MirrorPool }
+    # Keep build caches warm on the opposite end of the pool from EditMode.
+    $tests = @($Pool | Where-Object { $_.Purpose -eq 'tests' -and $_.Ready })
+    if ($ForBuild) { [array]::Reverse($tests) }
     $candidates = @(switch ($Purpose) {
         'primary' { $Pool | Where-Object { $_.Purpose -eq 'primary' } }
         'review' { $Pool | Where-Object { $_.Purpose -eq 'review' -and $_.Ready } }
-        'tests' { $Pool | Where-Object { $_.Purpose -eq 'primary' }; $Pool | Where-Object { $_.Purpose -eq 'tests' -and $_.Ready } }
+        'tests' {
+            $tests
+            # A build must not jump ahead of a queued network job when every
+            # extra project is occupied. No configured workers still means primary.
+            if (!$ForBuild -or !$tests.Count) { $Pool | Where-Object { $_.Purpose -eq 'primary' } }
+        }
+        'additional' { $tests }
         default { throw "REFUSED: unknown mirror purpose '$Purpose'" }
     })
     if ($candidates.Count -eq 0) { throw "REFUSED: no ready mirror is configured for $Purpose runs (Logs/local-testing/mirror-pool.json)" }
     $deadline = [DateTime]::UtcNow.AddSeconds($WaitSeconds)
     $told = [DateTime]::MinValue
     while ($true) {
+        $retryMs = 250
         foreach ($c in $candidates) {
             $name = Get-MirrorMutexName $c.Path
             $mutex = [Threading.Mutex]::new($false, $name)
-            $owned = $false
-            try { $owned = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $owned = $true }
-            if (!$owned) { $mutex.Dispose(); continue }
+            if (!(Wait-RunnerMutex $mutex 0)) { $mutex.Dispose(); continue }
             try { Assert-MirrorIdle $c.Path }
-            catch { $mutex.ReleaseMutex(); $mutex.Dispose(); continue }
+            catch { Exit-MirrorRun $mutex; $retryMs = 1000; continue }
             return [pscustomobject]@{ Mirror = $c.Path; Mutex = $mutex; MutexName = $name }
         }
         if ([DateTime]::UtcNow -ge $deadline) {
@@ -236,7 +276,8 @@ function Enter-FreeMirrorRun([string]$Purpose = 'tests', [int]$WaitSeconds = 180
             Write-Host ('WAIT all ' + $candidates.Count + ' mirror(s) for ' + $Purpose + ' runs are busy: ' + ($busy -join '; '))
             $told = [DateTime]::UtcNow
         }
-        Start-Sleep -Seconds 5
+        $left = ($deadline - [DateTime]::UtcNow).TotalMilliseconds
+        if ($left -gt 0) { Start-Sleep -Milliseconds ([int][Math]::Min([double]$retryMs, $left)) }
     }
 }
 
@@ -246,7 +287,7 @@ function Test-PoolableGateSet([string]$Set) {
     $names = @($Set -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     if ($names.Count -eq 0) { return $false }
     foreach ($n in $names) {
-        if ($n -cin 'fast', 'combat', 'net', 'visual', 'all' -or $n -match '^(?i)net') { return $false }
+        if ($n -cin 'fast', 'combat', 'net', 'visual', 'all', 'ecs' -or $n -match '^(?i)net') { return $false }
     }
     return $true
 }

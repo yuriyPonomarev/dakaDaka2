@@ -74,7 +74,7 @@ if ($PerformanceCores) {
     if (!$performanceMask) { throw 'No separate performance cores available for this comparison' }
 }
 # Development Players listen for a Unity profiler even in an offline -batchmode raid.
-# Only launch them from the existing primary net-final path, under its mirror lease.
+# Only launch them from the existing primary net-final path, under its own lease.
 function Assert-RaidPlayerRules([string]$Path) {
     $policy = New-Object -ComObject HNetCfg.FwPolicy2
     foreach ($protocol in @('TCP','UDP')) {
@@ -159,7 +159,9 @@ function Publish-RaidPlayer([string]$Source) {
 
 $run = Get-Content -Raw -LiteralPath "$root/Logs/runs/$BuildRun/run.json" | ConvertFrom-Json
 $mirror = Resolve-TestMirror (Join-Path $root '../DakaDaka_ci')
-if (!$run.passed -or $run.stamp -ne $BuildRun -or $run.mirror -ine $mirror -or ($run.release -and !$run.raidSample) -or !$run.build) { throw 'Expected a successful Development or instrumented Release build on the CI mirror' }
+if (!$run.passed -or $run.stamp -ne $BuildRun -or !$run.mirror -or ($run.release -and !$run.raidSample) -or !$run.build) { throw 'Expected a successful Development or instrumented Release build' }
+# Validate the producer independently of the project used for evidence and the fixed firewall path.
+$null = Resolve-PlayerBuildMirror $run.mirror
 if ($WindowAudio) {
     if ((!$run.release -and !$TraceJobAlloc) -or $Look -or $Descent -or $Lifecycle -or $Video -or $RoomCost -or $ProfileSystems -or $Effects -or $Monsters -or $MonsterRole) {
         throw 'Isolated window requires an instrumented timed Release or a Development allocation trace'
@@ -199,22 +201,12 @@ if ($ReviewMirror) {
     if (!$review) { throw 'No registered review mirror available' }
     $mirror = Resolve-TestMirror $review.Path
 }
-$playerLease = $null
+# -ReviewMirror uses the review project and the standalone payload only. The
+# primary Editor can sync and run net-proof without touching either resource.
 $mutex = Get-MirrorMutexName $mirror
-$lease = $null
+$lease = Enter-MirrorRun $mutex $MirrorWaitSeconds -WithFinalPlayer:$needsStablePlayer
 try {
-    if ($needsStablePlayer -and $ReviewMirror) {
-        # Queue on primary before taking the review lease. Do not monopolize both
-        # while waiting or fall back to a timestamped listener if a mirror is busy.
-        $primary = Get-PrimaryMirror
-        $playerMutex = Get-MirrorMutexName $primary
-        $playerLease = Enter-MirrorRun $playerMutex $MirrorWaitSeconds
-        Write-MirrorOwner $playerMutex 'Standalone Development Player'
-        Assert-MirrorIdle $primary
-        $lease = Enter-MirrorRun $mutex
-    } else {
-        $lease = Enter-MirrorRun $mutex $MirrorWaitSeconds
-    }
+    if ($needsStablePlayer) { Write-MirrorOwner (Get-FinalPlayerMutexName) 'Standalone Development Player' }
     Write-MirrorOwner $mutex 'Standalone graphics comparison'
     Assert-MirrorIdle $mirror
     $dir = Resolve-VerificationOutput (Join-Path $mirror ('Logs/acceptance/comparison-'+(Get-Date -Format 'yyyyMMdd-HHmmss-fff'))) $mirror
@@ -225,7 +217,7 @@ try {
         [IO.File]::WriteAllLines((Join-Path $dir 'player.txt'), @($BuildRun, $source, $exe))
     } elseif ($ReviewMirror) {
         # Execute the identical packaged payload outside the development sync folder.
-        # Only the CI mirror builds players. Copy no user saves, launchers or debug reports.
+        # Copy no user saves, launchers or debug reports.
         $target = Join-Path $mirror ('Builds/Playable/'+(Split-Path -Leaf $dir))
         Assert-NoRunnerLink $target
         New-Item -ItemType Directory -Path $target -ErrorAction Stop | Out-Null
@@ -389,6 +381,7 @@ try {
         }
     }
 } finally {
-    if ($lease) { Remove-MirrorOwner $mutex; Exit-MirrorRun $lease }
-    if ($playerLease) { Remove-MirrorOwner $playerMutex; Exit-MirrorRun $playerLease }
+    if ($needsStablePlayer) { Remove-MirrorOwner (Get-FinalPlayerMutexName) }
+    Remove-MirrorOwner $mutex
+    Exit-MirrorRun $lease
 }

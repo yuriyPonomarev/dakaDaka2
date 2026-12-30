@@ -10,6 +10,27 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# Isolated rules with known direct consumers. Include the dependent timings and the
+# applicable ECS scenario in the same plan. Shared stats/catalogs remain conservative.
+RULE_CHECKS = {
+    "ActionSpeedRules": (
+        ("ActionSpeed", "AttributeAction", "DrawSpeed", "ReloadSpeed", "InteractionSpeed", "NetEcsSlice", "NetEcsItems"),
+        ("ActionSpeedRulesTests", "DrawSpeedRulesTests", "ReloadSpeedRulesTests", "InteractionSpeedRulesTests")),
+    "InteractionSpeedRules": (("InteractionSpeed", "NetEcsItems"), ("InteractionSpeedRulesTests",)),
+    "RaidCountdownRules": (("NetEcsRaid", "NetEcsEscape"), ("RaidCountdownRulesTests",)),
+    "SkillCooldownRules": (("SkillCooldown", "SkillAuthority", "NetEcsSlice"), ("SkillCooldownRulesTests",)),
+    "SkillPowerRules": (("SkillPower", "AttributeSkill", "AttributeVitals", "NetEcsSlice"), ("SkillPowerRulesTests",)),
+}
+
+
+# These probes compile only in a standalone player. Capture modes share one build.
+CHANGED_SAMPLE = "exercise the changed mode"
+PLAYER_SAMPLES = {
+    "Assets/Emberdelve/ECS/App/Review/RaidPlayerSample.cs": CHANGED_SAMPLE,
+    "Assets/Emberdelve/ECS/App/Review/RaidRoomSample.cs": "-RoomCost (check room-cost.csv)",
+    "Assets/Emberdelve/ECS/App/Review/RaidSystemCosts.cs": "-ProfileSystems (check systems.csv)",
+}
+
 
 def git(root, *args):
     return subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True).stdout
@@ -56,10 +77,27 @@ def changed(root, since):
     return sorted(result)
 
 
+def test_fixture(path):
+    """Only narrow a conventional single-fixture file. Shared helpers and deletions stay broad."""
+    source = ROOT / path
+    if not source.stem.endswith("Tests") or not source.is_file() or source.is_symlink():
+        return "Emberdelve"
+    text = source.read_text(encoding="utf-8-sig")
+    namespaces = re.findall(r"(?m)^\s*namespace\s+([A-Za-z_][A-Za-z0-9_.]*)\s*\{", text)
+    types = re.findall(r"\b(?:class|struct|interface|record|enum)\s+(\w+)", text)
+    if (len(namespaces) != 1 or types != [source.stem]
+            or not re.search(r"\bpublic\s+(?:sealed\s+)?class\s+" + re.escape(source.stem) + r"\s*\{", text)
+            or not re.search(r"\[(?:Test|TestCase|UnityTest|TestCaseSource)\b", text)):
+        return "Emberdelve"
+    return namespaces[0] + "." + source.stem
+
+
 def select(paths, sets):
     selected, reasons = set(), []
     harness_tests, broad = False, False
     required_filters = set()
+    player_checks = set()
+    player_build = False
     def add(names):
         for name in names:
             selected.update(sets[name] if name in sets else [name])
@@ -77,13 +115,27 @@ def select(paths, sets):
                 or (p.endswith(".md") and p.startswith(("Tasks/", ".agents/skills/", "Tools/LocalTesting/", "Tools/Audio/")))
                 or (p.startswith(".cursor/rules/") and p.endswith(".mdc"))):
             why = "documentation only"
+        elif p in PLAYER_SAMPLES:
+            player_build = True
+            player_checks.add(PLAYER_SAMPLES[p])
+            why = "standalone sample excluded from the Editor, build Development once and verify in the Player"
+        elif p == "Tools/Run-RaidComparison.ps1":
+            player_checks.add(CHANGED_SAMPLE)
+            why = "capture driver only, no game code to rebuild"
         elif p in ("Tools/Run-EcsBaseline.ps1", "Tools/Measure-EcsStartup.ps1", "Tools/Architecture/measure_legacy.py"):
             harness_tests, why = True, "test the offline measurement harness; archived Release replay is explicit"
         elif p.startswith(("Tools/tests/", "Tools/Architecture/Ecs/")) or p in ("Tools/Architecture/check_layers.py", "Tools/Architecture/layers.json", "Tools/harness.py", "Tools/parallel_checks.py", "Tools/Get-WorkStatus.ps1", "Tools/Configure-TestFirewall.ps1",
-                                                                    "Tools/Clean-Artifacts.ps1", "Tools/ArtifactRetention.ps1"):
+                                                                    "Tools/Clean-Artifacts.ps1", "Tools/ArtifactRetention.ps1", "Tools/Seed-BuildShaders.ps1"):
             harness_tests, why = True, "harness tooling tests"
+        elif (p.endswith(".cs") and p.rpartition("/")[0] == "Assets/Emberdelve/Runtime/Rules"
+              and Path(p).stem in RULE_CHECKS):
+            scenarios, fixtures = RULE_CHECKS[Path(p).stem]
+            gates = list(scenarios)
+            required_filters.update("Emberdelve.Rules.Tests." + name for name in fixtures)
+            why = "pure rule, dependent timings and affected ECS scenario"
         elif p.startswith("Assets/Emberdelve/ECS/Tests/") and p.endswith(".cs"):
             file_edit, why = True, "ECS EditMode tests"
+            fixture = test_fixture(p)
         elif p in ("Assets/Emberdelve/ECS/Simulation/Raid/RaidProgressSystems.cs",
                    "Assets/Emberdelve/ECS/Simulation/Raid/RaidResultSystem.cs",
                    "Assets/Emberdelve/ECS/App/RaidTeardownSystem.cs",
@@ -183,10 +235,17 @@ def select(paths, sets):
             file_edit, why = True, "EditMode tests changed; no automatic gameplay replay"
             if p in ("Assets/Emberdelve/Tests/EditMode/Visual/GameAudioTests.cs", "Assets/Emberdelve/Tests/EditMode/Visual/SpatialAudioTests.cs"):
                 fixture = "AudioTests"
+            else:
+                fixture = test_fixture(p)
+        elif p == "Tools/Run-EmberdelveEditModeTests.ps1":
+            harness_tests, file_edit, why = True, True, "EditMode runner: verify batched filters and result XML"
+            fixture = "Emberdelve.Tests.LaunchTests"
+            required_filters.add("Emberdelve.Tests.NetInventory.EcsRequestTests")
         elif p in ("Tools/Run-All.ps1", "Tools/MirrorGuard.ps1", "Tools/Run-GatesAfterEditorExit.ps1",
-                   "Tools/Run-EmberdelveGates.ps1", "Tools/Run-EmberdelveEditModeTests.ps1",
+                   "Tools/Run-EmberdelveGates.ps1",
                    "Tools/net/Build-NetPlayable.bat", "Tools/gate-sets.json") or p.startswith("Assets/Emberdelve/Editor/EmberdelvePlayerBuildCache"):
             gates, why, file_edit, harness_tests = ["NetEcsPlayer", "NetEcsRaid"], "runner/cache: focused real-process smoke", True, True
+            fixture = "Emberdelve.Tests.LaunchTests"
         elif p in ("Assets/Emberdelve/Runtime/Interaction/WorldLightInteractable.cs",
                    "Assets/Emberdelve/ECS/View/WorldLightInteractable.cs"):
             gates, why, file_edit = ["NetEcsFloor", "NetEcsEscape", "Visual"], "world-light interaction, authority and late join; focused light tests also required", True
@@ -286,8 +345,12 @@ def select(paths, sets):
     edit_filter = "Emberdelve" if required_filters else None
     if required_filters == {"AudioTests"}:
         edit_filter = "AudioTests"
+    elif required_filters and required_filters.isdisjoint({"Emberdelve", "AudioTests"}):
+        edit_filter = ";".join(sorted(required_filters))
+    if len(player_checks) > 1:
+        player_checks.discard(CHANGED_SAMPLE)
     return {"schema": 1, "files": sorted(set(paths)), "gates": ordered, "editMode": bool(required_filters),
-            "editModeFilter": edit_filter,
+            "editModeFilter": edit_filter, "playerBuild": player_build, "playerChecks": sorted(player_checks),
             "harnessTests": harness_tests, "requiresFullApproval": broad or len(ordered) == len(sets["all"]),
             "reasons": reasons, "note": "Heuristic routing, not a coverage proof. No passing test result is reused."}
 
@@ -297,6 +360,8 @@ def runner_command(plan, evidence, no_build_cache):
     command += ["-Set", ",".join(plan["gates"])] if plan["gates"] else ["-SkipGates"]
     if plan["editMode"]:
         command += ["-EditMode", "-EditModeFilter", plan["editModeFilter"]]
+    if plan["playerBuild"]:
+        command.append("-Build")
     if no_build_cache:
         command.append("-NoBuildCache")
     return command + ["-SelectionPlan", str(evidence)]
@@ -336,8 +401,15 @@ def main(argv=None):
             plan, ROOT.parent / "DakaDaka_ci", parallel_checks.ready_tests(ROOT), sets)
         if not args.json:
             for job in plan["parallelJobs"]:
-                print(job["mirror"], "EditMode" if job["editMode"] else "", ",".join(job["gates"]),
+                target = job.get("mirror") or "first free: " + " | ".join(job["eligibleMirrors"])
+                print(target, "EditMode" if job["editMode"] else "", ",".join(job["gates"]),
                       "Build" if job["playerBuild"] else "", flush=True)
+    if not args.json and plan["playerChecks"]:
+        print("Development player:", "build once" if plan["playerBuild"] else "use a compatible build")
+        print("Separate proof required via Tools/Run-RaidComparison.ps1 -BuildRun <stamp>:",
+              " / ".join(plan["playerChecks"]), flush=True)
+    if not args.json and plan["editMode"]:
+        print("EditMode filter:", plan["editModeFilter"])
     print(json.dumps(plan, indent=2) if args.json else
           f"Files={len(plan['files'])}; EditMode={plan['editMode']}; gates={len(plan['gates'])}; harnessTests={plan['harnessTests']}\n" +
           ", ".join(plan["gates"][:12]) + (" ... (use --json for all)" if len(plan["gates"]) > 12 else "") + ("\nFull selection: run requires --allow-full." if plan["requiresFullApproval"] else ""), flush=True)
@@ -351,14 +423,16 @@ def main(argv=None):
     evidence.write_text(json.dumps(plan, indent=2), encoding="utf-8")
     if plan["harnessTests"]:
         subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "Tools/tests", "-v"], cwd=ROOT, check=True)
-    if not plan["editMode"] and not plan["gates"]:
+    if not plan["editMode"] and not plan["gates"] and not plan["playerBuild"]:
         if plan["harnessTests"]:
             subprocess.run([sys.executable, "-B", "Tools/Architecture/check_layers.py"], cwd=ROOT, check=True)
-        print("No Unity run required. Plan:", evidence)
+        print("No Editor run required. Plan:", evidence)
         return 0
     if args.parallel:
         return parallel_checks.execute(ROOT, plan, evidence, args.no_build_cache, runner_command)
     result = subprocess.run(runner_command(plan, evidence, args.no_build_cache), cwd=ROOT)
+    if result.returncode == 0 and plan["playerChecks"]:
+        print("Player measurements are still pending:", " / ".join(plan["playerChecks"]))
     return result.returncode
 
 

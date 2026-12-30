@@ -13,8 +13,14 @@ if ((Get-Location).Path -ne $main -or (git rev-parse --show-toplevel) -ne $main.
     throw 'Start in the development checkout'
 }
 if ($Before -eq $After) { throw 'Expected two different runs' }
-$mirror = Resolve-TestMirror (Get-PrimaryMirror)
+$origins = @{}
+foreach ($stamp in $Before, $After) {
+    $record = Get-Content -Raw -LiteralPath "$main\Logs\runs\$stamp\run.json" | ConvertFrom-Json
+    if (!$record.mirror) { throw 'Missing build mirror' }
+    $origins[$stamp] = Resolve-PlayerBuildMirror $record.mirror
+}
 function Get-OfflineBuild([string]$stamp) {
+    $mirror = $origins[$stamp]
     $record = Get-Content -Raw -LiteralPath "$main\Logs\runs\$stamp\run.json" | ConvertFrom-Json
     $relative = "Builds\Playable\$stamp"
     $source = Join-Path $main $relative
@@ -22,7 +28,7 @@ function Get-OfflineBuild([string]$stamp) {
     $exe = Join-Path $player 'EmberdelveNet.exe'
     if (!$record.passed -or !$record.release -or $record.stamp -ne $stamp -or
         $record.mirror -ne $mirror -or $record.build -ne "$source\EmberdelveNet.exe") {
-        throw 'Expected a successful Windows Release from Run-All on the primary mirror'
+        throw 'Expected a successful Windows Release from Run-All on its recorded build mirror'
     }
     foreach ($path in @($source,$player,$exe)) { Assert-NoRunnerLink $path }
     $bytes = 0L
@@ -68,12 +74,16 @@ function Measure-Lobby([string]$label, [int]$iteration, $build) {
         $child.Dispose()
     }
 }
-$name = Get-MirrorMutexName $mirror
-$lease = Enter-MirrorRun $name 1800
+# Lock both recorded projects in the same order even if the caller swaps Before/After.
+$leases = @{}
 try {
-    Write-MirrorOwner $name 'Measure-EcsStartup'
-    Assert-MirrorIdle $mirror
-    $out = Resolve-VerificationOutput ('Logs\acceptance\ecs-02\startup-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff')) $mirror
+    foreach ($project in ($origins.Values | Sort-Object -Unique)) {
+        $name = Get-MirrorMutexName $project
+        $leases[$name] = Enter-MirrorRun $name 1800
+        Write-MirrorOwner $name 'Measure-EcsStartup'
+        Assert-MirrorIdle $project
+    }
+    $out = Resolve-VerificationOutput ('Logs\acceptance\ecs-02\startup-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff')) $origins[$Before]
     New-Item -ItemType Directory -Path $out | Out-Null
     $builds = @{before=(Get-OfflineBuild $Before); after=(Get-OfflineBuild $After)}
     $rows = foreach ($iteration in 0..3) {
@@ -84,6 +94,8 @@ try {
     $rows | Format-Table
     Write-Output $out
 } finally {
-    Remove-MirrorOwner $name
-    Exit-MirrorRun $lease
+    foreach ($name in $leases.Keys) {
+        Remove-MirrorOwner $name
+        Exit-MirrorRun $leases[$name]
+    }
 }

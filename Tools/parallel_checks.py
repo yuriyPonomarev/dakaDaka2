@@ -18,7 +18,7 @@ def ready_tests(root):
 
 
 def partition(plan, primary, extras, sets):
-    """Keep Playable and Net* on primary. Do not start a new Editor per gate."""
+    """Keep network gates on primary. Batch local work and build on the remaining mirrors."""
     if not plan["editMode"] and not plan["gates"] and not plan.get("playerBuild"):
         return []
     pool = [primary] + list(extras[:2])
@@ -26,7 +26,6 @@ def partition(plan, primary, extras, sets):
         raise ValueError("Duplicate mirror in test pool")
     jobs = [dict(mirror=str(path), gates=[], editMode=False, editModeFilter=None, playerBuild=False)
             for path in pool]
-    jobs[0]["playerBuild"] = plan.get("playerBuild", False)
     named = set(sets)  # 'visual' is a named set, 'Visual' is one local gate.
     local = []
     for gate in plan["gates"]:
@@ -34,14 +33,21 @@ def partition(plan, primary, extras, sets):
             jobs[0]["gates"].append(gate)
         else:
             local.append(gate)
-    # Reserve primary for network/build work. Prefer additional mirrors for ordinary checks.
+    # Count batches here. Only the PowerShell runner can choose a free mirror atomically.
+    reserved = bool(jobs[0]["gates"])
     available = jobs[1:] or jobs
+    if plan.get("playerBuild"):
+        available[0]["playerBuild"] = True
+        if len(available) > 1:
+            available = available[1:]
+        elif extras and not reserved:
+            available = jobs[:1]
     if plan["editMode"]:
         edit = available[0]
         edit.update(editMode=True, editModeFilter=plan.get("editModeFilter") or "Emberdelve")
         if len(available) > 1:
             available = available[1:]
-        elif extras and not jobs[0]["gates"] and not jobs[0]["playerBuild"]:
+        elif extras and not reserved and not plan.get("playerBuild"):
             available = jobs[:1]
     # Preserve the selected order inside each batch. Tiny lists share one startup.
     if len(available) == 2 and len(local) >= 8:
@@ -50,7 +56,16 @@ def partition(plan, primary, extras, sets):
         available[1]["gates"].extend(local[mid:])
     else:
         available[0]["gates"].extend(local)
-    return [j for j in jobs if j["editMode"] or j["gates"] or j["playerBuild"]]
+    active = [j for j in jobs if j["editMode"] or j["gates"] or j["playerBuild"]]
+    for job in active:
+        if reserved and job is jobs[0]:
+            continue
+        job.pop("mirror")
+        extra_only = reserved or (job["playerBuild"] and bool(extras))
+        job["purpose"] = "additional" if extra_only else "tests"
+        order = reversed(extras) if job["playerBuild"] else extras
+        job["eligibleMirrors"] = [str(p) for p in order] + ([] if extra_only else [str(primary)])
+    return active
 
 
 def execute(root, plan, evidence, no_cache, command):
@@ -65,7 +80,13 @@ def execute(root, plan, evidence, no_cache, command):
         payload = {**plan, **job, "parentPlan": str(evidence)}
         payload.pop("parallelJobs")
         selection.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-        args = command(payload, selection, no_cache) + ["-Mirror", job["mirror"]]
+        args = command(payload, selection, no_cache)
+        if "mirror" in job:
+            args += ["-Mirror", job["mirror"]]
+            allowed = [job["mirror"]]
+        else:
+            args += ["-Purpose", job["purpose"]]
+            allowed = job["eligibleMirrors"]
         args[1:1] = ["-NonInteractive", "-WindowStyle", "Hidden"]
         log = name.with_suffix(".log")
         with log.open("wb") as stream:
@@ -75,12 +96,18 @@ def execute(root, plan, evidence, no_cache, command):
         stamp = stamps[-1].decode() if stamps else None
         record = root / "Logs/runs" / stamp / "run.json" if stamp else None
         success = False
-        if result.returncode == 0 and record and record.is_file():
+        actual = build = wait = None
+        if record and record.is_file():
             run = json.loads(record.read_text(encoding="utf-8-sig"))
-            success = (run["passed"] and run["stamp"] == stamp and
+            actual = run["mirror"]
+            build = run.get("build")
+            wait = run.get("phaseSeconds", {}).get("mirrorWait")
+            success = (result.returncode == 0 and run["passed"] and run["stamp"] == stamp and
+                       (not job["playerBuild"] or bool(build and Path(build).is_file())) and
                        Path(run["selectionPlan"]).resolve() == selection.resolve() and
-                       Path(run["mirror"]).resolve() == Path(job["mirror"]).resolve())
-        return dict(mirror=job["mirror"], passed=success, stamp=stamp, exitCode=result.returncode, log=str(log))
+                       any(Path(actual).resolve() == Path(path).resolve() for path in allowed))
+        return dict(mirror=actual, passed=success, stamp=stamp, exitCode=result.returncode,
+                    mirrorWait=wait, build=build, log=str(log))
 
     results = [None] * len(jobs)
     with ThreadPoolExecutor(max_workers=len(jobs)) as workers:
@@ -90,7 +117,7 @@ def execute(root, plan, evidence, no_cache, command):
             try:
                 status = task.result()
             except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
-                status = dict(mirror=jobs[i]["mirror"], passed=False, error=str(error))
+                status = dict(mirror=None, passed=False, error=str(error))
             results[i] = status
             print("PASS" if status["passed"] else "FAIL", status, flush=True)
     passed = all(row["passed"] for row in results)

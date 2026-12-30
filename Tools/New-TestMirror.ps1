@@ -54,7 +54,7 @@ if ($NoSeed -and !(Test-Path -LiteralPath (Join-Path $target 'Library'))) {
         Assert-MirrorIdle $target
         Write-MirrorOwner $ownLock ('New-TestMirror first import of ' + $target)
         Write-Output ('SYNC ' + $main + ' -> ' + $target)
-        & robocopy $main $target /MIR /XJ /XD Library Temp Logs Builds UserSettings obj .git .vs /XF *.csproj *.sln *.user *.suo /NFL /NDL /NJH /NP | Out-Null
+        & robocopy $main $target /MIR /XJ /XD Library Temp Logs Builds UserSettings obj .git .vs "$main\SourceArt\LocalOnly" "$main\Archive\LocalOnly" "$main\Tools\LocalOnly" "$main\Tools\External\LocalOnly" /XF *.csproj *.sln *.user *.suo /NFL /NDL /NJH /NP | Out-Null
         if ($LASTEXITCODE -ge 8) { throw ('FAIL: robocopy sync exit ' + $LASTEXITCODE) }
         New-Item -ItemType Directory -Path (Join-Path $target 'Logs') -Force | Out-Null
         $importLog = Join-Path $target 'Logs\first-import.log'

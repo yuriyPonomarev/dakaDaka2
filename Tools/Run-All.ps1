@@ -11,11 +11,11 @@ param(
     [switch]$NoBuildCache,
     [string]$SelectionPlan,
     [string]$Mirror='',
-    [ValidateSet('tests','review')][string]$Purpose='tests',
+    [ValidateSet('tests','additional','review')][string]$Purpose='tests',
     [ValidateRange(0,86400)][int]$MirrorWaitSeconds=1800,
     [string]$UnityExe='C:\Program Files\Unity\Hub\Editor\6000.2.5f1\Editor\Unity.exe',
     [ValidateRange(60,86400)][int]$TimeoutSeconds=7200,
-    [ValidatePattern('^[A-Za-z_][A-Za-z0-9_.]*$')][string]$EditModeFilter='Emberdelve',
+    [ValidatePattern('\A[A-Za-z_][A-Za-z0-9_.]*(;[A-Za-z_][A-Za-z0-9_.]*)*\z')][string]$EditModeFilter='Emberdelve',
     [string]$PlayableOutput,
     [switch]$EnableAudio,
     [switch]$NoClean
@@ -23,7 +23,8 @@ param(
 # Runs gates (one batch Unity on the CI mirror), optional EditMode tests and optional playable build.
 # Usage: Tools\Run-All.ps1 [-Set fast|combat|net|visual|all|Gate1,Gate2] [-EditMode] [-Build] [-NoSync] [-Mirror <pool mirror>] [-Purpose tests|review]
 # Without -Mirror the first free mirror of the pool is used (Tools/MirrorGuard.ps1, Logs/local-testing/mirror-pool.json); named sets,
-# Net* gates and builds always take the primary ..\DakaDaka_ci. A busy pool queues for -MirrorWaitSeconds (30 min).
+# Net* gates and timed Release builds always take the primary ..\DakaDaka_ci. Ordinary builds prefer tests mirrors.
+# A busy pool queues for -MirrorWaitSeconds (30 min).
 # Once a day per mirror, holding it, old verification artifacts go by Tools/Clean-Artifacts.ps1 (AGENTS.md "Verification
 # artifacts"); its list goes to <run>\clean.log. -NoClean skips that.
 $ErrorActionPreference='Stop'
@@ -32,15 +33,24 @@ if($Release -and !$Build){throw '-Release requires -Build'}
 if($MeasureReleaseBuild -and (!$Release -or !$NoBuildCache)){throw '-MeasureReleaseBuild requires -Build -Release -NoBuildCache'}
 if($SkipGates -and !$EditMode -and !$Build){throw '-SkipGates requires -EditMode or -Build'}
 if($SkipGates){$Set='none'}
+if($PSBoundParameters.ContainsKey('EditModeFilter') -and !$EditMode){throw '-EditModeFilter requires -EditMode'}
 $env:EMBER_BUILD_CACHE=if($NoBuildCache){'0'}else{'1'}
 $sw=[Diagnostics.Stopwatch]::StartNew()
+$phaseClock=[Diagnostics.Stopwatch]::StartNew()
+$phaseSeconds=[ordered]@{}
+function Complete-RunPhase([string]$Name) {
+    $phaseSeconds[$Name]=[Math]::Round($phaseClock.Elapsed.TotalSeconds,2)
+    $phaseClock.Restart()
+}
 $main=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 . (Join-Path $PSScriptRoot 'MirrorGuard.ps1')
 . (Join-Path $PSScriptRoot 'VerificationAudio.ps1')
-$needsPrimary = $Build -or (!$SkipGates -and !(Test-PoolableGateSet $Set))
+if ($Build -and $Purpose -eq 'review') { throw 'REFUSED: the review mirror is not a build project' }
+# Keep unsynchronized builds on their historical project unless explicitly pinned.
+$needsPrimary = $MeasureReleaseBuild -or ($Build -and $NoSync -and !$Mirror) -or (!$SkipGates -and !(Test-PoolableGateSet $Set))
 if ($Mirror) {
-    $ci = Resolve-TestMirror $Mirror
-    if ($needsPrimary -and $ci -ine (Get-PrimaryMirror)) { throw 'REFUSED: named gate sets, network gates and builds run on the primary mirror ' + (Get-PrimaryMirror) }
+    $ci = if ($Build) { Resolve-PlayerBuildMirror $Mirror } else { Resolve-TestMirror $Mirror }
+    if ($needsPrimary -and $ci -ine (Get-PrimaryMirror)) { throw 'REFUSED: named gate sets, network gates and timed Release builds run on the primary mirror ' + (Get-PrimaryMirror) }
 } else {
     $null = Resolve-TestMirror (Get-PrimaryMirror)
     $ci = $null
@@ -58,21 +68,28 @@ if ($PlayableOutput) {
          $destination -ne $builds -and !$destination.StartsWith($builds + '\', [StringComparison]::OrdinalIgnoreCase))) {
         throw 'REFUSED: choose a build output directory. Inside this workspace use the primary Builds folder.'
     }
+    foreach ($entry in Get-MirrorPool) {
+        if ((Test-PathInside $destination $entry.Path) -or (Test-PathInside $entry.Path $destination)) {
+            throw 'REFUSED: choose a build output directory outside the mirror pool'
+        }
+    }
     Assert-NoRunnerLink $destination
 }
 if (!$NoSync) {
     & python -B (Join-Path $PSScriptRoot 'Architecture/check_layers.py')
     if ($LASTEXITCODE -ne 0) { throw 'ECS layer check failed before mirror sync' }
 }
+Complete-RunPhase 'preflight'
 if ($ci) {
     $leaseName = Get-MirrorMutexName $ci
     $lease = Enter-MirrorRun $leaseName $MirrorWaitSeconds
 } else {
-    $pick = Enter-FreeMirrorRun $(if ($needsPrimary) { 'primary' } else { $Purpose }) $MirrorWaitSeconds
+    $pick = Enter-FreeMirrorRun $(if ($needsPrimary) { 'primary' } else { $Purpose }) $MirrorWaitSeconds -ForBuild:$Build
     $ci = Resolve-TestMirror $pick.Mirror
     $lease = $pick.Mutex
     $leaseName = $pick.MutexName
 }
+Complete-RunPhase 'mirrorWait'
 Write-MirrorOwner $leaseName ('Run-All -Set ' + $Set + $(if ($EditMode) { ' -EditMode -EditModeFilter ' + $EditModeFilter } else { '' }) + $(if ($Build) { ' -Build' } else { '' }))
 Write-Output ('MIRROR ' + $ci)
 $previousRaidAi = $env:EMBER_RAID_AI
@@ -138,11 +155,12 @@ function Invoke-Unity([string[]]$UnityArgs,[int]$Limit){
     return [pscustomobject]@{ExitCode=$p.ExitCode;TimedOut=$timedOut}
 }
 
+Complete-RunPhase 'setup'
 # --- sync main -> mirror
 if(!$NoSync){
     Write-Output ('SYNC ' + $main + ' -> ' + $ci)
     $syncLog=Join-Path $outDir 'sync.log'
-    & robocopy $main $ci /MIR /XJ /XD Library Temp Logs Builds UserSettings obj .git .vs /XF *.csproj *.sln *.user *.suo | Out-File -LiteralPath $syncLog -Encoding ascii
+    & robocopy $main $ci /MIR /XJ /XD Library Temp Logs Builds UserSettings obj .git .vs "$main\SourceArt\LocalOnly" "$main\Archive\LocalOnly" "$main\Tools\LocalOnly" "$main\Tools\External\LocalOnly" /XF *.csproj *.sln *.user *.suo | Out-File -LiteralPath $syncLog -Encoding ascii
     if($LASTEXITCODE -ge 8){Write-Output ('FAIL: robocopy main sync exit ' + $LASTEXITCODE + ' (see ' + $syncLog + ')'); exit 1}
     $assets=Join-Path $main 'Logs\v2_assets'
     if(Test-Path -LiteralPath $assets){
@@ -154,20 +172,24 @@ if(!$NoSync){
     }
 }elseif(!(Test-Path -LiteralPath (Join-Path $ci 'Assets'))){Write-Output 'REFUSED: -NoSync but mirror has no Assets'; exit 1}
 
+Complete-RunPhase 'sync'
 # --- EditMode tests
+$compileFailed=$false
 $editSummary=$null
 if($EditMode){
     $edOut=Join-Path $outDir 'editmode'
-    Write-Output 'EDITMODE running'
+    Write-Output ('EDITMODE ' + $EditModeFilter)
     $edScript=Join-Path $PSScriptRoot 'Run-EmberdelveEditModeTests.ps1'
     & $edScript -ProjectPath $ci -TestFilter $EditModeFilter -UnityExe $UnityExe -OutputDirectory $edOut -EnableAudio:$EnableAudio | Out-Null
     $edExit=$LASTEXITCODE
     $edJson=Join-Path $edOut 'summary.json'
     if(Test-Path -LiteralPath $edJson){
         $e=Get-Content -LiteralPath $edJson -Raw | ConvertFrom-Json
-        $editSummary=[pscustomobject]@{passed=[bool]$e.passed;tests=[int]$e.tests;failed=[int]$e.failed;summary=$edJson}
+        $compileFailed=[bool]$e.compileFailed
+        $editSummary=[pscustomobject]@{passed=[bool]$e.passed;tests=[int]$e.tests;failed=[int]$e.failed;filter=$e.filter;nunitSeconds=$e.nunitSeconds;summary=$edJson}
         $word='FAIL'; if($e.passed){$word='PASS'}
         $lines.Add($word + ' EditMode tests=' + $e.tests + ' failed=' + $e.failed + ' ' + $e.elapsedSeconds + 's')
+        $lines.Add('  filter=' + $e.filter + ' NUnit seconds=' + $e.nunitSeconds)
         foreach($pr in @($e.problems | Select-Object -First 3)){$lines.Add('  ' + $pr)}
         if(!$e.passed){$allPassed=$false}
     }else{
@@ -175,12 +197,15 @@ if($EditMode){
         $lines.Add('FAIL EditMode no summary produced (exit ' + $edExit + ')')
         $allPassed=$false
     }
+    Complete-RunPhase 'editMode'
 }
 
 # --- gates: ONE batch Unity process
 $gatesSummary=$null
 $cacheEvents=@()
-if(!$SkipGates){
+if(!$SkipGates -and $compileFailed){
+    $lines.Add('SKIP gates: Editor compilation failed in EditMode')
+}elseif(!$SkipGates){
     $gatesSummary=Join-Path $gatesOut 'summary.json'
     New-Item -ItemType Directory -Path $gatesOut -Force | Out-Null
     $unityLog=Join-Path $gatesOut 'unity.log'
@@ -213,18 +238,21 @@ if(!$SkipGates){
             $cacheReader=New-Object IO.StreamReader($cacheStream)
             $cacheEvents=@(while(($cacheLine=$cacheReader.ReadLine()) -ne $null){
                 if($cacheLine.StartsWith('[Emberdelve][BuildCache] ')){$cacheLine}
+                if(!$gatesPassed -and $cacheLine -match 'error CS\d+:'){$compileFailed=$true}
             })
         }catch [IO.IOException]{
             $lines.Add('WARN optional build-cache log metadata unavailable: ' + $_.Exception.Message)
         }finally{if($cacheReader){$cacheReader.Dispose()}}
         foreach($cacheEvent in $cacheEvents){$lines.Add($cacheEvent)}
     }
-
+    Complete-RunPhase 'gates'
 }
 
 # --- playable build (on the mirror), then copy back
 $buildPath=$null
-if($Build){
+if($Build -and $compileFailed){
+    $lines.Add('SKIP build: Editor compilation failed')
+}elseif($Build){
     $ciBuildDir=Join-Path $ci ('Builds\Playable\' + $stamp)
     Assert-NoRunnerLink $ciBuildDir
     $exeName = if ($PlayableOutput) { [IO.Path]::GetFileName($PlayableOutput) } else { 'EmberdelveNet.exe' }
@@ -239,26 +267,33 @@ if($Build){
     $b=Invoke-Unity $buildArgs $TimeoutSeconds
     if($b.ExitCode -eq 0 -and !$b.TimedOut -and (Test-Path -LiteralPath $ciExe)){
         $mainBuildDir = if ($PlayableOutput) { $destination } else { Join-Path $main ('Builds\Playable\' + $stamp) }
-        Assert-NoRunnerLink $mainBuildDir
-        New-Item -ItemType Directory -Path $mainBuildDir -Force | Out-Null
-        & robocopy $ciBuildDir $mainBuildDir /E /NFL /NDL /NJH /NJS /NP | Out-Null
-        if($LASTEXITCODE -lt 8){
-            $buildPath=Join-Path $mainBuildDir $exeName
-            $lines.Add('PASS Build ' + $buildPath)
-        }else{$lines.Add('FAIL Build copy-back robocopy exit ' + $LASTEXITCODE); $allPassed=$false}
+        # Different build mirrors can finish together and target the same custom folder.
+        # Serialize just publication. Network jobs never take this lock.
+        $publishLease = Enter-MirrorRun 'Local\DakaDaka-CI-Playable-Copy' $MirrorWaitSeconds
+        try {
+            Assert-NoRunnerLink $mainBuildDir
+            New-Item -ItemType Directory -Path $mainBuildDir -Force | Out-Null
+            & robocopy $ciBuildDir $mainBuildDir /E /NFL /NDL /NJH /NJS /NP | Out-Null
+            if($LASTEXITCODE -lt 8){
+                $buildPath=Join-Path $mainBuildDir $exeName
+                $lines.Add('PASS Build ' + $buildPath)
+            }else{$lines.Add('FAIL Build copy-back robocopy exit ' + $LASTEXITCODE); $allPassed=$false}
+        } finally { Exit-MirrorRun $publishLease }
     }else{
         $lines.Add('FAIL Build exit=' + $b.ExitCode + ' timedOut=' + $b.TimedOut + ' (see ' + $buildLog + ')')
         $allPassed=$false
     }
+    Complete-RunPhase 'build'
 }
 
 # --- results
+$lines.Add('PHASES seconds ' + (($phaseSeconds.GetEnumerator() | ForEach-Object { $_.Key + '=' + $_.Value }) -join ' '))
 $elapsed=[Math]::Round($sw.Elapsed.TotalSeconds,1)
 $final='FAIL'; if($allPassed){$final='PASS'}
 $lines.Add('RESULT ' + $final + ' set=' + $Set + ' elapsed=' + $elapsed + 's')
 $summaryTxt=Join-Path $outDir 'summary.txt'
 [IO.File]::WriteAllText($summaryTxt,(($lines -join [Environment]::NewLine) + [Environment]::NewLine),(New-Object System.Text.UTF8Encoding($false)))
-$run=[pscustomobject]@{passed=$allPassed;set=$Set;stamp=$stamp;mirror=$ci;editmode=$editSummary;gates=$gatesSummary;build=$buildPath;release=[bool]$Release;raidSample=[bool]$RaidSample;buildCache=(!$NoBuildCache);cacheEvents=$cacheEvents;selectionPlan=$SelectionPlan;skipGates=[bool]$SkipGates;enableAudio=[bool]$EnableAudio;elapsedSeconds=$elapsed;summary=$summaryTxt}
+$run=[pscustomobject]@{passed=$allPassed;set=$Set;stamp=$stamp;mirror=$ci;editmode=$editSummary;gates=$gatesSummary;build=$buildPath;release=[bool]$Release;raidSample=[bool]$RaidSample;buildCache=(!$NoBuildCache);cacheEvents=$cacheEvents;selectionPlan=$SelectionPlan;skipGates=[bool]$SkipGates;enableAudio=[bool]$EnableAudio;phaseSeconds=$phaseSeconds;elapsedSeconds=$elapsed;summary=$summaryTxt}
 [IO.File]::WriteAllText((Join-Path $outDir 'run.json'),($run | ConvertTo-Json -Depth 6),(New-Object System.Text.UTF8Encoding($false)))
 Get-Content -LiteralPath $summaryTxt | ForEach-Object {Write-Output $_}
 Write-Output ('Evidence: ' + $outDir)

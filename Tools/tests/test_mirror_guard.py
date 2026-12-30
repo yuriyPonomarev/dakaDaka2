@@ -38,9 +38,13 @@ catch { if ($_.Exception.Message -notlike 'REFUSED: verification evidence*') { t
 """)
 
     def test_build_shortcut_refuses_output_in_project_sources(self):
+        # cmd.exe drops oversized PATH values inherited from some development shells.
+        # Keep the actual Windows shell and Git discoverable inside this subprocess.
+        paths = [str(Path(shutil.which(exe)).parent) for exe in ("powershell.exe", "git.exe", "cmd.exe")]
         result = subprocess.run(
             ["cmd.exe", "/d", "/c", "Tools\\net\\Build-NetPlayable.bat", str(ROOT / "Assets" / "invalid.exe")],
-            cwd=ROOT, capture_output=True, text=True, errors="replace", timeout=30)
+            cwd=ROOT, env=dict(os.environ, PATH=os.pathsep.join(paths)),
+            capture_output=True, text=True, errors="replace", timeout=30)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("REFUSED: choose a build output", result.stdout + result.stderr)
 
@@ -63,10 +67,12 @@ function Assert-MirrorIdle($target) {
 function Enter-MirrorRun { }
 function Exit-MirrorRun { }
 function Get-PrimaryMirror { return (Resolve-Path ../DakaDaka_ci).Path }
+function Get-MirrorPool { return @() }
+function Resolve-PlayerBuildMirror { return Get-PrimaryMirror }
 function Get-MirrorMutexName { return 'fixture' }
 function Test-PoolableGateSet { return $false }
 function Enter-FreeMirrorRun($purpose) {
-    if ($purpose -ne 'primary') { throw 'Builds must take the primary mirror' }
+    if ($purpose -ne 'primary') { throw 'Expected primary for unsynchronized builds or named sets' }
     return [pscustomobject]@{ Mirror = (Resolve-Path ../DakaDaka_ci).Path; Mutex = $null; MutexName = 'fixture' }
 }
 function Write-MirrorOwner { }
@@ -75,6 +81,71 @@ function Resolve-VerificationOutput($target) { return $target }
 """)
         (source / "fixture.exe").touch()
         return source
+
+    def test_shader_seed_adds_blobs_only_and_preserves_existing_entries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = self.fixture_runner_source(tmp, "Seed-BuildShaders.ps1")
+            primary = Path(tmp) / "DakaDaka_ci"
+            target = Path(tmp) / "worker"
+            directory = "Library/ShaderCache/shader/Sample/ab"
+            for project in primary, target:
+                (project / directory).mkdir(parents=True)
+                (project / "ProjectSettings").mkdir()
+                (project / "ProjectSettings/ProjectVersion.txt").write_text("6000.2.5f1")
+            (primary / directory / "new.bin").write_bytes(b"new")
+            (primary / directory / "keep.bin").write_bytes(b"source")
+            (primary / directory / "ignore.tmp").write_bytes(b"incomplete")
+            (target / directory / "keep.bin").write_bytes(b"local")
+            (target / directory / "extra.bin").write_bytes(b"extra")
+            guard = src / "Tools/MirrorGuard.ps1"
+            with guard.open("a", encoding="utf-8") as f:
+                f.write("""
+function Resolve-PlayerBuildMirror($path) { return (Resolve-Path $path).Path }
+function Assert-MirrorIdle($path) { }
+function Get-MirrorMutexName($path) { return $path }
+""")
+            self.shell(r"""
+& ./Tools/Seed-BuildShaders.ps1 -Mirror ../worker -WaitSeconds 0
+if ($LASTEXITCODE -ne 0) { throw 'Seed failed' }
+""", cwd=src)
+            files = {f.name: f.read_bytes() for f in (target / directory).iterdir()}
+            self.assertEqual(files, {"keep.bin": b"local", "new.bin": b"new", "extra.bin": b"extra"})
+            (target / "ProjectSettings/ProjectVersion.txt").write_text("other")
+            self.shell(r"""
+try { & ./Tools/Seed-BuildShaders.ps1 -Mirror ../worker -WaitSeconds 0; throw 'Wrong version accepted' }
+catch { if ($_.Exception.Message -ne 'Unity project versions differ') { throw } }
+""", cwd=src)
+
+    def test_build_mirror_origin_and_network_restrictions(self):
+        self.shell(r"""
+function Resolve-TestMirror($path) { return $path }
+function Get-PrimaryMirror { return 'primary' }
+function Get-MirrorPool {
+    @([pscustomobject]@{Path='cold'; Purpose='tests'; Ready=$false},
+      [pscustomobject]@{Path='review'; Purpose='review'; Ready=$true},
+      [pscustomobject]@{Path='worker'; Purpose='tests'; Ready=$true})
+}
+foreach ($good in 'primary','worker') {
+    if ((Resolve-PlayerBuildMirror $good) -ne $good) { throw 'Valid build mirror refused' }
+}
+foreach ($bad in 'cold','review','unknown') {
+    try { Resolve-PlayerBuildMirror $bad; throw 'Unsafe origin accepted' }
+    catch { if ($_.Exception.Message -notlike 'REFUSED: builds require*') { throw } }
+}
+""")
+        self.shell(r"""
+try { & ./Tools/Run-All.ps1 -SkipGates -Build -Purpose review; throw 'Build allowed on review' }
+catch { if ($_.Exception.Message -notlike 'REFUSED: the review mirror*') { throw } }
+$extra = Get-MirrorPool | Where-Object { $_.Ready -and $_.Purpose -eq 'tests' } | Select-Object -First 1
+if ($extra) {
+    foreach ($argsForRun in @(@{Set='NetEcsRaid'},@{Set='fast'},@{Build=$true;SkipGates=$true;Release=$true;MeasureReleaseBuild=$true;NoBuildCache=$true})) {
+        try { & ./Tools/Run-All.ps1 -Mirror $extra.Path @argsForRun -NoSync -UnityExe 'unused'; throw 'Invalid routing' }
+        catch { if ($_.Exception.Message -notlike 'REFUSED: named gate sets*') { throw } }
+    }
+    try { & ./Tools/Run-All.ps1 -Build -SkipGates -PlayableOutput (Join-Path $extra.Path 'Builds/evil.exe') -NoSync -UnityExe 'unused'; throw 'Mirror output accepted' }
+    catch { if ($_.Exception.Message -notlike 'REFUSED: choose a build output*') { throw } }
+}
+""")
 
     def test_release_requires_a_build(self):
         self.shell("""
@@ -163,6 +234,59 @@ foreach ($fixtureAudioExpected in @($false, $true)) {
     foreach ($child in @('editmode', 'gates')) {
         $summary = Get-Content -LiteralPath (Join-Path $out "$child/summary.json") -Raw | ConvertFrom-Json
         if ($summary.enableAudio -ne $fixtureAudioExpected) { throw 'Wrong recorded audio policy' }
+    }
+}
+""", cwd=source)
+
+    def test_editmode_batch_checks_each_filter_and_stops_only_on_compilation_errors(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source = self.fixture_runner_source(temp, "Run-All.ps1", "Run-EmberdelveEditModeTests.ps1")
+            self.shell(r"""
+function Start-Process($FilePath, $ArgumentList, [switch]$PassThru, $WindowStyle) {
+    $code = 0
+    if ($ArgumentList -contains '-testResults') {
+        $filter = $ArgumentList[[array]::IndexOf($ArgumentList, '-testFilter') + 1]
+        if ($filter -cne 'Example.First;Example.Other.Case') { throw 'Incorrect filter' }
+        $xml = $ArgumentList[[array]::IndexOf($ArgumentList, '-testResults') + 1].Trim('"')
+        if ($mode -eq 'compile') {
+            $log = $ArgumentList[[array]::IndexOf($ArgumentList, '-logFile') + 1].Trim('"')
+            Set-Content -LiteralPath $log -Value 'Broken.cs(9,1): error CS0103: unknown name'
+            $code = 1
+        } else {
+            $other = if ($mode -eq 'partial') { 'Example.Other.CaseExtra' } else { 'Example.Other.Case(1)' }
+            $result = '<test-run total="2" failed="0" skipped="0" inconclusive="0" duration="0,75" result="Passed">' +
+                      '<test-case fullname="Example.First.A"/><test-case fullname="' + $other + '"/></test-run>'
+            Set-Content -LiteralPath $xml -Value $result
+        }
+    } elseif ($ArgumentList -contains '-emberOut' -and $mode -ne 'compile') {
+        $out = $ArgumentList[[array]::IndexOf($ArgumentList, '-emberOut') + 1].Trim('"')
+        if ($mode -eq 'gate-compile') {
+            Set-Content -LiteralPath (Join-Path $out 'unity.log') -Value 'Broken.cs(9,1): error CS0103: unknown name'
+            $code = 1
+        } else {
+            Set-Content -LiteralPath (Join-Path $out 'summary.json') -Value '{"passed":true}'
+        }
+    } else { throw 'Unexpected additional Unity launch' }
+    $fake = [pscustomobject]@{ Handle=0; Id=42; ExitCode=$code }
+    $fake | Add-Member ScriptMethod WaitForExit { return $true }
+    $fake | Add-Member ScriptMethod Refresh { }
+    return $fake
+}
+$common = @{Set='Example'; EditMode=$true; NoSync=$true; NoClean=$true; UnityExe=(Join-Path (Get-Location) 'fixture.exe')}
+foreach ($invalid in @('A;;B','A;','A; B','A;-quit','A;B*')) {
+    try { & ./Tools/Run-All.ps1 @common -EditModeFilter $invalid; throw 'Unsafe filter accepted' }
+    catch [System.Management.Automation.ParameterBindingException] { }
+}
+foreach ($mode in @('both','partial','compile','gate-compile')) {
+    & ./Tools/Run-All.ps1 @common -EditModeFilter 'Example.First;Example.Other.Case' -Build:($mode -like '*compile')
+    if (($LASTEXITCODE -eq 0) -ne ($mode -eq 'both')) { throw 'Incorrect batch verdict' }
+    $dir = Get-ChildItem Logs/runs -Directory | Sort-Object Name -Descending | Select-Object -First 1
+    $run = Get-Content -LiteralPath (Join-Path $dir.FullName 'run.json') -Raw | ConvertFrom-Json
+    if ($run.editmode.filter -ne 'Example.First;Example.Other.Case') { throw 'Lost filter' }
+    if ($mode -eq 'compile') {
+        if ($run.gates -or $run.build -or $run.passed) { throw 'Retried failed compilation' }
+    } elseif (!$run.gates -or $run.editmode.nunitSeconds -ne 0.75 -or $null -eq $run.phaseSeconds.gates) {
+        throw 'Missing timing or independent gate result'
     }
 }
 """, cwd=source)
@@ -271,24 +395,104 @@ catch { if ($_.Exception.Message -notlike 'REFUSED:*overlaps*') { throw } }
 $pool = @([pscustomobject]@{ Path = '%s'; Purpose = 'tests'; Ready = $true },
           [pscustomobject]@{ Path = '%s'; Purpose = 'tests'; Ready = $true })
 $name = Get-MirrorMutexName $pool[0].Path
-# another process holds the first mirror for a few seconds
-$hold = ". ./Tools/MirrorGuard.ps1; `$m = Enter-MirrorRun '" + $name + "'; Start-Sleep -Seconds 6; Exit-MirrorRun `$m"
-$child = Start-Process powershell.exe -ArgumentList @('-NoProfile', '-NonInteractive', '-Command', $hold) -PassThru -WindowStyle Hidden
-Start-Sleep -Seconds 2
-$pick = Enter-FreeMirrorRun 'tests' 5 $pool
-try { if ($pick.Mirror -ne $pool[1].Path) { throw ('Expected the free second mirror, got ' + $pick.Mirror) } }
-finally { Exit-MirrorRun $pick.Mutex }
-# queueing: the first mirror's lock is taken once the holder finishes, instead of an immediate refusal
-$queued = Enter-MirrorRun $name 30
-Exit-MirrorRun $queued
-$child.WaitForExit()
+# Synchronize with the competing runner instead of guessing its startup time.
+$ready = [Threading.EventWaitHandle]::new($false, 'ManualReset', "$name-ready")
+$finish = [Threading.EventWaitHandle]::new($false, 'ManualReset', "$name-finish")
+$hold = @'
+$ErrorActionPreference = 'Stop'
+. ./Tools/MirrorGuard.ps1
+$m = Enter-MirrorRun 'LOCK_NAME'
+try {
+    [void][Threading.EventWaitHandle]::OpenExisting('LOCK_NAME-ready').Set()
+    if (![Threading.EventWaitHandle]::OpenExisting('LOCK_NAME-finish').WaitOne(12000)) { exit 1 }
+    Start-Sleep -Milliseconds 200
+} finally { Exit-MirrorRun $m }
+'@
+$encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($hold.Replace('LOCK_NAME',$name)))
+$child = Start-Process powershell.exe -ArgumentList @('-NoProfile', '-NonInteractive', '-EncodedCommand', $encoded) -PassThru -WindowStyle Hidden
+try {
+    if (!$ready.WaitOne(10000)) { throw 'Mirror holder did not start' }
+    $pick = Enter-FreeMirrorRun 'tests' 0 $pool
+    try { if ($pick.Mirror -ne $pool[1].Path) { throw ('Expected the free second mirror, got ' + $pick.Mirror) } }
+    finally { Exit-MirrorRun $pick.Mutex }
+    [void]$finish.Set()
+    $queued = Enter-MirrorRun $name 5
+    Exit-MirrorRun $queued
+} finally {
+    [void]$finish.Set()
+    $child.WaitForExit()
+    $ready.Dispose()
+    $finish.Dispose()
+}
+if ($child.ExitCode -ne 0) { throw 'Mirror holder failed' }
 try { Enter-FreeMirrorRun 'review' 1 $pool | Out-Null; throw 'Review run took a tests mirror' }
 catch { if ($_.Exception.Message -notlike 'REFUSED: no ready mirror*') { throw } }
 """ % (a, b))
 
+    def test_test_mirrors_preferred_and_primary_can_be_reserved(self):
+        self.shell(r"""
+$pool = @([pscustomobject]@{ Path = "C:\temp\$PID\primary"; Purpose = 'primary'; Ready = $true },
+          [pscustomobject]@{ Path = "C:\temp\$PID\cold"; Purpose = 'tests'; Ready = $false },
+          [pscustomobject]@{ Path = "C:\temp\$PID\review"; Purpose = 'review'; Ready = $true },
+          [pscustomobject]@{ Path = "C:\temp\$PID\a"; Purpose = 'tests'; Ready = $true },
+          [pscustomobject]@{ Path = "C:\temp\$PID\b"; Purpose = 'tests'; Ready = $true })
+function Assert-MirrorIdle($path) {
+    if ($path -in $busy) { throw 'Unity is running' }
+}
+function Assert-Pick($purpose, $index, [switch]$ForBuild) {
+    $pick = Enter-FreeMirrorRun $purpose 0 $pool -ForBuild:$ForBuild
+    try { if ($pick.Mirror -ne $pool[$index].Path) { throw "Wrong mirror for $purpose" } }
+    finally { Exit-MirrorRun $pick.Mutex }
+}
+$busy = @()
+Assert-Pick tests 3
+Assert-Pick tests 4 -ForBuild
+Assert-Pick primary 0
+$busy = @($pool[4].Path)
+Assert-Pick additional 3 -ForBuild
+$busy = @($pool[3].Path)
+Assert-Pick additional 4
+$busy += $pool[4].Path
+Assert-Pick tests 0
+try { Enter-FreeMirrorRun tests 0 $pool -ForBuild; throw 'Build took reserved primary' }
+catch { if ($_.Exception.Message -notlike 'REFUSED: no free mirror*') { throw } }
+$single = Enter-FreeMirrorRun tests 0 @($pool[0],$pool[1],$pool[2]) -ForBuild
+try { if ($single.Mirror -ne $pool[0].Path) { throw 'No fallback without ready workers' } }
+finally { Exit-MirrorRun $single.Mutex }
+try { Enter-FreeMirrorRun additional 0 $pool; throw 'Reserved primary used' }
+catch { if ($_.Exception.Message -notlike 'REFUSED: no free mirror*') { throw } }
+""")
+
+    def test_final_player_lease_excludes_publishers_but_leaves_primary_free(self):
+        self.shell(r"""
+$primary = "Local\DakaDaka-Test-Primary-$PID"
+$review = "Local\DakaDaka-Test-Review-$PID"
+$player = "Local\DakaDaka-Test-Player-$PID"
+function Get-FinalPlayerMutexName { return $player }
+$pair = Enter-MirrorRun $review -WithFinalPlayer
+try {
+    $child = @'
+$ErrorActionPreference = 'Stop'
+. ./Tools/MirrorGuard.ps1
+function Get-FinalPlayerMutexName { return 'PLAYER_LOCK' }
+try { Enter-MirrorRun 'PRIMARY_LOCK' -WithFinalPlayer; exit 1 }
+catch { if ($_.Exception.Message -notlike 'REFUSED: another runner*') { throw } }
+try { Enter-MirrorRun 'REVIEW_LOCK'; exit 2 }
+catch { if ($_.Exception.Message -notlike 'REFUSED: another runner*') { throw } }
+$proof = Enter-MirrorRun 'PRIMARY_LOCK'
+Exit-MirrorRun $proof
+'@
+    $child = $child.Replace('PLAYER_LOCK',$player).Replace('PRIMARY_LOCK',$primary).Replace('REVIEW_LOCK',$review)
+    & powershell.exe -NoProfile -NonInteractive -Command $child
+    if ($LASTEXITCODE -ne 0) { throw 'Player protection failed' }
+} finally { Exit-MirrorRun $pair }
+$baseline = Enter-MirrorRun $primary -WithFinalPlayer
+Exit-MirrorRun $baseline
+""")
+
     def test_network_and_named_sets_stay_on_the_primary(self):
         self.shell(r"""
-foreach ($set in @('fast', 'net', 'all', 'combat', 'visual', 'NetEcsSlice', 'Hands,NetEcsFloor', '')) {
+foreach ($set in @('fast', 'net', 'all', 'combat', 'visual', 'ecs', 'NetEcsSlice', 'Hands,NetEcsFloor', '')) {
     if (Test-PoolableGateSet $set) { throw ('Set must stay on the primary: ' + $set) }
 }
 foreach ($set in @('Hands', 'Visual,Hands', 'Hands, RetroVisual')) {

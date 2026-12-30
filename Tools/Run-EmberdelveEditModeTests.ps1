@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory=$true)][string]$ProjectPath,
+    [ValidatePattern('\A[A-Za-z_][A-Za-z0-9_.]*(;[A-Za-z_][A-Za-z0-9_.]*)*\z')]
     [string]$TestFilter='Emberdelve.Rules.Tests',
     [string]$UnityExe='C:\Program Files\Unity\Hub\Editor\6000.2.5f1\Editor\Unity.exe',
     [string]$OutputDirectory,
@@ -36,7 +37,6 @@ try {
 Assert-MirrorIdle $project
 if(!(Test-Path -LiteralPath $UnityExe -PathType Leaf)){throw 'Unity executable missing'}
 if(!(Test-Path -LiteralPath (Join-Path $project 'Assets') -PathType Container)){throw 'Not a Unity project'}
-if($TestFilter -notmatch '^[A-Za-z_][A-Za-z0-9_.]*$'){throw 'Expected a fully qualified test namespace or class'}
 if(!$OutputDirectory){$OutputDirectory=Join-Path $project ('Logs/editmode-'+(Get-Date -Format 'yyyyMMdd-HHmmss-fff'))}
 $output = Resolve-VerificationOutput $OutputDirectory $project
 New-Item -ItemType Directory -Path $output -Force | Out-Null
@@ -62,6 +62,7 @@ while(!$ownedProcess.WaitForExit(1000)){
 $ownedProcess.Refresh()
 $exitCode=$ownedProcess.ExitCode
 $problems=[Collections.Generic.List[string]]::new()
+$nunitSeconds=$null
 $tests=0; $failed=0; $skipped=0; $inconclusive=0; $status='MissingResults'
 if(Test-Path -LiteralPath $xmlPath){
     try{
@@ -70,6 +71,19 @@ if(Test-Path -LiteralPath $xmlPath){
         if($null -eq $run){throw 'NUnit test-run element missing'}
         $tests=[int]$run.total; $failed=[int]$run.failed
         $skipped=[int]$run.skipped; $inconclusive=[int]$run.inconclusive; $status=[string]$run.result
+        # Unity writes the root duration using the machine's decimal separator.
+        if ($run.duration) {
+            $nunitSeconds=[Math]::Round([double]::Parse($run.duration.Replace(',','.'),[Globalization.CultureInfo]::InvariantCulture),2)
+        }
+        # A partial match is a successful NUnit run even when another requested fixture was misspelled.
+        if ($TestFilter.Contains(';')) {
+            $names = @($run.SelectNodes('.//test-case') | ForEach-Object { $_.fullname })
+            foreach ($filter in $TestFilter.Split(';')) {
+                if (!($names -cmatch ('(^|\.)' + [regex]::Escape($filter) + '([.(]|$)'))) {
+                    $problems.Add('No NUnit case matched filter: ' + $filter)
+                }
+            }
+        }
     }catch{$problems.Add('Invalid result XML: '+$_.Exception.Message)}
 }else{$problems.Add('No NUnit result XML was produced')}
 $log=if(Test-Path -LiteralPath $logPath){Read-SharedText $logPath}else{''}
@@ -77,7 +91,8 @@ $log=if(Test-Path -LiteralPath $logPath){Read-SharedText $logPath}else{''}
     ForEach-Object {$_.Value.Trim()} | Select-Object -Unique | ForEach-Object {$problems.Add($_)}
 if($timedOut){$problems.Add('Timed out after '+$TimeoutSeconds+' s; the Editor was stopped')}
 $passed=(!$timedOut -and $exitCode -eq 0 -and $status -eq 'Passed' -and $tests -ge $MinimumTests -and $failed -eq 0 -and $skipped -eq 0 -and $inconclusive -eq 0 -and $problems.Count -eq 0)
-$result=[pscustomobject]@{project=$project;filter=$TestFilter;passed=$passed;exitCode=$exitCode;timedOut=$timedOut;tests=$tests;failed=$failed;skipped=$skipped;inconclusive=$inconclusive;status=$status;enableAudio=[bool]$EnableAudio;problems=@($problems.ToArray());results=$xmlPath;log=$logPath;elapsedSeconds=[Math]::Round(([DateTime]::UtcNow-$started).TotalSeconds,2)}
+$compileFailed=(!$tests -and $log -match 'error CS\d+:')
+$result=[pscustomobject]@{project=$project;filter=$TestFilter;nunitSeconds=$nunitSeconds;compileFailed=$compileFailed;passed=$passed;exitCode=$exitCode;timedOut=$timedOut;tests=$tests;failed=$failed;skipped=$skipped;inconclusive=$inconclusive;status=$status;enableAudio=[bool]$EnableAudio;problems=@($problems.ToArray());results=$xmlPath;log=$logPath;elapsedSeconds=[Math]::Round(([DateTime]::UtcNow-$started).TotalSeconds,2)}
 $result | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $summaryPath -Encoding utf8
 Write-Output ((@('FAIL','PASS')[[int]$passed])+' EditMode tests='+$tests+' failures='+$failed+' exit='+$exitCode)
 $problems | ForEach-Object {Write-Output $_}

@@ -71,9 +71,10 @@ function Publish-VerifiedRelease {
     if (!(Test-ReleaseInventory $stable)) { throw 'Release changed during publish' }
 }
 $leaseName = Get-MirrorMutexName $mirror
-$lease = Enter-MirrorRun $leaseName $MirrorWaitSeconds
+$lease = Enter-MirrorRun $leaseName $MirrorWaitSeconds -WithFinalPlayer
 try {
     Write-MirrorOwner $leaseName 'Run-EcsBaseline'
+    Write-MirrorOwner (Get-FinalPlayerMutexName) 'Run-EcsBaseline'
     Assert-MirrorIdle $mirror
     $state = Join-Path $main 'Logs\local-testing\status.json'
     if ((Test-Path -LiteralPath $state) -and (Get-Content -Raw -LiteralPath $state | ConvertFrom-Json).state -eq 'running') {
@@ -101,6 +102,7 @@ try {
     & python -B -u (Join-Path $PSScriptRoot 'Architecture\measure_legacy.py') $out @options
     if ($LASTEXITCODE -ne 0) { throw 'Release measurements incomplete. See the run folder.' }
 } finally {
+    Remove-MirrorOwner (Get-FinalPlayerMutexName)
     Remove-MirrorOwner $leaseName
     Exit-MirrorRun $lease
 }
