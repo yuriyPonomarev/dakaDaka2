@@ -234,6 +234,9 @@ namespace Emberdelve.Review
             review.inventoryInput = args.Contains("-ember-sample-inventory-input");
             review.compareEffects = args.Contains("-ember-sample-effects");
             review.monsters = args.Contains("-ember-sample-monsters");
+            // Input reviews read the captured pixels and side views in the same frame. They keep the direct path.
+            review.smooth = review.record && args.Contains("-ember-sample-smooth") && (review.look || review.descent) &&
+                !review.archerInput && !review.inventoryInput && !review.impactInput && !review.cryptStairs;
             if (args.Contains("-ember-sample-soak"))
             {
                 review.duration = 120;
@@ -243,7 +246,7 @@ namespace Emberdelve.Review
             review.total = new long[review.duration+1];
             review.deadline = Time.realtimeSinceStartupAsDouble + (review.lifecycle ? 45 * review.visitLimit : 125 + review.duration);
             QualitySettings.vSyncCount = 0;
-            Application.targetFrameRate = -1;
+            Application.targetFrameRate = review.smooth ? VideoRate : -1;
             Application.runInBackground = true;
         }
 
@@ -627,8 +630,73 @@ namespace Emberdelve.Review
                 Debug.LogError("[RaidSample] invalid render count, reject timing data");
         }
 
+        // Smooth video (-ember-sample-video -ember-sample-smooth). ReadPixels and the JPEG encoder stall the game thread
+        // and leave about 14 uneven pictures a second. Here every frame of a 60 fps player is copied by the GPU and
+        // encoded on worker threads. Frame timings of such a run are capped, so never use them as measurements.
+        private const int VideoRate = 60, MaxEncoding = 32;
+        private bool smooth;
+        private int encoding, lostPictures, videoWaits;
+        private readonly System.Collections.Concurrent.ConcurrentBag<byte[]> pictures = new();
+
+        private void CaptureSmooth(double elapsed, string chapter)
+        {
+            // Half a step of tolerance: timer jitter around 1/60 s must not skip a picture.
+            const double step = 1.0/VideoRate;
+            if (elapsed < next - step*.5) return;
+            next = Math.Max(next + step, elapsed + step*.5);
+            if (overlay) overlay.Render();
+            var source = overlay ? overlay.targetTexture : target;
+            int number = shots.Count-1;
+            shots.Add(FormattableString.Invariant($"{number},{elapsed:F6},{chapter}"));
+            if (System.Threading.Volatile.Read(ref encoding) >= MaxEncoding)
+            {
+                ++videoWaits;
+                while (System.Threading.Volatile.Read(ref encoding) >= MaxEncoding)
+                {
+                    AsyncGPUReadback.WaitAllRequests();
+                    System.Threading.Thread.Sleep(1);
+                }
+            }
+            string path = Path.Combine(folder,$"image-{number:D4}.jpg");
+            var format = source.graphicsFormat;
+            int width = source.width, height = source.height;
+            System.Threading.Interlocked.Increment(ref encoding);
+            AsyncGPUReadback.Request(source,0,request =>
+            {
+                if (request.hasError)
+                {
+                    System.Threading.Interlocked.Increment(ref lostPictures);
+                    System.Threading.Interlocked.Decrement(ref encoding);
+                    return;
+                }
+                var data = request.GetData<byte>();
+                if (!pictures.TryTake(out var bytes) || bytes.Length != data.Length) bytes = new byte[data.Length];
+                data.CopyTo(bytes);
+                System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+                {
+                    try { File.WriteAllBytes(path,ImageConversion.EncodeArrayToJPG(bytes,format,(uint)width,(uint)height,0,90)); }
+                    catch { System.Threading.Interlocked.Increment(ref lostPictures); }
+                    finally
+                    {
+                        pictures.Add(bytes);
+                        System.Threading.Interlocked.Decrement(ref encoding);
+                    }
+                });
+            });
+        }
+
+        private bool FinishSmooth()
+        {
+            if (!smooth) return true;
+            AsyncGPUReadback.WaitAllRequests();
+            while (System.Threading.Volatile.Read(ref encoding) > 0) System.Threading.Thread.Sleep(1);
+            Debug.Log($"[RaidSample] video pictures={shots.Count-1} lost={lostPictures} waits={videoWaits}");
+            return lostPictures == 0;
+        }
+
         private void Capture(double elapsed, string chapter)
         {
+            if (smooth) { CaptureSmooth(elapsed,chapter); return; }
             if (elapsed < next) return;
             if (manual && (inventoryInput || impactInput))
             {
@@ -2289,6 +2357,7 @@ namespace Emberdelve.Review
         private void Stop(int code)
         {
             stopped = true;
+            if (!FinishSmooth() && code == 0) code = 4;
             ReleaseCapture();
             if (impactInput && code != 0 && code != 4)
             {

@@ -5,6 +5,7 @@ param(
     [ValidateRange(1,6)][int]$Pairs = 1,
     [int]$Seed = 2043687868,
     [switch]$Video,
+    [switch]$Smooth,
     [switch]$Look,
     [switch]$ArcherInput,
     [switch]$InventoryInput,
@@ -50,6 +51,9 @@ if ($ArcherInput -or $InventoryInput -or $CryptStairs -or $ImpactInput) {
     $Look = $true
 }
 $profileFile = if ($ArcherInput) { 'archer.json' } else { 'warrior.json' }
+if ($Smooth -and (!$Video -or !($Look -or $Effects -or $Monsters -or $MonsterRole -or $Descent) -or $ArcherInput -or $InventoryInput -or $ImpactInput -or $CryptStairs)) {
+    throw 'Smooth 60 fps video needs -Video with -Look, -Effects, -Monsters or -Descent. Its frame timings are capped and must not be used as measurements'
+}
 if ($Soak -and ($Video -or $Look -or $Effects -or $Monsters -or $MonsterRole)) { throw 'Soak requires timed play' }
 if ($LifecycleVisits -and $ExtendedLifecycle) { throw 'Choose one lifecycle length' }
 if ($ExtendedLifecycle -or $LifecycleVisits) { $Lifecycle = $true }
@@ -288,7 +292,10 @@ try {
             if ($Effects) { $options += '-ember-sample-effects' }
             if ($Monsters) { $options += '-ember-sample-monsters' }
             if ($MonsterRole) { $options += @('-ember-sample-role',$MonsterRole) }
-            if ($Video -and $i -eq 1) { $options += '-ember-sample-video' }
+            if ($Video -and $i -eq 1) {
+                $options += '-ember-sample-video'
+                if ($Smooth) { $options += '-ember-sample-smooth' }
+            }
             $player = if ($WindowAudio) {
                 Start-RaidWindow -Path $exe -Options $options
             } else {
