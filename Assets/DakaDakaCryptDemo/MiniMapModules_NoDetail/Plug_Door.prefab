@@ -278,7 +278,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 32d9aeb1cd664778aca804019389a58c, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Interaction.DungeonDoorInteractable
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Interaction.DungeonDoorInteractable
   doorId: mm_door
   hinge: {fileID: 7579468255776540351}
   blocker: {fileID: 7374430186645632392}

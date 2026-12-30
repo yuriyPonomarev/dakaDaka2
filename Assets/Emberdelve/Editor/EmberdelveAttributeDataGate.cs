@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using System;
 using System.Reflection;
 using UnityEditor;
@@ -33,3 +34,4 @@ public static class EmberdelveAttributeDataGate {
  Debug.Log("[Emberdelve][AttributeData] "+(fail==0?"PASS":"FAIL")+" checks="+n+" failures="+fail);EmberdelveGateExit.Exit(fail==0?0:1);
  }
 }}
+#endif

@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 928691ac0ef825e4e92dd6b0a559ee49, type: 3}
   m_Name: Loot_EmberChest
-  m_EditorClassIdentifier: Assembly-CSharp::Emberdelve.Data.LootTable
+  m_EditorClassIdentifier: Emberdelve.Profile::Emberdelve.Data.LootTable
   tableId: ember_chest
   entries:
   - item: {fileID: 11400000, guid: cab801ef56001e14dac2f7bae98bd769, type: 2}

@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 928691ac0ef825e4e92dd6b0a559ee49, type: 3}
   m_Name: Loot_Enemy_AshenWarden
-  m_EditorClassIdentifier: Assembly-CSharp::Emberdelve.Data.LootTable
+  m_EditorClassIdentifier: Emberdelve.Profile::Emberdelve.Data.LootTable
   tableId: enemy_ashen_warden
   entries:
   - item: {fileID: 11400000, guid: 0c59f5f911e934a4e92752eb0e343e3c, type: 2}

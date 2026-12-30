@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using System;
 using DakaDaka.CryptDemo;
 using Emberdelve.App;
@@ -549,3 +550,4 @@ namespace Emberdelve.EditorTools
         }
     }
 }
+#endif

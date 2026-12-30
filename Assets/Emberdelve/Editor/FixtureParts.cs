@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using Emberdelve.Flow;
 using Emberdelve.Items;
 using Emberdelve.Player;
@@ -17,3 +18,4 @@ namespace Emberdelve
         public static SkillCaster FixtureSkills(this PlayerRig actor) => (SkillCaster)actor.Skills;
     }
 }
+#endif

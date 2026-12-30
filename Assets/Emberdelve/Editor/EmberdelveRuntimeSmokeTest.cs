@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using System.Collections;
 using System.Collections.Generic;
 using UnityEditor;
@@ -170,13 +171,13 @@ namespace Emberdelve.EditorTools
             private DungeonLayoutData _layout;
             private NavGridData _grid;
             private OfflineProfile _smokeProfile;
-            private bool _isolatedSatchel;
+            private bool _singlePlayerPreview;
             private string _previousRaidAi;
 
             private void OnDestroy()
             {
                 Emberdelve.AI.EnemyAttackChoice.Override = -1;
-                if (_isolatedSatchel)
+                if (_singlePlayerPreview)
                     System.Environment.SetEnvironmentVariable(GameConfig.RaidAiEnvironmentVariable, _previousRaidAi);
                 if (_smokeProfile == null) return;
                 // The same isolated-session seam as OfflineProfileTests; never dispose another session.
@@ -235,6 +236,24 @@ namespace Emberdelve.EditorTools
                 return null;
             }
 
+            private void BeginSinglePlayerPreview()
+            {
+                if (_singlePlayerPreview) return;
+                _previousRaidAi = System.Environment.GetEnvironmentVariable(GameConfig.RaidAiEnvironmentVariable);
+                _singlePlayerPreview = true;
+                System.Environment.SetEnvironmentVariable(GameConfig.RaidAiEnvironmentVariable, "off");
+            }
+
+            // Preview scenes have no transport driver to close the roster. Use the same
+            // floor activation and arrival checks as a single-human inventory preview.
+            private bool AdmitPreviewPlayer(out string why)
+            {
+                if (_director.IsInteractionActorAdmitted(_rig, out why)) return true;
+                return _director.RoyaleMode.HasValue && _director.FloorCoordinator.TryCloseAdmission(1)
+                    && _director.FloorCoordinator.TryStartPopulation(1, 600, out why)
+                    && _director.IsInteractionActorAdmitted(_rig, out why);
+            }
+
             private IEnumerator Run()
             {
                 // The measurements below (warned wedge, strafe spots, riposte intercept) are authored for the Servitor's diagonal chop; the
@@ -246,13 +265,10 @@ namespace Emberdelve.EditorTools
                 _director = FindFirstObjectByType<RunDirector>();
                 if (Mode == "combat" && _rig != null && _director != null)
                 {
-                    // The modular scene now starts an offline Royale population by default. Let its
-                    // real admission barrier finish before parking unrelated PvP actors. This fixture
-                    // measures one player against EnemyAgent; bots would contaminate authority counts
-                    // and damage samples. Royale population itself is covered by NetRoyale.
-                    yield return WaitUntil(() => _director.IsInteractionActorAdmitted(_rig, out _), 10f);
-                    Check(_director.IsInteractionActorAdmitted(_rig, out _),
-                        "combat fixture completes the real initial floor admission");
+                    BeginSinglePlayerPreview();
+                    yield return WaitUntil(() => AdmitPreviewPlayer(out _), 10f);
+                    bool admitted = _director.IsInteractionActorAdmitted(_rig, out var admissionReason);
+                    Check(admitted, "combat fixture completes the real initial floor admission " + admissionReason);
                     foreach (var bot in FindObjectsByType<RoyaleBotController>(FindObjectsSortMode.None))
                         bot.gameObject.SetActive(false);
                     Check(FindObjectsByType<RoyaleBotController>(FindObjectsSortMode.None).Length == 0,
@@ -306,9 +322,7 @@ namespace Emberdelve.EditorTools
                     bool admitted = true;
                     if (_rig != null && _director != null && !_director.IsInteractionActorAdmitted(_rig, out string why))
                     {
-                        bool opened = _director.RoyaleMode.HasValue && _director.FloorCoordinator.TryCloseAdmission(1)
-                            && _director.FloorCoordinator.TryStartPopulation(1, 600, out why)
-                            && _director.IsInteractionActorAdmitted(_rig, out why);
+                        bool opened = AdmitPreviewPlayer(out why);
                         Check(opened, "single-player satchel fixture has a live floor and can submit commands: " + why);
                         admitted = opened;
                     }
@@ -2091,9 +2105,7 @@ namespace Emberdelve.EditorTools
                     if (chosen == null) yield break;
                     // This scene has no network population driver. Admit the single human through
                     // the normal floor barrier before submitting inventory commands.
-                    _previousRaidAi = System.Environment.GetEnvironmentVariable(GameConfig.RaidAiEnvironmentVariable);
-                    _isolatedSatchel = true;
-                    System.Environment.SetEnvironmentVariable(GameConfig.RaidAiEnvironmentVariable, "off");
+                    BeginSinglePlayerPreview();
                     RunContext.SelectRoyaleMode(Emberdelve.Rules.RoyalePartyMode.Solo);
                     yield return EditorSceneManager.LoadSceneAsyncInPlayMode(EmberdelvePaths.ModularDungeonScenePath,
                         new LoadSceneParameters(LoadSceneMode.Single));
@@ -6934,3 +6946,4 @@ namespace Emberdelve.EditorTools
         }
     }
 }
+#endif

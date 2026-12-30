@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 533e498273e9455792146d52374d0387, type: 3}
   m_Name: LowPolyChestVisualSet
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Level.ChestVisualSet
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Level.ChestVisualSet
   entries:
   - variant: 0
     model: {fileID: 5042658203456811086, guid: f2ecf9f496bb4764d97121e9bcbc0e8b, type: 3}

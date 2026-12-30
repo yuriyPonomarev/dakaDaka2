@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using System;
 using Emberdelve.Authoring;
 using Emberdelve.Combat;
@@ -423,3 +424,4 @@ namespace Emberdelve.EditorTools
         }
     }
 }
+#endif

@@ -217,9 +217,12 @@ namespace Emberdelve.Combat.Tests
                 float damagedHealth = firstEnemy.CurrentHealth;
                 Assert.True(coordinator.TryActivate(2, out _));
                 Assert.That(firstEnemy.CurrentHealth, Is.EqualTo(damagedHealth), "Activation retry must not heal monsters");
-                var drop = (LootPickup)typeof(RunDirector).GetMethod("BuildPickupBody", Private).Invoke(_director,
-                    new object[] { content.Loot[0].Item, firstEnemy.transform.position, true });
-                Assert.True(drop.transform.IsChildOf(stage.transform), "Runtime loot must retire with its floor");
+                var existingLoot = new HashSet<LootPickup>(stage.GetComponentsInChildren<LootPickup>(true));
+                _director.SpawnLoot(content.Loot[0].Item, 1, firstEnemy.transform.position);
+                var drops = System.Array.FindAll(stage.GetComponentsInChildren<LootPickup>(true),
+                    pickup => !existingLoot.Contains(pickup));
+                Assert.That(drops.Length, Is.EqualTo(1), "Runtime loot must retire with its floor");
+                Assert.That(drops[0].Item, Is.SameAs(content.Loot[0].Item));
                 Assert.False(coordinator.TryArrive(_rig, 2, out _));
                 typeof(RunDirector).GetField("_local", Private).SetValue(_director, _session);
                 typeof(RunDirector).GetField("config", Private).SetValue(_director,

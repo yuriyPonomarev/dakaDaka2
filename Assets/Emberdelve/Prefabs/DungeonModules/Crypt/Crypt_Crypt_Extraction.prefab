@@ -200,7 +200,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 6735357218625847682}
   baseIntensity: 6
   flickerAmount: 0.1
@@ -38093,7 +38093,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 6704085484741493786}
   baseIntensity: 10
   flickerAmount: 0.07
@@ -39190,7 +39190,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 3155378246212017789}
   baseIntensity: 6
   flickerAmount: 0.1
@@ -40066,7 +40066,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 1639168179757827311}
   baseIntensity: 2
   flickerAmount: 0.07
@@ -41020,7 +41020,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 584309108235565011}
   baseIntensity: 2
   flickerAmount: 0.07
@@ -46375,7 +46375,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 8066444335401293375}
   baseIntensity: 1.6
   flickerAmount: 0.07
@@ -52769,7 +52769,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 2318886242448508524}
   baseIntensity: 6
   flickerAmount: 0.12
@@ -71339,7 +71339,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 2712389270741372422}
   baseIntensity: 1.8
   flickerAmount: 0.07
@@ -77785,7 +77785,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 789465247994687665}
   baseIntensity: 6
   flickerAmount: 0.1
@@ -93346,7 +93346,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 7948566293557873737}
   baseIntensity: 2
   flickerAmount: 0.07
@@ -112142,7 +112142,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 3815777912696777111}
   baseIntensity: 6
   flickerAmount: 0.1
@@ -118744,7 +118744,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 6067486220553495688}
   baseIntensity: 6
   flickerAmount: 0.12
@@ -126456,7 +126456,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 2300565350681374480}
   baseIntensity: 2
   flickerAmount: 0.07
@@ -126667,7 +126667,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 4900286810500676344}
   baseIntensity: 6
   flickerAmount: 0.12
@@ -135598,7 +135598,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 2311597480093622394}
   baseIntensity: 2
   flickerAmount: 0.07
@@ -150073,7 +150073,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 6569688618319744658}
   baseIntensity: 6
   flickerAmount: 0.12
@@ -154003,7 +154003,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 1232861946197856003}
   baseIntensity: 6
   flickerAmount: 0.1
@@ -173292,7 +173292,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 105389574007308315}
   baseIntensity: 6
   flickerAmount: 0.1
@@ -195287,7 +195287,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 4987320202704989792}
   baseIntensity: 1.6
   flickerAmount: 0.07
@@ -209335,7 +209335,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 29707d63533f4c24b07fc26d47d35f78, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Interaction.BreakableBarrel
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Interaction.BreakableBarrel
   intactVisual: {fileID: 7566679967026806074}
   brokenVisual: {fileID: 1433304520907545659}
   health: 24
@@ -210461,7 +210461,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 8986939543522860942}
   baseIntensity: 1.6
   flickerAmount: 0.07
@@ -233112,7 +233112,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 29707d63533f4c24b07fc26d47d35f78, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Interaction.BreakableBarrel
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Interaction.BreakableBarrel
   intactVisual: {fileID: 7052411819550792935}
   brokenVisual: {fileID: 873779047424785350}
   health: 24
@@ -239772,7 +239772,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: e05e0a08dfe641f1b14685c9bf3ac498, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Level.DungeonModuleDefinition
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Level.DungeonModuleDefinition
   moduleId: royale_crypt_v1_crypt_extraction_01
   kind: 6
   availableSockets: 15
@@ -253255,7 +253255,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 3911610162511321493}
   baseIntensity: 2
   flickerAmount: 0.07
@@ -270888,7 +270888,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 5852190568720940743}
   baseIntensity: 1.1
   flickerAmount: 0.065
@@ -271487,7 +271487,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 4533341551527714724}
   baseIntensity: 6
   flickerAmount: 0.1
@@ -332594,7 +332594,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 8465126367746118059}
   baseIntensity: 6
   flickerAmount: 0.1
@@ -372080,7 +372080,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 8533246553020670929}
   baseIntensity: 6
   flickerAmount: 0.1
@@ -378723,7 +378723,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 470160449763006091}
   baseIntensity: 1.6
   flickerAmount: 0.07
@@ -407624,7 +407624,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 1086719562707903818}
   baseIntensity: 6
   flickerAmount: 0.1
@@ -415138,7 +415138,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 8505656628918526680}
   baseIntensity: 10
   flickerAmount: 0.07

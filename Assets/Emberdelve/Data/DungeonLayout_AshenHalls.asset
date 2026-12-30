@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2ec7a9fd629fb534abcb369f06cd0850, type: 3}
   m_Name: DungeonLayout_AshenHalls
-  m_EditorClassIdentifier: Assembly-CSharp::Emberdelve.Level.DungeonLayoutData
+  m_EditorClassIdentifier: Emberdelve.App::Emberdelve.Level.DungeonLayoutData
   levelName: The Ashen Halls
   gridWidth: 26
   gridHeight: 22

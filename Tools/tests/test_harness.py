@@ -15,6 +15,21 @@ class SelectionTests(unittest.TestCase):
     def plan(self, *paths):
         return h.select(paths, SETS)
 
+    def test_moved_entry_points_keep_their_coverage(self):
+        for old, new in (("Runtime/Flow/EcsRaidProfile", "ECS/App/EcsRaidProfile"),
+                         ("Runtime/Flow/EcsLoadoutSnapshot", "ECS/App/EcsLoadoutSnapshot"),
+                         ("Runtime/Core/SceneAudio", "ECS/View/SceneAudio"),
+                         ("Runtime/Flow/PreviewAudio", "Editor/Inspection/Flow/PreviewAudio"),
+                         ("Runtime/Level/DungeonWayfinding", "Editor/Inspection/Level/DungeonWayfinding"),
+                         ("Runtime/Interaction/WorldLightInteractable", "ECS/View/WorldLightInteractable")):
+            before, after = [self.plan("Assets/Emberdelve/" + path + ".cs") for path in (old, new)]
+            self.assertEqual(before["gates"], after["gates"], new)
+            self.assertEqual(before["editMode"], after["editMode"], new)
+        training = self.plan("Assets/Emberdelve/Editor/Inspection/Combat/MeleeCombat.cs")
+        self.assertIn("CombatFlow", training["gates"])
+        self.assertIn("Emberdelve.EditorTools.R8aSavedSerializationGate.Run", training["gates"])
+        self.assertTrue(training["editMode"])
+
     def test_docs_and_empty_do_not_launch_unity(self):
         for paths in [[], ["Docs/CURRENT_WORK.md", "AGENTS.md"]]:
             p = self.plan(*paths)

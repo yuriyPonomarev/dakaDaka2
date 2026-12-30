@@ -3226,7 +3226,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: da0678c2ed5e5c943855eee038cf8306, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Emberdelve.Art.EmberKeeperFire
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Art.EmberKeeperFire
   flameBone: {fileID: 355061208037473857}
   brazierLight: {fileID: 4206399327039343312}
   fullIntensity: 3.2

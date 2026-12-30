@@ -4,13 +4,14 @@
     "Emberdelve.Editor",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner",
-    "Emberdelve.Runtime",
     "Emberdelve.Components",
     "Emberdelve.Simulation.World",
     "Emberdelve.Rules",
     "Emberdelve.View",
     "Emberdelve.Audio",
-    "Emberdelve.UI"
+    "Emberdelve.UI",
+    "Emberdelve.App",
+    "Emberdelve.Profile"
   ],
   "includePlatforms": [
     "Editor"

@@ -8858,7 +8858,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: bad983c6617630f488305b9336404c4d, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::DakaDaka.CryptDemo.MiniMapModuleData
+  m_EditorClassIdentifier: Emberdelve.View::DakaDaka.CryptDemo.MiniMapModuleData
   moduleId: Chapel
   role: 0
   usableSockets: 255
@@ -24946,7 +24946,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 34333d78120b0f3429d2ba8158d97004, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Level.RatNest
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Level.RatNest
   idleMesh: {fileID: -6951468156761696987, guid: 226de5cf82fd30e4eb2fc83e2e09c76b, type: 3}
   runAMesh: {fileID: 3570871436126427579, guid: 73dcc7d29e7b3a648a2003d81161ab8a, type: 3}
   runBMesh: {fileID: -4102949876865286118, guid: b03e0fd83d54b294c9ecc63e3c52ad7b, type: 3}

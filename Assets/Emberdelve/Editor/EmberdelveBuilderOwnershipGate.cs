@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using System;
 using System.Linq;
 using System.Reflection;
@@ -40,3 +41,4 @@ if(layout!=null)UnityEngine.Object.DestroyImmediate(layout);if(config!=null)Unit
 Debug.Log("[Emberdelve][BuilderOwnership] "+(failures==0?"PASS":"FAIL")+" checks="+checks+" failures="+failures);EmberdelveGateExit.Exit(failures==0?0:1);
 }
 }}
+#endif

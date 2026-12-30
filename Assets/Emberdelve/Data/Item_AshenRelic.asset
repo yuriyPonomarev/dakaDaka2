@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 5a69090fdcbb9784688d25194e1e5755, type: 3}
   m_Name: Item_AshenRelic
-  m_EditorClassIdentifier: Assembly-CSharp::Emberdelve.Data.ItemData
+  m_EditorClassIdentifier: Emberdelve.Profile::Emberdelve.Data.ItemData
   itemId: ashen_relic
   displayName: Ashen Relic
   description: The gate only answers to someone carrying something of the deep.

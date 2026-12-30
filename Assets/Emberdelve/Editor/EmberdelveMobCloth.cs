@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -557,3 +558,4 @@ namespace Emberdelve.EditorTools
         private static string Sanitize(string name) => new string(name.Select(ch => char.IsLetterOrDigit(ch) ? ch : '_').ToArray()).Replace("__", "_").Trim('_');
     }
 }
+#endif

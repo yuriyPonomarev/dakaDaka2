@@ -4,5 +4,5 @@
     "Emberdelve.Rules",
     "Emberdelve.Components"
   ],
-  "autoReferenced": false
+  "autoReferenced": true
 }

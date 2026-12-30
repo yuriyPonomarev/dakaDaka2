@@ -85,7 +85,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 098f4a6f77a360143b584e8a2ff02603, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Emberdelve.Art.EmberKeeperThrowPreview
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Art.EmberKeeperThrowPreview
   animator: {fileID: 7047186546611477399}
   heldBall: {fileID: 2034214806229711293}
   projectile: {fileID: 4342478030670231684, guid: 5e57fc9665a827048b63ebdbdc0c7a4e, type: 3}

@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using System;
 using System.Collections.Generic;
 using UnityEditor;
@@ -54,3 +55,4 @@ Check(before==EditorJsonUtility.ToJson(boots)+EditorJsonUtility.ToJson(dex)+Edit
 Debug.Log("[Emberdelve][LootRoller] "+(fail==0?"PASS":"FAIL")+" checks="+n+" failures="+fail);EmberdelveGateExit.Exit(fail==0?0:1);
 }
 }}
+#endif

@@ -7970,7 +7970,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: a6f3654e90afabc40a281f682b422a86, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.AI.LocomotionStrides
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.AI.LocomotionStrides
   walk: 0.884
   run: 3.763
 --- !u!114 &5719398861478486501
@@ -7984,7 +7984,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: effe27c193b84814880b915f5a7b4424, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.AI.BellRingerAudio
+  m_EditorClassIdentifier: Emberdelve.Audio::Emberdelve.AI.BellRingerAudio
   animator: {fileID: 5824513981766282788}
   strikes:
   - state: Alarm
@@ -8039,7 +8039,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: fb9f97f176880bb4a99f57ae380f3744, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.AI.MobClothSimulation
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.AI.MobClothSimulation
   anchor: {fileID: 1786600078279870162}
   points:
   - {fileID: 4312394477491259986}
@@ -8303,7 +8303,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: fb9f97f176880bb4a99f57ae380f3744, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.AI.MobClothSimulation
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.AI.MobClothSimulation
   anchor: {fileID: 5168602140985423644}
   points:
   - {fileID: 0}

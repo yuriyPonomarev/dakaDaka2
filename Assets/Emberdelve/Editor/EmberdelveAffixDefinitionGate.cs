@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using System;
 using UnityEditor;
 using UnityEngine;
@@ -53,3 +54,4 @@ Check(!AffixBandRules.TryValidateValue(AffixStatKey.MoveSpeed,.03,.12,.0000001,.
 Debug.Log("[Emberdelve][AffixDefinition] "+(failures==0?"PASS":"FAIL")+" checks="+checks+" failures="+failures);EmberdelveGateExit.Exit(failures==0?0:1);
 }
 }}
+#endif

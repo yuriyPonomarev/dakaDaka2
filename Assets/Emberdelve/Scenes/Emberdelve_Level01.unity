@@ -166,7 +166,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 959bc656679fe0b45bfd6c9a4804c2fa, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.AI.EnemyAgent
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.AI.EnemyAgent
   data: {fileID: 11400000, guid: 2ecbc00124e2f1947972ef2bea0e2ade, type: 2}
   navGrid: {fileID: 11400000, guid: f0294ee8f8b268d419d0c4dfb70ee98d, type: 2}
   config: {fileID: 11400000, guid: 42104ea13853ced48a3788216368b0ca, type: 2}
@@ -187,7 +187,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 66513e327e2f316449fbc300d0f282d3, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Combat.HealthComponent
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Combat.HealthComponent
   maxHealth: 100
   regenPerSecond: 0
   regenDelay: 6
@@ -269,7 +269,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 0}
   baseIntensity: 14
   flickerAmount: 0.22
@@ -613,7 +613,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 959bc656679fe0b45bfd6c9a4804c2fa, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.AI.EnemyAgent
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.AI.EnemyAgent
   data: {fileID: 11400000, guid: 2ecbc00124e2f1947972ef2bea0e2ade, type: 2}
   navGrid: {fileID: 11400000, guid: f0294ee8f8b268d419d0c4dfb70ee98d, type: 2}
   config: {fileID: 11400000, guid: 42104ea13853ced48a3788216368b0ca, type: 2}
@@ -634,7 +634,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 66513e327e2f316449fbc300d0f282d3, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Combat.HealthComponent
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Combat.HealthComponent
   maxHealth: 100
   regenPerSecond: 0
   regenDelay: 6
@@ -683,7 +683,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 0}
   baseIntensity: 14
   flickerAmount: 0.22
@@ -1978,7 +1978,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d9f897b9f62d92049a8d12ccad8eb27d, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Items.LootPickup
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Items.LootPickup
   item: {fileID: 11400000, guid: a26d2da41162d874ab729a17979af148, type: 2}
   amount: 3
   lootHost: {fileID: 689029085}
@@ -7513,7 +7513,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 959bc656679fe0b45bfd6c9a4804c2fa, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.AI.EnemyAgent
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.AI.EnemyAgent
   data: {fileID: 11400000, guid: 00a4b494a2dc70b4583b4780f2e56c90, type: 2}
   navGrid: {fileID: 11400000, guid: f0294ee8f8b268d419d0c4dfb70ee98d, type: 2}
   config: {fileID: 11400000, guid: 42104ea13853ced48a3788216368b0ca, type: 2}
@@ -7534,7 +7534,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 66513e327e2f316449fbc300d0f282d3, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Combat.HealthComponent
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Combat.HealthComponent
   maxHealth: 100
   regenPerSecond: 0
   regenDelay: 6
@@ -12658,7 +12658,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 959bc656679fe0b45bfd6c9a4804c2fa, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.AI.EnemyAgent
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.AI.EnemyAgent
   data: {fileID: 11400000, guid: 2ecbc00124e2f1947972ef2bea0e2ade, type: 2}
   navGrid: {fileID: 11400000, guid: f0294ee8f8b268d419d0c4dfb70ee98d, type: 2}
   config: {fileID: 11400000, guid: 42104ea13853ced48a3788216368b0ca, type: 2}
@@ -12679,7 +12679,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 66513e327e2f316449fbc300d0f282d3, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Combat.HealthComponent
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Combat.HealthComponent
   maxHealth: 100
   regenPerSecond: 0
   regenDelay: 6
@@ -17751,7 +17751,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 0}
   baseIntensity: 14
   flickerAmount: 0.22
@@ -18015,7 +18015,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d9f897b9f62d92049a8d12ccad8eb27d, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Items.LootPickup
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Items.LootPickup
   item: {fileID: 11400000, guid: a26d2da41162d874ab729a17979af148, type: 2}
   amount: 2
   lootHost: {fileID: 689029085}
@@ -23994,7 +23994,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6b7599fcf4848cd4e92f0fce8e604e1b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Player.PlayerRig
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Player.PlayerRig
   input: {fileID: 430150647}
   movement: {fileID: 430150645}
   look: {fileID: 430150644}
@@ -24017,7 +24017,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: f31640c8aef92f0459e7f71cc029cc02, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Player.ClassLoadout
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Player.ClassLoadout
   weaponAnchor: {fileID: 2024271518}
   meleeCombat: {fileID: 430150637}
   rangedCombat: {fileID: 430150636}
@@ -24049,7 +24049,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 62c865b4c7eb9cd46907d79d704efc3e, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Combat.RangedCombat
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Combat.RangedCombat
   rig: {fileID: 430150633}
   config: {fileID: 11400000, guid: 42104ea13853ced48a3788216368b0ca, type: 2}
 --- !u!114 &430150637
@@ -24063,7 +24063,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 86646c419e70ccc478a48d688f9ef4de, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Combat.MeleeCombat
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Combat.MeleeCombat
   rig: {fileID: 430150633}
   config: {fileID: 11400000, guid: 42104ea13853ced48a3788216368b0ca, type: 2}
 --- !u!114 &430150638
@@ -24077,7 +24077,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: e51d4776a1472cf4d8c746bff08f233b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Items.Equipment
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Items.Equipment
 --- !u!114 &430150639
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -24089,7 +24089,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: faaf2a248eb9eca4fb5a4d5ef6917bf6, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Items.Inventory
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Items.Inventory
   gridWidth: 10
   gridHeight: 5
 --- !u!114 &430150640
@@ -24103,7 +24103,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 095c8aaf31593754a9b2b4ba888933dd, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Skills.SkillCaster
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Skills.SkillCaster
   rig: {fileID: 0}
 --- !u!114 &430150641
 MonoBehaviour:
@@ -24116,7 +24116,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: daf845e14a4990042bad89056a07bee7, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Combat.StatusComponent
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Combat.StatusComponent
 --- !u!114 &430150642
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -24128,7 +24128,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: ad8e693ce9ceb5c4180427b33be5d919, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Combat.ManaComponent
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Combat.ManaComponent
   maxMana: 100
   regenPerSecond: 6
   regenDelay: 3
@@ -24143,7 +24143,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 66513e327e2f316449fbc300d0f282d3, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Combat.HealthComponent
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Combat.HealthComponent
   maxHealth: 100
   regenPerSecond: 0
   regenDelay: 6
@@ -24158,7 +24158,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 4f3b2af3ec147094095fc3dc1f269fd6, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Movement.PlayerLook
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Movement.PlayerLook
   input: {fileID: 430150647}
   movement: {fileID: 430150645}
   lookPivot: {fileID: 1315825467}
@@ -24181,7 +24181,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 0f9ea90f59aa59d4dba89daac427ac4b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Movement.PlayerMovement
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Movement.PlayerMovement
   input: {fileID: 430150647}
   controller: {fileID: 430150646}
   viewTransform: {fileID: 0}
@@ -24229,7 +24229,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 8e4656ce3ee9217478d7049568ad0b8f, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.InputLayer.EmberdelveInput
+  m_EditorClassIdentifier: Emberdelve.App::Emberdelve.InputLayer.EmberdelveInput
   actions: {fileID: -944628639613478452, guid: 5d9d76e57dcea3744acaebb5059935b6, type: 3}
   playerMapName: Player
   systemMapName: System
@@ -24244,7 +24244,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: af4d42e1196dff6458a783dadda20e57, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Items.HotbarController
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Items.HotbarController
   rig: {fileID: 430150633}
   inventory: {fileID: 430150639}
 --- !u!114 &430150649
@@ -24258,7 +24258,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 70e8957a3f4eb0e4c81e8711435d0d99, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Interaction.Interactor
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Interaction.Interactor
   rig: {fileID: 430150633}
   config: {fileID: 11400000, guid: 42104ea13853ced48a3788216368b0ca, type: 2}
 --- !u!1 &436046139
@@ -24305,7 +24305,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 0}
   baseIntensity: 14
   flickerAmount: 0.22
@@ -25491,7 +25491,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d9f897b9f62d92049a8d12ccad8eb27d, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Items.LootPickup
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Items.LootPickup
   item: {fileID: 11400000, guid: 0c59f5f911e934a4e92752eb0e343e3c, type: 2}
   amount: 1
   lootHost: {fileID: 689029085}
@@ -31864,7 +31864,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 4e0ecd3f720875b4ab4c8ba99ff1684f, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Flow.RunDirector
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Flow.RunDirector
   config: {fileID: 11400000, guid: 42104ea13853ced48a3788216368b0ca, type: 2}
   fallbackClass: {fileID: 11400000, guid: 79dd14208ad0fa34ba2edf3f6edb6047, type: 2}
   layout: {fileID: 11400000, guid: f4d115d21a08c1b4ab6965e34ac24271, type: 2}
@@ -31884,7 +31884,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: aee22b56edd638a469986d685ebddcfd, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Combat.LocalCombatAuthority
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Combat.LocalCombatAuthority
   config: {fileID: 11400000, guid: 42104ea13853ced48a3788216368b0ca, type: 2}
   rangeTolerance: 0.8
   cooldownGrace: 0.8
@@ -37340,7 +37340,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 0}
   baseIntensity: 14
   flickerAmount: 0.22
@@ -42296,7 +42296,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 0}
   baseIntensity: 14
   flickerAmount: 0.22
@@ -48489,7 +48489,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 0}
   baseIntensity: 14
   flickerAmount: 0.22
@@ -49087,7 +49087,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 959bc656679fe0b45bfd6c9a4804c2fa, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.AI.EnemyAgent
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.AI.EnemyAgent
   data: {fileID: 11400000, guid: 2ecbc00124e2f1947972ef2bea0e2ade, type: 2}
   navGrid: {fileID: 11400000, guid: f0294ee8f8b268d419d0c4dfb70ee98d, type: 2}
   config: {fileID: 11400000, guid: 42104ea13853ced48a3788216368b0ca, type: 2}
@@ -49108,7 +49108,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 66513e327e2f316449fbc300d0f282d3, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Combat.HealthComponent
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Combat.HealthComponent
   maxHealth: 100
   regenPerSecond: 0
   regenDelay: 6
@@ -49924,7 +49924,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 0}
   baseIntensity: 14
   flickerAmount: 0.22
@@ -50218,7 +50218,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d9f897b9f62d92049a8d12ccad8eb27d, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Items.LootPickup
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Items.LootPickup
   item: {fileID: 11400000, guid: 0c59f5f911e934a4e92752eb0e343e3c, type: 2}
   amount: 1
   lootHost: {fileID: 689029085}
@@ -56380,7 +56380,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 0}
   baseIntensity: 14
   flickerAmount: 0.22
@@ -67155,7 +67155,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 959bc656679fe0b45bfd6c9a4804c2fa, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.AI.EnemyAgent
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.AI.EnemyAgent
   data: {fileID: 11400000, guid: 2ecbc00124e2f1947972ef2bea0e2ade, type: 2}
   navGrid: {fileID: 11400000, guid: f0294ee8f8b268d419d0c4dfb70ee98d, type: 2}
   config: {fileID: 11400000, guid: 42104ea13853ced48a3788216368b0ca, type: 2}
@@ -67176,7 +67176,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 66513e327e2f316449fbc300d0f282d3, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Combat.HealthComponent
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Combat.HealthComponent
   maxHealth: 100
   regenPerSecond: 0
   regenDelay: 6
@@ -67289,7 +67289,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 0}
   baseIntensity: 14
   flickerAmount: 0.22
@@ -67632,7 +67632,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d9f897b9f62d92049a8d12ccad8eb27d, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Items.LootPickup
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Items.LootPickup
   item: {fileID: 11400000, guid: 186aae3048b949b589180ae5c174f61c, type: 2}
   amount: 8
   lootHost: {fileID: 689029085}
@@ -73761,7 +73761,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: db66f1d2d4076bd41b700584a1896951, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Interaction.ExtractionPoint
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Interaction.ExtractionPoint
   config: {fileID: 11400000, guid: 42104ea13853ced48a3788216368b0ca, type: 2}
   sinkBehaviour: {fileID: 689029085}
   glowLight: {fileID: 1246064583}
@@ -94203,7 +94203,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d9f897b9f62d92049a8d12ccad8eb27d, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Items.LootPickup
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Items.LootPickup
   item: {fileID: 11400000, guid: c6fda9df47fce4e4da019554ee948f03, type: 2}
   amount: 1
   lootHost: {fileID: 689029085}
@@ -114432,7 +114432,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d9f897b9f62d92049a8d12ccad8eb27d, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Items.LootPickup
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Items.LootPickup
   item: {fileID: 11400000, guid: c6fda9df47fce4e4da019554ee948f03, type: 2}
   amount: 1
   lootHost: {fileID: 689029085}
@@ -115129,7 +115129,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d9f897b9f62d92049a8d12ccad8eb27d, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Items.LootPickup
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Items.LootPickup
   item: {fileID: 11400000, guid: 186aae3048b949b589180ae5c174f61c, type: 2}
   amount: 8
   lootHost: {fileID: 689029085}
@@ -115261,7 +115261,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 452fe638fd74cef4d89ae0e40d0c263b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.TorchFlicker
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.TorchFlicker
   lightSource: {fileID: 0}
   baseIntensity: 14
   flickerAmount: 0.22

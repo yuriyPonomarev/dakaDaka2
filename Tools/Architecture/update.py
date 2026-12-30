@@ -126,7 +126,7 @@ def walk(base):
 
 
 def bee_folder():
-    files = list(Path('Library/Bee/artifacts').glob('*.dag/Emberdelve.Runtime.rsp'))
+    files = list(Path('Library/Bee/artifacts').glob('*.dag/Emberdelve.App.rsp'))
     return max(files,key=lambda p:p.stat().st_mtime_ns).parent if files else Path('Library/Bee/no-inputs')
 
 

@@ -545,7 +545,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2ec7a9fd629fb534abcb369f06cd0850, type: 3}
   m_Name: CryptDemo_Layout
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Level.DungeonLayoutData
+  m_EditorClassIdentifier: Emberdelve.App::Emberdelve.Level.DungeonLayoutData
   levelName: Crypt Demo
   gridWidth: 16
   gridHeight: 28
@@ -754,7 +754,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: b22675e914fe20b4995af64bac4563a8, type: 3}
   m_Name: CryptDemo_NavGrid
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Core.NavGridData
+  m_EditorClassIdentifier: Emberdelve.App::Emberdelve.Core.NavGridData
   width: 16
   height: 28
   cellSize: 1

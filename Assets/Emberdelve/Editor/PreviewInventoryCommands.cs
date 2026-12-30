@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using LaunchMode = Emberdelve.Components.LaunchMode;
 using System;
 using Emberdelve.Combat;
@@ -617,3 +618,4 @@ namespace Emberdelve.Items
             new InventoryCommandResult(false, false, _inventory != null ? _inventory.Revision : 0, reason);
     }
 }
+#endif

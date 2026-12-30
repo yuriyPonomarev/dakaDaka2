@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -55,3 +56,4 @@ rig.Equipment.Clear();bag.Clear();bag.SetCatalog(realCatalog);
 
 }
 }}
+#endif

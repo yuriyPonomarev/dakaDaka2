@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -25,7 +26,9 @@ namespace Emberdelve.EditorTools
     {
         private const string Tag = "[Emberdelve][R8aSavedSerialization]";
         private const string DataRoot = "Assets/Emberdelve/Data";
-        private const string RuntimeAssemblyName = "Emberdelve.Runtime";
+        private const string AppAssemblyName = "Emberdelve.App";
+        private const string ViewAssemblyName = "Emberdelve.View";
+        private const string ProfileAssemblyName = "Emberdelve.Profile";
         private const string UiAssemblyName = "Emberdelve.UI";
         private const string RulesAssemblyName = "Emberdelve.Rules";
         private const string EditorAssemblyName = "Emberdelve.Editor";
@@ -47,11 +50,12 @@ namespace Emberdelve.EditorTools
             try
             {
                 Assembly rulesAssembly = typeof(AttributeRules).Assembly;
-                Assembly runtimeAssembly = typeof(PlayerRig).Assembly;
+                Assembly appAssembly = typeof(Flow.LobbyController).Assembly;
                 Assembly uiAssembly = FindAssembly(UiAssemblyName);
                 Assembly editorAssembly = typeof(R8aSavedSerializationGate).Assembly;
                 Check(rulesAssembly.GetName().Name == RulesAssemblyName, "Rules identity is " + RulesAssemblyName);
-                Check(runtimeAssembly.GetName().Name == RuntimeAssemblyName, "Runtime identity is " + RuntimeAssemblyName);
+                Check(appAssembly.GetName().Name == AppAssemblyName, "Lobby identity is " + AppAssemblyName);
+                Check(typeof(PlayerRig).Assembly == editorAssembly, "The preview rig belongs only to inspection tools");
                 Check(uiAssembly != null && typeof(UI.RaidHud).Assembly == uiAssembly, "Raid HUD identity is " + UiAssemblyName);
                 Check(editorAssembly.GetName().Name == EditorAssemblyName, "Editor identity is " + EditorAssemblyName);
 
@@ -78,8 +82,14 @@ namespace Emberdelve.EditorTools
                     Type type = asset.GetType();
                     Check(typeof(ScriptableObject).IsAssignableFrom(type) && type != typeof(ScriptableObject),
                         path + " loads as a concrete ScriptableObject (" + type.FullName + ")");
-                    Check(type.Assembly.GetName().Name == RuntimeAssemblyName,
-                        path + " type resolves from " + RuntimeAssemblyName + " (" + type.Assembly.GetName().Name + ")");
+                    string expected = asset switch
+                    {
+                        Core.GameConfig _ or Core.NavGridData _ or Level.DungeonLayoutData _ => AppAssemblyName,
+                        Level.DungeonModuleCatalog _ or Level.ChestVisualSet _ => ViewAssemblyName,
+                        _ => ProfileAssemblyName
+                    };
+                    Check(type.Assembly.GetName().Name == expected,
+                        path + " type resolves from " + expected + " (" + type.Assembly.GetName().Name + ")");
                 }
 
                 bool anyDirty = false;
@@ -112,7 +122,7 @@ namespace Emberdelve.EditorTools
                     Check(missing == 0, path + " has no missing MonoBehaviour scripts (" + missing + ")");
                 }
 
-                CheckComponent(loaded, LobbyScene, "Emberdelve.Flow.LobbyController", RuntimeAssemblyName);
+                CheckComponent(loaded, LobbyScene, "Emberdelve.Flow.LobbyController", AppAssemblyName);
                 CheckComponent(loaded, LobbyScene, "Emberdelve.UI.LobbyOnlinePanel", UiAssemblyName);
                 foreach (string path in levels)
                 {
@@ -131,7 +141,7 @@ namespace Emberdelve.EditorTools
                         GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(t.gameObject) == 0),
                         GhostPath + " has no missing MonoBehaviour scripts");
                 }
-                CheckComponent(loaded, LevelScene, "Emberdelve.Player.PlayerRig", RuntimeAssemblyName);
+                CheckComponent(loaded, LevelScene, "Emberdelve.Player.PlayerRig", EditorAssemblyName);
             }
             catch (Exception exception)
             {
@@ -219,3 +229,4 @@ namespace Emberdelve.EditorTools
         }
     }
 }
+#endif

@@ -550,7 +550,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: eafb8a7e47321664392db4e0d21672f2, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Emberdelve.Art.EmberKeeperFireball
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Art.EmberKeeperFireball
   animator: {fileID: 4110601446306056445}
   ballBone: {fileID: 4771462965104544186}
   flashBone: {fileID: 921624419949696758}

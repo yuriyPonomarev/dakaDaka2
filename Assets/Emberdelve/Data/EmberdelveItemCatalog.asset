@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 1b7505281dbbdc14794d06b648706b79, type: 3}
   m_Name: EmberdelveItemCatalog
-  m_EditorClassIdentifier: Assembly-CSharp::Emberdelve.Items.ItemCatalog
+  m_EditorClassIdentifier: Emberdelve.Profile::Emberdelve.Items.ItemCatalog
   items:
   - {fileID: 11400000, guid: e16de89f38fbe8546a1d39593d2ffc65, type: 2}
   - {fileID: 11400000, guid: f277a1ecc7a083d4a9a2766fe3a4ec50, type: 2}

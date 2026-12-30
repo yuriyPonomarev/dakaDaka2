@@ -78,7 +78,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 70bb5bdb83524b92b3d1d412847cc442, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Player.HandheldTorchVisual
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Player.HandheldTorchVisual
   source: {fileID: 2956896211599672893}
   flame: {fileID: 2117547803097964916}
 --- !u!1 &4957158300614472040

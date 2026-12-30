@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 3d894852d6f0f3547b79cbc054406a56, type: 3}
   m_Name: SkillPool
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Data.SkillPool
+  m_EditorClassIdentifier: Emberdelve.Profile::Emberdelve.Data.SkillPool
   universalActives:
   - {fileID: 11400000, guid: 06ed3567b39fe55489813e028730d8ba, type: 2}
   - {fileID: 11400000, guid: 7d03e905a7651b147add89289ce29995, type: 2}

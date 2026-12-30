@@ -683,7 +683,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: a6f3654e90afabc40a281f682b422a86, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.AI.LocomotionStrides
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.AI.LocomotionStrides
   walk: 1.551
   run: 5.219
 --- !u!114 &710796682167171024
@@ -697,7 +697,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: fb9f97f176880bb4a99f57ae380f3744, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.AI.MobClothSimulation
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.AI.MobClothSimulation
   anchor: {fileID: 5476604924121732686}
   points:
   - {fileID: 285846020575493478}
@@ -866,7 +866,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: fb9f97f176880bb4a99f57ae380f3744, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.AI.MobClothSimulation
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.AI.MobClothSimulation
   anchor: {fileID: 5146451410360952708}
   points:
   - {fileID: 2429135060663149954}

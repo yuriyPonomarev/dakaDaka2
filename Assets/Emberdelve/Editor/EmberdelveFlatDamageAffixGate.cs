@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -68,3 +69,4 @@ Check(gear.TryUnequip(EquipmentSlot.Feet,out reason),"remove ranged gear");Hit(r
 
 }
 }}
+#endif

@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using System;
 using Emberdelve.Components;
 using Emberdelve.Movement;
@@ -132,3 +133,4 @@ namespace Emberdelve.EditorTools
         }
     }
 }
+#endif

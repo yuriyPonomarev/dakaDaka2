@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 773782a5953fad9409cd7c7ec700834c, type: 3}
   m_Name: Weapon_TwoHandedSword
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Data.WeaponData
+  m_EditorClassIdentifier: Emberdelve.Profile::Emberdelve.Data.WeaponData
   weaponId: two_handed_sword
   displayName: Two-Handed Sword
   kind: 0

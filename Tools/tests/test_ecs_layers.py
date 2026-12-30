@@ -26,6 +26,15 @@ class LayerTests(unittest.TestCase):
         self.assertEqual(["player.cs:14 -> ui.cs (Simulation.Player -> UI)"],
                          layers.check(self.data, self.baseline, {}))
 
+    def test_rules_and_inspection_do_not_need_a_runtime_allowlist(self):
+        self.data["names"][0] = "Emberdelve.Rules"
+        self.baseline["legacy"]["combat.cs"] = "Editor"
+        self.assertEqual(["player.cs:8 -> combat.cs (Rules -> Editor)"],
+                         layers.check(self.data, self.baseline, {}))
+        self.baseline["legacy"]["combat.cs"] = "Retire"
+        with self.assertRaises(ValueError):
+            layers.check(self.data, self.baseline, {})
+
     def test_baked_layout_mismatch_is_fatal_even_with_an_accepted_graph(self):
         message = "SliceComponents.cs: ECS field layout differs between baking Editor and Release: FootstepPhase.Requests"
         self.data["links"][0] = {}

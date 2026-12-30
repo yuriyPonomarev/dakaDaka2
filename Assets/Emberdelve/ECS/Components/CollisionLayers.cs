@@ -7,6 +7,7 @@ namespace Emberdelve.Components
     {
         public const string Level = "Emv_Level";
         public const string Player = "Emv_Player";
+        public const string Interact = "Emv_Interact";
     }
 
     [Flags]

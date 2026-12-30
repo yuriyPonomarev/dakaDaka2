@@ -102,7 +102,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: cddccf566221f2748b6a14ab532f7aaf, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.PixelFxPlayer
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.PixelFxPlayer
   frames:
   - {fileID: -1474839552, guid: aa0ba14f83de7a444b61c7ee40ffdb91, type: 3}
   - {fileID: 632139791, guid: aa0ba14f83de7a444b61c7ee40ffdb91, type: 3}

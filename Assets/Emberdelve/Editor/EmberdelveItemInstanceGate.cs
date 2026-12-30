@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using System;
 using System.Collections.Generic;
 using UnityEditor;
@@ -65,3 +66,4 @@ Check(!ItemInstance.TryCreateWithUid(Guid.Empty,coins,8,AffixRarity.Common,null,
 Debug.Log("[Emberdelve][ItemInstance] "+(fail==0?"PASS":"FAIL")+" checks="+n+" failures="+fail);EmberdelveGateExit.Exit(fail==0?0:1);
 }
 }}
+#endif

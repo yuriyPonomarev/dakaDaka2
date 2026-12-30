@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -15,7 +16,7 @@ namespace Emberdelve.EditorTools
     [InitializeOnLoad]
     public static class EmberdelveEcsIterationGate
     {
-        private const string Source = "Assets/Emberdelve/Runtime/Combat/CombatFlowRules.cs";
+        private const string Source = "Assets/Emberdelve/ECS/Simulation/Combat/SliceCombatSystems.cs";
         private const string Key = "Emberdelve.EcsIteration.";
         private const int Passes = 7; // one discarded warm-up, then six timed passes
         private static int Pass => SessionState.GetInt(Key + "pass", -1);
@@ -29,7 +30,7 @@ namespace Emberdelve.EditorTools
             if (!Application.isBatchMode) return;
             CompilationPipeline.assemblyCompilationFinished += (path, _) =>
             {
-                if (Phase == "compile" && Path.GetFileName(path) == "Emberdelve.Runtime.dll")
+                if (Phase == "compile" && Path.GetFileName(path) == "Emberdelve.Simulation.Combat.dll")
                     SessionState.SetBool(Key + "compiled", true);
             };
             EditorApplication.playModeStateChanged += OnPlayState;
@@ -154,3 +155,4 @@ namespace Emberdelve.EditorTools
         }
     }
 }
+#endif

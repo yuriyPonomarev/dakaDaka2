@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: b3fa64b890e112d408f2abdcfe0fdf26, type: 3}
   m_Name: Enemy_EmberKeeper
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Data.EnemyData
+  m_EditorClassIdentifier: Emberdelve.Profile::Emberdelve.Data.EnemyData
   enemyId: ember_keeper
   displayName: Ember Keeper
   isElite: 0

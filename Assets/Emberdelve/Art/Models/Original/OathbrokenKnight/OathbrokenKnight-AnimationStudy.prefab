@@ -8184,7 +8184,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: fb9f97f176880bb4a99f57ae380f3744, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.AI.MobClothSimulation
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.AI.MobClothSimulation
   anchor: {fileID: 6458989714900752}
   points:
   - {fileID: 420355077371513114}

@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -65,3 +66,4 @@ Check(bag.InstanceAt(0)!=null&&bag.InstanceAt(1)!=null&&bag.InstanceAt(0).Uid!=b
 bag.Clear();
 }
 }}
+#endif

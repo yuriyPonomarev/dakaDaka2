@@ -102,7 +102,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 9e6735ec2ca4bb744ae0d2d1f6854e8e, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.VoxelTorchLoop
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.VoxelTorchLoop
   frames:
   - {fileID: 4300000, guid: dd8075a08ae9fb44aafe31728ab7dab2, type: 2}
   - {fileID: 699997182074786128, guid: dd8075a08ae9fb44aafe31728ab7dab2, type: 2}

@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -45,3 +46,4 @@ rig.SetGuardHeld(false);Check(gear.TryUnequip(EquipmentSlot.Legs,out reason)&&ri
 
 }
 }}
+#endif

@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d6368fa56cc2f7e449660703232b2aa3, type: 3}
   m_Name: Skill_IronConstitution
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Data.SkillData
+  m_EditorClassIdentifier: Emberdelve.Profile::Emberdelve.Data.SkillData
   skillId: skill_iron_constitution
   displayName: Iron Constitution
   description: A body that has been hit before. 15% more health and a little natural

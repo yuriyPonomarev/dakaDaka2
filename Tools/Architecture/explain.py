@@ -30,7 +30,7 @@ VERBS = {
 # The general sheet covers new code even if a topic has no manually listed examples.
 AREAS = {
     'Editor':'tools', 'Tests':'proof', 'ECS/Net':'network','ECS/App':'raid','ECS/Tests':'proof','ECS/View':'view','ECS/UI':'view',
-    'ECS/Audio':'view','ECS/Simulation':'game','ECS/Components':'game','ECS/Authoring':'assets',
+    'ECS/Audio':'view','ECS/Profile':'assets','ECS/Simulation':'game','ECS/Components':'game','ECS/Authoring':'assets',
     'ECS/App/NetLobbyBridge':'network', 'ECS/App/Review':'proof', 'Runtime/Flow':'raid',
     'Runtime/Level':'world','Runtime/AI':'world','Runtime/UI':'view','Runtime/Feedback':'view',
     'Runtime/Core':'events','Runtime/Data':'assets','Runtime/Player':'view','Art':'assets'
@@ -107,7 +107,7 @@ def scope(nodes,paths):
                 owners[i]='pure'
             elif rel.startswith('ECS/Net/'):
                 owners[i]='online'
-            elif rel.startswith(('Runtime/Input/','Runtime/UI/')):
+            elif rel.startswith(('Runtime/Input/','Runtime/UI/','ECS/UI/')):
                 owners[i]='io'
             elif rel.startswith('Tests/'):
                 owners[i]='verify'

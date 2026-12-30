@@ -42,7 +42,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 952e899e7e77b5d4f946c27199f8a5fa, type: 3}
   m_Name: Training
-  m_EditorClassIdentifier: Assembly-CSharp::Emberdelve.Core.GameConfig
+  m_EditorClassIdentifier: Emberdelve.App::Emberdelve.Core.GameConfig
   lobbySceneName: Lobby
   dungeonSceneName: Emberdelve_ModularCrypts
   levelTitle: The Ashen Halls
@@ -246,7 +246,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2ec7a9fd629fb534abcb369f06cd0850, type: 3}
   m_Name: LibraryEffects
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Level.DungeonLayoutData
+  m_EditorClassIdentifier: Emberdelve.App::Emberdelve.Level.DungeonLayoutData
   levelName: LibraryEffects
   gridWidth: 32
   gridHeight: 32

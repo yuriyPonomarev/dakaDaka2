@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using System.Collections.Generic;
 using UnityEditor;
 using UnityEditor.Animations;
@@ -1033,3 +1034,4 @@ namespace Emberdelve.EditorTools
             : AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath(name)) ?? Resources.Load<GameObject>("Emberdelve/NetEnemyVisuals/EnemyVisual_" + name);
     }
 }
+#endif

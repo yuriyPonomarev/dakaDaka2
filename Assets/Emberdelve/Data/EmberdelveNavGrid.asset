@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: b22675e914fe20b4995af64bac4563a8, type: 3}
   m_Name: EmberdelveNavGrid
-  m_EditorClassIdentifier: Assembly-CSharp::Emberdelve.Core.NavGridData
+  m_EditorClassIdentifier: Emberdelve.App::Emberdelve.Core.NavGridData
   width: 26
   height: 22
   cellSize: 2

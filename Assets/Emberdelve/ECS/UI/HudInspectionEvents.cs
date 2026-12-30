@@ -2,8 +2,6 @@
 using System;
 using Emberdelve.Player;
 
-[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Emberdelve.Runtime")]
-
 namespace Emberdelve.UI
 {
     public interface ISpawnEntries

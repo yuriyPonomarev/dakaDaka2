@@ -45,7 +45,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 3504f4ac7b5ce514f9e424afa9343b49, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Emberdelve.Art.CinderSacristanCastPreview
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Art.CinderSacristanCastPreview
   target: {fileID: 0}
   animator: {fileID: 2839405174854805011}
   castPalm: {fileID: 6146606243609271438}

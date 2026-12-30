@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -92,3 +93,4 @@ namespace Emberdelve.EditorTools
         private static string Q(Quaternion q) => "[" + S(q.x) + "," + S(q.y) + "," + S(q.z) + "," + S(q.w) + "]";
     }
 }
+#endif

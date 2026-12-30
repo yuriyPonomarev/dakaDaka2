@@ -5789,7 +5789,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: a6f3654e90afabc40a281f682b422a86, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.AI.LocomotionStrides
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.AI.LocomotionStrides
   walk: 0.78
   run: 4.15
 --- !u!1 &7666834608303947038

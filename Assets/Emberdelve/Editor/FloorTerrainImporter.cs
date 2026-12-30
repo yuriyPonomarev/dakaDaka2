@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using System;
 using Mob = Emberdelve.Rules.CryptPostPlan.Kind;
 using System.Collections.Generic;
@@ -243,3 +244,4 @@ namespace Emberdelve.EditorTools
         }
     }
 }
+#endif

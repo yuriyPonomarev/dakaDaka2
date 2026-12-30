@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 3291057265e4a754f907457815e78ace, type: 3}
   m_Name: ItemVisualCatalog
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Items.ItemVisualCatalog
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Items.ItemVisualCatalog
   entries:
   - itemId: boiled_cuirass
     worldPrefab: {fileID: 145009131488569467, guid: a25ba1c968fb0e84a83d2afb430068ee, type: 3}

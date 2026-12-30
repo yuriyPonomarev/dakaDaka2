@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -204,10 +205,11 @@ namespace Emberdelve.EditorTools
             return true;
         }
 
-        private static object Field(object o, string name)
+        private static object HudField(HudWidgets hud, string name)
         {
-            FieldInfo f = o.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
-            return f != null ? f.GetValue(o) : null;
+            // The common widget owns the private health label. Derived controllers cannot reflect it.
+            FieldInfo field = typeof(HudWidgets).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
+            return field?.GetValue(hud);
         }
 
         private static float LethalHit(PlayerRig rig, float amount)
@@ -680,9 +682,9 @@ namespace Emberdelve.EditorTools
             Check(hud != null, "the scene HUD exists");
             if (hud == null) yield break;
 
-            Text health = Field(hud, "_healthLabel") as Text;
-            Text toast = Field(hud, "_toastLabel") as Text;
-            Text prompt = Field(hud, "_promptLabel") as Text;
+            Text health = HudField(hud, "_healthLabel") as Text;
+            Text toast = HudField(hud, "_toastLabel") as Text;
+            Text prompt = HudField(hud, "_promptLabel") as Text;
             Check(health != null && toast != null && prompt != null, "the HUD's health, toast and prompt labels are reachable");
             if (health == null || toast == null || prompt == null) yield break;
 
@@ -692,14 +694,14 @@ namespace Emberdelve.EditorTools
             Check(own == Mathf.CeilToInt(_p1.CurrentHealth) + " / " + Mathf.CeilToInt(_p1.MaxHealth), $"the HUD reads P1's health ({own})");
 
             // another player's health, prompt, toast, damage: the HUD does not change
-            float vignetteBefore = (float)Field(hud, "_vignetteTimer");
+            float vignetteBefore = (float)HudField(hud, "_vignetteTimer");
             GameEvents.RaisePlayerHealth(_p3.PlayerId, 3f, 77f);
             GameEvents.RaiseInteractionPrompt(_p3.PlayerId, "P3 only prompt");
             GameEvents.RaiseToast(_p3.PlayerId, "P3 only toast");
             GameEvents.RaisePlayerDamaged(_p3.PlayerId, new DamageInfo(5f, Vector3.zero, Vector3.forward, Vector3.zero, 0, EntityKind.Enemy, DamageType.Physical, false, false, 0f));
             Check(health.text == own, $"P3's health event did not touch P1's health bar ({health.text})");
             Check(prompt.text != "P3 only prompt" && toast.text != "P3 only toast", "P3's prompt and toast did not reach P1's HUD");
-            Check((float)Field(hud, "_vignetteTimer") <= vignetteBefore + 1e-4f, "P3's damage did not flash P1's damage vignette");
+            Check((float)HudField(hud, "_vignetteTimer") <= vignetteBefore + 1e-4f, "P3's damage did not flash P1's damage vignette");
 
             // the same events for the LOCAL player do update it
             GameEvents.RaisePlayerHealth(_p1.PlayerId, 5f, 120f);
@@ -715,10 +717,10 @@ namespace Emberdelve.EditorTools
             GameEvents.RaisePlayerHealth(_p1.PlayerId, _p1.CurrentHealth, _p1.MaxHealth);
             yield return new WaitForSecondsRealtime(.6f);
             GameEvents.RaisePlayerDamaged(_p1.PlayerId, new DamageInfo(0f, Vector3.zero, Vector3.forward, Vector3.zero, 0, EntityKind.Enemy, DamageType.Physical, true, false, 1f));
-            Check((float)Field(hud, "_vignetteTimer") <= 0f && toast.text == "Blocked",
+            Check((float)HudField(hud, "_vignetteTimer") <= 0f && toast.text == "Blocked",
                 "a fully absorbed hit shows the block cue without flashing red");
             GameEvents.RaisePlayerDamaged(_p1.PlayerId, new DamageInfo(0f, Vector3.zero, Vector3.forward, Vector3.zero, 0, EntityKind.Enemy, DamageType.Physical, false, false, 0f));
-            Check((float)Field(hud, "_vignetteTimer") <= 0f && toast.text != "Hit  -0 HP",
+            Check((float)HudField(hud, "_vignetteTimer") <= 0f && toast.text != "Hit  -0 HP",
                 "a zero-damage event without a block flag leaves the vignette off");
 
             var audio = FindFirstObjectByType<WorldAudio>();
@@ -741,11 +743,11 @@ namespace Emberdelve.EditorTools
                 Check(audio.PlayedCount == before + 2 && Array.Exists(voices, v => v.clip != null && v.clip.name.StartsWith(WorldSound.Parry + "_")),
                     "a parry plays one recorded parry clip");
                 Check(Array.FindAll(FindObjectsByType<ImpactFlash>(FindObjectsSortMode.None), x => x.name == "ParrySpark").Length == sparks + 5
-                    && toast.text == "Parry" && (float)Field(hud, "_vignetteTimer") <= 0f,
+                    && toast.text == "Parry" && (float)HudField(hud, "_vignetteTimer") <= 0f,
                     "a parry emits a burst, identifies itself in the HUD and keeps the damage vignette off");
             }
             GameEvents.RaisePlayerDamaged(_p1.PlayerId, new DamageInfo(5f, Vector3.zero, Vector3.forward, Vector3.zero, 0, EntityKind.Enemy, DamageType.Physical, true, false, .3f, guardBroken: true));
-            Check((float)Field(hud, "_vignetteTimer") > 0f && toast.text == "GUARD BROKEN  -5 HP",
+            Check((float)HudField(hud, "_vignetteTimer") > 0f && toast.text == "GUARD BROKEN  -5 HP",
                 "a broken guard with actual HP loss still flashes red");
             yield return null;
         }
@@ -921,3 +923,4 @@ namespace Emberdelve.EditorTools
         }
     }
 }
+#endif

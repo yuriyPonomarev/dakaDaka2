@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -25,3 +26,4 @@ namespace Emberdelve.EditorTools
         }
     }
 }
+#endif

@@ -6,8 +6,8 @@ using Emberdelve.Core;
 using Emberdelve.Combat;
 using Emberdelve.Data;
 
-#if UNITY_EDITOR
-// Hud fixtures inspect the live combat readout only in the editor.
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+// The inspection HUD reads the same widgets in both kinds of preview.
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Emberdelve.Editor")]
 #endif
 

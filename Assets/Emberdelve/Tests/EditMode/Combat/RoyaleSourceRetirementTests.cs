@@ -42,7 +42,7 @@ namespace Emberdelve.Combat.Tests
             Set(_map, "_runtimeLayout", _layout); Set(_map, "generatedRoot", _geometry.transform);
             var floorType = typeof(RoyaleFloorCoordinator).GetNestedType("Floor", BindingFlags.NonPublic);
             var floor = Activator.CreateInstance(floorType, true);
-            floorType.GetField("Map").SetValue(floor, _map);
+            floorType.GetProperty("Map").SetValue(floor, _map);
             floorType.GetField("OwnsMap").SetValue(floor, false);
             ((IDictionary)typeof(RoyaleFloorCoordinator).GetField("_floors", Private).GetValue(_director.FloorCoordinator)).Add(1, floor);
             _source = new PlayerSession { PlayerId = 7, State = RunState.Dead, HasResult = true };

@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: cb55b4f173a010344bfb125cbedb5e60, type: 3}
   m_Name: Pattern_ArmingRiposte
-  m_EditorClassIdentifier: Assembly-CSharp::Emberdelve.Data.SwingPatternData
+  m_EditorClassIdentifier: Emberdelve.Profile::Emberdelve.Data.SwingPatternData
   patternId: arming_riposte
   kind: 2
   windupTime: 0.431

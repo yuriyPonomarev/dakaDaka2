@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 namespace Emberdelve.EditorTools
 {
     // Keep the established build entry point on the current human-proportioned art pipeline.
@@ -6,3 +7,4 @@ namespace Emberdelve.EditorTools
         public static void BuildAndPackage() => EmberdelveGrimClassVisuals.BuildAndPackage();
     }
 }
+#endif

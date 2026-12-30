@@ -147,7 +147,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 4698a80fa141bae4d82fdb8e1d4a6fd8, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.PixelFxPreview
+  m_EditorClassIdentifier: Emberdelve.App::Emberdelve.Feedback.PixelFxPreview
   effects:
   - {fileID: 2109100105}
   - {fileID: 2108242945}
@@ -431,7 +431,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: cddccf566221f2748b6a14ab532f7aaf, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.PixelFxPlayer
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.PixelFxPlayer
 --- !u!1 &1009542561 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 7890297492728396120, guid: 21d181b615550f44cb7633325973c631, type: 3}
@@ -914,7 +914,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: cddccf566221f2748b6a14ab532f7aaf, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.PixelFxPlayer
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.PixelFxPlayer
 --- !u!1 &2108242946 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 6558327685545989394, guid: de055d0f45bdde945ae3ceb2dd330cef, type: 3}
@@ -1088,7 +1088,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: cddccf566221f2748b6a14ab532f7aaf, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Feedback.PixelFxPlayer
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Feedback.PixelFxPlayer
 --- !u!23 &2471559490195839339
 MeshRenderer:
   m_ObjectHideFlags: 0

@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 952e899e7e77b5d4f946c27199f8a5fa, type: 3}
   m_Name: EmberdelveGameConfig
-  m_EditorClassIdentifier: Assembly-CSharp::Emberdelve.Core.GameConfig
+  m_EditorClassIdentifier: Emberdelve.App::Emberdelve.Core.GameConfig
   lobbySceneName: Lobby
   dungeonSceneName: Emberdelve_ModularCrypts
   levelTitle: The Ashen Halls

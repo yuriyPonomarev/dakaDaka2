@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: c7de3ab6906d0564d9ba1dce6666e60a, type: 3}
   m_Name: WeaponViewModelSet
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Player.WeaponViewModelSet
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Player.WeaponViewModelSet
   entries:
   - weaponId: ashen_short_sword
     prefab: {fileID: 8699198138031180834, guid: fb0d1c100b560544c908f6e9c3f1d1d6, type: 3}

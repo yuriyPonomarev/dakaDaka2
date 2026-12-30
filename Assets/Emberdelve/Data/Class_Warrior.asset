@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 21f3b0879b0b43d4483b1b6d11955596, type: 3}
   m_Name: Class_Warrior
-  m_EditorClassIdentifier: Assembly-CSharp::Emberdelve.Data.CharacterClassData
+  m_EditorClassIdentifier: Emberdelve.Profile::Emberdelve.Data.CharacterClassData
   classId: warrior
   displayName: Warrior
   description: Slow, heavy, hard to kill. Holds a shield-line of steel and walks

@@ -90,7 +90,7 @@ def select(paths, sets):
                    "Assets/Emberdelve/ECS/App/RaidSession.cs",
                    "Assets/Emberdelve/ECS/View/RaidGateViewSystem.cs",
                    "Assets/Emberdelve/ECS/Audio/MusicMixSystem.cs",
-                   "Assets/Emberdelve/Runtime/Flow/EcsRaidProfile.cs",
+                   "Assets/Emberdelve/Runtime/Flow/EcsRaidProfile.cs", "Assets/Emberdelve/ECS/App/EcsRaidProfile.cs",
                    "Assets/Emberdelve/Runtime/Rules/RaidProgressRules.cs",
                    "Assets/Emberdelve/Editor/EmberdelveNetEcsEscapeGate.cs"):
             gates, why = ["NetEcsEscape"], "three floors, extraction, profile parity and world teardown"
@@ -129,7 +129,7 @@ def select(paths, sets):
                    "Assets/Emberdelve/ECS/UI/HudBindSystem.cs",
                    "Assets/Emberdelve/ECS/UI/InventoryWindow.cs",
                    "Assets/Emberdelve/ECS/View/ChestViewSystem.cs",
-                   "Assets/Emberdelve/Runtime/Flow/EcsLoadoutSnapshot.cs",
+                   "Assets/Emberdelve/Runtime/Flow/EcsLoadoutSnapshot.cs", "Assets/Emberdelve/ECS/App/EcsLoadoutSnapshot.cs",
                    "Assets/Emberdelve/Editor/StartingInventoryImporter.cs",
                    "Assets/Emberdelve/Runtime/Rules/InventoryGridRules.cs",
                    "Assets/Emberdelve/ECS/Components/InventoryComponents.cs",
@@ -153,7 +153,7 @@ def select(paths, sets):
         elif p in ("Assets/Emberdelve/Editor/EcsCueFight.csv", "Assets/Emberdelve/Editor/EmberdelveEcsCuesGate.cs"):
             gates, why = ["EcsCues"], "recorded fight and cue window"
         elif p in ("Assets/Emberdelve/ECS/Components/CueEvent.cs", "Assets/Emberdelve/ECS/Net/CueSystems.cs",
-                   "Assets/Emberdelve/Runtime/Core/SceneAudio.cs", "Assets/Emberdelve/ECS/Audio/CueAudioSystems.cs", "Assets/Emberdelve/ECS/View/CombatFxSystem.cs"):
+                   "Assets/Emberdelve/Runtime/Core/SceneAudio.cs", "Assets/Emberdelve/ECS/View/SceneAudio.cs", "Assets/Emberdelve/ECS/Audio/CueAudioSystems.cs", "Assets/Emberdelve/ECS/View/CombatFxSystem.cs"):
             gates, why, file_edit = ["EcsCues"], "local and snapshot reaction delivery", True
             fixture = "AudioTests"
         elif p in ("Assets/Emberdelve/ECS/Components/CollisionLayers.cs",
@@ -187,7 +187,8 @@ def select(paths, sets):
                    "Tools/Run-EmberdelveGates.ps1", "Tools/Run-EmberdelveEditModeTests.ps1",
                    "Tools/net/Build-NetPlayable.bat", "Tools/gate-sets.json") or p.startswith("Assets/Emberdelve/Editor/EmberdelvePlayerBuildCache"):
             gates, why, file_edit, harness_tests = ["NetEcsPlayer", "NetEcsRaid"], "runner/cache: focused real-process smoke", True, True
-        elif p == "Assets/Emberdelve/Runtime/Interaction/WorldLightInteractable.cs":
+        elif p in ("Assets/Emberdelve/Runtime/Interaction/WorldLightInteractable.cs",
+                   "Assets/Emberdelve/ECS/View/WorldLightInteractable.cs"):
             gates, why, file_edit = ["NetEcsFloor", "NetEcsEscape", "Visual"], "world-light interaction, authority and late join; focused light tests also required", True
         elif p in ("Assets/Emberdelve/ECS/View/WorldLightAppearance.cs", "Assets/Emberdelve/ECS/View/MoonlitRuinsEnvironment.cs",
                    "Assets/Emberdelve/Runtime/Feedback/WorldLightAppearance.cs", "Assets/Emberdelve/Resources/Emberdelve/LocalLightHaze.shader", "Assets/Emberdelve/Runtime/Level/MoonlitRuinsEnvironment.cs"):
@@ -196,7 +197,7 @@ def select(paths, sets):
                    "Assets/Emberdelve/ECS/Audio/DungeonAmbience.cs", "Assets/Emberdelve/Runtime/Feedback/WorldAudio.cs", "Assets/Emberdelve/Runtime/Feedback/WorldFootsteps.cs", "Assets/Emberdelve/Runtime/Feedback/FlameAudio.cs", "Assets/Emberdelve/Runtime/Feedback/DungeonAmbience.cs", "Assets/Emberdelve/Runtime/Feedback/ProceduralAudio.cs", "Assets/Emberdelve/Runtime/Feedback/FeedbackDirector.cs"):
             gates, why, file_edit = ["NetEcsSlice", "NetEcsFloor", "NetEcsEscape", "Visual"], "spatial audio, combat presentation and lit/covered room state; audio fixtures also required", True
         elif p in ("Assets/Emberdelve/Runtime/Feedback/PlayerActionAudio.cs", "Assets/Emberdelve/ECS/Audio/PlayerActionAudio.cs",
-                   "Assets/Emberdelve/Runtime/Flow/PreviewAudio.cs", "Assets/Emberdelve/ECS/Audio/PreviewAudioInputs.cs"):
+                   "Assets/Emberdelve/Runtime/Flow/PreviewAudio.cs", "Assets/Emberdelve/Editor/Inspection/Flow/PreviewAudio.cs", "Assets/Emberdelve/ECS/Audio/PreviewAudioInputs.cs"):
             gates, why, file_edit = ["NetEcsSlice", "NetEcsItems", "NetEcsRaid"], "weapon actions, equipment and floor transitions", True
             fixture = "AudioTests"
         elif p in ("Assets/Emberdelve/Runtime/Feedback/SoundEventWindow.cs", "Assets/Emberdelve/ECS/Audio/SoundEventWindow.cs"):
@@ -213,8 +214,18 @@ def select(paths, sets):
             fixture = "AudioTests"
         elif p in ("Assets/Emberdelve/ECS/View/ImpactFlash.cs", "Assets/Emberdelve/Resources/Emberdelve/ImpactFlash.shader", "Assets/Emberdelve/Runtime/Feedback/ImpactFlash.cs", "Assets/Emberdelve/Runtime/Feedback/WallStopFeedback.cs"):
             gates, why, file_edit = ["Visual", "NetEcsSlice", "CombatFlow"], "retained impact shader and contact presentation", True
-        elif p == "Assets/Emberdelve/Runtime/Level/DungeonWayfinding.cs":
+        elif p in ("Assets/Emberdelve/Runtime/Level/DungeonWayfinding.cs",
+                   "Assets/Emberdelve/Editor/Inspection/Level/DungeonWayfinding.cs"):
             gates, why, file_edit = ["CombatHud", "NetEcsEscape"], "read-only occupied-room navigation; no geometry or placement mutation", True
+        elif p.startswith("Assets/Emberdelve/Editor/Inspection/"):
+            # Scene fixtures are also compiled for development players.
+            gates, why, file_edit = ["Emberdelve.EditorTools.R8aSavedSerializationGate.Run"], "inspection scenes and serialized components", True
+            if "/Combat/" in p or "/Player/" in p or "/Skills/" in p:
+                gates += ["CombatFlow", "Hands"]
+            elif "/Items/" in p or "/Interaction/" in p:
+                gates += ["LootPipeline"]
+            elif "/AI/" in p:
+                gates += ["EnemySweep"]
         elif p.startswith("Assets/Emberdelve/Editor/"):
             name = Path(p).stem
             match = re.fullmatch(r"Emberdelve(.+)Gate", name)

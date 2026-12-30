@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using UnityEditor;
 using UnityEngine;
 using Emberdelve.Data;
@@ -50,3 +51,4 @@ public static class ManagerInventoryGeometryProbe
         Emberdelve.EditorTools.EmberdelveGateExit.Exit(failures == 0 ? 0 : 1);
     }
 }
+#endif

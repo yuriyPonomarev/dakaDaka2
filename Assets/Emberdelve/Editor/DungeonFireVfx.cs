@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using UnityEngine;
 
 namespace Emberdelve.EditorTools
@@ -16,3 +17,4 @@ namespace Emberdelve.EditorTools
         public static Transform TorchFlame(Transform parent, Vector3 localPosition) => EmberdelveTorchFactory.BuildHandheldFlame(parent, localPosition);
     }
 }
+#endif

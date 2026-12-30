@@ -58,8 +58,9 @@ def runtime_graph(data, legacy):
     for path, name in zip(data["sources"], data["names"]):
         if name in ("Assembly-CSharp-Editor", "Emberdelve.Editor") or name.endswith(".Tests.EditMode"):
             continue
-        layer = name.removeprefix("Emberdelve.") if path.startswith(ECS) else legacy.get(path)
-        if layer not in LAYERS | {"Retire"}:
+        # Rules is a target assembly too, even though its pure .NET project sits outside ECS/.
+        layer = name.removeprefix("Emberdelve.") if path.startswith(ECS) or name == "Emberdelve.Rules" else legacy.get(path)
+        if layer not in LAYERS:
             raise ValueError(f"Assign a target layer in {BASE.name}: {path} ({name})")
         layers[path] = layer
     edges = {(path, data["sources"][int(j)]): line
@@ -69,10 +70,8 @@ def runtime_graph(data, legacy):
 
 
 def violations(layers, edges):
-    # Reproduce v3: files retired at step 11 and review tools are tracked separately.
     return {(a, b): line for (a, b), line in edges.items()
-            if "Retire" not in (layers[a], layers[b]) and layers[b] not in TOOLS
-            and not allowed(layers[a], layers[b])}
+            if not allowed(layers[a], layers[b])}
 
 
 def metrics(layers, edges):

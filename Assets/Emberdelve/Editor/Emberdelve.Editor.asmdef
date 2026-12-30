@@ -9,7 +9,6 @@
     "Unity.Collections",
     "Unity.Mathematics",
     "Unity.Burst",
-    "Emberdelve.Runtime",
     "Emberdelve.Rules",
     "Emberdelve.Profile",
     "Emberdelve.Components",
@@ -36,13 +35,14 @@
     "Emberdelve.Simulation.World",
     "Emberdelve.Simulation.Raid"
   ],
-  "includePlatforms": [
-    "Editor"
-  ],
+  "includePlatforms": [],
   "excludePlatforms": [],
   "allowUnsafeCode": false,
   "overrideReferences": false,
   "autoReferenced": true,
   "versionDefines": [],
-  "noEngineReferences": false
+  "noEngineReferences": false,
+  "defineConstraints": [
+    "UNITY_EDITOR || DEVELOPMENT_BUILD"
+  ]
 }

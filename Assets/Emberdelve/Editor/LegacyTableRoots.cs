@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using Emberdelve.Components;
 using Emberdelve.Core;
 using Emberdelve.Level;
@@ -117,3 +118,4 @@ namespace Emberdelve.EditorTools
         }
     }
 }
+#endif

@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using Emberdelve.Data;
 using UnityEditor;
 using UnityEngine;
@@ -529,3 +530,4 @@ namespace Emberdelve.EditorTools
             AssetDatabase.LoadAssetAtPath<WeaponData>(EmberdelvePaths.Data + "/" + name + ".asset");
     }
 }
+#endif

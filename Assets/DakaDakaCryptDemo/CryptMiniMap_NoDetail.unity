@@ -515,7 +515,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 5b1d8eabe2efa8d4fb1ebdb6bc4721dc, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::DakaDaka.CryptDemo.MiniMapAssembler
+  m_EditorClassIdentifier: Emberdelve.Editor::DakaDaka.CryptDemo.MiniMapAssembler
   seed: 0
   rules:
     width: 3
@@ -724,7 +724,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 4e0ecd3f720875b4ab4c8ba99ff1684f, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Flow.RunDirector
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Flow.RunDirector
   config: {fileID: 11400000, guid: 42104ea13853ced48a3788216368b0ca, type: 2}
   fallbackClass: {fileID: 11400000, guid: 79dd14208ad0fa34ba2edf3f6edb6047, type: 2}
   layout: {fileID: -5012150843920677593, guid: 7ab4d74ec0374244f8a103aac2b83836, type: 2}
@@ -784,7 +784,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: aee22b56edd638a469986d685ebddcfd, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Combat.LocalCombatAuthority
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Combat.LocalCombatAuthority
   config: {fileID: 11400000, guid: 42104ea13853ced48a3788216368b0ca, type: 2}
   rangeTolerance: 0.8
   cooldownGrace: 0.8
@@ -902,7 +902,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: f69e0ee6827822f43a7bdcba5cbcbb9e, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::DakaDaka.CryptDemo.CryptMiniMapLamps
+  m_EditorClassIdentifier: Emberdelve.View::DakaDaka.CryptDemo.CryptMiniMapLamps
   allLamps:
   - position: {x: -8, y: 2.3, z: 46.1}
     tint: {x: 0.95, y: 0.6, z: 0.28}
@@ -3751,7 +3751,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6540282f03a5f9f40a1019e4b555f2e7, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::DakaDaka.CryptDemo.CryptDemoLamps
+  m_EditorClassIdentifier: Emberdelve.View::DakaDaka.CryptDemo.CryptDemoLamps
   lamps:
   - position: {x: -8, y: 2.3, z: 46.1}
     tint: {x: 0.95, y: 0.6, z: 0.28}
@@ -6170,7 +6170,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6b7599fcf4848cd4e92f0fce8e604e1b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Player.PlayerRig
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Player.PlayerRig
   input: {fileID: 1651324855}
   movement: {fileID: 1651324853}
   look: {fileID: 1651324852}
@@ -6193,7 +6193,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: f31640c8aef92f0459e7f71cc029cc02, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Player.ClassLoadout
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Player.ClassLoadout
   weaponAnchor: {fileID: 1372042323}
   meleeCombat: {fileID: 1651324845}
   rangedCombat: {fileID: 1651324844}
@@ -6209,7 +6209,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 62c865b4c7eb9cd46907d79d704efc3e, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Combat.RangedCombat
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Combat.RangedCombat
   rig: {fileID: 1651324842}
   config: {fileID: 11400000, guid: 42104ea13853ced48a3788216368b0ca, type: 2}
 --- !u!114 &1651324845
@@ -6223,7 +6223,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 86646c419e70ccc478a48d688f9ef4de, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Combat.MeleeCombat
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Combat.MeleeCombat
   rig: {fileID: 1651324842}
   config: {fileID: 11400000, guid: 42104ea13853ced48a3788216368b0ca, type: 2}
 --- !u!114 &1651324846
@@ -6237,7 +6237,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: e51d4776a1472cf4d8c746bff08f233b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Items.Equipment
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Items.Equipment
 --- !u!114 &1651324847
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -6249,7 +6249,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: faaf2a248eb9eca4fb5a4d5ef6917bf6, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Items.Inventory
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Items.Inventory
   gridWidth: 10
   gridHeight: 5
 --- !u!114 &1651324848
@@ -6263,7 +6263,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 095c8aaf31593754a9b2b4ba888933dd, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Skills.SkillCaster
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Skills.SkillCaster
   rig: {fileID: 0}
 --- !u!114 &1651324849
 MonoBehaviour:
@@ -6276,7 +6276,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: daf845e14a4990042bad89056a07bee7, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Combat.StatusComponent
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Combat.StatusComponent
 --- !u!114 &1651324850
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -6288,7 +6288,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: ad8e693ce9ceb5c4180427b33be5d919, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Combat.ManaComponent
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Combat.ManaComponent
   maxMana: 100
   regenPerSecond: 6
   regenDelay: 3
@@ -6303,7 +6303,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 66513e327e2f316449fbc300d0f282d3, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Combat.HealthComponent
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Combat.HealthComponent
   maxHealth: 100
   regenPerSecond: 0
   regenDelay: 6
@@ -6318,7 +6318,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 4f3b2af3ec147094095fc3dc1f269fd6, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Movement.PlayerLook
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Movement.PlayerLook
   input: {fileID: 1651324855}
   movement: {fileID: 1651324853}
   lookPivot: {fileID: 1273763963}
@@ -6341,7 +6341,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 0f9ea90f59aa59d4dba89daac427ac4b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Movement.PlayerMovement
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Movement.PlayerMovement
   input: {fileID: 1651324855}
   controller: {fileID: 1651324854}
   viewTransform: {fileID: 0}
@@ -6389,7 +6389,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 8e4656ce3ee9217478d7049568ad0b8f, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.InputLayer.EmberdelveInput
+  m_EditorClassIdentifier: Emberdelve.App::Emberdelve.InputLayer.EmberdelveInput
   actions: {fileID: -944628639613478452, guid: 5d9d76e57dcea3744acaebb5059935b6, type: 3}
   playerMapName: Player
   systemMapName: System
@@ -6404,7 +6404,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: af4d42e1196dff6458a783dadda20e57, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Items.HotbarController
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Items.HotbarController
   rig: {fileID: 1651324842}
   inventory: {fileID: 1651324847}
 --- !u!114 &1651324857
@@ -6418,7 +6418,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 70e8957a3f4eb0e4c81e8711435d0d99, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Interaction.Interactor
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Interaction.Interactor
   rig: {fileID: 1651324842}
   config: {fileID: 11400000, guid: 42104ea13853ced48a3788216368b0ca, type: 2}
 --- !u!1 &1703123734
@@ -6563,7 +6563,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: db66f1d2d4076bd41b700584a1896951, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Interaction.ExtractionPoint
+  m_EditorClassIdentifier: Emberdelve.Editor::Emberdelve.Interaction.ExtractionPoint
   config: {fileID: 11400000, guid: 42104ea13853ced48a3788216368b0ca, type: 2}
   sinkBehaviour: {fileID: 1240058968}
   glowLight: {fileID: 1703123736}

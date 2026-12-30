@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 752f8a4fcdf346ef87a2ff18236f7af4, type: 3}
   m_Name: DungeonModuleCatalog
-  m_EditorClassIdentifier: Emberdelve.Runtime::Emberdelve.Level.DungeonModuleCatalog
+  m_EditorClassIdentifier: Emberdelve.View::Emberdelve.Level.DungeonModuleCatalog
   modules:
   - {fileID: 3674815479246160934, guid: c00dc58da32bfaf4fa04cc64c56989e1, type: 3}
   - {fileID: 4792859511951592380, guid: a270b92f1b0718843a143418dcd41797, type: 3}
