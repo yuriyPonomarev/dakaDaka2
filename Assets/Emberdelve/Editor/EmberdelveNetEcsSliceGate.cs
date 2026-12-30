@@ -28,6 +28,7 @@ namespace Emberdelve.EditorTools
         private static int _checks, _phase, _bad, _lastFrame;
         private static bool _sent;
         private static bool _archery;
+        private static RewindSample _rewind;
         private static int _action;
         private static double _nextAction;
         private static float _startHp;
@@ -196,6 +197,13 @@ namespace Emberdelve.EditorTools
                             $"inGame={Count<NetworkStreamInGame>(w)} actors={Count<PlayerIdentity>(w)} views={Count<ViewId>(w)}");
                     return;
                 }
+                if (_rewind != null)
+                {
+                    if (!_rewind.Poll(server,clients,now)) return;
+                    _rewind = null;
+                    _deadline = now + 55;
+                    _startDamage = Read<SliceMetrics>(server).Applied;
+                }
                 if (_archery)
                 {
                     Archery(server,clients,now);
@@ -317,12 +325,121 @@ namespace Emberdelve.EditorTools
                 _nextAction = now;
                 _startDamage = metrics.Applied;
                 _phase--;
+                if (Environment.GetEnvironmentVariable("EMBER_SAMPLE_REWIND") == "1")
+                {
+                    _rewind = new RewindSample(server,clients,now);
+                    _deadline = now + 155;
+                }
             }
             catch (Exception ex)
             {
                 Debug.LogError("[Slice] " + ex);
                 _bad++;
                 Finish();
+            }
+        }
+
+        // Opt in for the C1 sample without adding a long soak to regular gates.
+        // Compare each owner's prediction to a single unblocked server ledger
+        // entry in the same interval. Never offset a missed hit with a duplicate.
+        private sealed class RewindSample
+        {
+            private const int Attempts = 60;
+            private readonly int[] ids = new int[2];
+            private readonly int[] contacts = new int[2];
+            private readonly int[] swings = new int[2];
+            private readonly int[] matches = new int[2];
+            private readonly int target;
+            private readonly Entity room;
+            private readonly System.Text.StringBuilder log = new("round,owner,shown,applied,tick,damage,historyInPair\n");
+            private int round, cursor, historic, goodPairs;
+            private double due;
+
+            public RewindSample(World server, World[] clients, double now)
+            {
+                var em = server.EntityManager;
+                using var rooms = em.CreateEntityQuery(typeof(SliceRoom));
+                room = rooms.GetSingletonEntity();
+                if (!em.HasBuffer<CombatLedger>(room)) em.AddBuffer<CombatLedger>(room);
+                cursor = em.GetBuffer<CombatLedger>(room).Length;
+                historic = Read<SliceMetrics>(server).HistoricHits;
+                using var enemies = em.CreateEntityQuery(typeof(EnemyTag));
+                var actor = enemies.GetSingletonEntity();
+                target = em.GetComponentData<PlayerIdentity>(actor).Value;
+                em.GetBuffer<StatModifier>(actor).Add(new StatModifier { Health = 12000 });
+                em.GetBuffer<StatsDirty>(actor).Add(default);
+                var hp = em.GetComponentData<Health>(actor);
+                hp.Value = hp.Max += 12000;
+                em.SetComponentData(actor, hp);
+                for (int i = 0; i < clients.Length; ++i)
+                {
+                    ids[i] = clients[i].EntityManager.GetComponentData<PlayerIdentity>(Owner(clients[i])).Value;
+                    var m = Read<SliceMetrics>(clients[i]);
+                    contacts[i] = m.Contacts;
+                    swings[i] = m.Swings;
+                }
+                due = now + .5;
+                Debug.Log($"[Rewind] start pairs={Attempts} rtt={Rtt[_phase]} loss=1%");
+            }
+
+            public bool Poll(World server, World[] clients, double now)
+            {
+                if (now < due) return false;
+                if (round > 0)
+                {
+                    var ledger = server.EntityManager.GetBuffer<CombatLedger>(room, true);
+                    int history = Read<SliceMetrics>(server).HistoricHits;
+                    int rewound = history - historic;
+                    historic = history;
+                    bool both = true;
+                    for (int i = 0; i < clients.Length; ++i)
+                    {
+                        var m = Read<SliceMetrics>(clients[i]);
+                        int shown = m.Contacts - contacts[i];
+                        Check(m.Swings - swings[i] == 1 && shown == 1, $"C1 round {round} owner {ids[i]} shown={shown}");
+                        contacts[i] = m.Contacts;
+                        swings[i] = m.Swings;
+                        int hits = 0;
+                        CombatLedger entry = default;
+                        for (int j = cursor; j < ledger.Length; ++j)
+                        {
+                            var row = ledger[j];
+                            if (row.Source != ids[i]) continue;
+                            Check(!row.Blocked && row.Target == target && row.Amount > 0, "C1 expected an undefended dummy");
+                            if (row.Blocked || row.Target != target || row.Amount <= 0) continue;
+                            ++hits;
+                            entry = row;
+                        }
+                        Check(hits <= 1, $"C1 duplicate for owner {ids[i]} in round {round}");
+                        if (shown == 1 && hits == 1) ++matches[i]; else both = false;
+                        uint tick = entry.Tick.IsValid ? entry.Tick.TickIndexForValidTick : 0;
+                        log.AppendLine(FormattableString.Invariant($"{round},{ids[i]},{shown},{hits},{tick},{entry.Amount:R},{rewound}"));
+                    }
+                    Check(rewound == ledger.Length - cursor, $"C1 missing history on round {round}");
+                    if (both && rewound == 2) ++goodPairs;
+                    cursor = ledger.Length;
+                    if (round == Attempts)
+                    {
+                        File.WriteAllText(Path.Combine(Path.GetDirectoryName(Application.consoleLogPath),"rewind.csv"),log.ToString());
+                        Debug.Log($"[Rewind] rtt={Rtt[_phase]} loss=1% owners={matches[0]}/{matches[1]} pairs={goodPairs}/{Attempts}");
+                        Check(matches.All(n => n >= Attempts * .95), "C1 below 95% confirmation");
+                        // With 60/60 successful pairs the one-sided exact 95% lower
+                        // bound is 0.05^(1/60) = 0.9513, assuming independent trials.
+                        Check(goodPairs == Attempts, "C1 sample cannot support a 95% lower bound");
+                        return true;
+                    }
+                }
+                foreach (var w in clients)
+                {
+                    using var query = w.EntityManager.CreateEntityQuery(typeof(SliceControl));
+                    var control = query.GetSingleton<SliceControl>();
+                    control.Next.Attack.Set();
+                    query.SetSingleton(control);
+                }
+                ++round;
+                // Spacing exceeds the opening swing, combo window and transport delay.
+                due = now + 1.55 + .01 * (round % 7);
+                return false;
             }
         }
 
