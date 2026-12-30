@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DakaDaka · Трио в крипте</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--muted:#bcafa0;--gold:#e9ba73}
+body{margin:0;background:#0e0e0f;color:#f5ead7;font-family:Georgia,serif}
+main{width:min(96%,1780px);margin:auto;padding:2.6vh 0}
+header,footer,figcaption{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font-size:clamp(20px,2.1vw,36px);font-weight:normal;margin:0}
+small,footer,button,a,figcaption span{font:14px/1.45 system-ui,sans-serif;color:var(--muted)}
+small,figcaption span{color:var(--gold);letter-spacing:.14em}
+section{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2.4vh 1.4vw;margin:3vh 0}
+figure{margin:0}
+button,a{cursor:pointer;color:inherit;background:transparent;border:0;padding:0;text-decoration:none}
+button{display:block;width:100%;text-align:left}
+img{display:block;width:100%;height:auto}
+figcaption{justify-content:flex-start;font-size:clamp(17px,1.42vw,26px);padding-top:10px}
+button:hover img,button:focus-visible img{outline:2px solid var(--gold);outline-offset:3px}
+footer{padding-top:14px;border-top:1px solid #483b2d}
+a:hover,button:hover{color:var(--gold)}
+dialog{background:#0b0b0c;color:inherit;padding:0;border:0;max-width:100vw;max-height:100dvh;width:100%;height:100%;margin:auto}
+dialog[open]{display:flex;flex-direction:column;justify-content:center;align-items:center}
+dialog::backdrop{background:#09090a}
+#hero{max-width:100%;max-height:calc(100dvh - 106px);object-fit:contain;min-height:0;cursor:zoom-out}
+nav{display:flex;align-items:center;gap:22px;margin:12px 0;font:15px system-ui,sans-serif}
+nav button,nav a{width:auto;color:var(--gold);font-size:16px}
+#caption{font-size:clamp(16px,1.3vw,23px);text-align:center;padding:0 12px}
+@media(max-width:1000px){section{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:630px){section{grid-template-columns:1fr}header,footer{align-items:flex-start;flex-direction:column}nav{gap:13px}#hero{max-height:calc(100dvh - 170px)}}
+@media(min-width:631px){section.oils{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#compare{color:#f5ead7}
+@media(max-width:630px){nav{gap:9px}nav button,nav a{font-size:14px}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Трио в крипте</h1><small>DAKADAKA　 /　 ЭКСПРЕССИОНИЗМ</small></header>
+<section class="oils" aria-label="Разведчик и разрушенная часовня">
+<figure><button type="button" aria-label="Увеличить — Ни звука, разведчик"><img width="1672" height="941" src="05-Hide-and-Seek-Scout.png" alt="Ни звука. Лучник выглядывает из-за правого угла гробницы, прижимая короткий лук к себе."></button><figcaption><span>05 · XI</span>Ни звука</figcaption></figure>
+<figure><button type="button" aria-label="Увеличить — Последний портал, разрушенная часовня"><img width="1672" height="941" src="06-Last-Portal-Chapel.png" alt="Последний портал. На противоположной стороне провала в часовне у разбитого витража стоят трое скелетов."></button><figcaption><span>06 · XI</span>Последний портал</figcaption></figure>
+</section>
+<small>ЗЕЛЁНЫЙ ФОНАРЬ И СКАЛЬНЫЙ ОБРЫВ</small>
+<section class="oils" aria-label="Зелёный фонарь и скальный обрыв">
+<figure><button type="button" aria-label="Увеличить — Ни звука, укрытие"><img width="1672" height="941" src="05-Hide-and-Seek-Emerald.png" alt="Ни звука. Лучник прижимает изогнутый лук к себе, пока зелёный свет фонаря скользит по ступеням."></button><figcaption><span>05 · X</span>Ни звука</figcaption></figure>
+<figure><button type="button" aria-label="Увеличить — Последний портал, обрыв"><img width="1672" height="941" src="06-Last-Portal-Crag.png" alt="Последний портал. Воин вытаскивает лучника на скальный выступ. Вихрь из ладони мага открывает проход в таверну."></button><figcaption><span>06 · X</span>Последний портал</figcaption></figure>
+</section>
+<small>ПОРОГ ТАВЕРНЫ И КОРОТКИЙ ЛУК</small>
+<section class="oils" aria-label="Портал и укрытие">
+<figure><button type="button" aria-label="Увеличить — Ни звука, короткий лук"><img width="1672" height="941" src="05-Hide-and-Seek-Shortbow.png" alt="Ни звука. Воин опустил факел к самому полу, лучник держит короткий лук наготове."></button><figcaption><span>05 · IX</span>Ни звука</figcaption></figure>
+<figure><button type="button" aria-label="Увеличить — Последний портал, порог таверны"><img width="1672" height="941" src="06-Last-Portal-Threshold.png" alt="Последний портал. Маг тянет за светящуюся нить, пока воин вытаскивает лучника."></button><figcaption><span>06 · IX</span>Последний портал</figcaption></figure>
+</section>
+<small>СВЕТ ФАКЕЛА И СИНИЙ ВИХРЬ</small>
+<section class="oils" aria-label="Свет факела и синий вихрь">
+<figure><button type="button" aria-label="Увеличить — Ни звука, свет факела"><img width="1670" height="942" src="05-Hide-and-Seek-Torchlight.png" alt="Ни звука. Большой факел в руке воина освещает лицо, бороду и мантию мага."></button><figcaption><span>05 · VIII</span>Ни звука</figcaption></figure>
+<figure><button type="button" aria-label="Увеличить — Последний портал, синий вихрь"><img width="1672" height="941" src="06-Last-Portal-Vortex.png" alt="Последний портал. В центре сине-голубого вихря видны камин и стол таверны."></button><figcaption><span>06 · VIII</span>Последний портал</figcaption></figure>
+</section>
+<small>ЭКСПРЕССИОНИЗМ · КРУПНЫЙ МАЗОК</small>
+<section class="oils" aria-label="Экспрессионизм, крупный мазок">
+<figure><button type="button" aria-label="Увеличить — Ни звука, экспрессионизм"><img width="1670" height="941" src="05-Hide-and-Seek-Impasto.png" alt="Ни звука. Страж проходит мимо гробницы. Зелёный отсвет фонаря скользит по ступеням."></button><figcaption><span>05 · VII</span>Ни звука</figcaption></figure>
+<figure><button type="button" aria-label="Увеличить — Последний портал, экспрессионизм"><img width="1672" height="941" src="06-Last-Portal-Tavern-Impasto.png" alt="Последний портал. На другом конце прохода горит камин таверны."></button><figcaption><span>06 · VII</span>Последний портал</figcaption></figure>
+</section>
+<small>ЭКСПРЕССИОНИЗМ · ДЕТАЛЬНАЯ ПРОРАБОТКА</small>
+<section class="oils" aria-label="Экспрессионизм, детальная проработка">
+<figure><button type="button" aria-label="Увеличить — Ни звука, шестая версия"><img width="1671" height="941" src="05-Hide-and-Seek-Expressionism.png" alt="Ни звука. Трое укрылись у подножия саркофага с каменной фигурой королевы."></button><figcaption><span>05 · VI</span>Ни звука</figcaption></figure>
+<figure><button type="button" aria-label="Увеличить — Последний портал, шестая версия"><img width="1672" height="941" src="06-Last-Portal-Tavern.png" alt="Последний портал. За синей аркой видны дубовый стол, кружки и очаг."></button><figcaption><span>06 · VI</span>Последний портал</figcaption></figure>
+</section>
+<small>ТЁМНОЕ ФЭНТЕЗИ</small>
+<section class="oils" aria-label="Тёмное фэнтези">
+<figure><button type="button" aria-label="Увеличить — Ни звука, тёмное фэнтези"><img width="1672" height="941" src="05-Hide-and-Seek-Dark-Fantasy.png" alt="Ни звука. В дыму над фонарём стража проступают лица мёртвых."></button><figcaption><span>05 · V</span>Ни звука</figcaption></figure>
+<figure><button type="button" aria-label="Увеличить — Последний портал, тёмное фэнтези"><img width="1672" height="941" src="06-Last-Portal-Dark-Fantasy.png" alt="Последний портал. За огненной синей аркой видна дорога к собору."></button><figcaption><span>06 · V</span>Последний портал</figcaption></figure>
+</section>
+<small>ШИРОКИЙ ПЛАН</small>
+<section class="oils" aria-label="Широкий план">
+<figure><button type="button" aria-label="Увеличить — Ни звука, широкий план"><img width="1672" height="941" src="05-Hide-and-Seek-Wide.png" alt="Ни звука. В мокрых ступенях отражается свет фонаря стража."></button><figcaption><span>05 · IV</span>Ни звука</figcaption></figure>
+<figure><button type="button" aria-label="Увеличить — Последний портал, широкий план"><img width="1672" height="941" src="06-Last-Portal-Wide.png" alt="Последний портал. Под ногами отряда рушатся галереи, уходящие в глубину склепа."></button><figcaption><span>06 · IV</span>Последний портал</figcaption></figure>
+</section>
+<small>ШИРОКИЙ МАЗОК И ПОСОХ МОЛНИЙ</small>
+<section class="oils" aria-label="Широкий мазок и посох молний">
+<figure><button type="button" aria-label="Увеличить — Ни звука, третья версия"><img width="1672" height="941" src="05-Hide-and-Seek-Lightning.png" alt="Ни звука. Между ветвями посоха дрожит тонкая молния."></button><figcaption><span>05 · III</span>Ни звука</figcaption></figure>
+<figure><button type="button" aria-label="Увеличить — Последний портал, третья версия"><img width="1672" height="941" src="06-Last-Portal-Lightning.png" alt="Последний портал. Воин держит лучника за руку, из кошеля летят монеты."></button><figcaption><span>06 · III</span>Последний портал</figcaption></figure>
+</section>
+<small>ПЕРВАЯ ВЕРСИЯ ПОД МАСЛО</small>
+<section class="oils" aria-label="Два варианта под масло">
+<figure><button type="button" aria-label="Увеличить — Ни звука, под масло"><img width="1672" height="941" src="05-Hide-and-Seek-Oil.png" alt="Ни звука. Воин опускает догорающий факел, пока над укрытием проходит страж."></button><figcaption><span>05 · II</span>Ни звука</figcaption></figure>
+<figure><button type="button" aria-label="Увеличить — Последний портал, под масло"><img width="1672" height="941" src="06-Last-Portal-Oil.png" alt="Последний портал. Над пропастью воин и лучник держат друг друга за запястья."></button><figcaption><span>06 · II</span>Последний портал</figcaption></figure>
+</section>
+<small>ПЕРВЫЕ ВАРИАНТЫ</small>
+<section aria-label="Шесть концептов">
+<figure><button type="button" aria-label="Увеличить — Оборона лестницы"><img width="1672" height="941" src="01-Last-Stand.png" alt="Скелеты наступают с двух сторон. Воин держит центр, а лучник и маг прикрывают фланги."></button><figcaption><span>01</span>Оборона лестницы</figcaption></figure>
+<figure><button type="button" aria-label="Увеличить — Над пропастью"><img width="1672" height="941" src="02-The-Crossing.png" alt="Мост обрывается над бездной. Пока воин ищет путь, маг зажигает созвездия на своде."></button><figcaption><span>02</span>Над пропастью</figcaption></figure>
+<figure><button type="button" aria-label="Увеличить — Засада у решётки"><img width="1672" height="941" src="03-Rival-Raiders.png" alt="Встреча двух отрядов у решётки. За спинами соперников видны все трое героев."></button><figcaption><span>03</span>Засада у решётки</figcaption></figure>
+<figure><button type="button" aria-label="Увеличить — Проклятый амулет"><img width="1672" height="941" src="04-The-Reliquary.png" alt="Вид из сундука. Лучник тянется за добычей, маг замечает проклятие."></button><figcaption><span>04</span>Проклятый амулет</figcaption></figure>
+<figure><button type="button" aria-label="Увеличить — Ни звука"><img width="1672" height="941" src="05-Hide-and-Seek.png" alt="Трое прячутся за саркофагом от стража с зелёным фонарём."></button><figcaption><span>05</span>Ни звука</figcaption></figure>
+<figure><button type="button" aria-label="Увеличить — Последний портал"><img width="1672" height="941" src="06-Last-Portal.png" alt="Воин вытаскивает лучника из провала, пока маг удерживает портал. Добыча летит в пропасть."></button><figcaption><span>06</span>Последний портал</figcaption></figure>
+</section>
+<footer><span>Нажмите на изображение, чтобы увеличить. Стрелки ← → листают кадры. Клавиши 5 и 6 открывают последние версии. Пробел меняет вариант. Esc возвращает к подборке.</span><a href="README.md">Материалы и промпты ↗</a></footer>
+</main>
+<dialog aria-labelledby="caption">
+<img id="hero" alt="">
+<nav><button id="prev" aria-label="Предыдущий кадр">←</button><span id="num"></span><button id="next" aria-label="Следующий кадр">→</button><button id="compare">Сравнить</button><a id="open" target="_blank" rel="noopener">PNG ↗</a><button id="close">Закрыть ×</button></nav>
+<div id="caption" aria-live="polite"></div>
+</dialog>
+<script>
+const frames=[...document.querySelectorAll('figure img')], dialog=document.querySelector('dialog'), hero=document.getElementById('hero');
+let at=0;
+const compare=document.getElementById('compare');
+const labels=frames.map(pic=>pic.closest('figure').querySelector('figcaption span').textContent.split(' · '));
+const paired={};
+labels.forEach(([scene],i)=>{
+  const choices=labels.map(([id],j)=>id===scene?j:-1).filter(j=>j!==-1);
+  if(choices.length>1)paired[i]=choices[(choices.indexOf(i)+1)%choices.length];
+});
+compare.onclick=()=>{if(at in paired)show(paired[at])};
+function show(index){
+  at=(index+frames.length)%frames.length;
+  const pic=frames[at];
+  hero.src=pic.src;hero.alt=pic.alt;
+  document.getElementById('open').href=pic.src;
+  document.getElementById('num').textContent=labels[at][0]+' · '+(labels[at][1]||'I');
+  compare.hidden=!(at in paired);
+  compare.textContent=compare.hidden?'':'Версия '+(labels[paired[at]][1]||'I');
+  document.getElementById('caption').textContent=pic.alt;
+  if(!dialog.open)dialog.showModal();
+}
+frames.forEach((pic,i)=>pic.parentElement.onclick=()=>show(i));
+document.getElementById('prev').onclick=()=>show(at-1);
+document.getElementById('next').onclick=()=>show(at+1);
+document.getElementById('close').onclick=hero.onclick=()=>dialog.close();
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey)return;
+  if(/^[1-6]$/.test(e.key))show(labels.findIndex(([id])=>Number(id)===Number(e.key)));
+  if(dialog.open && e.key===' ' && at in paired){e.preventDefault();if(!e.repeat)compare.click()}
+  if(dialog.open && e.key==='ArrowRight')show(at+1);
+  if(dialog.open && e.key==='ArrowLeft')show(at-1);
+});
+</script>
+</body></html>
