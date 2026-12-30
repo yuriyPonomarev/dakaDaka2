@@ -55,7 +55,8 @@ if ($exe.Name -ne 'EmberdelveNet.exe' -or !(Test-Path -LiteralPath (Join-Path $e
     throw 'Select the EmberdelveNet.exe in a Windows Player build.'
 }
 # Manual play only. Do not locate or alter any other running player.
-$options = @('-force-d3d11','-force-gfx-jobs','legacy')
+# Match the Windows build. Legacy Graphics Jobs leaked particle geometry jobs on 6000.2.5f1.
+$options = @('-force-d3d11','-force-gfx-mt')
 if ($Ecs5) {
     $gameProfile = Join-Path $exe.DirectoryName 'ECS-TestProfile'
     [void][IO.Directory]::CreateDirectory($gameProfile)

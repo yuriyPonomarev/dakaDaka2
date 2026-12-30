@@ -161,8 +161,8 @@ $run = Get-Content -Raw -LiteralPath "$root/Logs/runs/$BuildRun/run.json" | Conv
 $mirror = Resolve-TestMirror (Join-Path $root '../DakaDaka_ci')
 if (!$run.passed -or $run.stamp -ne $BuildRun -or $run.mirror -ine $mirror -or ($run.release -and !$run.raidSample) -or !$run.build) { throw 'Expected a successful Development or instrumented Release build on the CI mirror' }
 if ($WindowAudio) {
-    if (!$run.release -or !$run.raidSample -or $Look -or $Descent -or $Lifecycle -or $Video -or $RoomCost -or $ProfileSystems -or $Effects -or $Monsters -or $MonsterRole) {
-        throw 'Isolated window requires a timed instrumented Release'
+    if ((!$run.release -and !$TraceJobAlloc) -or $Look -or $Descent -or $Lifecycle -or $Video -or $RoomCost -or $ProfileSystems -or $Effects -or $Monsters -or $MonsterRole) {
+        throw 'Isolated window requires an instrumented timed Release or a Development allocation trace'
     }
     . "$PSScriptRoot/ReviewWindow.ps1"
 }
@@ -181,14 +181,14 @@ $source = Split-Path -Parent $exe
 $boot = Join-Path $source 'EmberdelveNet_Data/boot.config'
 Assert-NoRunnerLink $boot
 $needsStablePlayer = !$run.release -or (Select-String -LiteralPath $boot -Pattern '^\s*player-connection-mode\s*=' -Quiet)
-if ($run.release) {
+if ($run.release -or $WindowAudio) {
     $hooks = Join-Path (Split-Path -Parent $exe) 'EmberdelveNet_Data/RuntimeInitializeOnLoads.json'
     $entries = (Get-Content -Raw -LiteralPath $hooks | ConvertFrom-Json).root
     $entry = $entries | Where-Object {
         $_.assemblyName -in @('Emberdelve.App', 'Emberdelve.Review') -and
         $_.nameSpace -eq 'Emberdelve.Review' -and $_.className -eq 'RaidPlayerSample' -and $_.methodName -eq 'StartReview'
     }
-    if (!$entry) { throw 'Missing instrumentation in the release build' }
+    if (!$entry) { throw 'Missing raid instrumentation in the player build' }
     if ($WindowAudio -and !($entries | Where-Object {
         $_.assemblyName -eq $entry.assemblyName -and $_.nameSpace -eq $entry.nameSpace -and
         $_.className -eq $entry.className -and $_.methodName -eq 'MuteReviewLobby'
@@ -302,7 +302,23 @@ try {
                     Write-Output "$name CPU mask $performanceMask"
                 }
                 if ($TraceProcess) {
-                    $mainThread = $player.Threads | Sort-Object StartTime | Select-Object -First 1
+                    # Startup workers can disappear between enumeration and StartTime.
+                    # Read each time once. Sorting live ProcessThread properties can kill a valid run.
+                    $mainThread = $null
+                    $earliest = [DateTime]::MaxValue
+                    foreach ($thread in $player.Threads) {
+                        try { $started = $thread.StartTime }
+                        catch {
+                            $cause = $_.Exception.GetBaseException()
+                            if ($cause -is [InvalidOperationException] -or $cause -is [ComponentModel.Win32Exception]) { continue }
+                            throw
+                        }
+                        if ($started -and $started -lt $earliest) {
+                            $mainThread = $thread
+                            $earliest = $started
+                        }
+                    }
+                    if (!$mainThread) { throw "No live main thread for $name" }
                     $main = $mainThread.Id
                     [IO.File]::WriteAllText("$dir/$name.pid","$($player.Id) $main")
                 }
@@ -338,6 +354,11 @@ try {
                 if ($player.ExitCode -ne 0 -or !(Test-Path -LiteralPath "$profile/$evidence") -or
                     !(Test-Path -LiteralPath "$profile/$profileFile") -or
                     !(Select-String -Quiet -LiteralPath $log -SimpleMatch '[RaidSample] done=0')) { throw "$name failed (exit $($player.ExitCode)), see $log" }
+                # Unity writes allocator diagnostics even after done=0, during process exit.
+                if ($TraceJobAlloc -or $Soak -or $Lifecycle) {
+                    $leak = Select-String -LiteralPath $log -Pattern 'Internal: .*JobTempAlloc|Internal: deleting an allocation that is older than its permitted lifetime' | Select-Object -First 1
+                    if ($leak) { throw "$name temporary allocation at $log line $($leak.LineNumber): $($leak.Line)" }
+                }
                 $visits = if ($ExtendedLifecycle) { 30 } else { 10 }
                 if ($Lifecycle -and @(Import-Csv -LiteralPath "$profile/$evidence").Count -ne $visits) { throw 'Incomplete lifecycle series' }
                 if ($Descent) {
