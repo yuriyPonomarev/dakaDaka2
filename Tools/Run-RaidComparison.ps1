@@ -17,6 +17,8 @@ param(
     [switch]$ReviewMirror,
     [switch]$TraceProcess,
     [switch]$TracePhases,
+    [switch]$RoomCost,
+    [switch]$ProfileSystems,
     [switch]$ThreadedGraphics,
     [switch]$GraphicsJobs,
     [switch]$PerformanceCores,
@@ -51,6 +53,9 @@ if ($Lifecycle -and ($Soak -or $Video -or $Look -or $Effects -or $Monsters -or $
 if ($MonsterRole) { $Monsters = $true }
 if ($Monsters -and ($Effects)) { throw 'Run the monster and effects samples separately' }
 if ($Effects -or $Monsters) { $Look = $true }
+if ($RoomCost -and ($Look -or $Soak -or $Lifecycle -or $Video -or $Descent -or $NoCounters)) {
+    throw 'RoomCost requires the unmodified timed route and counters'
+}
 $root = git rev-parse --show-toplevel
 if ($LASTEXITCODE -ne 0 -or $root -ne 'C:/Users/yrapa/OneDrive/Desktop/Unity_DakaDaka/DakaDaka_clean_handoff' -or
     [IO.Path]::GetFullPath($root) -ne (Get-Location).ProviderPath) { throw 'Unexpected development root' }
@@ -66,6 +71,12 @@ if ($PerformanceCores) {
 $run = Get-Content -Raw -LiteralPath "$root/Logs/runs/$BuildRun/run.json" | ConvertFrom-Json
 $mirror = Resolve-TestMirror (Join-Path $root '../DakaDaka_ci')
 if (!$run.passed -or $run.stamp -ne $BuildRun -or $run.mirror -ine $mirror -or ($run.release -and !$run.raidSample) -or !$run.build) { throw 'Expected a successful Development or instrumented Release build on the CI mirror' }
+if ($ProfileSystems) {
+    if ($run.release -or $Look -or $Descent -or $Lifecycle -or $Soak -or $Video -or $RoomCost) {
+        throw 'System markers require a timed Development sample'
+    }
+    $TracePhases = $true
+}
 if ($TraceHeap -and $run.release) { throw 'Heap snapshots require a Development Player' }
 $exe = [IO.Path]::GetFullPath($run.build)
 if (!$exe.StartsWith([IO.Path]::GetFullPath("$root/Builds/"),[StringComparison]::OrdinalIgnoreCase) -or
@@ -134,6 +145,8 @@ try {
             if ($TraceJobAlloc) { $options += '-diag-job-temp-memory-leak-validation' }
             if ($NoCounters) { $options += '-ember-sample-no-counters' }
             if ($TracePhases) { $options += '-ember-sample-phases' }
+            if ($RoomCost) { $options += '-ember-sample-room-cost' }
+            if ($ProfileSystems) { $options += '-ember-sample-systems' }
             if ($WorkerCount) { $options += @('-job-worker-count',"$WorkerCount") }
             if ($Look) { $options += '-ember-sample-look' }
             if ($ArcherInput) { $options += '-ember-sample-archer-input' }
@@ -208,6 +221,12 @@ try {
                             [int]$times[-1].clientFloor -ne ($from+1) -or $times[-1].serverMap -ne $times[-1].clientMap -or
                             $times[0].clientMap -eq $times[-1].clientMap) { throw "Incomplete descent from $from" }
                     }
+                }
+                if ($RoomCost -and !(Test-Path -LiteralPath "$profile/room-cost.csv")) {
+                    throw 'Room-cost diagnostic missing from this Player'
+                }
+                if ($ProfileSystems -and !(Import-Csv -LiteralPath "$profile/systems.csv" | Select-Object -First 1)) {
+                    throw 'No ECS markers recorded. Check the Development build and profiler configuration.'
                 }
                 Write-Output "$name OK"
             } finally {

@@ -28,6 +28,7 @@ namespace Emberdelve.Review
         private const string Flag = "-ember-sample-raid";
         private const double Warmup = 8;
         private int duration = 20;
+        private RaidRoomSample roomSample;
         private struct SampleData
         {
             public int index, width, height, rendered, collections;
@@ -53,6 +54,9 @@ namespace Emberdelve.Review
             public long MainBytes;
         }
         private readonly List<Phase> phases = new();
+#if DEVELOPMENT_BUILD
+        private RaidSystemCosts systemCosts;
+#endif
 
         private LoopNode Boundary(string name)
         {
@@ -116,6 +120,14 @@ namespace Emberdelve.Review
             if (originalLoop.subSystemList == null) return;
             PlayerLoop.SetPlayerLoop(originalLoop);
             originalLoop = default;
+#if DEVELOPMENT_BUILD
+            if (systemCosts != null)
+            {
+                using var captured = systemCosts;
+                systemCosts = null;
+                captured.Write(folder);
+            }
+#endif
             if (series.Count > 0)
             {
                 using var costs = new StreamWriter(Path.Combine(folder,"phases.csv"));
@@ -178,6 +190,8 @@ namespace Emberdelve.Review
             DontDestroyOnLoad(owner);
             var review = owner.AddComponent<RaidPlayerSample>();
             review.tracePhases = args.Contains("-ember-sample-phases");
+            if (args.Contains("-ember-sample-room-cost"))
+                review.roomSample = new RaidRoomSample();
             review.lifecycle = args.Contains("-ember-sample-lifecycle");
             review.traceHeap = Debug.isDebugBuild && review.lifecycle && args.Contains("-ember-sample-heap");
             if (args.Contains("-ember-sample-extended")) review.visitLimit = 30;
@@ -2004,8 +2018,12 @@ namespace Emberdelve.Review
                         var position = view.transform.position;
                         var rotation = view.transform.rotation;
                         if (stage == 7) FrameSubject(now-start < 9 ? bot : mob);
-                        try { view.Render(); }
-                        finally { if (stage == 7) view.transform.SetPositionAndRotation(position,rotation); }
+                        if (stage == 5 && roomSample != null) roomSample.Render(view, series.Count);
+                        else
+                        {
+                            try { view.Render(); }
+                            finally { if (stage == 7) view.transform.SetPositionAndRotation(position,rotation); }
+                        }
                         now = Time.realtimeSinceStartupAsDouble;
                         submission = (now-before)*1000;
                     }
@@ -2052,7 +2070,17 @@ namespace Emberdelve.Review
                             stage = 8;
                             start = now;
                         }
-                        else stage = 4;
+                        else
+                        {
+#if DEVELOPMENT_BUILD
+                            if (System.Environment.GetCommandLineArgs().Contains("-ember-sample-systems") && tracePhases && duration == 20)
+                            {
+                                systemCosts = new RaidSystemCosts();
+                                systemCosts.Start(game.Server, game.PresentedClient);
+                            }
+#endif
+                            stage = 4;
+                        }
                         break;
                     case 8:
                         double tour = now-start;
@@ -2100,6 +2128,7 @@ namespace Emberdelve.Review
                         }
                         break;
                     case 4:
+                        roomSample?.Bind(folder);
                         if (tracePhases) TraceLoop();
                         start = last = now;
                         firstRender = previous = rendered;
@@ -2108,11 +2137,15 @@ namespace Emberdelve.Review
                         break;
                     case 5:
                         Measure(now);
+#if DEVELOPMENT_BUILD
+                        systemCosts?.Sample();
+#endif
                         Commands(now-start);
                         previousProbe = (Time.realtimeSinceStartupAsDouble-now)*1000;
                         if (now-start < duration) return;
                         Commands(-1);
                         Save();
+                        roomSample?.Finish(series.Count);
                         EndTrace();
                         Census("end");
                         start = Time.realtimeSinceStartupAsDouble;
@@ -2148,6 +2181,10 @@ namespace Emberdelve.Review
         private void ReleaseCapture()
         {
             EndTrace();
+#if DEVELOPMENT_BUILD
+            systemCosts?.Dispose();
+            systemCosts = null;
+#endif
             SetCapturePhase(false);
             RenderPipelineManager.endCameraRendering -= Count;
             if (view) view.targetTexture = null;
