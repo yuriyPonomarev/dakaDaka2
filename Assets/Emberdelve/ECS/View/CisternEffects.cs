@@ -18,7 +18,7 @@ namespace DakaDaka.CryptDemo
         public Light moon;
         public Shader toneShader;
 
-        internal static System.Func<Transform, System.Action, UnityEngine.Events.UnityAction, bool, bool, ISceneEffectsPanel> CreatePanel;
+        internal static System.Func<Transform, System.Action, UnityEngine.Events.UnityAction, bool, bool, bool, ISceneEffectsPanel> CreatePanel;
 
         MaterialPropertyBlock block;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -29,7 +29,9 @@ namespace DakaDaka.CryptDemo
         internal Material classicFloor;
         Texture raidDetail;
         bool usingClassicFloor;
+        // Fullscreen contact shading. The study scenes with water also draw their fog in it, the raid has FloorMist.
         internal Renderer mist;
+        internal Emberdelve.View.FloorMist floorMist;
         ISceneEffectsPanel panel;
         Bloom bloom;
         Tonemapping tonemap;
@@ -92,7 +94,7 @@ namespace DakaDaka.CryptDemo
             tone = new TonePass(toneShader);
             if (water) mist = water.mist.GetComponent<Renderer>();
             if (classicFloor) raidDetail = classicFloor.GetTexture("_Relief");
-            panel = CreatePanel(transform, Apply, HideButton, water != null, rooms != null);
+            panel = CreatePanel(transform, Apply, HideButton, water != null, rooms != null, false);
             if (clientCamera && (Application.isBatchMode || clientCamera.targetTexture))
             {
                 panel.Canvas.renderMode = RenderMode.ScreenSpaceCamera;
@@ -217,8 +219,9 @@ namespace DakaDaka.CryptDemo
             if (water) water.SetWater(Level(Effect.Reflection),Level(Effect.Fresnel));
             block.Clear();
             block.SetFloat("_AOAmount",Level(Effect.AO));
-            block.SetFloat("_FogAmount",Level(Effect.Fog));
+            block.SetFloat("_FogAmount",rooms == null ? Level(Effect.Fog) : 0f);
             if (mist) mist.SetPropertyBlock(block);
+            if (floorMist) floorMist.Amount = Level(Effect.Fog);
             moon.shadowStrength = fullShadow * Level(Effect.Shadows);
             moon.shadows = moon.shadowStrength > 0 ? LightShadows.Soft : LightShadows.None;
             bloom.intensity.value = fullBloom * Level(Effect.Bloom);

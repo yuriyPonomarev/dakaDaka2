@@ -66,8 +66,8 @@ namespace Emberdelve.App
                 alive = hp.ValueRO.Value > 0 && !raid.Finished && raid.Phase != RaidPhase.Transit && !loading;
                 if (!alive) controls.BagOpen = false;
             }
-            var effects = state.World.GetExistingSystemManaged<RoomViewSystem>()?.Effects;
-            controls.EffectsOpen = effects != null && effects.Menu(alive && !controls.Locked && !controls.BagOpen,
+            var rooms = state.World.GetExistingSystemManaged<RoomViewSystem>();
+            controls.EffectsOpen = rooms != null && rooms.Menu(alive && !controls.Locked && !controls.BagOpen,
                 toggle,bag || escape);
             bool blocked = !alive || controls.FreeCamera || controls.Locked || controls.BagOpen || controls.EffectsOpen || wasOpen;
             controls.UseHeld = controls.ChangeUtility = false;

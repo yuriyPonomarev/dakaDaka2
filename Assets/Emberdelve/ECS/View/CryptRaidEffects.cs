@@ -68,17 +68,17 @@ namespace DakaDaka.CryptDemo
         readonly List<Material> instances = new();
         readonly List<(Renderer mesh, Vector4 room, Material floor)> masonry = new();
         readonly List<Renderer> candles = new();
-        readonly Dictionary<Transform,Vector4> glows = new();
         readonly Dictionary<Transform,MiniMapModuleData> rooms = new();
         readonly Dictionary<Material,Material> replacements = new();
-        Transform current;
         Camera clientCamera;
+        FloorMist floorMist;
         CisternEffects controls;
 
-        public void Bind(Camera camera)
+        public void Bind(Camera camera, FloorMist floorMist)
         {
             clientCamera = camera;
-            // Match the dungeon camera's depth projection for the mist and contact AO.
+            this.floorMist = floorMist;
+            // Match the dungeon camera's depth projection for the contact AO.
             previousFar = camera.farClipPlane;
             camera.farClipPlane = 240f;
             if (dust)
@@ -197,6 +197,7 @@ namespace DakaDaka.CryptDemo
             controls.SetRooms(masonry.ToArray(),candles.ToArray());
             controls.classicFloor = stone;
             controls.mist = mist;
+            controls.floorMist = floorMist;
             controls.grading = grading;
             controls.moon = moon;
             controls.toneShader = tone;
@@ -261,9 +262,6 @@ namespace DakaDaka.CryptDemo
         void PlaceCandles(Transform root,System.Func<Vector3, bool> overlapsChest,Vector3? chest,Vector3 centre,float halfWidth)
         {
             const float halfDepth = 2.15f;
-            var p = root.TransformPoint(centre);
-            bool swapped = Mathf.Abs(root.forward.x) > .5f;
-            glows.Add(root,new Vector4(p.x,p.z,swapped ? halfDepth : halfWidth,swapped ? halfWidth : halfDepth));
             for (int x = -1; x <= 1; x += 2)
             for (int z = -1; z <= 1; z += 2)
             {
@@ -297,31 +295,9 @@ namespace DakaDaka.CryptDemo
             // The final eye pose can change after LateUpdate in an ECS client.
             if (!haze || camera != (clientCamera ? clientCamera : Camera.main)) return;
             if (camera != source) UseCamera(camera);
-            // Keep the fullscreen fog quad in view without parenting it to the player camera.
+            // Keep the fullscreen shading quad in view without parenting it to the player camera.
             var t = camera.transform;
             mist.transform.SetPositionAndRotation(t.position + t.forward,t.rotation);
-            // Change the fog anchors only on crossing a room boundary.
-            Vector3 eye = camera.transform.position;
-            Transform nearest = null;
-            float best = float.PositiveInfinity;
-            foreach (var room in rooms.Keys)
-            {
-                float distance = (room.position-eye).sqrMagnitude;
-                if (distance < best) { nearest = room; best = distance; }
-            }
-            if (!nearest || current == nearest) return;
-            current = nearest;
-            var data = rooms[current];
-            Vector4 beam = Vector4.zero;
-            if (data.shafts.Length > 0)
-            {
-                var shaft = data.shafts[0];
-                var p = current.TransformPoint(shaft.centre);
-                beam = new Vector4(p.x,p.y+shaft.radii.y,p.z,shaft.radii.x);
-                if (data.moduleId == "Library") beam = new Vector4(p.x,6.2f,p.z,3.8f);
-            }
-            haze.SetVector("_Beam",beam);
-            haze.SetVector("_Glow",glows.TryGetValue(current,out var glow) ? glow : new Vector4(1000,1000,0,0));
         }
 
         void OnDisable()

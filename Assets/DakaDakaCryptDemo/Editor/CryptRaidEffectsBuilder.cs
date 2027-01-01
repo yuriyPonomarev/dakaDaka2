@@ -68,7 +68,7 @@ namespace DakaDaka.CryptDemo.EditorTools
                 fx.mist = fog.GetComponent<Renderer>();
                 fx.mist.shadowCastingMode = ShadowCastingMode.Off;
                 fx.mist.sharedMaterial = Surface("Mist");
-                fx.mist.sharedMaterial.SetFloat("_Raid",1);
+                fx.mist.sharedMaterial.SetFloat("_FogAmount",0);
                 fx.mist.enabled = false;
 
                 var mesh = RaidCandleCluster();

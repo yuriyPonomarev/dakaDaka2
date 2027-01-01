@@ -52,7 +52,7 @@ namespace DakaDaka.CryptDemo
 
         public Canvas Canvas { get; }
 
-        public CisternPanel(Transform parent, Action onChange, UnityAction close, bool hasWater, bool raidStone)
+        public CisternPanel(Transform parent, Action onChange, UnityAction close, bool hasWater, bool raidStone, bool mistOnly)
         {
             apply = onChange;
             Canvas = UiFactory.EnsureCanvas("CisternControls", 950);
@@ -64,18 +64,26 @@ namespace DakaDaka.CryptDemo
 
             hint = Surface(Canvas.transform,"Shortcut",Ink,0,0,151,35);
             Dock(hint);
-            raid = raidStone;
+            raid = raidStone || mistOnly;
             Surface(hint,"Edge",Brass,0,0,3,35);
             Text(hint,"Key","J",Brass,17,14,0,19,35,true);
             Text(hint,"Hint","Эффекты",Paper,16,42,0,103,35);
 
             float stoneRow = raidStone ? 72 : 0;
             float gap = (hasWater ? 0 : 72) - stoneRow;
-            window = Surface(Canvas.transform,"EffectsPanel",Ink,0,0,Width,Height-gap);
+            window = Surface(Canvas.transform,"EffectsPanel",Ink,0,0,Width,mistOnly ? 104 : Height-gap);
             Dock(window);
             Surface(window,"Edge",Brass,0,0,Width,3);
             Text(window,"Title","Эффекты сцены",Paper,23,20,10,285,38,true);
             ActionButton("Close","Скрыть   J",close,310,14,101,32);
+            if (mistOnly)
+            {
+                // Floors 2 and 3 share this one setting with floor 1.
+                Row(Effect.Fog,"Туман по полу",58);
+                Refresh();
+                Show(false);
+                return;
+            }
             Group("КАМЕНЬ",54);
             Row(Effect.Noise,"Процедурный шум",78);
             Row(Effect.Normals,"Карта нормалей",114);
@@ -99,7 +107,7 @@ namespace DakaDaka.CryptDemo
             }
             Row(Effect.Fresnel,"Эффект Френеля",398-gap);
             Group("АТМОСФЕРА И ЦВЕТ",442-gap);
-            Row(Effect.Fog,"Объёмный туман",466-gap);
+            Row(Effect.Fog,raidStone ? "Туман по полу" : "Объёмный туман",466-gap);
             Row(Effect.Bloom,"Свечение (Bloom)",502-gap);
             Row(Effect.ACES,"Тональная кривая ACES",538-gap);
             Row(Effect.Brightness,"Общая яркость",574-gap);
@@ -185,7 +193,7 @@ namespace DakaDaka.CryptDemo
                 values[i].color = on ? Aqua : Dim;
                 sliders[i].fillRect.GetComponent<UI.Image>().color = on ? Aqua : Track;
             }
-            allLabel.text = Array.Exists(toggles,t=>t && t.isOn) ? "Выключить все" : "Включить все";
+            if (allLabel) allLabel.text = Array.Exists(toggles,t=>t && t.isOn) ? "Выключить все" : "Включить все";
         }
 
         void Changed()
