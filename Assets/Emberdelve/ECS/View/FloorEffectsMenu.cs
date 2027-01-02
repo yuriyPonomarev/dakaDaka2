@@ -1,36 +1,47 @@
-using Emberdelve.View;
+using System;
+using DakaDaka.CryptDemo;
 using UnityEngine;
 
-namespace DakaDaka.CryptDemo
+namespace Emberdelve.View
 {
-    /// <summary>The J panel of the floors without <see cref="CryptRaidEffects"/>. It holds the floor mist only.</summary>
+    /// <summary>The J panel of the raid floors. It owns the panel, the cursor while it is open and the amount of the floor mist.
+    /// Floor 1 has more effects. They read their values from the same panel after every change.</summary>
     public sealed class FloorEffectsMenu : MonoBehaviour
     {
-        private ISceneEffectsPanel panel;
         private FloorMist mist;
         private CursorLockMode previousLock;
         private bool previousCursor, open, closeRequested;
 
-        public void Bind(Camera camera, FloorMist floorMist)
+        public ISceneEffectsPanel Panel { get; private set; }
+        /// <summary>The player has changed a value.</summary>
+        public event Action Changed;
+
+        public void Bind(Camera camera, FloorMist floorMist, EffectsPanelKind kind)
         {
             mist = floorMist;
-            panel = CisternEffects.CreatePanel(transform, Apply, () => closeRequested = true, false, false, true);
+            Panel = SceneEffectsPanels.Create(transform, Apply, () => closeRequested = true, kind);
+            var canvas = Panel.Canvas;
             if (Application.isBatchMode || camera.targetTexture)
             {
-                panel.Canvas.renderMode = RenderMode.ScreenSpaceCamera;
-                panel.Canvas.worldCamera = camera;
-                panel.Canvas.planeDistance = camera.nearClipPlane + .06f;
+                canvas.renderMode = RenderMode.ScreenSpaceCamera;
+                canvas.worldCamera = camera;
+                canvas.planeDistance = camera.nearClipPlane + .06f;
             }
-            panel.Canvas.enabled = false;
+            canvas.enabled = false;
             Apply();
         }
 
-        private void Apply() => mist.Amount = panel.Value(Effect.Fog) / 100f;
+        private void Apply()
+        {
+            mist.Amount = Panel.Value(Effect.Fog) / 100f;
+            Changed?.Invoke();
+        }
 
+        /// <summary>Opens and closes the panel. True while it is open.</summary>
         public bool Menu(bool available, bool toggle, bool dismiss)
         {
-            if (panel == null || !panel.Canvas) return false;
-            panel.SetAvailable(available);
+            if (Panel == null || !Panel.Canvas) return false;
+            Panel.SetAvailable(available);
             if (closeRequested || !available || dismiss || toggle && open)
             {
                 closeRequested = false;
@@ -43,7 +54,7 @@ namespace DakaDaka.CryptDemo
                 Cursor.lockState = CursorLockMode.None;
                 Cursor.visible = true;
                 open = true;
-                panel.Show(true);
+                Panel.Show(true);
             }
             return open;
         }
@@ -54,18 +65,18 @@ namespace DakaDaka.CryptDemo
             open = false;
             Cursor.lockState = previousLock;
             Cursor.visible = previousCursor;
-            if (panel.Canvas) panel.Show(false);
+            if (Panel.Canvas) Panel.Show(false);
         }
 
         private void OnDisable()
         {
             Close();
-            panel?.Save();
+            Panel?.Save();
         }
 
         private void OnApplicationPause(bool paused)
         {
-            if (paused) panel?.Save();
+            if (paused) Panel?.Save();
         }
     }
 }

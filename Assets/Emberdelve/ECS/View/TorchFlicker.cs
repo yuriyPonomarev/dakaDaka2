@@ -33,6 +33,10 @@ namespace Emberdelve.Feedback
         /// <summary>Intensity multiplier of the hand torch right now (1 = nothing close). Exposed for the gate.</summary>
         public float NearScale => _nearScale;
 
+        /// <summary>The light without its flicker. The range is 0 until the flame has started.</summary>
+        public float SteadyIntensity => baseIntensity;
+        public float SteadyRange => _baseRange;
+
         // The hand torch sits 0.25 m from the camera. A point light that close to a surface the player is facing
         // (an enemy at contact, a wall) is inverse-square blown out to white and fills the screen (P4a 21/22,
         // P4c). Within NearDistance of what the camera faces, the intensity is scaled so the lit surface never

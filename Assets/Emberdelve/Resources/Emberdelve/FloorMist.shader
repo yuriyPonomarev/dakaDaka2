@@ -1,4 +1,4 @@
-// Mist that lies on the floor (FloorMist.cs). Pass 4 first draws the drifting banks and the lamp light on them into two maps
+// Mist that lies on the floor (FloorMistPass.cs draws it). Pass 4 first draws the drifting banks and the lamp light on them into two maps
 // of the whole floor. Passes 0 to 3 read these maps instead of working them out at every step. They draw into a picture of half the
 // width and height, over the depth pass 5 picks for it. Pass 6 lays this picture over the scene without bleeding over edges.
 // pass 0 adds up the low layers along the view ray and gives the soft body,
@@ -20,14 +20,14 @@ Shader "Hidden/Emberdelve/FloorMist"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
 
         #define REACH 45.0
-        #define NOISE_SIZE 64.0
+        #define NOISE_SIZE 64.0 // as in FloorMistPass.cs
         float4 _MistTint;   // rgb linear colour, a = share of the light behind it that the mist picks up
         float4 _MistShape;  // x density per metre at the floor, y layer height in metres, z raggedness 0-1, w how many times denser it is below the main floor
         float4 _MistRoom;   // xy world origin of the map, z 1 / its size, w clock in seconds
         float4 _MistGround; // lowest and highest main floor, lowest and highest pit
         TEXTURE2D(_MistNoise);
-        TEXTURE2D(_MistLight); // light of all lamps on the layer, walls included (FloorMist.cs)
-        TEXTURE2D(_MistMap); // r walls nearby, g props standing here, b how far this spot lies under the main floor (FloorMist.cs)
+        TEXTURE2D(_MistLight); // light of all lamps on the layer, walls included (MistLamps.cs)
+        TEXTURE2D(_MistMap); // r walls nearby, g props standing here, b how far this spot lies under the main floor, a low mist in a pit (MistProps.cs)
         TEXTURE2D(_MistFloor); // r height of the main floor, g how much of its layer is here, b and a the same for the pits (MistGround.cs)
 
         TEXTURE2D(_MistBanks); // rg bank of the main floor, ba of the pits, see Bank() (pass 4)
@@ -47,7 +47,7 @@ Shader "Hidden/Emberdelve/FloorMist"
             return SAMPLE_TEXTURE2D_LOD(_MistNoise, sampler_LinearRepeat, (cell + f + .5) / NOISE_SIZE, 0).r;
         }
 
-        float3 MistMap(float2 xz) { return SAMPLE_TEXTURE2D_LOD(_MistMap, sampler_LinearClamp, (xz - _MistRoom.xy) * _MistRoom.z, 0).rgb; }
+        float4 MistMap(float2 xz) { return SAMPLE_TEXTURE2D_LOD(_MistMap, sampler_LinearClamp, (xz - _MistRoom.xy) * _MistRoom.z, 0); }
         // Height of the floor under a layer and how much of the layer is here. pit: 0 main floor, 1 pits.
         float2 MistFloor(float2 xz, float pit)
         {
@@ -69,7 +69,7 @@ Shader "Hidden/Emberdelve/FloorMist"
 
         struct Maps { float4 banks : SV_Target0; float4 glow : SV_Target1; };
 
-        float2 BankOf(float2 xz, float3 map, float pit)
+        float2 BankOf(float2 xz, float4 map, float pit)
         {
             // Everything drifts slowly in different directions and curls a little. The pits have a pattern of their own.
             float clock = _MistRoom.w;
@@ -89,12 +89,13 @@ Shader "Hidden/Emberdelve/FloorMist"
             // Around barrels, chests and rubble it creeps up unevenly.
             lift += map.g * .55 * wisp;
             dense *= (1 + map.g * .7) * lerp(1, _MistShape.w, low) * lerp(1, lerp(.05 + .35 * sunk, 1, bald), _MistShape.z);
-            return float2(clamp(3 * lift, .1, _MistShape.y * TALLEST), dense);
+            // In a pit no bank stands over the last steps of the stairs, in a sunken hall none over the blocks there.
+            return float2(clamp(3 * lift, .1, _MistShape.y * TALLEST) * (1 - .55 * pit * map.a), dense);
         }
 
         Maps Drift(float2 xz)
         {
-            float3 map = MistMap(xz);
+            float4 map = MistMap(xz);
             float3 light = SAMPLE_TEXTURE2D_LOD(_MistLight, sampler_LinearClamp, (xz - _MistRoom.xy) * _MistRoom.z, 0).rgb;
             Maps maps;
             maps.banks = float4(BankOf(xz, map, 0), BankOf(xz, map, 1));
@@ -210,6 +211,7 @@ Shader "Hidden/Emberdelve/FloorMist"
             #pragma target 3.5
             #pragma vertex Sheet
             #pragma fragment Mist
+            // The next three as in FloorMistPass.cs.
             #define SHEETS 7     // over the main floor
             #define PIT_SHEETS 4 // over the pits
             #define CELLS 40
@@ -221,7 +223,7 @@ Shader "Hidden/Emberdelve/FloorMist"
             SheetPoint Sheet(uint id : SV_VertexID, uint sheet : SV_InstanceID)
             {
                 float2 xz = (floor(_WorldSpaceCameraPos.xz / CELL) - CELLS / 2 + float2(id % (CELLS + 1), id / (CELLS + 1))) * CELL;
-                float3 map = MistMap(xz);
+                float4 map = MistMap(xz);
                 float pit = sheet >= SHEETS, level = pit > .5 ? (sheet - SHEETS + .5) / PIT_SHEETS : (sheet + .5) / SHEETS;
                 float ground = MistFloor(xz, pit).x;
                 // Sheets crowd near the floor. Their corners bob, which folds the low-poly surface.
@@ -275,7 +277,7 @@ Shader "Hidden/Emberdelve/FloorMist"
                 float4 positionCS : SV_POSITION;
                 nointerpolation float3 flight : TEXCOORD0; // way down, row in _MistSteps
                 nointerpolation float4 run : TEXCOORD1;    // where it begins, its length, height of both ends
-                nointerpolation float4 slab : TEXCOORD2;   // left, right, lowest and highest over the line between the ends
+                nointerpolation float4 slab : TEXCOORD2;   // right, left, lowest and highest over the line between the ends
                 nointerpolation float rows : TEXCOORD3;
                 float3 positionWS : TEXCOORD4;
             };
@@ -294,7 +296,7 @@ Shader "Hidden/Emberdelve/FloorMist"
                 if (distance(middle, _WorldSpaceCameraPos.xz) > REACH + .5 * o.run.y) o.positionCS = float4(0, 0, 0, 1);
                 return o;
             }
-            // Height of the steps, left side, right side, strength.
+            // Height of the steps, right side, left side, strength.
             float4 StepsAt(RunPoint i, float down, float row)
             {
                 float2 uv = float2(saturate(down / i.run.y) * (i.rows - 1) + .5, i.flight.z + row + .5) * _MistSteps_TexelSize.xy;
@@ -305,7 +307,7 @@ Shader "Hidden/Emberdelve/FloorMist"
             {
                 float3 eyeWS = _WorldSpaceCameraPos, rayWS = normalize(input.positionWS - eyeWS);
                 float span = LinearEyeDepth(DepthAt(input.positionCS), _ZBufferParams) / dot(rayWS, -UNITY_MATRIX_V[2].xyz);
-                // x down the flight, y over the straight line between its ends, z from left to right.
+                // x down the flight, y over the straight line between its ends, z from right to left.
                 float2 way = input.flight.xy, left = float2(-way.y, way.x);
                 float grade = (input.run.w - input.run.z) / input.run.y;
                 float3 eye = float3(dot(eyeWS.xz, way) - input.run.x, eyeWS.y, dot(eyeWS.xz, left));

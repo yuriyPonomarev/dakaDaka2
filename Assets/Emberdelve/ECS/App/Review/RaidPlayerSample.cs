@@ -1,6 +1,5 @@
 #if (DEVELOPMENT_BUILD || EMBER_RAID_SAMPLE) && !UNITY_EDITOR
 using System;
-using System.Globalization;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -184,6 +183,15 @@ namespace Emberdelve.Review
         private Transform actor;
         private Vector3 origin;
 
+        // Reviews of single features live in Showcase. This is what they use of the sample.
+        private MistReview mist;
+        internal SliceLauncher Game => game;
+        internal Camera View => view;
+        internal RenderTexture Target => target;
+        internal string Folder => folder;
+        internal Keyboard Keys => keyboard;
+        internal Transform Actor => actor;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void StartReview()
         {
@@ -238,20 +246,7 @@ namespace Emberdelve.Review
             // Input reviews read the captured pixels and side views in the same frame. They keep the direct path.
             review.smooth = review.record && args.Contains("-ember-sample-smooth") && (review.look || review.descent) &&
                 !review.archerInput && !review.inventoryInput && !review.impactInput && !review.cryptStairs;
-            review.mistReview = review.smooth && review.descent && args.Contains("-ember-sample-mist");
-            review.mistAlive = args.Contains("-ember-sample-mist-alive");
-            review.mistTour = review.mistReview && args.Contains("-ember-sample-mist-tour");
-            int flyAt = Array.IndexOf(args,"-ember-sample-mist-fly");
-            if (review.mistReview && flyAt >= 0 && flyAt+1 < args.Length)
-                foreach (var leg in args[flyAt+1].Split(','))
-                {
-                    var part = leg.Split(':','-');
-                    review.flights.Add((int.Parse(part[0]),int.Parse(part[1]),int.Parse(part[2])));
-                }
-            int shotsAt = Array.IndexOf(args,"-ember-sample-mist-shots");
-            if (review.mistReview && shotsAt >= 0 && shotsAt+1 < args.Length)
-                review.mistShots = args[shotsAt+1].Split(',',StringSplitOptions.RemoveEmptyEntries)
-                    .Select(shot => shot.Split(':').Select(n => float.Parse(n,CultureInfo.InvariantCulture)).ToArray()).ToList();
+            if (review.smooth && review.descent) review.mist = MistReview.Create(review,args);
             if (args.Contains("-ember-sample-soak"))
             {
                 review.duration = 120;
@@ -260,7 +255,7 @@ namespace Emberdelve.Review
             review.managed = new long[review.duration+1];
             review.total = new long[review.duration+1];
             review.deadline = Time.realtimeSinceStartupAsDouble + (review.lifecycle ? 45 * review.visitLimit : 125 + review.duration);
-            if (review.mistReview) review.deadline += review.mistTour ? 1100 : 540;
+            if (review.mist != null) review.deadline += review.mist.ExtraTime;
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = review.smooth ? VideoRate : -1;
             Application.runInBackground = true;
@@ -666,7 +661,7 @@ namespace Emberdelve.Review
             SavePicture(overlay ? overlay.targetTexture : target,Path.Combine(folder,$"image-{number:D4}.jpg"));
         }
 
-        private void SavePicture(RenderTexture source, string path)
+        internal void SavePicture(RenderTexture source, string path)
         {
             if (System.Threading.Volatile.Read(ref encoding) >= MaxEncoding)
             {
@@ -702,429 +697,6 @@ namespace Emberdelve.Review
                     }
                 });
             });
-        }
-
-        // Mist review (-ember-sample-descent -ember-sample-video -ember-sample-smooth -ember-sample-mist). On every floor the
-        // camera flies low and slowly, with the mist and again without it. One picture per frame keeps flames in real time.
-        // -ember-sample-mist-fly floor:from-to,... names walkable cells, to 0 = as far as 16 m. Otherwise it starts at the hero.
-        // -ember-sample-mist-alive keeps the monsters on the way alive.
-        // -ember-sample-mist-tour flies once through all rooms and deep tiers of floor 1 instead (MistTour.cs).
-        // -ember-sample-mist-shots x:y:z:yaw:pitch,... takes still pictures of floor 1 from these eyes instead, with and without the mist.
-        // On every floor the review also works the mist switch of the J panel. The choice has to survive the way down.
-        private bool mistReview, mistAlive, mistOff, mistTour;
-        private readonly List<(Vector3 Eye, Quaternion Turn, Vector3 Foot)> tourPath = new();
-        private FloorMist mist;
-        private List<float[]> mistShots;
-        private double heroAt;
-        private readonly List<(int Floor, int From, int To)> flights = new();
-        private readonly List<(Vector3 Eye, Quaternion Turn, int Cell)> flight = new();
-        private int leg, wing = -1;
-        private bool flown, worked;
-
-        private void PlaceHero(EntityManager server, int cell, double now, float clear = 24) =>
-            PlaceHero(server,ReadOne<NavGrid>(server).Center(cell),now,clear);
-
-        private void PlaceHero(EntityManager server, Unity.Mathematics.float3 point, double now, float clear)
-        {
-            using var nearby = server.CreateEntityQuery(new EntityQueryDesc {
-                All = new [] { ComponentType.ReadOnly<DamageEvent>() },
-                Any = new [] { ComponentType.ReadOnly<Emberdelve.Components.EnemyBrain>(), ComponentType.ReadOnly<BotTag>() }
-            });
-            using var threats = nearby.ToEntityArray(Allocator.Temp);
-            var tick = ReadOne<NetworkTime>(server).ServerTick;
-            foreach (var enemy in threats)
-            {
-                var at = server.GetComponentData<LocalTransform>(enemy).Position;
-                if (Unity.Mathematics.math.distance(at,point) <= clear)
-                    server.GetBuffer<DamageEvent>(enemy).Add(new DamageEvent {
-                        Tick = tick, Point = at+Unity.Mathematics.math.up(), Amount = 10000 });
-            }
-            var hero = ReadOne<Emberdelve.Components.ConnectionState>(server).Character;
-            var pose = server.GetComponentData<LocalTransform>(hero);
-            pose.Position = point + new Unity.Mathematics.float3(0,.03f,0);
-            server.SetComponentData(hero,pose);
-            heroAt = now;
-        }
-
-        // Whole 1080p frames with and without the mist, each finished on the GPU before the next one starts. The middle one of
-        // all pairs counts: a mean follows the few frames the system was busy with something else.
-        private void MistCost(int floor)
-        {
-            var pixel = new Texture2D(1,1,TextureFormat.RGB24,false);
-            var cost = new double[2];
-            var plain = new List<double>();
-            var extra = new List<double>();
-            for (int round = 0; round < 122; ++round)
-            {
-                for (int k = 0; k < 2; ++k)
-                {
-                    int i = (k+round)&1;
-                    mist.enabled = i > 0;
-                    double before = Time.realtimeSinceStartupAsDouble;
-                    view.Render();
-                    RenderTexture.active = target;
-                    pixel.ReadPixels(new Rect(0,0,1,1),0,0,false);
-                    cost[i] = Time.realtimeSinceStartupAsDouble-before;
-                }
-                if (round == 0) continue;
-                plain.Add(cost[0]);
-                extra.Add(cost[1]-cost[0]);
-            }
-            plain.Sort();
-            extra.Sort();
-            Destroy(pixel);
-            Debug.Log(FormattableString.Invariant($"[RaidSample] mist floor={floor} leg={leg} without={plain[60]*1000:F2}ms mist=+{extra[60]*1000:F2}ms"));
-        }
-
-        private void PlanFlight(NavGrid grid, int from, int to)
-        {
-            ref var nodes = ref grid.Graph.Value.Nodes;
-            int width = grid.Width, clear = Mathf.Max(1,Mathf.RoundToInt(1.3f/grid.Pitch));
-            var open = new bool[nodes.Length];
-            for (int i = 0; i < nodes.Length; ++i)
-            {
-                int x = i%width, z = i/width;
-                if (x < clear || z < clear || x >= width-clear || z >= width-clear) continue;
-                open[i] = true;
-                for (int dz = -clear; dz <= clear && open[i]; ++dz)
-                for (int dx = -clear; dx <= clear && open[i]; ++dx)
-                    open[i] = nodes[i+dz*width+dx].Walkable && Mathf.Abs(nodes[i+dz*width+dx].Height-nodes[i].Height) < .3f;
-            }
-            // The hero may stand closer to a wall than the camera may fly.
-            if (!open[from])
-            {
-                var near = Enumerable.Range(0,nodes.Length).Where(i => open[i]).ToArray();
-                if (near.Length == 0) return;
-                var start = grid.Center(from);
-                from = near.OrderBy(i => Unity.Mathematics.math.distancesq(grid.Center(i),start)).First();
-            }
-            var before = Enumerable.Repeat(-1,nodes.Length).ToArray();
-            var steps = new int[nodes.Length];
-            var queue = new Queue<int>();
-            queue.Enqueue(from);
-            before[from] = from;
-            int last = from;
-            while (queue.Count > 0)
-            {
-                int i = queue.Dequeue();
-                if (to > 0 ? i == to : steps[i]*grid.Pitch >= 16) { last = i; break; }
-                last = i;
-                foreach (int n in new[] { 1,-1,width,-width,width+1,width-1,-width+1,-width-1 })
-                {
-                    int j = i+n;
-                    if (j < 0 || j >= nodes.Length || !open[j] || before[j] >= 0) continue;
-                    before[j] = i;
-                    steps[j] = steps[i]+1;
-                    queue.Enqueue(j);
-                }
-            }
-            var points = new List<Vector3>();
-            var cells = new List<int>();
-            for (int i = last;; i = before[i]) { points.Add((Vector3)grid.Center(i)); cells.Add(i); if (i == from) break; }
-            points.Reverse();
-            cells.Reverse();
-            // Even spacing, then a wide average rounds the corners of the grid.
-            var even = new List<Vector3>();
-            var under = new List<int>();
-            for (int i = 0; i+1 < points.Count; ++i)
-                for (int k = 0; k < 10; ++k) { even.Add(Vector3.Lerp(points[i],points[i+1],k*.1f)); under.Add(cells[i]); }
-            if (even.Count < 30) { Debug.LogWarning($"[RaidSample] short flight {from}-{to}"); return; }
-            int reach = Mathf.RoundToInt(20/grid.Pitch);
-            var soft = even;
-            for (int round = 0; round < 3; ++round)
-            {
-                var source = soft;
-                soft = source.Select((_,i) =>
-                {
-                    int r = Mathf.Min(reach,i,source.Count-1-i);
-                    var sum = Vector3.zero;
-                    for (int k = -r; k <= r; ++k) sum += source[i+k];
-                    return sum/(2*r+1);
-                }).ToList();
-            }
-            float length = 0;
-            var along = soft.Select((p,i) => length += i == 0 ? 0 : Vector3.Distance(p,soft[i-1])).ToArray();
-            Vector3 At(float d)
-            {
-                int i = Mathf.Clamp(Array.BinarySearch(along,d) is var f && f < 0 ? ~f : f,1,along.Length-1);
-                return Vector3.LerpUnclamped(soft[i-1],soft[i],(d-along[i-1])/Mathf.Max(1e-4f,along[i]-along[i-1]));
-            }
-            int frames = Mathf.CeilToInt(length/1.5f*60);
-            for (int k = 0; k <= frames; ++k)
-            {
-                float d = length*Mathf.Lerp(k/(float)frames,Mathf.SmoothStep(0,1,k/(float)frames),.5f);
-                var eye = At(d)+Vector3.up*1.25f;
-                var ahead = At(Mathf.Min(d,length-.5f)+5)-At(Mathf.Min(d,length-.5f));
-                ahead.y = 0;
-                flight.Add((eye,Quaternion.LookRotation(ahead)*Quaternion.Euler(9,0,0),under[Mathf.Clamp(Array.BinarySearch(along,d) is var g && g < 0 ? ~g : g,0,under.Count-1)]));
-            }
-            // The camera stops for four seconds at the end: whatever still moves is the mist.
-            for (int k = 0; k < 240; ++k) flight.Add(flight[^1]);
-            Debug.Log(FormattableString.Invariant($"[RaidSample] flight {from}-{last} {length:F1}m frames={flight.Count}"));
-        }
-
-        // True once every flight of this floor is recorded.
-        private bool Fly(double now, EntityManager server, int floor)
-        {
-            var hero = ReadOne<Emberdelve.Components.ConnectionState>(server).Character;
-            var legs = flights.Where(f => f.Floor == floor).ToList();
-            var grid = ReadOne<NavGrid>(server);
-            if (flights.Count == 0) legs.Add((floor,grid.Index(server.GetComponentData<LocalTransform>(hero).Position),0));
-            if (leg >= legs.Count) { leg = 0; return true; }
-            var health = server.GetComponentData<Health>(hero);
-            health.Value = health.Max;
-            server.SetComponentData(hero,health);
-            float clear = mistAlive ? 0 : 40;
-            if (wing < 0)
-            {
-                mist = FindFirstObjectByType<FloorMist>();
-                if (!mist) throw new InvalidOperationException("No floor mist on this floor");
-                // Every pass starts with a fresh raid clock, or the closing zone would reach the later ones.
-                FreshClock(server);
-                // The second pass repeats the way of the first.
-                if (!mistOff)
-                {
-                    flight.Clear();
-                    PlanFlight(grid,legs[leg].From,legs[leg].To);
-                    if (flight.Count == 0) { ++leg; return false; }
-                }
-                // The whole way is cleared before the first picture. Nobody may fall in front of the camera.
-                if (!mistAlive) for (int k = 0; k < flight.Count-240; k += 60) PlaceHero(server,flight[k].Cell,now,clear);
-                PlaceHero(server,flight[0].Cell,now,clear);
-                wing = 0;
-                return false;
-            }
-            if (wing == 0 && now-heroAt < (mistOff ? 1.5 : 6)) return false;
-            var (eye,turn,cell) = flight[wing];
-            // The hidden hero follows a few steps behind, so rooms and monsters react as in play.
-            if (wing > 0 && wing%45 == 0 && wing < flight.Count-240) PlaceHero(server,cell,now,clear);
-            FlightPicture(eye,turn,$"fly{floor}{(char)('a'+leg)}-{(mistOff ? "off" : "on")}-{wing:D4}",400+leg*50+wing/60f,wing == 0 && !mistOff ? floor : 0,wing == flight.Count-1);
-            if (++wing < flight.Count) return false;
-            wing = -1;
-            if (mistOff) ++leg;
-            mistOff = !mistOff;
-            return false;
-        }
-
-        private void FreshClock(EntityManager server)
-        {
-            using var timer = server.CreateEntityQuery(ComponentType.ReadWrite<RaidClock>());
-            var clock = timer.GetSingleton<RaidClock>();
-            clock.Started = ReadOne<NetworkTime>(server).ServerTick;
-            timer.SetSingleton(clock);
-        }
-
-        private bool TourMist(double now, EntityManager server)
-        {
-            var hero = ReadOne<Emberdelve.Components.ConnectionState>(server).Character;
-            var health = server.GetComponentData<Health>(hero);
-            health.Value = health.Max;
-            server.SetComponentData(hero,health);
-            if (wing < 0)
-            {
-                mist = FindFirstObjectByType<FloorMist>();
-                Debug.Log("[RaidSample] mist tour "+MistTour.Plan(mist.Ground,server.GetComponentData<LocalTransform>(hero).Position,tourPath));
-                PlaceHero(server,(Unity.Mathematics.float3)tourPath[0].Foot,now,500);
-                FreshClock(server);
-                wing = 0;
-                return false;
-            }
-            if (wing == 0 && now-heroAt < 8) return false;
-            if (wing%600 == 599) FreshClock(server);
-            if (wing > 0 && wing%30 == 0) PlaceHero(server,(Unity.Mathematics.float3)tourPath[wing].Foot,now,0);
-            FlightPicture(tourPath[wing].Eye,tourPath[wing].Turn,$"tour-{wing:D5}",400+wing/60f,0,wing == tourPath.Count-1);
-            return ++wing >= tourPath.Count;
-        }
-
-        private bool ShootMist(double now, EntityManager server)
-        {
-            const int rest = 40;
-            if (wing < 0)
-            {
-                mist = FindFirstObjectByType<FloorMist>();
-                MistTour.Dump(mist.Ground,Path.Combine(folder,"ground.bin"));
-                foreach (var room in FindObjectsByType<Transform>(FindObjectsSortMode.None).Where(t => !t.parent && t.name.Contains("Room")))
-                    Debug.Log($"[RaidSample] room {room.name} {room.position}");
-            }
-            int shot = ++wing/rest;
-            if (shot >= mistShots.Count) return true;
-            var at = mistShots[shot];
-            var eye = new Vector3(at[0],at[1],at[2]);
-            if (wing%rest == 0) PlaceHero(server,eye+Vector3.down*1.65f,now,60);
-            // The lamps of the view need a few frames.
-            mistOff = wing%rest == rest-1;
-            view.transform.SetPositionAndRotation(eye,Quaternion.Euler(at[4],at[3],0));
-            if (wing%rest >= rest-2) FlightPicture(eye,Quaternion.Euler(at[4],at[3],0),$"shot{shot:D2}-{(mistOff ? "off" : "on")}",400,mistOff ? 0 : leg = shot+1,false);
-            return false;
-        }
-
-        // The view from a flying camera, without the hero and the HUD. A cost floor above 0 measures the mist first.
-        private void FlightPicture(Vector3 eye, Quaternion turn, string name, float clock, int costFloor, bool last)
-        {
-            var wasEye = view.transform.position;
-            var wasTurn = view.transform.rotation;
-            var active = RenderTexture.active;
-            var body = actor.GetComponentsInChildren<Renderer>().Where(r => !r.forceRenderingOff).ToArray();
-            var hud = FindObjectsByType<Canvas>(FindObjectsSortMode.None).Where(c => c.enabled).ToArray();
-            try
-            {
-                foreach (var part in body) part.forceRenderingOff = true;
-                foreach (var canvas in hud) canvas.enabled = false;
-                mist.Clock = clock;
-                view.transform.SetPositionAndRotation(eye,turn);
-                if (costFloor > 0) MistCost(costFloor);
-                mist.enabled = !mistOff;
-                view.Render();
-                SavePicture(target,Path.Combine(folder,name+".jpg"));
-            }
-            finally
-            {
-                foreach (var part in body) if (part) part.forceRenderingOff = false;
-                foreach (var canvas in hud) if (canvas) canvas.enabled = true;
-                RenderTexture.active = active;
-                mist.enabled = true;
-                mist.Clock = null;
-                // The game hides bodies and lamps outside its camera. It has to see the flight, so the camera stays until the next frame.
-                if (last) view.transform.SetPositionAndRotation(wasEye,wasTurn);
-            }
-        }
-
-        private int switchStep = -1, switched;
-        private double switchAt;
-        private bool mistWanted = true;
-        private Color32[] mistBefore, mistFirst;
-        private readonly List<string> switchShots = new();
-        private float mistLeast = float.MaxValue, mistDrift;
-
-        // J, a click on the switch, J again. Floors 1 and 2 end on the other choice than they started with.
-        private bool SwitchMist(double now, EntityManager server, int floor)
-        {
-            void Require(bool ok, string what) { if (!ok) throw new InvalidOperationException($"Mist switch, floor {floor}, turn {switched}: {what}"); }
-            InputSystem.QueueStateEvent(keyboard,new KeyboardState());
-            if (switchStep < 0)
-            {
-                mist = FindFirstObjectByType<FloorMist>();
-                Require(mist,"no mist");
-                MistTour.Dump(mist.Ground,Path.Combine(folder,$"ground{floor}.bin"));
-                Require(mist.Amount > 0 == mistWanted,"the choice did not come down from the floor above");
-                Require(!RenderSettings.fog,"distance fog is still on");
-                var grid = ReadOne<NavGrid>(server);
-                var way = flights.FirstOrDefault(f => f.Floor == floor);
-                var hero = ReadOne<Emberdelve.Components.ConnectionState>(server).Character;
-                flight.Clear();
-                PlanFlight(grid,way.From > 0 ? way.From : grid.Index(server.GetComponentData<LocalTransform>(hero).Position),way.To);
-                Require(flight.Count > 0,"no way to look along");
-                PlaceHero(server,flight[0].Cell,now,40);
-                using var input = game.Clients[0].EntityManager.CreateEntityQuery(ComponentType.ReadWrite<SliceControl>());
-                var controls = input.GetSingleton<SliceControl>();
-                controls.Aim.x = LongestView(grid,flight[0].Cell);
-                controls.Aim.y = 14;
-                input.SetSingleton(controls);
-                switched = switchStep = 0;
-                switchShots.Clear();
-                mistLeast = float.MaxValue;
-                mistDrift = 0;
-                switchAt = now+2;
-                return false;
-            }
-            if (now < switchAt)
-            {
-                // A running record of the switch, apart from the compared pictures.
-                if (now < switchAt-1.2) return false;
-                view.Render();
-                SavePicture(target,Path.Combine(folder,$"live{floor}-{switchShots.Count:D4}.jpg"));
-                switchShots.Add(FormattableString.Invariant($"{switchShots.Count},{now:F4}"));
-                return false;
-            }
-            switchAt = now+1.2;
-            var window = GameObject.Find("CisternControls/EffectsPanel");
-            switch (switchStep++)
-            {
-                case 0:
-                    mistBefore = MistPicture(floor,"game");
-                    if (switched == 0) mistFirst = mistBefore;
-                    InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.J));
-                    return false;
-                case 1:
-                    Require(window,"J did not open the panel");
-                    MistPicture(floor,"panel");
-                    var toggle = window.transform.Find("Fog/Toggle").GetComponent<Toggle>();
-                    Require(toggle.isOn == mistWanted,"the panel shows another state");
-                    UnityEngine.EventSystems.ExecuteEvents.Execute(toggle.gameObject,
-                        new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current) { button = UnityEngine.EventSystems.PointerEventData.InputButton.Left },
-                        UnityEngine.EventSystems.ExecuteEvents.pointerClickHandler);
-                    mistWanted = !mistWanted;
-                    Require(mist.Amount > 0 == mistWanted,"the click did not reach the mist");
-                    return false;
-                case 2:
-                    MistPicture(floor,"clicked");
-                    InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.J));
-                    return false;
-            }
-            Require(!window,"J did not close the panel");
-            string prefix = "Emberdelve.SceneEffects.v1."+UnityEngine.Hash128.Compute(folder)+".";
-            Require(PlayerPrefs.GetInt(prefix+"Fog.on",-1) == (mistWanted ? 1 : 0),"the choice was not saved");
-            var after = MistPicture(floor,"after");
-            float change = Difference(mistBefore,after);
-            mistLeast = Mathf.Min(mistLeast,change);
-            if (switched == 1) mistDrift = Difference(mistFirst,after);
-            Debug.Log(FormattableString.Invariant($"[RaidSample] mist switch floor={floor} turn={switched} on={mistWanted} change={change:F2}"));
-            switchStep = 0;
-            if (++switched < (floor == 3 ? 2 : 3)) return false;
-            Debug.Log(FormattableString.Invariant($"[RaidSample] mist switch floor={floor} passed: least change={mistLeast:F2}, same choice again={mistDrift:F2}"));
-            Require(mistLeast > 2*mistDrift && mistLeast > .5f,"the picture did not follow the switch");
-            File.WriteAllLines(Path.Combine(folder,$"live{floor}.csv"),switchShots);
-            switchStep = -1;
-            return true;
-        }
-
-        // The heading with the most open floor ahead.
-        private static float LongestView(NavGrid grid, int cell)
-        {
-            ref var nodes = ref grid.Graph.Value.Nodes;
-            var from = grid.Center(cell);
-            float best = 0, longest = -1;
-            for (float yaw = 0; yaw < 360; yaw += 10)
-            {
-                var way = (Unity.Mathematics.float3)(Quaternion.Euler(0,yaw,0)*Vector3.forward);
-                float far = 0;
-                while (far < 25)
-                {
-                    int next = grid.Index(from+way*(far+.4f));
-                    if (next < 0 || !nodes[next].Walkable || Mathf.Abs(nodes[next].Height-from.y) > 1) break;
-                    far += .4f;
-                }
-                if (far > longest) { longest = far; best = yaw; }
-            }
-            return best;
-        }
-
-        // The mist holds still in the compared pictures, so only the switch can change it.
-        private Color32[] MistPicture(int floor, string name)
-        {
-            mist.Clock = 300;
-            view.Render();
-            mist.Clock = null;
-            SavePicture(target,Path.Combine(folder,$"switch{floor}-{switched}-{name}.jpg"));
-            var prior = RenderTexture.active;
-            var small = RenderTexture.GetTemporary(320,180,0);
-            Graphics.Blit(target,small);
-            RenderTexture.active = small;
-            var copy = new Texture2D(320,180,TextureFormat.RGB24,false);
-            copy.ReadPixels(new Rect(0,0,320,180),0,0,false);
-            RenderTexture.active = prior;
-            RenderTexture.ReleaseTemporary(small);
-            var pixels = copy.GetPixels32();
-            Destroy(copy);
-            return pixels;
-        }
-
-        // Mean difference of a colour channel, 0 to 255.
-        private static float Difference(Color32[] a, Color32[] b)
-        {
-            double sum = 0;
-            for (int i = 0; i < a.Length; ++i) sum += Math.Abs(a[i].r-b[i].r)+Math.Abs(a[i].g-b[i].g)+Math.Abs(a[i].b-b[i].b);
-            return (float)(sum/a.Length/3);
         }
 
         private bool FinishSmooth()
@@ -1264,7 +836,7 @@ namespace Emberdelve.Review
         }
         private List<Crossing> crossings;
 
-        private static T ReadOne<T>(EntityManager em) where T : unmanaged, IComponentData
+        internal static T ReadOne<T>(EntityManager em) where T : unmanaged, IComponentData
         {
             using var q = em.CreateEntityQuery(ComponentType.ReadOnly<T>());
             return q.GetSingleton<T>();
@@ -1277,13 +849,11 @@ namespace Emberdelve.Review
             if (descentStep == 0)
             {
                 if (now-start < 4 || rendered < 10) return;
-                if (mistReview && sourceFloor == 1)
+                if (mist != null && sourceFloor == 1)
                 {
-                    if (mistShots != null) { if (ShootMist(now,server)) Stop(0); return; }
-                    if (mistTour) { if (TourMist(now,server)) Stop(0); return; }
-                    if (!flown && !(flown = Fly(now,server,1))) return;
-                    if (flights.Count > 0 && flights.All(f => f.Floor == 1)) { Stop(0); return; }
-                    if (!SwitchMist(now,server,1)) return;
+                    var progress = mist.Run(now,server,1);
+                    if (progress == MistReview.Progress.AllDone) Stop(0);
+                    if (progress != MistReview.Progress.FloorDone) return;
                 }
                 using var timer = server.CreateEntityQuery(ComponentType.ReadWrite<RaidClock>());
                 var clock = timer.GetSingleton<RaidClock>();
@@ -1342,7 +912,7 @@ namespace Emberdelve.Review
                 uint visible = ReadOne<FloorBuilt>(client).Fingerprint;
                 var transit = ReadOne<FloorTransit>(server);
                 int number = ReadOne<RaidClock>(server).Floor;
-                if (transit.TimedOut || descentStep == 3 && now-start > 65) throw new TimeoutException("Floor "+sourceFloor+" transit");
+                if (transit.TimedOut || now-start > 65 && (mist == null || descentStep == 3)) throw new TimeoutException("Floor "+sourceFloor+" transit");
                 crossings.Add(new Crossing {
                     source = sourceFloor, frame = Time.frameCount, pictures = rendered-previous,
                     server = number, client = raid.Floor, collections = GC.CollectionCount(0),
@@ -1358,7 +928,7 @@ namespace Emberdelve.Review
                     if (!blocked) throw new InvalidOperationException("Input active during descent");
                     ++curtainFrames;
                 }
-                if (record && !mistReview && descentStep == 3)
+                if (record && mist == null && descentStep == 3)
                     Capture(now-firstHold,game.ChangingFloor ? "loading"+(sourceFloor+1) : "approach"+sourceFloor);
                 if (descentStep == 3 && !transit.Active && !game.ChangingFloor && !blocked && live && number == sourceFloor+1 &&
                     raid.Floor == number && visible == built)
@@ -1367,18 +937,13 @@ namespace Emberdelve.Review
                     arrivalRender = rendered;
                     descentStep = 4;
                 }
-                if (descentStep == 4 && record && !mistReview)
+                if (descentStep == 4 && record && mist == null)
                     Capture(now-firstHold, "floor"+number);
                 if (descentStep == 4 && now-arrivedAt >= 2 && rendered-arrivalRender >= 10)
                 {
-                    if (!live || raid.Floor != number || visible != built || !actor || curtainFrames == 0 || game.ChangingFloor || blocked && !mistReview)
+                    if (!live || raid.Floor != number || visible != built || !actor || curtainFrames == 0 || game.ChangingFloor || blocked && mist == null)
                         throw new InvalidOperationException("Arrival did not persist");
-                    if (mistReview)
-                    {
-                        if (!worked && !(worked = SwitchMist(now,server,number))) return;
-                        if (!Fly(now,server,number)) return;
-                        worked = false;
-                    }
+                    if (mist != null && mist.Run(now,server,number) == MistReview.Progress.Working) return;
                     Debug.Log($"[RaidSample] floor={number} holdToReady={arrivedAt-start:F3} loadingFrames={curtainFrames} renderedAfter={rendered-arrivalRender}");
                     if (++sourceFloor == 3)
                     {
@@ -1603,14 +1168,14 @@ namespace Emberdelve.Review
             var block = new MaterialPropertyBlock();
             fog.GetPropertyBlock(block);
             float oldFog = block.GetFloat("_FogAmount");
-            float mist = FindFirstObjectByType<FloorMist>().Amount;
+            float floorMist = FindFirstObjectByType<FloorMist>().Amount;
             var wall = surfaces.First(r=>r.name == "Architecture" && r.sharedMaterials.Length > 1);
             wall.GetPropertyBlock(block,0);
             float noise = block.GetFloat("_NoiseAmount");
             var moon = lights.First(l=>l.type == LightType.Directional && l.enabled);
             string prefix = "Emberdelve.SceneEffects.v1."+UnityEngine.Hash128.Compute(folder)+".";
             int saved = PlayerPrefs.GetInt(prefix+"Fog.on",-1);
-            Debug.Log($"[RaidFX] {phase} hdr={view.allowHDR} post={data.renderPostProcessing} depth={data.requiresDepthTexture} dither={data.dithering} far={view.farClipPlane} lights={active.Length} shadowCasters={active.Count(l=>l.shadows!=LightShadows.None)} moon={moon.shadowStrength} fog={mist} noise={noise} oldFog={oldFog} grain={grain.intensity.value}/{grain.response.value} bloom={bloom.intensity.value} exposure={grade.postExposure.value} tone={tone.mode.value} fogSaved={saved}");
+            Debug.Log($"[RaidFX] {phase} hdr={view.allowHDR} post={data.renderPostProcessing} depth={data.requiresDepthTexture} dither={data.dithering} far={view.farClipPlane} lights={active.Length} shadowCasters={active.Count(l=>l.shadows!=LightShadows.None)} moon={moon.shadowStrength} fog={floorMist} noise={noise} oldFog={oldFog} grain={grain.intensity.value}/{grain.response.value} bloom={bloom.intensity.value} exposure={grade.postExposure.value} tone={tone.mode.value} fogSaved={saved}");
         }
 
         private void EffectsTour(double t)

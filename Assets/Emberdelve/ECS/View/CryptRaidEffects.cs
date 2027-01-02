@@ -71,13 +71,13 @@ namespace DakaDaka.CryptDemo
         readonly Dictionary<Transform,MiniMapModuleData> rooms = new();
         readonly Dictionary<Material,Material> replacements = new();
         Camera clientCamera;
-        FloorMist floorMist;
+        FloorEffectsMenu menu;
         CisternEffects controls;
 
-        public void Bind(Camera camera, FloorMist floorMist)
+        public void Bind(Camera camera, FloorEffectsMenu raidMenu)
         {
             clientCamera = camera;
-            this.floorMist = floorMist;
+            menu = raidMenu;
             // Match the dungeon camera's depth projection for the contact AO.
             previousFar = camera.farClipPlane;
             camera.farClipPlane = 240f;
@@ -105,9 +105,8 @@ namespace DakaDaka.CryptDemo
             if (controls) controls.SetRooms(masonry.ToArray(),candles.ToArray());
         }
 
-        public bool Menu(bool available, bool toggle, bool dismiss) =>
-            controls && controls.ClientMenu(available,toggle,dismiss);
         Material haze;
+        ContactShadingPass contact;
         Camera source;
         System.Action restoreLight;
         VolumeProfile profile;
@@ -190,6 +189,11 @@ namespace DakaDaka.CryptDemo
             haze = Copy(mist.sharedMaterial);
             mist.sharedMaterial = haze;
             mist.enabled = true;
+            if (clientCamera)
+            {
+                contact = new ContactShadingPass(mist);
+                mist.forceRenderingOff = true;
+            }
             UseCamera(camera);
 
             controls = gameObject.AddComponent<CisternEffects>();
@@ -197,7 +201,7 @@ namespace DakaDaka.CryptDemo
             controls.SetRooms(masonry.ToArray(),candles.ToArray());
             controls.classicFloor = stone;
             controls.mist = mist;
-            controls.floorMist = floorMist;
+            controls.raidMenu = menu;
             controls.grading = grading;
             controls.moon = moon;
             controls.toneShader = tone;
@@ -295,6 +299,11 @@ namespace DakaDaka.CryptDemo
             // The final eye pose can change after LateUpdate in an ECS client.
             if (!haze || camera != (clientCamera ? clientCamera : Camera.main)) return;
             if (camera != source) UseCamera(camera);
+            if (contact != null)
+            {
+                camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(contact);
+                return;
+            }
             // Keep the fullscreen shading quad in view without parenting it to the player camera.
             var t = camera.transform;
             mist.transform.SetPositionAndRotation(t.position + t.forward,t.rotation);

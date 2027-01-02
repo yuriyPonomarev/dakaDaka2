@@ -23,7 +23,7 @@ namespace DakaDaka.CryptDemo
         readonly UI.Slider[] sliders = new UI.Slider[EffectCount];
         readonly UI.Text[] values = new UI.Text[EffectCount];
         readonly UI.Text[] titles = new UI.Text[EffectCount];
-        readonly UI.Text allLabel, currentFloor, classicFloor;
+        UI.Text allLabel, currentFloor, classicFloor;
         public bool ClassicFloor { get; private set; }
         readonly RectTransform window, hint;
         readonly bool raid;
@@ -52,7 +52,7 @@ namespace DakaDaka.CryptDemo
 
         public Canvas Canvas { get; }
 
-        public CisternPanel(Transform parent, Action onChange, UnityAction close, bool hasWater, bool raidStone, bool mistOnly)
+        public CisternPanel(Transform parent, Action onChange, UnityAction close, EffectsPanelKind kind)
         {
             apply = onChange;
             Canvas = UiFactory.EnsureCanvas("CisternControls", 950);
@@ -64,26 +64,33 @@ namespace DakaDaka.CryptDemo
 
             hint = Surface(Canvas.transform,"Shortcut",Ink,0,0,151,35);
             Dock(hint);
-            raid = raidStone || mistOnly;
+            raid = kind is EffectsPanelKind.Raid or EffectsPanelKind.RaidPreview or EffectsPanelKind.MistOnly;
             Surface(hint,"Edge",Brass,0,0,3,35);
             Text(hint,"Key","J",Brass,17,14,0,19,35,true);
             Text(hint,"Hint","Эффекты",Paper,16,42,0,103,35);
 
-            float stoneRow = raidStone ? 72 : 0;
-            float gap = (hasWater ? 0 : 72) - stoneRow;
-            window = Surface(Canvas.transform,"EffectsPanel",Ink,0,0,Width,mistOnly ? 104 : Height-gap);
+            window = Surface(Canvas.transform,"EffectsPanel",Ink,0,0,Width,Height);
             Dock(window);
             Surface(window,"Edge",Brass,0,0,Width,3);
             Text(window,"Title","Эффекты сцены",Paper,23,20,10,285,38,true);
             ActionButton("Close","Скрыть   J",close,310,14,101,32);
-            if (mistOnly)
-            {
-                // Floors 2 and 3 share this one setting with floor 1.
-                Row(Effect.Fog,"Туман по полу",58);
-                Refresh();
-                Show(false);
-                return;
-            }
+            window.sizeDelta = new Vector2(Width,kind == EffectsPanelKind.MistOnly ? BuildMistRow() : BuildScene(kind));
+            Refresh();
+            Show(false);
+        }
+
+        float BuildMistRow()
+        {
+            Row(Effect.Fog,"Туман по полу",58);
+            return 104;
+        }
+
+        float BuildScene(EffectsPanelKind kind)
+        {
+            bool hasWater = kind == EffectsPanelKind.WaterStudy;
+            bool raidStone = kind is EffectsPanelKind.Raid or EffectsPanelKind.RaidPreview;
+            float stoneRow = raidStone ? 72 : 0;
+            float gap = (hasWater ? 0 : 72) - stoneRow;
             Group("КАМЕНЬ",54);
             Row(Effect.Noise,"Процедурный шум",78);
             Row(Effect.Normals,"Карта нормалей",114);
@@ -107,15 +114,15 @@ namespace DakaDaka.CryptDemo
             }
             Row(Effect.Fresnel,"Эффект Френеля",398-gap);
             Group("АТМОСФЕРА И ЦВЕТ",442-gap);
-            Row(Effect.Fog,raidStone ? "Туман по полу" : "Объёмный туман",466-gap);
+            if (kind != EffectsPanelKind.RaidPreview) Row(Effect.Fog,raidStone ? "Туман по полу" : "Объёмный туман",466-gap);
+            else gap += 36; // no fog there
             Row(Effect.Bloom,"Свечение (Bloom)",502-gap);
             Row(Effect.ACES,"Тональная кривая ACES",538-gap);
             Row(Effect.Brightness,"Общая яркость",574-gap);
             Row(Effect.Contrast,"Контраст света и тени",610-gap);
             allLabel = ActionButton("SwitchAll","",()=>SetAll(false),18,650-gap,192,33);
             ActionButton("Reset","Сбросить",()=>SetAll(true),220,650-gap,192,33);
-            Refresh();
-            Show(false);
+            return Height-gap;
         }
 
         static int DefaultValue(Effect effect) => effect switch

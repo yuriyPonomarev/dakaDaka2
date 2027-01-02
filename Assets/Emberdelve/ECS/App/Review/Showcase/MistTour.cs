@@ -19,7 +19,7 @@ namespace Emberdelve.Review
             const int count = Width * Width * 2;
             float pitch = ground.Texel * Stride;
             int Column(int node) { int c = node / 2; return (c / Width * Stride + Stride / 2) * MistGround.Size + c % Width * Stride + Stride / 2; }
-            float Height(int node) => (node & 1) == 0 ? ground.Upper[Column(node)] : ground.Lower[Column(node)];
+            float Height(int node) => (node & 1) == 0 ? ground.ReviewUpper[Column(node)] : ground.ReviewLower[Column(node)];
             Vector3 Foot(int node)
             {
                 int i = Column(node);
@@ -28,15 +28,15 @@ namespace Emberdelve.Review
             }
             var valid = new bool[count];
             for (int i = 0; i < count; ++i)
-                valid[i] = ground.Open[Column(i)] && ((i & 1) == 0 || ground.Lower[Column(i)] < ground.Upper[Column(i)] - .5f);
+                valid[i] = ground.ReviewOpen[Column(i)] && ((i & 1) == 0 || ground.ReviewLower[Column(i)] < ground.ReviewUpper[Column(i)] - .5f);
             bool Clear(int a, int b)
             {
                 Vector3 from = Foot(a), to = Foot(b);
                 for (int k = 1; k < 5; ++k)
                 {
                     var at = Vector3.Lerp(from, to, k / 5f);
-                    int i = ground.Column(new float2(at.x, at.z));
-                    if (!ground.Open[i] || Mathf.Min(Mathf.Abs(ground.Upper[i] - at.y), Mathf.Abs(ground.Lower[i] - at.y)) > .4f) return false;
+                    int i = MistGround.ColumnAt(new float2(at.x, at.z), ground.Origin, ground.Texel);
+                    if (!ground.ReviewOpen[i] || Mathf.Min(Mathf.Abs(ground.ReviewUpper[i] - at.y), Mathf.Abs(ground.ReviewLower[i] - at.y)) > .4f) return false;
                 }
                 return true;
             }
@@ -99,7 +99,7 @@ namespace Emberdelve.Review
                 if (first.Cost[i] == int.MaxValue) continue;
                 int x = i / 2 % Width, z = i / 2 / Width, span = Width / 3, room = Mathf.Min(x / span, 2) + Mathf.Min(z / span, 2) * 3;
                 float h = Height(i);
-                bool gallery = h > 1.5f && (i & 1) == 0 && ground.Bare[Column(i)];
+                bool gallery = h > 1.5f && (i & 1) == 0 && ground.ReviewBare[Column(i)];
                 if (Mathf.Abs(h) > .6f && h > -1.5f && !gallery) continue;
                 int key = room + (gallery ? 18 : h < -1.5f ? 9 : 0);
                 size[key]++;
@@ -131,7 +131,7 @@ namespace Emberdelve.Review
             var line = new List<Vector3>();
             for (int i = 0; i + 1 < nodes.Count; ++i)
                 for (int k = 0; k < 5; ++k) line.Add(Vector3.Lerp(Foot(nodes[i]), Foot(nodes[i + 1]), k / 5f));
-            line = Soften(line, 5, 2);
+            line = WalkPath.Soften(line, 5, 2);
             var along = new float[line.Count];
             for (int i = 1; i < line.Count; ++i) along[i] = along[i - 1] + Vector3.Distance(line[i], line[i - 1]);
             float length = along[^1];
@@ -168,13 +168,13 @@ namespace Emberdelve.Review
         {
             using var file = new System.IO.BinaryWriter(System.IO.File.Create(path));
             file.Write(MistGround.Size); file.Write(ground.Texel); file.Write(ground.Origin.x); file.Write(ground.Origin.y);
-            foreach (float h in ground.Upper) file.Write(h);
-            foreach (float h in ground.Lower) file.Write(h);
-            foreach (bool open in ground.Open) file.Write(open);
-            foreach (bool bare in ground.Bare) file.Write(bare);
-            foreach (var f in ground.Flights)
+            foreach (float h in ground.ReviewUpper) file.Write(h);
+            foreach (float h in ground.ReviewLower) file.Write(h);
+            foreach (bool open in ground.ReviewOpen) file.Write(open);
+            foreach (bool bare in ground.ReviewBare) file.Write(bare);
+            foreach (var f in ground.ReviewFlights)
                 Debug.Log(FormattableString.Invariant($"[RaidSample] flight top={f.Top.x:F2}:{f.Top.y:F2}:{f.Top.z:F2} bottom={f.Bottom.x:F2}:{f.Bottom.y:F2}:{f.Bottom.z:F2} width={f.Width:F2} openLeft={f.OpenLeft:F2} openRight={f.OpenRight:F2}"));
-            Debug.Log(FormattableString.Invariant($"[RaidSample] mist ground span={ground.Span} bare={ground.Bare.Count(b => b)} stairs={ground.Flights.Count} puffs={ground.Falls.vertexCount / 4}"));
+            Debug.Log(FormattableString.Invariant($"[RaidSample] mist ground span={ground.Span} bare={ground.ReviewBare.Count(b => b)} stairs={ground.ReviewFlights.Count} puffs={ground.Falls.vertexCount / 4}"));
         }
 
         private static float[] Smooth(float[] source, int reach)
@@ -186,22 +186,6 @@ namespace Emberdelve.Review
                 int r = Math.Min(reach, Math.Min(k, source.Length - 1 - k));
                 return (float)((sum[k + r + 1] - sum[k - r]) / (2 * r + 1));
             }).ToArray();
-        }
-
-        private static List<Vector3> Soften(List<Vector3> line, int reach, int rounds)
-        {
-            for (int round = 0; round < rounds; ++round)
-            {
-                var source = line;
-                line = source.Select((_, i) =>
-                {
-                    int r = Mathf.Min(reach, Mathf.Min(i, source.Count - 1 - i));
-                    var sum = Vector3.zero;
-                    for (int k = -r; k <= r; ++k) sum += source[i + k];
-                    return sum / (2 * r + 1);
-                }).ToList();
-            }
-            return line;
         }
     }
 }
