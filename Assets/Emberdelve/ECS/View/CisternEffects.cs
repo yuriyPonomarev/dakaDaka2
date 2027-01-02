@@ -28,7 +28,7 @@ namespace DakaDaka.CryptDemo
         Texture raidDetail;
         bool usingClassicFloor;
         // Fullscreen contact shading. The study scenes also draw their fog in it, the raid has FloorMist.
-        internal Renderer mist;
+        internal Renderer contactShading;
         // The raid has one J panel for all its floors. Other scenes make their own.
         internal Emberdelve.View.FloorEffectsMenu raidMenu;
         ISceneEffectsPanel panel;
@@ -62,7 +62,7 @@ namespace DakaDaka.CryptDemo
             fullBloom = bloom.intensity.value;
             fullShadow = moon.shadowStrength;
             tone = new TonePass(toneShader);
-            if (water) mist = water.mist.GetComponent<Renderer>();
+            if (water) contactShading = water.mist.GetComponent<Renderer>();
             if (classicFloor) raidDetail = classicFloor.GetTexture("_Relief");
             if (raidMenu)
             {
@@ -186,7 +186,7 @@ namespace DakaDaka.CryptDemo
             block.Clear();
             block.SetFloat("_AOAmount",Level(Effect.AO));
             block.SetFloat("_FogAmount",rooms == null ? Level(Effect.Fog) : 0f);
-            if (mist) mist.SetPropertyBlock(block);
+            if (contactShading) contactShading.SetPropertyBlock(block);
             moon.shadowStrength = fullShadow * Level(Effect.Shadows);
             moon.shadows = moon.shadowStrength > 0 ? LightShadows.Soft : LightShadows.None;
             bloom.intensity.value = fullBloom * Level(Effect.Bloom);

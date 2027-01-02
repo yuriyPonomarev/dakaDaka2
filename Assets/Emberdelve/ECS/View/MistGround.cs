@@ -34,6 +34,8 @@ namespace Emberdelve.View
         private const float Deep = -1.5f;
         /// <summary>A pit that is not deeper than this is only a sunken hall. Its mist is thinner and stays under the blocks that stand there.</summary>
         private const float SunkenHall = -2f;
+        /// <summary>A gallery or a platform higher than this stays bare.</summary>
+        private const float UpperLevel = 1.2f;
         /// <summary>Blocks and parapets of a sunken hall have their tops lower than this.</summary>
         private const float BlocksBelow = -.3f;
         /// <summary>A surface between these heights closes a column at the main floor, whether one can stand on it or not.</summary>
@@ -46,14 +48,16 @@ namespace Emberdelve.View
         public readonly float Texel, Width;
 
         private NativeArray<bool> wall;
-        private NativeArray<float> floor;
-        private readonly float[] upper = new float[ColumnCount], lower = new float[ColumnCount];
+        private NativeArray<float> floor, lower;
+        private readonly float[] upper = new float[ColumnCount];
         private readonly bool[] bare = new bool[ColumnCount];
 
         /// <summary>Walls, without furniture.</summary>
         public NativeArray<bool>.ReadOnly Wall => wall.AsReadOnly();
         /// <summary>The floor the mist lies on here: the main floor, or else the pit.</summary>
         public NativeArray<float>.ReadOnly Floor => floor.AsReadOnly();
+        /// <summary>The lowest floor here. The same as <see cref="Floor"/> where there is one.</summary>
+        public NativeArray<float>.ReadOnly Lower => lower.AsReadOnly();
         /// <summary>r walls nearby. b lowered floors, which gather mist. a low mist: a sunken hall, or stairs down into a pit nearby. g is left for the props.</summary>
         public Color32[] Surroundings { get; private set; }
 
@@ -75,7 +79,7 @@ namespace Emberdelve.View
 #if DEVELOPMENT_BUILD || EMBER_RAID_SAMPLE
         // Only for the recordings (Review/Showcase).
         internal float[] ReviewUpper => upper;
-        internal float[] ReviewLower => lower;
+        internal NativeArray<float>.ReadOnly ReviewLower => Lower;
         internal bool[] ReviewBare => bare;
         internal readonly bool[] ReviewOpen = new bool[ColumnCount];
         internal readonly List<(Vector3 Top, Vector3 Bottom, float Width, float OpenRight, float OpenLeft)> ReviewFlights = new();
@@ -90,6 +94,7 @@ namespace Emberdelve.View
             {
                 wall = new NativeArray<bool>(ColumnCount, Allocator.Persistent);
                 floor = new NativeArray<float>(ColumnCount, Allocator.Persistent);
+                lower = new NativeArray<float>(ColumnCount, Allocator.Persistent);
                 Read(grid, rooms);
             }
             catch
@@ -104,7 +109,6 @@ namespace Emberdelve.View
             using var heights = new NativeArray<float>(ColumnCount * MaxSurfaces, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
             using var counts = new NativeArray<byte>(ColumnCount, Allocator.TempJob);
             using var upperTier = new NativeArray<float>(ColumnCount, Allocator.TempJob);
-            using var lowerTier = new NativeArray<float>(ColumnCount, Allocator.TempJob);
             using var open = new NativeArray<bool>(ColumnCount, Allocator.TempJob);
             using var wallGap = new NativeArray<float>(ColumnCount, Allocator.TempJob);
             using var slopes = new NativeArray<float4>(ColumnCount * 2, Allocator.TempJob);
@@ -120,9 +124,9 @@ namespace Emberdelve.View
             using var surroundings = new NativeArray<Color32>(MapSize * MapSize, Allocator.TempJob);
 
             var probe = new Probe { Rooms = rooms, Origin = Origin, Texel = Texel };
-            var tiers = new Tiers { Upper = upperTier, Lower = lowerTier, Open = open };
+            var tiers = new Tiers { Upper = upperTier, Lower = lower, Open = open };
             var job = new Columns { Probe = probe, Heights = heights, Counts = counts, Lid = lid }.Schedule(Size, 8);
-            job = new Reach { Grid = grid, Origin = Origin, Texel = Texel, Heights = heights, Counts = counts, Upper = upperTier, Lower = lowerTier,
+            job = new Reach { Grid = grid, Origin = Origin, Texel = Texel, Heights = heights, Counts = counts, Upper = upperTier, Lower = lower,
                 Open = open, Wall = wall, WallGap = wallGap }.Schedule(job);
             job = new Slopes { Texel = Texel, Tiers = tiers, Result = slopes }.Schedule(Size, 8, job);
             job = new Stairs { Tiers = tiers, Slope = slopes, Result = stairs }.Schedule(Size, 8, job);
@@ -137,7 +141,6 @@ namespace Emberdelve.View
             JobHandle.CombineDependencies(rims, job).Complete();
 
             upperTier.CopyTo(upper);
-            lowerTier.CopyTo(lower);
             for (int i = 0; i < ColumnCount; ++i) bare[i] = bareTiers[i * 2];
 #if DEVELOPMENT_BUILD || EMBER_RAID_SAMPLE
             open.CopyTo(ReviewOpen);
@@ -162,6 +165,7 @@ namespace Emberdelve.View
             CoreUtils.Destroy(Falls);
             if (wall.IsCreated) wall.Dispose();
             if (floor.IsCreated) floor.Dispose();
+            if (lower.IsCreated) lower.Dispose();
         }
 
         /// <summary>The floor something with its foot at this height stands on.</summary>

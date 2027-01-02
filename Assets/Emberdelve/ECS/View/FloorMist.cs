@@ -98,7 +98,7 @@ namespace Emberdelve.View
             if (pass == null || camera != eye || Amount <= 0) return;
             var colour = tint.linear;
             colour.a = Pickup;
-            if (!pass.Prepare(ground, props.Map, lamps.Bake(), colour, new Vector4(density * Amount, Height, Ragged, deep), Now)) return;
+            if (!pass.Prepare(ground, props.Map, lamps.Bake(), lamps.Heat, colour, new Vector4(density * Amount, Height, Ragged, deep), Now)) return;
             camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(pass);
         }
     }

@@ -33,7 +33,7 @@ namespace Emberdelve.View
 
         private void Apply()
         {
-            mist.Amount = Panel.Value(Effect.Fog) / 100f;
+            mist.Amount = Panel.Value(Effect.FloorMist) / 100f;
             Changed?.Invoke();
         }
 

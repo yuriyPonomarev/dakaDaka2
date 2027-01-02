@@ -442,7 +442,7 @@ namespace DakaDaka.CryptDemo.EditorTools
             m.solidStart = solidsBefore;
             raidFlames.Clear();   // the probe built this module too
             MiniCatalog[index].build(m);
-            MiniFogs(m);
+            if (!miniRaidLook) MiniFogs(m);
             Shell(m);
             if (miniRaidLook) BakeGuideLamps(m);
             Mesh mesh = ModuleArchitecture(m);
@@ -463,12 +463,16 @@ namespace DakaDaka.CryptDemo.EditorTools
                 go.AddComponent<BoxCollider>().size = solids[i].max - solids[i].min;
             }
             solids.RemoveRange(solidsBefore, solids.Count - solidsBefore);
-            if (miniFogMat == null) miniFogMat = MiniFogMaterial(miniContainer);
-            MiniFogBanks(root.transform, new[] { m }, miniFogMat);
             if (miniRaidLook)
             {
+                // The raid has FloorMist instead of fog particles.
                 RaidModule(root, m);
                 tris += m.vessels.Bake(root, stoneMat, null);
+            }
+            else
+            {
+                if (miniFogMat == null) miniFogMat = MiniFogMaterial(miniContainer);
+                MiniFogBanks(root.transform, new[] { m }, miniFogMat);
             }
 
             var data = root.AddComponent<MiniMapModuleData>();

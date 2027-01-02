@@ -362,12 +362,10 @@ namespace Emberdelve.View
                         }
                     }
                 }
-                // The mist on the floor replaces the distance fog. The effects of floor 1 remember that of the scene before.
-                if (eye) RenderSettings.fog = false;
             }
             int visible = 0;
             // Draw the starting rooms first, then prepare the rest one per frame.
-            // Static crypt lights and mist must survive room changes, including
+            // Static crypt lights must survive room changes, including
             // shadows and light spilling from a room behind the player.
             int pending = -1;
             RoomPlacement placement = default;

@@ -27,6 +27,7 @@ Shader "Hidden/Emberdelve/FloorMist"
         float4 _MistGround; // lowest and highest main floor, lowest and highest pit
         TEXTURE2D(_MistNoise);
         TEXTURE2D(_MistLight); // light of all lamps on the layer, walls included (MistLamps.cs)
+        TEXTURE2D(_MistHeat); // how much the fires dry the mist up, r on the main floor, g on the lowest (MistLamps.cs)
         TEXTURE2D(_MistMap); // r walls nearby, g props standing here, b how far this spot lies under the main floor, a low mist in a pit (MistProps.cs)
         TEXTURE2D(_MistFloor); // r height of the main floor, g how much of its layer is here, b and a the same for the pits (MistGround.cs)
 
@@ -67,9 +68,12 @@ Shader "Hidden/Emberdelve/FloorMist"
         // Light of the lamps that the mist scatters towards the eye. a: how far the main floor lies lower here.
         float4 Glow(float3 p) { return SAMPLE_TEXTURE2D_LOD(_MistGlow, sampler_LinearClamp, (p.xz - _MistRoom.xy) * _MistRoom.z, 0); }
 
+        // Share of the drops that the heat of the fires leaves. x main floor, y the lowest.
+        float2 Undried(float2 xz) { return exp(-max(SAMPLE_TEXTURE2D_LOD(_MistHeat, sampler_LinearClamp, (xz - _MistRoom.xy) * _MistRoom.z, 0).rg, 0)); }
+
         struct Maps { float4 banks : SV_Target0; float4 glow : SV_Target1; };
 
-        float2 BankOf(float2 xz, float4 map, float pit)
+        float2 BankOf(float2 xz, float4 map, float pit, float undried)
         {
             // Everything drifts slowly in different directions and curls a little. The pits have a pattern of their own.
             float clock = _MistRoom.w;
@@ -89,6 +93,10 @@ Shader "Hidden/Emberdelve/FloorMist"
             // Around barrels, chests and rubble it creeps up unevenly.
             lift += map.g * .55 * wisp;
             dense *= (1 + map.g * .7) * lerp(1, _MistShape.w, low) * lerp(1, lerp(.05 + .35 * sunk, 1, bald), _MistShape.z);
+            // Towards a fire the drops evaporate: the mist thins out and sinks, in wisps and without an edge.
+            undried = pow(undried, .6 + .8 * wisp);
+            lift *= lerp(.45, 1, undried);
+            dense *= undried;
             // In a pit no bank stands over the last steps of the stairs, in a sunken hall none over the blocks there.
             return float2(clamp(3 * lift, .1, _MistShape.y * TALLEST) * (1 - .55 * pit * map.a), dense);
         }
@@ -98,7 +106,8 @@ Shader "Hidden/Emberdelve/FloorMist"
             float4 map = MistMap(xz);
             float3 light = SAMPLE_TEXTURE2D_LOD(_MistLight, sampler_LinearClamp, (xz - _MistRoom.xy) * _MistRoom.z, 0).rgb;
             Maps maps;
-            maps.banks = float4(BankOf(xz, map, 0), BankOf(xz, map, 1));
+            float2 undried = Undried(xz);
+            maps.banks = float4(BankOf(xz, map, 0, undried.x), BankOf(xz, map, 1, undried.y));
             maps.glow = float4(max(light, 0) * (.86 + .28 * Puffs(xz * .16 + _MistRoom.w * float2(2.1, 1.6))), map.b);
             return maps;
         }
@@ -352,7 +361,8 @@ Shader "Hidden/Emberdelve/FloorMist"
                         float rise = abs(y.x - y.y), mean = saturate(1 - max(here.x, 0) / top);
                         float part = rise > .02 && min(y.x, y.y) > 0 ? abs(rest.x * rest.x * rest.x - rest.y * rest.y * rest.y) * top / (3 * rise) : mean * mean;
                         float amount = part * (.34 + .42 * puff) * end.x * end.y * here.w * saturate((here.x + .3) / .15) * saturate((at - .4) / 1.1) * Far(at) * (t - last);
-                        sum += float4(Glow(eyeWS + rayWS * at).rgb, 1) * amount;
+                        float3 place = eyeWS + rayWS * at;
+                        sum += float4(Glow(place).rgb, 1) * (amount * Undried(place.xz).y);
                     }
                     last = t;
                     before = now;

@@ -429,7 +429,7 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: Mist
+  m_Name: ContactShading
   m_Shader: {fileID: 4800000, guid: 6338655efb712be40bfe86c53e947b05, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0

@@ -346,7 +346,7 @@ namespace Emberdelve.Review
                 case 1:
                     Require(window,"J did not open the panel");
                     SwitchPicture(floor,"panel");
-                    var toggle = window.transform.Find("Fog/Toggle").GetComponent<Toggle>();
+                    var toggle = window.transform.Find("FloorMist/Toggle").GetComponent<Toggle>();
                     Require(toggle.isOn == wanted,"the panel shows another state");
                     ExecuteEvents.Execute(toggle.gameObject,new PointerEventData(EventSystem.current) { button = PointerEventData.InputButton.Left },
                         ExecuteEvents.pointerClickHandler);
@@ -360,7 +360,7 @@ namespace Emberdelve.Review
             }
             Require(!window,"J did not close the panel");
             string prefix = "Emberdelve.SceneEffects.v1."+UnityEngine.Hash128.Compute(stage.Folder)+".";
-            Require(PlayerPrefs.GetInt(prefix+"Fog.on",-1) == (wanted ? 1 : 0),"the choice was not saved");
+            Require(PlayerPrefs.GetInt(prefix+"FloorMist.on",-1) == (wanted ? 1 : 0),"the choice was not saved");
             var after = SwitchPicture(floor,"after");
             float change = Difference(before,after);
             leastChange = Mathf.Min(leastChange,change);
@@ -409,7 +409,7 @@ namespace Emberdelve.Review
         private double propAt;
         private Entity lamp, barrel;
         private float3 lampPlace, barrelPlace;
-        private float lit, raised;
+        private float lit, heat, raised;
 
         // The mist has to follow a lamp that is put out and lit again, and to settle where a barrel was broken.
         private bool CheckProps(double now, EntityManager server, int floor)
@@ -430,14 +430,16 @@ namespace Emberdelve.Review
                 case 0:
                     if (lamp == Entity.Null) { Debug.Log($"[RaidSample] mist props floor={floor}: no lamp to switch"); propStep = 3; return false; }
                     lit = mist.ReviewLamps.ReviewLight(lampPlace);
+                    heat = mist.ReviewLamps.ReviewHeat(lampPlace);
                     PropPicture(server,lampPlace,$"lamp{floor}-0-lit");
                     server.SetComponentData(lamp,new WorldLight { Dark = true });
                     return false;
                 case 1:
-                    float dark = mist.ReviewLamps.ReviewLight(lampPlace);
+                    float dark = mist.ReviewLamps.ReviewLight(lampPlace), cold = mist.ReviewLamps.ReviewHeat(lampPlace);
                     PropPicture(server,lampPlace,$"lamp{floor}-1-out");
-                    Debug.Log(FormattableString.Invariant($"[RaidSample] mist lamp floor={floor}: lit={lit:F4} out={dark:F4}"));
+                    Debug.Log(FormattableString.Invariant($"[RaidSample] mist lamp floor={floor}: lit={lit:F4} out={dark:F4} heat={heat:F2} out={cold:F2}"));
                     Require(dark < lit*.9f,"a lamp that was put out still lights the mist");
+                    Require(heat > .1f && cold < heat*.5f,"the mist does not follow the heat of a lamp");
                     server.SetComponentData(lamp,new WorldLight { Dark = false });
                     return false;
                 case 2:

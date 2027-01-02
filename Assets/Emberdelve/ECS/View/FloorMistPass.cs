@@ -28,6 +28,7 @@ namespace Emberdelve.View
         private static readonly int TintId = Shader.PropertyToID("_MistTint"), ShapeId = Shader.PropertyToID("_MistShape"),
             RoomId = Shader.PropertyToID("_MistRoom"), GroundId = Shader.PropertyToID("_MistGround"),
             NoiseId = Shader.PropertyToID("_MistNoise"), MapId = Shader.PropertyToID("_MistMap"), LightId = Shader.PropertyToID("_MistLight"),
+            HeatId = Shader.PropertyToID("_MistHeat"),
             FloorId = Shader.PropertyToID("_MistFloor"), StepsId = Shader.PropertyToID("_MistSteps"),
             BanksId = Shader.PropertyToID("_MistBanks"), GlowId = Shader.PropertyToID("_MistGlow"), DepthId = Shader.PropertyToID("_MistDepth"),
             PictureId = Shader.PropertyToID("_MistPicture"), PickupId = Shader.PropertyToID("_MistPickup"), ScreenId = Shader.PropertyToID("_MistScreen");
@@ -89,7 +90,7 @@ namespace Emberdelve.View
         /// <summary>Hands the shader what it needs for the next picture. False if there is no shader.</summary>
         /// <param name="tint">a: share of the light behind the mist that it picks up.</param>
         /// <param name="shape">Density, height, raggedness, and how many times denser it is below the main floor.</param>
-        public bool Prepare(MistGround ground, Texture props, Texture lamps, Color tint, Vector4 shape, float clock)
+        public bool Prepare(MistGround ground, Texture props, Texture lamps, Texture heat, Color tint, Vector4 shape, float clock)
         {
             if (!material) return false;
             material.SetColor(TintId, tint);
@@ -98,6 +99,7 @@ namespace Emberdelve.View
             material.SetVector(GroundId, ground.Span);
             material.SetTexture(MapId, props);
             material.SetTexture(LightId, lamps);
+            material.SetTexture(HeatId, heat);
             material.SetTexture(FloorId, ground.Map);
             material.SetTexture(StepsId, ground.Steps);
             flow = ground.Flow;

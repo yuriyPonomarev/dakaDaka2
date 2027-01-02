@@ -366,7 +366,7 @@ namespace Emberdelve.View
                 FindPlatforms();
                 var queue = new NativeQueue<int>(Allocator.Temp);
                 for (int i = 0; i < ColumnCount; ++i)
-                    if (Bare[i * 2] || Tiers.Open[i] && Tiers.Upper[i] - Tiers.Lower[i] > 2 && Tiers.Upper[i] > 1.9f) { Bare[i * 2] = true; queue.Enqueue(i * 2); }
+                    if (Bare[i * 2] || Tiers.Open[i] && Tiers.Upper[i] - Tiers.Lower[i] > 2 && Tiers.Upper[i] > UpperLevel) { Bare[i * 2] = true; queue.Enqueue(i * 2); }
                 while (queue.TryDequeue(out int from))
                 {
                     float h = Tiers.Height(from);
@@ -446,7 +446,7 @@ namespace Emberdelve.View
                 }
             }
 
-            private bool High(int i) => Tiers.Open[i] && Tiers.Upper[i] > 1.2f && Stairs[i * 2].z <= OnStairs;
+            private bool High(int i) => Tiers.Open[i] && Tiers.Upper[i] > UpperLevel && Stairs[i * 2].z <= OnStairs;
         }
     }
 }

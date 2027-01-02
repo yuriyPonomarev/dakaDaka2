@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace DakaDaka.CryptDemo
 {
-    public enum Effect { Noise, Normals, Roughness, AO, Shadows, Scatter, Reflection, Caustics, Fresnel, Fog, Bloom, ACES, Contrast, Brightness, WorldStone }
+    public enum Effect { Noise, Normals, Roughness, AO, Shadows, Scatter, Reflection, Caustics, Fresnel, Fog, Bloom, ACES, Contrast, Brightness, WorldStone, FloorMist }
 
     /// <summary>Which rows the J panel has.</summary>
     public enum EffectsPanelKind

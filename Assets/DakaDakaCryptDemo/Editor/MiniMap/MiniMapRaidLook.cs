@@ -18,7 +18,7 @@ namespace DakaDaka.CryptDemo.EditorTools
         //  - every lamp a URP point light in the raid's fire palette (DungeonLightPalette) with TorchFlicker; a few
         //    braziers per module cast the raid's small wall-occluded shadows;
         //  - brazier and torch fires are the raid's particle flames (DungeonFireVfx) instead of faceted tongues;
-        //  - fog banks tinted to the raid's fog; the scene's fog, ambient and post volume are the raid's.
+        //  - no fog: the raid has FloorMist, which this scene does not show; the scene's ambient and post volume are the raid's.
         // Output: CryptMiniMap_RaidLook.unity with its own prefabs (MiniMapModules_Raid) and generated asset.
         // ===================================================================================================================
         private static bool miniRaidLook;
@@ -408,16 +408,13 @@ namespace DakaDaka.CryptDemo.EditorTools
         private static float Peak(Vector3 t) { return Mathf.Max(t.x, Mathf.Max(t.y, t.z)); }
         private static bool Cool(Vector3 t) { return t.z > t.x; }
 
-        /// <summary>The raid's fog, ambient and post volume for the review scene (as the raid-look twin of 28 Nov).</summary>
+        /// <summary>The raid's ambient and post volume for the review scene (as the raid-look twin of 28 Nov).</summary>
         private static void RaidEnvironment(Camera camera)
         {
             RenderSettings.skybox = null;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
             RenderSettings.ambientLight = new Color(0.055f, 0.064f, 0.09f, 1f);
-            RenderSettings.fog = true;
-            RenderSettings.fogMode = FogMode.Exponential;
-            RenderSettings.fogColor = new Color(0.075f, 0.067f, 0.075f, 1f);
-            RenderSettings.fogDensity = 0.028f;
+            RenderSettings.fog = false;
             RenderSettings.defaultReflectionMode = UnityEngine.Rendering.DefaultReflectionMode.Custom;
             RenderSettings.reflectionIntensity = 0f;
             if (camera != null)

@@ -61,7 +61,7 @@ namespace DakaDaka.CryptDemo
         }
 
         public Material stone;
-        public Renderer mist;
+        public Renderer contactShading;
         public MeshRenderer candleCluster;
         public Shader tone;
 
@@ -105,8 +105,8 @@ namespace DakaDaka.CryptDemo
             if (controls) controls.SetRooms(masonry.ToArray(),candles.ToArray());
         }
 
-        Material haze;
-        ContactShadingPass contact;
+        Material shading;
+        ContactShadingPass shadingPass;
         Camera source;
         System.Action restoreLight;
         VolumeProfile profile;
@@ -186,13 +186,13 @@ namespace DakaDaka.CryptDemo
             bloom.tint.Override(Color.white);
             profile.Add<ColorAdjustments>().postExposure.Override(0);
 
-            haze = Copy(mist.sharedMaterial);
-            mist.sharedMaterial = haze;
-            mist.enabled = true;
+            shading = Copy(contactShading.sharedMaterial);
+            contactShading.sharedMaterial = shading;
+            contactShading.enabled = true;
             if (clientCamera)
             {
-                contact = new ContactShadingPass(mist);
-                mist.forceRenderingOff = true;
+                shadingPass = new ContactShadingPass(contactShading);
+                contactShading.forceRenderingOff = true;
             }
             UseCamera(camera);
 
@@ -200,7 +200,7 @@ namespace DakaDaka.CryptDemo
             controls.clientCamera = clientCamera;
             controls.SetRooms(masonry.ToArray(),candles.ToArray());
             controls.classicFloor = stone;
-            controls.mist = mist;
+            controls.contactShading = contactShading;
             controls.raidMenu = menu;
             controls.grading = grading;
             controls.moon = moon;
@@ -297,16 +297,16 @@ namespace DakaDaka.CryptDemo
         void BeforeView(ScriptableRenderContext context, Camera camera)
         {
             // The final eye pose can change after LateUpdate in an ECS client.
-            if (!haze || camera != (clientCamera ? clientCamera : Camera.main)) return;
+            if (!shading || camera != (clientCamera ? clientCamera : Camera.main)) return;
             if (camera != source) UseCamera(camera);
-            if (contact != null)
+            if (shadingPass != null)
             {
-                camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(contact);
+                camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(shadingPass);
                 return;
             }
             // Keep the fullscreen shading quad in view without parenting it to the player camera.
             var t = camera.transform;
-            mist.transform.SetPositionAndRotation(t.position + t.forward,t.rotation);
+            contactShading.transform.SetPositionAndRotation(t.position + t.forward,t.rotation);
         }
 
         void OnDisable()

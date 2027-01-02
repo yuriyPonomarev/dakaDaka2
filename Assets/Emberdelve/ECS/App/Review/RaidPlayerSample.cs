@@ -1147,7 +1147,7 @@ namespace Emberdelve.Review
             Canvas.ForceUpdateCanvases();
             yaw = view.transform.eulerAngles.y;
             var effects = FindObjectsByType<ParticleSystem>(FindObjectsSortMode.None);
-            Debug.Log($"[RaidSample] look yaw={yaw} eye={view.transform.position} hud={hud.name} particles={effects.Length} fog={effects.Count(x=>x.name.Contains("fog"))} fires={effects.Count(x=>x.name.Contains("Flame"))}");
+            Debug.Log($"[RaidSample] look yaw={yaw} eye={view.transform.position} hud={hud.name} particles={effects.Length} fires={effects.Count(x=>x.name.Contains("Flame"))}");
         }
 
         // Exercise the same menu and capture the values the camera actually drew.
@@ -1164,18 +1164,17 @@ namespace Emberdelve.Review
             var lights = FindObjectsByType<Light>(FindObjectsSortMode.None);
             var active = lights.Where(l=> l.enabled && l.type == LightType.Point).ToArray();
             var surfaces = FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None);
-            var fog = surfaces.First(r=>r.name == "Mist" && r.enabled && r.sharedMaterial.HasProperty("_AOAmount"));
+            var shading = surfaces.First(r=>r.name == "ContactShading" && r.enabled && r.sharedMaterial.HasProperty("_AOAmount"));
             var block = new MaterialPropertyBlock();
-            fog.GetPropertyBlock(block);
-            float oldFog = block.GetFloat("_FogAmount");
+            shading.GetPropertyBlock(block);
             float floorMist = FindFirstObjectByType<FloorMist>().Amount;
             var wall = surfaces.First(r=>r.name == "Architecture" && r.sharedMaterials.Length > 1);
             wall.GetPropertyBlock(block,0);
             float noise = block.GetFloat("_NoiseAmount");
             var moon = lights.First(l=>l.type == LightType.Directional && l.enabled);
             string prefix = "Emberdelve.SceneEffects.v1."+UnityEngine.Hash128.Compute(folder)+".";
-            int saved = PlayerPrefs.GetInt(prefix+"Fog.on",-1);
-            Debug.Log($"[RaidFX] {phase} hdr={view.allowHDR} post={data.renderPostProcessing} depth={data.requiresDepthTexture} dither={data.dithering} far={view.farClipPlane} lights={active.Length} shadowCasters={active.Count(l=>l.shadows!=LightShadows.None)} moon={moon.shadowStrength} fog={floorMist} noise={noise} oldFog={oldFog} grain={grain.intensity.value}/{grain.response.value} bloom={bloom.intensity.value} exposure={grade.postExposure.value} tone={tone.mode.value} fogSaved={saved}");
+            int saved = PlayerPrefs.GetInt(prefix+"FloorMist.on",-1);
+            Debug.Log($"[RaidFX] {phase} hdr={view.allowHDR} post={data.renderPostProcessing} depth={data.requiresDepthTexture} dither={data.dithering} far={view.farClipPlane} lights={active.Length} shadowCasters={active.Count(l=>l.shadows!=LightShadows.None)} moon={moon.shadowStrength} floorMist={floorMist} noise={noise} grain={grain.intensity.value}/{grain.response.value} bloom={bloom.intensity.value} exposure={grade.postExposure.value} tone={tone.mode.value} floorMistSaved={saved}");
         }
 
         private void EffectsTour(double t)
@@ -1196,7 +1195,7 @@ namespace Emberdelve.Review
                     effectStep++;
                     break;
                 case 2 when t >= 2:
-                    foreach (var name in new[] {"Fog","Noise","Shadows","Bloom"})
+                    foreach (var name in new[] {"FloorMist","Noise","Shadows","Bloom"})
                         GameObject.Find("CisternControls/EffectsPanel/"+name+"/Toggle").GetComponent<Toggle>().isOn = false;
                     effectStep++;
                     break;

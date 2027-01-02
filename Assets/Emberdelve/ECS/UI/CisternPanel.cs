@@ -81,7 +81,7 @@ namespace DakaDaka.CryptDemo
 
         float BuildMistRow()
         {
-            Row(Effect.Fog,"Туман по полу",58);
+            Row(Effect.FloorMist,"Туман по полу",58);
             return 104;
         }
 
@@ -114,8 +114,9 @@ namespace DakaDaka.CryptDemo
             }
             Row(Effect.Fresnel,"Эффект Френеля",398-gap);
             Group("АТМОСФЕРА И ЦВЕТ",442-gap);
-            if (kind != EffectsPanelKind.RaidPreview) Row(Effect.Fog,raidStone ? "Туман по полу" : "Объёмный туман",466-gap);
-            else gap += 36; // no fog there
+            if (kind == EffectsPanelKind.Raid) Row(Effect.FloorMist,"Туман по полу",466-gap);
+            else if (!raidStone) Row(Effect.Fog,"Объёмный туман",466-gap);
+            else gap += 36; // a preview has no FloorMist
             Row(Effect.Bloom,"Свечение (Bloom)",502-gap);
             Row(Effect.ACES,"Тональная кривая ACES",538-gap);
             Row(Effect.Brightness,"Общая яркость",574-gap);

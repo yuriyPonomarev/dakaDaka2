@@ -463,7 +463,7 @@ namespace DakaDaka.CryptDemo
             int seen = piece.Rooms & _seen;
             if (seen != 0)
             {
-                // smoke and mist fill out only while they are drawn, so where they will be is not known beforehand
+                // smoke and flames fill out only while they are drawn, so where they will be is not known beforehand
                 if ((seen & _entered) != 0 || piece.Particles) return Drawn.Whole;
                 foreach (View view in _views)
                     if ((seen & 1 << view.Room) != 0 && Inside(_planes, view.First, view.Count, piece.Min, piece.Max)) return Drawn.Whole;
@@ -582,28 +582,10 @@ namespace DakaDaka.CryptDemo
             Bounds bounds = renderer.bounds;
             piece.Min = bounds.min;
             piece.Max = bounds.max;
-            if (piece.Particles) SpreadMist(piece);
             _known.Add(renderer, piece);
             _pieces.Add(piece);
             Place(piece);
             _stale = true;
-        }
-
-        /// <summary>A bank of mist can drift through a wall, and it has no puffs to measure until it is first drawn: allow for its full spread.</summary>
-        private static void SpreadMist(Piece piece)
-        {
-            if (!piece.Renderer.TryGetComponent(out ParticleSystem system)) return;
-            ParticleSystem.MainModule main = system.main;
-            if (main.startSize.constantMax < 1f) return;
-            Transform at = system.transform;
-            Vector3 box = system.shape.scale * .5f, spread = Vector3.zero;
-            foreach (Vector3 edge in new[] { at.right * box.x, at.up * box.y, at.forward * box.z })
-                spread += new Vector3(Mathf.Abs(edge.x), Mathf.Abs(edge.y), Mathf.Abs(edge.z));
-            ParticleSystem.VelocityOverLifetimeModule drift = system.velocityOverLifetime;
-            float drifted = drift.enabled ? Mathf.Max(Mathf.Abs(drift.x.constantMax), Mathf.Abs(drift.z.constantMax)) * main.startLifetime.constantMax : 0f;
-            spread += Vector3.one * (main.startSize.constantMax * .85f + drifted);
-            piece.Min = Vector3.Min(piece.Min, at.position - spread);
-            piece.Max = Vector3.Max(piece.Max, at.position + spread);
         }
 
         private void Read(Piece piece)

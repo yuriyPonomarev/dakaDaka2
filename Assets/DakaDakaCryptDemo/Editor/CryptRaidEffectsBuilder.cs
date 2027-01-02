@@ -60,16 +60,16 @@ namespace DakaDaka.CryptDemo.EditorTools
                 AssetDatabase.AddObjectToAsset(wax,map);
                 AssetDatabase.AddObjectToAsset(fire,map);
 
-                var fog = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                Object.DestroyImmediate(fog.GetComponent<Collider>());
-                fog.name = "Mist";
-                fog.transform.SetParent(go.transform,false);
-                fog.transform.localScale = V3(5,3,1);
-                fx.mist = fog.GetComponent<Renderer>();
-                fx.mist.shadowCastingMode = ShadowCastingMode.Off;
-                fx.mist.sharedMaterial = Surface("Mist");
-                fx.mist.sharedMaterial.SetFloat("_FogAmount",0);
-                fx.mist.enabled = false;
+                var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                Object.DestroyImmediate(quad.GetComponent<Collider>());
+                quad.name = "ContactShading";
+                quad.transform.SetParent(go.transform,false);
+                quad.transform.localScale = V3(5,3,1);
+                fx.contactShading = quad.GetComponent<Renderer>();
+                fx.contactShading.shadowCastingMode = ShadowCastingMode.Off;
+                fx.contactShading.sharedMaterial = Surface("ContactShading","DakaDaka/Cistern/Mist");
+                fx.contactShading.sharedMaterial.SetFloat("_FogAmount",0);
+                fx.contactShading.enabled = false;
 
                 var mesh = RaidCandleCluster();
                 AssetDatabase.AddObjectToAsset(mesh,map);
