@@ -183,6 +183,15 @@ namespace Emberdelve.Review
         private Transform actor;
         private Vector3 origin;
 
+        // Reviews of single features live in Showcase. This is what they use of the sample.
+        private MistReview mist;
+        internal SliceLauncher Game => game;
+        internal Camera View => view;
+        internal RenderTexture Target => target;
+        internal string Folder => folder;
+        internal Keyboard Keys => keyboard;
+        internal Transform Actor => actor;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void StartReview()
         {
@@ -237,6 +246,7 @@ namespace Emberdelve.Review
             // Input reviews read the captured pixels and side views in the same frame. They keep the direct path.
             review.smooth = review.record && args.Contains("-ember-sample-smooth") && (review.look || review.descent) &&
                 !review.archerInput && !review.inventoryInput && !review.impactInput && !review.cryptStairs;
+            if (review.smooth && review.descent) review.mist = MistReview.Create(review,args);
             if (args.Contains("-ember-sample-soak"))
             {
                 review.duration = 120;
@@ -245,6 +255,7 @@ namespace Emberdelve.Review
             review.managed = new long[review.duration+1];
             review.total = new long[review.duration+1];
             review.deadline = Time.realtimeSinceStartupAsDouble + (review.lifecycle ? 45 * review.visitLimit : 125 + review.duration);
+            if (review.mist != null) review.deadline += review.mist.ExtraTime;
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = review.smooth ? VideoRate : -1;
             Application.runInBackground = true;
@@ -645,9 +656,13 @@ namespace Emberdelve.Review
             if (elapsed < next - step*.5) return;
             next = Math.Max(next + step, elapsed + step*.5);
             if (overlay) overlay.Render();
-            var source = overlay ? overlay.targetTexture : target;
             int number = shots.Count-1;
             shots.Add(FormattableString.Invariant($"{number},{elapsed:F6},{chapter}"));
+            SavePicture(overlay ? overlay.targetTexture : target,Path.Combine(folder,$"image-{number:D4}.jpg"));
+        }
+
+        internal void SavePicture(RenderTexture source, string path)
+        {
             if (System.Threading.Volatile.Read(ref encoding) >= MaxEncoding)
             {
                 ++videoWaits;
@@ -657,7 +672,6 @@ namespace Emberdelve.Review
                     System.Threading.Thread.Sleep(1);
                 }
             }
-            string path = Path.Combine(folder,$"image-{number:D4}.jpg");
             var format = source.graphicsFormat;
             int width = source.width, height = source.height;
             System.Threading.Interlocked.Increment(ref encoding);
@@ -822,7 +836,7 @@ namespace Emberdelve.Review
         }
         private List<Crossing> crossings;
 
-        private static T ReadOne<T>(EntityManager em) where T : unmanaged, IComponentData
+        internal static T ReadOne<T>(EntityManager em) where T : unmanaged, IComponentData
         {
             using var q = em.CreateEntityQuery(ComponentType.ReadOnly<T>());
             return q.GetSingleton<T>();
@@ -835,6 +849,12 @@ namespace Emberdelve.Review
             if (descentStep == 0)
             {
                 if (now-start < 4 || rendered < 10) return;
+                if (mist != null && sourceFloor == 1)
+                {
+                    var progress = mist.Run(now,server,1);
+                    if (progress == MistReview.Progress.AllDone) Stop(0);
+                    if (progress != MistReview.Progress.FloorDone) return;
+                }
                 using var timer = server.CreateEntityQuery(ComponentType.ReadWrite<RaidClock>());
                 var clock = timer.GetSingleton<RaidClock>();
                 if (!clock.Started.IsValid || clock.Floor != sourceFloor || clock.Expired)
@@ -892,7 +912,7 @@ namespace Emberdelve.Review
                 uint visible = ReadOne<FloorBuilt>(client).Fingerprint;
                 var transit = ReadOne<FloorTransit>(server);
                 int number = ReadOne<RaidClock>(server).Floor;
-                if (transit.TimedOut || now-start > 65) throw new TimeoutException("Floor "+sourceFloor+" transit");
+                if (transit.TimedOut || now-start > 65 && (mist == null || descentStep == 3)) throw new TimeoutException("Floor "+sourceFloor+" transit");
                 crossings.Add(new Crossing {
                     source = sourceFloor, frame = Time.frameCount, pictures = rendered-previous,
                     server = number, client = raid.Floor, collections = GC.CollectionCount(0),
@@ -908,7 +928,7 @@ namespace Emberdelve.Review
                     if (!blocked) throw new InvalidOperationException("Input active during descent");
                     ++curtainFrames;
                 }
-                if (record && descentStep == 3)
+                if (record && mist == null && descentStep == 3)
                     Capture(now-firstHold,game.ChangingFloor ? "loading"+(sourceFloor+1) : "approach"+sourceFloor);
                 if (descentStep == 3 && !transit.Active && !game.ChangingFloor && !blocked && live && number == sourceFloor+1 &&
                     raid.Floor == number && visible == built)
@@ -917,12 +937,13 @@ namespace Emberdelve.Review
                     arrivalRender = rendered;
                     descentStep = 4;
                 }
-                if (descentStep == 4 && record)
+                if (descentStep == 4 && record && mist == null)
                     Capture(now-firstHold, "floor"+number);
                 if (descentStep == 4 && now-arrivedAt >= 2 && rendered-arrivalRender >= 10)
                 {
-                    if (!live || raid.Floor != number || visible != built || !actor || curtainFrames == 0 || game.ChangingFloor || blocked)
+                    if (!live || raid.Floor != number || visible != built || !actor || curtainFrames == 0 || game.ChangingFloor || blocked && mist == null)
                         throw new InvalidOperationException("Arrival did not persist");
+                    if (mist != null && mist.Run(now,server,number) == MistReview.Progress.Working) return;
                     Debug.Log($"[RaidSample] floor={number} holdToReady={arrivedAt-start:F3} loadingFrames={curtainFrames} renderedAfter={rendered-arrivalRender}");
                     if (++sourceFloor == 3)
                     {
@@ -1126,7 +1147,7 @@ namespace Emberdelve.Review
             Canvas.ForceUpdateCanvases();
             yaw = view.transform.eulerAngles.y;
             var effects = FindObjectsByType<ParticleSystem>(FindObjectsSortMode.None);
-            Debug.Log($"[RaidSample] look yaw={yaw} eye={view.transform.position} hud={hud.name} particles={effects.Length} fog={effects.Count(x=>x.name.Contains("fog"))} fires={effects.Count(x=>x.name.Contains("Flame"))}");
+            Debug.Log($"[RaidSample] look yaw={yaw} eye={view.transform.position} hud={hud.name} particles={effects.Length} fires={effects.Count(x=>x.name.Contains("Flame"))}");
         }
 
         // Exercise the same menu and capture the values the camera actually drew.
@@ -1143,19 +1164,17 @@ namespace Emberdelve.Review
             var lights = FindObjectsByType<Light>(FindObjectsSortMode.None);
             var active = lights.Where(l=> l.enabled && l.type == LightType.Point).ToArray();
             var surfaces = FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None);
-            var fog = surfaces.First(r=>r.name == "Mist" && r.enabled && r.sharedMaterial.HasProperty("_Raid"));
+            var shading = surfaces.First(r=>r.name == "ContactShading" && r.enabled && r.sharedMaterial.HasProperty("_AOAmount"));
             var block = new MaterialPropertyBlock();
-            fog.GetPropertyBlock(block);
-            float mist = block.GetFloat("_FogAmount");
+            shading.GetPropertyBlock(block);
+            float floorMist = FindFirstObjectByType<FloorMist>().Amount;
             var wall = surfaces.First(r=>r.name == "Architecture" && r.sharedMaterials.Length > 1);
             wall.GetPropertyBlock(block,0);
             float noise = block.GetFloat("_NoiseAmount");
             var moon = lights.First(l=>l.type == LightType.Directional && l.enabled);
-            var beam = fog.sharedMaterial.GetVector("_Beam");
-            var glow = fog.sharedMaterial.GetVector("_Glow");
             string prefix = "Emberdelve.SceneEffects.v1."+UnityEngine.Hash128.Compute(folder)+".";
-            int saved = PlayerPrefs.GetInt(prefix+"Fog.on",-1);
-            Debug.Log($"[RaidFX] {phase} hdr={view.allowHDR} post={data.renderPostProcessing} depth={data.requiresDepthTexture} dither={data.dithering} far={view.farClipPlane} lights={active.Length} shadowCasters={active.Count(l=>l.shadows!=LightShadows.None)} moon={moon.shadowStrength} fog={mist} noise={noise} beam={beam} glow={glow} grain={grain.intensity.value}/{grain.response.value} bloom={bloom.intensity.value} exposure={grade.postExposure.value} tone={tone.mode.value} fogSaved={saved}");
+            int saved = PlayerPrefs.GetInt(prefix+"FloorMist.on",-1);
+            Debug.Log($"[RaidFX] {phase} hdr={view.allowHDR} post={data.renderPostProcessing} depth={data.requiresDepthTexture} dither={data.dithering} far={view.farClipPlane} lights={active.Length} shadowCasters={active.Count(l=>l.shadows!=LightShadows.None)} moon={moon.shadowStrength} floorMist={floorMist} noise={noise} grain={grain.intensity.value}/{grain.response.value} bloom={bloom.intensity.value} exposure={grade.postExposure.value} tone={tone.mode.value} floorMistSaved={saved}");
         }
 
         private void EffectsTour(double t)
@@ -1176,7 +1195,7 @@ namespace Emberdelve.Review
                     effectStep++;
                     break;
                 case 2 when t >= 2:
-                    foreach (var name in new[] {"Fog","Noise","Shadows","Bloom"})
+                    foreach (var name in new[] {"FloorMist","Noise","Shadows","Bloom"})
                         GameObject.Find("CisternControls/EffectsPanel/"+name+"/Toggle").GetComponent<Toggle>().isOn = false;
                     effectStep++;
                     break;

@@ -144,7 +144,6 @@ namespace DakaDaka.CryptDemo
                     Place(cage,0.25f,9.5f,3,12,.89f);
                     Accent(.2f,3,1.8f,ice,4.8f,7);
                     Accent(-2,-3.3f,0,ice,3,7);
-                    Mist(t);
                     break;
                 case "Corridors":
                     // Rake the hood from the side opposite the warm votive lamp.
@@ -192,28 +191,6 @@ namespace DakaDaka.CryptDemo
             }
             CryptRaidLighting.Fill(room,"Gallery sconce bounce",room.TransformPoint(-8.1f,6.65f,-2.2f),
                 new Color(1f,.57f,.24f),2.65f,4.5f);
-        }
-
-        static void Mist(Transform room)
-        {
-            var dust = Object.FindFirstObjectByType<CryptRaidDust>();
-            if (dust == null || !Application.isPlaying) return;
-            var go = new GameObject("Cold mist below bridge");
-            go.transform.SetParent(room,false);
-            go.transform.localPosition = new Vector3(0,-4,0);
-            var ps = go.AddComponent<ParticleSystem>();
-            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            CryptRaidDust.Configure(ps, dust.GetComponent<ParticleSystemRenderer>().sharedMaterial);
-            var main = ps.main;
-            main.simulationSpace = ParticleSystemSimulationSpace.Local;
-            main.startSize = new ParticleSystem.MinMaxCurve(2.4f,4f);
-            main.startColor = new Color(.46f,.62f,.82f,.058f);
-            main.maxParticles = 48;
-            var shape = ps.shape;
-            shape.scale = new Vector3(7,.5f,7);
-            var emission = ps.emission;
-            emission.rateOverTime = 4;
-            ps.Play();
         }
 
         void Coins(Transform parent)

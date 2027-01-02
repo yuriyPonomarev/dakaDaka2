@@ -16,9 +16,8 @@ namespace Emberdelve.View
         void Passage(Transform lever, Vector3 threshold, bool open);
         void Complete(GameObject[] rooms, Transform fixtures);
         bool HidesBody(Vector3 feet);
-        void Bind(Camera camera);
+        void Bind(Camera camera, FloorEffectsMenu menu);
         void Register(GameObject module, Transform view, Vector3 chest);
-        bool Menu(bool available, bool toggle, bool dismiss);
     }
 
     [WorldSystemFilter(WorldSystemFilterFlags.ClientSimulation)]
@@ -92,6 +91,36 @@ namespace Emberdelve.View
 #endif
         internal readonly List<(Light Lamp, LightShadows Shadows)> Lamps = new();
         private GameObject root;
+        private FloorMist mist;
+        private FloorEffectsMenu menu;
+        // Lamps that are out and barrels that are broken, as the mist knows them.
+        private readonly HashSet<Entity> mistChanges = new();
+
+        /// <summary>The J panel of this floor. True while it is open.</summary>
+        public bool Menu(bool available, bool toggle, bool dismiss) => menu && menu.Menu(available,toggle,dismiss);
+
+        // The panel holds the switch of the mist, so both begin together.
+        private void CreateMistAndPanel(Camera eye, bool firstFloor)
+        {
+            mist = root.AddComponent<FloorMist>();
+            using var terrain = new Unity.Collections.NativeArray<MistGround.Room>(rooms.Length,Unity.Collections.Allocator.TempJob);
+            var solids = terrain;
+            foreach (var (solid,room,pose) in SystemAPI.Query<RefRO<Unity.Physics.PhysicsCollider>,RefRO<RoomPlacement>,RefRO<LocalTransform>>())
+                solids[room.ValueRO.Cell] = new MistGround.Room { Solid = solid.ValueRO.Value,
+                    Place = new Unity.Mathematics.RigidTransform(pose.ValueRO.Rotation,pose.ValueRO.Position) };
+            mist.Lay(eye,SystemAPI.GetSingleton<NavGrid>(),terrain,firstFloor);
+            menu = root.AddComponent<FloorEffectsMenu>();
+            menu.Bind(eye,mist,firstFloor ? DakaDaka.CryptDemo.EffectsPanelKind.Raid : DakaDaka.CryptDemo.EffectsPanelKind.MistOnly);
+        }
+
+        // Lamps are switches. The mist hears of a prop only when its state has changed.
+        private void TellMist(Entity prop, PropKind kind, bool changed, Transform view, Vector3 at)
+        {
+            if (!mist || !(changed ? mistChanges.Add(prop) : mistChanges.Remove(prop))) return;
+            if (kind == PropKind.Lamp) mist.SetLit(view,!changed);
+            else if (changed) mist.Unwrap(at);
+        }
+
         private readonly List<Mesh> detailMeshes = new();
 
         private void ReleaseGeometry()
@@ -286,6 +315,8 @@ namespace Emberdelve.View
                 ReleaseGeometry();
                 Object.Destroy(root);
                 root = null;
+                mist = null;
+                menu = null;
                 Effects = null;
                 System.Array.Clear(rooms,0,rooms.Length);
                 System.Array.Clear(barrelModels,0,barrelModels.Length);
@@ -294,6 +325,7 @@ namespace Emberdelve.View
                 loaded = 0;
                 props.Clear();
                 doorStates.Clear();
+                mistChanges.Clear();
                 Lamps.Clear();
             }
             layout = fingerprint;
@@ -303,15 +335,17 @@ namespace Emberdelve.View
                 fixtures = new GameObject("Wall plugs").transform;
                 fixtures.SetParent(root.transform,false);
                 int floor = SystemAPI.GetSingleton<FloorMap>().Plan.Value.Message.Floor;
-                if (SystemAPI.GetSingleton<FloorCatalog>().Value.Value.Floors[floor-1].Mini &&
-                    SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
+                bool mini = SystemAPI.GetSingleton<FloorCatalog>().Value.Value.Floors[floor-1].Mini;
+                var eye = NoGraphics ? null : World.GetExistingSystemManaged<ViewSpawnSystem>().Pool.Camera;
+                if (eye) CreateMistAndPanel(eye,mini);
+                if (mini && eye)
                 {
                     var prefab = Resources.Load<GameObject>("Emberdelve/CryptRaidEffects");
                     if (prefab)
                     {
                         var instance = Object.Instantiate(prefab,root.transform,false);
                         Effects = instance.GetComponent<IRaidEffectsView>();
-                        Effects?.Bind(World.GetExistingSystemManaged<ViewSpawnSystem>().Pool.Camera);
+                        Effects?.Bind(eye,menu);
                     }
                     if (Effects == null) Debug.LogError("Missing crypt effects view");
                     else
@@ -331,7 +365,7 @@ namespace Emberdelve.View
             }
             int visible = 0;
             // Draw the starting rooms first, then prepare the rest one per frame.
-            // Static crypt lights and mist must survive room changes, including
+            // Static crypt lights must survive room changes, including
             // shadows and light spilling from a room behind the player.
             int pending = -1;
             RoomPlacement placement = default;
@@ -355,6 +389,14 @@ namespace Emberdelve.View
             {
                 var module = GetModule(placement.Floor,placement.Choice.Module);
                 var go = rooms[pending] = Model(module,root.transform,transform.Position,transform.Rotation,true,pending);
+                if (mist)
+                {
+                    mist.Wrap(module.transform,go.transform.localToWorldMatrix*module.transform.worldToLocalMatrix);
+                    if (SystemAPI.TryGetSingletonBuffer<SpawnPoint>(out var spots,true) && pending < spots.Length)
+                    {
+                        mist.Wrap(new Bounds((Vector3)spots[pending].Chest+Vector3.up*.4f,new Vector3(1.2f,.8f,1.2f)));
+                    }
+                }
                 if (Effects != null)
                 {
                     Effects.Register(module,go.transform,SystemAPI.GetSingletonBuffer<SpawnPoint>(true)[pending].Chest);
@@ -364,6 +406,7 @@ namespace Emberdelve.View
                         Feedback.WorldLightAppearance.Configure(source);
                     if (++loaded == rooms.Length) Effects.Complete(rooms,fixtures);
                 }
+                if (mist) mist.AddLamps(go.transform);
             }
 #if EMBER_RAID_SAMPLE
             double placed = traceDescent ? UnityEngine.Time.realtimeSinceStartupAsDouble : 0;
@@ -457,6 +500,8 @@ namespace Emberdelve.View
                     if (kind == PropKind.Lamp)
                         Feedback.WorldLightAppearance.Configure(AddLamp(go,Vector3.up*1.6f,new Color(1,.54f,.22f),3,8));
                     props.Add(entity,go);
+                    if (mist && kind == PropKind.Lamp) mist.AddLamps(go.transform);
+                    if (mist && kind == PropKind.Barrel) mist.Wrap(go.transform,Matrix4x4.identity);
                 }
                 if (kind == PropKind.Lever)
                 {
@@ -495,6 +540,7 @@ namespace Emberdelve.View
                 }
                 if (kind == PropKind.Lamp || kind == PropKind.Barrel)
                 {
+                    TellMist(entity,kind,changed,go.transform,p);
                     bool show = !changed && (visible & (1 << prop.ValueRO.Room)) != 0;
                     if (go.activeSelf != show) go.SetActive(show);
                 }

@@ -11,8 +11,7 @@ namespace Emberdelve.App
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Install()
         {
-            CisternEffects.CreatePanel = (parent, change, close, water, stone) =>
-                new CisternPanel(parent, change, close, water, stone);
+            SceneEffectsPanels.Create = (parent, change, close, kind) => new CisternPanel(parent, change, close, kind);
         }
     }
 }

@@ -51,7 +51,12 @@ namespace Emberdelve.EditorTools
                         Object.DestroyImmediate(roots.Single(x => x.name == "Vault light"));
                         var previous = SceneManager.GetActiveScene();
                         if (!SceneManager.SetActiveScene(scene)) throw new IOException("Unable to activate " + path);
-                        try { EmberdelveLevelBuilder.SetupEnvironment(); }
+                        try
+                        {
+                            EmberdelveLevelBuilder.SetupEnvironment();
+                            // The raid floors have FloorMist instead.
+                            RenderSettings.fog = false;
+                        }
                         finally { SceneManager.SetActiveScene(previous); }
                         var game = scene.GetRootGameObjects().Select(x => x.GetComponent<SliceLauncher>()).Single(x => x);
                         game.Content.SceneAsset = AssetDatabase.LoadAssetAtPath<SceneAsset>(TerrainScene);

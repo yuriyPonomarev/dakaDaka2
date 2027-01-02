@@ -79,7 +79,7 @@ MonoBehaviour:
     albedo: {fileID: 2800000, guid: a9ec6ea1ea2fe89458fe23144bb76ba8, type: 3}
     tint: {r: 1, g: 0.96, b: 0.93, a: 1}
   stone: {fileID: -3714477659645982665, guid: d6d310b12c38b024eb4702995e36ff2d, type: 2}
-  mist: {fileID: 7600250449468325253}
+  contactShading: {fileID: 7600250449468325253}
   candleCluster: {fileID: 6740698866480051704}
   tone: {fileID: 4800000, guid: 716a02612b4eabc478f408891e63d403, type: 3}
 --- !u!1 &2445801358505417449
@@ -94,7 +94,7 @@ GameObject:
   - component: {fileID: 4561965501926222630}
   - component: {fileID: 7600250449468325253}
   m_Layer: 0
-  m_Name: Mist
+  m_Name: ContactShading
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

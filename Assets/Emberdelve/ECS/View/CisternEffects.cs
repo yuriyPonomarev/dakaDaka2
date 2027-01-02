@@ -18,8 +18,6 @@ namespace DakaDaka.CryptDemo
         public Light moon;
         public Shader toneShader;
 
-        internal static System.Func<Transform, System.Action, UnityEngine.Events.UnityAction, bool, bool, ISceneEffectsPanel> CreatePanel;
-
         MaterialPropertyBlock block;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         internal IEffectsMenuHost menuHost;
@@ -29,7 +27,10 @@ namespace DakaDaka.CryptDemo
         internal Material classicFloor;
         Texture raidDetail;
         bool usingClassicFloor;
-        internal Renderer mist;
+        // Fullscreen contact shading. The study scenes also draw their fog in it, the raid has FloorMist.
+        internal Renderer contactShading;
+        // The raid has one J panel for all its floors. Other scenes make their own.
+        internal Emberdelve.View.FloorEffectsMenu raidMenu;
         ISceneEffectsPanel panel;
         Bloom bloom;
         Tonemapping tonemap;
@@ -38,44 +39,15 @@ namespace DakaDaka.CryptDemo
         float fullBloom, fullShadow;
         bool open;
         internal Camera clientCamera;
-        CursorLockMode previousLock;
-        bool previousCursor, closeRequested;
 
         internal void SetRooms((Renderer mesh, Vector4 room, Material floor)[] surfaces, Renderer[] wax)
         {
             rooms = surfaces;
             candles = wax;
-            if (panel == null) return;
+            if (tone == null) return; // not started
             // A room may be created after the player has selected classic paving.
             usingClassicFloor = !panel.ClassicFloor;
             Apply();
-        }
-
-        internal bool ClientMenu(bool available, bool toggle, bool dismiss)
-        {
-            if (panel == null || !panel.Canvas) return false;
-            panel.SetAvailable(available);
-            if (closeRequested || !available || dismiss || (toggle && open))
-            {
-                closeRequested = false;
-                Close();
-            }
-            else if (toggle)
-            {
-                previousLock = Cursor.lockState;
-                previousCursor = Cursor.visible;
-                Cursor.lockState = CursorLockMode.None;
-                Cursor.visible = true;
-                open = true;
-                panel.Show(true);
-            }
-            return open;
-        }
-
-        void HideButton()
-        {
-            if (clientCamera) closeRequested = true;
-            else Close();
         }
 
         void Start()
@@ -90,16 +62,15 @@ namespace DakaDaka.CryptDemo
             fullBloom = bloom.intensity.value;
             fullShadow = moon.shadowStrength;
             tone = new TonePass(toneShader);
-            if (water) mist = water.mist.GetComponent<Renderer>();
+            if (water) contactShading = water.mist.GetComponent<Renderer>();
             if (classicFloor) raidDetail = classicFloor.GetTexture("_Relief");
-            panel = CreatePanel(transform, Apply, HideButton, water != null, rooms != null);
-            if (clientCamera && (Application.isBatchMode || clientCamera.targetTexture))
+            if (raidMenu)
             {
-                panel.Canvas.renderMode = RenderMode.ScreenSpaceCamera;
-                panel.Canvas.worldCamera = clientCamera;
-                panel.Canvas.planeDistance = clientCamera.nearClipPlane+.06f;
+                panel = raidMenu.Panel;
+                raidMenu.Changed += Apply;
             }
-            if (clientCamera) panel.Canvas.enabled = false;
+            else panel = SceneEffectsPanels.Create(transform, Apply, Close,
+                water ? EffectsPanelKind.WaterStudy : rooms != null ? EffectsPanelKind.RaidPreview : EffectsPanelKind.Study);
             Apply();
         }
 
@@ -108,6 +79,7 @@ namespace DakaDaka.CryptDemo
         void OnDisable()
         {
             RenderPipelineManager.beginCameraRendering -= BeforeCamera;
+            if (raidMenu) return;
             Close();
             panel?.Save();
             if (panel != null && panel.Canvas) panel.Canvas.enabled = false;
@@ -115,11 +87,12 @@ namespace DakaDaka.CryptDemo
 
         void OnApplicationPause(bool paused)
         {
-            if (paused) panel?.Save();
+            if (paused && !raidMenu) panel?.Save();
         }
 
         void OnDestroy()
         {
+            if (raidMenu) raidMenu.Changed -= Apply;
             if (tone != null) CoreUtils.Destroy(tone.material);
         }
 
@@ -156,12 +129,7 @@ namespace DakaDaka.CryptDemo
             open = false;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (HasHost) menuHost.ShowEffects(this, false);
-            else
 #endif
-            {
-                Cursor.lockState = previousLock;
-                Cursor.visible = previousCursor;
-            }
             if (panel.Canvas) panel.Show(false);
         }
 
@@ -217,8 +185,8 @@ namespace DakaDaka.CryptDemo
             if (water) water.SetWater(Level(Effect.Reflection),Level(Effect.Fresnel));
             block.Clear();
             block.SetFloat("_AOAmount",Level(Effect.AO));
-            block.SetFloat("_FogAmount",Level(Effect.Fog));
-            if (mist) mist.SetPropertyBlock(block);
+            block.SetFloat("_FogAmount",rooms == null ? Level(Effect.Fog) : 0f);
+            if (contactShading) contactShading.SetPropertyBlock(block);
             moon.shadowStrength = fullShadow * Level(Effect.Shadows);
             moon.shadows = moon.shadowStrength > 0 ? LightShadows.Soft : LightShadows.None;
             bloom.intensity.value = fullBloom * Level(Effect.Bloom);

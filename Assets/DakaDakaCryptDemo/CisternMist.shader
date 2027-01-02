@@ -4,9 +4,6 @@ Shader "DakaDaka/Cistern/Mist"
     {
         _AOAmount ("Contact AO", Range(0,1)) = 1
         _Library ("Library lighting", Float) = 0
-        _Raid ("Modular raid", Float) = 0
-        _Beam ("Shaft origin and radius", Vector) = (0,0,0,0)
-        _Glow ("Candle positions XZ and offsets", Vector) = (0,0,0,0)
         _FogAmount ("Mist", Range(0,1)) = 1
     }
     SubShader
@@ -21,8 +18,7 @@ Shader "DakaDaka/Cistern/Mist"
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
-            float _AOAmount, _FogAmount, _Library, _Raid;
-            float4 _Beam, _Glow;
+            float _AOAmount, _FogAmount, _Library;
             float4 Vert(float3 p:POSITION):SV_POSITION { return float4(p.xy*2,0,1); }
             float3 World(float2 uv)
             {
@@ -67,14 +63,6 @@ Shader "DakaDaka/Cistern/Mist"
                         float2 shaft=q.xz+(6.2-q.y)*float2(.18,.14);
                         beam=(1-smoothstep(1.1,3.8,length(shaft)))*saturate(7-q.y);
                         d=float3(abs(q.x-1.8)-1.52,q.y-.7,abs(q.z)-2.15);
-                    }
-                    if (_Raid>0)
-                    {
-                        float2 shaft=q.xz-_Beam.xz+(_Beam.y-q.y)*float2(.18,.14);
-                        float r=max(.01,_Beam.w);
-                        beam=(1-smoothstep(.3*r,r,length(shaft)))*saturate(_Beam.y+1-q.y)*step(.1,_Beam.w);
-                        float2 delta=abs(q.xz-_Glow.xy)-_Glow.zw;
-                        d=float3(delta.x,q.y-.7,delta.y);
                     }
                     float density=.014+.022*saturate(1-q.y*.7)+.004*sin(dot(q,float3(2,3,1))+_Time.y*.44);
                     float extinction=exp(-stride*density*_FogAmount);
